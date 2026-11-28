@@ -668,22 +668,8 @@ public partial class NetworkBuffer : INetStreamWriter
         return body;
     }
 
-    // Where WriteFrame compresses a body before it can write the frame's length ahead of it. Reused by every frame the
-    // thread writes: it's copied out before WriteFrame returns, and nothing WriteFrame calls frames another packet.
-    [ThreadStatic]
-    private static MemoryStream? compressionScratch;
-
-    // A scratch grown past this by a rare huge packet (registry data, say) is dropped rather than kept for the life of
-    // the thread.
-    private const int MaxRetainedCompressionScratch = 1024 * 1024;
-
     /// <summary>zlib's default level (6), which vanilla compresses packets at.</summary>
     internal const int DefaultCompressionLevel = -1;
-
-    // One per zlib level from -1 to 9, so that compressing a packet doesn't allocate its options.
-    private static readonly ZLibCompressionOptions[] compressionOptions = Enumerable.Range(-1, 11)
-        .Select(level => new ZLibCompressionOptions { CompressionLevel = level })
-        .ToArray();
 
     /// <summary>
     /// Writes a packet's frame around its <paramref name="body"/> (its id and fields): length-prefixed and, with
@@ -702,24 +688,22 @@ public partial class NetworkBuffer : INetStreamWriter
         }
         else if (body.Length >= compressionThreshold)
         {
-            var compressed = compressionScratch ??= new MemoryStream();
-
-            // Also rewinds it: the position never passes the length.
-            compressed.SetLength(0);
-            var options = compressionOptions[Math.Clamp(compressionLevel, -1, 9) + 1];
-            using (ZLibStream zlibStream = new(compressed, options, leaveOpen: true))
+            // The body is compressed before the frame's length, which counts it, can be written.
+            var compressed = ArrayPool<byte>.Shared.Rent((int)ZLibEncoder.GetMaxCompressedLength(body.Length));
+            try
             {
-                zlibStream.Write(body);
+                var level = Math.Clamp(compressionLevel, -1, 9);
+                if (!ZLibEncoder.TryCompress(body, compressed, out var compressedLength, level))
+                    throw new InvalidOperationException("A compressed packet exceeded zlib's bound.");
+
+                this.WriteVarInt(body.Length.GetVarIntLength() + compressedLength);
+                this.WriteVarInt(body.Length);
+                this.Write(compressed.AsSpan(0, compressedLength));
             }
-
-            var compressedLength = (int)compressed.Length;
-
-            this.WriteVarInt(body.Length.GetVarIntLength() + compressedLength);
-            this.WriteVarInt(body.Length);
-            this.Write(compressed.GetBuffer().AsSpan(0, compressedLength));
-
-            if (compressed.Capacity > MaxRetainedCompressionScratch)
-                compressionScratch = null;
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(compressed);
+            }
         }
         else
         {

@@ -411,9 +411,12 @@ public partial class NetworkBuffer : INetStreamReader
             if (dataLength is < 0 or > MaxUncompressedPacketLength)
                 throw new InvalidDataException($"Invalid uncompressed packet length {dataLength}.");
 
+            // Anything the data inflates to beyond the uncompressed length is ignored.
             body = new byte[dataLength];
-            using var zlib = new ZLibStream(new MemoryStream(frame, start, frame.Length - start), CompressionMode.Decompress);
-            zlib.ReadExactly(body);
+            using var decoder = new ZLibDecoder();
+            decoder.Decompress(frame.AsSpan(start), body, out _, out var written);
+            if (written != dataLength)
+                throw new InvalidDataException($"A compressed packet inflated to {written} of {dataLength} bytes.");
         }
 
         var packet = new NetworkBuffer(body);
