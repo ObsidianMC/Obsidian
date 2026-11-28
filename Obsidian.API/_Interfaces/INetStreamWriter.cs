@@ -196,6 +196,13 @@ public interface INetStreamWriter : INetStream
 
     /// <summary>Writes a nonempty item template (item ID, count, component patch), used by nested components.</summary>
     public void WriteItemStackTemplate(ItemStack itemStack);
+
+    /// <summary>
+    /// Writes a presence Boolean, then the template if <paramref name="itemStack"/> isn't empty, like a container slot.
+    /// A template naming an entry the connection lacks is written as absent.
+    /// </summary>
+    /// <param name="itemStack">The stack to write, or <see langword="null"/> for an absent one.</param>
+    public void WriteOptionalItemStackTemplate(ItemStack? itemStack);
     /// <summary>
     /// Writes a VarInt count, then each item stack.
     /// </summary>

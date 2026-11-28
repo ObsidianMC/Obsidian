@@ -511,11 +511,7 @@ public static partial class ComponentBuilder
                 if (values.Length != 4)
                     throw new ArgumentException("Pot decorations require four faces.", nameof(values));
                 foreach (var value in values)
-                {
-                    writer.WriteBoolean(value is not null);
-                    if (value is not null)
-                        writer.WriteItemStackTemplate(value);
-                }
+                    writer.WriteOptionalItemStackTemplate(value);
             }, reader => Enumerable.Range(0, 4)
                 .Select(_ => reader.ReadBoolean() ? reader.ReadItemStackTemplate() : null!)
                 .ToImmutableArray(), ComponentCopies.Stacks);
@@ -528,13 +524,7 @@ public static partial class ComponentBuilder
         BuildSimpleComponent(
             DataComponentType.Container,
             "minecraft:container",
-            (writer, values) => writer.WriteLengthPrefixedArray(value =>
-            {
-                var present = value is not null && !value.IsAir && value.Count > 0;
-                writer.WriteBoolean(present);
-                if (present)
-                    writer.WriteItemStackTemplate(value!);
-            }, values.AsSpan()),
+            (writer, values) => writer.WriteLengthPrefixedArray(writer.WriteOptionalItemStackTemplate, values.AsSpan()),
             reader => reader.ReadLengthPrefixedArray(() => reader.ReadBoolean()
                 ? reader.ReadItemStackTemplate() : null!).ToImmutableArray(),
             ComponentCopies.Stacks);

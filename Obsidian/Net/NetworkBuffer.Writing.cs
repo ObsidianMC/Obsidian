@@ -428,6 +428,34 @@ public partial class NetworkBuffer : INetStreamWriter
 
     public void WriteItemStackTemplate(ItemStack value) => this.WriteItemStackPatch(value, false, true);
 
+    public void WriteOptionalItemStackTemplate(ItemStack? value)
+    {
+        var present = value is not null && !value.IsAir && value.Count > 0;
+        if (!present || this.IdMaps is null)
+        {
+            this.WriteBoolean(present);
+            if (present)
+                this.WriteItemStackTemplate(value!);
+
+            return;
+        }
+
+        // Like an optional stack, a template naming an entry the connection lacks is written as absent.
+        var encoded = new NetworkBuffer { IdMaps = this.IdMaps };
+        try
+        {
+            encoded.WriteItemStackTemplate(value!);
+        }
+        catch (MissingRegistryEntryException)
+        {
+            this.WriteBoolean(false);
+            return;
+        }
+
+        this.WriteBoolean(true);
+        this.Write(encoded.data.AsSpan(0, encoded.Offset));
+    }
+
     private void WriteItemStackPatch(ItemStack? value, bool delimitedComponents, bool template = false)
     {
         value ??= ItemStack.Air;
@@ -438,8 +466,14 @@ public partial class NetworkBuffer : INetStreamWriter
         var itemId = this.RemoteItemId(item.Id);
         if (value.Count <= 0 || value.IsAir || itemId < 0)
         {
+            // A template can't be empty. One naming an item the connection lacks throws like a required stack
+            // (WriteRequiredItemStack), so the enclosing optional stack is written as nothing.
+            if (template && itemId < 0 && !value.IsAir)
+                throw new MissingRegistryEntryException(RegistryIdMaps.Items, item.Id);
+
             if (template)
                 throw new InvalidDataException("Expected an available, nonempty item template.");
+
             this.WriteVarInt(0);
             return;
         }
