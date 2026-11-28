@@ -84,7 +84,8 @@ class PlayerPhysicsFixtures {
             if (attribute == Attributes.GRAVITY) {
                 return .08;
             }
-            return 0;
+            // Other attributes, like 26.2's friction and air drag modifiers, keep their defaults.
+            return attribute.value().getDefaultValue();
         }
 
         @Override
