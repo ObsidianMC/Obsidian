@@ -23,7 +23,12 @@ namespace Obsidian.Tests;
 /// Pregeneration stages the Mojang generator's area a tile at a time, saving each tile and unloading the chunks no
 /// tile left needs.
 /// </summary>
+/// <remarks>
+/// The vanilla overworld carves with the plugins' current carvers, which plugin tests change, so these run one at
+/// a time with them.
+/// </remarks>
 [Trait("Category", TestCategory.Worldgen)]
+[Collection(nameof(PluginTagFiles))]
 public sealed class Pregeneration
 {
     // Generating the area takes most of TestServerFactory.TestTimeout in a debug build on its own, so the parallel
