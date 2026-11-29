@@ -52,7 +52,7 @@ public class AbstractHorse : Animal, IRideable
             actions.AddGoal(3, new FollowParentGoal(this));
             actions.AddGoal(5, new HorseGrazeGoal(this));
         }
-        actions.AddGoal(6, new RandomStrollGoal(this, 1));
+        actions.AddGoal(6, new WaterAvoidingRandomStrollGoal(this, 0.7f));
         actions.AddGoal(7, new LookAtPlayerGoal(this, 6));
         actions.AddGoal(8, new RandomLookAroundGoal(this));
     }

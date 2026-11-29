@@ -7,6 +7,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:creaking")]
 public sealed partial class Creaking : PathfinderMob
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        0;
+
     public bool CanMove { get; private set; } = true;
     public bool Active { get; private set; }
     public bool TearingDown { get; private set; }

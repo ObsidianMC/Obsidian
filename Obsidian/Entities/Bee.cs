@@ -9,6 +9,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:bee")]
 public sealed partial class Bee : FarmAnimal
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        Terrain.GetBlock(position)?.IsAir == true ? 10 : 0;
+
     private int pollinationTicks;
     private int stingTicks;
     private int searchCooldown;

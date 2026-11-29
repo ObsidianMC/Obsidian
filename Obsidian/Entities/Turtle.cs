@@ -8,6 +8,16 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:turtle")]
 public sealed partial class Turtle : FarmAnimal
 {
+    internal bool GoingHome { get; set; }
+
+    internal override float GetWalkTargetValue(Vector position)
+    {
+        if (!GoingHome && AI.RandomPosition.IsWater(this, position))
+            return 10;
+        var sand = Terrain.GetBlock(position - Vector.Up)?.RegistryId is BlockIds.Sand or BlockIds.RedSand;
+        return sand ? 10 : WalkLightValue(position);
+    }
+
     // Vanilla's Turtle.thunderHit: lightning kills it outright, without setting it on fire.
     internal override ValueTask ThunderHitAsync(LightningBolt bolt) =>
         DamageCombatAsync(this, float.MaxValue, CombatDamageKind.Lightning);

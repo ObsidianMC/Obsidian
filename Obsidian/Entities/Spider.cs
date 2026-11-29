@@ -7,6 +7,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:spider")]
 public partial class Spider : PathfinderMob
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        -WalkLightValue(position);
+
     private bool climbing;
     public Spider() => Type = EntityType.Spider;
     protected override bool UsesAi => true;
@@ -64,7 +67,7 @@ public partial class Spider : PathfinderMob
         actions.AddGoal(1, new FloatGoal(this));
         actions.AddGoal(2, new SpiderLeapGoal(this));
         actions.AddGoal(3, new SpiderAttackGoal(this));
-        actions.AddGoal(5, new RandomStrollGoal(this, 0.8f));
+        actions.AddGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.8f));
         actions.AddGoal(6, new LookAtPlayerGoal(this, 8));
         actions.AddGoal(7, new RandomLookAroundGoal(this));
         targets.AddGoal(1, new HurtByTargetGoal(this));

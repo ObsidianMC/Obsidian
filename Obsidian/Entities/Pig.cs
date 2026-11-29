@@ -71,7 +71,7 @@ public sealed partial class Pig : Animal, IItemSteerable
             new AI.TemptGoal(this, item => item is { Count: > 0, Holder.Id: ItemIds.CarrotOnAStick }));
         actionGoals.AddGoal(4, new AI.TemptGoal(this, IsFood));
         actionGoals.AddGoal(5, new AI.FollowParentGoal(this));
-        actionGoals.AddGoal(6, new AI.RandomStrollGoal(this, 1));
+        actionGoals.AddGoal(6, new AI.WaterAvoidingRandomStrollGoal(this, 1));
         actionGoals.AddGoal(7, new AI.LookAtPlayerGoal(this, 6));
         actionGoals.AddGoal(8, new AI.RandomLookAroundGoal(this));
     }

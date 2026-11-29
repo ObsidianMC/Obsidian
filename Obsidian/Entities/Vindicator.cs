@@ -8,6 +8,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:vindicator")]
 public sealed partial class Vindicator : PathfinderMob
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        -WalkLightValue(position);
+
     public bool Johnny { get; set; }
     public Vindicator() => Type = EntityType.Vindicator;
     protected override bool UsesAi => true;

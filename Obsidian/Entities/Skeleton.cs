@@ -8,6 +8,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:skeleton")]
 public partial class Skeleton : PathfinderMob
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        -WalkLightValue(position);
+
     public Skeleton() => Type = EntityType.Skeleton;
     protected override bool UsesAi => true;
     protected override string? SoundName => "skeleton";
@@ -26,7 +29,7 @@ public partial class Skeleton : PathfinderMob
         actions.AddGoal(3, new AvoidEntityGoal(this, entity => entity.Type == EntityType.Wolf, 6, 1.2f));
         actions.AddGoal(4, new BowAttackGoal(this));
         actions.AddGoal(4, new SkeletonMeleeGoal(this));
-        actions.AddGoal(5, new RandomStrollGoal(this, 1));
+        actions.AddGoal(5, new WaterAvoidingRandomStrollGoal(this, 1));
         actions.AddGoal(6, new LookAtPlayerGoal(this, 8));
         actions.AddGoal(6, new RandomLookAroundGoal(this));
         targets.AddGoal(1, new HurtByTargetGoal(this));

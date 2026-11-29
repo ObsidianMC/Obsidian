@@ -35,7 +35,7 @@ public sealed partial class SnowGolem : PathfinderMob, IShearable
     protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
     {
         actions.AddGoal(1, new SnowGolemAttackGoal(this));
-        actions.AddGoal(2, new RandomStrollGoal(this, 1));
+        actions.AddGoal(2, new WaterAvoidingRandomStrollGoal(this, 1, 1.0000001E-5f));
         actions.AddGoal(3, new LookAtPlayerGoal(this, 6));
         actions.AddGoal(4, new RandomLookAroundGoal(this));
         targets.AddGoal(1, new NearestAttackableTargetGoal(this, entity => entity is Mob mob &&

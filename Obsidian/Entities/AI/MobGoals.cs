@@ -3,6 +3,84 @@ namespace Obsidian.Entities.AI;
 
 internal static class RandomPosition
 {
+    /// <summary>
+    /// DefaultRandomPos/LandRandomPos's ten sampled blocks. Draws and strict score comparison are seed-visible:
+    /// X, Y, Z, then the two home-bias doubles. Land candidates rise out of solids only after the stability test.
+    /// </summary>
+    internal static VectorD? Find(PathfinderMob mob, int horizontal, int vertical, bool land)
+    {
+        VectorD? best = null;
+        var score = double.NegativeInfinity;
+        var home = mob.WanderHomeRadius >= 0 ? mob.WanderHome : null;
+        var restrict = home is Vector center &&
+            (mob.Position - new VectorD(center.X + 0.5, center.Y + 0.5, center.Z + 0.5)).MagnitudeSquared()
+                < Math.Pow(mob.WanderHomeRadius + horizontal + 1.0, 2);
+
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            var x = (double)(mob.Random.Next(2 * horizontal + 1) - horizontal);
+            var y = mob.Random.Next(2 * vertical + 1) - vertical;
+            var z = (double)(mob.Random.Next(2 * horizontal + 1) - horizontal);
+            if (home is Vector bias && horizontal > 1)
+            {
+                x += (mob.Position.X > bias.X ? -1 : 1) * mob.Random.NextDouble() * horizontal / 2.0;
+                z += (mob.Position.Z > bias.Z ? -1 : 1) * mob.Random.NextDouble() * horizontal / 2.0;
+            }
+
+            var sampled = (Vector)(mob.Position + new VectorD(x, y, z)).Floor();
+            if (mob.Level is AbstractLevel level && level.IsOutsideBuildHeight(sampled.Y))
+                continue;
+            if (restrict && home is Vector boundary &&
+                ((VectorD)sampled - (VectorD)boundary).MagnitudeSquared()
+                    >= (double)mob.WanderHomeRadius * mob.WanderHomeRadius)
+                continue;
+            if (!Stable(mob, sampled))
+                continue;
+
+            var candidate = sampled;
+            if (land)
+            {
+                while (mob.Terrain.GetBlock(candidate)?.IsSolid() == true)
+                {
+                    candidate += Vector.Up;
+                    if (mob.Level is AbstractLevel bounds && bounds.IsOutsideBuildHeight(candidate.Y - 1))
+                        break;
+                }
+                if (IsWater(mob, candidate))
+                    continue;
+            }
+            var type = PathTypeClassifier.Static(mob.Terrain, candidate.X, candidate.Y, candidate.Z);
+            if (mob.GetPathfindingMalus(type) != 0)
+                continue;
+
+            var weight = mob.GetWalkTargetValue(candidate);
+            if (!(weight > score))
+                continue;
+            score = weight;
+            best = new VectorD(candidate.X + 0.5, candidate.Y, candidate.Z + 0.5);
+        }
+        return best;
+    }
+
+    private static bool Stable(PathfinderMob mob, Vector position)
+    {
+        // PathNavigation.isStableDestination; Bee supplies its own flying-navigation predicate.
+        var below = mob.Terrain.GetBlock(position - Vector.Up);
+        if (mob is Bee)
+            return below is { IsAir: false };
+        if (mob.FlyingNavigation)
+        {
+            var block = mob.Terrain.GetBlock(position);
+            return block?.HasFullTopCollisionFace() == true;
+        }
+        return below?.IsSolidRender() == true;
+    }
+
+    internal static bool IsWater(PathfinderMob mob, Vector position) =>
+        mob.Terrain.GetBlock(position) is IBlock block && WorldData.Fluids.FluidState.Of(block).IsWater;
+
+    // Other goals still use the pre-existing directional/column-search approximation. Keep that overload
+    // separate from the seeded stroll and panic sampling until those goals receive their own vanilla captures.
     public static VectorD? Find(PathfinderMob mob, int horizontalRange, VectorD? awayFrom = null)
     {
         var evaluator = new WalkNodeEvaluator(mob.PathBody);
@@ -84,61 +162,141 @@ public abstract class NavigationGoal(PathfinderMob mob, float speed) : Goal
 
 public sealed class PanicGoal(PathfinderMob mob, float speed) : NavigationGoal(mob, speed)
 {
-    private VectorD destination;
+    internal VectorD Destination { get; private set; }
+    internal string DamageTag { get; init; } = "minecraft:panic_causes";
 
     public override bool CanUse()
     {
-        if (!Mob.Burning && (!Mob.PanicsWhenHurt || Mob.LastAttacker == null || Mob.AiTick - Mob.LastHurtTick > 100))
+        if (Mob.RecentDamageKind is not CombatDamageKind kind)
+            return false;
+        var identifier = DamageIdentifier(kind);
+        if (!CodecRegistry.DamageType.All.TryGetValue(identifier, out var damage)
+            || !TagsRegistry.Contains("damage_type", DamageTag, damage.Id))
             return false;
 
-        VectorD? position = null;
-        if (Mob.Burning)
+        var water = Mob.Burning ? FindWater() : null;
+        var position = water ?? RandomPosition.Find(Mob, 5, 4, land: false);
+        if (position is not VectorD point)
+            return false;
+        Destination = point;
+        return true;
+    }
+
+    private VectorD? FindWater()
+    {
+        var origin = (Vector)Mob.Position.Floor();
+        var block = Mob.Terrain.GetBlock(origin);
+        if (block is null || BlockCollisionShapes.Get(Mob.Level, origin, block).Count != 0)
+            return null;
+
+        // BlockPos's Manhattan order: increasing distance, X then Y ascending, positive Z before its mirror.
+        for (var distance = 0; distance <= 11; distance++)
         {
-            var origin = (Vector)Mob.Position.Floor();
-            for (var x = origin.X - 5; x <= origin.X + 5; x++)
+            for (var x = -Math.Min(5, distance); x <= Math.Min(5, distance); x++)
             {
-                for (var y = origin.Y - 1; y <= origin.Y + 1; y++)
+                var reachY = Math.Min(1, distance - Math.Abs(x));
+                for (var y = -reachY; y <= reachY; y++)
                 {
-                    for (var z = origin.Z - 5; z <= origin.Z + 5; z++)
+                    var z = distance - Math.Abs(x) - Math.Abs(y);
+                    if (z > 5)
+                        continue;
+                    var point = origin + new Vector(x, y, z);
+                    if (RandomPosition.IsWater(Mob, point))
+                        return (VectorD)point;
+                    if (z != 0)
                     {
-                        var waterPoint = new VectorD(x + 0.5f, y, z + 0.5f);
-                        if (Mob.Terrain.GetBlock(new Vector(x, y, z))?.RegistryId == BlockIds.Water &&
-                            (position == null || (waterPoint - Mob.Position).MagnitudeSquared() < (position.Value - Mob.Position).MagnitudeSquared()))
-                        {
-                            position = waterPoint;
-                        }
+                        point.Z = origin.Z - z;
+                        if (RandomPosition.IsWater(Mob, point))
+                            return (VectorD)point;
                     }
                 }
             }
         }
-        position ??= RandomPosition.Find(Mob, 5);
-        if (position is not VectorD point)
-            return false;
-        destination = point;
-        return true;
+        return null;
     }
 
-    public override void Start() => MoveTo(destination);
+    // CombatDamageKind groups some sources (lava/fire contact and projectile subtypes). These groups have the
+    // same membership in the default panic tag. The generated entries include vanilla's nested tag references.
+    private static string DamageIdentifier(CombatDamageKind kind) => "minecraft:" + (kind switch
+    {
+        CombatDamageKind.Melee => "mob_attack",
+        CombatDamageKind.Projectile => "arrow",
+        CombatDamageKind.Fall => "fall",
+        CombatDamageKind.Fire => "on_fire",
+        CombatDamageKind.FireContact => "in_fire",
+        CombatDamageKind.Explosion => "explosion",
+        CombatDamageKind.Magic => "magic",
+        CombatDamageKind.Starvation => "starve",
+        CombatDamageKind.Void => "out_of_world",
+        CombatDamageKind.SonicBoom => "sonic_boom",
+        CombatDamageKind.Suffocation => "in_wall",
+        CombatDamageKind.Freezing => "freeze",
+        CombatDamageKind.HotFloor => "hot_floor",
+        CombatDamageKind.Thorns => "thorns",
+        CombatDamageKind.Drowning => "drown",
+        CombatDamageKind.FallingStalactite => "falling_stalactite",
+        CombatDamageKind.SweetBerryBush => "sweet_berry_bush",
+        CombatDamageKind.Lightning => "lightning_bolt",
+        CombatDamageKind.Cactus => "cactus",
+        CombatDamageKind.Campfire => "campfire",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+    });
+
+    public override void Start() => MoveTo(Destination);
     public override bool CanContinue() => Navigation.IsNavigating;
+
+    // PanicGoal.stop does not cancel navigation: a newly selected move goal may already have replaced the path.
+    public override void Stop() { }
 }
 
-public sealed class RandomStrollGoal(PathfinderMob mob, float speed) : NavigationGoal(mob, speed)
+public class RandomStrollGoal : NavigationGoal
 {
-    private VectorD destination;
+    private readonly int interval;
+
+    public RandomStrollGoal(PathfinderMob mob, float speed) : this(mob, speed, 120) { }
+
+    internal RandomStrollGoal(PathfinderMob mob, float speed, int interval) : base(mob, speed)
+    {
+        this.interval = interval;
+    }
+
+    internal VectorD Destination { get; private set; }
+
+    internal static RandomStrollGoal ForAnimal(FarmAnimal mob) => mob switch
+    {
+        Strider => new RandomStrollGoal(mob, 1, 60),
+        Rabbit => new WaterAvoidingRandomStrollGoal(mob, 0.6f),
+        _ => new WaterAvoidingRandomStrollGoal(mob, 1)
+    };
 
     public override bool CanUse()
     {
-        if (Mob.AttackTarget != null || Mob.Random.Next(60) != 0)
+        if (Mob.HasWanderController || Mob.NoActionTime >= 100 || Mob.Random.Next((interval + 1) / 2) != 0)
             return false;
-        var position = RandomPosition.Find(Mob, 10);
+        var position = GetPosition();
         if (position is not VectorD point)
             return false;
-        destination = point;
+        Destination = point;
         return true;
     }
 
-    public override void Start() => MoveTo(destination);
-    public override bool CanContinue() => Navigation.IsNavigating;
+    private protected virtual VectorD? GetPosition() => RandomPosition.Find(Mob, 10, 7, land: false);
+
+    public override void Start() => MoveTo(Destination);
+    public override bool CanContinue() => Navigation.IsNavigating && !Mob.HasWanderController;
+}
+
+internal sealed class WaterAvoidingRandomStrollGoal(PathfinderMob mob, float speed, float probability = 0.001f)
+    : RandomStrollGoal(mob, speed)
+{
+    private protected override VectorD? GetPosition()
+    {
+        if (Mob.InWater)
+            return RandomPosition.Find(Mob, 15, 7, land: true) ?? base.GetPosition();
+        return Mob.Random.NextSingle() >= probability
+            ? RandomPosition.Find(Mob, 10, 7, land: true)
+            : base.GetPosition();
+    }
 }
 
 public sealed class LookAtPlayerGoal(Mob mob, float range) : Goal

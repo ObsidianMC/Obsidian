@@ -7,6 +7,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:breeze")]
 public sealed partial class Breeze : PathfinderMob
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        -WalkLightValue(position);
+
     // Vanilla's breeze sets itself up only as every mob does: Mob.finalizeSpawn, from the level's random.
     internal override SpawnCompanions FinalizeBareSpawn(AbstractLevel level, IRandomSource random)
     {

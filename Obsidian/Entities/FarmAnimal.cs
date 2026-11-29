@@ -19,7 +19,7 @@ public abstract class FarmAnimal : Animal
         actions.AddGoal(2, new BreedGoal(this));
         actions.AddGoal(3, new TemptGoal(this, CanEat, TemptSpeed));
         actions.AddGoal(4, new FollowParentGoal(this));
-        actions.AddGoal(6, new RandomStrollGoal(this, 1));
+        actions.AddGoal(6, RandomStrollGoal.ForAnimal(this));
         actions.AddGoal(7, new LookAtPlayerGoal(this, 6));
         actions.AddGoal(8, new RandomLookAroundGoal(this));
     }

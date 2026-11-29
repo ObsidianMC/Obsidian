@@ -37,7 +37,7 @@ public sealed partial class WanderingTrader : AgeableMob
         actions.AddGoal(1, new PanicGoal(this, 0.5f));
         actions.AddGoal(1, new TraderAvoidGoal(this));
         actions.AddGoal(2, new TraderWanderGoal(this));
-        actions.AddGoal(7, new RandomStrollGoal(this, 1));
+        actions.AddGoal(7, new WaterAvoidingRandomStrollGoal(this, 0.35f));
         actions.AddGoal(9, new LookAtPlayerGoal(this, 3));
         actions.AddGoal(10, new RandomLookAroundGoal(this));
     }

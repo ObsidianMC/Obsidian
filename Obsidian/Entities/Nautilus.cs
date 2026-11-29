@@ -9,6 +9,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:nautilus")]
 public partial class Nautilus : FarmAnimal, IRideableJumping
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        0;
+
     protected const byte NautilusMetadataCount = AgeableMetadataCount + 3;
 
     public Guid Owner { get; private set; }

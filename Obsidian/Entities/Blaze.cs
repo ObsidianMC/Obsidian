@@ -5,6 +5,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:blaze")]
 public sealed partial class Blaze : PathfinderMob
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        -WalkLightValue(position);
+
     internal bool Charged { get; set; }
     private int heightOffsetTicks;
     private float heightOffset;
@@ -20,7 +23,7 @@ public sealed partial class Blaze : PathfinderMob
     protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
     {
         actions.AddGoal(4, new BlazeAttackGoal(this));
-        actions.AddGoal(5, new RandomStrollGoal(this, 1));
+        actions.AddGoal(5, new WaterAvoidingRandomStrollGoal(this, 1, 0));
         actions.AddGoal(6, new LookAtPlayerGoal(this, 8));
         actions.AddGoal(7, new RandomLookAroundGoal(this));
         targets.AddGoal(1, new HurtByTargetGoal(this));

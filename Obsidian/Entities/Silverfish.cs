@@ -8,6 +8,15 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:silverfish")]
 public sealed partial class Silverfish : PathfinderMob
 {
+    internal override float GetWalkTargetValue(Vector position)
+    {
+        var host = Terrain.GetBlock(position - Vector.Up)?.RegistryId;
+        var infestable = host is BlockIds.Stone or BlockIds.Cobblestone or BlockIds.StoneBricks
+            or BlockIds.MossyStoneBricks or BlockIds.CrackedStoneBricks or BlockIds.ChiseledStoneBricks
+            or BlockIds.Deepslate;
+        return infestable ? 10 : -WalkLightValue(position);
+    }
+
     // Vanilla's silverfish sets itself up only as every mob does: Mob.finalizeSpawn, from the level's random.
     internal override SpawnCompanions FinalizeBareSpawn(AbstractLevel level, IRandomSource random)
     {

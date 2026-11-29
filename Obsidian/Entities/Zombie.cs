@@ -8,6 +8,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:zombie")]
 public partial class Zombie : PathfinderMob, IAgeable
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        -WalkLightValue(position);
+
     public Zombie() => Type = EntityType.Zombie;
 
     protected override bool UsesAi => true;
@@ -40,7 +43,7 @@ public partial class Zombie : PathfinderMob, IAgeable
         ((Navigator)Navigator!).CanOpenDoors = CanBreakDoors;
         actionGoals.AddGoal(1, new BreakDoorGoal(this));
         actionGoals.AddGoal(3, new ZombieAttackGoal(this));
-        actionGoals.AddGoal(7, new RandomStrollGoal(this, 1));
+        actionGoals.AddGoal(7, new WaterAvoidingRandomStrollGoal(this, 1));
         actionGoals.AddGoal(8, new LookAtPlayerGoal(this, 8));
         actionGoals.AddGoal(8, new RandomLookAroundGoal(this));
         targetGoals.AddGoal(1, new HurtByTargetGoal(this));

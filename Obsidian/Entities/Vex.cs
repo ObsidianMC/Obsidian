@@ -9,6 +9,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:vex")]
 public sealed partial class Vex : PathfinderMob
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        -WalkLightValue(position);
+
     internal bool Charging { get; set; }
     internal Guid OwnerUuid { get; set; }
     public Vector? BoundPosition { get; set; }

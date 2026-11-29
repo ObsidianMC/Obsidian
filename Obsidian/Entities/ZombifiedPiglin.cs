@@ -21,7 +21,7 @@ public sealed partial class ZombifiedPiglin : Zombie
     protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
     {
         actions.AddGoal(2, new MeleeAttackGoal(this));
-        actions.AddGoal(7, new RandomStrollGoal(this, 1));
+        actions.AddGoal(7, new WaterAvoidingRandomStrollGoal(this, 1));
         actions.AddGoal(8, new LookAtPlayerGoal(this, 8));
         actions.AddGoal(8, new RandomLookAroundGoal(this));
         targets.AddGoal(1, new NearestAttackableTargetGoal(this, target => AngerTicks > 0 && target.Uuid == AngryAt));

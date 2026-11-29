@@ -6,6 +6,10 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:guardian")]
 public partial class Guardian : PathfinderMob
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        AI.RandomPosition.IsWater(this, position)
+            ? 10 + WalkLightValue(position) : -WalkLightValue(position);
+
     public Guardian() => Type = EntityType.Guardian;
     protected override bool UsesAi => true;
     internal override bool Hostile => true;
@@ -27,7 +31,7 @@ public partial class Guardian : PathfinderMob
     protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
     {
         actions.AddGoal(4, new GuardianAttackGoal(this));
-        actions.AddGoal(7, new RandomStrollGoal(this, 1));
+        actions.AddGoal(7, new RandomStrollGoal(this, 1, 80));
         actions.AddGoal(8, new LookAtPlayerGoal(this, 8));
         actions.AddGoal(9, new RandomLookAroundGoal(this));
         targets.AddGoal(1, new NearestAttackableTargetGoal(this, target => (target.Type is EntityType.Player or EntityType.Squid or EntityType.GlowSquid or EntityType.Axolotl) &&

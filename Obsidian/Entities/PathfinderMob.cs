@@ -1,9 +1,23 @@
 ﻿using Obsidian.Entities.AI;
+using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
 
 public class PathfinderMob : Mob
 {
+    internal virtual float GetWalkTargetValue(Vector position) => 0;
+
+    // LevelReader.getPathfindingCostFromLightLevels: shaped local brightness, including dimension ambient light.
+    internal float WalkLightValue(Vector position)
+    {
+        if (Level is not Obsidian.WorldData.AbstractLevel level)
+            return -0.5f;
+        var light = Obsidian.WorldData.Growth.RawBrightness(level, position, level.SkyDarken()) / 15.0f;
+        var curved = light / (4.0f - 3.0f * light);
+        var ambient = level.DimensionType?.Element.AmbientLight ?? 0;
+        return curved + ambient * (1 - curved) - 0.5f;
+    }
+
     // Vanilla Mob's per-type malus, starting from the generated PathType defaults; species constructors override entries.
     private readonly float[] pathfindingMalus = CreateDefaultMalus();
 

@@ -94,7 +94,7 @@ public sealed partial class Wolf : Animal
         actions.AddGoal(4, new MeleeAttackGoal(this));
         actions.AddGoal(5, new WolfFollowOwnerGoal(this));
         actions.AddGoal(6, new BreedGoal(this));
-        actions.AddGoal(7, new RandomStrollGoal(this, 1));
+        actions.AddGoal(7, new WaterAvoidingRandomStrollGoal(this, 1));
         actions.AddGoal(8, new LookAtPlayerGoal(this, 8));
         actions.AddGoal(9, new RandomLookAroundGoal(this));
         targets.AddGoal(1, new WolfRetaliateGoal(this));

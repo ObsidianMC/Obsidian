@@ -9,6 +9,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:warden")]
 public sealed partial class Warden : PathfinderMob
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        0;
+
     private const int AngryThreshold = 80;
     private readonly Dictionary<Guid, int> anger = [];
     private int projectileMemoryTicks;

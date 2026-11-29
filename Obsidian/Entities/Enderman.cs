@@ -6,6 +6,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:enderman")]
 public sealed partial class Enderman : PathfinderMob
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        0;
+
     public IBlock? CarriedBlock { get; set; }
     internal long AngerTicks { get; set; }
     internal Guid AngryAt { get; set; }
@@ -25,7 +28,7 @@ public sealed partial class Enderman : PathfinderMob
     {
         actions.AddGoal(1, new EndermanStareGoal(this));
         actions.AddGoal(2, new MeleeAttackGoal(this));
-        actions.AddGoal(7, new RandomStrollGoal(this, 1));
+        actions.AddGoal(7, new WaterAvoidingRandomStrollGoal(this, 1, 0));
         actions.AddGoal(8, new LookAtPlayerGoal(this, 8));
         actions.AddGoal(9, new RandomLookAroundGoal(this));
         targets.AddGoal(3, new NearestAttackableTargetGoal(this, target => target.Type == EntityType.Endermite));

@@ -26,7 +26,7 @@ public sealed partial class Ocelot : Animal
             !CanEat(player.GetHeldItem()) && !CanEat(player.GetOffHandItem()), 16, 1.33f));
         actions.AddGoal(5, new MeleeAttackGoal(this, 1.2f));
         actions.AddGoal(6, new FollowParentGoal(this));
-        actions.AddGoal(7, new RandomStrollGoal(this, 0.8f));
+        actions.AddGoal(7, new WaterAvoidingRandomStrollGoal(this, 0.8f, 1.0000001E-5f));
         actions.AddGoal(8, new LookAtPlayerGoal(this, 6));
         actions.AddGoal(9, new RandomLookAroundGoal(this));
         targets.AddGoal(1, new NearestAttackableTargetGoal(this, entity => entity.Type == EntityType.Chicken));

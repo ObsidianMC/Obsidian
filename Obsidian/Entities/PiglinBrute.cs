@@ -9,6 +9,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:piglin_brute")]
 public sealed partial class PiglinBrute : PathfinderMob
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        -WalkLightValue(position);
+
     public bool IsImmuneToZombification { get; set; }
     internal int TimeInOverworld { get; set; }
     public PiglinBrute() => Type = EntityType.PiglinBrute;

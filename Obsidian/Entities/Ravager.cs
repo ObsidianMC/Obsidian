@@ -7,6 +7,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:ravager")]
 public sealed partial class Ravager : PathfinderMob
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        -WalkLightValue(position);
+
     private int attackTicks;
     private int stunTicks;
     private int roarTicks;
@@ -23,7 +26,7 @@ public sealed partial class Ravager : PathfinderMob
     {
         actions.AddGoal(0, new FloatGoal(this));
         actions.AddGoal(4, new RavagerMeleeGoal(this));
-        actions.AddGoal(5, new RandomStrollGoal(this, 0.4f));
+        actions.AddGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.4f));
         actions.AddGoal(6, new LookAtPlayerGoal(this, 6));
         actions.AddGoal(10, new RandomLookAroundGoal(this));
         targets.AddGoal(1, new HurtByTargetGoal(this));

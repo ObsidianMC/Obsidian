@@ -7,6 +7,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:endermite")]
 public sealed partial class Endermite : PathfinderMob
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        -WalkLightValue(position);
+
     private const int MaximumLifetime = 2400;
     public int Lifetime { get; internal set; }
     public Endermite() => Type = EntityType.Endermite;
@@ -20,7 +23,7 @@ public sealed partial class Endermite : PathfinderMob
     {
         actions.AddGoal(1, new FloatGoal(this));
         actions.AddGoal(2, new MeleeAttackGoal(this));
-        actions.AddGoal(3, new RandomStrollGoal(this, 1));
+        actions.AddGoal(3, new WaterAvoidingRandomStrollGoal(this, 1));
         actions.AddGoal(7, new LookAtPlayerGoal(this, 8));
         actions.AddGoal(8, new RandomLookAroundGoal(this));
         targets.AddGoal(1, new HurtByTargetGoal(this));

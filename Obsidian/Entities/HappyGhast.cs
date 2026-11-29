@@ -8,7 +8,17 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:happy_ghast")]
 public sealed partial class HappyGhast : FarmAnimal, IRideable
 {
+    internal override float GetWalkTargetValue(Vector position)
+    {
+        if (Terrain.GetBlock(position)?.IsAir != true)
+            return 0;
+        var aboveGround = Terrain.GetBlock(position - Vector.Up)?.IsAir == true &&
+            Terrain.GetBlock(position - Vector.Up * 2)?.IsAir == false;
+        return aboveGround ? 10 : 5;
+    }
+
     private int stillTimeout;
+    internal bool WanderStillTimeout => stillTimeout > 0;
     private VectorD? home;
     protected override int MaximumPassengers => 4;
 
