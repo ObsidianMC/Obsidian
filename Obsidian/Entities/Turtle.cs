@@ -185,5 +185,5 @@ internal sealed class TurtleLayEggGoal(Turtle turtle) : NavigationGoal(turtle, 1
 
 internal sealed class TurtleRandomStrollGoal(Turtle turtle) : RandomStrollGoal(turtle, 1, 100)
 {
-    public override bool CanUse() => !turtle.InWater && !turtle.GoingHome && !turtle.HasEgg && base.CanUse();
+    public override bool CanStart() => !turtle.InWater && !turtle.GoingHome && !turtle.HasEgg && base.CanStart();
 }

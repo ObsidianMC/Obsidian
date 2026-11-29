@@ -108,8 +108,9 @@ capture. Context-adapter and caller ordering remain in the inventory.
 
 The original public `RandomStrollGoal(PathfinderMob, float)` constructor remains. Its interval overload is internal,
 so existing compiled callers keep binding to the same two-argument constructor instead of failing with
-MissingMethodException. The class is now non-sealed for the internal water-avoiding subclass; no goal member renames
-or new Obsidian.API surface are included.
+MissingMethodException. The class is non-sealed for the internal water-avoiding subclass. On the integrated phase-1
+branch, goal members use CanStart/StartAsync and GoalControls, and ConfigureAi registers stable IDs. The public
+vanilla factories keep their signatures; replay scenarios also exercise RandomStroll and Panic through those factories.
 
 ## Registration changes
 
@@ -175,7 +176,7 @@ the replay checks its removal decision, idle counter and next signed integer tog
   not replace Obsidian's underlying navigation implementation. Terrain reads only loaded chunks, and existing path
   classification/collision behavior still limits wider parity. Other specialized or plugin navigators need captures.
 - The goal's player-controller predicate follows native saddle, steering-item and HappyGhast timeout conditions,
-  but mounted tick handling still pauses entire selectors in existing mount code; disabled controls are phase 1.
+  and the integrated phase-1 code handles riding-disabled controls separately from plugin-disabled controls.
   The fixture covers a controlling mob and a non-controlling slime, not player-mount interaction sequences.
 - CombatDamageKind groups source identifiers: fire contact includes lava, melee includes player/mob attacks,
   and projectile subtypes are grouped. Those groups have identical default panic membership. Custom source/tag
@@ -185,7 +186,8 @@ the replay checks its removal decision, idle counter and next signed integer tog
   burning/freezing trigger; species panic behavior outside it needs separate captures.
 - Default random seed clocks are intentionally process-specific; Gaussian arithmetic permits 1e-15 cross-runtime
   error. Lighting probes fix observed light levels and do not validate the world light engine or every dimension.
-- No Navigator, PathFinder, MeleeAttackGoal, other goal, plugin API or brain implementation is changed here.
+- The phase-3 behavior changes do not alter Navigator, PathFinder, MeleeAttackGoal or the brain implementation.
+  The integrated branch retains phase 1's goal API, target event routing, NoAI and riding-control changes.
 
 ### Old RandomPosition overload
 

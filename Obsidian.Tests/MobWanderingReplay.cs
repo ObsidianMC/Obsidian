@@ -184,7 +184,10 @@ public sealed class MobWanderingReplay
             }
             else
             {
-                goal = new RandomStrollGoal(mob, 1, input.GetProperty("interval").GetInt32());
+                var interval = input.GetProperty("interval").GetInt32();
+                goal = interval == 120
+                    ? Assert.IsAssignableFrom<RandomStrollGoal>(new AiBuilder(mob).Vanilla.RandomStroll(1))
+                    : new RandomStrollGoal(mob, 1, interval);
             }
             var random = Assert.IsType<MobRandom>(mob.Random);
             random.SetSeed(input.GetProperty("mobSeed").GetInt64());
@@ -208,7 +211,7 @@ public sealed class MobWanderingReplay
                                 sample.GetProperty("rawLight").GetInt32());
                         }
                     }
-                    var eligible = goal.CanUse();
+                    var eligible = goal.CanStart();
                     Assert.Equal(observation.GetProperty("canUse").GetBoolean(), eligible);
                     if (eligible)
                     {
@@ -244,13 +247,13 @@ public sealed class MobWanderingReplay
             mob.Burning = Bool(input, "fire");
             var random = Assert.IsType<MobRandom>(mob.Random);
             random.SetSeed(input.GetProperty("mobSeed").GetInt64());
-            var goal = new PanicGoal(mob, 1.25f);
+            var goal = Assert.IsType<PanicGoal>(new AiBuilder(mob).Vanilla.Panic(1.25f));
 
             FixtureCases.AssertAll(input.GetProperty("observations").EnumerateArray(),
                 observation => $"tick={observation.GetProperty("tick").GetInt32()}", observation =>
                 {
                     context.World.Time = 1000 + observation.GetProperty("tick").GetInt32();
-                    var eligible = goal.CanUse();
+                    var eligible = goal.CanStart();
                     Assert.Equal(observation.GetProperty("canUse").GetBoolean(), eligible);
                     if (eligible)
                     {

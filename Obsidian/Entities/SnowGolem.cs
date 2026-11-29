@@ -36,7 +36,8 @@ public sealed partial class SnowGolem : PathfinderMob, IShearable
     protected override void ConfigureAi(IAiBuilder ai)
     {
         ai.Goals.Add(1, "minecraft:snow_golem_attack", new SnowGolemAttackGoal(this));
-        ai.Goals.Add(2, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 1, 1.0000001E-5f));
+        ai.Goals.Add(2, "minecraft:water_avoiding_random_stroll",
+            new WaterAvoidingRandomStrollGoal(this, 1, 1.0000001E-5f));
         ai.Goals.Add(3, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
         ai.Goals.Add(4, "minecraft:random_look_around", new RandomLookAroundGoal(this));
         ai.TargetGoals.Add(
