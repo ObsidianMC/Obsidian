@@ -35,6 +35,24 @@ public sealed class MobWanderingReplay
             });
     }
 
+    // Callers written against System.Random may ask for an empty range, which Java never draws for: Obsidian answers
+    // as System.Random does, without consuming the mob's stream.
+    [Fact]
+    public void RandomEmptyRangesReturnTheirOnlyValueWithoutDrawing()
+    {
+        var random = new MobRandom(12345);
+        var untouched = new MobRandom(12345);
+
+        Assert.Equal(0, random.Next(0));
+        Assert.Equal(5, random.Next(5, 5));
+        Assert.Equal(0L, random.NextInt64(0));
+        Assert.Equal(7L, random.NextInt64(7, 7));
+        Assert.Throws<ArgumentOutOfRangeException>(() => random.Next(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => random.NextInt64(8, 7));
+
+        Assert.Equal(untouched.NextInt64(), random.NextInt64());
+    }
+
     private static void CheckDraw(MobRandom random, JsonElement draw)
     {
         var value = draw.GetProperty("value");
