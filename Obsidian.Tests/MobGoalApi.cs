@@ -165,22 +165,83 @@ public sealed class MobGoalApi
     public async Task CancelledTargetChangeFromAnInterruptingGoalKeepsTheTargetItReplaced()
     {
         await using var context = TestServerFactory.CreateServer($"mob-retarget-{Guid.NewGuid():N}");
+        MobTargetEventArgs? last = null;
+        var (zombie, first, attacker) = await InterruptTargetAsync(context, (targeting, _) =>
+        {
+            last = targeting;
+            targeting.Cancel();
+            return ValueTask.CompletedTask;
+        });
+
+        // The cancelled change keeps the pig it had, the change being from that pig.
+        Assert.Same(first, ((IMob)zombie).Target);
+        Assert.NotNull(last);
+        Assert.Same(attacker, last.Target);
+        Assert.Same(first, last.PreviousTarget);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task CancelledTargetChangeDoesNotRestoreATargetAHandlerChangedMeanwhile()
+    {
+        await using var context = TestServerFactory.CreateServer($"mob-retarget-set-{Guid.NewGuid():N}");
+        var other = (ILiving)context.World.SpawnEntity(position + new VectorD(0, 0, 3), EntityType.Pig);
+        var (zombie, _, _) = await InterruptTargetAsync(context, async (targeting, _) =>
+        {
+            // The target ends as it began, null, but it was changed: the dropped pig doesn't come back.
+            Assert.True(await targeting.Mob.SetTargetAsync(other, TargetReason.Custom));
+            Assert.True(await targeting.Mob.SetTargetAsync(null, TargetReason.Custom));
+            targeting.Cancel();
+        });
+
+        Assert.Null(((IMob)zombie).Target);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task CancelledTargetChangeDoesNotRestoreARemovedTarget()
+    {
+        await using var context = TestServerFactory.CreateServer($"mob-retarget-removed-{Guid.NewGuid():N}");
+        var (zombie, first, _) = await InterruptTargetAsync(context, async (targeting, first) =>
+        {
+            await first.RemoveAsync();
+            targeting.Cancel();
+        });
+
+        Assert.True(first.IsRemoved);
+        Assert.Null(((IMob)zombie).Target);
+    }
+
+    [Fact]
+    public void AddRefusesAnIdTheGoalsOwnPropertiesAddedFirst()
+    {
+        var selector = new GoalSelector();
+        var goal = new ReenteringGoal(() => selector.Add(1, "test:same", new RecordingGoal()));
+
+        Assert.Throws<ArgumentException>(() => selector.Add(0, "test:same", goal));
+
+        var entry = Assert.Single(selector.Entries);
+        Assert.Equal(1, entry.Priority);
+    }
+
+    // A zombie's nearest-target goal targets the nearer of two pigs; hurt by the other, its hurt-by goal interrupts the
+    // nearest-target goal, whose stop clears the target, then asks for the attacker. The handler sees that change's
+    // event, with the pig the zombie targeted first.
+    private static async Task<(Mob Zombie, Mob First, Mob Attacker)> InterruptTargetAsync(
+        RealServerContext context, Func<MobTargetEventArgs, Mob, ValueTask> onHurtBy)
+    {
         var zombie = (Mob)context.World.SpawnEntity(position, EntityType.Zombie);
         var first = (Mob)context.World.SpawnEntity(position + new VectorD(1, 0, 0), EntityType.Pig);
         var attacker = (Mob)context.World.SpawnEntity(position + new VectorD(6, 0, 0), EntityType.Pig);
-        var cancel = false;
-        MobTargetEventArgs? last = null;
+        var hurtBy = 0;
 
         context.EventDispatcher.RegisterEvent(null, (Func<MobTargetEventArgs, ValueTask>)(targeting =>
         {
-            last = targeting;
-            if (cancel)
-                targeting.Cancel();
+            if (!ReferenceEquals(targeting.Mob, zombie) || targeting.Reason is not TargetReason.HurtBy)
+                return ValueTask.CompletedTask;
 
-            return ValueTask.CompletedTask;
+            hurtBy++;
+            return onHurtBy(targeting, first);
         }));
 
-        // The zombie's nearest-target goal targets the nearer pig.
         IMob mob = zombie;
         foreach (var id in mob.TargetGoals.Entries.Select(entry => entry.Id).ToArray())
             mob.TargetGoals.Remove(id);
@@ -192,18 +253,12 @@ public sealed class MobGoalApi
 
         Assert.Same(first, mob.Target);
 
-        // Hurt by the other pig, its hurt-by goal interrupts the nearest-target goal, whose stop clears the target;
-        // the change it then asks for is cancelled, which keeps the pig it had.
         await zombie.DamageAsync(attacker, 1);
         mob.TargetGoals.Add(1, "test:hurt_by", vanilla.HurtByTarget());
-        cancel = true;
         await zombie.TargetGoals.TickAsync();
 
-        Assert.Same(first, mob.Target);
-        Assert.NotNull(last);
-        Assert.Equal(TargetReason.HurtBy, last.Reason);
-        Assert.Same(attacker, last.Target);
-        Assert.Same(first, last.PreviousTarget);
+        Assert.Equal(1, hurtBy);
+        return (zombie, first, attacker);
     }
 
     [Fact(Timeout = TestServerFactory.TestTimeout)]
@@ -281,6 +336,28 @@ public sealed class MobGoalApi
         }
 
         public override void Stop() => this.Stops++;
+    }
+
+    // Runs the given callback the first time its controls are read, as the selector wraps it.
+    private sealed class ReenteringGoal(Action onRead) : MobGoal
+    {
+        private bool read;
+
+        public override GoalControls Controls
+        {
+            get
+            {
+                if (!this.read)
+                {
+                    this.read = true;
+                    onRead();
+                }
+
+                return GoalControls.None;
+            }
+        }
+
+        public override bool CanStart() => true;
     }
 
     // On its first tick adds a goal and removes test:leaving, recording the set's identifiers meanwhile.
