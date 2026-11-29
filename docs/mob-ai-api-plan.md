@@ -88,7 +88,7 @@ Related: [mob parity](mob-parity.md) (per-species gaps), [mob parity follow-up](
     | `Silverfish` | 10 above an infestable block, else as a monster |
     | `Strider` | 10 in lava; negative infinity out of lava while in lava; else 0 |
     | `Hoglin` | −1 near a repellent, 10 on crimson nylium, else 0 |
-    | `HappyGhast` | 0 in an occupied block; 10 in air with air above and a block two below; other air 5 |
+    | `HappyGhast` | 0 if the block isn't empty; 10 if the block below is empty and the one two below isn't; else 5 |
     | `Giant` | Positive, from light |
     | `Axolotl`, `AbstractNautilus`, `Enderman`, `Pillager`, `Creaking`, `Warden` | 0 |
 
@@ -313,7 +313,7 @@ sealed class GolemBehavior : IEntityBehavior
 
 - A global `MobAiConfiguringEventArgs` hands plugins `(IMob, IAiBuilder)` for every mob, vanilla ones included, so a
   plugin can remove or replace `minecraft:random_stroll` on zombies without touching server types.
-- Ids could instead be supplied by the goal (a virtual `Id`), which makes `Add` shorter. Settle this in phase 1.
+- Ids are passed to `Add` (decided in phase 1), not supplied by a virtual `Id` on the goal.
 
 ### Compatibility
 
@@ -324,8 +324,14 @@ still plain classes whose assembly decides their plugin (`GoalSelector.RemoveGoa
 ## Phases
 
 Each phase is one PR against `26.3.x`. Phases 2 to 4 can run in parallel once phase 1 lands; phase 5 is separate.
+Phase 1 was split: its navigation half (phase 1b) follows phase 2, which reworks `Navigator`.
 
-### Phase 1: the API and one goal system
+### Phase 1: the API and one goal system (done, without navigation)
+
+What landed: `IGoalSet` on the goal selector (ids, queued changes, `Disable`/`Enable`), `IMob` without `Navigation`
+and `Controls`, `ConfigureAi(IAiBuilder)` with `Goals`, `TargetGoals` and `Vanilla`, the configure event for spawned
+and loaded mobs, riding's disabled controls, NoAI as vanilla's, and the `[Obsolete]` `IGoal`/`IGoalController`
+adapters. What's left is in [known gaps](known-gaps/mob-ai-api.md). The plan as written for phase 1 follows.
 
 Server:
 
@@ -343,6 +349,10 @@ Server:
   too (problem 18). Disabled controls alone aren't enough for it.
 - Delete `AStarPath.cs`, `Goal.Run()`, the public `Navigator()` constructor and the public `IsNavigating` setter.
 - Wrap `IGoal`, `IGoalController` and `INavigator` as `[Obsolete]` adapters.
+
+Moved to phase 1b, after phase 2: `Navigator` implementing `IMobNavigation`, `IMob.Navigation`, `IMob.Controls`,
+`IAiBuilder.Navigation`/`PathRules`, the `INavigator` adapter, and deleting the `Navigator()` constructor and the
+public `IsNavigating` setter.
 
 Docs: the AI section of [plugin content](plugin-content.md#entities); a known-gaps entry for what's left.
 
@@ -414,9 +424,11 @@ own plan after phases 1 to 3.
 
 ## Open questions
 
-1. Goal ids: passed to `Add`, or a virtual `Id` on `MobGoal`?
+1. Goal ids: passed to `Add`, or a virtual `Id` on `MobGoal`? **Answered:** passed to `Add`.
 2. Does the level tick resume on its own thread after a goal awaits something that truly waits? The async contract
-   depends on it.
-3. Should `MobAiConfiguringEventArgs` fire for mobs loaded from saves as well as new spawns? Probably yes, since AI
-   isn't saved.
+   depends on it. **Answered:** levels tick as thread-pool tasks with no synchronization context, so a goal's real
+   await resumes on another thread, but the selector still awaits its goals in order. There's no thread affinity to
+   enforce, only stalls, which `MobGoal`'s remarks warn about.
+3. Should `MobAiConfiguringEventArgs` fire for mobs loaded from saves as well as new spawns? **Answered:** yes, for
+   every mob, before its first AI tick.
 4. How long do the `[Obsolete]` adapters stay: one release, or until the 26.3 port ships?
