@@ -146,6 +146,25 @@ public partial class Mob : IMob
         player.Inventory.GetItem(player.CurrentHeldItemSlot) is { Count: > 0 } main && main.Holder.Id == itemId
         || player.Inventory.GetItem(45) is { Count: > 0 } off && off.Holder.Id == itemId;
 
+    internal bool ShouldDespawn(double nearestPlayerDistanceSquared)
+    {
+        if (nearestPlayerDistanceSquared >= float.MaxValue)
+            return false;
+        var persistent = PersistenceRequired || CustomName is not null
+            || Vehicle is not null || LeashHolder is not null;
+        var farAway = !persistent && nearestPlayerDistanceSquared > 16384 && CanDespawn;
+
+        // Mob.checkDespawn draws before consulting removeWhenFarAway. Animals still consume this draw,
+        // and the idle check still draws after an immediate-distance removal has been requested.
+        var idle = !persistent && NoActionTime > 600 && Random.Next(800) == 0 &&
+            nearestPlayerDistanceSquared > 1024 && CanDespawn;
+        if (nearestPlayerDistanceSquared < 1024)
+        {
+            NoActionTime = 0;
+        }
+        return farAway || idle;
+    }
+
     internal void UpdateWanderIdleness()
     {
         // Raider.updateNoActionTime always adds two. Other Monster subclasses add two only in bright light.
@@ -606,15 +625,11 @@ public partial class Mob : IMob
             var nearest = Level is AbstractLevel despawnLevel
                 ? Math.Min(despawnLevel.NearestPlayerDistanceSquared(Position), float.MaxValue)
                 : (double)float.MaxValue;
-            var canDespawn = CanDespawn && !PersistenceRequired && CustomName == null;
-            if (canDespawn && nearest < float.MaxValue &&
-                (nearest > 16384 || NoActionTime > 600 && Random.Next(800) == 0 && nearest > 1024))
+            if (ShouldDespawn(nearest))
             {
                 await RemoveAsync();
                 return;
             }
-            if (nearest < 1024)
-                NoActionTime = 0;
         }
         if (!Alive)
         {

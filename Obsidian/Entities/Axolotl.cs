@@ -12,7 +12,11 @@ public sealed partial class Axolotl : FarmAnimal
     internal override float GetWalkTargetValue(Vector position) =>
         0;
 
-    public Axolotl() => Type = EntityType.Axolotl;
+    public Axolotl()
+    {
+        Type = EntityType.Axolotl;
+        SetPathfindingMalus(AI.PathType.WATER, 0);
+    }
     public int Variant { get; internal set; }
     public bool FromBucket { get; internal set; }
     public int PlayingDeadTicks { get; internal set; }

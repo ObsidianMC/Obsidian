@@ -67,8 +67,12 @@ internal static class RandomPosition
     {
         // PathNavigation.isStableDestination; Bee supplies its own flying-navigation predicate.
         var below = mob.Terrain.GetBlock(position - Vector.Up);
-        if (mob is Bee)
+        if (mob is Turtle turtle && turtle.TravelPosition is not null)
+            return mob.Terrain.GetBlock(position)?.RegistryId == BlockIds.Water;
+        if (mob is Axolotl or Frog or Turtle or Bee or Drowned)
             return below is { IsAir: false };
+        if (mob.SwimmingNavigation)
+            return mob.Terrain.GetBlock(position)?.IsSolidRender() == false;
         if (mob.FlyingNavigation)
         {
             var block = mob.Terrain.GetBlock(position);
@@ -270,6 +274,7 @@ public class RandomStrollGoal : NavigationGoal
     internal static RandomStrollGoal ForAnimal(FarmAnimal mob) => mob switch
     {
         Strider => new RandomStrollGoal(mob, 1, 60),
+        Turtle turtle => new TurtleRandomStrollGoal(turtle),
         Rabbit => new WaterAvoidingRandomStrollGoal(mob, 0.6f),
         _ => new WaterAvoidingRandomStrollGoal(mob, 1)
     };

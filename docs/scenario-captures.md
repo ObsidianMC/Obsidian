@@ -1223,7 +1223,9 @@ The script uses the existing JDK and cached server libraries, compiles into an i
 starts a disposable vanilla server there. It neither changes the cached jar nor starts a server in the checkout.
 `-Cache` and `-Fixture` override the cache and fixture paths. Successful scratch worlds are deleted; a failed
 capture prints its retained scratch directory. This standalone capture is separate from the RCON scenario groups.
-Only this fixture is rewritten. `jarSha256` records the exact inner server jar; `version` comes from the server.
+Only this fixture is rewritten. `-Cases` selects exact `+`-separated case names; `random`, `damageTags` and
+`idleness` select their fixed groups. Omit it to capture every group. `jarSha256` records the exact inner server jar;
+`version` comes from the server.
 
 Each stroll/panic input records `mobSeed`: **the entity random seed**, independent of the world seed. The Java
 probe calls `mob.getRandom().setSeed(mobSeed)` after construction, brain initialization and setup. The replay
@@ -1234,11 +1236,19 @@ The fixture has these groups:
 
 - `random`: four Java `java.util.Random` seeds and ordered `draws` with a `method` and `value`. Methods include
   full signed integers, bounded power-of-two and rejection draws, an offset range, float, double, cached Gaussian
-  draws and reseeding. The reseed operation uses 777. Integer/float/double values compare exactly; Gaussians allow
+  draws and reseeding, signed/bounded 64-bit integers (including rejection and overflowing ranges), byte arrays,
+    byte spans and the final integer after all byte fills. The reseed operation uses 777. Integer/float/double
+  values compare exactly; Gaussians allow
   an absolute difference of 1e-15 for Java/.NET transcendental arithmetic.
-- `stroll`: `mob`, `goal` (`default` or `land`), `mobSeed`, `position`, `calls`, `interval`, `noActionTime`, and
+- `stroll`: `mob`, `goal` (`default`, `land` or the native private `turtle` goal), `mobSeed`, `position`, `calls`,
+  `interval`, `noActionTime`, and
   optional `home: [x, y, z, radius]`, `probability`, `inWater`, `solid`, `floorY`, `attackTarget`, `controller` or
-  `incrementIdle`. `firstRollEligible` asks the Java probe to select and record a seed whose first interval draw
+  `incrementIdle`. `waterVolume` fills an open-water box, while turtle `goingHome` and `hasEgg` set refusal states.
+  `recordLight` records each candidate's real raw light in the observation's `sampleLight` rows (position/rawLight).
+  Probe subclasses call the native species method with a LevelReader view holding that observed reading fixed,
+  avoiding a second asynchronous light read. No candidate rule or score formula is substituted. The replay applies
+    those captured light readings before selection. `firstRollEligible` asks the Java probe to select and record a
+  seed whose first interval draw
   succeeds. Each `observations` row records selection `tick`, `canUse`, and the exact double `target` or null.
   `nextRandom` is one signed integer drawn after the final observation, checking rejected candidates' draw usage too.
 - `panic`: `mob`, `mobSeed`, `position`, a damage-type identifier suffix or null in `damage`, `fire`, `ages`, and
@@ -1253,6 +1263,10 @@ The fixture has these groups:
   including nested references. The replay compares complete membership against generated codec IDs.
 - `idleness`: native `Monster.updateNoActionTime`/`Raider.updateNoActionTime` probes starting at 99, with a cow
   control, the actual eye light and resulting idle count. The ordinary `Mob.serverAiStep` increment is separate.
+- `despawn`: `mob`, `mobSeed`, `position`, player `distance` (or null), `noActionTime` and `persistent` inputs;
+  `discarded`, `idleAfter` and `nextRandom` outputs from native checkDespawn. A real ServerPlayer is temporarily
+  added to the level's player list; no player tick or network interaction runs. `firstDespawnRollZero` selects and
+  records the first Java seed whose initial nextInt(800) is zero.
 
 Setup uses a grass platform at y=63 around the mob, with explicit alternate blocks as requested. `solid` fills
 through y=67; `floorY` changes the platform height. Each setup placement has absolute `pos` and vanilla block state
