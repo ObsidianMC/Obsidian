@@ -16,7 +16,8 @@ on the plan's later phases.
   `setAlertOthers` is optional and takes exception types.
 - Camels still pause their whole goal selector while ridden, which vanilla's brain-driven camels don't. A happy ghast
   pauses its selector while a player stands on it (its still timeout).
-- NoAI mobs with a passenger still travel, so a mount's own code decides whether a rider steers it; vanilla moves
-  only a mount whose controlling passenger is a player.
+- A NoAI mob travels only while a player steers it, as vanilla's does. Horses, happy ghasts, nautiluses, striders and
+  plugin mobs say when their rider steers; pigs and camels don't yet, so a NoAI pig or camel doesn't move under a
+  steering rider, unlike vanilla's.
 - The obsolete `IGoal`, `IGoalController` and `IEntity.GoalController` stay until the plan's open question 4 is
   settled.

@@ -67,5 +67,5 @@ internal sealed class TraderLlamaDefendGoal(TraderLlama llama) : Goal
         await llama.ChangeTargetAsync(trader.LastAttacker, TargetReason.Defend);
     }
     public override bool CanContinue() => llama.AttackTarget is { } target && llama.IsValidTarget(target);
-    public override void Stop() => llama.AttackTarget = null;
+    public override void Stop() => llama.ClearTarget();
 }

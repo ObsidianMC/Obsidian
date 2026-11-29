@@ -115,6 +115,15 @@ public sealed partial class Strider : FarmAnimal, IItemSteerable
         return true;
     }
 
+    // Like vanilla's Strider.getControllingPassenger: a player holding a warped fungus on a stick, saddled.
+    private protected override IPlayer? SteeringPlayer =>
+        !GetEquipment(EquipmentSlot.Saddle).IsAir
+        && Rider is { } rider
+        && (rider.GetHeldItem()?.Is(ItemsRegistry.WarpedFungusOnAStick) == true
+            || rider.GetOffHandItem()?.Is(ItemsRegistry.WarpedFungusOnAStick) == true)
+            ? rider
+            : null;
+
     protected override void TickRidden()
     {
         base.TickRidden();

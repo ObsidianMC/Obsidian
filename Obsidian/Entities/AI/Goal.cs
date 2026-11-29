@@ -18,7 +18,8 @@ public sealed class GoalSelector : IGoalSet, IGoalController
     private readonly List<WrappedGoal> goals = [];
     private readonly List<WrappedGoal> conflicts = [];
 
-    // Changes made while the selector ticks, applied in order when its tick ends: the tick iterates the goals.
+    // Every change to the goals, applied in order once no goal code runs: the selector's tick and the goals' Stop
+    // callbacks iterate the goals, and a callback may change them. Visible to the duplicate checks until applied.
     private readonly List<Change> pending = [];
 
     // Controls the API disabled (Disable) and controls riding disabled (SetRidingControls), kept apart so that each
@@ -26,10 +27,21 @@ public sealed class GoalSelector : IGoalSet, IGoalController
     private GoalControls disabled;
     private GoalControls ridingDisabled;
 
-    private bool ticking;
+    // How many of the selector's runs of goal code are in progress: its tick, stopping goals, applying changes.
+    private int busy;
     private int legacyGoals;
 
     public bool IsPaused { get; private set; }
+
+    /// <summary>
+    /// Whether a goal is starting: the selector stops the goals it interrupts, then runs its StartAsync.
+    /// </summary>
+    internal bool Starting { get; private set; }
+
+    /// <summary>
+    /// Counts the goals the selector started, telling one start (see <see cref="Starting"/>) from the next.
+    /// </summary>
+    internal int StartSequence { get; private set; }
 
     public bool IsExecuting => goals.Any(goal => goal.Running);
 
@@ -48,13 +60,7 @@ public sealed class GoalSelector : IGoalSet, IGoalController
 
         var owner = OwnerOf(goal);
         var wrapped = Wrap(goal);
-        if (ticking)
-        {
-            pending.Add(new Change(ChangeKind.Add, priority, id, wrapped, owner));
-            return;
-        }
-
-        goals.Add(new WrappedGoal(priority, id, wrapped, owner));
+        Enqueue(new Change(ChangeKind.Add, priority, id, wrapped, owner));
     }
 
     public bool Remove(string id)
@@ -63,11 +69,7 @@ public sealed class GoalSelector : IGoalSet, IGoalController
         if (!WillContain(id))
             return false;
 
-        if (ticking)
-            pending.Add(new Change(ChangeKind.Remove, 0, id, null, null));
-        else
-            RemoveNow(id);
-
+        Enqueue(new Change(ChangeKind.Remove, 0, id, null, null));
         return true;
     }
 
@@ -80,11 +82,7 @@ public sealed class GoalSelector : IGoalSet, IGoalController
 
         var owner = OwnerOf(with);
         var wrapped = Wrap(with);
-        if (ticking)
-            pending.Add(new Change(ChangeKind.Replace, 0, id, wrapped, owner));
-        else
-            ReplaceNow(id, wrapped, owner);
-
+        Enqueue(new Change(ChangeKind.Replace, 0, id, wrapped, owner));
         return true;
     }
 
@@ -226,28 +224,50 @@ public sealed class GoalSelector : IGoalSet, IGoalController
         Stop(old);
     }
 
-    private void ApplyPending()
+    private void Enqueue(Change change)
     {
-        // A goal stopped here may make changes of its own, which apply at once, as the selector no longer ticks.
-        var changes = pending.ToArray();
-        pending.Clear();
+        pending.Add(change);
+        DrainIfIdle();
+    }
 
-        foreach (var change in changes)
+    // Applies the queued changes once no goal code runs, one at a time and in order: a goal stopped meanwhile queues
+    // its own changes after them, and the ones still queued count for its duplicate checks.
+    private void DrainIfIdle()
+    {
+        if (busy > 0)
+            return;
+
+        busy++;
+        try
         {
-            switch (change.Kind)
+            while (pending.Count > 0)
             {
-                case ChangeKind.Add:
-                    goals.Add(new WrappedGoal(change.Priority, change.Id, change.Goal!, change.Owner));
-                    break;
-
-                case ChangeKind.Remove:
-                    RemoveNow(change.Id);
-                    break;
-
-                case ChangeKind.Replace:
-                    ReplaceNow(change.Id, change.Goal!, change.Owner);
-                    break;
+                var change = pending[0];
+                pending.RemoveAt(0);
+                Apply(change);
             }
+        }
+        finally
+        {
+            busy--;
+        }
+    }
+
+    private void Apply(Change change)
+    {
+        switch (change.Kind)
+        {
+            case ChangeKind.Add:
+                goals.Add(new WrappedGoal(change.Priority, change.Id, change.Goal!, change.Owner));
+                break;
+
+            case ChangeKind.Remove:
+                RemoveNow(change.Id);
+                break;
+
+            case ChangeKind.Replace:
+                ReplaceNow(change.Id, change.Goal!, change.Owner);
+                break;
         }
     }
 
@@ -278,8 +298,18 @@ public sealed class GoalSelector : IGoalSet, IGoalController
 
     public void Cancel()
     {
-        foreach (var goal in goals)
-            Stop(goal);
+        busy++;
+        try
+        {
+            foreach (var goal in goals)
+                Stop(goal);
+        }
+        finally
+        {
+            busy--;
+        }
+
+        DrainIfIdle();
     }
 
     public void Pause()
@@ -295,19 +325,18 @@ public sealed class GoalSelector : IGoalSet, IGoalController
         if (IsPaused)
             return;
 
-        ticking = true;
+        busy++;
         try
         {
             await TickGoalsAsync(updateSelection);
         }
         finally
         {
-            ticking = false;
+            busy--;
             conflicts.Clear();
         }
 
-        if (pending.Count > 0)
-            ApplyPending();
+        DrainIfIdle();
     }
 
     private async ValueTask TickGoalsAsync(bool updateSelection)
@@ -351,11 +380,20 @@ public sealed class GoalSelector : IGoalSet, IGoalController
             if (blocked || !entry.Goal.CanStart())
                 continue;
 
-            foreach (var conflict in conflicts)
-                Stop(conflict);
+            StartSequence++;
+            Starting = true;
+            try
+            {
+                foreach (var conflict in conflicts)
+                    Stop(conflict);
 
-            entry.Running = true;
-            await entry.Goal.StartAsync();
+                entry.Running = true;
+                await entry.Goal.StartAsync();
+            }
+            finally
+            {
+                Starting = false;
+            }
         }
 
         conflicts.Clear();
@@ -427,15 +465,37 @@ public sealed class GoalSelector : IGoalSet, IGoalController
     // A goal given through the API that isn't one of the server's. When its code is a plugin's, every call into it is a
     // call into the plugin, refused once the plugin started unloading, so none of it runs while the plugin is
     // released; its mobs then drop it (Mob.ReleasePluginObjects).
-    private sealed class ApiGoal(MobGoal inner, PluginContainer? owner) : Goal
+    private sealed class ApiGoal : Goal
     {
-        public MobGoal Inner { get; } = inner;
+        private readonly PluginContainer? owner;
+        private readonly GoalControls controls;
+        private readonly bool interruptible;
+        private readonly bool tickEveryTick;
 
-        public override GoalControls Controls => this.Inner.Controls;
+        // Its controls, interruptibility and per-tick ticking are read once, here, as a call into its plugin: the
+        // selector reads them on every update, which would otherwise call into a plugin that may be closing. A goal
+        // whose plugin is already unloading holds no controls and never starts.
+        public ApiGoal(MobGoal inner, PluginContainer? owner)
+        {
+            this.Inner = inner;
+            this.owner = owner;
 
-        public override bool Interruptible => this.Inner.Interruptible;
+            using var call = owner?.TryEnter();
+            if (owner is not null && call is null)
+                return;
 
-        public override bool TickEveryTick => this.Inner.TickEveryTick;
+            this.controls = inner.Controls;
+            this.interruptible = inner.Interruptible;
+            this.tickEveryTick = inner.TickEveryTick;
+        }
+
+        public MobGoal Inner { get; }
+
+        public override GoalControls Controls => this.controls;
+
+        public override bool Interruptible => this.interruptible;
+
+        public override bool TickEveryTick => this.tickEveryTick;
 
         public override bool CanStart()
         {

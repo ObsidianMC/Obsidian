@@ -416,7 +416,7 @@ public sealed class NearestAttackableTargetGoal(PathfinderMob zombie, Func<IEnti
 
     public override void Stop()
     {
-        zombie.AttackTarget = null;
+        zombie.ClearTarget();
         candidate = null;
     }
 }
@@ -461,7 +461,7 @@ public sealed class HurtByTargetGoal(PathfinderMob zombie) : Goal
     public override bool CanContinue() => zombie.AttackTarget is IEntity target && zombie.IsValidTarget(target) &&
         (target.Position - zombie.Position).MagnitudeSquared() <= zombie.FollowRange * zombie.FollowRange;
 
-    public override void Stop() => zombie.AttackTarget = null;
+    public override void Stop() => zombie.ClearTarget();
 }
 
 public class MeleeAttackGoal(PathfinderMob mob, float speed = 1) : NavigationGoal(mob, speed)

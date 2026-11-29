@@ -1141,11 +1141,11 @@ sealed class GolemBehavior : IEntityBehavior
 The selector works as vanilla's: lower priorities win, goals sharing a `GoalControls` (Move, Look, Jump, Target) don't
 run together, and which goals run is updated every other tick, `TickEveryTick` goals ticking in between. Each goal has
 an identifier in its set; adding one twice throws. `Remove(id)` stops and removes a goal, `Replace(id, goal)` swaps it
-keeping its priority, and `Entries` lists them. Changes made while the set ticks, from a goal or an event handler, apply
-when its tick ends. `Disable(controls)` stops the running goals holding those controls on the next update and keeps
-such goals from starting until `Enable`, like vanilla's disabled flags. Riding sets them too, every 5 ticks as vanilla
-does: a mob steering the mob disables its Move, Look and Jump goals, and riding a boat its Jump goals; a player steering
-disables nothing, and `Enable` doesn't undo riding's.
+keeping its priority, and `Entries` lists them. Changes made while the set ticks or stops goals, from a goal or an event
+handler, apply in order once it's done. `Disable(controls)` stops the running goals holding those controls on the next
+update and keeps such goals from starting until `Enable`, like vanilla's disabled flags. Riding sets them too, every 5
+ticks as vanilla does: a mob steering the mob disables its Move, Look and Jump goals, and riding a boat its Jump goals;
+a player steering disables nothing, and `Enable` doesn't undo riding's.
 
 The server's mobs add their goals the same way, under `minecraft:` and vanilla's goal class name in snake case
 (`minecraft:random_stroll`, `minecraft:zombie_attack`). Where one mob has two goals of a class, the later ones say what
@@ -1168,8 +1168,8 @@ stalls the level's tick.
 
 `SetTargetAsync(target, reason)` sets the target through a cancellable `MobTargetEventArgs`, which the server's target
 goals raise too (as `NearestTarget`, `HurtBy`, `AlertedByAlly` or `Defend`); a cancelled one leaves the target as it
-was. `AiEnabled` is vanilla's NoAI: off, the mob runs no goals, navigation or controls and, unless ridden, doesn't
-travel. `IGoal` and `IEntity.GoalController` still work but are obsolete: an `IGoal` runs every tick at the last
+was. `AiEnabled` is vanilla's NoAI: off, the mob runs no goals, navigation or controls and, unless a player steers it,
+doesn't travel. `IGoal` and `IEntity.GoalController` still work but are obsolete: an `IGoal` runs every tick at the last
 priority, holding Move, Look and Jump.
 
 ### Riding and flying

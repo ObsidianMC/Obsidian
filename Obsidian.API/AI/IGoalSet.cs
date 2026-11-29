@@ -5,9 +5,11 @@ namespace Obsidian.API.AI;
 /// run, each under an identifier and a priority, and the controls it keeps its goals from holding.
 /// </summary>
 /// <remarks>
-/// Use it on the tick of the mob's level, as goals and event handlers run. Changes made while the selector ticks, from
-/// a goal or from a handler of an event a goal raises, are queued and applied in order when its tick ends; until then
-/// <see cref="Entries"/> shows the goals as they were. A goal a plugin adds is removed when that plugin unloads.
+/// Use it on the tick of the mob's level, as goals and event handlers run. Changes made while the selector ticks or
+/// stops goals, from a goal or from a handler of an event a goal raises, are queued and applied in order once it's
+/// done, a goal stopped meanwhile queuing its own after them; until then <see cref="Entries"/> shows the goals as they
+/// were, and the queued changes count for <see cref="Add"/>'s duplicate check. A goal a plugin adds is removed when
+/// that plugin unloads.
 /// </remarks>
 public interface IGoalSet
 {

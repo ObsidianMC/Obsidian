@@ -41,7 +41,7 @@ public interface IMob : ILiving
 
     /// <summary>
     /// Gets or sets whether the mob's AI runs: off is vanilla's <c>NoAI</c>, the same flag its save holds. With it off
-    /// the mob runs no goals, navigation or move, look and jump controls, and, unless it carries a passenger, doesn't
+    /// the mob runs no goals, navigation or move, look and jump controls, and, unless a player steers it, doesn't
     /// travel, so it stays where it is; goals running when it was turned off are stopped on its next tick.
     /// </summary>
     public bool AiEnabled { get; set; }

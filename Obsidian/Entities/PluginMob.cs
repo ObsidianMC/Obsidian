@@ -171,6 +171,9 @@ internal sealed class PluginMob(EntityDefinition definition) : PathfinderMob
     // moved the mob (see ClientVehicleControl), or else the server from the rider's keys (MountSteering), as a walking
     // mob like a horse or a flying one like a happy ghast. Like a vanilla mount's, its goals keep running meanwhile:
     // the rider's steering replaces its own travel and turns its head.
+    // The first passenger steers when it's a player.
+    private protected override IPlayer? SteeringPlayer => this.Rider;
+
     protected override void TickRidden()
     {
         base.TickRidden();

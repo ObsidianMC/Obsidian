@@ -453,5 +453,5 @@ internal sealed class WolfRetaliateGoal(Wolf wolf) : Goal
     public override bool CanContinue() => wolf.AttackTarget is { } target && wolf.CanAttack(target) &&
         (wolf.Tamed || wolf.AngerTicks > 0) && (target.Position - wolf.Position).MagnitudeSquared() < wolf.FollowRange * wolf.FollowRange;
 
-    public override void Stop() => wolf.AttackTarget = null;
+    public override void Stop() => wolf.ClearTarget();
 }

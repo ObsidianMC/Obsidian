@@ -120,6 +120,10 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
         return !player.Sneaking && !GetEquipment(EquipmentSlot.Body).IsAir && Mount(player);
     }
 
+    // Like vanilla's HappyGhast.getControllingPassenger: a player on a harnessed ghast off its still timeout.
+    private protected override IPlayer? SteeringPlayer =>
+        !GetEquipment(EquipmentSlot.Body).IsAir && stillTimeout == 0 ? Rider : null;
+
     protected override void TickRidden()
     {
         base.TickRidden();

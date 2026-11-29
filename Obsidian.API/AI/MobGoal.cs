@@ -1,4 +1,4 @@
-﻿namespace Obsidian.API.AI;
+namespace Obsidian.API.AI;
 
 /// <summary>
 /// A goal a mob's goal selector runs: it starts the goal when it can start and no goal it can't interrupt holds the
@@ -7,6 +7,11 @@
 /// <remarks>
 /// A goal may await work that finishes within the tick, such as damage, events or packets, but never I/O or delays:
 /// the selector awaits each goal in turn, so a goal awaiting a delay stalls the tick of the level the mob is in.
+/// <para>
+/// For a goal that isn't one of the server's own, such as a plugin's, the selector reads <see cref="Controls"/>,
+/// <see cref="Interruptible"/> and <see cref="TickEveryTick"/> once, when the goal is added to a goal set; changing
+/// them afterwards has no effect.
+/// </para>
 /// </remarks>
 public abstract class MobGoal
 {

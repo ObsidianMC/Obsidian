@@ -110,7 +110,7 @@ internal sealed class GolemDefendGoal(IronGolem golem) : Goal
     public override bool CanContinue() => CanAttack(golem.AttackTarget) && golem.IsInRange(golem.AttackTarget!, golem.FollowRange);
     public override void Stop()
     {
-        golem.AttackTarget = null;
+        golem.ClearTarget();
         candidate = null;
     }
 }

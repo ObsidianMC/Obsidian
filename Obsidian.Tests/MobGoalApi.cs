@@ -3,7 +3,9 @@ using Obsidian.API.AI;
 using Obsidian.API.Events;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
+using Obsidian.Entities.Factories;
 using Obsidian.Tests.Fakes;
+using Obsidian.Tests.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -35,6 +37,74 @@ public sealed class MobGoalApi
         Assert.Equal(["test:changing", "test:leaving"], changing.SeenDuringTick);
         Assert.Equal(["test:changing", "test:added"], selector.Entries.Select(entry => entry.Id));
         Assert.Equal(1, leaving.Stops);
+    }
+
+    [Fact]
+    public async Task AGoalStoppedByAQueuedRemoveSeesTheChangesStillQueued()
+    {
+        var selector = new GoalSelector();
+        var addThrew = false;
+        var old = new CallbackGoal(onStop: () =>
+        {
+            addThrew = Throws(() => selector.Add(3, "test:next", new RecordingGoal()));
+        });
+
+        var driven = false;
+        var driver = new CallbackGoal(onTick: () =>
+        {
+            if (driven)
+                return;
+
+            driven = true;
+            selector.Remove("test:old");
+            selector.Add(2, "test:next", new RecordingGoal());
+        });
+
+        selector.Add(0, "test:driver", driver);
+        selector.Add(1, "test:old", old);
+
+        await selector.TickAsync();
+
+        // The removed goal's Stop ran with the queued Add still pending, so its own Add of the same id was refused.
+        Assert.True(addThrew);
+        Assert.Equal(["test:driver", "test:next"], selector.Entries.Select(entry => entry.Id));
+    }
+
+    [Fact]
+    public async Task CancelWhileAStopRemovesAnotherGoalDoesNotThrow()
+    {
+        var selector = new GoalSelector();
+        var removed = new RecordingGoal();
+        var remover = new CallbackGoal(onStop: () => selector.Remove("test:removed"));
+        selector.Add(0, "test:remover", remover);
+        selector.Add(1, "test:removed", removed);
+        await selector.TickAsync();
+
+        // Cancelling stops both; the removal the first Stop asks for applies once cancelling ends.
+        selector.Cancel();
+
+        Assert.Equal(["test:remover"], selector.Entries.Select(entry => entry.Id));
+        Assert.Equal(1, removed.Stops);
+        Assert.False(Assert.Single(selector.Entries).Running);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task EveryMobTypeConfiguresItsAiWithUniqueIds()
+    {
+        await using var context = TestServerFactory.CreateServer($"mob-ids-{Guid.NewGuid():N}");
+        var types = Enum.GetValues<EntityType>()
+            .Where(type => EntitySpawner.CreateMob(context.World, type) is { HasAi: true })
+            .ToList();
+
+        Assert.True(types.Count > 60, $"Only {types.Count} mob types use AI.");
+        FixtureCases.AssertAll(types, type => $"type={type}", type =>
+        {
+            var mob = EntitySpawner.CreateMob(context.World, type)!;
+            mob.InitializeAi(false);
+
+            AssertUnique(((IMob)mob).Goals);
+            AssertUnique(((IMob)mob).TargetGoals);
+        });
     }
 
     [Fact]
@@ -92,6 +162,51 @@ public sealed class MobGoalApi
     }
 
     [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task CancelledTargetChangeFromAnInterruptingGoalKeepsTheTargetItReplaced()
+    {
+        await using var context = TestServerFactory.CreateServer($"mob-retarget-{Guid.NewGuid():N}");
+        var zombie = (Mob)context.World.SpawnEntity(position, EntityType.Zombie);
+        var first = (Mob)context.World.SpawnEntity(position + new VectorD(1, 0, 0), EntityType.Pig);
+        var attacker = (Mob)context.World.SpawnEntity(position + new VectorD(6, 0, 0), EntityType.Pig);
+        var cancel = false;
+        MobTargetEventArgs? last = null;
+
+        context.EventDispatcher.RegisterEvent(null, (Func<MobTargetEventArgs, ValueTask>)(targeting =>
+        {
+            last = targeting;
+            if (cancel)
+                targeting.Cancel();
+
+            return ValueTask.CompletedTask;
+        }));
+
+        // The zombie's nearest-target goal targets the nearer pig.
+        IMob mob = zombie;
+        foreach (var id in mob.TargetGoals.Entries.Select(entry => entry.Id).ToArray())
+            mob.TargetGoals.Remove(id);
+
+        var vanilla = new AiBuilder(zombie).Vanilla;
+        mob.TargetGoals.Add(2, "test:nearest", vanilla.NearestTarget<IMob>(mustSee: false));
+        for (var tick = 0; tick < 200 && mob.Target is null; tick++)
+            await zombie.TargetGoals.TickAsync();
+
+        Assert.Same(first, mob.Target);
+
+        // Hurt by the other pig, its hurt-by goal interrupts the nearest-target goal, whose stop clears the target;
+        // the change it then asks for is cancelled, which keeps the pig it had.
+        await zombie.DamageAsync(attacker, 1);
+        mob.TargetGoals.Add(1, "test:hurt_by", vanilla.HurtByTarget());
+        cancel = true;
+        await zombie.TargetGoals.TickAsync();
+
+        Assert.Same(first, mob.Target);
+        Assert.NotNull(last);
+        Assert.Equal(TargetReason.HurtBy, last.Reason);
+        Assert.Same(attacker, last.Target);
+        Assert.Same(first, last.PreviousTarget);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
     public async Task ConfigureEventFiresForAMobLoadedFromASave()
     {
         await using var context = TestServerFactory.CreateServer($"mob-configure-{Guid.NewGuid():N}");
@@ -114,6 +229,41 @@ public sealed class MobGoalApi
     }
 
     private static bool Running(GoalSelector selector) => Assert.Single(selector.Entries).Running;
+
+    private static void AssertUnique(IGoalSet goals)
+    {
+        var ids = goals.Entries.Select(entry => entry.Id).ToList();
+        Assert.Equal(ids.Distinct().Count(), ids.Count);
+    }
+
+    private static bool Throws(Action action)
+    {
+        try
+        {
+            action();
+            return false;
+        }
+        catch (ArgumentException)
+        {
+            return true;
+        }
+    }
+
+    // Starts whenever it can, holding no controls, and runs the given callbacks on its ticks and its stop.
+    private sealed class CallbackGoal(Action? onTick = null, Action? onStop = null) : MobGoal
+    {
+        public override GoalControls Controls => GoalControls.None;
+
+        public override bool CanStart() => true;
+
+        public override ValueTask TickAsync()
+        {
+            onTick?.Invoke();
+            return ValueTask.CompletedTask;
+        }
+
+        public override void Stop() => onStop?.Invoke();
+    }
 
     // Runs whenever it can, holding Move, and counts its starts and stops.
     private sealed class RecordingGoal : MobGoal

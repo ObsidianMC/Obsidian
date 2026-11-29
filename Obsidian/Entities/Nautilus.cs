@@ -127,6 +127,9 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
         return true;
     }
 
+    // Like vanilla's AbstractNautilus.getControllingPassenger: a player on a saddled nautilus.
+    private protected override IPlayer? SteeringPlayer => !GetEquipment(EquipmentSlot.Saddle).IsAir ? Rider : null;
+
     protected override void TickRidden()
     {
         base.TickRidden();

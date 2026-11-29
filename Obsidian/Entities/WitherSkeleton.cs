@@ -20,7 +20,7 @@ public sealed partial class WitherSkeleton : Skeleton
         base.ConfigureAi(ai);
         ai.TargetGoals.Add(
             3,
-            "minecraft:nearest_attackable_target",
+            "minecraft:nearest_attackable_target_piglin",
             new NearestAttackableTargetGoal(
                 this,
                 target => target.Type is EntityType.Piglin or EntityType.PiglinBrute));

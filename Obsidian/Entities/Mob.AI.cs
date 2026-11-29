@@ -219,6 +219,21 @@ public partial class Mob : IMob
 
     public ValueTask<bool> SetTargetAsync(ILiving? target, TargetReason reason) => ChangeTargetAsync(target, reason);
 
+    // The target a target goal dropped as the target goal interrupting it started, and that start's number: the target
+    // the mob had before the starting goal changes it (see ChangeTargetAsync).
+    private (IEntity Target, int Start)? interruptedTarget;
+
+    /// <summary>
+    /// Clears <see cref="AttackTarget"/> as a target goal stops, without raising <see cref="MobTargetEventArgs"/>.
+    /// </summary>
+    internal void ClearTarget()
+    {
+        if (TargetGoals.Starting && AttackTarget is IEntity target)
+            interruptedTarget = (target, TargetGoals.StartSequence);
+
+        AttackTarget = null;
+    }
+
     /// <summary>
     /// Sets <see cref="AttackTarget"/> through a cancellable <see cref="MobTargetEventArgs"/>, as
     /// <see cref="SetTargetAsync"/> does; a target that isn't living, or a mob in no server's level, is set without it.
@@ -226,9 +241,24 @@ public partial class Mob : IMob
     /// <returns>Whether the target was set: false if a handler cancelled the event.</returns>
     internal async ValueTask<bool> ChangeTargetAsync(IEntity? target, TargetReason reason)
     {
-        var previous = AttackTarget;
+        // A target goal starting stopped the one it interrupts, which cleared the target: the change is from that
+        // target, which a cancelled change keeps.
+        var current = AttackTarget;
+        var previous = current;
+        if (current is null
+            && TargetGoals.Starting
+            && interruptedTarget is var (dropped, start)
+            && start == TargetGoals.StartSequence)
+        {
+            previous = dropped;
+        }
+
+        interruptedTarget = null;
         if (ReferenceEquals(previous, target))
+        {
+            AttackTarget = target;
             return true;
+        }
 
         if (target is not null and not ILiving || Level is not AbstractLevel { OwningServer: { } server } level)
         {
@@ -239,7 +269,12 @@ public partial class Mob : IMob
         var targeting = new MobTargetEventArgs(this, target as ILiving, previous as ILiving, reason, server);
         await level.EventDispatcher.ExecuteEventAsync(targeting);
         if (targeting.IsCancelled)
+        {
+            if (ReferenceEquals(AttackTarget, current))
+                AttackTarget = previous;
+
             return false;
+        }
 
         AttackTarget = target;
         return true;
@@ -257,6 +292,12 @@ public partial class Mob : IMob
         if (Level is AbstractLevel { OwningServer: { } server } level)
             await level.EventDispatcher.ExecuteEventAsync(new MobAiConfiguringEventArgs(this, ai, server));
     }
+
+    /// <summary>
+    /// The player steering the mob, like vanilla's controlling passenger when that's a player: the mob travels while
+    /// one steers it even without AI. Mounts override it.
+    /// </summary>
+    private protected virtual IPlayer? SteeringPlayer => null;
 
     /// <summary>
     /// A plugin mob's call to its behaviour's <see cref="API.Entities.IEntityBehavior.ConfigureAi"/>.
@@ -535,6 +576,8 @@ public partial class Mob : IMob
                 await TargetGoals.TickAsync(updateSelection);
             else
                 TargetGoals.Cancel();
+
+            interruptedTarget = null;
             if (GoalController is GoalSelector selector)
                 await selector.TickAsync(updateSelection);
             (Navigator as Navigator)?.Tick();
@@ -561,9 +604,8 @@ public partial class Mob : IMob
         var clientMob = this.Vehicle is null ? this as PluginMob : null;
         var clientControlled = clientMob is not null && clientMob.ClientControl.ControlledBy(clientMob.Rider);
         var clientMove = clientControlled ? clientMob!.ClientControl.AcceptedMove : null;
-        // Without AI the mob doesn't travel, as vanilla's doesn't, unless ridden: its mount code decides whether a
-        // rider steers it.
-        var travels = Vehicle is null && !clientControlled && (aiEnabled || Passengers.Count > 0);
+        // Like vanilla's LivingEntity.aiStep, a mob without AI travels only while a player steers it.
+        var travels = Vehicle is null && !clientControlled && (aiEnabled || SteeringPlayer is not null);
         var position = travels ? Travel() : Position;
         LastPosition = oldPosition;
         if (clientControlled)

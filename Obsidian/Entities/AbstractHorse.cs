@@ -151,6 +151,9 @@ public class AbstractHorse : Animal, IRideable
         return default;
     }
 
+    // Like vanilla's AbstractHorse.getControllingPassenger: a player on a saddled horse.
+    private protected override IPlayer? SteeringPlayer => SupportsSaddle && HasSaddle ? Rider : null;
+
     protected override void TickRidden()
     {
         base.TickRidden();

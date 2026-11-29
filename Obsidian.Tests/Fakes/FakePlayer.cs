@@ -1,4 +1,4 @@
-﻿using Obsidian.API;
+using Obsidian.API;
 using Obsidian.API.AI;
 using Obsidian.API.Effects;
 using Obsidian.API.Inventory;
@@ -99,7 +99,9 @@ public sealed class FakePlayer : IPlayer
     public ILevel Level => throw new NotImplementedException();
 
     public INavigator Navigator { get => throw new NotImplementedException(); set => throw new NotImplementedException(); }
+#pragma warning disable CS0618 // Implements the obsolete IEntity.GoalController.
     public IGoalController GoalController { get => throw new NotImplementedException(); set => throw new NotImplementedException(); }
+#pragma warning restore CS0618
     public Guid Uuid { get; set; }
     public VectorD LastPosition { get; set; }
     public VectorD Position { get;set; }
