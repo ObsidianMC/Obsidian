@@ -55,11 +55,12 @@ public sealed class GoalSelector : IGoalSet, IGoalController
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         ArgumentNullException.ThrowIfNull(goal);
 
+        // Wrapping reads a plugin goal's properties, plugin code that may change the set: checked after it.
+        var owner = OwnerOf(goal);
+        var wrapped = Wrap(goal);
         if (WillContain(id))
             throw new ArgumentException($"The goal set already has a goal {id}.", nameof(id));
 
-        var owner = OwnerOf(goal);
-        var wrapped = Wrap(goal);
         Enqueue(new Change(ChangeKind.Add, priority, id, wrapped, owner));
     }
 
@@ -77,11 +78,13 @@ public sealed class GoalSelector : IGoalSet, IGoalController
     {
         ArgumentNullException.ThrowIfNull(id);
         ArgumentNullException.ThrowIfNull(with);
+
+        // As in Add, the goal's properties are read before the identifier is looked up.
+        var owner = OwnerOf(with);
+        var wrapped = Wrap(with);
         if (!WillContain(id))
             return false;
 
-        var owner = OwnerOf(with);
-        var wrapped = Wrap(with);
         Enqueue(new Change(ChangeKind.Replace, 0, id, wrapped, owner));
         return true;
     }
