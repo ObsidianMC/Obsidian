@@ -135,12 +135,19 @@ public sealed partial class EnderDragon
                 var strafes = target != null
                     && (Random.Next((int)((target.Position - arena).MagnitudeSquared() / 512 + 2)) == 0
                         || Random.Next(crystals + 2) == 0);
-
-                // A handler cancelling the target keeps the dragon circling, as if it had picked no one.
-                if (strafes && await ChangeTargetAsync(target, TargetReason.NearestTarget))
+                if (strafes)
                 {
-                    SetPhase(DragonPhase.Strafing);
-                    return;
+                    var level = Level;
+                    var accepted = await ChangeTargetAsync(target, TargetReason.NearestTarget);
+                    if (!IsStillIn(DragonPhase.Holding, level))
+                        return;
+
+                    // A handler cancelling the target keeps the dragon circling, as if it had picked no one.
+                    if (accepted)
+                    {
+                        SetPhase(DragonPhase.Strafing);
+                        return;
+                    }
                 }
             }
             var node = NearestFlightNode(Position);

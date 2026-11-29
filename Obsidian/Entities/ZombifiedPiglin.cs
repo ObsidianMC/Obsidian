@@ -131,16 +131,18 @@ public sealed partial class ZombifiedPiglin : Zombie
         if (AttackTarget is { } target && AiTick >= nextAlert)
         {
             nextAlert = AiTick + Random.Next(80, 121);
-            var allies = GetEntitiesNear(FollowRange)
-                .OfType<ZombifiedPiglin>()
-                .Where(ally => ally.Alive
+            var allies = GetEntitiesNear(FollowRange).OfType<ZombifiedPiglin>().ToArray();
+            foreach (var ally in allies)
+            {
+                // Checked as each ally's turn comes, as an earlier ally's target event may have changed it.
+                var joins = ally.Alive
                     && !ally.IsRemoved
                     && ally.AttackTarget == null
                     && Math.Abs(ally.Position.Y - Position.Y) <= 10
-                    && ally.CanSee(target))
-                .ToArray();
-            foreach (var ally in allies)
-                await ally.BecomeAngryAsync(target, TargetReason.AlertedByAlly);
+                    && ally.CanSee(target);
+                if (joins)
+                    await ally.BecomeAngryAsync(target, TargetReason.AlertedByAlly);
+            }
         }
     }
 

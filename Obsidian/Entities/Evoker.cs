@@ -112,8 +112,13 @@ public sealed partial class Evoker : PathfinderMob
 
     private async ValueTask SummonVexesAsync()
     {
+        var level = Level;
         for (var i = 0; i < 3; i++)
         {
+            // A handler of a vex's target event may have killed the evoker or moved it; then it summons no more.
+            if (!Alive || IsRemoved || !ReferenceEquals(Level, level))
+                return;
+
             var point = (Vector)Position.Floor() + new Vector(Random.Next(-2, 3), 1, Random.Next(-2, 3));
             var vex = (Vex)Level.GetNewEntitySpawner().WithEntityType(EntityType.Vex).AtPosition(new VectorD(point.X + 0.5, point.Y, point.Z + 0.5)).Spawn();
             vex.OwnerUuid = Uuid;

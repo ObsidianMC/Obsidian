@@ -142,7 +142,13 @@ public sealed partial class Warden : PathfinderMob
         TickCooldowns();
         var nearby = GetEntitiesNear(32).Where(CanSense).ToArray();
         UpdateAnger(nearby);
+        var level = Level;
         await ChooseTargetAsync(nearby);
+
+        // A handler of the target event may have killed the warden or moved it; then it doesn't act here.
+        if (!Alive || IsRemoved || !ReferenceEquals(Level, level))
+            return;
+
         SyncClientAnger(nearby);
         if (AiTick % 120 == 0)
             SpreadDarkness();

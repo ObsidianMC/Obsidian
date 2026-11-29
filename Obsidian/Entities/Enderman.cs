@@ -52,6 +52,8 @@ public sealed partial class Enderman : PathfinderMob
     {
         if (MobBitMask.HasFlag(MobBitmask.NoAi))
             return;
+
+        var level = Level;
         if (InWater || Terrain.IsRainingAt((Vector)Position.Floor()))
             TryTeleport();
         if (AttackTarget is { } invalid && !IsValidTarget(invalid))
@@ -105,6 +107,12 @@ public sealed partial class Enderman : PathfinderMob
                 }
             }
         }
+
+        // A handler of a target event above may have killed the enderman or moved it; then it doesn't teleport or
+        // move blocks here.
+        if (!Alive || IsRemoved || !ReferenceEquals(Level, level))
+            return;
+
         var nowStaring = AttackTarget is IPlayer target && IsStaring(target);
         if (nowStaring != staring)
         {

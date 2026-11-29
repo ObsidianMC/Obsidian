@@ -325,9 +325,16 @@ public sealed partial class EnderDragon : BossMob
 
         // Finding no one drops the target without the event: the one it had is invalid or out of reach.
         if (nearest is null)
+        {
             AttackTarget = null;
+        }
         else
+        {
+            var level = Level;
             await ChangeTargetAsync(nearest, TargetReason.NearestTarget);
+            if (!IsStillIn(DragonPhase.Scanning, level))
+                return;
+        }
 
         if (AttackTarget != null)
             Face(AttackTarget.Position);
@@ -513,6 +520,14 @@ public sealed partial class EnderDragon : BossMob
         var difference = WrapDegrees(desired - Yaw);
         Yaw = (float)(Yaw + Math.Clamp(difference, -10, 10));
     }
+
+    /// <summary>
+    /// Whether the dragon is still alive, in <paramref name="level"/> and in <paramref name="expected"/>: checked after
+    /// awaiting a target event, whose handlers may kill it (it starts dying), move it or change its phase, before
+    /// applying a phase change made for the state it was in.
+    /// </summary>
+    private bool IsStillIn(DragonPhase expected, ILevel level) =>
+        phase == expected && Alive && !IsRemoved && ReferenceEquals(Level, level);
 
     private void SetPhase(DragonPhase next)
     {
@@ -768,7 +783,8 @@ public sealed partial class EnderDragon : BossMob
         }
 
         var provoked = phase == DragonPhase.Holding && source is IPlayer && IsValidTarget(source);
-        if (provoked && await ChangeTargetAsync(source, TargetReason.Provoked))
+        var level = Level;
+        if (provoked && await ChangeTargetAsync(source, TargetReason.Provoked) && IsStillIn(DragonPhase.Holding, level))
             SetPhase(DragonPhase.Strafing);
     }
 

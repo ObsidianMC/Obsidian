@@ -46,13 +46,13 @@ public sealed partial class PolarBear : Animal
     {
         if (IsValidTarget(source))
         {
-            var bears = GetEntitiesNear(FollowRange)
-                .OfType<PolarBear>()
-                .Append(this)
-                .Where(bear => !bear.IsBaby)
-                .ToArray();
+            var bears = GetEntitiesNear(FollowRange).OfType<PolarBear>().Append(this).ToArray();
             foreach (var bear in bears)
             {
+                // Checked as each bear's turn comes, as an earlier bear's target event may have changed it.
+                if (bear.IsBaby)
+                    continue;
+
                 // Drawn before the event, so a handler cancelling one bear's leaves the others' anger as it was.
                 var anger = Random.Next(400, 800);
                 var reason = ReferenceEquals(bear, this) ? TargetReason.HurtBy : TargetReason.AlertedByAlly;

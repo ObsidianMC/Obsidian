@@ -28,17 +28,32 @@ public sealed partial class Ghast : Mob
     {
         if (MobBitMask.HasFlag(MobBitmask.NoAi))
             return;
-        if (AttackTarget == null || !IsValidTarget(AttackTarget) || (AttackTarget.Position - Position).MagnitudeSquared() > 10000)
+
+        // An invalid target is dropped without the event, before a replacement is asked for: a handler cancelling the
+        // replacement mustn't leave the ghast firing at it.
+        if (AttackTarget is { } current && !IsValidTarget(current))
+            AttackTarget = null;
+
+        if (AttackTarget == null || (AttackTarget.Position - Position).MagnitudeSquared() > 10000)
         {
             var nearest = Level.GetPlayersInRange(Position, 100)
                 .Where(player => IsValidTarget(player) && CanSee(player))
                 .MinBy(player => (player.Position - Position).MagnitudeSquared());
 
-            // Finding no one drops the target without the event: the one it had is invalid or out of reach.
+            // Finding no one drops the target without the event: the one it had is out of reach.
             if (nearest is null)
+            {
                 AttackTarget = null;
+            }
             else
+            {
+                var level = Level;
                 await ChangeTargetAsync(nearest, TargetReason.NearestTarget);
+
+                // A handler may have killed the ghast or moved it; then it neither flies nor fires here.
+                if (!Alive || IsRemoved || !ReferenceEquals(Level, level))
+                    return;
+            }
         }
 
         if (--flightTicks <= 0)
