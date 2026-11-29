@@ -1,0 +1,281 @@
+using Obsidian.API;
+using Obsidian.API.AI;
+using Obsidian.API.ChunkData;
+using Obsidian.Entities;
+using Obsidian.Entities.AI;
+using Obsidian.Registries;
+using Obsidian.Tests.Fakes;
+using Obsidian.WorldData;
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using Xunit;
+
+namespace Obsidian.Tests;
+
+public sealed class MobNavigationApi
+{
+    private static readonly VectorD destination = new(10.5, 65, 2.5);
+
+    [Theory(Timeout = TestServerFactory.TestTimeout)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StopOrReplacementCancelsThePendingMove(bool replace)
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-stop-{Guid.NewGuid():N}");
+        var mob = CreateMob(context.World);
+        var navigation = mob.Navigation;
+        var move = navigation.MoveToAsync(destination);
+        Assert.False(move.IsCompleted);
+
+        if (replace)
+            Assert.True(navigation.MoveTo(destination + new VectorD(0, 0, 3), speed: 0.8f));
+        else
+            navigation.Stop();
+
+        Assert.Equal(NavigationStatus.Cancelled, await move);
+        Assert.Equal(replace ? NavigationStatus.Moving : NavigationStatus.Idle, navigation.Status);
+    }
+
+    [Theory(Timeout = TestServerFactory.TestTimeout)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OverlappingAsyncMovesKeepBothResultsValid(bool consumeNewestFirst)
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-overlap-{Guid.NewGuid():N}");
+        var mob = CreateMob(context.World);
+        var first = mob.Navigation.MoveToAsync(destination);
+        var second = mob.Navigation.MoveToAsync(destination + new VectorD(0, 0, 3));
+
+        Assert.True(first.IsCompleted);
+        Assert.False(second.IsCompleted);
+        FollowPath(mob);
+
+        if (consumeNewestFirst)
+        {
+            Assert.Equal(NavigationStatus.Reached, await second);
+            Assert.Equal(NavigationStatus.Cancelled, await first);
+        }
+        else
+        {
+            Assert.Equal(NavigationStatus.Cancelled, await first);
+            Assert.Equal(NavigationStatus.Reached, await second);
+        }
+    }
+
+    [Theory(Timeout = TestServerFactory.TestTimeout)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RemovalOrLevelChangeCancelsThePendingMove(bool changeLevel)
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-lifecycle-{Guid.NewGuid():N}");
+        await using var next = TestServerFactory.CreateServer($"navigation-level-{Guid.NewGuid():N}");
+        var mob = CreateMob(context.World);
+        var move = mob.Navigation.MoveToAsync(destination);
+        Assert.False(move.IsCompleted);
+
+        if (changeLevel)
+        {
+            mob.Level = next.World;
+            mob.InitializeAi(false);
+        }
+        else
+        {
+            await mob.RemoveAsync();
+        }
+
+        Assert.Equal(NavigationStatus.Cancelled, await move);
+        Assert.Null(mob.Navigation.Path);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task TokenCancellationCompletesAndStopsFollowingOnTheNextTick()
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-token-{Guid.NewGuid():N}");
+        var mob = CreateMob(context.World);
+        using var cancellation = new CancellationTokenSource();
+        var move = mob.Navigation.MoveToAsync(destination, cancellationToken: cancellation.Token);
+        Assert.False(move.IsCompleted);
+
+        await Task.Run(cancellation.Cancel);
+        Assert.Equal(NavigationStatus.Cancelled, await move);
+        Tick(mob.NavigationBackend);
+
+        Assert.Equal(NavigationStatus.Idle, mob.Navigation.Status);
+        Assert.Null(mob.Navigation.Path);
+
+        // Cancellation of the old token must not stop a request made after consuming its result.
+        var next = mob.Navigation.MoveToAsync(destination);
+        Tick(mob.NavigationBackend);
+        Assert.False(next.IsCompleted);
+        mob.Navigation.Stop();
+        Assert.Equal(NavigationStatus.Cancelled, await next);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task CompletionIsPublishedAfterTickAndAContinuationCanMoveAgain()
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-continuation-{Guid.NewGuid():N}");
+        var mob = CreateMob(context.World);
+        var navigation = mob.NavigationBackend;
+        var move = mob.Navigation.MoveToAsync(mob.Position, reach: 0);
+        var continued = ContinueWithAnotherMove(mob, move);
+
+        navigation.Tick();
+        Assert.False(move.IsCompleted);
+        Assert.False(continued.IsCompleted);
+        navigation.CompleteTick();
+
+        Assert.Equal(NavigationStatus.Reached, await continued);
+        Assert.Equal(NavigationStatus.Moving, mob.Navigation.Status);
+        Assert.Equal(destination, navigation.TargetLocation);
+    }
+
+    private static async Task<NavigationStatus> ContinueWithAnotherMove(
+        Zombie mob,
+        ValueTask<NavigationStatus> move)
+    {
+        var result = await move;
+        Assert.True(mob.Navigation.MoveTo(destination));
+        return result;
+    }
+
+    [Theory(Timeout = TestServerFactory.TestTimeout)]
+    [InlineData(NavigationStatus.Reached)]
+    [InlineData(NavigationStatus.Partial)]
+    [InlineData(NavigationStatus.Stuck)]
+    public async Task AsyncMoveReturnsTheNavigatorsTerminalState(NavigationStatus expected)
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-result-{Guid.NewGuid():N}");
+        var mob = CreateMob(context.World);
+        var target = expected == NavigationStatus.Partial ? new VectorD(60.5, 65, 2.5) : destination;
+        var move = mob.Navigation.MoveToAsync(target, reach: 0);
+        Assert.False(move.IsCompleted);
+
+        if (expected == NavigationStatus.Stuck)
+        {
+            for (var i = 0; mob.NavigationBackend.IsNavigating && i < 102; i++)
+                Tick(mob.NavigationBackend);
+        }
+        else
+        {
+            FollowPath(mob);
+        }
+
+        Assert.Equal(expected, await move);
+        Assert.Equal(expected, mob.Navigation.Status);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task ConsumedMovesReuseCompletionWithoutAllocating()
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-reuse-{Guid.NewGuid():N}");
+        // A body without pathfinding finishes NoPath without allocating a search. This isolates completion costs.
+        IMobNavigation navigation = new Mob { Level = context.World }.Navigation;
+        for (var i = 0; i < 100; i++)
+            Assert.Equal(NavigationStatus.NoPath, await navigation.MoveToAsync(destination));
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1000; i++)
+            await navigation.MoveToAsync(destination);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task RulesChangeTheNextSearchAndPathSnapshotsAreReadOnly()
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-rules-{Guid.NewGuid():N}");
+        var mob = CreateMob(context.World);
+        var navigation = mob.Navigation;
+        var builder = new AiBuilder(mob);
+        Assert.Same(navigation.Rules, builder.Navigation);
+        var walkable = PathNodeMapping.ToPublic(PathType.WALKABLE);
+        var originalMalus = navigation.Rules.GetMalus(walkable);
+
+        var original = Assert.IsType<NavigationPath>(navigation.FindPath(destination, reach: 0));
+        Assert.True(original.ReachedTarget);
+        navigation.Rules.SetMalus(walkable, -1);
+        var blocked = navigation.FindPath(destination, reach: 0);
+        Assert.True(blocked is null || !blocked.ReachedTarget);
+        Assert.True(original.ReachedTarget);
+
+        navigation.Rules.SetMalus(walkable, originalMalus);
+        var restored = Assert.IsType<NavigationPath>(navigation.FindPath(destination, reach: 0));
+        Assert.True(restored.ReachedTarget);
+        var nodes = Assert.IsAssignableFrom<IList<VectorD>>(restored.Nodes);
+        Assert.Throws<NotSupportedException>(() => nodes[0] = destination);
+
+        navigation.Rules.MaxFall = 1;
+        navigation.Rules.CanFloat = true;
+        navigation.Rules.CanOpenDoors = true;
+        Assert.Equal(1, mob.PathBody.MaxFall);
+        Assert.True(mob.PathBody.CanFloat);
+        Assert.True(mob.PathBody.CanOpenDoors);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task LegacyNavigatorStillDrivesTheMobAndControlsForwardRequests()
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-legacy-{Guid.NewGuid():N}");
+        var mob = CreateMob(context.World);
+#pragma warning disable CS0618 // Verifies compatibility for existing plugin calls.
+        INavigator legacy = ((IEntity)mob).Navigator!;
+        legacy.NavigateTo(destination);
+#pragma warning restore CS0618
+        Assert.Equal(NavigationStatus.Moving, mob.Navigation.Status);
+        Tick(mob.NavigationBackend);
+        mob.MoveControl.Tick();
+        Assert.True(mob.MoveControl.Acceleration.MagnitudeSquared() > 0);
+
+        mob.Controls.Strafe(1, 0);
+        Assert.True(mob.MoveControl.IsStrafing);
+        mob.Controls.Jump();
+        Assert.True(mob.JumpControl.Consume());
+        mob.Controls.MoveTo(destination);
+        mob.MoveControl.Tick();
+        Assert.True(mob.MoveControl.Acceleration.MagnitudeSquared() > 0);
+        mob.Controls.LookAt(destination);
+        mob.LookControl.Tick();
+        Assert.NotEqual(0, mob.LookControl.HeadYaw);
+    }
+
+    internal static Zombie CreateMob(World world)
+    {
+        var chunk = new Chunk(0, 0);
+        chunk.SetChunkStatus(ChunkGenStage.full);
+        world.LoadRegionByChunk(0, 0).SetChunk(chunk);
+        for (var x = 0; x < 16; x++)
+        {
+            for (var z = 0; z < 16; z++)
+                chunk.SetBlock(x, 64, z, BlocksRegistry.Stone);
+        }
+
+        var mob = new Zombie { Level = world, Position = new VectorD(2.5, 65, 2.5) };
+        mob.InitializeAi(false);
+        mob.MovementFlags = MovementFlags.OnGround;
+        Assert.True(world.TrySpawnEntity(mob, hostOwned: true));
+        return mob;
+    }
+
+    private static void FollowPath(Zombie mob)
+    {
+        var navigation = mob.NavigationBackend;
+        for (var i = 0; navigation.IsNavigating && i < 128; i++)
+        {
+            var path = navigation.CurrentPath!;
+            mob.Position = path.Nodes[navigation.NextNodeIndex];
+            Tick(navigation);
+        }
+
+        Assert.False(navigation.IsNavigating);
+    }
+
+    private static void Tick(Navigator navigation)
+    {
+        navigation.Tick();
+        navigation.CompleteTick();
+    }
+}

@@ -19,6 +19,7 @@ public interface IEntity : Data.IAttachmentHolder
     /// <summary>
     /// Gets or sets the pathfinder that moves the entity, or <see langword="null"/> if it doesn't pathfind.
     /// </summary>
+    [Obsolete("Use IMob.Navigation.")]
     public INavigator? Navigator { get; set; }
 
     /// <summary>

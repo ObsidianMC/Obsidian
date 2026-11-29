@@ -6,6 +6,7 @@ namespace Obsidian.API.AI;
 /// The body a path search runs for: its position, size, world view and movement capabilities. Mobs supply one through
 /// their navigator; plugins may supply their own to compute paths for any body (see <see cref="IPathfinder"/>).
 /// </summary>
+[Obsolete("Use IMob.Navigation.Rules and IMob.Navigation.FindPath.")]
 public interface IPathBody
 {
     /// <summary>

@@ -3,7 +3,9 @@ namespace Obsidian.Entities.AI;
 
 internal sealed record MobPath(IReadOnlyList<VectorD> Nodes, bool ReachedTarget);
 
+#pragma warning disable CS0618 // Supports the legacy path-search contract.
 internal sealed class WalkNodeEvaluator(IPathBody body)
+#pragma warning restore CS0618
 {
     private readonly Dictionary<(int X, int Z, double Y, bool AllowHazard), VectorD?> groundCache = [];
     private bool CanOpenDoors => body.CanOpenDoors;
@@ -212,7 +214,9 @@ internal sealed class WalkNodeEvaluator(IPathBody body)
     }
 }
 
+#pragma warning disable CS0618 // Supports the legacy path-search contract.
 internal sealed class PathFinder(IPathBody body)
+#pragma warning restore CS0618
 {
     private readonly WalkNodeEvaluator evaluator = new(body);
     [ThreadStatic] private static SearchQueue? searchOpen;

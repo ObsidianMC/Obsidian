@@ -18,6 +18,7 @@ public partial class Mob
             selector.Discard();
 
         this.GoalController = null;
+        this.NavigationBackend.ClearForUnload();
         this.Navigator = null;
         this.MoveControl = new AI.MoveControl(this);
     }

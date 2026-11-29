@@ -3,6 +3,7 @@
 /// <summary>
 /// Exposes an entity's requested navigation destination and current navigation status.
 /// </summary>
+[Obsolete("Use IMob.Navigation.")]
 public interface INavigator
 {
     /// <summary>

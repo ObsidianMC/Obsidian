@@ -4,7 +4,9 @@ using Obsidian.API.World;
 namespace Obsidian.Entities.AI;
 
 /// <summary>The path body of a mob: forwards each member to the mob and its navigator.</summary>
+#pragma warning disable CS0618 // Supplies the body for legacy path searches and the built-in navigator.
 internal sealed class MobPathBody(PathfinderMob mob) : IPathBody
+#pragma warning restore CS0618
 {
     public VectorD Position => mob.Position;
 
@@ -21,6 +23,9 @@ internal sealed class MobPathBody(PathfinderMob mob) : IPathBody
     {
         get
         {
+            if (mob.NavigationBackend.MaximumFallOverride is int maximum)
+                return maximum;
+
             if (mob.AttackTarget == null)
                 return 3;
             var value = (int)(mob.Health - mob.GetAttributeValue("minecraft:generic.max_health") * 0.33f);
@@ -31,9 +36,9 @@ internal sealed class MobPathBody(PathfinderMob mob) : IPathBody
 
     public float FollowRange => mob.FollowRange;
 
-    public bool CanOpenDoors => mob.Navigator is Navigator { CanOpenDoors: true };
+    public bool CanOpenDoors => mob.NavigationBackend.CanOpenDoors;
 
-    public bool CanFloat => mob.Navigator is Navigator { CanFloat: true };
+    public bool CanFloat => mob.NavigationBackend.CanFloat;
 
     public bool SwimmingNavigation => mob.SwimmingNavigation;
 

@@ -8,6 +8,8 @@ namespace Obsidian.Entities.AI;
 /// </summary>
 internal sealed class AiBuilder(Mob mob) : IAiBuilder
 {
+    public PathRules Navigation => mob.Navigation.Rules;
+
     public IGoalSet Goals => mob.ActionGoals;
 
     public IGoalSet TargetGoals => mob.TargetGoals;
