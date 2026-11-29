@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 
 namespace Obsidian.Entities;
@@ -23,14 +24,21 @@ public sealed partial class Ghast : Mob
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
     protected override int GetExperienceReward() => 5;
 
-    protected override ValueTask TickMobAsync()
+    protected override async ValueTask TickMobAsync()
     {
         if (MobBitMask.HasFlag(MobBitmask.NoAi))
-            return default;
+            return;
         if (AttackTarget == null || !IsValidTarget(AttackTarget) || (AttackTarget.Position - Position).MagnitudeSquared() > 10000)
         {
-            AttackTarget = Level.GetPlayersInRange(Position, 100).Where(player => IsValidTarget(player) && CanSee(player))
+            var nearest = Level.GetPlayersInRange(Position, 100)
+                .Where(player => IsValidTarget(player) && CanSee(player))
                 .MinBy(player => (player.Position - Position).MagnitudeSquared());
+
+            // Finding no one drops the target without the event: the one it had is invalid or out of reach.
+            if (nearest is null)
+                AttackTarget = null;
+            else
+                await ChangeTargetAsync(nearest, TargetReason.NearestTarget);
         }
 
         if (--flightTicks <= 0)
@@ -92,7 +100,6 @@ public sealed partial class Ghast : Mob
             Charging = charging;
             SynchronizeMetadata();
         }
-        return default;
     }
 
     protected override VectorD Travel() => EntityMovement.Move(this, Terrain, VectorD.Zero, 0, 0.91f);

@@ -194,9 +194,11 @@ internal sealed class LlamaSpitGoal(Llama llama) : AI.NavigationGoal(llama, 1.2f
     private long nextSpit;
     public override bool TickEveryTick => true;
     public override bool CanStart() => llama.AttackTarget is { Health: > 0 } target && llama.IsValidTarget(target);
-    public override ValueTask TickAsync()
+    public override async ValueTask TickAsync()
     {
-        if (llama.AttackTarget is not IEntity target) return default;
+        if (llama.AttackTarget is not IEntity target)
+            return;
+
         llama.LookControl.LookAt(target);
         if (!llama.IsInRange(target, 10) || !llama.CanSee(target))
         {
@@ -210,9 +212,11 @@ internal sealed class LlamaSpitGoal(Llama llama) : AI.NavigationGoal(llama, 1.2f
                 nextSpit = llama.AiTick + 40;
                 llama.Level.SpawnEntity(new MobProjectile(llama, EntityType.LlamaSpit, llama.EyePosition, target.Position + new VectorD(0, target.Dimension.Height / 3, 0) - llama.EyePosition));
                 llama.PlayMobSound("spit");
-                if (target is not Wolf) llama.AttackTarget = null;
+
+                // A llama lets go after one spit, unless it's spitting at a wolf.
+                if (target is not Wolf)
+                    await llama.ChangeTargetAsync(null, TargetReason.Forgotten);
             }
         }
-        return default;
     }
 }

@@ -130,11 +130,10 @@ internal sealed class HoglinAvoidFungusGoal(Hoglin hoglin) : NavigationGoal(hogl
         return false;
     }
 
-    public override ValueTask StartAsync()
+    public override async ValueTask StartAsync()
     {
-        hoglin.AttackTarget = null;
+        await hoglin.ChangeTargetAsync(null, TargetReason.Forgotten);
         MoveTo(destination);
-        return default;
     }
 
     public override bool CanContinue() => Navigation.IsNavigating;

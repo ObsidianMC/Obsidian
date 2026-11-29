@@ -45,10 +45,10 @@ public sealed partial class Evoker : PathfinderMob
 
     internal bool Casting => spellTicks > 0;
 
-    protected override ValueTask TickMobAsync()
+    protected override async ValueTask TickMobAsync()
     {
         if (MobBitMask.HasFlag(MobBitmask.NoAi))
-            return default;
+            return;
         if (spellTicks > 0)
         {
             if (warmup > 0 && --warmup == 0)
@@ -59,7 +59,7 @@ public sealed partial class Evoker : PathfinderMob
                 }
                 else if (spell == 2)
                 {
-                    SummonVexes();
+                    await SummonVexesAsync();
                 }
                 else if (spell == 3 && sheep is { Alive: true, IsRemoved: false, Color: 11 } && sheep.Level == Level)
                 {
@@ -74,7 +74,7 @@ public sealed partial class Evoker : PathfinderMob
                 sheep = null;
                 SynchronizeMetadata();
             }
-            return default;
+            return;
         }
         if (AttackTarget is { } enemy && IsValidTarget(enemy))
         {
@@ -99,7 +99,6 @@ public sealed partial class Evoker : PathfinderMob
                 BeginSpell(3, 60, 40, "prepare_wololo");
             }
         }
-        return default;
     }
 
     private void BeginSpell(byte kind, int duration, int delay, string sound)
@@ -111,7 +110,7 @@ public sealed partial class Evoker : PathfinderMob
         PlayMobSound(sound);
     }
 
-    private void SummonVexes()
+    private async ValueTask SummonVexesAsync()
     {
         for (var i = 0; i < 3; i++)
         {
@@ -120,7 +119,7 @@ public sealed partial class Evoker : PathfinderMob
             vex.OwnerUuid = Uuid;
             vex.BoundPosition = point;
             vex.LifeTicks = 20 * Random.Next(30, 120);
-            vex.AttackTarget = AttackTarget;
+            await vex.ChangeTargetAsync(AttackTarget, TargetReason.OwnerTarget);
         }
     }
 

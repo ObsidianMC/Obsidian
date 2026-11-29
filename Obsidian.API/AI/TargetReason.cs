@@ -29,5 +29,24 @@ public enum TargetReason
     /// <summary>
     /// A plugin set the target for a reason of its own.
     /// </summary>
-    Custom
+    Custom,
+
+    /// <summary>
+    /// The mob turns on an entity that angered it without hurting it, or that it's still angry at: an enderman a
+    /// player who stared at it, a creaking a player who looked at it, a warden the entity it's angriest at, the ender
+    /// dragon a player who destroyed an end crystal.
+    /// </summary>
+    Provoked,
+
+    /// <summary>
+    /// The mob takes the target of the mob that summoned it, like a vex its evoker's.
+    /// </summary>
+    OwnerTarget,
+
+    /// <summary>
+    /// The mob gives up its target, which is cleared (<see cref="Events.MobTargetEventArgs.Target"/> is
+    /// <see langword="null"/>): its anger ran out, it let go after an attack, like a bee after stinging, or it stopped
+    /// hunting, like a creaking going dormant or a hoglin fleeing warped fungus.
+    /// </summary>
+    Forgotten
 }

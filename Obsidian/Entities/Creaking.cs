@@ -100,8 +100,12 @@ public sealed partial class Creaking : PathfinderMob
             }
             if (observed && !Active && IsInRange(player, 12))
             {
+                // A handler cancelling the target leaves the creaking inactive this tick; a player still looking at
+                // it wakes it next tick.
+                if (!await ChangeTargetAsync(player, TargetReason.Provoked))
+                    break;
+
                 Active = true;
-                AttackTarget = player;
                 PlayMobSound("activate");
             }
             if (observed && Active)
@@ -121,7 +125,7 @@ public sealed partial class Creaking : PathfinderMob
 
         if (oldActive && !Active)
         {
-            AttackTarget = null;
+            await ChangeTargetAsync(null, TargetReason.Forgotten);
             PlayMobSound("deactivate");
         }
         if (oldActive != Active || oldCanMove != CanMove)

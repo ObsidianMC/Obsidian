@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
@@ -225,7 +226,7 @@ public sealed partial class EnderDragon : BossMob
         switch (phase)
         {
             case DragonPhase.Holding:
-                TickHolding();
+                await TickHoldingAsync();
                 break;
             case DragonPhase.Hovering:
                 Motion = VectorD.Zero;
@@ -240,7 +241,7 @@ public sealed partial class EnderDragon : BossMob
                 TickLanding();
                 break;
             case DragonPhase.Scanning:
-                TickScanning();
+                await TickScanningAsync();
                 break;
             case DragonPhase.Attacking:
                 TickAttacking();
@@ -315,12 +316,19 @@ public sealed partial class EnderDragon : BossMob
         sittingDamage = 0;
     }
 
-    private void TickScanning()
+    private async ValueTask TickScanningAsync()
     {
         Motion = VectorD.Zero;
-        AttackTarget = Level.GetPlayersInRange(Position, 20)
+        var nearest = Level.GetPlayersInRange(Position, 20)
             .Where(target => IsValidTarget(target) && Math.Abs(target.Position.Y - Position.Y) < 10)
             .MinBy(target => (target.Position - Position).MagnitudeSquared());
+
+        // Finding no one drops the target without the event: the one it had is invalid or out of reach.
+        if (nearest is null)
+            AttackTarget = null;
+        else
+            await ChangeTargetAsync(nearest, TargetReason.NearestTarget);
+
         if (AttackTarget != null)
             Face(AttackTarget.Position);
 
@@ -759,11 +767,9 @@ public sealed partial class EnderDragon : BossMob
             await DamagePartAsync(destroyed, 10, 0);
         }
 
-        if (phase == DragonPhase.Holding && source is IPlayer && IsValidTarget(source))
-        {
-            AttackTarget = source;
+        var provoked = phase == DragonPhase.Holding && source is IPlayer && IsValidTarget(source);
+        if (provoked && await ChangeTargetAsync(source, TargetReason.Provoked))
             SetPhase(DragonPhase.Strafing);
-        }
     }
 
     public override async ValueTask RemoveAsync()

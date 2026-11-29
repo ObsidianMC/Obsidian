@@ -122,7 +122,7 @@ public sealed partial class Panda : FarmAnimal
     {
         await base.PerformMeleeAttackAsync(target);
         if (ExpressedGene != 6)
-            AttackTarget = null;
+            await ChangeTargetAsync(null, TargetReason.Forgotten);
     }
 
     protected override async ValueTask TickMobAsync()
