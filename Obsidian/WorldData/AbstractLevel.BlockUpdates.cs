@@ -1,14 +1,21 @@
 using Obsidian.API.Blocks;
+using Obsidian.Entities;
+using Obsidian.Entities.AI;
 using Obsidian.Plugins;
 using Obsidian.WorldData.BlockNotifications;
 using Obsidian.WorldData.Features;
 using Obsidian.WorldData.Fluids;
 using Obsidian.WorldData.Redstone;
+using System.Collections.Concurrent;
+using System.Threading;
 
 namespace Obsidian.WorldData;
 
 public abstract partial class AbstractLevel
 {
+    private readonly ConcurrentDictionary<Vector, byte> navigationChanges = new();
+    private int navigationDrainQueued;
+
     /// <summary>
     /// The level's block ticks, and how plugin blocks, redstone components and falling blocks react to block updates.
     /// </summary>
@@ -52,6 +59,72 @@ public abstract partial class AbstractLevel
         this.NotifyBlockChange(position, old, block, flags);
     }
 
+    private void QueueNavigationChange(Vector position, IBlock old, IBlock block)
+    {
+        var before = BlockCollisionShapes.Get(this, position, old);
+        var after = BlockCollisionShapes.Get(this, position, block);
+        if (SameCollision(before, after))
+            return;
+
+        navigationChanges.TryAdd(position, 0);
+        if (Interlocked.Exchange(ref navigationDrainQueued, 1) == 0)
+            this.EnqueueEntityAction(this.UpdateNavigations);
+    }
+
+    private ValueTask UpdateNavigations()
+    {
+        // Entity actions run outside the fluid/block locks. Searching can call a plugin's path body or terrain.
+        Interlocked.Exchange(ref navigationDrainQueued, 0);
+        if (navigationChanges.IsEmpty)
+            return default;
+
+        var changes = navigationChanges.Keys.ToArray();
+        foreach (var position in changes)
+            navigationChanges.TryRemove(position, out _);
+
+        if (changes.Length == 0)
+            return default;
+
+        foreach (var mob in this.SnapshotEntities().OfType<PathfinderMob>())
+        {
+            if (mob.Level != this || mob.Navigator is not Navigator navigation)
+                continue;
+            if (changes.Any(navigation.ShouldRecomputePath))
+                navigation.RecomputePath();
+        }
+        return default;
+    }
+
+    private static bool SameCollision(IReadOnlyList<BoundingBox> before, IReadOnlyList<BoundingBox> after)
+    {
+        if (ReferenceEquals(before, after))
+            return true;
+
+        // Compare occupied volume rather than box order or decomposition, as ServerLevel.sendBlockUpdated does.
+        var boxes = before.Concat(after).ToArray();
+        var xs = boxes.SelectMany(box => new[] { box.Min.X, box.Max.X }).Distinct().Order().ToArray();
+        var ys = boxes.SelectMany(box => new[] { box.Min.Y, box.Max.Y }).Distinct().Order().ToArray();
+        var zs = boxes.SelectMany(box => new[] { box.Min.Z, box.Max.Z }).Distinct().Order().ToArray();
+        for (var x = 1; x < xs.Length; x++)
+        {
+            for (var y = 1; y < ys.Length; y++)
+            {
+                for (var z = 1; z < zs.Length; z++)
+                {
+                    var sample = new VectorD((xs[x - 1] + xs[x]) / 2,
+                        (ys[y - 1] + ys[y]) / 2, (zs[z - 1] + zs[z]) / 2);
+                    if (before.Any(box => Contains(box, sample)) != after.Any(box => Contains(box, sample)))
+                        return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static bool Contains(BoundingBox box, VectorD point) =>
+        point.X > box.Min.X && point.X < box.Max.X && point.Y > box.Min.Y && point.Y < box.Max.Y
+        && point.Z > box.Min.Z && point.Z < box.Max.Z;
+
     /// <summary>
     /// Queues the block notification pipeline's work for a committed change, as <paramref name="flags"/> ask, and drains it now:
     /// the redstone engine's placement reactions, and with <see cref="BlockUpdateFlags.Neighbors"/> its neighbor reactions.
@@ -71,6 +144,9 @@ public abstract partial class AbstractLevel
             effects.After(() => this.NotifyBlockChange(position, old, block, flags));
             return;
         }
+
+        if ((flags & BlockUpdateFlags.Clients) != 0 && old.GetHashCode() != block.GetHashCode())
+            this.QueueNavigationChange(position, old, block);
 
         var neighbors = (flags & BlockUpdateFlags.Neighbors) != 0;
         var shapes = (flags & BlockUpdateFlags.KnownShape) == 0;

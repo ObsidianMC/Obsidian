@@ -8,7 +8,7 @@ internal sealed class WalkNodeEvaluator(IPathBody body)
     private readonly Dictionary<(int X, int Z, double Y, bool AllowHazard), VectorD?> groundCache = [];
     private bool CanOpenDoors => body.CanOpenDoors;
     private static readonly (int X, int Z)[] directions =
-    [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)];
+    [(0, -1), (1, 0), (0, 1), (-1, 0), (1, -1), (1, 1), (-1, 1), (-1, -1)];
 
     public VectorD? FindGround(int x, int z, double currentY, bool allowHazard = false)
     {
@@ -215,20 +215,26 @@ internal sealed class WalkNodeEvaluator(IPathBody body)
 internal sealed class PathFinder(IPathBody body)
 {
     private readonly WalkNodeEvaluator evaluator = new(body);
-
-    // The search's open set and nodes, reused by every search on the thread: a search runs to its end without yielding,
-    // and mobs search many times a tick, which allocated and grew new ones each time.
-    [ThreadStatic] private static PriorityQueue<Node, (double Cost, int Order)>? searchOpen;
+    [ThreadStatic] private static SearchQueue? searchOpen;
     [ThreadStatic] private static Dictionary<Vector, Node>? searchNodes;
 
-    public MobPath? FindPath(VectorD target)
+    internal float RequiredPathLength { get; set; } = 16;
+    internal float MaxVisitedNodesMultiplier { get; set; } = 1;
+    internal int VisitedNodes { get; private set; }
+
+    // Reading the current range for each search also covers modifiers and plugin attribute updates, without
+    // introducing an attribute callback that could enter navigation while its owner's lock is held.
+    internal int VisitBudget => (int)(MathF.Floor(Math.Max(RequiredPathLength, body.FollowRange) * 16)
+        * MaxVisitedNodesMultiplier);
+
+    public MobPath? FindPath(VectorD target, int reach = 1)
     {
         var open = searchOpen ??= new();
         var nodes = searchNodes ??= [];
         using var pathTypes = PathTypeClassifier.CacheDuringSearch(body.Terrain);
         try
         {
-            return this.FindPath(target, open, nodes);
+            return Search(target.Floor(), reach, open, nodes);
         }
         finally
         {
@@ -237,67 +243,79 @@ internal sealed class PathFinder(IPathBody body)
         }
     }
 
-    private MobPath? FindPath(VectorD target, PriorityQueue<Node, (double Cost, int Order)> open, Dictionary<Vector, Node> nodes)
+    private MobPath? Search(VectorD target, int reach, SearchQueue open, Dictionary<Vector, Node> nodes)
     {
+        VisitedNodes = 0;
         evaluator.Reset();
         var volume = VolumeMovement.UsesVolume(body);
-        var start = volume ? body.Position : evaluator.FindGround((int)Math.Floor(body.Position.X), (int)Math.Floor(body.Position.Z), body.Position.Y);
+        var start = volume ? body.Position : evaluator.FindGround(
+            (int)Math.Floor(body.Position.X), (int)Math.Floor(body.Position.Z), body.Position.Y);
         if (start is not VectorD startPosition)
             return null;
 
-        var targetCellX = (int)Math.Floor(target.X);
-        var targetCellZ = (int)Math.Floor(target.Z);
-        var range = Math.Max(16, body.FollowRange);
-        var first = new Node(startPosition, null, 0);
+        var range = Math.Max(RequiredPathLength, body.FollowRange);
+        var targetCenter = new VectorD(target.X + 0.5, target.Y, target.Z + 0.5);
+        var first = new Node(startPosition) { Cost = 0 };
+        first.Estimate = Distance(startPosition, targetCenter);
         nodes.Add(Key(startPosition), first);
-        open.Enqueue(first, (Distance(startPosition, target), 0));
+        open.Add(first);
         var closest = first;
-        var closestDistance = Distance(first.Position, target);
-        var order = 1;
+        var closestDistance = first.Estimate;
+        var budget = VisitBudget;
 
-        for (var visited = 0; visited < 1024 && open.TryDequeue(out var current, out _); visited++)
+        // PathFinder.findPath counts before removing a node: a budget of N processes at most N - 1 nodes.
+        while (open.Count > 0 && VisitedNodes + 1 < budget)
         {
-            if (!ReferenceEquals(nodes[Key(current.Position)], current) || current.Closed)
+            var current = open.Take();
+            current.Closed = true;
+            VisitedNodes++;
+            var delta = current.Position.Floor() - target;
+            if (Math.Abs(delta.X) + Math.Abs(delta.Y) + Math.Abs(delta.Z) <= reach)
+                return BuildPath(closest, true);
+
+            if (Distance(current.Position, startPosition) >= range)
                 continue;
 
-            current.Closed = true;
-            var distance = Distance(current.Position, target);
-            if (distance < closestDistance)
+            var neighbors = volume ? VolumeMovement.Neighbors(body, current.Position)
+                : evaluator.GetNeighbors(current.Position);
+            foreach (var position in neighbors)
             {
-                closest = current;
-                closestDistance = distance;
-            }
-
-            // Vanilla's path ends at the target's block, not at any node within a block of it. Ground nodes sit at
-            // StandingY heights, so their vertical test allows one block (vanilla's reach). Volume nodes move in
-            // three dimensions, so they must reach the target's vertical cell too rather than one block below it.
-            if ((int)Math.Floor(current.Position.X) == targetCellX && (int)Math.Floor(current.Position.Z) == targetCellZ
-                && (volume ? Math.Floor(current.Position.Y) == Math.Floor(target.Y) : Math.Abs(current.Position.Y - target.Y) <= 1))
-            {
-                return BuildPath(current, true);
-            }
-
-            foreach (var next in volume ? VolumeMovement.Neighbors(body, current.Position) : evaluator.GetNeighbors(current.Position))
-            {
-                if (Distance(next, startPosition) > range)
+                var key = Key(position);
+                if (!nodes.TryGetValue(key, out var next))
+                {
+                    next = new Node(position);
+                    nodes.Add(key, next);
+                }
+                if (next.Closed)
                     continue;
 
-                var cost = current.Cost + Distance(current.Position, next) + (volume ? 0 : Math.Max(0, evaluator.GetCost(next)));
-                var key = Key(next);
-                if (nodes.TryGetValue(key, out var previous) && previous.Cost <= cost)
+                var distance = Distance(current.Position, position);
+                // Vanilla records the latest approach distance even when that approach does not improve g.
+                // This affects which frontier nodes can expand near the maximum walked length.
+                next.Walked = current.Walked + distance;
+                var malus = volume ? 0 : (float)Math.Max(0, evaluator.GetCost(position));
+                var cost = current.Cost + distance + malus;
+                if (next.Walked >= range || next.QueueIndex >= 0 && cost >= next.Cost)
                     continue;
 
-                var node = new Node(next, current, cost);
-                nodes[key] = node;
-                open.Enqueue(node, (cost + Distance(next, target) * 1.5f, order++));
+                next.Parent = current;
+                next.Cost = cost;
+                var remaining = Distance(position, targetCenter);
+                if (remaining < closestDistance)
+                {
+                    closest = next;
+                    closestDistance = remaining;
+                }
+                next.Estimate = cost + remaining * 1.5f;
+                open.AddOrUpdate(next);
             }
         }
 
-        return closest == first ? null : BuildPath(closest, false);
+        return BuildPath(closest, false);
     }
 
-    private static double Distance(VectorD left, VectorD right) => (left - right).Magnitude;
-    private static Vector Key(VectorD position) => new((int)Math.Floor(position.X), (int)Math.Round(position.Y * 16), (int)Math.Floor(position.Z));
+    private static float Distance(VectorD left, VectorD right) => (float)(left - right).Magnitude;
+    private static Vector Key(VectorD position) => (Vector)position.Floor();
 
     private static MobPath BuildPath(Node end, bool reached)
     {
@@ -309,11 +327,84 @@ internal sealed class PathFinder(IPathBody body)
         return new MobPath(path, reached);
     }
 
-    private sealed class Node(VectorD position, Node? parent, double cost)
+    private sealed class Node(VectorD position)
     {
         public VectorD Position { get; } = position;
-        public Node? Parent { get; } = parent;
-        public double Cost { get; } = cost;
+        public Node? Parent { get; set; }
+        public float Cost { get; set; }
+        public float Estimate { get; set; }
+        public float Walked { get; set; }
         public bool Closed { get; set; }
+        public int QueueIndex { get; set; } = -1;
+    }
+
+    // A binary queue with in-place cost changes. Equal-cost insertion stays below its parent, and removal
+    // chooses the right child on a tie, matching the ordering observed in vanilla's deterministic searches.
+    private sealed class SearchQueue
+    {
+        private readonly List<Node> entries = [];
+        public int Count => entries.Count;
+
+        public void Clear() => entries.Clear();
+
+        public void Add(Node node)
+        {
+            node.QueueIndex = entries.Count;
+            entries.Add(node);
+            Raise(node.QueueIndex);
+        }
+
+        public void AddOrUpdate(Node node)
+        {
+            if (node.QueueIndex < 0)
+                Add(node);
+            else
+                Raise(node.QueueIndex);
+        }
+
+        public Node Take()
+        {
+            var first = entries[0];
+            var last = entries[^1];
+            entries.RemoveAt(entries.Count - 1);
+            first.QueueIndex = -1;
+            if (entries.Count == 0)
+                return first;
+
+            Set(0, last);
+            var index = 0;
+            while (index * 2 + 1 < entries.Count)
+            {
+                var child = index * 2 + 1;
+                if (child + 1 < entries.Count && entries[child + 1].Estimate <= entries[child].Estimate)
+                    child++;
+                if (entries[child].Estimate >= last.Estimate)
+                    break;
+                Set(index, entries[child]);
+                index = child;
+            }
+            Set(index, last);
+            return first;
+        }
+
+        private void Raise(int index)
+        {
+            var node = entries[index];
+            while (index > 0)
+            {
+                var parent = (index - 1) / 2;
+                if (entries[parent].Estimate <= node.Estimate)
+                    break;
+                Set(index, entries[parent]);
+                index = parent;
+            }
+            Set(index, node);
+        }
+
+        private void Set(int index, Node node)
+        {
+            entries[index] = node;
+            node.QueueIndex = index;
+        }
     }
 }
