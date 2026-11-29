@@ -34,14 +34,10 @@ public sealed class GoalSelector : IGoalSet, IGoalController
     public bool IsPaused { get; private set; }
 
     /// <summary>
-    /// Whether a goal is starting: the selector stops the goals it interrupts, then runs its StartAsync.
+    /// Opens a scope its owner keeps around each goal's start: stopping the goals it interrupts, then its StartAsync.
+    /// The selector disposes it however the start ends.
     /// </summary>
-    internal bool Starting { get; private set; }
-
-    /// <summary>
-    /// Counts the goals the selector started, telling one start (see <see cref="Starting"/>) from the next.
-    /// </summary>
-    internal int StartSequence { get; private set; }
+    internal Func<IDisposable>? StartScope { get; init; }
 
     public bool IsExecuting => goals.Any(goal => goal.Running);
 
@@ -383,19 +379,13 @@ public sealed class GoalSelector : IGoalSet, IGoalController
             if (blocked || !entry.Goal.CanStart())
                 continue;
 
-            StartSequence++;
-            Starting = true;
-            try
+            using (StartScope?.Invoke())
             {
                 foreach (var conflict in conflicts)
                     Stop(conflict);
 
                 entry.Running = true;
                 await entry.Goal.StartAsync();
-            }
-            finally
-            {
-                Starting = false;
             }
         }
 

@@ -69,9 +69,23 @@ public partial class Mob : IMob
     internal virtual bool PanicsWhenHurt => true;
     protected virtual VectorD Travel() => EntityMovement.Move(this);
     internal float FollowRange => GetAttributeValue("minecraft:generic.follow_range");
-    internal IEntity? AttackTarget { get; set; }
+    internal IEntity? AttackTarget
+    {
+        get => attackTarget;
+        set
+        {
+            attackTarget = value;
+            targetChanges++;
+        }
+    }
+
+    private IEntity? attackTarget;
+
+    // Counts the changes to AttackTarget, so that a cancelled change can tell whether anything else changed it while
+    // its event ran.
+    private int targetChanges;
     internal IEntity? AlertedTarget { get; set; }
-    public GoalSelector TargetGoals { get; } = new();
+    public GoalSelector TargetGoals { get; }
     public MoveControl MoveControl { get; protected set; }
     public LookControl LookControl { get; }
     public JumpControl JumpControl { get; } = new();
@@ -119,6 +133,7 @@ public partial class Mob : IMob
 
     public Mob()
     {
+        TargetGoals = new GoalSelector { StartScope = OpenTargetGoalStart };
         MoveControl = new MoveControl(this);
         LookControl = new LookControl(this);
     }
@@ -219,17 +234,34 @@ public partial class Mob : IMob
 
     public ValueTask<bool> SetTargetAsync(ILiving? target, TargetReason reason) => ChangeTargetAsync(target, reason);
 
-    // The target a target goal dropped as the target goal interrupting it started, and that start's number: the target
-    // the mob had before the starting goal changes it (see ChangeTargetAsync).
-    private (IEntity Target, int Start)? interruptedTarget;
+    // While a target goal starts (see OpenTargetGoalStart): whether it does, and the target a goal it interrupted
+    // dropped as it stopped, which the starting goal's change is from. Nothing outlives the start.
+    private bool targetGoalStarting;
+    private IEntity? droppedTarget;
+
+    private IDisposable OpenTargetGoalStart()
+    {
+        targetGoalStarting = true;
+        droppedTarget = null;
+        return new TargetGoalStart(this);
+    }
+
+    private sealed class TargetGoalStart(Mob mob) : IDisposable
+    {
+        public void Dispose()
+        {
+            mob.targetGoalStarting = false;
+            mob.droppedTarget = null;
+        }
+    }
 
     /// <summary>
     /// Clears <see cref="AttackTarget"/> as a target goal stops, without raising <see cref="MobTargetEventArgs"/>.
     /// </summary>
     internal void ClearTarget()
     {
-        if (TargetGoals.Starting && AttackTarget is IEntity target)
-            interruptedTarget = (target, TargetGoals.StartSequence);
+        if (targetGoalStarting && droppedTarget is null)
+            droppedTarget = AttackTarget;
 
         AttackTarget = null;
     }
@@ -241,19 +273,12 @@ public partial class Mob : IMob
     /// <returns>Whether the target was set: false if a handler cancelled the event.</returns>
     internal async ValueTask<bool> ChangeTargetAsync(IEntity? target, TargetReason reason)
     {
-        // A target goal starting stopped the one it interrupts, which cleared the target: the change is from that
-        // target, which a cancelled change keeps.
-        var current = AttackTarget;
-        var previous = current;
-        if (current is null
-            && TargetGoals.Starting
-            && interruptedTarget is var (dropped, start)
-            && start == TargetGoals.StartSequence)
-        {
-            previous = dropped;
-        }
+        // A target goal starting stopped the one it interrupts, which cleared the target: the change is from the target
+        // that goal dropped, used once.
+        var dropped = AttackTarget is null ? droppedTarget : null;
+        droppedTarget = null;
 
-        interruptedTarget = null;
+        var previous = AttackTarget ?? dropped;
         if (ReferenceEquals(previous, target))
         {
             AttackTarget = target;
@@ -266,12 +291,20 @@ public partial class Mob : IMob
             return true;
         }
 
+        var changes = targetChanges;
         var targeting = new MobTargetEventArgs(this, target as ILiving, previous as ILiving, reason, server);
         await level.EventDispatcher.ExecuteEventAsync(targeting);
         if (targeting.IsCancelled)
         {
-            if (ReferenceEquals(AttackTarget, current))
-                AttackTarget = previous;
+            // Cancelled, the dropped target comes back, unless something else changed the target meanwhile or it's
+            // no longer a valid one: dead, removed, or out of the mob's level.
+            if (dropped is not null
+                && targetChanges == changes
+                && IsValidTarget(dropped)
+                && ReferenceEquals(level.FindEntity(dropped.Uuid), dropped))
+            {
+                AttackTarget = dropped;
+            }
 
             return false;
         }
@@ -577,7 +610,6 @@ public partial class Mob : IMob
             else
                 TargetGoals.Cancel();
 
-            interruptedTarget = null;
             if (GoalController is GoalSelector selector)
                 await selector.TickAsync(updateSelection);
             (Navigator as Navigator)?.Tick();
