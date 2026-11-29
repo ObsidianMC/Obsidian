@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HexFormat;
@@ -41,8 +42,14 @@ public final class NavigationFixtures {
             var jar = Path.of(EntityTypes.class.getProtectionDomain().getCodeSource().getLocation().toURI());
             var hash = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(jar));
             root.addProperty("serverSha256", HexFormat.of().formatHex(hash));
-            Files.writeString(file,
-                new GsonBuilder().setPrettyPrinting().serializeNulls().create().toJson(root) + "\n");
+            var temporary = Files.createTempFile(file.toAbsolutePath().getParent(), "navigation-", ".json");
+            try {
+                Files.writeString(temporary,
+                    new GsonBuilder().setPrettyPrinting().serializeNulls().create().toJson(root) + "\n");
+                Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
             System.out.flush();
             Runtime.getRuntime().halt(0);
         } catch (Throwable error) {

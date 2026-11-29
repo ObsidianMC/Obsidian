@@ -158,6 +158,8 @@ public sealed class VanillaNavigationPaths(ITestOutputHelper output)
             var name = row.GetProperty("name").GetString();
             switch (name)
             {
+                case "initial":
+                    break;
                 case "target_moved":
                     target.Position = new VectorD(12.5, 65, 0.5);
                     navigation.Tick();
@@ -192,6 +194,8 @@ public sealed class VanillaNavigationPaths(ITestOutputHelper output)
                     mob.Position = new VectorD(2.1, 65, 0.5);
                     navigation.Tick();
                     break;
+                default:
+                    throw new InvalidOperationException($"Unknown navigation update checkpoint: {name}");
             }
 
             AssertCheckpoint(navigation, row);
@@ -261,6 +265,9 @@ public sealed class VanillaNavigationPaths(ITestOutputHelper output)
                         world.LevelData.GameTime = 221;
                         navigation.Tick();
                         break;
+                    default:
+                        var name = row.GetProperty("name").GetString();
+                        throw new InvalidOperationException($"Unknown navigation stop checkpoint: {name}");
                 }
 
                 AssertCheckpoint(navigation, row);

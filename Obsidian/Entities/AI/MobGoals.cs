@@ -79,7 +79,7 @@ public abstract class NavigationGoal(PathfinderMob mob, float speed) : Goal
     protected void MoveTo(IEntity entity)
     {
         Navigation.SpeedModifier = Speed;
-        Navigation.NavigateTo(entity);
+        Navigation.MoveTo(entity);
     }
 }
 

@@ -20,6 +20,7 @@ public class Navigator : INavigator, IPathfinder
     private long lastRecompute;
     private bool requested;
     private bool pathUsesVolume;
+    private bool followEntity;
 
     // A path a goal found this tick (see FindPath), kept until the navigator ticks.
     private PreparedPath? preparedPath;
@@ -50,52 +51,56 @@ public class Navigator : INavigator, IPathfinder
 
     public void NavigateTo(VectorD to) => MoveTo(to);
 
-    public void NavigateTo(IEntity to) => MoveTo(to);
+    public void NavigateTo(IEntity to)
+    {
+        ArgumentNullException.ThrowIfNull(to);
+        MoveTo(to.Position, 1, keepPathOnFailure: true, to, followTarget: true);
+    }
 
     internal bool MoveTo(IEntity to, int reach = 1)
     {
         ArgumentNullException.ThrowIfNull(to);
-        var result = MoveTo(to.Position, reach, keepPathOnFailure: true);
-        TargetType = TargetType.Entity;
-        Target = to;
-        return result;
+        return MoveTo(to.Position, reach, keepPathOnFailure: true, to);
     }
 
     internal bool MoveTo(VectorD to, int reach = 1) => MoveTo(to, reach, keepPathOnFailure: false);
 
-    private bool MoveTo(VectorD to, int reach, bool keepPathOnFailure)
+    private bool MoveTo(VectorD to, int reach, bool keepPathOnFailure,
+        IEntity? entity = null, bool followTarget = false)
     {
         if (!double.IsFinite(to.X) || !double.IsFinite(to.Y) || !double.IsFinite(to.Z))
             throw new ArgumentOutOfRangeException(nameof(to));
         if (mob is null)
             return false;
 
-        var previousTarget = TargetLocation;
-        var previousReach = this.reach;
-        var sameTarget = previousTarget.Floor() == to.Floor() && previousReach == reach;
-        TargetType = TargetType.Location;
-        Target = null;
+        var reuse = TargetLocation.Floor() == to.Floor() && this.reach == reach
+            && path is not null && nextNode < path.Nodes.Count;
+        var prepared = preparedPath;
+        preparedPath = null;
+        var usesVolume = VolumeMovement.UsesVolume(mob);
+        var found = path;
+        if (!reuse)
+        {
+            var canUsePrepared = prepared is not null && prepared.From == mob.Position
+                && prepared.To.Floor() == to.Floor() && prepared.UsesVolume == usesVolume
+                && prepared.Reach == reach && prepared.Tick == mob.AiTick;
+            found = canUsePrepared ? prepared!.Path : Search(to, reach);
+        }
+        if (found is null && keepPathOnFailure)
+            return false;
+
+        // Publish the identity and destination together only after the entity request is accepted.
+        TargetType = entity is null ? TargetType.Location : TargetType.Entity;
+        Target = entity;
         TargetLocation = to;
         this.reach = reach;
         requested = true;
-        if (sameTarget && path is not null && nextNode < path.Nodes.Count)
+        followEntity = followTarget;
+        if (reuse)
         {
             stuckCheckTick = navigationTick;
             stuckCheckPosition = mob.Position;
             return true;
-        }
-
-        var prepared = preparedPath;
-        preparedPath = null;
-        var usesVolume = VolumeMovement.UsesVolume(mob);
-        var found = prepared is not null && prepared.From == mob.Position && prepared.To.Floor() == to.Floor()
-            && prepared.UsesVolume == usesVolume && prepared.Reach == reach && prepared.Tick == mob.AiTick
-            ? prepared.Path : Search(to, reach);
-        if (found is null && keepPathOnFailure)
-        {
-            TargetLocation = previousTarget;
-            this.reach = previousReach;
-            return false;
         }
         SetPath(found, usesVolume);
         return IsNavigating;
@@ -163,6 +168,7 @@ public class Navigator : INavigator, IPathfinder
 
     public void Stop()
     {
+        followEntity = false;
         IsNavigating = false;
         path = null;
     }
@@ -234,6 +240,17 @@ public class Navigator : INavigator, IPathfinder
             if (mob is not null && IsPaused)
                 mob.MoveControl.Stop();
             return;
+        }
+        // Only the legacy public adapter follows a live entity; goals use vanilla snapshot requests.
+        if (followEntity && Target is IEntity target)
+        {
+            if (target.Level != mob.Level || target.Health <= 0)
+            {
+                Reset();
+                return;
+            }
+            if (target.Position != TargetLocation || path is null)
+                MoveTo(target.Position, reach, keepPathOnFailure: true, target, followTarget: true);
         }
         if (delayedRecompute)
             RecomputePath();

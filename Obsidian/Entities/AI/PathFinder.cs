@@ -288,6 +288,10 @@ internal sealed class PathFinder(IPathBody body)
                 }
                 if (next.Closed)
                     continue;
+                // Vanilla nodes have integer coordinates. Obsidian can accept fractional surfaces in one cell;
+                // retain the first surface so a later edge cannot reparent a waypoint it did not validate.
+                if (next.Position.Y != position.Y)
+                    continue;
 
                 var distance = Distance(current.Position, position);
                 // Vanilla records the latest approach distance even when that approach does not improve g.

@@ -1,7 +1,8 @@
 # Mob navigation after the deterministic 26.3 capture replay
 
 Ground searches now replay the native references in `Assets/navigation_paths.json`: node order, reached state and
-visited count. Navigation snapshots entity destinations, accepts Manhattan reach (ordinary requests 1, melee 0),
+visited count. Internal movement snapshots entity destinations; the legacy public `NavigateTo(IEntity)` adapter
+continues following a live entity. Navigation accepts Manhattan reach (ordinary requests 1, melee 0),
 uses width/vertical waypoint tolerances and advances at overshot corners. Search budgets read the current follow
 range and required length for every search. Committed client-notified collision changes queue navigation work
 outside block/transfer locks, with the remaining-path proximity test and the strict greater-than-20-ticks
@@ -21,11 +22,17 @@ The following boundaries remain:
 - The new public mob API and asynchronous navigation completion belong to phase 1 and its follow-up. This change
   adds internal search/move options only. Legacy `Target`/`TargetLocation` setters still bypass request setup until
   the phase 1 adapters replace them.
+- A one-shot coordinate request made while a ground mob cannot update its path (for example, while airborne)
+  clears its current path without scheduling a retry on landing. This follows `PathNavigation.createPath`
+  returning null and coordinate `moveTo` clearing the path; callers must submit the request again when no
+  recomputation is already pending. The old navigator retried retained coordinate requests automatically.
 - The captures use an adult ground zombie. They do not establish complete parity for wide mobs, doors, fences,
   partial collision surfaces, floating ground mobs, swimming or flying evaluators. `WalkNodeEvaluator` still
   selects terrain surfaces with Obsidian's existing swept-box clearance checks. `VolumeMovement` still uses its
   existing six-axis neighbor search; specialized vanilla flying/swimming neighbor rules and direct-ray corner
   skipping are not implemented by this work.
+  When two accepted fractional surface heights share a cell, the search retains the first height and ignores
+  later edges to the other height, keeping each stored waypoint consistent with its validated parent edge.
 - `GroundPathNavigation.findSurfacePosition` adjusts coordinate targets above or below solid terrain. Obsidian's
   raw search retains the supplied target cell. The elevated-target capture intentionally tests raw `PathFinder`,
   rather than claiming that it reproduces this navigation-level target adjustment.
@@ -46,5 +53,6 @@ Entity-following callers were audited without changing their goal cadence: `Temp
 `FollowSchoolGoal`, `NautilusFollowOwnerGoal`, `ParrotFollowGoal`, `PiglinCrossbowGoal`, `PillagerCrossbowGoal`,
 `BowAttackGoal`, `SkeletonHorseRiderGoal`, `SnowGolemAttackGoal`, `TraderLlamaFollowGoal`, `WitchThrowPotionGoal`
 and `WolfFollowOwnerGoal` already request fresh movement from their ticks or their existing path timers.
-Only `MeleeAttackGoal` changed. Coordinate-following brain approximations and their species-specific behavior
-remain outside this navigation change.
+`NavigationGoal` sends entity requests through the internal snapshot entry point; `MeleeAttackGoal` also supplies
+reach 0 and the failed-movement delay. Coordinate-following brain approximations and their species-specific
+behavior remain outside this navigation change.

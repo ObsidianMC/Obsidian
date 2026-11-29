@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $fixturePath = (Resolve-Path -LiteralPath $Fixture).Path
 $probePath = Join-Path $PSScriptRoot 'NavigationFixtures.java'
-$serverJar = Join-Path $Cache 'versions/26.3/server-26.3.jar'
+$serverJar = (Resolve-Path -LiteralPath (Join-Path $Cache 'versions/26.3/server-26.3.jar')).Path
 $libraries = Get-ChildItem -LiteralPath (Join-Path $Cache 'libraries') -Recurse -Filter '*.jar'
 $classPath = (@($serverJar) + @($libraries.FullName)) -join [IO.Path]::PathSeparator
 $scratchPath = Join-Path ([IO.Path]::GetTempPath()) "obsidian-navigation-$([Guid]::NewGuid().ToString('N'))"

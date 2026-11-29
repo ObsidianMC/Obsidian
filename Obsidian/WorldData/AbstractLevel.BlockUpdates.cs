@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Obsidian.API.Blocks;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
@@ -89,10 +90,23 @@ public abstract partial class AbstractLevel
         {
             if (mob.Level != this || mob.Navigator is not Navigator navigation)
                 continue;
-            if (changes.Any(navigation.ShouldRecomputePath))
-                navigation.RecomputePath();
+            try
+            {
+                if (changes.Any(navigation.ShouldRecomputePath))
+                    navigation.RecomputePath();
+            }
+            catch (Exception exception)
+            {
+                Log.NavigationRecomputeFailed(this.Logger, exception, mob.EntityId);
+            }
         }
         return default;
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Error, Message = "Navigation recomputation failed for mob {MobId}")]
+        public static partial void NavigationRecomputeFailed(ILogger logger, Exception exception, int mobId);
     }
 
     private static bool SameCollision(IReadOnlyList<BoundingBox> before, IReadOnlyList<BoundingBox> after)

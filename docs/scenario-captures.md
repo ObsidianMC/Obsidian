@@ -1217,6 +1217,13 @@ the cached 26.3 dedicated server. Run only this capture with Java 25 installed:
 ./Obsidian.AssetGenerator/Captures/CaptureNavigation.ps1
 ```
 
+On Linux, pass the standard cache directory as an absolute path:
+
+```powershell
+$cacheRoot = if ($env:XDG_CACHE_HOME) { $env:XDG_CACHE_HOME } else { "$HOME/.cache" }
+./Obsidian.AssetGenerator/Captures/CaptureNavigation.ps1 -Cache "$cacheRoot/obsidian/vanilla/26.3"
+```
+
 The script accepts `-Cache <26.3 cache directory>` and `-Fixture <json file>`. It creates a fresh scratch world
 under the OS temporary directory, runs the probe on its server thread, and keeps that world for diagnosis. It
 does not regenerate other captures or assets. The fixture records the server version and the SHA-256 of the jar
