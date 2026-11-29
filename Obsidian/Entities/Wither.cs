@@ -11,6 +11,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:wither")]
 public sealed partial class Wither : BossMob
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        -WalkLightValue(position);
+
     private const int SpawnCharge = 220;
     private readonly int[] headTargets = new int[3];
     private readonly long[] nextShot = new long[3];

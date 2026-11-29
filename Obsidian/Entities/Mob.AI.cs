@@ -13,7 +13,7 @@ public partial class Mob : IMob
 {
     protected virtual bool UsesAi => false;
     internal bool HasAi => UsesAi;
-    internal Random Random { get; init; } = new();
+    internal Random Random { get; init; } = new MobRandom();
     internal MobTerrain Terrain { get; private set; } = null!;
     internal long AiTick { get; private set; }
     internal bool InWater => this.TouchesFluid(water: true, ref this.waterContact);
@@ -108,7 +108,61 @@ public partial class Mob : IMob
     private VectorD lastSentPosition;
     private bool hasSentPosition;
     private int movementSyncTicks;
-    private int despawnAge;
+    internal int NoActionTime { get; set; }
+    internal Vector? WanderHome { get; set; }
+    internal int WanderHomeRadius { get; set; } = -1;
+    private CombatDamageKind? recentDamageKind;
+    private long recentDamageTick;
+
+    internal CombatDamageKind? RecentDamageKind =>
+        Level.Time - recentDamageTick <= 40 ? recentDamageKind : null;
+
+    internal bool HasWanderController
+    {
+        get
+        {
+            var first = Passengers.FirstOrDefault();
+            if (first is Mob passenger)
+            {
+                return !MobBitMask.HasFlag(MobBitmask.NoAi) &&
+                    !TagsRegistry.Contains("entity_type", "minecraft:non_controlling_rider", passenger.TypeId);
+            }
+            if (first is not IPlayer player)
+                return false;
+
+            var saddled = !GetEquipment(EquipmentSlot.Saddle).IsAir;
+            return this switch
+            {
+                Pig => saddled && HoldsSteeringItem(player, ItemIds.CarrotOnAStick),
+                Strider => saddled && HoldsSteeringItem(player, ItemIds.WarpedFungusOnAStick),
+                AbstractHorse or Nautilus => saddled,
+                HappyGhast ghast => !GetEquipment(EquipmentSlot.Body).IsAir && !ghast.WanderStillTimeout,
+                _ => false
+            };
+        }
+    }
+
+    private static bool HoldsSteeringItem(IPlayer player, int itemId) =>
+        player.Inventory.GetItem(player.CurrentHeldItemSlot) is { Count: > 0 } main && main.Holder.Id == itemId
+        || player.Inventory.GetItem(45) is { Count: > 0 } off && off.Holder.Id == itemId;
+
+    internal void UpdateWanderIdleness()
+    {
+        // Raider.updateNoActionTime always adds two. Other Monster subclasses add two only in bright light.
+        // Obsidian has no shared Monster base, so keep the vanilla inheritance set explicit here.
+        if (this is Evoker or Illusioner or Pillager or Ravager or Vindicator or Witch)
+        {
+            NoActionTime += 2;
+            return;
+        }
+        var monster = this is Blaze or Breeze or Creaking or Creeper or Enderman or Endermite or Giant
+            or Guardian or Piglin or PiglinBrute or Silverfish or Skeleton or Spider or Vex or Warden
+            or Wither or Zombie or Zoglin;
+        if (monster && this is PathfinderMob pathfinder && pathfinder.WalkLightValue((Vector)EyePosition.Floor()) > 0)
+        {
+            NoActionTime += 2;
+        }
+    }
 
     // Like vanilla's ServerEntity, a mob's movement goes out every third tick (its type's default update interval), and
     // clients interpolate between updates: sending it every tick to every player in range cost the tick more than the
@@ -547,18 +601,20 @@ public partial class Mob : IMob
             await RemoveAsync();
             return;
         }
-        if (Alive && CanDespawn && !PersistenceRequired && CustomName == null)
+        if (Alive)
         {
             var nearest = Level is AbstractLevel despawnLevel
                 ? Math.Min(despawnLevel.NearestPlayerDistanceSquared(Position), float.MaxValue)
                 : (double)float.MaxValue;
-            if (nearest > 16384 && nearest < float.MaxValue || ++despawnAge > 600 && nearest > 1024 && nearest < float.MaxValue && Random.Next(800) == 0)
+            var canDespawn = CanDespawn && !PersistenceRequired && CustomName == null;
+            if (canDespawn && nearest < float.MaxValue &&
+                (nearest > 16384 || NoActionTime > 600 && Random.Next(800) == 0 && nearest > 1024))
             {
                 await RemoveAsync();
                 return;
             }
             if (nearest < 1024)
-                despawnAge = 0;
+                NoActionTime = 0;
         }
         if (!Alive)
         {
@@ -582,6 +638,7 @@ public partial class Mob : IMob
             Motion = VectorD.Zero;
             return;
         }
+        UpdateWanderIdleness();
         await TickMobAsync();
         if (IsRemoved)
             return;
@@ -604,6 +661,8 @@ public partial class Mob : IMob
         }
         else
         {
+            // Mob.serverAiStep increments even persistent mobs, immediately before sensing and goals.
+            NoActionTime++;
             var updateSelection = AiTick <= 1 || (AiTick + EntityId) % 2 == 0;
             if (CanUpdateTargetGoals)
                 await TargetGoals.TickAsync(updateSelection);
@@ -856,6 +915,8 @@ public partial class Mob : IMob
 
         // A first look at the hurt cooldown, which skips a hit it takes all of before anything wears; the commit
         // decides (see Settle).
+        // LivingEntity.hurtServer resets idleness before the invulnerability-window test.
+        NoActionTime = 0;
         var incoming = amount;
         var recentlyHurt = !ignoreHurtCooldown && AiTick - lastDamageTick < 10;
         VectorD? knockback = null;
@@ -928,7 +989,8 @@ public partial class Mob : IMob
             Motion = motion;
 
         AcceptedDamageCount++;
-        despawnAge = 0;
+        recentDamageKind = kind;
+        recentDamageTick = Level.Time;
         if (source is IPlayer player)
         {
             lastPlayerHurtTick = AiTick;

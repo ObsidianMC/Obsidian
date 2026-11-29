@@ -38,7 +38,7 @@ public sealed partial class WanderingTrader : AgeableMob
         ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 0.5f));
         ai.Goals.Add(1, "minecraft:trader_avoid", new TraderAvoidGoal(this));
         ai.Goals.Add(2, "minecraft:trader_wander", new TraderWanderGoal(this));
-        ai.Goals.Add(7, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(7, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 0.35f));
         ai.Goals.Add(9, "minecraft:look_at_player", new LookAtPlayerGoal(this, 3));
         ai.Goals.Add(10, "minecraft:random_look_around", new RandomLookAroundGoal(this));
     }

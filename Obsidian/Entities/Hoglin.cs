@@ -10,6 +10,54 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:hoglin")]
 public sealed partial class Hoglin : FarmAnimal
 {
+    private long wanderRepellentTick = long.MinValue;
+    private Vector? wanderRepellent;
+
+    internal override float GetWalkTargetValue(Vector position)
+    {
+        if (wanderRepellentTick != AiTick)
+        {
+            wanderRepellentTick = AiTick;
+            wanderRepellent = FindWanderRepellent();
+        }
+        if (wanderRepellent is Vector repellent &&
+            ((VectorD)position - (VectorD)repellent).MagnitudeSquared() < 64)
+            return -1;
+        return Terrain.GetBlock(position - Vector.Up)?.RegistryId == BlockIds.CrimsonNylium ? 10 : 0;
+    }
+
+    private Vector? FindWanderRepellent()
+    {
+        var origin = (Vector)Position.Floor();
+        // The sensor's search bounds and Manhattan tie order. Brain sensor timing remains separate work.
+        for (var distance = 0; distance <= 20; distance++)
+        {
+            for (var x = -Math.Min(8, distance); x <= Math.Min(8, distance); x++)
+            {
+                var reachY = Math.Min(4, distance - Math.Abs(x));
+                for (var y = -reachY; y <= reachY; y++)
+                {
+                    var z = distance - Math.Abs(x) - Math.Abs(y);
+                    if (z > 8)
+                        continue;
+                    var point = origin + new Vector(x, y, z);
+                    if (IsWanderRepellent(point))
+                        return point;
+                    if (z != 0)
+                    {
+                        point.Z = origin.Z - z;
+                        if (IsWanderRepellent(point))
+                            return point;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private bool IsWanderRepellent(Vector point) => Terrain.GetBlock(point) is IBlock block &&
+        TagsRegistry.Block.HoglinRepellents.Entries.Contains(block.RegistryId);
+
     public bool IsImmuneToZombification { get; set; }
     public bool CannotBeHunted { get; set; }
     internal int TimeInOverworld { get; set; }
@@ -142,6 +190,8 @@ internal sealed class HoglinAvoidFungusGoal(Hoglin hoglin) : NavigationGoal(hogl
 [MinecraftEntity("minecraft:zoglin")]
 public sealed partial class Zoglin : PathfinderMob, IAgeable
 {
+    internal override float GetWalkTargetValue(Vector position) => -WalkLightValue(position);
+
     public Zoglin() => Type = EntityType.Zoglin;
     public bool IsBaby { get; set; }
     protected override float DimensionScale => IsBaby ? 0.5f : 1;

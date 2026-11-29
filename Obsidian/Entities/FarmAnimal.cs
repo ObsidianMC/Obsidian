@@ -20,7 +20,10 @@ public abstract class FarmAnimal : Animal
         ai.Goals.Add(2, "minecraft:breed", new BreedGoal(this));
         ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, CanEat, TemptSpeed));
         ai.Goals.Add(4, "minecraft:follow_parent", new FollowParentGoal(this));
-        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        var stroll = RandomStrollGoal.ForAnimal(this);
+        var strollId = stroll is WaterAvoidingRandomStrollGoal
+            ? "minecraft:water_avoiding_random_stroll" : "minecraft:random_stroll";
+        ai.Goals.Add(6, strollId, stroll);
         ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
         ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
     }
