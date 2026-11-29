@@ -31,21 +31,29 @@ internal sealed class MobRandom(long seed) : Random
     }
 
     // The mob stream deliberately exposes Java's signed nextInt/nextLong. Production callers of NextInt64
-    // use seeds; no production caller uses the parameterless Next(). Bounds follow Java's positive-range rules.
+    // use seeds; no production caller uses the parameterless Next(). Empty ranges follow System.Random (below).
     public override int Next()
     {
         lock (streamLock)
             return source.NextInt();
     }
 
+    // An empty range returns its only value without drawing, as System.Random does; vanilla never asks for one (Java
+    // throws), so this changes no vanilla draw and keeps callers written against System.Random working.
     public override int Next(int maxValue)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(maxValue);
+        if (maxValue == 0)
+            return 0;
         lock (streamLock)
             return source.NextInt(maxValue);
     }
 
     public override int Next(int minValue, int maxValue)
     {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(minValue, maxValue);
+        if (minValue == maxValue)
+            return minValue;
         lock (streamLock)
             return source.NextInt(minValue, maxValue);
     }
@@ -58,15 +66,18 @@ internal sealed class MobRandom(long seed) : Random
 
     public override long NextInt64(long maxValue)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxValue);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxValue);
+        if (maxValue == 0)
+            return 0;
         lock (streamLock)
             return DrawLong(0, maxValue);
     }
 
     public override long NextInt64(long minValue, long maxValue)
     {
-        if (minValue >= maxValue)
-            throw new ArgumentOutOfRangeException(nameof(maxValue));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(minValue, maxValue);
+        if (minValue == maxValue)
+            return minValue;
         lock (streamLock)
             return DrawLong(minValue, maxValue);
     }
