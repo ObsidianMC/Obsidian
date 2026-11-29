@@ -53,7 +53,7 @@ public class AbstractHorse : Animal, IRideable
             ai.Goals.Add(3, "minecraft:follow_parent", new FollowParentGoal(this));
             ai.Goals.Add(5, "minecraft:horse_graze", new HorseGrazeGoal(this));
         }
-        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(6, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 0.7f));
         ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
         ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
     }

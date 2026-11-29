@@ -6,6 +6,10 @@ namespace Obsidian.Entities;
 
 public class Animal : AgeableMob
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        Terrain.GetBlock(position - Vector.Up)?.RegistryId == BlockIds.GrassBlock
+            ? 10 : WalkLightValue(position);
+
     // Vanilla Animal: fire is a danger to walk near (16) and damages when stood in (-1).
     public Animal()
     {

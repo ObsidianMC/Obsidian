@@ -8,6 +8,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:pillager")]
 public sealed partial class Pillager : PathfinderMob
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        0;
+
     internal bool Charging { get; set; }
     public Pillager() => Type = EntityType.Pillager;
     protected override bool UsesAi => true;
