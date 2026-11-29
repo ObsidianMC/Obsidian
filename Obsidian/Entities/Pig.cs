@@ -152,6 +152,15 @@ public sealed partial class Pig : Animal, IItemSteerable
         MoveControl.Ride(MovementSpeed * 0.225f * boost);
     }
 
+    // Like vanilla's Pig.getControllingPassenger: a player holding a carrot on a stick on a saddled pig.
+    private protected override IPlayer? SteeringPlayer =>
+        HasSaddle
+        && Rider is { } rider
+        && (rider.GetHeldItem() is { Count: > 0, Holder.Id: ItemIds.CarrotOnAStick }
+            || rider.GetOffHandItem() is { Count: > 0, Holder.Id: ItemIds.CarrotOnAStick })
+            ? rider
+            : null;
+
     public bool HasSaddle
     {
         get => !GetEquipment(Obsidian.API.Inventory.EquipmentSlot.Saddle).IsAir;
