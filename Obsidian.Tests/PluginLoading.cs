@@ -985,6 +985,12 @@ public sealed class ProbePlugin : PluginBase
     // A test-controlled rendezvous inside the charm's real inventory hook.
     public const string InventoryTickHookKey = "Obsidian.Tests.ProbePlugin.InventoryTickHook";
 
+    // The mob its MobAiConfiguringEventArgs handler adds goals to, a Guid, while set.
+    public const string AiMobKey = "Obsidian.Tests.ProbePlugin.AiMob";
+
+    // How many times a mob's ProbeCountGoal ticked: this, a colon and the mob's UUID.
+    public const string GoalTicksKey = "Obsidian.Tests.ProbePlugin.GoalTicks";
+
     // How many times its handler saw one of its pouches close.
     public const string PouchClosesKey = "Obsidian.Tests.ProbePlugin.PouchCloses";
 
@@ -1035,6 +1041,18 @@ public sealed class ProbePlugin : PluginBase
         });
 
         pluginRegistry.MapEvent<IncomingChatMessageEventArgs>(this.OnChatAsync);
+
+        // Gives the mob the test names (AiMobKey) a goal of its own and a built-in one.
+        pluginRegistry.MapEvent<MobAiConfiguringEventArgs>(e =>
+        {
+            if (AppContext.GetData(AiMobKey) is Guid mob && e.Mob.Uuid == mob)
+            {
+                e.Ai.Goals.Add(0, "probe:count", new ProbeCountGoal(e.Mob));
+                e.Ai.Goals.Add(1, "probe:look_at_player", e.Ai.Vanilla.LookAtPlayer());
+            }
+
+            return ValueTask.CompletedTask;
+        });
 
         // A menu of the plugin's own type, which keeps its code loaded while a window shows it.
         this.pouch = pluginRegistry.RegisterMenu("probe:pouch", 1);
@@ -1106,7 +1124,12 @@ public sealed class ProbePlugin : PluginBase
         });
 
         pluginRegistry.AddToTag("block", "probe:shiny", "probe:ore");
-        pluginRegistry.RegisterEntity("probe:golem", new EntityProperties { Width = 1.4f, Height = 2.7f });
+        pluginRegistry.RegisterEntity("probe:golem", new EntityProperties
+        {
+            Width = 1.4f,
+            Height = 2.7f,
+            Behavior = new ProbeGolemBehavior()
+        });
         pluginRegistry.AddToTag("entity_type", "probe:golems", "probe:golem");
         pluginRegistry.RegisterEntity("probe:pebble", new EntityProperties { Kind = EntityKind.Projectile });
 
@@ -1237,6 +1260,31 @@ public sealed class ProbePlugin : PluginBase
             context.Stack.Set(Note!, "used");
 
             return ValueTask.FromResult(true);
+        }
+    }
+
+    // Its golems run a goal of the plugin's and a built-in one, which takes as target what hurt them.
+    private sealed class ProbeGolemBehavior : IEntityBehavior
+    {
+        public void ConfigureAi(IMob mob, Obsidian.API.AI.IAiBuilder ai)
+        {
+            ai.Goals.Add(0, "probe:count", new ProbeCountGoal(mob));
+            ai.TargetGoals.Add(1, "minecraft:hurt_by_target", ai.Vanilla.HurtByTarget());
+        }
+    }
+
+    // Counts its ticks for its mob (see GoalTicksKey).
+    private sealed class ProbeCountGoal(IMob mob) : Obsidian.API.AI.MobGoal
+    {
+        public override Obsidian.API.AI.GoalControls Controls => Obsidian.API.AI.GoalControls.None;
+
+        public override bool CanStart() => true;
+
+        public override ValueTask TickAsync()
+        {
+            var key = $"{GoalTicksKey}:{mob.Uuid}";
+            AppContext.SetData(key, (int)(AppContext.GetData(key) ?? 0) + 1);
+            return ValueTask.CompletedTask;
         }
     }
 
