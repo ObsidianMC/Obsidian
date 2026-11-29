@@ -1207,3 +1207,60 @@ golden_dandelions+lightning+trial_spawners+command_blocks+special_blocks]
 
 Between scenarios, the area is cleared without updates and the game runs a few ticks, so that work a scenario left
 scheduled finds air and is dropped.
+
+## Deterministic mob navigation
+
+`Assets/navigation_paths.json` is recorded by `Obsidian.AssetGenerator/Captures/NavigationFixtures.java` against
+the cached 26.3 dedicated server. Run only this capture with Java 25 installed:
+
+```powershell
+./Obsidian.AssetGenerator/Captures/CaptureNavigation.ps1
+```
+
+The script accepts `-Cache <26.3 cache directory>` and `-Fixture <json file>`. It creates a fresh scratch world
+under the OS temporary directory, runs the probe on its server thread, and keeps that world for diagnosis. It
+does not regenerate other captures or assets. The fixture records the server version and the SHA-256 of the jar
+actually supplying vanilla's classes (`a362163eec5d1612d520772bc16e5b39c09e3b234fdc045f56bf544284ee8ae6`).
+
+Each `cases` entry is both input and captured output:
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Stable case name |
+| `start` | Adult zombie position `[x, y, z]`, grounded, without finalizing a spawn or ticking AI |
+| `target` | Integer target node `[x, y, z]`, passed directly to `PathFinder.findPath` |
+| `followRange`, `requiredLength` | Maximum search length is their maximum; required length normally defaults to 16 |
+| `multiplier` | Multiplies the visit budget, after flooring maximum length times 16 |
+| `reach` | Manhattan node distance accepted at the target; ordinary movement uses 1 and melee uses 0 |
+| `fills` | Ordered inclusive `min`/`max` boxes of `stone` or source `water` over the base terrain |
+| `nodes` | Captured whole-cell path nodes, in travel order |
+| `reached` | Vanilla's `Path.canReach()` |
+| `visited` | Debug closed-set size plus the reached node, which vanilla omits from that set |
+
+The base terrain is stone at y=64, x=-24..80, z=-24..24, with air at y=63 and y=65..71. Every case restores
+that terrain and invalidates vanilla's path-type cache before searching. No mob is ticked and path searches draw
+no randomness. Captures cover flat ground, default reach, step-up, a wall detour, two scaled visit caps on long
+paths, elevated unreachable targets, water malus, a larger follow range, a larger required length, a symmetric
+partial path and the walked-length cutoff around a wall. The long-path caps process 63 and 31 nodes with budgets
+64 and 32, respectively: vanilla increments the counter before testing the cap. The best discovered frontier node
+can be in the returned path without having been visited.
+
+`updates` records one additional deterministic scenario using a registered zombie's real navigation and
+`ServerLevel.sendBlockUpdated`. Starting at `(0.5,65,0.5)`, it paths to an entity at `(9.5,65,0.5)` with reach 0.
+Moving the target to `(12.5,65,0.5)` and ticking navigation leaves the stored destination unchanged. A three-block
+stone column at `(4,65..67,0)` at game time 100 causes an immediate detour. Removing it at 110 defers the search:
+tick 120 retains the detour, and tick 121 restores the direct path. Replacing stone with dirt below that path at
+150 and changing a distant block at `(40,65,0)` at 160 retain its progress. Finally, moving the mob to
+`(2.1,65,0.5)` before ticking advances past an overshot waypoint outside the horizontal arrival tolerance.
+Each checkpoint stores `name`, `nodes`, `reached`, the next node index `next`, and the stored integer `target`.
+The probe controls game time directly and does not run ordinary mob AI or travel between these checkpoints.
+
+`VanillaNavigationPaths.ReplayNativePathSearches` replays the searches and all update checkpoints in one test,
+comparing every node, reached flag, visited count and navigation progress. It reuses searchers across range/length
+changes. Block checkpoints go through Obsidian's committed block writes and queued entity-action phase. The
+fixture is embedded, so this test alone supports an artifacts directory outside the checkout. Other tests in the
+requested navigation/plugin subset locate repository fixtures by walking upward from the binary: use an artifacts
+directory inside the worktree for that subset, for example `--artifacts-path .artifacts/navigation`.
+
+These captures exercise the raw ground search and controlled navigation, not every mob's specialized evaluator or
+ordinary movement physics. Remaining differences are listed in [mob navigation gaps](known-gaps/mob-navigation.md).
