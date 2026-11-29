@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.API.Inventory.DataComponents;
 using Obsidian.API.Loot;
@@ -259,20 +260,21 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
 
 internal sealed class PiglinAdmireGoal(Piglin piglin) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move;
-    public override bool CanUse() => piglin.Admiring;
+    public override GoalControls Controls => GoalControls.Move;
+    public override bool CanStart() => piglin.Admiring;
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         ((Navigator)piglin.Navigator!).Stop();
         piglin.MoveControl.Stop();
+        return default;
 }
 }
 
 internal sealed class PiglinMeleeGoal(Piglin piglin) : MeleeAttackGoal(piglin)
 {
-    public override bool CanUse() =>
-        piglin.CanFight && !piglin.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Crossbow) && base.CanUse();
+    public override bool CanStart() =>
+        piglin.CanFight && !piglin.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Crossbow) && base.CanStart();
 
     public override bool CanContinue() =>
         piglin.CanFight
@@ -285,16 +287,20 @@ internal sealed class PiglinCrossbowGoal(Piglin piglin) : NavigationGoal(piglin,
     private int chargeTicks;
     private long shootAt;
     private bool loaded;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
 
-    public override bool CanUse() =>
+    public override bool CanStart() =>
         piglin.CanFight
         && piglin.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Crossbow)
         && piglin.AttackTarget is { } target
         && piglin.IsValidTarget(target);
 
-    public override void Start() => piglin.SetAggressive(true);
+    public override ValueTask StartAsync()
+    {
+        piglin.SetAggressive(true);
+        return default;
+    }
 
     public override ValueTask TickAsync()
     {

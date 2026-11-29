@@ -405,7 +405,7 @@ internal sealed class VillagerAvoidThreatGoal(Villager villager) : NavigationGoa
     private IEntity? threat;
     private VectorD destination;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (villager.Random.Next(5) != 0)
             return false;
@@ -424,7 +424,11 @@ internal sealed class VillagerAvoidThreatGoal(Villager villager) : NavigationGoa
         return true;
     }
 
-    public override void Start() => MoveTo(destination);
+    public override ValueTask StartAsync()
+    {
+        MoveTo(destination);
+        return default;
+    }
 
     public override bool CanContinue() => threat != null && villager.IsValidTarget(threat) &&
         villager.IsInRange(threat, 16) && Navigation.IsNavigating;
@@ -440,7 +444,7 @@ internal sealed class VillagerShelterGoal(Villager villager) : NavigationGoal(vi
 {
     private VectorD destination;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (!villager.Level.HasDayCycle() ||
             !villager.Level.LevelData.Raining && villager.Level.DayTime is >= 0 and < 12000 ||
@@ -464,6 +468,10 @@ internal sealed class VillagerShelterGoal(Villager villager) : NavigationGoal(vi
         return false;
     }
 
-    public override void Start() => MoveTo(destination);
+    public override ValueTask StartAsync()
+    {
+        MoveTo(destination);
+        return default;
+    }
     public override bool CanContinue() => Navigation.IsNavigating;
 }

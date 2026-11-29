@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -225,7 +226,11 @@ public sealed partial class Allay : PathfinderMob
 
 internal sealed class AllayDeliveryGoal(Allay allay) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move;
-    public override bool CanUse() => allay.Delivering;
-    public override void Start() => ((Navigator)allay.Navigator!).Stop();
+    public override GoalControls Controls => GoalControls.Move;
+    public override bool CanStart() => allay.Delivering;
+    public override ValueTask StartAsync()
+    {
+        ((Navigator)allay.Navigator!).Stop();
+        return default;
+    }
 }

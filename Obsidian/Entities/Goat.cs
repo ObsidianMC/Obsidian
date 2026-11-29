@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -190,11 +191,15 @@ public sealed partial class Goat : FarmAnimal
 
 internal sealed class GoatRamGoal(Goat goat) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look | GoalFlags.Jump;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => goat.StartRam();
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look | GoalControls.Jump;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => goat.StartRam();
     public override bool CanContinue() => goat.IsRamming;
-    public override void Start() => ((Navigator)goat.Navigator!).Stop();
+    public override ValueTask StartAsync()
+    {
+        ((Navigator)goat.Navigator!).Stop();
+        return default;
+    }
     public override ValueTask TickAsync() => goat.RamAsync();
     public override void Stop() => goat.FinishRam();
 }

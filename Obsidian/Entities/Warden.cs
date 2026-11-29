@@ -517,7 +517,7 @@ internal sealed class WardenStrollGoal(Warden warden) : NavigationGoal(warden, 0
 {
     private VectorD destination;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (warden.Pose != Pose.Standing
             || warden.AttackTarget != null
@@ -531,7 +531,11 @@ internal sealed class WardenStrollGoal(Warden warden) : NavigationGoal(warden, 0
         return true;
     }
 
-    public override void Start() => MoveTo(destination);
+    public override ValueTask StartAsync()
+    {
+        MoveTo(destination);
+        return default;
+    }
 
     public override bool CanContinue() =>
         warden.Pose == Pose.Standing && warden.AttackTarget == null && Navigation.IsNavigating;

@@ -139,8 +139,8 @@ public sealed partial class Dolphin : AgeableMob
 
 internal sealed class DolphinBreatheGoal(Dolphin dolphin) : AI.NavigationGoal(dolphin, 1.5f)
 {
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => dolphin.InWater && dolphin.Air < 140;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => dolphin.InWater && dolphin.Air < 140;
     public override bool CanContinue() => dolphin.InWater && dolphin.Air < 4800;
 
     public override ValueTask TickAsync()
@@ -163,9 +163,9 @@ internal sealed class DolphinBreatheGoal(Dolphin dolphin) : AI.NavigationGoal(do
 internal sealed class DolphinSwimGoal(Dolphin dolphin) : AI.NavigationGoal(dolphin, 1.5f)
 {
     private IPlayer? swimmer;
-    public override bool RequiresUpdateEveryTick => true;
+    public override bool TickEveryTick => true;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (!dolphin.InWater)
             return false;

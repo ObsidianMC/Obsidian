@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -216,19 +217,23 @@ public sealed partial class Parrot : Animal
 
 internal sealed class ParrotSitGoal(Parrot parrot) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Jump;
-    public override bool CanUse() => parrot.Tamed && parrot.OrderedToSit && !parrot.InWater;
-    public override void Start() => ((Navigator)parrot.Navigator!).Stop();
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Jump;
+    public override bool CanStart() => parrot.Tamed && parrot.OrderedToSit && !parrot.InWater;
+    public override ValueTask StartAsync()
+    {
+        ((Navigator)parrot.Navigator!).Stop();
+        return default;
+    }
 }
 
 internal sealed class ParrotFollowGoal(Parrot parrot) : NavigationGoal(parrot, 1)
 {
     private IPlayer? owner;
     private long nextPath;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         owner = parrot.Level.Players.Values.FirstOrDefault(player => player.Uuid == parrot.Owner && player.Health > 0 && player.GameMode != GameMode.Spectator);
         return parrot.Tamed && !parrot.OrderedToSit && owner != null && (owner.Position - parrot.Position).MagnitudeSquared() >= 25;
@@ -237,7 +242,11 @@ internal sealed class ParrotFollowGoal(Parrot parrot) : NavigationGoal(parrot, 1
     public override bool CanContinue() => Navigation.IsNavigating && !parrot.OrderedToSit && owner != null && owner.Level == parrot.Level && owner.Health > 0 &&
         owner.GameMode != GameMode.Spectator && (owner.Position - parrot.Position).MagnitudeSquared() > 4;
 
-    public override void Start() => nextPath = 0;
+    public override ValueTask StartAsync()
+    {
+        nextPath = 0;
+        return default;
+    }
 
     public override void Stop()
     {

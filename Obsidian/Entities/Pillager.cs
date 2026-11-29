@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.API.Inventory.DataComponents;
 using Obsidian.Entities.AI;
@@ -76,12 +77,16 @@ internal sealed class PillagerCrossbowGoal(Pillager pillager) : NavigationGoal(p
     private int chargeTicks;
     private long shootAt;
     private bool loaded;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => pillager.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Crossbow) &&
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => pillager.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Crossbow) &&
         pillager.AttackTarget is { } target && pillager.IsValidTarget(target);
-    public override bool CanContinue() => CanUse();
-    public override void Start() => pillager.SetAggressive(true);
+    public override bool CanContinue() => CanStart();
+    public override ValueTask StartAsync()
+    {
+        pillager.SetAggressive(true);
+        return default;
+    }
     public override ValueTask TickAsync()
     {
         var target = pillager.AttackTarget!;

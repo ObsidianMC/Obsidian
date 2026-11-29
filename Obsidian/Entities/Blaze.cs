@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 
 namespace Obsidian.Entities;
@@ -68,15 +69,16 @@ internal sealed class BlazeAttackGoal(Blaze blaze) : NavigationGoal(blaze, 1)
     private int cooldown;
     private int step;
     private int unseenTicks;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => blaze.AttackTarget is { } target && blaze.IsValidTarget(target);
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => blaze.AttackTarget is { } target && blaze.IsValidTarget(target);
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         step = 0;
         cooldown = 0;
         unseenTicks = 0;
+        return default;
     }
 
     public override void Stop()

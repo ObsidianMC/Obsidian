@@ -108,9 +108,9 @@ internal sealed class TurtleLayEggGoal(Turtle turtle) : NavigationGoal(turtle, 1
 {
     private Vector point;
     private int ticks;
-    public override bool RequiresUpdateEveryTick => true;
+    public override bool TickEveryTick => true;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (!turtle.HasEgg)
             return false;
@@ -127,10 +127,11 @@ internal sealed class TurtleLayEggGoal(Turtle turtle) : NavigationGoal(turtle, 1
         return false;
     }
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         ticks = 0;
         MoveTo(new VectorD(point.X + 0.5, point.Y, point.Z + 0.5));
+        return default;
     }
 
     public override bool CanContinue() => turtle.HasEgg && turtle.AiTick - turtle.LastHurtTick > 100 && ticks < 1000;

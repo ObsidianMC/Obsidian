@@ -201,7 +201,7 @@ internal sealed class NautilusFollowOwnerGoal(Nautilus nautilus) : NavigationGoa
 {
     private IPlayer? owner;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         owner = nautilus.Owner == Guid.Empty ? null : nautilus.Level.GetPlayersInRange(nautilus.Position, 32).FirstOrDefault(player => player.Uuid == nautilus.Owner);
         return owner != null && !nautilus.IsInRange(owner, 8);

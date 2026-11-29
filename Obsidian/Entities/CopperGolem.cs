@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.BlockEntities;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
@@ -364,8 +365,8 @@ public sealed partial class CopperGolem : PathfinderMob
 
 internal sealed class CopperSortGoal(CopperGolem golem) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move;
+    public override GoalControls Controls => GoalControls.Move;
 
-    public override bool CanUse() => golem.Sorting;
+    public override bool CanStart() => golem.Sorting;
 }
 

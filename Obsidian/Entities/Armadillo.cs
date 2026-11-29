@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -153,12 +154,13 @@ public sealed partial class Armadillo : FarmAnimal
 
 internal sealed class ArmadilloShellGoal(Armadillo armadillo) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look | GoalFlags.Jump;
-    public override bool CanUse() => armadillo.Rolled;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look | GoalControls.Jump;
+    public override bool CanStart() => armadillo.Rolled;
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         ((Navigator)armadillo.Navigator!).Stop();
         armadillo.MoveControl.Stop();
+        return default;
 }
 }

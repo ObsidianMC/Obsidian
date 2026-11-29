@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
 using Obsidian.WorldData;
@@ -61,15 +62,16 @@ internal sealed class BreezeAttackGoal(Breeze breeze) : NavigationGoal(breeze, 1
     private int shootCooldown;
     private int jumpCooldown;
     private VectorD jumpVelocity;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look | GoalFlags.Jump;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => breeze.AttackTarget is { } target && breeze.IsValidTarget(target);
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look | GoalControls.Jump;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => breeze.AttackTarget is { } target && breeze.IsValidTarget(target);
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         phaseTicks = 0;
         shootCooldown = 0;
         jumpCooldown = 10;
+        return default;
     }
 
     public override void Stop()

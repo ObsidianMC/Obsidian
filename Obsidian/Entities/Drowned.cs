@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
@@ -83,8 +84,8 @@ public sealed partial class Drowned : Zombie
 
 internal sealed class DrownedMeleeGoal(Drowned drowned) : MeleeAttackGoal(drowned)
 {
-    public override bool CanUse() => !drowned.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Trident) &&
-        drowned.AttackTarget is { } target && drowned.CanAttackNow(target) && base.CanUse();
+    public override bool CanStart() => !drowned.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Trident) &&
+        drowned.AttackTarget is { } target && drowned.CanAttackNow(target) && base.CanStart();
 
     public override bool CanContinue() => !drowned.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Trident) &&
         drowned.AttackTarget is { } target && drowned.CanAttackNow(target) && base.CanContinue();
@@ -94,21 +95,22 @@ internal sealed class DrownedTridentGoal(Drowned drowned) : NavigationGoal(drown
 {
     private int sightTicks;
     private long nextThrow;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
 
-    public override bool CanUse() => drowned.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Trident) &&
+    public override bool CanStart() => drowned.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Trident) &&
         drowned.AttackTarget is { } target && drowned.IsValidTarget(target) && drowned.CanAttackNow(target);
 
-    public override bool CanContinue() => CanUse();
+    public override bool CanContinue() => CanStart();
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         sightTicks = 0;
         nextThrow = drowned.AiTick + 40;
         drowned.LivingBitMask |= LivingBitMask.HandActive;
         drowned.SetAggressive(true);
         drowned.SynchronizeMetadata();
+        return default;
     }
 
     public override ValueTask TickAsync()

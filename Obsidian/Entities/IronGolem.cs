@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 
 namespace Obsidian.Entities;
@@ -82,12 +83,12 @@ internal sealed class GolemDefendGoal(IronGolem golem) : Goal
 {
     private IEntity? candidate;
     private long handledHurtTick = -100;
-    public override GoalFlags Flags => GoalFlags.Target;
+    public override GoalControls Controls => GoalControls.Target;
     private bool CanAttack(IEntity? entity) => entity != null && golem.IsValidTarget(entity) &&
         entity.Type != EntityType.Creeper && entity.Type != EntityType.IronGolem &&
         entity.Type != EntityType.Villager && !(golem.PlayerCreated && entity is IPlayer);
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         candidate = golem.LastHurtTick != handledHurtTick && golem.AiTick - golem.LastHurtTick <= 100 ? golem.LastAttacker : null;
         if (CanAttack(candidate))
@@ -101,10 +102,11 @@ internal sealed class GolemDefendGoal(IronGolem golem) : Goal
             .MinBy(attacker => (attacker!.Position - golem.Position).MagnitudeSquared());
         return CanAttack(candidate);
     }
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         handledHurtTick = golem.LastHurtTick;
         golem.AttackTarget = candidate;
+        return default;
     }
     public override bool CanContinue() => CanAttack(golem.AttackTarget) && golem.IsInRange(golem.AttackTarget!, golem.FollowRange);
     public override void Stop()

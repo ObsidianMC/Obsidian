@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using System.Threading;
@@ -201,15 +202,16 @@ public partial class Camel : AbstractHorse, IRideableJumping
 internal sealed class CamelSitGoal(Camel camel) : Goal
 {
     private long endTick;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look | GoalFlags.Jump;
-    public override bool CanUse() => !camel.HasRider && !camel.IsBaby && !camel.InWater && !camel.InLava &&
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look | GoalControls.Jump;
+    public override bool CanStart() => !camel.HasRider && !camel.IsBaby && !camel.InWater && !camel.InLava &&
         camel.MovementFlags.HasFlag(MovementFlags.OnGround) && camel.AiTick - camel.LastHurtTick > 100 &&
         (camel.IsSitting || camel.Random.Next(500) == 0);
     public override bool CanContinue() => camel.IsSitting && !camel.HasRider && !camel.InWater && !camel.InLava && camel.AiTick < endTick;
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         endTick = camel.AiTick + camel.Random.Next(200, 601);
         camel.SetSitting(true);
+        return default;
     }
     public override void Stop() => camel.SetSitting(false);
 }

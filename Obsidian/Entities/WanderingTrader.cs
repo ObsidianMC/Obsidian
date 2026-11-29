@@ -101,7 +101,7 @@ internal sealed class TraderAvoidGoal(WanderingTrader trader) : NavigationGoal(t
     private IEntity? threat;
     private VectorD destination;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         threat = trader.GetEntitiesNear(12).Where(entity => entity.Type is EntityType.Zombie or EntityType.Husk or
             EntityType.ZombieVillager or EntityType.Drowned or EntityType.Evoker or EntityType.Vindicator or EntityType.Pillager or
@@ -113,14 +113,19 @@ internal sealed class TraderAvoidGoal(WanderingTrader trader) : NavigationGoal(t
         return (point - threat.Position).MagnitudeSquared() > (trader.Position - threat.Position).MagnitudeSquared();
     }
 
-    public override void Start() => MoveTo(destination);
+    public override ValueTask StartAsync()
+    {
+        MoveTo(destination);
+        return default;
+    }
     public override bool CanContinue() => threat != null && trader.IsValidTarget(threat) && trader.IsInRange(threat, 16) && Navigation.IsNavigating;
 }
 
 internal sealed class TraderWanderGoal(WanderingTrader trader) : NavigationGoal(trader, 0.35f)
 {
-    public override bool CanUse() => trader.WanderTarget is { } target && (trader.Position - (VectorD)target).MagnitudeSquared() > 4;
-    public override bool CanContinue() => CanUse();
+    public override bool CanStart() =>
+        trader.WanderTarget is { } target && (trader.Position - (VectorD)target).MagnitudeSquared() > 4;
+    public override bool CanContinue() => CanStart();
 
     public override ValueTask TickAsync()
     {

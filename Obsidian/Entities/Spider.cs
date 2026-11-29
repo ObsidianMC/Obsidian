@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
 using Obsidian.WorldData;
@@ -107,12 +108,12 @@ public partial class Spider : PathfinderMob
 internal sealed class SpiderLeapGoal(Spider spider) : Goal
 {
     private int ticks;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Jump;
-    public override bool CanUse() => spider.AttackTarget is { } target && spider.IsValidTarget(target) &&
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Jump;
+    public override bool CanStart() => spider.AttackTarget is { } target && spider.IsValidTarget(target) &&
         spider.MovementFlags.HasFlag(MovementFlags.OnGround) &&
         (target.Position - spider.Position).MagnitudeSquared() is >= 4 and <= 16 && spider.Random.Next(5) == 0;
     public override bool CanContinue() => --ticks > 0 && !spider.MovementFlags.HasFlag(MovementFlags.OnGround);
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         ticks = 20;
         var direction = spider.AttackTarget!.Position - spider.Position;
@@ -121,13 +122,14 @@ internal sealed class SpiderLeapGoal(Spider spider) : Goal
             direction /= direction.Magnitude;
         spider.Motion = direction * 0.4f + new VectorD(spider.Motion.X * 0.2f, 0.4f, spider.Motion.Z * 0.2f);
         ((Navigator)spider.Navigator!).Stop();
+        return default;
     }
 }
 
 internal sealed class SpiderAttackGoal(Spider spider) : MeleeAttackGoal(spider)
 {
-    public override bool CanUse() => spider.AttackTarget is { } target && spider.IsValidTarget(target);
-    public override bool CanContinue() => CanUse();
+    public override bool CanStart() => spider.AttackTarget is { } target && spider.IsValidTarget(target);
+    public override bool CanContinue() => CanStart();
     public override async ValueTask TickAsync()
     {
         await base.TickAsync();

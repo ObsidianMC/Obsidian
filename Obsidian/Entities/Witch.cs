@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.API.Inventory.DataComponents;
 using Obsidian.Entities.AI;
@@ -150,10 +151,14 @@ public sealed partial class Witch : PathfinderMob
 internal sealed class WitchThrowPotionGoal(Witch witch) : NavigationGoal(witch, 1)
 {
     private long nextThrow;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => witch.AttackTarget is { } target && witch.IsValidTarget(target);
-    public override void Start() => nextThrow = witch.AiTick + 60;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => witch.AttackTarget is { } target && witch.IsValidTarget(target);
+    public override ValueTask StartAsync()
+    {
+        nextThrow = witch.AiTick + 60;
+        return default;
+    }
 
     public override ValueTask TickAsync()
     {

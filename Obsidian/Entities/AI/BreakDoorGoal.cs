@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Net.Packets.Play.Clientbound;
 
 namespace Obsidian.Entities.AI;
@@ -7,10 +8,10 @@ public sealed class BreakDoorGoal(Zombie mob) : Goal
     private Vector door;
     private int ticks;
     private int lastStage = -1;
-    public override GoalFlags Flags => GoalFlags.Move;
-    public override bool RequiresUpdateEveryTick => true;
+    public override GoalControls Controls => GoalControls.Move;
+    public override bool TickEveryTick => true;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (!mob.CanBreakDoors || mob.Level.LevelData.Difficulty != Difficulty.Hard ||
             !mob.MovementFlags.HasFlag(MovementFlags.HorizontalCollision))
@@ -37,11 +38,12 @@ public sealed class BreakDoorGoal(Zombie mob) : Goal
         return false;
     }
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         ticks = 0;
         lastStage = -1;
         ((Navigator)mob.Navigator!).Stop();
+        return default;
     }
 
     public override bool CanContinue() => mob.CanBreakDoors && mob.Alive && ticks < 240 &&

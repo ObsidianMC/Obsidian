@@ -5,27 +5,8 @@ using System.Runtime.Loader;
 
 namespace Obsidian.Entities.AI;
 
-[Flags]
-public enum GoalFlags
+public abstract class Goal : MobGoal, IGoal
 {
-    None = 0,
-    Move = 1,
-    Look = 2,
-    Jump = 4,
-    Target = 8
-}
-
-public abstract class Goal : IGoal
-{
-    public abstract GoalFlags Flags { get; }
-    public virtual bool IsInterruptible => true;
-    public virtual bool RequiresUpdateEveryTick => false;
-    public abstract bool CanUse();
-    public virtual bool CanContinue() => CanUse();
-    public virtual void Start() { }
-    public virtual void Stop() { }
-    public virtual ValueTask TickAsync() => default;
-
     // Host goals can drop cached targets without Stop callbacks; external plugin goals cannot override this.
     internal virtual bool ForgetEvictedEntities(HashSet<IEntity> removed) => false;
 
@@ -135,7 +116,7 @@ public sealed class GoalSelector : IGoalController
         {
             foreach (var entry in goals)
             {
-                if (entry.Running && entry.Goal.RequiresUpdateEveryTick)
+                if (entry.Running && entry.Goal.TickEveryTick)
                     await entry.Goal.TickAsync();
             }
             return;
@@ -156,21 +137,21 @@ public sealed class GoalSelector : IGoalController
             var blocked = false;
             foreach (var other in goals)
             {
-                if (!other.Running || (other.Goal.Flags & entry.Goal.Flags) == 0)
+                if (!other.Running || (other.Goal.Controls & entry.Goal.Controls) == 0)
                     continue;
 
                 conflicts.Add(other);
-                if (other.Priority <= entry.Priority || !other.Goal.IsInterruptible)
+                if (other.Priority <= entry.Priority || !other.Goal.Interruptible)
                     blocked = true;
             }
-            if (blocked || !entry.Goal.CanUse())
+            if (blocked || !entry.Goal.CanStart())
                 continue;
 
             foreach (var conflict in conflicts)
                 Stop(conflict);
 
             entry.Running = true;
-            entry.Goal.Start();
+            await entry.Goal.StartAsync();
         }
         conflicts.Clear();
 
@@ -201,9 +182,9 @@ public sealed class GoalSelector : IGoalController
     private sealed class LegacyGoal(IGoal inner) : Goal
     {
         public IGoal Inner { get; } = inner;
-        public override bool RequiresUpdateEveryTick => true;
-        public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look | GoalFlags.Jump;
-        public override bool CanUse() => true;
+        public override bool TickEveryTick => true;
+        public override GoalControls Controls => GoalControls.Move | GoalControls.Look | GoalControls.Jump;
+        public override bool CanStart() => true;
 
         public override ValueTask TickAsync()
         {
@@ -217,9 +198,9 @@ public sealed class GoalSelector : IGoalController
     private sealed class PluginGoal(Goal inner, PluginContainer owner) : Goal
     {
         public Goal Inner { get; } = inner;
-        public override GoalFlags Flags => this.Inner.Flags;
-        public override bool IsInterruptible => this.Inner.IsInterruptible;
-        public override bool RequiresUpdateEveryTick => this.Inner.RequiresUpdateEveryTick;
+        public override GoalControls Controls => this.Inner.Controls;
+        public override bool Interruptible => this.Inner.Interruptible;
+        public override bool TickEveryTick => this.Inner.TickEveryTick;
 
         // Plugins give goals through Obsidian.API, as IGoals; the server's own Goal classes aren't plugin API, so goals
         // built on them aren't wrapped (the unload sweep still removes those whose type is a plugin's).
@@ -235,10 +216,10 @@ public sealed class GoalSelector : IGoalController
                 : goal;
         }
 
-        public override bool CanUse()
+        public override bool CanStart()
         {
             using var call = owner.TryEnter();
-            return call is not null && this.Inner.CanUse();
+            return call is not null && this.Inner.CanStart();
         }
 
         public override bool CanContinue()
@@ -247,11 +228,11 @@ public sealed class GoalSelector : IGoalController
             return call is not null && this.Inner.CanContinue();
         }
 
-        public override void Start()
+        public override async ValueTask StartAsync()
         {
             using var call = owner.TryEnter();
             if (call is not null)
-                this.Inner.Start();
+                await this.Inner.StartAsync();
         }
 
         public override void Stop()

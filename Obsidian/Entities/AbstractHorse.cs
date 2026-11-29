@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Net;
 
 using Obsidian.API.Inventory;
@@ -208,21 +209,22 @@ public class AbstractHorse : Animal, IRideable
 internal sealed class HorseGrazeGoal(AbstractHorse horse) : Goal
 {
     private int ticks;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
 
-    public override bool CanUse() => !horse.HasRider && !horse.IsBaby && horse.Random.Next(300) == 0 &&
+    public override bool CanStart() => !horse.HasRider && !horse.IsBaby && horse.Random.Next(300) == 0 &&
         horse.Terrain.GetBlock((Vector)(horse.Position - new VectorD(0, 0.01f, 0)).Floor())?.RegistryId
             == BlockIds.GrassBlock;
 
     public override bool CanContinue() => ticks > 0 && !horse.HasRider;
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         ticks = 50;
         (horse.Navigator as Navigator)?.Stop();
         horse.HorseMask |= HorseMask.Eating;
         horse.SynchronizeMetadata();
+        return default;
     }
 
     public override ValueTask TickAsync()

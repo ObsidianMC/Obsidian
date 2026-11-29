@@ -86,7 +86,7 @@ public sealed partial class Hoglin : FarmAnimal
 internal sealed class HoglinMeleeGoal(Hoglin hoglin) : MeleeAttackGoal(hoglin)
 {
     private bool CanAttack => hoglin.Level.LevelData.Difficulty != Difficulty.Peaceful || hoglin.AttackTarget is not IPlayer;
-    public override bool CanUse() => CanAttack && base.CanUse();
+    public override bool CanStart() => CanAttack && base.CanStart();
     public override bool CanContinue() => CanAttack && base.CanContinue();
 }
 
@@ -94,7 +94,7 @@ internal sealed class HoglinAvoidFungusGoal(Hoglin hoglin) : NavigationGoal(hogl
 {
     private VectorD destination;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (hoglin.Random.Next(20) != 0)
             return false;
@@ -121,10 +121,11 @@ internal sealed class HoglinAvoidFungusGoal(Hoglin hoglin) : NavigationGoal(hogl
         return false;
     }
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         hoglin.AttackTarget = null;
         MoveTo(destination);
+        return default;
     }
 
     public override bool CanContinue() => Navigation.IsNavigating;

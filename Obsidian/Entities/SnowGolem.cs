@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 using Obsidian.WorldData;
 
@@ -99,9 +100,9 @@ internal sealed class SnowGolemAttackGoal(SnowGolem golem) : NavigationGoal(gole
 {
     private int cooldown;
     private int seenTicks;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => golem.AttackTarget is { } target && golem.IsValidTarget(target);
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => golem.AttackTarget is { } target && golem.IsValidTarget(target);
 
     public override ValueTask TickAsync()
     {
@@ -124,9 +125,10 @@ internal sealed class SnowGolemAttackGoal(SnowGolem golem) : NavigationGoal(gole
         return default;
     }
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         cooldown = 40;
         seenTicks = 0;
+        return default;
 }
 }

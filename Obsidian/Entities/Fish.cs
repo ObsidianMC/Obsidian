@@ -133,7 +133,7 @@ internal sealed class FishSwimGoal(Fish fish) : NavigationGoal(fish, 1)
 {
     private VectorD destination;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (!fish.InWater || fish is SchoolingFish { Leader: not null } || fish.Random.Next(40) != 0)
             return false;
@@ -143,7 +143,11 @@ internal sealed class FishSwimGoal(Fish fish) : NavigationGoal(fish, 1)
         return true;
     }
 
-    public override void Start() => MoveTo(destination);
+    public override ValueTask StartAsync()
+    {
+        MoveTo(destination);
+        return default;
+    }
     public override bool CanContinue() => fish.InWater && Navigation.IsNavigating && fish is not SchoolingFish { Leader: not null };
 }
 
@@ -152,7 +156,7 @@ internal sealed class FollowSchoolGoal(SchoolingFish fish) : NavigationGoal(fish
     private long nextSearch;
     private long nextPath;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (!fish.InWater || fish.HasFollowers)
             return false;
@@ -165,7 +169,11 @@ internal sealed class FollowSchoolGoal(SchoolingFish fish) : NavigationGoal(fish
     }
 
     public override bool CanContinue() => fish.InWater && fish.Leader is { Alive: true, IsRemoved: false } leader && fish.IsInRange(leader, 11);
-    public override void Start() => nextPath = 0;
+    public override ValueTask StartAsync()
+    {
+        nextPath = 0;
+        return default;
+    }
 
     public override ValueTask TickAsync()
     {

@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -105,14 +106,15 @@ public sealed partial class Illusioner : Skeleton
 
 internal sealed class IllusionerCastingGoal(Illusioner illusioner) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => illusioner.Casting;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => illusioner.Casting;
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         ((Navigator)illusioner.Navigator!).Stop();
         illusioner.MoveControl.Stop();
+        return default;
 }
 
     public override ValueTask TickAsync()

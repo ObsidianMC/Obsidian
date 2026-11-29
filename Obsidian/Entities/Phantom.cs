@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
@@ -100,17 +101,18 @@ internal sealed class PhantomFlightGoal(Phantom phantom) : Goal
     private float height;
     private int direction;
     private int swoopTicks;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => true;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => true;
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         nextSwoop = phantom.AiTick + 200;
         radius = phantom.Random.Next(5, 16);
         height = phantom.Random.Next(-4, 6);
         direction = phantom.Random.Next(2) == 0 ? -1 : 1;
         angle = phantom.Random.NextSingle() * MathF.PI * 2;
+        return default;
     }
 
     public override async ValueTask TickAsync()

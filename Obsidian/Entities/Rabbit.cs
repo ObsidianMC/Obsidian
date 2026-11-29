@@ -102,7 +102,7 @@ internal sealed class RabbitRaidGardenGoal(Rabbit rabbit) : NavigationGoal(rabbi
     private long timeout;
     private bool ate;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (rabbit.AiTick < nextSearch || rabbit.AttackTarget != null)
             return false;
@@ -141,11 +141,12 @@ internal sealed class RabbitRaidGardenGoal(Rabbit rabbit) : NavigationGoal(rabbi
     private bool IsMature(Vector point) =>
         rabbit.Terrain.GetBlock(point) is { RegistryId: BlockIds.Carrots } block && block.GetProperty("age") == "7";
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         ate = false;
         timeout = rabbit.AiTick + 200;
         MoveTo(new VectorD(carrot.X + 0.5, carrot.Y, carrot.Z + 0.5));
+        return default;
     }
 
     public override bool CanContinue() => !ate && rabbit.AiTick < timeout && IsMature(carrot);
@@ -171,7 +172,7 @@ internal sealed class RabbitRaidGardenGoal(Rabbit rabbit) : NavigationGoal(rabbi
 
 internal sealed class RabbitMeleeGoal(Rabbit rabbit) : MeleeAttackGoal(rabbit, 1.4f)
 {
-    public override bool CanUse() => rabbit.Variant == 99 && base.CanUse();
+    public override bool CanStart() => rabbit.Variant == 99 && base.CanStart();
     public override bool CanContinue() => rabbit.Variant == 99 && base.CanContinue();
 }
 

@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.WorldData;
@@ -166,16 +167,17 @@ public sealed partial class Cat : Animal
 
 internal sealed class CatSitGoal(Cat cat) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Jump;
-    public override bool CanUse() => cat.Tamed && cat.OrderedToSit && !cat.InWater &&
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Jump;
+    public override bool CanStart() => cat.Tamed && cat.OrderedToSit && !cat.InWater &&
         cat.MovementFlags.HasFlag(MovementFlags.OnGround);
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         var navigation = (Navigator)cat.Navigator!;
         navigation.Stop();
         navigation.IsPaused = true;
         cat.IsSitting = true;
         cat.SynchronizeMetadata();
+        return default;
     }
     public override void Stop()
     {
@@ -191,8 +193,8 @@ internal sealed class CatFollowOwnerGoal(Cat cat) : NavigationGoal(cat, 1)
 {
     private IPlayer? owner;
     private long nextPathTick;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool CanUse()
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool CanStart()
     {
         if (!cat.Tamed || cat.OrderedToSit)
             return false;
@@ -203,9 +205,10 @@ internal sealed class CatFollowOwnerGoal(Cat cat) : NavigationGoal(cat, 1)
     public override bool CanContinue() => owner != null && owner.Level == cat.Level && owner.Health > 0 &&
         owner.GameMode != GameMode.Spectator && owner.Uuid == cat.Owner && cat.Tamed && !cat.OrderedToSit &&
         (owner.Position - cat.Position).MagnitudeSquared() > 25 && Navigation.IsNavigating;
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         nextPathTick = cat.AiTick;
+        return default;
     }
     public override ValueTask TickAsync()
     {
@@ -258,8 +261,8 @@ internal sealed class CatRelaxOnOwnerGoal(Cat cat) : NavigationGoal(cat, 1.1f)
     private IPlayer? owner;
     private Vector goal;
     private int onBedTicks;
-    public override GoalFlags Flags => GoalFlags.None;
-    public override bool CanUse()
+    public override GoalControls Controls => GoalControls.None;
+    public override bool CanStart()
     {
         if (!cat.Tamed || cat.OrderedToSit) return false;
         owner = cat.Level.Players.Values.FirstOrDefault(player => player.Uuid == cat.Owner);
@@ -283,11 +286,12 @@ internal sealed class CatRelaxOnOwnerGoal(Cat cat) : NavigationGoal(cat, 1.1f)
         other.BoundingBox.Max.Z > goal.Z - 2 && other.BoundingBox.Min.Z < goal.Z + 3);
     public override bool CanContinue() => cat.Tamed && !cat.OrderedToSit && owner is { Sleeping: true } &&
         owner.Level == cat.Level && owner.Uuid == cat.Owner && !SpaceIsOccupied();
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         cat.IsSitting = false;
         cat.SynchronizeMetadata();
         MoveTo(new VectorD(goal.X, goal.Y, goal.Z));
+        return default;
     }
     public override ValueTask TickAsync()
     {

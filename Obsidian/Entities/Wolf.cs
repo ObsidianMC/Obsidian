@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.WorldData;
@@ -333,16 +334,18 @@ public sealed partial class Wolf : Animal
 
 internal sealed class WolfSitGoal(Wolf wolf) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Jump;
-    public override bool CanUse() => wolf.Tamed && wolf.OrderedToSit && !wolf.InWater && wolf.MovementFlags.HasFlag(MovementFlags.OnGround);
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Jump;
+    public override bool CanStart() =>
+        wolf.Tamed && wolf.OrderedToSit && !wolf.InWater && wolf.MovementFlags.HasFlag(MovementFlags.OnGround);
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         var navigation = (Navigator)wolf.Navigator!;
         navigation.Stop();
         navigation.IsPaused = true;
         wolf.IsSitting = true;
         wolf.SynchronizeMetadata();
+        return default;
     }
 
     public override void Stop()
@@ -359,9 +362,9 @@ internal sealed class WolfFollowOwnerGoal(Wolf wolf) : NavigationGoal(wolf, 1)
 {
     private IPlayer? owner;
     private long nextPath;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         owner = wolf.Level.Players.Values.FirstOrDefault(player => player.Uuid == wolf.Owner && player.Health > 0 && player.GameMode != GameMode.Spectator);
         return wolf.Tamed && !wolf.OrderedToSit && wolf.AttackTarget == null && owner != null && (owner.Position - wolf.Position).MagnitudeSquared() > 100;
@@ -403,15 +406,15 @@ internal sealed class WolfRetaliateGoal(Wolf wolf) : Goal
 {
     private long handledTick = -100;
     private IEntity? candidate;
-    public override GoalFlags Flags => GoalFlags.Target;
+    public override GoalControls Controls => GoalControls.Target;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         candidate = wolf.AlertedTarget ?? (handledTick != wolf.LastHurtTick ? wolf.LastAttacker : null);
         return candidate != null && wolf.CanAttack(candidate);
     }
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         handledTick = wolf.LastHurtTick;
         wolf.AttackTarget = candidate;
@@ -433,6 +436,7 @@ internal sealed class WolfRetaliateGoal(Wolf wolf) : Goal
                 ally.AngryAt = candidate!.Uuid;
     }
         }
+        return default;
     }
 
     public override bool CanContinue() => wolf.AttackTarget is { } target && wolf.CanAttack(target) &&

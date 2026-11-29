@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
@@ -182,14 +183,15 @@ public sealed partial class Evoker : PathfinderMob
 
 internal sealed class EvokerCastingGoal(Evoker evoker) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => evoker.Casting;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => evoker.Casting;
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         ((Navigator)evoker.Navigator!).Stop();
         evoker.MoveControl.Stop();
+        return default;
 }
 
     public override ValueTask TickAsync()

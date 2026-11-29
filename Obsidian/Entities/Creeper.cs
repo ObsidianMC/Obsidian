@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.WorldData;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
@@ -115,10 +116,14 @@ public sealed partial class Creeper : PathfinderMob
 
 internal sealed class CreeperSwellGoal(Creeper creeper) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => creeper.Swell > 0;
-    public override void Start() => (creeper.Navigator as Navigator)?.Stop();
+    public override GoalControls Controls => GoalControls.Move;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => creeper.Swell > 0;
+    public override ValueTask StartAsync()
+    {
+        (creeper.Navigator as Navigator)?.Stop();
+        return default;
+    }
     public override ValueTask TickAsync()
     {
         (creeper.Navigator as Navigator)?.Stop();
@@ -130,7 +135,7 @@ internal sealed class AvoidEntityGoal(PathfinderMob mob, Func<IEntity, bool> pre
 {
     private IEntity? threat;
     private VectorD destination;
-    public override bool CanUse()
+    public override bool CanStart()
     {
         threat = mob.Level.GetEntitiesInRange(mob.Position, range,
             entity => !ReferenceEquals(entity, mob) && entity.Health > 0 && predicate(entity)).FirstOrDefault();
@@ -139,6 +144,10 @@ internal sealed class AvoidEntityGoal(PathfinderMob mob, Func<IEntity, bool> pre
         destination = point;
         return (point - threat.Position).MagnitudeSquared() > (mob.Position - threat.Position).MagnitudeSquared();
     }
-    public override void Start() => MoveTo(destination);
+    public override ValueTask StartAsync()
+    {
+        MoveTo(destination);
+        return default;
+    }
     public override bool CanContinue() => threat != null && Navigation.IsNavigating;
 }

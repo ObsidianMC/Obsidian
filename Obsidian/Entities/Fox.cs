@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -150,14 +151,15 @@ public sealed partial class Fox : FarmAnimal
 
 internal sealed class FoxSleepGoal(Fox fox) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look | GoalFlags.Jump;
-    public override bool CanUse() => fox.CanSleep;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look | GoalControls.Jump;
+    public override bool CanStart() => fox.CanSleep;
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         ((Navigator)fox.Navigator!).Stop();
         fox.Sleeping = true;
         fox.SynchronizeMetadata();
+        return default;
     }
 
     public override void Stop()

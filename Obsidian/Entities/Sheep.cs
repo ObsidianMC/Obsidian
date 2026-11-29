@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 
@@ -144,18 +145,19 @@ public sealed partial class Sheep : FarmAnimal, IShearable
 internal sealed class EatGrassGoal(Sheep sheep) : Goal
 {
     private int ticks;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look | GoalFlags.Jump;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => sheep.Random.Next(sheep.IsBaby ? 50 : 1000) == 0 &&
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look | GoalControls.Jump;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => sheep.Random.Next(sheep.IsBaby ? 50 : 1000) == 0 &&
         (sheep.Terrain.GetBlock((Vector)sheep.Position.Floor())?.RegistryId == BlockIds.ShortGrass
             || sheep.Terrain.GetBlock((Vector)sheep.Position.Floor() - new Vector(0, 1, 0))?.RegistryId
                 == BlockIds.GrassBlock);
     public override bool CanContinue() => ticks > 0;
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         ticks = 40;
         (sheep.Navigator as Navigator)?.Stop();
         sheep.SendEntityEvent(10);
+        return default;
     }
     public override async ValueTask TickAsync()
     {

@@ -186,8 +186,8 @@ public sealed partial class Donkey : ChestedHorse
 internal sealed class LlamaSpitGoal(Llama llama) : AI.NavigationGoal(llama, 1.2f)
 {
     private long nextSpit;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => llama.AttackTarget is { Health: > 0 } target && llama.IsValidTarget(target);
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => llama.AttackTarget is { Health: > 0 } target && llama.IsValidTarget(target);
     public override ValueTask TickAsync()
     {
         if (llama.AttackTarget is not IEntity target) return default;

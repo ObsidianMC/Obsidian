@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -226,7 +227,11 @@ public sealed partial class Panda : FarmAnimal
 
 internal sealed class PandaRestGoal(Panda panda) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Jump | GoalFlags.Look;
-    public override bool CanUse() => panda.Resting;
-    public override void Start() => ((Navigator)panda.Navigator!).Stop();
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Jump | GoalControls.Look;
+    public override bool CanStart() => panda.Resting;
+    public override ValueTask StartAsync()
+    {
+        ((Navigator)panda.Navigator!).Stop();
+        return default;
+    }
 }

@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 using Obsidian.Net.Packets.Play.Clientbound;
 
@@ -92,18 +93,19 @@ public partial class Guardian : PathfinderMob
 internal sealed class GuardianAttackGoal(Guardian guardian) : Goal
 {
     private int chargeTicks;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => guardian.AttackTarget is { } target && guardian.IsValidTarget(target);
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => guardian.AttackTarget is { } target && guardian.IsValidTarget(target);
 
-    public override bool CanContinue() => CanUse() && (guardian is ElderGuardian ||
+    public override bool CanContinue() => CanStart() && (guardian is ElderGuardian ||
         (guardian.AttackTarget!.Position - guardian.Position).MagnitudeSquared() > 9);
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         chargeTicks = -10;
         ((Navigator)guardian.Navigator!).Stop();
         guardian.MoveControl.Stop();
+        return default;
     }
 
     public override async ValueTask TickAsync()

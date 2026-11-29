@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.API.Loot;
 using Obsidian.Entities.AI;
@@ -135,10 +136,10 @@ internal sealed class SnifferDigGoal(Sniffer sniffer) : NavigationGoal(sniffer, 
     private Vector point;
     private int ticks;
     private bool dropped;
-    public override bool RequiresUpdateEveryTick => true;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
+    public override bool TickEveryTick => true;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (!sniffer.CanDig || sniffer.State != 0 || sniffer.Random.Next(100) != 0)
             return false;
@@ -152,12 +153,13 @@ internal sealed class SnifferDigGoal(Sniffer sniffer) : NavigationGoal(sniffer, 
         return false;
     }
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         ticks = 400;
         dropped = false;
         sniffer.ChangeState(4);
         MoveTo(new VectorD(point.X + 0.5, point.Y, point.Z + 0.5));
+        return default;
     }
 
     public override bool CanContinue() => ticks > 0 && !sniffer.IsBaby && sniffer.LoveTicks == 0 && sniffer.AiTick - sniffer.LastHurtTick > 100 && !sniffer.InWater && !sniffer.InLava;

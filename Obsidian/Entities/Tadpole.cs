@@ -128,7 +128,7 @@ internal sealed class SeekWaterGoal(PathfinderMob mob, bool onlyDuringDay = fals
 {
     private VectorD destination;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (mob.InWater || onlyDuringDay && (mob.Level.DayTime is < 0 or >= 12000) || mob.Random.Next(20) != 0)
             return false;
@@ -152,6 +152,10 @@ internal sealed class SeekWaterGoal(PathfinderMob mob, bool onlyDuringDay = fals
         return false;
     }
 
-    public override void Start() => MoveTo(destination);
+    public override ValueTask StartAsync()
+    {
+        MoveTo(destination);
+        return default;
+    }
     public override bool CanContinue() => !mob.InWater && Navigation.IsNavigating;
 }

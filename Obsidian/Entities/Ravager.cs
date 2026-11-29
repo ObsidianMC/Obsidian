@@ -132,6 +132,6 @@ public sealed partial class Ravager : PathfinderMob
 
 internal sealed class RavagerMeleeGoal(Ravager ravager) : MeleeAttackGoal(ravager)
 {
-    public override bool CanUse() => ravager.CanAttack && base.CanUse();
+    public override bool CanStart() => ravager.CanAttack && base.CanStart();
     public override bool CanContinue() => ravager.CanAttack && base.CanContinue();
 }

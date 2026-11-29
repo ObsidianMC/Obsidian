@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -295,9 +296,9 @@ public sealed partial class Bee : FarmAnimal
 
 internal sealed class BeeGrowCropGoal(Bee bee) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.None;
+    public override GoalControls Controls => GoalControls.None;
 
-    public override bool CanUse() => bee.CropsGrownSincePollination < 10 && bee.Random.NextSingle() >= 0.3f &&
+    public override bool CanStart() => bee.CropsGrownSincePollination < 10 && bee.Random.NextSingle() >= 0.3f &&
         bee.HasNectar && bee.HasValidHive && bee.AngerTicks == 0;
 
     // This goal runs every other tick, matching vanilla's reduced tick delay of 30.
@@ -306,10 +307,10 @@ internal sealed class BeeGrowCropGoal(Bee bee) : Goal
 
 internal sealed class BeeWorkGoal(Bee bee) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
 
-    public override bool CanUse() => bee.AngerTicks == 0 && !bee.HasStung && (bee.HivePosition != null &&
+    public override bool CanStart() => bee.AngerTicks == 0 && !bee.HasStung && (bee.HivePosition != null &&
         (bee.HasNectar || bee.Level.LevelData.Raining || bee.Level.DayTime is >= 12000 and < 23000) || !bee.HasNectar && bee.FlowerPosition != null);
 
     public override ValueTask TickAsync() => bee.WorkAsync();

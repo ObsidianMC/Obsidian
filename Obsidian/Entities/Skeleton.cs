@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
@@ -169,8 +170,8 @@ public partial class Skeleton : PathfinderMob
 
 internal sealed class SkeletonMeleeGoal(Skeleton skeleton) : MeleeAttackGoal(skeleton, 1.2f)
 {
-    public override bool CanUse() =>
-        !skeleton.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Bow) && base.CanUse();
+    public override bool CanStart() =>
+        !skeleton.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Bow) && base.CanStart();
     public override bool CanContinue() =>
         !skeleton.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Bow) && base.CanContinue();
 }
@@ -184,12 +185,16 @@ internal sealed class BowAttackGoal(Skeleton skeleton) : NavigationGoal(skeleton
     private bool clockwise;
     private bool backwards;
     private bool drawing;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => skeleton.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Bow) &&
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => skeleton.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Bow) &&
         skeleton.AttackTarget is { } target && skeleton.IsValidTarget(target);
-    public override bool CanContinue() => CanUse();
-    public override void Start() => skeleton.SetAggressive(true);
+    public override bool CanContinue() => CanStart();
+    public override ValueTask StartAsync()
+    {
+        skeleton.SetAggressive(true);
+        return default;
+    }
     public override ValueTask TickAsync()
     {
         var target = skeleton.AttackTarget!;
@@ -343,7 +348,7 @@ public sealed class Parched : Skeleton
 internal sealed class SkeletonShelterGoal(Skeleton skeleton) : NavigationGoal(skeleton, 1)
 {
     private VectorD destination;
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (skeleton.Type == EntityType.Parched || !skeleton.Burning || skeleton.Level.DayTime is < 0 or >= 12000 ||
             !skeleton.GetEquipment(EquipmentSlot.Helmet).IsAir || skeleton.Terrain.GetSkyLight((Vector)skeleton.Position.Floor()) < 15)
@@ -365,6 +370,10 @@ internal sealed class SkeletonShelterGoal(Skeleton skeleton) : NavigationGoal(sk
         }
         return false;
     }
-    public override void Start() => MoveTo(destination);
+    public override ValueTask StartAsync()
+    {
+        MoveTo(destination);
+        return default;
+    }
     public override bool CanContinue() => Navigation.IsNavigating;
 }

@@ -100,7 +100,7 @@ public sealed partial class PolarBear : Animal
 
 internal sealed class PolarBearMeleeGoal(PolarBear bear) : MeleeAttackGoal(bear, 1.25f)
 {
-    public override bool CanUse() => !bear.IsBaby && base.CanUse();
+    public override bool CanStart() => !bear.IsBaby && base.CanStart();
     public override bool CanContinue() => !bear.IsBaby && base.CanContinue();
 
     public override async ValueTask TickAsync()

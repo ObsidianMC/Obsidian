@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
@@ -42,7 +43,8 @@ public sealed partial class TraderLlama : Llama
 
 internal sealed class TraderLlamaFollowGoal(TraderLlama llama) : NavigationGoal(llama, 2)
 {
-    public override bool CanUse() => !llama.HasRider && llama.Trader is { Alive: true } trader && !llama.IsInRange(trader, 2);
+    public override bool CanStart() =>
+        !llama.HasRider && llama.Trader is { Alive: true } trader && !llama.IsInRange(trader, 2);
     public override ValueTask TickAsync()
     {
         if (llama.Trader is { } trader) MoveTo(trader);
@@ -53,14 +55,15 @@ internal sealed class TraderLlamaFollowGoal(TraderLlama llama) : NavigationGoal(
 internal sealed class TraderLlamaDefendGoal(TraderLlama llama) : Goal
 {
     private long handledHurtTick = -100;
-    public override GoalFlags Flags => GoalFlags.Target;
-    public override bool CanUse() => llama.Trader is { LastAttacker: { } attacker } trader &&
+    public override GoalControls Controls => GoalControls.Target;
+    public override bool CanStart() => llama.Trader is { LastAttacker: { } attacker } trader &&
         trader.LastHurtTick != handledHurtTick && llama.IsValidTarget(attacker);
-    public override void Start()
+    public override ValueTask StartAsync()
     {
-        if (llama.Trader is not { } trader) return;
+        if (llama.Trader is not { } trader) return default;
         handledHurtTick = trader.LastHurtTick;
         llama.AttackTarget = trader.LastAttacker;
+        return default;
     }
     public override bool CanContinue() => llama.AttackTarget is { } target && llama.IsValidTarget(target);
     public override void Stop() => llama.AttackTarget = null;

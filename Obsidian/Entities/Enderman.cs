@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 using Obsidian.WorldData;
 
@@ -221,12 +222,13 @@ public sealed partial class Enderman : PathfinderMob
 
 internal sealed class EndermanStareGoal(Enderman enderman) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Jump;
-    public override bool CanUse() => enderman.AttackTarget is IPlayer player && enderman.IsStaring(player);
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Jump;
+    public override bool CanStart() => enderman.AttackTarget is IPlayer player && enderman.IsStaring(player);
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         ((Navigator)enderman.Navigator!).Stop();
         enderman.MoveControl.Stop();
+        return default;
 }
 }
