@@ -117,35 +117,6 @@ public partial class Mob : IMob
     internal CombatDamageKind? RecentDamageKind =>
         Level.Time - recentDamageTick <= 40 ? recentDamageKind : null;
 
-    internal bool HasWanderController
-    {
-        get
-        {
-            var first = Passengers.FirstOrDefault();
-            if (first is Mob passenger)
-            {
-                return !MobBitMask.HasFlag(MobBitmask.NoAi) &&
-                    !TagsRegistry.Contains("entity_type", "minecraft:non_controlling_rider", passenger.TypeId);
-            }
-            if (first is not IPlayer player)
-                return false;
-
-            var saddled = !GetEquipment(EquipmentSlot.Saddle).IsAir;
-            return this switch
-            {
-                Pig => saddled && HoldsSteeringItem(player, ItemIds.CarrotOnAStick),
-                Strider => saddled && HoldsSteeringItem(player, ItemIds.WarpedFungusOnAStick),
-                AbstractHorse or Nautilus => saddled,
-                HappyGhast ghast => !GetEquipment(EquipmentSlot.Body).IsAir && !ghast.WanderStillTimeout,
-                _ => false
-            };
-        }
-    }
-
-    private static bool HoldsSteeringItem(IPlayer player, int itemId) =>
-        player.Inventory.GetItem(player.CurrentHeldItemSlot) is { Count: > 0 } main && main.Holder.Id == itemId
-        || player.Inventory.GetItem(45) is { Count: > 0 } off && off.Holder.Id == itemId;
-
     internal bool ShouldDespawn(double nearestPlayerDistanceSquared)
     {
         if (nearestPlayerDistanceSquared >= float.MaxValue)
@@ -405,6 +376,24 @@ public partial class Mob : IMob
     /// </summary>
     private protected virtual IPlayer? SteeringPlayer => null;
 
+    // Mob.getControllingPassenger: species supply their steering player; an AI mob can also be steered
+    // by its first mob passenger unless that rider's type is excluded.
+    internal IEntity? ControllingPassenger
+    {
+        get
+        {
+            if (SteeringPlayer is IPlayer player)
+                return player;
+
+            return AiEnabled
+                && Passengers.Count > 0
+                && Passengers[0] is Mob rider
+                && !TagsRegistry.EntityType.NonControllingRider.Entries.Contains(rider.TypeId)
+                    ? rider
+                    : null;
+        }
+    }
+
     /// <summary>
     /// A plugin mob's call to its behaviour's <see cref="API.Entities.IEntityBehavior.ConfigureAi"/>.
     /// </summary>
@@ -415,10 +404,7 @@ public partial class Mob : IMob
     // a boat the Jump goals. Target goals are never disabled, nor is anything for a player steering.
     private void UpdateRidingControls()
     {
-        var steeredByMob = AiEnabled
-            && Passengers.Count > 0
-            && Passengers[0] is Mob rider
-            && !TagsRegistry.EntityType.NonControllingRider.Entries.Contains(rider.TypeId);
+        var steeredByMob = ControllingPassenger is Mob;
 
         var controls = steeredByMob
             ? GoalControls.Move | GoalControls.Look | GoalControls.Jump
