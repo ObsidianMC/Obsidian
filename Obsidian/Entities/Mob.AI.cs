@@ -239,7 +239,7 @@ public partial class Mob : IMob
     private bool targetGoalStarting;
     private IEntity? droppedTarget;
 
-    private IDisposable OpenTargetGoalStart()
+    private TargetGoalStart OpenTargetGoalStart()
     {
         targetGoalStarting = true;
         droppedTarget = null;
