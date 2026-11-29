@@ -1,6 +1,5 @@
 using Obsidian.API.AI;
 using Obsidian.Plugins;
-using Obsidian.Plugins.PluginProviders;
 using System.Runtime.Loader;
 using System.Threading;
 using System.Threading.Tasks.Sources;
@@ -23,25 +22,40 @@ public partial class Navigator
         int reach = 1,
         CancellationToken cancellationToken = default)
     {
-        ((IMobNavigation)this).MoveTo(target, speed, reach);
-        var completion = reusableCompletion;
-        var plugin = PluginCall.CurrentPlugin?.LoadContext;
-        if (!completion.TryBegin(this, plugin, out var result))
+        ValidateSpeed(speed);
+        var plugin = PluginCall.CurrentPlugin;
+        if (plugin?.IsClosing == true)
+            return new ValueTask<NavigationStatus>(NavigationStatus.Cancelled);
+
+        var request = PrepareMove(target, reach);
+        MoveCompletion completion;
+        ValueTask<NavigationStatus> result;
+        lock (completionGate)
         {
-            // An earlier ValueTask still owns the reusable source's result. Keep it valid until consumed.
-            completion = new MoveCompletion();
-            completion.TryBegin(this, plugin, out result);
+            CancelMoveLocked();
+            completion = reusableCompletion;
+            if (!completion.TryBegin(this, plugin?.LoadContext, out result))
+            {
+                // Keep an earlier unconsumed ValueTask valid instead of resetting its source.
+                completion = new MoveCompletion();
+                completion.TryBegin(this, plugin?.LoadContext, out result);
+            }
+
+            activeMove = completion;
+            if (plugin?.IsClosing == true || owner.IsRemoved)
+            {
+                FinishMoveLocked(NavigationStatus.Cancelled);
+            }
+            else
+            {
+                ApplyMove(request, target, reach, keepPathOnFailure: false, speed: speed);
+                if (Status is NavigationStatus.NoPath or NavigationStatus.Reached or NavigationStatus.Partial)
+                    FinishMoveLocked(Status);
+            }
         }
 
-        lock (completionGate)
-            activeMove = completion;
-
         completion.RegisterCancellation(cancellationToken);
-        if (owner.IsRemoved)
-            FinishMove(NavigationStatus.Cancelled);
-        else if (Status is NavigationStatus.NoPath or NavigationStatus.Reached or NavigationStatus.Partial)
-            FinishMove(Status);
-
+        CompleteTick();
         return result;
     }
 
@@ -68,26 +82,27 @@ public partial class Navigator
         }
     }
 
-    private void CancelMove()
+    private void CancelMoveLocked()
     {
-        lock (completionGate)
-            tokenCancelled = 0;
-
-        FinishMove(NavigationStatus.Cancelled);
+        tokenCancelled = 0;
+        FinishMoveLocked(NavigationStatus.Cancelled);
     }
 
     private void FinishMove(NavigationStatus status)
     {
         lock (completionGate)
-        {
-            if (activeMove is not MoveCompletion completion)
-                return;
-
-            activeMove = null;
-            EnqueueCompletion(completion, status);
-        }
+            FinishMoveLocked(status);
 
         CompleteTick();
+    }
+
+    private void FinishMoveLocked(NavigationStatus status)
+    {
+        if (activeMove is not MoveCompletion completion)
+            return;
+
+        activeMove = null;
+        EnqueueCompletion(completion, status);
     }
 
     private void EnqueueCompletion(MoveCompletion completion, NavigationStatus status)
@@ -118,12 +133,18 @@ public partial class Navigator
 
     internal void ReleasePendingMove(AssemblyLoadContext context)
     {
-        MoveCompletion? completion;
         lock (completionGate)
-            completion = activeMove;
+        {
+            if (activeMove?.BelongsTo(context) != true)
+                return;
 
-        if (completion?.BelongsTo(context) == true)
-            Stop();
+            // Safe before draining plugin calls, including paused navigation: cancel the await immediately,
+            // and let the tick stop following. Unknown owners are conservatively cancelled on any unload.
+            tokenCancelled = 1;
+            FinishMoveLocked(NavigationStatus.Cancelled);
+        }
+
+        CompleteTick();
     }
 
     // The only plugin references are the owner and the core's await continuation. Completing clears the owner;
@@ -167,7 +188,7 @@ public partial class Navigator
         internal bool BelongsTo(AssemblyLoadContext context)
         {
             lock (gate)
-                return owner == context;
+                return owner is null || owner == context;
         }
 
         internal void RegisterCancellation(CancellationToken token)
@@ -248,30 +269,10 @@ public partial class Navigator
         {
             lock (gate)
             {
-                owner ??= PluginContextOf(state?.GetType()) ?? PluginContextOf(continuation.Target?.GetType());
                 // A plugin's custom scheduler must not trap a cancellation continuation during unload.
                 var completionFlags = flags & ~ValueTaskSourceOnCompletedFlags.UseSchedulingContext;
                 core.OnCompleted(continuation, state, token, completionFlags);
             }
-        }
-
-        private static AssemblyLoadContext? PluginContextOf(Type? type)
-        {
-            if (type is null)
-                return null;
-            if (AssemblyLoadContext.GetLoadContext(type.Assembly) is PluginLoadContext context)
-                return context;
-            if (!type.IsGenericType)
-                return null;
-
-            // Async state-machine boxes live in CoreLib, with the plugin state machine as a generic argument.
-            foreach (var argument in type.GenericTypeArguments)
-            {
-                if (PluginContextOf(argument) is AssemblyLoadContext owner)
-                    return owner;
-            }
-
-            return null;
         }
     }
 }

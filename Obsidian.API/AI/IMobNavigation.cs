@@ -29,6 +29,8 @@ public interface IMobNavigation
     /// For scripts, not goals: awaiting this from a goal would stall the level's tick. Await the returned ValueTask
     /// exactly once. Another move, Stop, removal, a level change, token cancellation or the awaiting plugin's unload
     /// completes it with Cancelled. Continuations run asynchronously without a synchronization context.
+    /// Ownership is recorded from the plugin call that starts the move, including when AsTask bridges the await.
+    /// A move started outside a known plugin call is conservatively cancelled whenever any plugin unloads.
     /// The usual await-then-move sequence reuses a completion source; overlapping unconsumed moves need another source.
     /// </remarks>
     ValueTask<NavigationStatus> MoveToAsync(

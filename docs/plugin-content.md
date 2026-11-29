@@ -1185,6 +1185,8 @@ results, with the earlier request cancelled. Consumed requests reuse one complet
 requests allocate a fallback. Completion from a navigation tick is published after that tick returns, and continuations
 run asynchronously without a synchronization context. Never await a move from a goal or a hook that the tick awaits:
 the level must keep ticking to finish the move. A token stops following on the next navigation tick.
+Ownership comes from the plugin call that starts the move. A move started outside a known plugin call is cancelled
+whenever any plugin unloads; using `AsTask` does not change ownership. Unload cancels moves before draining calls.
 
 `mob.Navigation.Rules`, also `ai.Navigation` in `ConfigureAi`, changes subsequent searches: `GetMalus` and
 `SetMalus` control the cost of a `PathNodeType` (-1 rejects it); `CanOpenDoors` allows closed wooden doors,
@@ -1192,6 +1194,7 @@ the level must keep ticking to finish the move. A token stops following on the n
 distance. Open doors always remain passable. These rules do not replace an existing path. `mob.Controls` exposes
 `LookAt`, `Jump`, direct `MoveTo` and `Strafe` requests for the next applicable control tick; goals and navigation may
 overwrite them, and the raw controls do not search for paths or acquire goal controls.
+These path rules currently affect ground searches only; flying and underwater swimming volume searches ignore them.
 
 `SetTargetAsync(target, reason)` sets the target through a cancellable `MobTargetEventArgs`, which the server's target
 goals raise too (as `NearestTarget`, `HurtBy`, `AlertedByAlly` or `Defend`); a cancelled one leaves the target as it
