@@ -263,7 +263,8 @@ public interface IMobNavigation
 
 - `MoveTo`, `Stop` and `FindPath` stay synchronous: moving only records a request, and the search is CPU work on
   the tick with per-thread buffers.
-- `MoveToAsync` is backed by one reusable completion source per navigator (no allocation per move). It always
+- `MoveToAsync` normally reuses one completion source per navigator (no completion-source allocation per move).
+  An overlapping request uses a fallback source until the earlier ValueTask's result has been consumed. It always
   completes: `Cancelled` when another move or `Stop` replaces it, the mob is removed or changes level, or the
   awaiting plugin unloads, since a pending continuation would keep the plugin loaded. It completes after the
   navigator's tick, not inside it, so a continuation that moves again doesn't re-enter the navigator. A `ValueTask`
@@ -350,7 +351,7 @@ Server:
 - Delete `AStarPath.cs`, `Goal.Run()`, the public `Navigator()` constructor and the public `IsNavigating` setter.
 - Wrap `IGoal`, `IGoalController` and `INavigator` as `[Obsolete]` adapters.
 
-Moved to phase 1b, after phase 2: `Navigator` implementing `IMobNavigation`, `IMob.Navigation`, `IMob.Controls`,
+Completed in phase 1b, after phase 2: `Navigator` implementing `IMobNavigation`, `IMob.Navigation`, `IMob.Controls`,
 `IAiBuilder.Navigation`/`PathRules`, the `INavigator` adapter, and deleting the `Navigator()` constructor and the
 public `IsNavigating` setter.
 
@@ -379,7 +380,10 @@ Problems 11 to 13, the navigation parts of 19, and `MoveToAsync`.
   Find where block changes are published per level (`AbstractLevel.BlockUpdates.cs`).
 - Report search failure to goals, so `MeleeAttackGoal` can add vanilla's 15-tick delay; corner skipping in path
   following.
-- `MoveToAsync` with the completion rules above, and a test that it completes `Cancelled` on unload and removal.
+- **Done:** `MoveToAsync` with the completion rules above, including cancellation on unload and removal. The common
+  consume-then-move sequence reuses its completion source; overlapping unconsumed requests use a fallback source so
+  both ValueTasks remain valid. `PathRules` omits an independent `CanPassDoors` setting because the evaluator always
+  permits open doors; see [known gaps](known-gaps/mob-ai-api.md).
 
 Parity evidence: capture navigation scenarios from vanilla with the scenario tooling
 ([scenario captures](scenario-captures.md)): a mob following a moving target, a path blocked mid-walk, and a long

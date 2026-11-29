@@ -47,14 +47,20 @@ internal static class VolumeMovement
     private static readonly VectorD[] directions = [new(1, 0, 0), new(-1, 0, 0), new(0, 1, 0), new(0, -1, 0), new(0, 0, 1), new(0, 0, -1)];
     internal static bool UsesVolume(Mob mob) => mob.FlyingNavigation || mob.SwimmingNavigation && mob.InWater;
 
+#pragma warning disable CS0618 // Supports the legacy path-search contract.
     internal static bool UsesVolume(IPathBody body) => body.FlyingNavigation || body.SwimmingNavigation && body.InWater;
+#pragma warning restore CS0618
 
+#pragma warning disable CS0618 // Supports the legacy path-search contract.
     internal static bool CanOccupy(IPathBody body, VectorD point) =>
         body.Terrain.IsFree(body.Dimension.CreateBBFromPosition(point)) &&
         (body.FlyingNavigation ? body.Terrain.GetBlock((Vector)point.Floor()) is { IsLiquid: false } :
             body.Terrain.IsInFluid(point, water: true));
+#pragma warning restore CS0618
 
+#pragma warning disable CS0618 // Supports the legacy path-search contract.
     internal static IEnumerable<VectorD> Neighbors(IPathBody body, VectorD point)
+#pragma warning restore CS0618
     {
         var bounds = body.Dimension.CreateBBFromPosition(point);
         foreach (var offset in directions)

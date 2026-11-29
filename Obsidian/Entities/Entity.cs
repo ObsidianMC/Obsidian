@@ -274,7 +274,9 @@ public partial class Entity : IEquatable<Entity>, IEntity
 
     public virtual bool IsFireImmune { get; set; }
 
+#pragma warning disable CS0618 // Supports the legacy path-search contract.
     public INavigator? Navigator { get; set; }
+#pragma warning restore CS0618
 #pragma warning disable CS0618 // Implements the obsolete IEntity.GoalController.
     public IGoalController? GoalController { get; set; }
 #pragma warning restore CS0618

@@ -1,9 +1,13 @@
 using Obsidian.API.AI;
+using System.Threading;
 
 namespace Obsidian.Entities.AI;
 
-public class Navigator : INavigator, IPathfinder
+#pragma warning disable CS0618 // Implements the legacy navigator and path-search adapters.
+public partial class Navigator : INavigator, IPathfinder, IMobNavigation
+#pragma warning restore CS0618
 {
+    private readonly Mob owner;
     private readonly PathfinderMob? mob;
     private PathFinder? pathFinder;
     private MobPath? path;
@@ -35,11 +39,22 @@ public class Navigator : INavigator, IPathfinder
     internal int NextNodeIndex => nextNode;
     public bool ReachedTarget { get; private set; }
 
-    public Navigator() { }
+    internal Navigator(Mob owner)
+    {
+        this.owner = owner;
+        mob = owner as PathfinderMob;
+        Rules = new NavigationRules(this);
+    }
 
-    internal Navigator(PathfinderMob mob) => this.mob = mob;
+    public bool IsNavigating { get; private set; }
 
-    public bool IsNavigating { get; set; }
+    public NavigationStatus Status { get; private set; }
+
+    public NavigationPath? Path => Snapshot(path, nextNode);
+
+    public PathRules Rules { get; }
+
+    internal int? MaximumFallOverride { get; private set; }
 
     public bool IsPaused { get; set; }
 
@@ -67,8 +82,13 @@ public class Navigator : INavigator, IPathfinder
     {
         if (!double.IsFinite(to.X) || !double.IsFinite(to.Y) || !double.IsFinite(to.Z))
             throw new ArgumentOutOfRangeException(nameof(to));
+        ArgumentOutOfRangeException.ThrowIfNegative(reach);
+        CancelMove();
         if (mob is null)
+        {
+            Status = NavigationStatus.NoPath;
             return false;
+        }
 
         var previousTarget = TargetLocation;
         var previousReach = this.reach;
@@ -82,6 +102,7 @@ public class Navigator : INavigator, IPathfinder
         {
             stuckCheckTick = navigationTick;
             stuckCheckPosition = mob.Position;
+            Status = NavigationStatus.Moving;
             return true;
         }
 
@@ -125,6 +146,7 @@ public class Navigator : INavigator, IPathfinder
         stuckCheckTick = navigationTick;
         stuckCheckPosition = mob!.Position;
         nextNodeAtStart = -1;
+        UpdateStatus();
     }
 
     internal bool ShouldRecomputePath(Vector position)
@@ -165,6 +187,16 @@ public class Navigator : INavigator, IPathfinder
     {
         IsNavigating = false;
         path = null;
+        Status = NavigationStatus.Idle;
+        CancelMove();
+    }
+
+    private void StopStuck()
+    {
+        IsNavigating = false;
+        path = null;
+        Status = NavigationStatus.Stuck;
+        FinishMove(NavigationStatus.Stuck);
     }
 
     // Lifecycle boundaries discard the destination as well as movement; ordinary goal stops retain it.
@@ -198,14 +230,14 @@ public class Navigator : INavigator, IPathfinder
     /// <summary>
     /// Computes a path without changing navigation: unlike a goal's path, it is not kept for this tick's movement.
     /// </summary>
-    public NavigationPath? FindPath(VectorD to)
+    public NavigationPath? FindPath(VectorD to) => FindPath(to, 1);
+
+    public NavigationPath? FindPath(VectorD to, int reach)
     {
         if (!double.IsFinite(to.X) || !double.IsFinite(to.Y) || !double.IsFinite(to.Z))
             throw new ArgumentOutOfRangeException(nameof(to));
-        if (mob == null)
-            throw new InvalidOperationException("This navigator is not attached to a mob, so it cannot compute paths.");
-
-        return Search(to, 1) is { } found ? new NavigationPath(found.Nodes, found.ReachedTarget) : null;
+        ArgumentOutOfRangeException.ThrowIfNegative(reach);
+        return Snapshot(Search(to, reach), 0);
     }
 
     /// <summary>
@@ -226,6 +258,28 @@ public class Navigator : INavigator, IPathfinder
     }
 
     internal void Tick()
+    {
+        lock (completionGate)
+            ticking = true;
+
+        try
+        {
+            if (Interlocked.Exchange(ref tokenCancelled, 0) != 0)
+                Stop();
+            TickNavigation();
+            if (Status != NavigationStatus.Idle && Status != NavigationStatus.Stuck)
+                UpdateStatus();
+            if (Status is NavigationStatus.Reached or NavigationStatus.Partial or NavigationStatus.NoPath)
+                FinishMove(Status);
+        }
+        finally
+        {
+            lock (completionGate)
+                ticking = false;
+        }
+    }
+
+    private void TickNavigation()
     {
         navigationTick++;
         preparedPath = null;
@@ -285,7 +339,7 @@ public class Navigator : INavigator, IPathfinder
             var required = factor * 25;
             if ((mob.Position - stuckCheckPosition).MagnitudeSquared() < required * required)
             {
-                Stop();
+                StopStuck();
                 return;
             }
             stuckCheckTick = navigationTick;
@@ -300,7 +354,7 @@ public class Navigator : INavigator, IPathfinder
         }
         if (nodeExpectedTicks > 0 && navigationTick - nodeStartTick > nodeExpectedTicks * 3)
         {
-            Stop();
+            StopStuck();
             return;
         }
 
@@ -333,4 +387,90 @@ public class Navigator : INavigator, IPathfinder
 
     private sealed record PreparedPath(
         MobPath? Path, VectorD From, VectorD To, bool UsesVolume, int Reach, long Tick);
+
+    private void UpdateStatus()
+    {
+        if (path is null)
+            Status = NavigationStatus.NoPath;
+        else if (nextNode < path.Nodes.Count)
+            Status = NavigationStatus.Moving;
+        else
+            Status = path.ReachedTarget ? NavigationStatus.Reached : NavigationStatus.Partial;
+    }
+
+    private static NavigationPath? Snapshot(MobPath? path, int next)
+    {
+        if (path is null)
+            return null;
+
+        return new NavigationPath(Array.AsReadOnly(path.Nodes.ToArray()), path.ReachedTarget)
+        {
+            NextNodeIndex = next
+        };
+    }
+
+    bool IMobNavigation.MoveTo(VectorD target, float speed, int reach)
+    {
+        ValidateSpeed(speed);
+        SpeedModifier = speed;
+        return MoveTo(target, reach);
+    }
+
+    bool IMobNavigation.MoveTo(IEntity target, float speed, int reach)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ValidateSpeed(speed);
+        SpeedModifier = speed;
+        return MoveTo(target, reach);
+    }
+
+    NavigationPath? IMobNavigation.FindPath(VectorD target, int reach) => FindPath(target, reach);
+
+    private static void ValidateSpeed(float speed)
+    {
+        if (!float.IsFinite(speed) || speed < 0)
+            throw new ArgumentOutOfRangeException(nameof(speed));
+    }
+
+    private sealed class NavigationRules(Navigator navigation) : PathRules
+    {
+        public override bool CanOpenDoors
+        {
+            get => navigation.CanOpenDoors;
+            set => navigation.CanOpenDoors = value;
+        }
+
+        public override bool CanFloat
+        {
+            get => navigation.CanFloat;
+            set => navigation.CanFloat = value;
+        }
+
+        public override int MaxFall
+        {
+            get => navigation.mob?.PathBody.MaxFall ?? navigation.MaximumFallOverride ?? 3;
+            set
+            {
+                ArgumentOutOfRangeException.ThrowIfNegative(value);
+                navigation.MaximumFallOverride = value;
+            }
+        }
+
+        public override float GetMalus(PathNodeType type)
+        {
+            var mapped = PathNodeMapping.ToInternal(type);
+            return navigation.mob?.GetPathfindingMalus(mapped) ?? PathTypeMalus.Get(mapped);
+        }
+
+        public override void SetMalus(PathNodeType type, float malus)
+        {
+            var mapped = PathNodeMapping.ToInternal(type);
+            if (!float.IsFinite(malus) || malus < -1)
+                throw new ArgumentOutOfRangeException(nameof(malus));
+            if (navigation.mob is null)
+                throw new InvalidOperationException("This mob has no pathfinding body.");
+
+            navigation.mob.SetPathfindingMalus(mapped, malus);
+        }
+    }
 }

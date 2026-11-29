@@ -1,12 +1,14 @@
 # Mob AI API
 
-**Status:** phase 1 of the [mob AI plan](../mob-ai-api-plan.md) is done without its navigation half; the rest waits
-on the plan's later phases.
+**Status:** phase 1, its navigation API half and phase 2 navigation parity of the
+[mob AI plan](../mob-ai-api-plan.md) are done; the remaining items below wait on later work.
 
-- Plugins have no navigation API of their own: `IMobNavigation`, `IMob.Navigation`, `IMob.Controls`,
-  `IAiBuilder.Navigation` and `PathRules` come after the plan's phase 2, which reworks `Navigator`. Until then
-  `IEntity.Navigator` (`INavigator`) is what plugins have, with its public `Navigator()` constructor and
-  `IsNavigating` setter.
+- `IMobNavigation`, `IMob.Navigation`, `IMob.Controls`, `IAiBuilder.Navigation` and `PathRules` are available,
+  including `MoveToAsync` cancellation on replacement, stop, token cancellation, removal, level change and plugin
+  unload. The detached public `Navigator()` constructor and public `IsNavigating` setter are gone.
+- `PathRules` has no independent `CanPassDoors` flag. Obsidian always passes open doors, matching vanilla's
+  default; its evaluator cannot disable that separately. `CanOpenDoors` controls closed wooden doors. Mobs without
+  a pathfinding body expose navigation but return no path; they cannot set a path-node malus.
 - `MobTargetEventArgs` fires for the target goals (nearest target, hurt by, alerted by an ally, an iron golem's and a
   trader llama's defending, a wolf's retaliating) and for `IMob.SetTargetAsync`. Species that set targets of their
   own outside goals don't raise it yet: bees, creakings, the ender dragon, endermen, evokers' vexes, ghasts, polar
@@ -23,5 +25,5 @@ on the plan's later phases.
   the dropped target comes back only if nothing else changed the target while the event ran and it is still a valid
   target in the mob's level. Otherwise the mob is left with whatever target it has then, usually none, until a target
   goal picks one again.
-- The obsolete `IGoal`, `IGoalController` and `IEntity.GoalController` stay until the plan's open question 4 is
-  settled.
+- The obsolete `IGoal`, `IGoalController`, `IEntity.GoalController`, `INavigator`, `IPathfinder`, `IPathBody` and
+  `IEntity.Navigator` stay until the plan's open question 4 is settled.

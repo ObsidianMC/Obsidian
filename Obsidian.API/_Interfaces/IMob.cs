@@ -10,6 +10,12 @@ namespace Obsidian.API;
 /// </remarks>
 public interface IMob : ILiving
 {
+    /// <summary>Gets the built-in navigator. Plugins cannot replace it through this API.</summary>
+    public IMobNavigation Navigation { get; }
+
+    /// <summary>Gets the raw movement, look and jump controls.</summary>
+    public IMobControls Controls { get; }
+
     /// <summary>
     /// Gets the entity the mob attacks, or <see langword="null"/> if it has none.
     /// </summary>

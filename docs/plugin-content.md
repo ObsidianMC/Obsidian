@@ -1166,11 +1166,40 @@ Goals a plugin adds, its own or built-in ones, are removed from every mob when i
 finishes within the tick, like damage or events, never I/O or delays: the selector awaits each in turn, so a delay
 stalls the level's tick.
 
+`mob.Navigation` is the built-in navigator. `MoveTo(position, speed: 1, reach: 1)` searches synchronously and follows
+the path; the entity overload searches to the entity's position at that moment, so callers request another move to
+follow a moving target. Speed scales the mob's movement speed. Reach is a Manhattan distance in path nodes, not a
+world-space radius. A true return means a path is being followed, including a partial path. `FindPath` searches
+without changing movement, and `Path` gives a read-only snapshot of the nodes, next-node index and reached/partial
+result. Mobs without a pathfinding body return no path.
+
+`Status` is `Idle` before a request or after `Stop`, `Moving` while nodes remain, `Reached` when a path that reached
+the requested reach is consumed, `Partial` when a partial path is consumed, `Stuck` after a displacement or node
+timeout, or `NoPath` when a search returns none. `Stop` cancels the current asynchronous request; as in vanilla, a
+deferred block-change recomputation can still run later. Removal and level changes discard that deferred request.
+
+For scripts running outside goals, `await mob.Navigation.MoveToAsync(position, speed, reach, cancellationToken)`
+returns the final status. Another move, `Stop`, removal, a level change, token cancellation or the awaiting plugin's
+unload returns `Cancelled`. Await each returned `ValueTask` exactly once. Overlapping async moves preserve both
+results, with the earlier request cancelled. Consumed requests reuse one completion source; overlapping unconsumed
+requests allocate a fallback. Completion from a navigation tick is published after that tick returns, and continuations
+run asynchronously without a synchronization context. Never await a move from a goal or a hook that the tick awaits:
+the level must keep ticking to finish the move. A token stops following on the next navigation tick.
+
+`mob.Navigation.Rules`, also `ai.Navigation` in `ConfigureAi`, changes subsequent searches: `GetMalus` and
+`SetMalus` control the cost of a `PathNodeType` (-1 rejects it); `CanOpenDoors` allows closed wooden doors,
+`CanFloat` starts ground navigation at the water surface, and `MaxFall` overrides the ground search's allowed fall
+distance. Open doors always remain passable. These rules do not replace an existing path. `mob.Controls` exposes
+`LookAt`, `Jump`, direct `MoveTo` and `Strafe` requests for the next applicable control tick; goals and navigation may
+overwrite them, and the raw controls do not search for paths or acquire goal controls.
+
 `SetTargetAsync(target, reason)` sets the target through a cancellable `MobTargetEventArgs`, which the server's target
 goals raise too (as `NearestTarget`, `HurtBy`, `AlertedByAlly` or `Defend`); a cancelled one leaves the target as it
 was. `AiEnabled` is vanilla's NoAI: off, the mob runs no goals, navigation or controls and, unless a player steers it,
 doesn't travel. `IGoal` and `IEntity.GoalController` still work but are obsolete: an `IGoal` runs every tick at the last
 priority, holding Move, Look and Jump.
+`INavigator`, `IPathfinder`, `IPathBody` and `IEntity.Navigator` remain as obsolete compatibility APIs; use
+`IMob.Navigation` and its `Rules` for new code. The new API does not allow replacing the built-in navigator.
 
 ### Riding and flying
 

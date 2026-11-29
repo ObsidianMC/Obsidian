@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Obsidian.API;
+using Obsidian.API.AI;
 using Obsidian.API.Commands;
 using Obsidian.API.Events;
 using Obsidian.API.Networking;
@@ -39,6 +40,41 @@ namespace Obsidian.Tests;
 [Collection(nameof(PluginTagFiles))]
 public sealed class PluginUnloading : IDisposable
 {
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task Unload_CancelsPendingNavigationAndReleasesItsContinuation()
+    {
+        await using var context = TestServerFactory.CreateServer($"probe-navigation-{Guid.NewGuid():N}");
+        var mob = MobNavigationApi.CreateMob(context.World);
+        await using var manager = CreateManager(context);
+        var path = Path.Join(this.folder, "probe.obby");
+        await File.WriteAllBytesAsync(path, PluginLoading.ProbeArchive("1.0.0"));
+        var finished = new TaskCompletionSource<NavigationStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loadContext = await StartPluginMoveAsync(manager, path, mob, finished);
+        Assert.False(finished.Task.IsCompleted);
+
+        await UnloadAllAsync(manager);
+        await context.World.DoWorldTickAsync();
+
+        Assert.Equal(NavigationStatus.Cancelled, await finished.Task);
+        await AssertCollectedAsync(loadContext);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task<WeakReference> StartPluginMoveAsync(
+        PluginManager manager,
+        string path,
+        IMob mob,
+        TaskCompletionSource<NavigationStatus> finished)
+    {
+        var container = (await manager.LoadPluginAsync(path))!;
+        var assembly = container.Plugin!.GetType().Assembly;
+        var probe = assembly.GetType(typeof(PluginNavigationProbe).FullName!)!;
+        var start = probe.GetMethod(nameof(PluginNavigationProbe.RunAsync))!;
+        // No PluginCall here: ownership must also be found from the plugin's awaiting state machine.
+        start.Invoke(null, [mob, finished]);
+        return new WeakReference(container.LoadContext);
+    }
+
     private static readonly VectorD position = new(8, 70, 8);
 
     private readonly string folder = Path.Join(Path.GetTempPath(), $"obsidian-plugins-{Guid.NewGuid():N}");
@@ -670,4 +706,13 @@ public sealed class PluginUnloading : IDisposable
         context.Provider.GetRequiredService<CommandHandler>(),
         NullLogger<PluginManager>.Instance,
         new ConfigurationBuilder().Build());
+}
+
+public static class PluginNavigationProbe
+{
+    public static async Task RunAsync(IMob mob, TaskCompletionSource<NavigationStatus> finished)
+    {
+        var result = await mob.Navigation.MoveToAsync(new VectorD(10.5, 65, 2.5));
+        finished.SetResult(result);
+    }
 }
