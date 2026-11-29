@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
+using System.Threading;
 using Obsidian.API;
 using Obsidian.API.ChunkData;
 using Obsidian.API.Registries;
@@ -54,6 +55,37 @@ public sealed class MobWanderingReplay
                 break;
             case "range":
                 Assert.Equal(value.GetInt32(), random.Next(-7, 8));
+                break;
+            case "long":
+                Assert.Equal(value.GetInt64(), random.NextInt64());
+                break;
+            case "longBound16":
+                Assert.Equal(value.GetInt64(), random.NextInt64(16));
+                break;
+            case "longBound37":
+                Assert.Equal(value.GetInt64(), random.NextInt64(37));
+                break;
+            case "longRejection":
+                Assert.Equal(value.GetInt64(), random.NextInt64((1L << 62) + 1));
+                break;
+            case "longRange":
+                Assert.Equal(value.GetInt64(), random.NextInt64(-100, 100));
+                break;
+            case "longOverflowRange":
+                Assert.Equal(value.GetInt64(), random.NextInt64(long.MinValue, long.MaxValue));
+                break;
+            case "bytesArray":
+            case "bytesSpan":
+                var bytes = new byte[draw.GetProperty("length").GetInt32()];
+                if (method == "bytesArray")
+                {
+                    random.NextBytes(bytes);
+                }
+                else
+                {
+                    random.NextBytes(bytes.AsSpan());
+                }
+                Assert.Equal(value.GetString(), Convert.ToHexString(bytes).ToLowerInvariant());
                 break;
             case "float":
                 Assert.Equal(value.GetSingle(), random.NextSingle());
@@ -114,10 +146,28 @@ public sealed class MobWanderingReplay
                 var rider = EntitySpawner.CreateMob(context.World, EntityKind(controller.GetString()!))!;
                 Assert.True(rider.Ride(mob, force: true));
             }
-            RandomStrollGoal goal = input.GetProperty("goal").GetString() == "land"
-                ? new WaterAvoidingRandomStrollGoal(mob, 1,
-                    input.TryGetProperty("probability", out var probability) ? probability.GetSingle() : 0.001f)
-                : new RandomStrollGoal(mob, 1, input.GetProperty("interval").GetInt32());
+            RandomStrollGoal goal;
+            if (input.GetProperty("goal").GetString() == "turtle")
+            {
+                var turtle = Assert.IsType<Turtle>(mob);
+                turtle.GoingHome = Bool(input, "goingHome");
+                if (Bool(input, "hasEgg"))
+                {
+                    var property = typeof(Turtle).GetProperty(nameof(Turtle.HasEgg),
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+                    property.SetValue(turtle, true);
+                }
+                goal = RandomStrollGoal.ForAnimal(turtle);
+            }
+            else if (input.GetProperty("goal").GetString() == "land")
+            {
+                var probability = input.TryGetProperty("probability", out var chance) ? chance.GetSingle() : 0.001f;
+                goal = new WaterAvoidingRandomStrollGoal(mob, 1, probability);
+            }
+            else
+            {
+                goal = new RandomStrollGoal(mob, 1, input.GetProperty("interval").GetInt32());
+            }
             var random = Assert.IsType<MobRandom>(mob.Random);
             random.SetSeed(input.GetProperty("mobSeed").GetInt64());
 
@@ -129,6 +179,16 @@ public sealed class MobWanderingReplay
                     if (Bool(input, "incrementIdle"))
                     {
                         idle += 2;
+                    }
+                    if (observation.TryGetProperty("sampleLight", out var samples))
+                    {
+                        foreach (var sample in samples.EnumerateArray())
+                        {
+                            var point = BlockPosition(sample.GetProperty("position"));
+                            var chunk = context.World.GetLoadedChunk(point.X >> 4, point.Z >> 4)!;
+                            chunk.SetLightLevel(point.X, point.Y, point.Z, LightType.Sky,
+                                sample.GetProperty("rawLight").GetInt32());
+                        }
                     }
                     var eligible = goal.CanUse();
                     Assert.Equal(observation.GetProperty("canUse").GetBoolean(), eligible);
@@ -234,6 +294,71 @@ public sealed class MobWanderingReplay
             });
     }
 
+    [Fact]
+    public async Task MobDespawnDecisionAndRandomTailMatchVanilla()
+    {
+        using var fixture = ReadFixture();
+        await using var context = TestServerFactory.CreateServer($"mob-despawn-replay-{Guid.NewGuid():N}");
+        AddChunks(context.World);
+
+        FixtureCases.AssertAll(fixture.RootElement.GetProperty("despawn").EnumerateArray(), Name, input =>
+        {
+            var mob = CreateMob(context, input);
+            mob.NoActionTime = input.GetProperty("noActionTime").GetInt32();
+            mob.PersistenceRequired = Bool(input, "persistent");
+            var random = Assert.IsType<MobRandom>(mob.Random);
+            random.SetSeed(input.GetProperty("mobSeed").GetInt64());
+            var distance = input.GetProperty("distance");
+            var squared = distance.ValueKind == JsonValueKind.Null
+                ? float.MaxValue : Math.Pow(distance.GetDouble(), 2);
+
+            var discard = mob.ShouldDespawn(squared);
+
+            Assert.Equal(input.GetProperty("discarded").GetBoolean(), discard);
+            Assert.Equal(input.GetProperty("idleAfter").GetInt32(), mob.NoActionTime);
+            Assert.Equal(input.GetProperty("nextRandom").GetInt32(), random.Next());
+        });
+    }
+
+    [Fact]
+    public void RandomCompoundDrawsRemainAtomicAcrossThreads()
+    {
+        var concurrent = new MobRandom(71239);
+        var sequential = new MobRandom(71239);
+        CheckConcurrentDraws(concurrent.NextInt64, sequential.NextInt64);
+        CheckConcurrentDraws(concurrent.NextGaussian, sequential.NextGaussian);
+        CheckConcurrentDraws(() => DrawBytes(concurrent), () => DrawBytes(sequential));
+        Assert.Equal(sequential.Next(), concurrent.Next());
+    }
+
+    private static void CheckConcurrentDraws<T>(Func<T> concurrent, Func<T> sequential)
+    {
+        const int workers = 4;
+        const int perWorker = 1024;
+        var expected = Enumerable.Range(0, workers * perWorker).Select(_ => sequential()).ToArray();
+        var actual = new T[expected.Length];
+        Parallel.For(0, workers, worker =>
+        {
+            for (var index = 0; index < perWorker; index++)
+            {
+                actual[worker * perWorker + index] = concurrent();
+                if (index % 16 == 0)
+                {
+                    Thread.Yield();
+                }
+            }
+        });
+
+        Assert.Equal(expected.Order(), actual.Order());
+    }
+
+    private static string DrawBytes(MobRandom random)
+    {
+        var bytes = new byte[65];
+        random.NextBytes(bytes);
+        return Convert.ToHexString(bytes);
+    }
+
     private static void AddChunks(World world)
     {
         for (var x = -2; x <= 1; x++)
@@ -256,10 +381,15 @@ public sealed class MobWanderingReplay
             for (var z = -16; z <= 24; z++)
             {
                 var chunk = world.GetLoadedChunk(x >> 4, z >> 4)!;
-                for (var y = 60; y <= 73; y++)
+                for (var y = 56; y <= 80; y++)
                 {
-                    var solid = y <= floorY || Bool(input, "solid") && y <= 67;
-                    chunk.SetBlock(x, y, z, solid ? BlocksRegistry.GrassBlock : BlocksRegistry.Air);
+                    var solid = y >= 60 && y <= 73 && (y <= floorY || Bool(input, "solid") && y <= 67);
+                    IBlock block = solid ? BlocksRegistry.GrassBlock : BlocksRegistry.Air;
+                    if (Bool(input, "waterVolume"))
+                    {
+                        block = BlocksRegistry.Water;
+                    }
+                    chunk.SetBlock(x, y, z, block);
                     chunk.SetLightLevel(x, y, z, LightType.Sky, 15);
                 }
             }

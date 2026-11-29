@@ -10,7 +10,11 @@ public partial class Guardian : PathfinderMob
         AI.RandomPosition.IsWater(this, position)
             ? 10 + WalkLightValue(position) : -WalkLightValue(position);
 
-    public Guardian() => Type = EntityType.Guardian;
+    public Guardian()
+    {
+        Type = EntityType.Guardian;
+        SetPathfindingMalus(PathType.WATER, 0);
+    }
     protected override bool UsesAi => true;
     internal override bool Hostile => true;
     internal override bool SwimmingNavigation => true;

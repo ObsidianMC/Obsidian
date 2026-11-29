@@ -18,7 +18,11 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
     private int dashCooldown;
     private int dashTicks;
     private int pendingDashCharge = -1;
-    public Nautilus() => Type = EntityType.Nautilus;
+    public Nautilus()
+    {
+        Type = EntityType.Nautilus;
+        SetPathfindingMalus(AI.PathType.WATER, 0);
+    }
     internal override bool SwimmingNavigation => true;
     protected override bool UsesFloatGoal => false;
     protected override string? SoundName => "nautilus";

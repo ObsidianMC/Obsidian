@@ -7,6 +7,8 @@ namespace Obsidian.Entities;
 
 public abstract class Fish : PathfinderMob
 {
+    protected Fish() => SetPathfindingMalus(PathType.WATER, 0);
+
     public bool FromBucket { get; set; }
     protected abstract Item BucketItem { get; }
     protected abstract Item FishItem { get; }

@@ -3,7 +3,11 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:dolphin")]
 public sealed partial class Dolphin : AgeableMob
 {
-    public Dolphin() => Type = EntityType.Dolphin;
+    public Dolphin()
+    {
+        Type = EntityType.Dolphin;
+        SetPathfindingMalus(AI.PathType.WATER, 0);
+    }
     public int Moistness { get; internal set; } = 2400;
     public bool GotFish { get; internal set; }
     internal Vector? TreasurePosition { get; set; }

@@ -9,7 +9,11 @@ namespace Obsidian.Entities;
 public sealed partial class Frog : FarmAnimal
 {
     private int jumpCooldown;
-    public Frog() => Type = EntityType.Frog;
+    public Frog()
+    {
+        Type = EntityType.Frog;
+        SetPathfindingMalus(AI.PathType.WATER, 4);
+    }
     public int Variant { get; internal set; } = 1;
     public bool Pregnant { get; internal set; }
     internal override bool SwimmingNavigation => true;

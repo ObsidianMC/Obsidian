@@ -513,9 +513,16 @@ seed after entity construction, rather than inferring it from a world seed. The 
 
 `MobRandom` is an internal System.Random adapter over the existing LegacyRandomSource/JavaLcg. This preserves
 existing call sites and test injection while replacing default mob draws with Java's signed nextInt, bounded
-nextInt, nextFloat, nextDouble and cached nextGaussian semantics. Its process counter/clock seed is intentionally
+nextInt, nextFloat, nextDouble, signed nextLong, Java bounded longs/byte fills and cached nextGaussian semantics.
+Its process counter/clock seed is intentionally
 not a world seed. Only the seed-fixed boundary is portable between Java and .NET. No new plugin random API is added.
 
 The [scenario capture format and command](scenario-captures.md#seeded-mob-goal-decisions) describe the observation
 boundary and the limitations of isolated goal decisions. [Remaining gaps](known-gaps/mob-wandering.md) enumerate
 all draw sites whose order this change does not establish.
+
+
+The follow-up wandering captures include guardian open-water and turtle stroll/refusal decisions, with observed
+candidate lighting, plus animal/zombie despawn draw ordering. MobRandom serializes complete primitive operations so
+merchant clicks can share a villager's stream with level AI. The native Java references now include long and byte
+draws; the concurrency test compares complete concurrent draws with the same stream executed sequentially.

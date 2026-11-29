@@ -1,6 +1,7 @@
 param(
     [string] $Cache = "$env:LOCALAPPDATA/Obsidian/vanilla/26.3",
-    [string] $Fixture = "$PSScriptRoot/../../Obsidian.Tests/Assets/mob_wandering.json"
+    [string] $Fixture = "$PSScriptRoot/../../Obsidian.Tests/Assets/mob_wandering.json",
+    [string] $Cases = ''
 )
 $ErrorActionPreference = 'Stop'
 $jar = Join-Path $Cache 'versions/26.3/server-26.3.jar'
@@ -18,7 +19,7 @@ try {
     Push-Location $scratch
     try {
         & java '--add-opens=java.base/java.lang=ALL-UNNAMED' -Xmx1G -cp "$scratch;$classpath" `
-            MobWanderingFixtures $fixturePath $hash
+            MobWanderingFixtures $fixturePath $hash $Cases
         if ($LASTEXITCODE -ne 0) { throw "capture exited $LASTEXITCODE; scratch: $scratch" }
         $completed = $true
     }
