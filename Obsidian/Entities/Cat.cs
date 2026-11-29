@@ -63,7 +63,8 @@ public sealed partial class Cat : Animal
                 !CanEat(player.GetHeldItem()) && !CanEat(player.GetOffHandItem()), 16, 1.33f));
         ai.Goals.Add(6, "minecraft:cat_follow_owner", new CatFollowOwnerGoal(this));
         ai.Goals.Add(7, "minecraft:follow_parent", new FollowParentGoal(this));
-        ai.Goals.Add(8, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 0.8f, 1.0000001E-5f));
+        ai.Goals.Add(8, "minecraft:water_avoiding_random_stroll",
+            new WaterAvoidingRandomStrollGoal(this, 0.8f, 1.0000001E-5f));
         ai.Goals.Add(9, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
         ai.Goals.Add(10, "minecraft:random_look_around", new RandomLookAroundGoal(this));
     }
