@@ -9,6 +9,12 @@
 - `PathRules` has no independent `CanPassDoors` flag. Obsidian always passes open doors, matching vanilla's
   default; its evaluator cannot disable that separately. `CanOpenDoors` controls closed wooden doors. Mobs without
   a pathfinding body expose navigation but return no path; they cannot set a path-node malus.
+- `PathRules` applies to ground searches only. Flying and underwater swimming volume searches ignore node malus
+  (including -1), door settings, floating and fall limits; they use collision and fluid clearance. Honouring those
+  settings needs separate volume-search work and parity validation.
+- Navigation ownership is the plugin call active when `MoveToAsync` starts, independent of how its ValueTask is
+  awaited or bridged with `AsTask`. A move started without a known plugin call is cancelled on every plugin unload.
+  Cancellation runs before active plugin calls drain, so an unloading command awaiting a paused move can finish.
 - `MobTargetEventArgs` fires for `IMob.SetTargetAsync`, the target goals, and the targeting species do on their own
   (see [the plugin guide](../plugin-content.md#ai)). These target changes still bypass it:
   - A bee that a hive harvest angers: the harvest sets the target from its block use's synchronous effects.

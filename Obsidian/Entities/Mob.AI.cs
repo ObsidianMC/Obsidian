@@ -199,11 +199,13 @@ public partial class Mob : IMob
 
         if (IsFrom(Navigator, context))
         {
-            // The built-in goals set canFloat on the navigator they were built for; keep that setting on the replacement.
-            var canFloat = (Navigator as Navigator)?.CanFloat ?? false;
-            Navigator = this is PathfinderMob pathfinder ? new Navigator(pathfinder) { CanFloat = canFloat } : null;
+            // Restore the same backend that the new API and tick use, including its existing path rules.
+            Navigator = this is PathfinderMob ? NavigationBackend : null;
         }
     }
+
+    // May run before plugin calls drain and outside the tick. Only completion ownership is changed here.
+    internal void ReleasePendingNavigation(AssemblyLoadContext context) => navigation?.ReleasePendingMove(context);
 
     /// <summary>
     /// Adds the mob's own goals, once, as its AI starts: to <see cref="IAiBuilder.Goals"/> (vanilla's goal selector)

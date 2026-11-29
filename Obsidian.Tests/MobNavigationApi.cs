@@ -90,6 +90,60 @@ public sealed class MobNavigationApi
     }
 
     [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task ConcurrentStartsAndStopNeverLoseAPendingCompletion()
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-race-{Guid.NewGuid():N}");
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var resume = new ManualResetEventSlim();
+        var mob = new BlockingSearchZombie(entered, resume) { Level = context.World };
+        CreateMob(context.World, mob);
+        mob.BlockNextSearch();
+
+        // Pause the first thread inside a path-cost callback. The second must be able to stop and start:
+        // no plugin callback runs under the transition lock, and the later commit cancels its predecessor.
+        var starting = Task.Run(() => mob.Navigation.MoveToAsync(destination));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        try
+        {
+            await Task.Run(mob.Navigation.Stop).WaitAsync(TimeSpan.FromSeconds(10));
+            var second = mob.Navigation.MoveToAsync(destination + new VectorD(0, 0, 3));
+            Assert.False(second.IsCompleted);
+
+            resume.Set();
+            var first = await starting;
+            Assert.Equal(NavigationStatus.Cancelled, await second.AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
+
+            mob.Navigation.Stop();
+            Assert.Equal(NavigationStatus.Cancelled, await first);
+            Assert.Equal(NavigationStatus.Idle, mob.Navigation.Status);
+        }
+        finally
+        {
+            resume.Set();
+            await starting;
+        }
+    }
+
+    private sealed class BlockingSearchZombie(TaskCompletionSource entered, ManualResetEventSlim resume) : Zombie
+    {
+        private int blockNext;
+
+        internal void BlockNextSearch() => blockNext = 1;
+
+        protected internal override float GetPathCost(Vector position, IBlock feet, IBlock floor)
+        {
+            if (Interlocked.Exchange(ref blockNext, 0) == 1)
+            {
+                entered.SetResult();
+                if (!resume.Wait(TimeSpan.FromSeconds(10)))
+                    throw new TimeoutException("The concurrent navigation operation did not finish.");
+            }
+
+            return base.GetPathCost(position, feet, floor);
+        }
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
     public async Task TokenCancellationCompletesAndStopsFollowingOnTheNextTick()
     {
         await using var context = TestServerFactory.CreateServer($"navigation-token-{Guid.NewGuid():N}");
@@ -242,7 +296,7 @@ public sealed class MobNavigationApi
         Assert.NotEqual(0, mob.LookControl.HeadYaw);
     }
 
-    internal static Zombie CreateMob(World world)
+    internal static Zombie CreateMob(World world, Zombie mob = null)
     {
         var chunk = new Chunk(0, 0);
         chunk.SetChunkStatus(ChunkGenStage.full);
@@ -253,7 +307,8 @@ public sealed class MobNavigationApi
                 chunk.SetBlock(x, 64, z, BlocksRegistry.Stone);
         }
 
-        var mob = new Zombie { Level = world, Position = new VectorD(2.5, 65, 2.5) };
+        mob ??= new Zombie { Level = world };
+        mob.Position = new VectorD(2.5, 65, 2.5);
         mob.InitializeAi(false);
         mob.MovementFlags = MovementFlags.OnGround;
         Assert.True(world.TrySpawnEntity(mob, hostOwned: true));

@@ -10,6 +10,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     private readonly Mob owner;
     private readonly PathfinderMob? mob;
     private PathFinder? pathFinder;
+    private int searching;
     private MobPath? path;
     private int nextNode;
     // Vanilla's PathNavigation bookkeeping: a tick counter, the last displacement check, and the time spent on the current node.
@@ -82,18 +83,76 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     internal bool MoveTo(IEntity to, int reach = 1)
     {
         ArgumentNullException.ThrowIfNull(to);
-        return MoveTo(to.Position, reach, keepPathOnFailure: true, to);
+        return MoveTo(to.Position, reach, keepPathOnFailure: true, entity: to);
     }
 
     internal bool MoveTo(VectorD to, int reach = 1) => MoveTo(to, reach, keepPathOnFailure: false);
 
-    private bool MoveTo(VectorD to, int reach, bool keepPathOnFailure,
-        IEntity? entity = null, bool followTarget = false)
+    private bool MoveTo(
+        VectorD to,
+        int reach,
+        bool keepPathOnFailure,
+        IEntity? entity = null,
+        float? speed = null,
+        bool followTarget = false)
+    {
+        var request = PrepareMove(to, reach);
+        bool result;
+        lock (completionGate)
+        {
+            CancelMoveLocked();
+            result = ApplyMove(request, to, reach, keepPathOnFailure, entity, speed, followTarget);
+        }
+
+        CompleteTick();
+        return result;
+    }
+
+    private PathRequest PrepareMove(VectorD to, int reach)
     {
         if (!double.IsFinite(to.X) || !double.IsFinite(to.Y) || !double.IsFinite(to.Z))
             throw new ArgumentOutOfRangeException(nameof(to));
         ArgumentOutOfRangeException.ThrowIfNegative(reach);
-        CancelMove();
+        if (mob is null)
+            return default;
+
+        PreparedPath? prepared;
+        lock (completionGate)
+        {
+            if (TargetLocation.Floor() == to.Floor() && this.reach == reach
+                && path is not null && nextNode < path.Nodes.Count)
+            {
+                return new PathRequest(path, pathUsesVolume);
+            }
+
+            prepared = preparedPath;
+            preparedPath = null;
+        }
+
+        // Searching may call an overridden path cost. Never call plugin code under completionGate.
+        var usesVolume = VolumeMovement.UsesVolume(mob);
+        var found = prepared is not null && prepared.From == mob.Position && prepared.To.Floor() == to.Floor()
+            && prepared.UsesVolume == usesVolume && prepared.Reach == reach && prepared.Tick == mob.AiTick
+            ? prepared.Path : Search(to, reach);
+        return new PathRequest(found, usesVolume);
+    }
+
+    // Applying a request and attaching its completion are one transition. A concurrent Stop or start sees
+    // either the previous request or the fully registered new one, never movement without its completion.
+    private bool ApplyMove(
+        PathRequest request,
+        VectorD to,
+        int reach,
+        bool keepPathOnFailure,
+        IEntity? entity = null,
+        float? speed = null,
+        bool followTarget = false)
+    {
+        if (request.Path is null && keepPathOnFailure)
+            return false;
+
+        if (speed is float modifier)
+            SpeedModifier = modifier;
         if (mob is null)
         {
             Status = NavigationStatus.NoPath;
@@ -102,20 +161,6 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
 
         var reuse = TargetLocation.Floor() == to.Floor() && this.reach == reach
             && path is not null && nextNode < path.Nodes.Count;
-        var prepared = preparedPath;
-        preparedPath = null;
-        var usesVolume = VolumeMovement.UsesVolume(mob);
-        var found = path;
-        if (!reuse)
-        {
-            var canUsePrepared = prepared is not null && prepared.From == mob.Position
-                && prepared.To.Floor() == to.Floor() && prepared.UsesVolume == usesVolume
-                && prepared.Reach == reach && prepared.Tick == mob.AiTick;
-            found = canUsePrepared ? prepared!.Path : Search(to, reach);
-        }
-        if (found is null && keepPathOnFailure)
-            return false;
-
         // Publish the identity and destination together only after the entity request is accepted.
         TargetType = entity is null ? TargetType.Location : TargetType.Entity;
         Target = entity;
@@ -130,19 +175,30 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
             Status = NavigationStatus.Moving;
             return true;
         }
-        SetPath(found, usesVolume);
+        SetPath(request.Path, request.UsesVolume);
         return IsNavigating;
     }
+
+    private readonly record struct PathRequest(MobPath? Path, bool UsesVolume);
 
     private MobPath? Search(VectorD to, int reach)
     {
         if (!CanUpdatePath())
             return null;
 
-        pathFinder ??= new PathFinder(mob!.PathBody);
-        pathFinder.RequiredPathLength = RequiredPathLength;
-        pathFinder.MaxVisitedNodesMultiplier = MaxVisitedNodesMultiplier;
-        return pathFinder.FindPath(to, reach);
+        var retained = Interlocked.CompareExchange(ref searching, 1, 0) == 0;
+        var finder = retained ? pathFinder ??= new PathFinder(mob!.PathBody) : new PathFinder(mob!.PathBody);
+        try
+        {
+            finder.RequiredPathLength = RequiredPathLength;
+            finder.MaxVisitedNodesMultiplier = MaxVisitedNodesMultiplier;
+            return finder.FindPath(to, reach);
+        }
+        finally
+        {
+            if (retained)
+                Volatile.Write(ref searching, 0);
+        }
     }
 
     private void SetPath(MobPath? found, bool usesVolume)
@@ -197,19 +253,32 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
 
     public void Stop()
     {
+        lock (completionGate)
+            StopLocked();
+
+        CompleteTick();
+    }
+
+    private void StopLocked()
+    {
         followEntity = false;
         IsNavigating = false;
         path = null;
         Status = NavigationStatus.Idle;
-        CancelMove();
+        CancelMoveLocked();
     }
 
     private void StopStuck()
     {
-        IsNavigating = false;
-        path = null;
-        Status = NavigationStatus.Stuck;
-        FinishMove(NavigationStatus.Stuck);
+        lock (completionGate)
+        {
+            IsNavigating = false;
+            path = null;
+            Status = NavigationStatus.Stuck;
+            FinishMoveLocked(NavigationStatus.Stuck);
+        }
+
+        CompleteTick();
     }
 
     // Lifecycle boundaries discard the destination as well as movement; ordinary goal stops retain it.
@@ -228,16 +297,21 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
 
     private void ClearRequest()
     {
-        Target = null;
-        TargetLocation = default;
-        reach = 1;
-        delayedRecompute = false;
-        requested = false;
-        preparedPath = null;
-        lastRecompute = 0;
-        ReachedTarget = false;
-        nextNode = 0;
-        Stop();
+        lock (completionGate)
+        {
+            Target = null;
+            TargetLocation = default;
+            reach = 1;
+            delayedRecompute = false;
+            requested = false;
+            preparedPath = null;
+            lastRecompute = 0;
+            ReachedTarget = false;
+            nextNode = 0;
+            StopLocked();
+        }
+
+        CompleteTick();
     }
 
     /// <summary>
@@ -273,12 +347,14 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     internal void Tick()
     {
         lock (completionGate)
+        {
             ticking = true;
+            if (tokenCancelled != 0)
+                StopLocked();
+        }
 
         try
         {
-            if (Interlocked.Exchange(ref tokenCancelled, 0) != 0)
-                Stop();
             TickNavigation();
             if (Status != NavigationStatus.Idle && Status != NavigationStatus.Stuck)
                 UpdateStatus();
@@ -445,16 +521,14 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     bool IMobNavigation.MoveTo(VectorD target, float speed, int reach)
     {
         ValidateSpeed(speed);
-        SpeedModifier = speed;
-        return MoveTo(target, reach);
+        return MoveTo(target, reach, keepPathOnFailure: false, speed: speed);
     }
 
     bool IMobNavigation.MoveTo(IEntity target, float speed, int reach)
     {
         ArgumentNullException.ThrowIfNull(target);
         ValidateSpeed(speed);
-        SpeedModifier = speed;
-        return MoveTo(target, reach);
+        return MoveTo(target.Position, reach, keepPathOnFailure: true, entity: target, speed: speed);
     }
 
     NavigationPath? IMobNavigation.FindPath(VectorD target, int reach) => FindPath(target, reach);

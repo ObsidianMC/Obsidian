@@ -556,6 +556,10 @@ public sealed partial class PluginManager : IAsyncDisposable
         // Closed first, so that whatever the plugin registers meanwhile is refused rather than kept after unloading.
         pluginContainer.Close();
 
+        // An active command can await a paused move. Cancel its await before waiting for that call to drain.
+        if (pluginContainer.LoadContext is not null)
+            this.CancelPendingMoves(pluginContainer.LoadContext);
+
         foreach (var level in this.Levels())
         {
             level.ReleaseChunkTickets(pluginContainer);
@@ -1227,6 +1231,20 @@ public sealed partial class PluginManager : IAsyncDisposable
         Func<PluginContainer, IEnumerable<T>> plugin,
         Func<DataPack, IEnumerable<T>> pack) =>
         this.plugins.SelectMany(plugin).Concat(this.dataPacks.SelectMany(pack));
+
+    private void CancelPendingMoves(PluginLoadContext context)
+    {
+        foreach (var level in this.Levels())
+        {
+            var mobs = level.Regions.Values
+                .OfType<WorldData.Region>()
+                .SelectMany(region => region.Entities.Values)
+                .OfType<Entities.Mob>();
+
+            foreach (var mob in mobs)
+                mob.ReleasePendingNavigation(context);
+        }
+    }
 
     // Has every loaded entity drop the goals, navigators and goal controllers plugins gave it from the load context, on
     // its level's tick, where its AI runs. The queued actions hold the context weakly: a level that doesn't tick would

@@ -25,6 +25,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Tasks;
@@ -40,21 +41,26 @@ namespace Obsidian.Tests;
 [Collection(nameof(PluginTagFiles))]
 public sealed class PluginUnloading : IDisposable
 {
-    [Fact(Timeout = TestServerFactory.TestTimeout)]
-    public async Task Unload_CancelsPendingNavigationAndReleasesItsContinuation()
+    [Theory(Timeout = TestServerFactory.TestTimeout)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Unload_CancelsPendingNavigationAndReleasesItsContinuation(bool owned, bool bridge)
     {
         await using var context = TestServerFactory.CreateServer($"probe-navigation-{Guid.NewGuid():N}");
         var mob = MobNavigationApi.CreateMob(context.World);
+        mob.NavigationBackend.IsPaused = true;
         await using var manager = CreateManager(context);
         var path = Path.Join(this.folder, "probe.obby");
         await File.WriteAllBytesAsync(path, PluginLoading.ProbeArchive("1.0.0"));
         var finished = new TaskCompletionSource<NavigationStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var loadContext = await StartPluginMoveAsync(manager, path, mob, finished);
+        var loadContext = await StartPluginMoveAsync(manager, path, mob, finished, owned, bridge);
         Assert.False(finished.Task.IsCompleted);
 
         await UnloadAllAsync(manager);
-        await context.World.DoWorldTickAsync();
 
+        // No tick is needed to unblock the active call, even though following is paused.
         Assert.Equal(NavigationStatus.Cancelled, await finished.Task);
         await AssertCollectedAsync(loadContext);
     }
@@ -64,15 +70,66 @@ public sealed class PluginUnloading : IDisposable
         PluginManager manager,
         string path,
         IMob mob,
-        TaskCompletionSource<NavigationStatus> finished)
+        TaskCompletionSource<NavigationStatus> finished,
+        bool owned,
+        bool bridge)
     {
         var container = (await manager.LoadPluginAsync(path))!;
         var assembly = container.Plugin!.GetType().Assembly;
         var probe = assembly.GetType(typeof(PluginNavigationProbe).FullName!)!;
         var start = probe.GetMethod(nameof(PluginNavigationProbe.RunAsync))!;
-        // No PluginCall here: ownership must also be found from the plugin's awaiting state machine.
-        start.Invoke(null, [mob, finished]);
+        _ = RunPluginMoveAsync(container, start, mob, finished, owned, bridge);
         return new WeakReference(container.LoadContext);
+    }
+
+    private static async Task RunPluginMoveAsync(
+        PluginContainer container,
+        MethodInfo start,
+        IMob mob,
+        TaskCompletionSource<NavigationStatus> finished,
+        bool owned,
+        bool bridge)
+    {
+        // The same held PluginCall that a command uses, or background code without a known call owner.
+        using var call = owned ? container.TryEnter() : null;
+        await (Task)start.Invoke(null, [mob, finished, bridge])!;
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task Unload_RestoresTheLegacyPropertyToTheTickedBackend()
+    {
+        await using var context = TestServerFactory.CreateServer($"probe-navigator-{Guid.NewGuid():N}");
+        var mob = MobNavigationApi.CreateMob(context.World);
+        var backend = mob.NavigationBackend;
+        backend.Rules.CanFloat = true;
+        foreach (var goal in ((IMob)mob).Goals.Entries.ToArray())
+            ((IMob)mob).Goals.Remove(goal.Id);
+
+        await using var manager = CreateManager(context);
+        var path = Path.Join(this.folder, "probe.obby");
+        await File.WriteAllBytesAsync(path, PluginLoading.ProbeArchive("1.0.0"));
+        await ReplacePluginNavigatorAsync(manager, path, mob);
+
+        await UnloadAllAsync(manager);
+        await context.World.DoWorldTickAsync();
+
+#pragma warning disable CS0618 // Verifies replacement of a plugin's legacy navigator.
+        Assert.Same(backend, ((IEntity)mob).Navigator);
+        ((IEntity)mob).Navigator!.NavigateTo(new VectorD(10.5, 65, 2.5));
+#pragma warning restore CS0618
+        Assert.True(backend.Rules.CanFloat);
+        var next = backend.NextNodeIndex;
+        await mob.TickAsync();
+        Assert.True(backend.NextNodeIndex > next);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task ReplacePluginNavigatorAsync(PluginManager manager, string path, IEntity mob)
+    {
+        var container = (await manager.LoadPluginAsync(path))!;
+        var assembly = container.Plugin!.GetType().Assembly;
+        var probe = assembly.GetType(typeof(PluginNavigationProbe).FullName!)!;
+        probe.GetMethod(nameof(PluginNavigationProbe.ReplaceNavigator))!.Invoke(null, [mob]);
     }
 
     private static readonly VectorD position = new(8, 70, 8);
@@ -710,9 +767,31 @@ public sealed class PluginUnloading : IDisposable
 
 public static class PluginNavigationProbe
 {
-    public static async Task RunAsync(IMob mob, TaskCompletionSource<NavigationStatus> finished)
+    public static async Task RunAsync(IMob mob, TaskCompletionSource<NavigationStatus> finished, bool bridge)
     {
-        var result = await mob.Navigation.MoveToAsync(new VectorD(10.5, 65, 2.5));
+        var move = mob.Navigation.MoveToAsync(new VectorD(10.5, 65, 2.5));
+        NavigationStatus result;
+        if (bridge)
+            result = await move.AsTask();
+        else
+            result = await move;
         finished.SetResult(result);
     }
+
+#pragma warning disable CS0618 // Test plugin supplies the old navigator surface.
+    public static void ReplaceNavigator(IEntity mob) => mob.Navigator = new LegacyNavigationProbe();
+
+    private sealed class LegacyNavigationProbe : INavigator
+    {
+        public bool IsNavigating => false;
+        public bool IsPaused => false;
+        public TargetType TargetType => TargetType.Location;
+        public VectorD TargetLocation { get; set; }
+        public IEntity Target { get; set; }
+
+        public void NavigateTo(VectorD to) => TargetLocation = to;
+
+        public void NavigateTo(IEntity to) => Target = to;
+    }
+#pragma warning restore CS0618
 }
