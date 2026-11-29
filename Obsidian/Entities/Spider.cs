@@ -60,16 +60,21 @@ public partial class Spider : PathfinderMob
         return skeleton;
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(1, new FloatGoal(this));
-        actions.AddGoal(2, new SpiderLeapGoal(this));
-        actions.AddGoal(3, new SpiderAttackGoal(this));
-        actions.AddGoal(5, new RandomStrollGoal(this, 0.8f));
-        actions.AddGoal(6, new LookAtPlayerGoal(this, 8));
-        actions.AddGoal(7, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, entity => Dark && (entity is IPlayer || entity.Type == EntityType.IronGolem)));
+        ai.Goals.Add(1, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(2, "minecraft:spider_leap", new SpiderLeapGoal(this));
+        ai.Goals.Add(3, "minecraft:spider_attack", new SpiderAttackGoal(this));
+        ai.Goals.Add(5, "minecraft:random_stroll", new RandomStrollGoal(this, 0.8f));
+        ai.Goals.Add(6, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(7, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(
+                this,
+                entity => Dark && (entity is IPlayer || entity.Type == EntityType.IronGolem)));
     }
     protected override ValueTask TickMobAsync()
     {

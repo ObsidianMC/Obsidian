@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
@@ -44,12 +45,17 @@ public sealed partial class Shulker : PathfinderMob
 
     private void UpdateArmor() => TryUpdateAttribute("minecraft:generic.armor", Closed ? 20 : 0);
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(1, new LookAtPlayerGoal(this, 8));
-        actions.AddGoal(2, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, target => Level.LevelData.Difficulty != Difficulty.Peaceful && target is IPlayer));
+        ai.Goals.Add(1, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(2, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(
+                this,
+                target => Level.LevelData.Difficulty != Difficulty.Peaceful && target is IPlayer));
     }
 
     private void SetPeek(byte value)

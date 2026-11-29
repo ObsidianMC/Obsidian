@@ -64,12 +64,12 @@ public sealed partial class Panda : FarmAnimal
         Health = Math.Min(Health, GetAttributeValue("minecraft:generic.max_health"));
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.RegisterGoals(actions, targets);
-        actions.AddGoal(1, new PandaRestGoal(this));
-        actions.AddGoal(2, new MeleeAttackGoal(this, 1.2f));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
+        base.ConfigureAi(ai);
+        ai.Goals.Add(1, "minecraft:panda_rest", new PandaRestGoal(this));
+        ai.Goals.Add(2, "minecraft:melee_attack", new MeleeAttackGoal(this, 1.2f));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
     }
 
     protected override IEntity CreateOffspring(Animal mate)

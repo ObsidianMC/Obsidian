@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 
@@ -15,21 +16,27 @@ public sealed partial class Ocelot : Animal
         item is { Count: > 0, Holder.Id: ItemIds.Cod or ItemIds.Salmon };
     protected override int GetExperienceReward() => IsBaby ? 0 : Random.Next(1, 4);
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(0, new FloatGoal(this));
-        actions.AddGoal(1, new PanicGoal(this, 1.33f));
-        actions.AddGoal(2, new TemptGoal(this, CanEat, 0.6f));
-        actions.AddGoal(3, new BreedGoal(this));
-        actions.AddGoal(4, new AvoidEntityGoal(this, entity => !Trusting && entity is IPlayer player &&
-            player.GameMode is not GameMode.Creative and not GameMode.Spectator &&
-            !CanEat(player.GetHeldItem()) && !CanEat(player.GetOffHandItem()), 16, 1.33f));
-        actions.AddGoal(5, new MeleeAttackGoal(this, 1.2f));
-        actions.AddGoal(6, new FollowParentGoal(this));
-        actions.AddGoal(7, new RandomStrollGoal(this, 0.8f));
-        actions.AddGoal(8, new LookAtPlayerGoal(this, 6));
-        actions.AddGoal(9, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new NearestAttackableTargetGoal(this, entity => entity.Type == EntityType.Chicken));
+        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.33f));
+        ai.Goals.Add(2, "minecraft:tempt", new TemptGoal(this, CanEat, 0.6f));
+        ai.Goals.Add(3, "minecraft:breed", new BreedGoal(this));
+        ai.Goals.Add(
+            4,
+            "minecraft:avoid_entity",
+            new AvoidEntityGoal(this, entity => !Trusting && entity is IPlayer player &&
+                player.GameMode is not GameMode.Creative and not GameMode.Spectator &&
+                !CanEat(player.GetHeldItem()) && !CanEat(player.GetOffHandItem()), 16, 1.33f));
+        ai.Goals.Add(5, "minecraft:melee_attack", new MeleeAttackGoal(this, 1.2f));
+        ai.Goals.Add(6, "minecraft:follow_parent", new FollowParentGoal(this));
+        ai.Goals.Add(7, "minecraft:random_stroll", new RandomStrollGoal(this, 0.8f));
+        ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
+        ai.Goals.Add(9, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, entity => entity.Type == EntityType.Chicken));
     }
 
     internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand)

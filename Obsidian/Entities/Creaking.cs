@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
@@ -29,12 +30,15 @@ public sealed partial class Creaking : PathfinderMob
     protected override string? SoundName => "creaking";
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(1, new MeleeAttackGoal(this));
-        actions.AddGoal(6, new RandomStrollGoal(this, 0.3f));
-        actions.AddGoal(8, new RandomLookAroundGoal(this));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, entity => Active && entity is IPlayer));
+        ai.Goals.Add(1, "minecraft:melee_attack", new MeleeAttackGoal(this));
+        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 0.3f));
+        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, entity => Active && entity is IPlayer));
     }
 
     protected override bool CanTakeDamage(IEntity? source)

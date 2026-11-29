@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -33,11 +34,11 @@ public sealed partial class Turtle : FarmAnimal
 
     protected override void FinalizeSpawn() => Home = (Vector)Position.Floor();
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.RegisterGoals(actions, targets);
-        actions.AddGoal(3, new TurtleLayEggGoal(this));
-        actions.AddGoal(5, new SeekWaterGoal(this));
+        base.ConfigureAi(ai);
+        ai.Goals.Add(3, "minecraft:turtle_lay_egg", new TurtleLayEggGoal(this));
+        ai.Goals.Add(5, "minecraft:seek_water", new SeekWaterGoal(this));
     }
 
     protected override IEntity CreateOffspring(Animal mate)

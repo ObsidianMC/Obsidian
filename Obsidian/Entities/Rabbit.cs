@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -62,15 +63,31 @@ public sealed partial class Rabbit : FarmAnimal
         return child;
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.RegisterGoals(actions, targets);
-        actions.AddGoal(4, new AvoidEntityGoal(this, entity => Variant != 99 && entity is IPlayer, 8, 2.2f));
-        actions.AddGoal(4, new AvoidEntityGoal(this, entity => Variant != 99 && (entity.Type is EntityType.Wolf or EntityType.Fox), 10, 2.2f));
-        actions.AddGoal(4, new RabbitMeleeGoal(this));
-        actions.AddGoal(5, new RabbitRaidGardenGoal(this));
-        targets.AddGoal(1, new NearestAttackableTargetGoal(this, entity => Variant == 99 && entity.Uuid == LastAttacker?.Uuid));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, entity => Variant == 99 && (entity is IPlayer || entity.Type == EntityType.Wolf)));
+        base.ConfigureAi(ai);
+        ai.Goals.Add(
+            4,
+            "minecraft:avoid_entity",
+            new AvoidEntityGoal(this, entity => Variant != 99 && entity is IPlayer, 8, 2.2f));
+        ai.Goals.Add(
+            4,
+            "minecraft:avoid_entity_predator",
+            new AvoidEntityGoal(
+                this,
+                entity => Variant != 99 && (entity.Type is EntityType.Wolf or EntityType.Fox), 10, 2.2f));
+        ai.Goals.Add(4, "minecraft:rabbit_melee", new RabbitMeleeGoal(this));
+        ai.Goals.Add(5, "minecraft:rabbit_raid_garden", new RabbitRaidGardenGoal(this));
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, entity => Variant == 99 && entity.Uuid == LastAttacker?.Uuid));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target_player",
+            new NearestAttackableTargetGoal(
+                this,
+                entity => Variant == 99 && (entity is IPlayer || entity.Type == EntityType.Wolf)));
     }
 
     protected override ValueTask OnDeathAsync(IEntity source)

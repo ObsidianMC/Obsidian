@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.API.Loot;
 using Obsidian.API.World.Generator.RandomSources;
@@ -18,13 +19,16 @@ public sealed partial class ZombifiedPiglin : Zombie
     protected override string? SoundName => "zombified_piglin";
     internal override float MovementSpeed => base.MovementSpeed + (AngerTicks > 0 && !IsBaby ? 0.05f : 0);
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(2, new MeleeAttackGoal(this));
-        actions.AddGoal(7, new RandomStrollGoal(this, 1));
-        actions.AddGoal(8, new LookAtPlayerGoal(this, 8));
-        actions.AddGoal(8, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new NearestAttackableTargetGoal(this, target => AngerTicks > 0 && target.Uuid == AngryAt));
+        ai.Goals.Add(2, "minecraft:melee_attack", new MeleeAttackGoal(this));
+        ai.Goals.Add(7, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, target => AngerTicks > 0 && target.Uuid == AngryAt));
     }
 
     protected override void FinalizeSpawn()

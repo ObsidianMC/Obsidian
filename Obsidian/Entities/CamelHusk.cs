@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 
@@ -13,15 +14,15 @@ public sealed partial class CamelHusk : Camel
     internal override bool CanBreed => false;
     internal override bool CanMateWith(Animal mate) => false;
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0 } && TagsRegistry.Item.CamelHuskFood.Entries.Contains(item.Holder.Id);
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(0, new FloatGoal(this));
-        actions.AddGoal(1, new PanicGoal(this, 1.2f));
-        actions.AddGoal(3, new TemptGoal(this, CanEat, 1.25f));
-        actions.AddGoal(5, new CamelSitGoal(this));
-        actions.AddGoal(6, new RandomStrollGoal(this, 1));
-        actions.AddGoal(7, new LookAtPlayerGoal(this, 6));
-        actions.AddGoal(8, new RandomLookAroundGoal(this));
+        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.2f));
+        ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, CanEat, 1.25f));
+        ai.Goals.Add(5, "minecraft:camel_sit", new CamelSitGoal(this));
+        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
+        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
     }
     internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand)
     {

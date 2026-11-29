@@ -39,17 +39,23 @@ public sealed partial class Fox : FarmAnimal
         }
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.RegisterGoals(actions, targets);
-        actions.AddGoal(1, new FoxSleepGoal(this));
-        actions.AddGoal(2, new AvoidEntityGoal(this, entity => entity is IPlayer player && !player.Sneaking &&
-            player.Uuid != TrustedPlayer && player.Uuid != SecondTrustedPlayer && player.GameMode is not GameMode.Creative and not GameMode.Spectator ||
-            entity.Type is EntityType.Wolf or EntityType.PolarBear, 8, 1.6f));
-        actions.AddGoal(3, new FoxPounceGoal(this));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, entity => entity.Type is EntityType.Chicken or EntityType.Rabbit ||
-            entity.Type is EntityType.Cod or EntityType.Salmon));
+        base.ConfigureAi(ai);
+        ai.Goals.Add(1, "minecraft:fox_sleep", new FoxSleepGoal(this));
+        ai.Goals.Add(
+            2,
+            "minecraft:avoid_entity",
+            new AvoidEntityGoal(this, entity => entity is IPlayer player && !player.Sneaking &&
+                player.Uuid != TrustedPlayer && player.Uuid != SecondTrustedPlayer && player.GameMode is not GameMode.Creative and not GameMode.Spectator ||
+                entity.Type is EntityType.Wolf or EntityType.PolarBear, 8, 1.6f));
+        ai.Goals.Add(3, "minecraft:fox_pounce", new FoxPounceGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, entity => entity.Type is EntityType.Chicken or EntityType.Rabbit ||
+                entity.Type is EntityType.Cod or EntityType.Salmon));
     }
 
     internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand)

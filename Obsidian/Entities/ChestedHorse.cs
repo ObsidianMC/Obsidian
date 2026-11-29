@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 
 namespace Obsidian.Entities;
@@ -73,12 +74,17 @@ public partial class Llama : ChestedHorse
         TryUpdateAttribute("minecraft:generic.max_health", health);
         Health = health;
     }
-    protected override void RegisterGoals(AI.GoalSelector actions, AI.GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.RegisterGoals(actions, targets);
-        actions.AddGoal(2, new LlamaSpitGoal(this));
-        targets.AddGoal(1, new AI.HurtByTargetGoal(this));
-        targets.AddGoal(2, new AI.NearestAttackableTargetGoal(this, target => target is Wolf { Tamed: false } && IsInRange(target, 16)));
+        base.ConfigureAi(ai);
+        ai.Goals.Add(2, "minecraft:llama_spit", new LlamaSpitGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new AI.HurtByTargetGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new AI.NearestAttackableTargetGoal(
+                this,
+                target => target is Wolf { Tamed: false } && IsInRange(target, 16)));
     }
     protected override IEntity CreateOffspring(Animal mate)
     {

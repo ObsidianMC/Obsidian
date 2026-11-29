@@ -395,11 +395,10 @@ public sealed class NearestAttackableTargetGoal(PathfinderMob zombie, Func<IEnti
         return candidate != null;
     }
 
-    public override ValueTask StartAsync()
+    public override async ValueTask StartAsync()
     {
-        zombie.AttackTarget = candidate;
+        await zombie.ChangeTargetAsync(candidate, TargetReason.NearestTarget);
         unseenTicks = 0;
-        return default;
     }
 
     public override bool CanContinue()
@@ -444,17 +443,19 @@ public sealed class HurtByTargetGoal(PathfinderMob zombie) : Goal
         return candidate != null && zombie.IsValidTarget(candidate);
     }
 
-    public override ValueTask StartAsync()
+    public override async ValueTask StartAsync()
     {
+        var reason = zombie.LastHurtTick != handledHurtTick ? TargetReason.HurtBy : TargetReason.AlertedByAlly;
         handledHurtTick = zombie.LastHurtTick;
-        zombie.AttackTarget = candidate;
         zombie.AlertedTarget = null;
+        if (!await zombie.ChangeTargetAsync(candidate, reason))
+            return;
+
         foreach (var ally in zombie.GetEntitiesNear(zombie.FollowRange).OfType<PathfinderMob>().Where(ally => ally.Type == zombie.Type))
         {
             if (ally.AttackTarget == null && ally.AlertedTarget == null && ally.IsValidTarget(candidate!))
                 ally.AlertedTarget = candidate;
         }
-        return default;
     }
 
     public override bool CanContinue() => zombie.AttackTarget is IEntity target && zombie.IsValidTarget(target) &&

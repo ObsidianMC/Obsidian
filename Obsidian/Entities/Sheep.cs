@@ -40,10 +40,10 @@ public sealed partial class Sheep : FarmAnimal, IShearable
         return default;
     }
     protected override float TemptSpeed => 1.1f;
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.RegisterGoals(actions, targets);
-        actions.AddGoal(5, new EatGrassGoal(this));
+        base.ConfigureAi(ai);
+        ai.Goals.Add(5, "minecraft:eat_grass", new EatGrassGoal(this));
     }
 
     protected override void FinalizeSpawn()

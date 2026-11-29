@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 
 namespace Obsidian.Entities;
@@ -39,11 +40,19 @@ public partial class Slime : CubeMob
         Size = 1 << exponent;
         Health = Size * Size;
     }
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(1, new FloatGoal(this));
-        targets.AddGoal(1, new NearestAttackableTargetGoal(this, entity => entity is IPlayer && Math.Abs(entity.Position.Y - Position.Y) <= 4));
-        targets.AddGoal(3, new NearestAttackableTargetGoal(this, entity => entity.Type == EntityType.IronGolem));
+        ai.Goals.Add(1, "minecraft:float", new FloatGoal(this));
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(
+                this,
+                entity => entity is IPlayer && Math.Abs(entity.Position.Y - Position.Y) <= 4));
+        ai.TargetGoals.Add(
+            3,
+            "minecraft:nearest_attackable_target_iron_golem",
+            new NearestAttackableTargetGoal(this, entity => entity.Type == EntityType.IronGolem));
     }
     protected override async ValueTask TickMobAsync()
     {

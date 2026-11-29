@@ -22,12 +22,12 @@ public sealed partial class Armadillo : FarmAnimal
     protected override float DimensionScale => IsBaby ? 0.6f : 1;
     protected override void FinalizeSpawn() => scuteTime = Random.Next(6000, 12001);
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.RegisterGoals(actions, targets);
+        base.ConfigureAi(ai);
         // Vanilla's Armadillo constructor sets canFloat.
         ((Navigator)Navigator!).CanFloat = true;
-        actions.AddGoal(0, new ArmadilloShellGoal(this));
+        ai.Goals.Add(0, "minecraft:armadillo_shell", new ArmadilloShellGoal(this));
     }
 
     internal bool Rolled => state != 0;

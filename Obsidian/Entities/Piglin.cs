@@ -52,21 +52,37 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         }
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
         ((Navigator)Navigator!).CanOpenDoors = true;
-        actions.AddGoal(0, new FloatGoal(this));
-        actions.AddGoal(1, new PiglinAdmireGoal(this));
-        actions.AddGoal(2, new AvoidEntityGoal(this, target => target.Type is EntityType.ZombifiedPiglin or EntityType.Zoglin, 6, 1));
-        actions.AddGoal(2, new AvoidEntityGoal(this, target => IsBaby && ReferenceEquals(target, LastAttacker), 8, 1.4f));
-        actions.AddGoal(3, new PiglinCrossbowGoal(this));
-        actions.AddGoal(3, new PiglinMeleeGoal(this));
-        actions.AddGoal(5, new RandomStrollGoal(this, 0.6f));
-        actions.AddGoal(6, new LookAtPlayerGoal(this, 8));
-        actions.AddGoal(7, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, target => CanFight && target is IPlayer player && !WearsGold(player)));
-        targets.AddGoal(3, new NearestAttackableTargetGoal(this, target => CanFight && (target.Type is EntityType.WitherSkeleton or EntityType.Wither)));
+        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(1, "minecraft:piglin_admire", new PiglinAdmireGoal(this));
+        ai.Goals.Add(
+            2,
+            "minecraft:avoid_entity",
+            new AvoidEntityGoal(this, target => target.Type is EntityType.ZombifiedPiglin or EntityType.Zoglin, 6, 1));
+        ai.Goals.Add(
+            2,
+            "minecraft:avoid_entity_attacker",
+            new AvoidEntityGoal(this, target => IsBaby && ReferenceEquals(target, LastAttacker), 8, 1.4f));
+        ai.Goals.Add(3, "minecraft:piglin_crossbow", new PiglinCrossbowGoal(this));
+        ai.Goals.Add(3, "minecraft:piglin_melee", new PiglinMeleeGoal(this));
+        ai.Goals.Add(5, "minecraft:random_stroll", new RandomStrollGoal(this, 0.6f));
+        ai.Goals.Add(6, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(7, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(
+                this,
+                target => CanFight && target is IPlayer player && !WearsGold(player)));
+        ai.TargetGoals.Add(
+            3,
+            "minecraft:nearest_attackable_target_wither_skeleton",
+            new NearestAttackableTargetGoal(
+                this,
+                target => CanFight && (target.Type is EntityType.WitherSkeleton or EntityType.Wither)));
     }
 
     private static bool WearsGold(IPlayer player) => Enumerable.Range(5, 4).Any(slot =>

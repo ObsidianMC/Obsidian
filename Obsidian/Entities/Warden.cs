@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
@@ -81,11 +82,11 @@ public sealed partial class Warden : PathfinderMob
     protected override int GetExperienceReward() => 5;
     internal override float MovementSpeed => poseTicks > 0 || sonicTicks > 0 ? 0 : base.MovementSpeed;
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
         // Vanilla's Warden constructor sets canFloat directly.
         ((Navigator)Navigator!).CanFloat = true;
-        actions.AddGoal(8, new WardenStrollGoal(this));
+        ai.Goals.Add(8, "minecraft:warden_stroll", new WardenStrollGoal(this));
     }
 
     private bool CanSense(IEntity entity) =>

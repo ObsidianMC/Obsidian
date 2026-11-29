@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.WorldData;
@@ -14,10 +15,15 @@ public sealed partial class WitherSkeleton : Skeleton
     protected override string? SoundName => "wither_skeleton";
     protected internal override float AttackDamage => base.AttackDamage + GetWeaponDamage(GetEquipment(EquipmentSlot.MainHand));
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.RegisterGoals(actions, targets);
-        targets.AddGoal(3, new NearestAttackableTargetGoal(this, target => target.Type is EntityType.Piglin or EntityType.PiglinBrute));
+        base.ConfigureAi(ai);
+        ai.TargetGoals.Add(
+            3,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(
+                this,
+                target => target.Type is EntityType.Piglin or EntityType.PiglinBrute));
     }
 
     // Vanilla's wither skeleton gets a stone sword, no armour and no enchantments, drawing nothing.

@@ -21,20 +21,32 @@ public partial class Skeleton : PathfinderMob
     internal int PowderSnowTicks { get; set; } = -1;
     internal int StrayConversionTicks { get; set; } = -1;
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(3, new SkeletonShelterGoal(this));
-        actions.AddGoal(3, new AvoidEntityGoal(this, entity => entity.Type == EntityType.Wolf, 6, 1.2f));
-        actions.AddGoal(4, new BowAttackGoal(this));
-        actions.AddGoal(4, new SkeletonMeleeGoal(this));
-        actions.AddGoal(5, new RandomStrollGoal(this, 1));
-        actions.AddGoal(6, new LookAtPlayerGoal(this, 8));
-        actions.AddGoal(6, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, entity => entity is IPlayer));
-        targets.AddGoal(3, new NearestAttackableTargetGoal(this, entity => entity.Type == EntityType.IronGolem));
-        targets.AddGoal(3, new NearestAttackableTargetGoal(this, entity => entity.Type == EntityType.Turtle &&
-            entity is IAgeable { IsBaby: true } && entity.MovementFlags.HasFlag(MovementFlags.OnGround)));
+        ai.Goals.Add(3, "minecraft:skeleton_shelter", new SkeletonShelterGoal(this));
+        ai.Goals.Add(
+            3,
+            "minecraft:avoid_entity",
+            new AvoidEntityGoal(this, entity => entity.Type == EntityType.Wolf, 6, 1.2f));
+        ai.Goals.Add(4, "minecraft:bow_attack", new BowAttackGoal(this));
+        ai.Goals.Add(4, "minecraft:skeleton_melee", new SkeletonMeleeGoal(this));
+        ai.Goals.Add(5, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(6, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(6, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, entity => entity is IPlayer));
+        ai.TargetGoals.Add(
+            3,
+            "minecraft:nearest_attackable_target_iron_golem",
+            new NearestAttackableTargetGoal(this, entity => entity.Type == EntityType.IronGolem));
+        ai.TargetGoals.Add(
+            3,
+            "minecraft:nearest_attackable_target_turtle",
+            new NearestAttackableTargetGoal(this, entity => entity.Type == EntityType.Turtle &&
+                entity is IAgeable { IsBaby: true } && entity.MovementFlags.HasFlag(MovementFlags.OnGround)));
     }
 
     /// <summary>

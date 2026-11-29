@@ -40,10 +40,15 @@ public sealed partial class Phantom : PathfinderMob
         Anchor = (Vector)Position.Floor() + new Vector(0, 5, 0);
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(1, new PhantomFlightGoal(this));
-        targets.AddGoal(1, new NearestAttackableTargetGoal(this, target => target is IPlayer && Math.Abs(target.Position.Y - Position.Y) <= 64));
+        ai.Goals.Add(1, "minecraft:phantom_flight", new PhantomFlightGoal(this));
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(
+                this,
+                target => target is IPlayer && Math.Abs(target.Position.Y - Position.Y) <= 64));
     }
 
     protected override ValueTask TickMobAsync()

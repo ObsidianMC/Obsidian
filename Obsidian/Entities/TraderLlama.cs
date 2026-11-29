@@ -12,11 +12,11 @@ public sealed partial class TraderLlama : Llama
     public Guid TraderUuid { get; set; }
     internal WanderingTrader? Trader => GetEntitiesNear(64).OfType<WanderingTrader>().FirstOrDefault(trader => trader.Uuid == TraderUuid);
     public TraderLlama() => Type = EntityType.TraderLlama;
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.RegisterGoals(actions, targets);
-        actions.AddGoal(1, new TraderLlamaFollowGoal(this));
-        targets.AddGoal(1, new TraderLlamaDefendGoal(this));
+        base.ConfigureAi(ai);
+        ai.Goals.Add(1, "minecraft:trader_llama_follow", new TraderLlamaFollowGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:trader_llama_defend", new TraderLlamaDefendGoal(this));
     }
     protected override async ValueTask TickMobAsync()
     {
@@ -58,12 +58,13 @@ internal sealed class TraderLlamaDefendGoal(TraderLlama llama) : Goal
     public override GoalControls Controls => GoalControls.Target;
     public override bool CanStart() => llama.Trader is { LastAttacker: { } attacker } trader &&
         trader.LastHurtTick != handledHurtTick && llama.IsValidTarget(attacker);
-    public override ValueTask StartAsync()
+    public override async ValueTask StartAsync()
     {
-        if (llama.Trader is not { } trader) return default;
+        if (llama.Trader is not { } trader)
+            return;
+
         handledHurtTick = trader.LastHurtTick;
-        llama.AttackTarget = trader.LastAttacker;
-        return default;
+        await llama.ChangeTargetAsync(trader.LastAttacker, TargetReason.Defend);
     }
     public override bool CanContinue() => llama.AttackTarget is { } target && llama.IsValidTarget(target);
     public override void Stop() => llama.AttackTarget = null;

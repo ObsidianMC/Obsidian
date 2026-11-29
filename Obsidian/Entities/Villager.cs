@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
@@ -51,16 +52,16 @@ public sealed partial class Villager : AgeableMob
     protected override bool UsesAi => true;
     protected override string? SoundName => "villager";
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
         ((Navigator)Navigator!).CanOpenDoors = true;
-        actions.AddGoal(0, new FloatGoal(this));
-        actions.AddGoal(1, new PanicGoal(this, 1.2f));
-        actions.AddGoal(2, new VillagerAvoidThreatGoal(this));
-        actions.AddGoal(3, new VillagerShelterGoal(this));
-        actions.AddGoal(6, new RandomStrollGoal(this, 0.6f));
-        actions.AddGoal(7, new LookAtPlayerGoal(this, 8));
-        actions.AddGoal(8, new RandomLookAroundGoal(this));
+        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.2f));
+        ai.Goals.Add(2, "minecraft:villager_avoid_threat", new VillagerAvoidThreatGoal(this));
+        ai.Goals.Add(3, "minecraft:villager_shelter", new VillagerShelterGoal(this));
+        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 0.6f));
+        ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
     }
 
     protected override async ValueTask TickMobAsync()

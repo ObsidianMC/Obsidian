@@ -46,12 +46,12 @@ public sealed partial class Sniffer : FarmAnimal
     private int idleStateTicks;
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0, Holder.Id: ItemIds.TorchflowerSeeds };
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.RegisterGoals(actions, targets);
+        base.ConfigureAi(ai);
         // Vanilla's Sniffer constructor sets canFloat.
         ((Navigator)Navigator!).CanFloat = true;
-        actions.AddGoal(5, new SnifferDigGoal(this));
+        ai.Goals.Add(5, "minecraft:sniffer_dig", new SnifferDigGoal(this));
     }
 
     protected override IEntity CreateOffspring(Animal mate)

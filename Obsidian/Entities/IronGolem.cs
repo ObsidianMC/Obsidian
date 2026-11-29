@@ -17,14 +17,14 @@ public sealed partial class IronGolem : PathfinderMob
     protected override string? SoundName => "iron_golem";
     protected internal override float AttackDamage => base.AttackDamage / 2 + Random.Next((int)base.AttackDamage);
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(1, new MeleeAttackGoal(this));
-        actions.AddGoal(6, new RandomStrollGoal(this, 0.6f));
-        actions.AddGoal(7, new LookAtPlayerGoal(this, 6));
-        actions.AddGoal(8, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new GolemDefendGoal(this));
-        targets.AddGoal(3, new NearestAttackableTargetGoal(this, IsHostile));
+        ai.Goals.Add(1, "minecraft:melee_attack", new MeleeAttackGoal(this));
+        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 0.6f));
+        ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
+        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:golem_defend", new GolemDefendGoal(this));
+        ai.TargetGoals.Add(3, "minecraft:nearest_attackable_target", new NearestAttackableTargetGoal(this, IsHostile));
     }
 
     internal static bool IsHostile(IEntity entity) => entity.Type is EntityType.Zombie or EntityType.Husk or
@@ -102,11 +102,10 @@ internal sealed class GolemDefendGoal(IronGolem golem) : Goal
             .MinBy(attacker => (attacker!.Position - golem.Position).MagnitudeSquared());
         return CanAttack(candidate);
     }
-    public override ValueTask StartAsync()
+    public override async ValueTask StartAsync()
     {
         handledHurtTick = golem.LastHurtTick;
-        golem.AttackTarget = candidate;
-        return default;
+        await golem.ChangeTargetAsync(candidate, TargetReason.Defend);
     }
     public override bool CanContinue() => CanAttack(golem.AttackTarget) && golem.IsInRange(golem.AttackTarget!, golem.FollowRange);
     public override void Stop()

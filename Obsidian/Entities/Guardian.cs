@@ -25,14 +25,19 @@ public partial class Guardian : PathfinderMob
         return default;
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(4, new GuardianAttackGoal(this));
-        actions.AddGoal(7, new RandomStrollGoal(this, 1));
-        actions.AddGoal(8, new LookAtPlayerGoal(this, 8));
-        actions.AddGoal(9, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new NearestAttackableTargetGoal(this, target => (target.Type is EntityType.Player or EntityType.Squid or EntityType.GlowSquid or EntityType.Axolotl) &&
-            (target.Position - Position).MagnitudeSquared() > 9));
+        ai.Goals.Add(4, "minecraft:guardian_attack", new GuardianAttackGoal(this));
+        ai.Goals.Add(7, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(9, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(
+                this,
+                target => (target.Type is EntityType.Player or EntityType.Squid or EntityType.GlowSquid or EntityType.Axolotl) &&
+                    (target.Position - Position).MagnitudeSquared() > 9));
     }
 
     protected override ValueTask TickMobAsync()

@@ -22,14 +22,17 @@ public sealed partial class Enderman : PathfinderMob
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
     protected override int GetExperienceReward() => 5;
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(1, new EndermanStareGoal(this));
-        actions.AddGoal(2, new MeleeAttackGoal(this));
-        actions.AddGoal(7, new RandomStrollGoal(this, 1));
-        actions.AddGoal(8, new LookAtPlayerGoal(this, 8));
-        actions.AddGoal(9, new RandomLookAroundGoal(this));
-        targets.AddGoal(3, new NearestAttackableTargetGoal(this, target => target.Type == EntityType.Endermite));
+        ai.Goals.Add(1, "minecraft:enderman_stare", new EndermanStareGoal(this));
+        ai.Goals.Add(2, "minecraft:melee_attack", new MeleeAttackGoal(this));
+        ai.Goals.Add(7, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(9, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(
+            3,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, target => target.Type == EntityType.Endermite));
     }
 
     internal bool IsStaring(IPlayer player)

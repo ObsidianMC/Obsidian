@@ -21,15 +21,18 @@ public sealed partial class Witch : PathfinderMob
     protected override int GetExperienceReward() => 5;
     internal override float MovementSpeed => Drinking ? Math.Max(0, base.MovementSpeed - 0.25f) : base.MovementSpeed;
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(0, new FloatGoal(this));
-        actions.AddGoal(2, new WitchThrowPotionGoal(this));
-        actions.AddGoal(2, new RandomStrollGoal(this, 1));
-        actions.AddGoal(3, new LookAtPlayerGoal(this, 8));
-        actions.AddGoal(3, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, target => target is IPlayer));
+        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(2, "minecraft:witch_throw_potion", new WitchThrowPotionGoal(this));
+        ai.Goals.Add(2, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(3, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(3, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, target => target is IPlayer));
     }
 
     protected override ValueTask TickMobAsync()

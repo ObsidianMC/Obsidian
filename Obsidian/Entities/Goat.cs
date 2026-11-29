@@ -59,12 +59,12 @@ public sealed partial class Goat : FarmAnimal
         return await base.InteractAsync(player, hand);
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.RegisterGoals(actions, targets);
+        base.ConfigureAi(ai);
         // Vanilla's Goat constructor sets canFloat.
         ((Navigator)Navigator!).CanFloat = true;
-        actions.AddGoal(1, new GoatRamGoal(this));
+        ai.Goals.Add(1, "minecraft:goat_ram", new GoatRamGoal(this));
     }
 
     internal bool StartRam()

@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 
 namespace Obsidian.Entities;
@@ -16,20 +17,29 @@ public sealed partial class PolarBear : Animal
     internal override bool PanicsWhenHurt => IsBaby;
     protected override int GetExperienceReward() => IsBaby ? 0 : Random.Next(1, 4);
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(0, new FloatGoal(this));
-        actions.AddGoal(1, new PolarBearMeleeGoal(this));
-        actions.AddGoal(1, new PanicGoal(this, 2));
-        actions.AddGoal(4, new FollowParentGoal(this));
-        actions.AddGoal(5, new RandomStrollGoal(this, 1));
-        actions.AddGoal(6, new LookAtPlayerGoal(this, 6));
-        actions.AddGoal(7, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new NearestAttackableTargetGoal(this, entity => !IsBaby && AngerTicks > 0 && entity.Uuid == AngryAt));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, entity => !IsBaby && entity is IPlayer &&
-            Level.LevelData.Difficulty != Difficulty.Peaceful && IsInRange(entity, FollowRange / 2) &&
-            GetEntitiesNear(8).OfType<PolarBear>().Any(bear => bear.IsBaby && Math.Abs(bear.Position.Y - Position.Y) <= 4)));
-        targets.AddGoal(3, new NearestAttackableTargetGoal(this, entity => !IsBaby && entity.Type == EntityType.Fox));
+        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(1, "minecraft:polar_bear_melee", new PolarBearMeleeGoal(this));
+        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 2));
+        ai.Goals.Add(4, "minecraft:follow_parent", new FollowParentGoal(this));
+        ai.Goals.Add(5, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(6, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
+        ai.Goals.Add(7, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, entity => !IsBaby && AngerTicks > 0 && entity.Uuid == AngryAt));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target_player",
+            new NearestAttackableTargetGoal(this, entity => !IsBaby && entity is IPlayer &&
+                Level.LevelData.Difficulty != Difficulty.Peaceful && IsInRange(entity, FollowRange / 2) &&
+                GetEntitiesNear(8).OfType<PolarBear>().Any(bear => bear.IsBaby && Math.Abs(bear.Position.Y - Position.Y) <= 4)));
+        ai.TargetGoals.Add(
+            3,
+            "minecraft:nearest_attackable_target_fox",
+            new NearestAttackableTargetGoal(this, entity => !IsBaby && entity.Type == EntityType.Fox));
     }
 
     protected override ValueTask OnHurtAsync(IEntity source)

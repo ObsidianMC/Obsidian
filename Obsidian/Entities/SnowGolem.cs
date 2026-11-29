@@ -33,15 +33,18 @@ public sealed partial class SnowGolem : PathfinderMob, IShearable
         return default;
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(1, new SnowGolemAttackGoal(this));
-        actions.AddGoal(2, new RandomStrollGoal(this, 1));
-        actions.AddGoal(3, new LookAtPlayerGoal(this, 6));
-        actions.AddGoal(4, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new NearestAttackableTargetGoal(this, entity => entity is Mob mob &&
-            (mob.Hostile || entity.Type is EntityType.Zombie or EntityType.Husk or EntityType.Skeleton or EntityType.Stray or
-                EntityType.Bogged or EntityType.Parched or EntityType.Creeper or EntityType.Slime), false));
+        ai.Goals.Add(1, "minecraft:snow_golem_attack", new SnowGolemAttackGoal(this));
+        ai.Goals.Add(2, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(3, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
+        ai.Goals.Add(4, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, entity => entity is Mob mob &&
+                (mob.Hostile || entity.Type is EntityType.Zombie or EntityType.Husk or EntityType.Skeleton or EntityType.Stray or
+                    EntityType.Bogged or EntityType.Parched or EntityType.Creeper or EntityType.Slime), false));
     }
 
     protected override async ValueTask TickMobAsync()

@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 
 namespace Obsidian.Entities;
@@ -20,11 +21,11 @@ public sealed partial class Mule : ChestedHorse
     };
     internal override bool CanBreed => false;
     protected override bool IsBreedingFood(Item food) => false;
-    protected override void RegisterGoals(AI.GoalSelector actions, AI.GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.RegisterGoals(actions, targets);
-        actions.AddGoal(3, new AI.FollowParentGoal(this));
-        actions.AddGoal(5, new HorseGrazeGoal(this));
+        base.ConfigureAi(ai);
+        ai.Goals.Add(3, "minecraft:follow_parent", new AI.FollowParentGoal(this));
+        ai.Goals.Add(5, "minecraft:horse_graze", new HorseGrazeGoal(this));
     }
 
     protected override void FinalizeSpawn()

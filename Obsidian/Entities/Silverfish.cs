@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
 using Obsidian.WorldData;
@@ -23,13 +24,16 @@ public sealed partial class Silverfish : PathfinderMob
     protected override string? SoundName => "silverfish";
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
     protected override int GetExperienceReward() => 5;
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(1, new FloatGoal(this));
-        actions.AddGoal(4, new MeleeAttackGoal(this));
-        actions.AddGoal(5, new RandomStrollGoal(this, 1));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, entity => entity is IPlayer));
+        ai.Goals.Add(1, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(4, "minecraft:melee_attack", new MeleeAttackGoal(this));
+        ai.Goals.Add(5, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, entity => entity is IPlayer));
     }
     protected override ValueTask OnHurtAsync(IEntity source)
     {

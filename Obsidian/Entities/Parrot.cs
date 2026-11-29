@@ -69,15 +69,15 @@ public sealed partial class Parrot : Animal
     protected override void FinalizeSpawn() => Variant = Random.Next(5);
     protected override VectorD Travel() => VolumeMovement.Travel(this, !OrderedToSit && Navigator is Navigator { IsNavigating: true } && !InWater);
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(0, new FloatGoal(this));
-        actions.AddGoal(1, new ParrotSitGoal(this));
-        actions.AddGoal(2, new PanicGoal(this, 1.25f));
-        actions.AddGoal(3, new ParrotFollowGoal(this));
-        actions.AddGoal(6, new RandomStrollGoal(this, 1));
-        actions.AddGoal(7, new LookAtPlayerGoal(this, 8));
-        actions.AddGoal(8, new RandomLookAroundGoal(this));
+        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(1, "minecraft:parrot_sit", new ParrotSitGoal(this));
+        ai.Goals.Add(2, "minecraft:panic", new PanicGoal(this, 1.25f));
+        ai.Goals.Add(3, "minecraft:parrot_follow", new ParrotFollowGoal(this));
+        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
     }
 
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)

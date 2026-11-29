@@ -47,22 +47,25 @@ public sealed partial class Cat : Animal
     protected override int GetExperienceReward() => IsBaby ? 0 : Random.Next(1, 4);
     protected override void FinalizeSpawn() => Variant = Random.Next(VariantNames.Length);
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(0, new FloatGoal(this));
-        actions.AddGoal(1, new CatSitGoal(this));
-        actions.AddGoal(2, new PanicGoal(this, 1.33f));
-        actions.AddGoal(3, new CatRelaxOnOwnerGoal(this));
-        actions.AddGoal(3, new TemptGoal(this, CanEat, 0.6f));
-        actions.AddGoal(4, new BreedGoal(this));
-        actions.AddGoal(5, new AvoidEntityGoal(this, entity => !Tamed && entity is IPlayer player &&
-            player.GameMode is not GameMode.Creative and not GameMode.Spectator &&
-            !CanEat(player.GetHeldItem()) && !CanEat(player.GetOffHandItem()), 16, 1.33f));
-        actions.AddGoal(6, new CatFollowOwnerGoal(this));
-        actions.AddGoal(7, new FollowParentGoal(this));
-        actions.AddGoal(8, new RandomStrollGoal(this, 0.8f));
-        actions.AddGoal(9, new LookAtPlayerGoal(this, 6));
-        actions.AddGoal(10, new RandomLookAroundGoal(this));
+        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(1, "minecraft:cat_sit", new CatSitGoal(this));
+        ai.Goals.Add(2, "minecraft:panic", new PanicGoal(this, 1.33f));
+        ai.Goals.Add(3, "minecraft:cat_relax_on_owner", new CatRelaxOnOwnerGoal(this));
+        ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, CanEat, 0.6f));
+        ai.Goals.Add(4, "minecraft:breed", new BreedGoal(this));
+        ai.Goals.Add(
+            5,
+            "minecraft:avoid_entity",
+            new AvoidEntityGoal(this, entity => !Tamed && entity is IPlayer player &&
+                player.GameMode is not GameMode.Creative and not GameMode.Spectator &&
+                !CanEat(player.GetHeldItem()) && !CanEat(player.GetOffHandItem()), 16, 1.33f));
+        ai.Goals.Add(6, "minecraft:cat_follow_owner", new CatFollowOwnerGoal(this));
+        ai.Goals.Add(7, "minecraft:follow_parent", new FollowParentGoal(this));
+        ai.Goals.Add(8, "minecraft:random_stroll", new RandomStrollGoal(this, 0.8f));
+        ai.Goals.Add(9, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
+        ai.Goals.Add(10, "minecraft:random_look_around", new RandomLookAroundGoal(this));
     }
 
     internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand)

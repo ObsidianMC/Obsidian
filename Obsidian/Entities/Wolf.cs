@@ -87,22 +87,31 @@ public sealed partial class Wolf : Animal
         SoundVariant = Random.Next(7);
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(1, new FloatGoal(this));
-        actions.AddGoal(2, new WolfSitGoal(this));
-        actions.AddGoal(3, new AvoidEntityGoal(this, entity => entity.Type == EntityType.Llama && !Tamed, 24, 1.5f));
-        actions.AddGoal(4, new MeleeAttackGoal(this));
-        actions.AddGoal(5, new WolfFollowOwnerGoal(this));
-        actions.AddGoal(6, new BreedGoal(this));
-        actions.AddGoal(7, new RandomStrollGoal(this, 1));
-        actions.AddGoal(8, new LookAtPlayerGoal(this, 8));
-        actions.AddGoal(9, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new WolfRetaliateGoal(this));
-        targets.AddGoal(4, new NearestAttackableTargetGoal(this, entity => !Tamed && !OrderedToSit &&
-            entity.Type is EntityType.Sheep or EntityType.Rabbit or EntityType.Fox));
-        targets.AddGoal(5, new NearestAttackableTargetGoal(this, entity => !OrderedToSit &&
-            entity.Type is EntityType.Skeleton or EntityType.Stray or EntityType.Bogged or EntityType.Parched));
+        ai.Goals.Add(1, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(2, "minecraft:wolf_sit", new WolfSitGoal(this));
+        ai.Goals.Add(
+            3,
+            "minecraft:avoid_entity",
+            new AvoidEntityGoal(this, entity => entity.Type == EntityType.Llama && !Tamed, 24, 1.5f));
+        ai.Goals.Add(4, "minecraft:melee_attack", new MeleeAttackGoal(this));
+        ai.Goals.Add(5, "minecraft:wolf_follow_owner", new WolfFollowOwnerGoal(this));
+        ai.Goals.Add(6, "minecraft:breed", new BreedGoal(this));
+        ai.Goals.Add(7, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(9, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:wolf_retaliate", new WolfRetaliateGoal(this));
+        ai.TargetGoals.Add(
+            4,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, entity => !Tamed && !OrderedToSit &&
+                entity.Type is EntityType.Sheep or EntityType.Rabbit or EntityType.Fox));
+        ai.TargetGoals.Add(
+            5,
+            "minecraft:nearest_attackable_target_skeleton",
+            new NearestAttackableTargetGoal(this, entity => !OrderedToSit &&
+                entity.Type is EntityType.Skeleton or EntityType.Stray or EntityType.Bogged or EntityType.Parched));
     }
 
     internal bool CanAttack(IEntity target) => IsValidTarget(target) && target.Type is not EntityType.Creeper and not EntityType.Ghast &&
@@ -414,10 +423,14 @@ internal sealed class WolfRetaliateGoal(Wolf wolf) : Goal
         return candidate != null && wolf.CanAttack(candidate);
     }
 
-    public override ValueTask StartAsync()
+    public override async ValueTask StartAsync()
     {
+        var reason = wolf.AlertedTarget is not null ? TargetReason.AlertedByAlly : TargetReason.HurtBy;
         handledTick = wolf.LastHurtTick;
-        wolf.AttackTarget = candidate;
+        wolf.AlertedTarget = null;
+        if (!await wolf.ChangeTargetAsync(candidate, reason))
+            return;
+
         if (!wolf.Tamed)
         {
             wolf.AngryAt = candidate!.Uuid;
@@ -425,7 +438,6 @@ internal sealed class WolfRetaliateGoal(Wolf wolf) : Goal
                 wolf.AngerTicks = wolf.Random.Next(400, 800);
             wolf.SynchronizeMetadata();
         }
-        wolf.AlertedTarget = null;
         wolf.OrderedToSit = false;
         if (!wolf.Tamed)
         {
@@ -436,7 +448,6 @@ internal sealed class WolfRetaliateGoal(Wolf wolf) : Goal
                 ally.AngryAt = candidate!.Uuid;
     }
         }
-        return default;
     }
 
     public override bool CanContinue() => wolf.AttackTarget is { } target && wolf.CanAttack(target) &&

@@ -49,16 +49,16 @@ public sealed partial class Bee : FarmAnimal
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0 } && TagsRegistry.Item.Flowers.Entries.Contains(item.Holder.Id);
     protected override VectorD Travel() => VolumeMovement.Travel(this, !InWater);
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(1, new MeleeAttackGoal(this, 1));
-        actions.AddGoal(2, new BreedGoal(this));
-        actions.AddGoal(3, new TemptGoal(this, CanEat));
-        actions.AddGoal(4, new BeeWorkGoal(this));
-        actions.AddGoal(7, new BeeGrowCropGoal(this));
-        actions.AddGoal(6, new RandomStrollGoal(this, 1));
-        actions.AddGoal(7, new LookAtPlayerGoal(this, 6));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
+        ai.Goals.Add(1, "minecraft:melee_attack", new MeleeAttackGoal(this, 1));
+        ai.Goals.Add(2, "minecraft:breed", new BreedGoal(this));
+        ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, CanEat));
+        ai.Goals.Add(4, "minecraft:bee_work", new BeeWorkGoal(this));
+        ai.Goals.Add(7, "minecraft:bee_grow_crop", new BeeGrowCropGoal(this));
+        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
     }
 
     protected override async ValueTask TickMobAsync()

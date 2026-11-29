@@ -23,17 +23,25 @@ public sealed partial class Illusioner : Skeleton
     protected override void FinalizeSpawn() =>
         SetEquipment(EquipmentSlot.MainHand, ItemsRegistry.GetSingleItem(ItemsRegistry.Bow));
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(0, new FloatGoal(this));
-        actions.AddGoal(1, new IllusionerCastingGoal(this));
-        actions.AddGoal(6, new BowAttackGoal(this));
-        actions.AddGoal(8, new RandomStrollGoal(this, 0.6f));
-        actions.AddGoal(9, new LookAtPlayerGoal(this, 3));
-        actions.AddGoal(10, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, target => target is IPlayer));
-        targets.AddGoal(3, new NearestAttackableTargetGoal(this, target => target.Type is EntityType.Villager or EntityType.IronGolem or EntityType.WanderingTrader));
+        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(1, "minecraft:illusioner_casting", new IllusionerCastingGoal(this));
+        ai.Goals.Add(6, "minecraft:bow_attack", new BowAttackGoal(this));
+        ai.Goals.Add(8, "minecraft:random_stroll", new RandomStrollGoal(this, 0.6f));
+        ai.Goals.Add(9, "minecraft:look_at_player", new LookAtPlayerGoal(this, 3));
+        ai.Goals.Add(10, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, target => target is IPlayer));
+        ai.TargetGoals.Add(
+            3,
+            "minecraft:nearest_attackable_target_villager",
+            new NearestAttackableTargetGoal(
+                this,
+                target => target.Type is EntityType.Villager or EntityType.IronGolem or EntityType.WanderingTrader));
     }
 
     internal bool Casting => spellTicks > 0;

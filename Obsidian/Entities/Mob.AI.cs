@@ -1,3 +1,5 @@
+using Obsidian.API.AI;
+using Obsidian.API.Events;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Net.Packets.Play.Clientbound;
@@ -7,7 +9,7 @@ using System.Threading;
 
 namespace Obsidian.Entities;
 
-public partial class Mob
+public partial class Mob : IMob
 {
     protected virtual bool UsesAi => false;
     internal bool HasAi => UsesAi;
@@ -75,6 +77,9 @@ public partial class Mob
     public JumpControl JumpControl { get; } = new();
     private readonly GoalSelector goals = new();
     private bool initialized;
+
+    // Whether the plugin hooks configured the mob's AI: its behaviour's ConfigureAi and MobAiConfiguringEventArgs.
+    private bool aiHooksRun;
     private ILevel? aiLevel;
     private readonly Dictionary<int, bool> visibility = [];
     private float lastDamage;
@@ -147,7 +152,12 @@ public partial class Mob
         if (FlyingNavigation || SwimmingNavigation)
             MoveControl = new VolumeMoveControl(this);
         initialized = true;
-        RegisterGoals(goals, TargetGoals);
+
+        // The server's own goals, even when a plugin spawns the mob: they're the server's, not the plugin's (see
+        // GoalSelector.OwnerOf).
+        using (Obsidian.Plugins.PluginCall.EnterHost())
+            ConfigureAi(new AiBuilder(this));
+
         if (finalizeSpawn)
             FinalizeSpawn();
     }
@@ -174,7 +184,101 @@ public partial class Mob
         }
     }
 
-    protected virtual void RegisterGoals(GoalSelector actionGoals, GoalSelector targetGoals) { }
+    /// <summary>
+    /// Adds the mob's own goals, once, as its AI starts: to <see cref="IAiBuilder.Goals"/> (vanilla's goal selector)
+    /// and <see cref="IAiBuilder.TargetGoals"/> (its target selector), each under a stable identifier.
+    /// </summary>
+    protected virtual void ConfigureAi(IAiBuilder ai) { }
+
+    /// <summary>
+    /// The goals the mob ticks for moving and acting: its own, or a selector that replaced them through the obsolete
+    /// <see cref="IEntity.GoalController"/>.
+    /// </summary>
+    internal GoalSelector ActionGoals => GoalController as GoalSelector ?? goals;
+
+    IGoalSet IMob.Goals => ActionGoals;
+
+    IGoalSet IMob.TargetGoals => TargetGoals;
+
+    public ILiving? Target => AttackTarget as ILiving;
+
+    public bool AiEnabled
+    {
+        get => !MobBitMask.HasFlag(MobBitmask.NoAi);
+        set
+        {
+            if (AiEnabled == value)
+                return;
+
+            // Like vanilla's setNoAi, this only sets the flag, which clients see; the tick acts on it.
+            MobBitMask = value ? MobBitMask & ~MobBitmask.NoAi : MobBitMask | MobBitmask.NoAi;
+            if (Level is not null)
+                SynchronizeMetadata();
+        }
+    }
+
+    public ValueTask<bool> SetTargetAsync(ILiving? target, TargetReason reason) => ChangeTargetAsync(target, reason);
+
+    /// <summary>
+    /// Sets <see cref="AttackTarget"/> through a cancellable <see cref="MobTargetEventArgs"/>, as
+    /// <see cref="SetTargetAsync"/> does; a target that isn't living, or a mob in no server's level, is set without it.
+    /// </summary>
+    /// <returns>Whether the target was set: false if a handler cancelled the event.</returns>
+    internal async ValueTask<bool> ChangeTargetAsync(IEntity? target, TargetReason reason)
+    {
+        var previous = AttackTarget;
+        if (ReferenceEquals(previous, target))
+            return true;
+
+        if (target is not null and not ILiving || Level is not AbstractLevel { OwningServer: { } server } level)
+        {
+            AttackTarget = target;
+            return true;
+        }
+
+        var targeting = new MobTargetEventArgs(this, target as ILiving, previous as ILiving, reason, server);
+        await level.EventDispatcher.ExecuteEventAsync(targeting);
+        if (targeting.IsCancelled)
+            return false;
+
+        AttackTarget = target;
+        return true;
+    }
+
+    /// <summary>
+    /// Lets a plugin configure the mob's AI before its first AI tick: a plugin mob's behaviour, then every handler of
+    /// <see cref="MobAiConfiguringEventArgs"/>. Run on the level's tick, under no lock.
+    /// </summary>
+    private async ValueTask RunAiHooksAsync()
+    {
+        var ai = new AiBuilder(this);
+        await ConfigureBehaviorAiAsync(ai);
+
+        if (Level is AbstractLevel { OwningServer: { } server } level)
+            await level.EventDispatcher.ExecuteEventAsync(new MobAiConfiguringEventArgs(this, ai, server));
+    }
+
+    /// <summary>
+    /// A plugin mob's call to its behaviour's <see cref="API.Entities.IEntityBehavior.ConfigureAi"/>.
+    /// </summary>
+    private protected virtual ValueTask ConfigureBehaviorAiAsync(IAiBuilder ai) => default;
+
+    // Vanilla's Mob.updateControlFlags, which runs every 5 ticks: a mob steering this one (its first passenger, unless
+    // that's of a non_controlling_rider type or this mob has no AI) disables the Move, Look and Jump goals, and riding
+    // a boat the Jump goals. Target goals are never disabled, nor is anything for a player steering.
+    private void UpdateRidingControls()
+    {
+        var steeredByMob = AiEnabled
+            && Passengers.Count > 0
+            && Passengers[0] is Mob rider
+            && !TagsRegistry.EntityType.NonControllingRider.Entries.Contains(rider.TypeId);
+
+        var controls = steeredByMob
+            ? GoalControls.Move | GoalControls.Look | GoalControls.Jump
+            : Vehicle is Boat ? GoalControls.Jump : GoalControls.None;
+
+        ActionGoals.SetRidingControls(controls);
+    }
     protected virtual void FinalizeSpawn() { }
 
     /// <summary>
@@ -353,6 +457,14 @@ public partial class Mob
             return;
 
         InitializeAi();
+        if (!aiHooksRun)
+        {
+            aiHooksRun = true;
+            await RunAiHooksAsync();
+            if (IsRemoved)
+                return;
+        }
+
         AiTick++;
         visibility.Clear();
         if (Hostile && Level.LevelData.Difficulty == Difficulty.Peaceful &&
@@ -404,10 +516,15 @@ public partial class Mob
             return;
         await PickupEquipmentAsync();
 
-        if (MobBitMask.HasFlag(MobBitmask.NoAi))
+        // Like vanilla's Mob.isEffectiveAi, NoAI skips the whole AI step: goals, navigation and controls, and the
+        // mob's own travel below. Vanilla's setNoAi stops nothing; Obsidian stops the goals that ran, a replacement
+        // selector's too, so none is left running without its Stop.
+        var aiEnabled = AiEnabled;
+        if (!aiEnabled)
         {
             goals.Cancel();
             TargetGoals.Cancel();
+            ActionGoals.Cancel();
             (Navigator as Navigator)?.Stop();
             MoveControl.Stop();
         }
@@ -425,6 +542,9 @@ public partial class Mob
             LookControl.Tick();
         }
 
+        if (AiTick % 5 == 0)
+            UpdateRidingControls();
+
         TickRidden();
 
         var oldPosition = Position;
@@ -441,7 +561,10 @@ public partial class Mob
         var clientMob = this.Vehicle is null ? this as PluginMob : null;
         var clientControlled = clientMob is not null && clientMob.ClientControl.ControlledBy(clientMob.Rider);
         var clientMove = clientControlled ? clientMob!.ClientControl.AcceptedMove : null;
-        var position = Vehicle is null && !clientControlled ? Travel() : Position;
+        // Without AI the mob doesn't travel, as vanilla's doesn't, unless ridden: its mount code decides whether a
+        // rider steers it.
+        var travels = Vehicle is null && !clientControlled && (aiEnabled || Passengers.Count > 0);
+        var position = travels ? Travel() : Position;
         LastPosition = oldPosition;
         if (clientControlled)
         {

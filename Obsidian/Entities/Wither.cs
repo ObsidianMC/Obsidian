@@ -47,12 +47,12 @@ public sealed partial class Wither : BossMob
         SynchronizeMetadata();
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(0, new WitherFlightGoal(this));
-        actions.AddGoal(5, new RandomStrollGoal(this, 1));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, CanAttack));
+        ai.Goals.Add(0, "minecraft:wither_flight", new WitherFlightGoal(this));
+        ai.Goals.Add(5, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        ai.TargetGoals.Add(2, "minecraft:nearest_attackable_target", new NearestAttackableTargetGoal(this, CanAttack));
     }
 
     private bool CanAttack(IEntity target) => target is Living && IsValidTarget(target) &&

@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -17,15 +18,20 @@ public sealed partial class ZombieNautilus : Nautilus
     internal override bool PanicsWhenHurt => false;
     protected override string? SoundName => "zombie_nautilus";
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(1, new MeleeAttackGoal(this, 1.2f));
-        actions.AddGoal(3, new TemptGoal(this, CanEat, 1.25f));
-        actions.AddGoal(6, new RandomStrollGoal(this, 0.5f));
-        actions.AddGoal(7, new LookAtPlayerGoal(this, 6));
-        actions.AddGoal(8, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, entity => Owner == Guid.Empty && entity is IPlayer && IsInRange(entity, 16)));
+        ai.Goals.Add(1, "minecraft:melee_attack", new MeleeAttackGoal(this, 1.2f));
+        ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, CanEat, 1.25f));
+        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 0.5f));
+        ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
+        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(
+                this,
+                entity => Owner == Guid.Empty && entity is IPlayer && IsInRange(entity, 16)));
     }
 
     protected override async ValueTask TickMobAsync()
