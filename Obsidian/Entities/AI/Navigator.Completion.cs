@@ -32,6 +32,10 @@ public partial class Navigator
         ValueTask<NavigationStatus> result;
         lock (completionGate)
         {
+            // Checked again under the gate unload cancels under, before clearing the stop it may have left pending.
+            if (plugin?.IsClosing == true || owner.IsRemoved)
+                return new ValueTask<NavigationStatus>(NavigationStatus.Cancelled);
+
             CancelMoveLocked();
             completion = reusableCompletion;
             if (!completion.TryBegin(this, plugin?.LoadContext, out result))
@@ -42,16 +46,9 @@ public partial class Navigator
             }
 
             activeMove = completion;
-            if (plugin?.IsClosing == true || owner.IsRemoved)
-            {
-                FinishMoveLocked(NavigationStatus.Cancelled);
-            }
-            else
-            {
-                ApplyMove(request, target, reach, keepPathOnFailure: false, speed: speed);
-                if (Status is NavigationStatus.NoPath or NavigationStatus.Reached or NavigationStatus.Partial)
-                    FinishMoveLocked(Status);
-            }
+            ApplyMove(request, target, reach, keepPathOnFailure: false, speed: speed);
+            if (Status is NavigationStatus.NoPath or NavigationStatus.Reached or NavigationStatus.Partial)
+                FinishMoveLocked(Status);
         }
 
         completion.RegisterCancellation(cancellationToken);
