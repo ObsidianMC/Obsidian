@@ -78,23 +78,6 @@ public sealed class VanillaDispensers(ITestOutputHelper output)
             reference = reference with { Sounds = ["minecraft:item.bucket.empty_axolotl"] };
         }
 
-        // A grounded no-AI mob keeps its gravity accumulator at -0.0784 in Obsidian, while the no-AI vanilla
-        // mooshroom/cow zeroes it. Pin that exact value in this case; compare every other detail unchanged.
-        if (name == "shears_mooshroom")
-        {
-            reference = reference with
-            {
-                Details = reference.Details.Select(value => value switch
-                {
-                    "minecraft:mooshroom velocity=0.000000,0.000000,0.000000" =>
-                        "minecraft:mooshroom velocity=0.000000,-0.078400,0.000000",
-                    "minecraft:cow velocity=0.000000,0.000000,0.000000" =>
-                        "minecraft:cow velocity=0.000000,-0.078400,0.000000",
-                    _ => value
-                }).ToArray()
-            };
-        }
-
         if (reference.Tick < 4)
             return reference;
 

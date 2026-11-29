@@ -64,8 +64,6 @@ still succeeds.
   aren't built, and vanilla also builds a golem lying on its side. A pumpkin or skull with nothing to complete is put
   on a mob's head instead, as in vanilla.
 - **Spawn eggs** spawn the egg's mob only: its other entity data and the stack's custom name aren't applied.
-- **A grounded no-AI mob's motion.** The cow a sheared mooshroom turns into keeps a downward motion of -0.0784 in
-  Obsidian where vanilla's is zero (`shears_mooshroom`, pinned).
 - **Bucketed axolotl ambience.** The captured `bucket_mob_axolotl` emits `entity.axolotl.idle_air` after the empty-bucket
   sound at tick 4. Obsidian emits only the bucket sound; that exact sound list is pinned.
 - **Potion component serialization.** Vanilla writes the default `show_icon:1b` on the speed effect in
@@ -97,8 +95,7 @@ bucket without relying on an unload race.
 ## Replay comparisons
 
 The known-gap cases pin exact values for the affected fields and still compare every other captured value.
-They cannot pass merely because the same field names differ. The mooshroom/cow grounding gap also pins its exact
-vertical gravity accumulator (`-0.0784` instead of vanilla's zero).
+They cannot pass merely because the same field names differ.
 
 `powder_snow_bucket_into_powder_snow` seeds the level random before dispensing (`selectionSeed: 2`) and compares
 vanilla's server snowflake at its exact position. There is no particle pin. The item's discarded constructor motion
