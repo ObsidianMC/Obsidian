@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.BlockEntities;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
@@ -66,11 +67,11 @@ public sealed partial class CopperGolem : PathfinderMob
         PersistenceRequired = true;
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(1, new CopperSortGoal(this));
-        actions.AddGoal(2, new RandomStrollGoal(this, 1));
-        actions.AddGoal(3, new LookAtPlayerGoal(this, 6));
+        ai.Goals.Add(1, "minecraft:copper_sort", new CopperSortGoal(this));
+        ai.Goals.Add(2, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(3, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
     }
 
     internal bool Sorting => destination != null;
@@ -364,8 +365,8 @@ public sealed partial class CopperGolem : PathfinderMob
 
 internal sealed class CopperSortGoal(CopperGolem golem) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move;
+    public override GoalControls Controls => GoalControls.Move;
 
-    public override bool CanUse() => golem.Sorting;
+    public override bool CanStart() => golem.Sorting;
 }
 

@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -68,15 +69,15 @@ public sealed partial class Parrot : Animal
     protected override void FinalizeSpawn() => Variant = Random.Next(5);
     protected override VectorD Travel() => VolumeMovement.Travel(this, !OrderedToSit && Navigator is Navigator { IsNavigating: true } && !InWater);
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(0, new FloatGoal(this));
-        actions.AddGoal(1, new ParrotSitGoal(this));
-        actions.AddGoal(2, new PanicGoal(this, 1.25f));
-        actions.AddGoal(3, new ParrotFollowGoal(this));
-        actions.AddGoal(6, new RandomStrollGoal(this, 1));
-        actions.AddGoal(7, new LookAtPlayerGoal(this, 8));
-        actions.AddGoal(8, new RandomLookAroundGoal(this));
+        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(1, "minecraft:parrot_sit", new ParrotSitGoal(this));
+        ai.Goals.Add(2, "minecraft:panic", new PanicGoal(this, 1.25f));
+        ai.Goals.Add(3, "minecraft:parrot_follow", new ParrotFollowGoal(this));
+        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
     }
 
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
@@ -216,19 +217,23 @@ public sealed partial class Parrot : Animal
 
 internal sealed class ParrotSitGoal(Parrot parrot) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Jump;
-    public override bool CanUse() => parrot.Tamed && parrot.OrderedToSit && !parrot.InWater;
-    public override void Start() => ((Navigator)parrot.Navigator!).Stop();
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Jump;
+    public override bool CanStart() => parrot.Tamed && parrot.OrderedToSit && !parrot.InWater;
+    public override ValueTask StartAsync()
+    {
+        ((Navigator)parrot.Navigator!).Stop();
+        return default;
+    }
 }
 
 internal sealed class ParrotFollowGoal(Parrot parrot) : NavigationGoal(parrot, 1)
 {
     private IPlayer? owner;
     private long nextPath;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         owner = parrot.Level.Players.Values.FirstOrDefault(player => player.Uuid == parrot.Owner && player.Health > 0 && player.GameMode != GameMode.Spectator);
         return parrot.Tamed && !parrot.OrderedToSit && owner != null && (owner.Position - parrot.Position).MagnitudeSquared() >= 25;
@@ -237,7 +242,11 @@ internal sealed class ParrotFollowGoal(Parrot parrot) : NavigationGoal(parrot, 1
     public override bool CanContinue() => Navigation.IsNavigating && !parrot.OrderedToSit && owner != null && owner.Level == parrot.Level && owner.Health > 0 &&
         owner.GameMode != GameMode.Spectator && (owner.Position - parrot.Position).MagnitudeSquared() > 4;
 
-    public override void Start() => nextPath = 0;
+    public override ValueTask StartAsync()
+    {
+        nextPath = 0;
+        return default;
+    }
 
     public override void Stop()
     {

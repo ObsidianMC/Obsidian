@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -15,6 +16,8 @@ public sealed partial class Bee : FarmAnimal
     private bool hasNectar;
     private bool harvestTargetPending;
 
+    // Set without MobTargetEventArgs: a hive harvest calls this from its block use's synchronous effects
+    // (BlockUseEffects.After), which have no async path to await the event on.
     internal void TargetHarvester(IEntity player)
     {
         if (HasStung)
@@ -48,16 +51,16 @@ public sealed partial class Bee : FarmAnimal
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0 } && TagsRegistry.Item.Flowers.Entries.Contains(item.Holder.Id);
     protected override VectorD Travel() => VolumeMovement.Travel(this, !InWater);
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(1, new MeleeAttackGoal(this, 1));
-        actions.AddGoal(2, new BreedGoal(this));
-        actions.AddGoal(3, new TemptGoal(this, CanEat));
-        actions.AddGoal(4, new BeeWorkGoal(this));
-        actions.AddGoal(7, new BeeGrowCropGoal(this));
-        actions.AddGoal(6, new RandomStrollGoal(this, 1));
-        actions.AddGoal(7, new LookAtPlayerGoal(this, 6));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
+        ai.Goals.Add(1, "minecraft:melee_attack", new MeleeAttackGoal(this, 1));
+        ai.Goals.Add(2, "minecraft:breed", new BreedGoal(this));
+        ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, CanEat));
+        ai.Goals.Add(4, "minecraft:bee_work", new BeeWorkGoal(this));
+        ai.Goals.Add(7, "minecraft:bee_grow_crop", new BeeGrowCropGoal(this));
+        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
     }
 
     protected override async ValueTask TickMobAsync()
@@ -74,7 +77,7 @@ public sealed partial class Bee : FarmAnimal
 
         if (AngerTicks > 0 && --AngerTicks == 0)
         {
-            AttackTarget = null;
+            await ChangeTargetAsync(null, TargetReason.Forgotten);
             SynchronizeMetadata();
         }
         if (HasStung && ++stingTicks >= 1200)
@@ -155,7 +158,7 @@ public sealed partial class Bee : FarmAnimal
         }
         HasStung = true;
         AngerTicks = 0;
-        AttackTarget = null;
+        await ChangeTargetAsync(null, TargetReason.Forgotten);
         PlayMobSound("sting");
         SynchronizeMetadata();
     }
@@ -295,9 +298,9 @@ public sealed partial class Bee : FarmAnimal
 
 internal sealed class BeeGrowCropGoal(Bee bee) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.None;
+    public override GoalControls Controls => GoalControls.None;
 
-    public override bool CanUse() => bee.CropsGrownSincePollination < 10 && bee.Random.NextSingle() >= 0.3f &&
+    public override bool CanStart() => bee.CropsGrownSincePollination < 10 && bee.Random.NextSingle() >= 0.3f &&
         bee.HasNectar && bee.HasValidHive && bee.AngerTicks == 0;
 
     // This goal runs every other tick, matching vanilla's reduced tick delay of 30.
@@ -306,10 +309,10 @@ internal sealed class BeeGrowCropGoal(Bee bee) : Goal
 
 internal sealed class BeeWorkGoal(Bee bee) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
 
-    public override bool CanUse() => bee.AngerTicks == 0 && !bee.HasStung && (bee.HivePosition != null &&
+    public override bool CanStart() => bee.AngerTicks == 0 && !bee.HasStung && (bee.HivePosition != null &&
         (bee.HasNectar || bee.Level.LevelData.Raining || bee.Level.DayTime is >= 12000 and < 23000) || !bee.HasNectar && bee.FlowerPosition != null);
 
     public override ValueTask TickAsync() => bee.WorkAsync();

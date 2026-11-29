@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -21,12 +22,12 @@ public sealed partial class Armadillo : FarmAnimal
     protected override float DimensionScale => IsBaby ? 0.6f : 1;
     protected override void FinalizeSpawn() => scuteTime = Random.Next(6000, 12001);
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.RegisterGoals(actions, targets);
+        base.ConfigureAi(ai);
         // Vanilla's Armadillo constructor sets canFloat.
         ((Navigator)Navigator!).CanFloat = true;
-        actions.AddGoal(0, new ArmadilloShellGoal(this));
+        ai.Goals.Add(0, "minecraft:armadillo_shell", new ArmadilloShellGoal(this));
     }
 
     internal bool Rolled => state != 0;
@@ -153,12 +154,13 @@ public sealed partial class Armadillo : FarmAnimal
 
 internal sealed class ArmadilloShellGoal(Armadillo armadillo) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look | GoalFlags.Jump;
-    public override bool CanUse() => armadillo.Rolled;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look | GoalControls.Jump;
+    public override bool CanStart() => armadillo.Rolled;
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         ((Navigator)armadillo.Navigator!).Stop();
         armadillo.MoveControl.Stop();
+        return default;
 }
 }

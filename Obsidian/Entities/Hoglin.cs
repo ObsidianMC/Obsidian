@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -23,15 +24,23 @@ public sealed partial class Hoglin : FarmAnimal
     private bool IsConverting => !IsImmuneToZombification &&
         !Level.PiglinsSafe((Vector)Position.Floor());
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.RegisterGoals(actions, targets);
-        actions.AddGoal(1, new HoglinAvoidFungusGoal(this));
-        actions.AddGoal(1, new AvoidEntityGoal(this, target => IsBaby && ReferenceEquals(target, LastAttacker) && AiTick - LastHurtTick < 100, 8, 1.3f));
-        actions.AddGoal(3, new HoglinMeleeGoal(this));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, target => !IsBaby && LoveTicks == 0 &&
-            Level.LevelData.Difficulty != Difficulty.Peaceful && target is IPlayer));
+        base.ConfigureAi(ai);
+        ai.Goals.Add(1, "minecraft:hoglin_avoid_fungus", new HoglinAvoidFungusGoal(this));
+        ai.Goals.Add(
+            1,
+            "minecraft:avoid_entity",
+            new AvoidEntityGoal(
+                this,
+                target => IsBaby && ReferenceEquals(target, LastAttacker) && AiTick - LastHurtTick < 100, 8, 1.3f));
+        ai.Goals.Add(3, "minecraft:hoglin_melee", new HoglinMeleeGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, target => !IsBaby && LoveTicks == 0 &&
+                Level.LevelData.Difficulty != Difficulty.Peaceful && target is IPlayer));
     }
 
     protected override async ValueTask TickMobAsync()
@@ -86,7 +95,7 @@ public sealed partial class Hoglin : FarmAnimal
 internal sealed class HoglinMeleeGoal(Hoglin hoglin) : MeleeAttackGoal(hoglin)
 {
     private bool CanAttack => hoglin.Level.LevelData.Difficulty != Difficulty.Peaceful || hoglin.AttackTarget is not IPlayer;
-    public override bool CanUse() => CanAttack && base.CanUse();
+    public override bool CanStart() => CanAttack && base.CanStart();
     public override bool CanContinue() => CanAttack && base.CanContinue();
 }
 
@@ -94,7 +103,7 @@ internal sealed class HoglinAvoidFungusGoal(Hoglin hoglin) : NavigationGoal(hogl
 {
     private VectorD destination;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (hoglin.Random.Next(20) != 0)
             return false;
@@ -121,9 +130,9 @@ internal sealed class HoglinAvoidFungusGoal(Hoglin hoglin) : NavigationGoal(hogl
         return false;
     }
 
-    public override void Start()
+    public override async ValueTask StartAsync()
     {
-        hoglin.AttackTarget = null;
+        await hoglin.ChangeTargetAsync(null, TargetReason.Forgotten);
         MoveTo(destination);
     }
 
@@ -142,15 +151,20 @@ public sealed partial class Zoglin : PathfinderMob, IAgeable
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
     protected override int GetExperienceReward() => 5;
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(1, new FloatGoal(this));
-        actions.AddGoal(2, new MeleeAttackGoal(this));
-        actions.AddGoal(7, new RandomStrollGoal(this, 1));
-        actions.AddGoal(8, new LookAtPlayerGoal(this, 8));
-        actions.AddGoal(9, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, target => target is Living && target.Type is not (EntityType.Zoglin or EntityType.Creeper)));
+        ai.Goals.Add(1, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(2, "minecraft:melee_attack", new MeleeAttackGoal(this));
+        ai.Goals.Add(7, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(9, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(
+                this,
+                target => target is Living && target.Type is not (EntityType.Zoglin or EntityType.Creeper)));
     }
 
     protected internal override ValueTask PerformMeleeAttackAsync(IEntity target) => HoglinAttack.PerformAsync(this, target, IsBaby);

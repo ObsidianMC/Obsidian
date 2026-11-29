@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 using Obsidian.WorldData;
 
@@ -21,14 +22,17 @@ public sealed partial class Enderman : PathfinderMob
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
     protected override int GetExperienceReward() => 5;
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(1, new EndermanStareGoal(this));
-        actions.AddGoal(2, new MeleeAttackGoal(this));
-        actions.AddGoal(7, new RandomStrollGoal(this, 1));
-        actions.AddGoal(8, new LookAtPlayerGoal(this, 8));
-        actions.AddGoal(9, new RandomLookAroundGoal(this));
-        targets.AddGoal(3, new NearestAttackableTargetGoal(this, target => target.Type == EntityType.Endermite));
+        ai.Goals.Add(1, "minecraft:enderman_stare", new EndermanStareGoal(this));
+        ai.Goals.Add(2, "minecraft:melee_attack", new MeleeAttackGoal(this));
+        ai.Goals.Add(7, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(9, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(
+            3,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, target => target.Type == EntityType.Endermite));
     }
 
     internal bool IsStaring(IPlayer player)
@@ -48,19 +52,29 @@ public sealed partial class Enderman : PathfinderMob
     {
         if (MobBitMask.HasFlag(MobBitmask.NoAi))
             return;
+
+        var level = Level;
         if (InWater || Terrain.IsRainingAt((Vector)Position.Floor()))
             TryTeleport();
         if (AttackTarget is { } invalid && !IsValidTarget(invalid))
             AttackTarget = null;
-        if (AngerTicks > 0 && --AngerTicks == 0)
+
+        // A handler cancelling the forgetting keeps the enderman after its target, still aggressive.
+        if (AngerTicks > 0 && --AngerTicks == 0 && await ChangeTargetAsync(null, TargetReason.Forgotten))
         {
-            AttackTarget = null;
             AngryAt = Guid.Empty;
             staringAt = Guid.Empty;
             SetAggressive(false);
         }
+
         if (AttackTarget == null && AngerTicks > 0)
-            AttackTarget = Level.GetPlayersInRange(Position, FollowRange).FirstOrDefault(player => player.Uuid == AngryAt && IsValidTarget(player));
+        {
+            var angryAt = Level.GetPlayersInRange(Position, FollowRange)
+                .FirstOrDefault(player => player.Uuid == AngryAt && IsValidTarget(player));
+            if (angryAt is not null)
+                await ChangeTargetAsync(angryAt, TargetReason.Provoked);
+        }
+
         if (AttackTarget == null)
         {
             var player = Level.GetPlayersInRange(Position, FollowRange).Where(IsStaring)
@@ -80,14 +94,25 @@ public sealed partial class Enderman : PathfinderMob
                 LookControl.LookAt(player);
                 if (++stareTicks >= 5)
                 {
-                    AttackTarget = player;
-                    AngryAt = player.Uuid;
-                    AngerTicks = Random.Next(400, 800);
-                    SetAggressive(true);
-                    PlayMobSound("stare");
+                    // Drawn before the event, so a handler leaves the enderman's random as it was. Cancelled, the
+                    // enderman doesn't get angry, and a player still staring provokes it again next tick.
+                    var anger = Random.Next(400, 800);
+                    if (await ChangeTargetAsync(player, TargetReason.Provoked))
+                    {
+                        AngryAt = player.Uuid;
+                        AngerTicks = anger;
+                        SetAggressive(true);
+                        PlayMobSound("stare");
+                    }
                 }
             }
         }
+
+        // A handler of a target event above may have killed the enderman or moved it; then it doesn't teleport or
+        // move blocks here.
+        if (!Alive || IsRemoved || !ReferenceEquals(Level, level))
+            return;
+
         var nowStaring = AttackTarget is IPlayer target && IsStaring(target);
         if (nowStaring != staring)
         {
@@ -178,20 +203,25 @@ public sealed partial class Enderman : PathfinderMob
         return true;
     }
 
-    protected override ValueTask OnHurtAsync(IEntity source)
+    protected override async ValueTask OnHurtAsync(IEntity source)
     {
         if (ReferenceEquals(source, this))
         {
             TryTeleport();
+            return;
         }
-        else if (IsValidTarget(source))
-        {
-            AttackTarget = source;
-            AngryAt = source.Uuid;
-            AngerTicks = Random.Next(400, 800);
-            SetAggressive(true);
-        }
-        return default;
+
+        if (!IsValidTarget(source))
+            return;
+
+        // Drawn before the event, so a handler cancelling it leaves the enderman's random as it was.
+        var anger = Random.Next(400, 800);
+        if (!await ChangeTargetAsync(source, TargetReason.HurtBy))
+            return;
+
+        AngryAt = source.Uuid;
+        AngerTicks = anger;
+        SetAggressive(true);
     }
 
     protected override ValueTask OnDeathAsync(IEntity source)
@@ -221,12 +251,13 @@ public sealed partial class Enderman : PathfinderMob
 
 internal sealed class EndermanStareGoal(Enderman enderman) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Jump;
-    public override bool CanUse() => enderman.AttackTarget is IPlayer player && enderman.IsStaring(player);
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Jump;
+    public override bool CanStart() => enderman.AttackTarget is IPlayer player && enderman.IsStaring(player);
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         ((Navigator)enderman.Navigator!).Stop();
         enderman.MoveControl.Stop();
+        return default;
 }
 }

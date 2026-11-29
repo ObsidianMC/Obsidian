@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
@@ -21,25 +22,33 @@ public sealed partial class Evoker : PathfinderMob
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
     protected override int GetExperienceReward() => 10;
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(0, new FloatGoal(this));
-        actions.AddGoal(1, new EvokerCastingGoal(this));
-        actions.AddGoal(2, new AvoidEntityGoal(this, target => target is IPlayer, 8, 1));
-        actions.AddGoal(8, new RandomStrollGoal(this, 0.6f));
-        actions.AddGoal(9, new LookAtPlayerGoal(this, 3));
-        actions.AddGoal(10, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, target => target is IPlayer));
-        targets.AddGoal(3, new NearestAttackableTargetGoal(this, target => target.Type is EntityType.Villager or EntityType.IronGolem or EntityType.WanderingTrader));
+        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(1, "minecraft:evoker_casting", new EvokerCastingGoal(this));
+        ai.Goals.Add(2, "minecraft:avoid_entity", new AvoidEntityGoal(this, target => target is IPlayer, 8, 1));
+        ai.Goals.Add(8, "minecraft:random_stroll", new RandomStrollGoal(this, 0.6f));
+        ai.Goals.Add(9, "minecraft:look_at_player", new LookAtPlayerGoal(this, 3));
+        ai.Goals.Add(10, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, target => target is IPlayer));
+        ai.TargetGoals.Add(
+            3,
+            "minecraft:nearest_attackable_target_villager",
+            new NearestAttackableTargetGoal(
+                this,
+                target => target.Type is EntityType.Villager or EntityType.IronGolem or EntityType.WanderingTrader));
     }
 
     internal bool Casting => spellTicks > 0;
 
-    protected override ValueTask TickMobAsync()
+    protected override async ValueTask TickMobAsync()
     {
         if (MobBitMask.HasFlag(MobBitmask.NoAi))
-            return default;
+            return;
         if (spellTicks > 0)
         {
             if (warmup > 0 && --warmup == 0)
@@ -50,7 +59,7 @@ public sealed partial class Evoker : PathfinderMob
                 }
                 else if (spell == 2)
                 {
-                    SummonVexes();
+                    await SummonVexesAsync();
                 }
                 else if (spell == 3 && sheep is { Alive: true, IsRemoved: false, Color: 11 } && sheep.Level == Level)
                 {
@@ -65,7 +74,7 @@ public sealed partial class Evoker : PathfinderMob
                 sheep = null;
                 SynchronizeMetadata();
             }
-            return default;
+            return;
         }
         if (AttackTarget is { } enemy && IsValidTarget(enemy))
         {
@@ -90,7 +99,6 @@ public sealed partial class Evoker : PathfinderMob
                 BeginSpell(3, 60, 40, "prepare_wololo");
             }
         }
-        return default;
     }
 
     private void BeginSpell(byte kind, int duration, int delay, string sound)
@@ -102,16 +110,21 @@ public sealed partial class Evoker : PathfinderMob
         PlayMobSound(sound);
     }
 
-    private void SummonVexes()
+    private async ValueTask SummonVexesAsync()
     {
+        var level = Level;
         for (var i = 0; i < 3; i++)
         {
+            // A handler of a vex's target event may have killed the evoker or moved it; then it summons no more.
+            if (!Alive || IsRemoved || !ReferenceEquals(Level, level))
+                return;
+
             var point = (Vector)Position.Floor() + new Vector(Random.Next(-2, 3), 1, Random.Next(-2, 3));
             var vex = (Vex)Level.GetNewEntitySpawner().WithEntityType(EntityType.Vex).AtPosition(new VectorD(point.X + 0.5, point.Y, point.Z + 0.5)).Spawn();
             vex.OwnerUuid = Uuid;
             vex.BoundPosition = point;
             vex.LifeTicks = 20 * Random.Next(30, 120);
-            vex.AttackTarget = AttackTarget;
+            await vex.ChangeTargetAsync(AttackTarget, TargetReason.OwnerTarget);
         }
     }
 
@@ -182,14 +195,15 @@ public sealed partial class Evoker : PathfinderMob
 
 internal sealed class EvokerCastingGoal(Evoker evoker) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => evoker.Casting;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => evoker.Casting;
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         ((Navigator)evoker.Navigator!).Stop();
         evoker.MoveControl.Stop();
+        return default;
 }
 
     public override ValueTask TickAsync()

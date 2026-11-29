@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -16,12 +17,12 @@ public abstract class Fish : PathfinderMob
     protected override bool TakesFallDamage => false;
     protected override int GetExperienceReward() => Random.Next(1, 4);
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(0, new PanicGoal(this, 1.25f));
-        actions.AddGoal(2, new AvoidEntityGoal(this, target => target is IPlayer player &&
+        ai.Goals.Add(0, "minecraft:panic", new PanicGoal(this, 1.25f));
+        ai.Goals.Add(2, "minecraft:avoid_entity", new AvoidEntityGoal(this, target => target is IPlayer player &&
             player.GameMode is not GameMode.Creative and not GameMode.Spectator, 8, 1.6f));
-        actions.AddGoal(4, new FishSwimGoal(this));
+        ai.Goals.Add(4, "minecraft:fish_swim", new FishSwimGoal(this));
     }
 
     protected override VectorD Travel() => VolumeMovement.Travel(this, InWater);
@@ -86,10 +87,10 @@ public abstract class SchoolingFish : Fish
     internal bool HasFollowers => followers.Count > 0;
     internal virtual bool CanJoinSchool(SchoolingFish leader) => leader.Type == Type;
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.RegisterGoals(actions, targets);
-        actions.AddGoal(5, new FollowSchoolGoal(this));
+        base.ConfigureAi(ai);
+        ai.Goals.Add(5, "minecraft:follow_school", new FollowSchoolGoal(this));
     }
 
     internal void LeaveSchool()
@@ -133,7 +134,7 @@ internal sealed class FishSwimGoal(Fish fish) : NavigationGoal(fish, 1)
 {
     private VectorD destination;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (!fish.InWater || fish is SchoolingFish { Leader: not null } || fish.Random.Next(40) != 0)
             return false;
@@ -143,7 +144,11 @@ internal sealed class FishSwimGoal(Fish fish) : NavigationGoal(fish, 1)
         return true;
     }
 
-    public override void Start() => MoveTo(destination);
+    public override ValueTask StartAsync()
+    {
+        MoveTo(destination);
+        return default;
+    }
     public override bool CanContinue() => fish.InWater && Navigation.IsNavigating && fish is not SchoolingFish { Leader: not null };
 }
 
@@ -152,7 +157,7 @@ internal sealed class FollowSchoolGoal(SchoolingFish fish) : NavigationGoal(fish
     private long nextSearch;
     private long nextPath;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (!fish.InWater || fish.HasFollowers)
             return false;
@@ -165,7 +170,11 @@ internal sealed class FollowSchoolGoal(SchoolingFish fish) : NavigationGoal(fish
     }
 
     public override bool CanContinue() => fish.InWater && fish.Leader is { Alive: true, IsRemoved: false } leader && fish.IsInRange(leader, 11);
-    public override void Start() => nextPath = 0;
+    public override ValueTask StartAsync()
+    {
+        nextPath = 0;
+        return default;
+    }
 
     public override ValueTask TickAsync()
     {

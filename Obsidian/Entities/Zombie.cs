@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
 using Obsidian.Net.Packets.Play.Clientbound;
@@ -35,20 +36,32 @@ public partial class Zombie : PathfinderMob, IAgeable
     internal override float EyeHeight => (IsBaby ? 0.93f : 1.74f) * this.AttributeScale;
     internal override float MovementSpeed => base.MovementSpeed * (IsBaby ? 1.5f : 1);
 
-    protected override void RegisterGoals(GoalSelector actionGoals, GoalSelector targetGoals)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
         ((Navigator)Navigator!).CanOpenDoors = CanBreakDoors;
-        actionGoals.AddGoal(1, new BreakDoorGoal(this));
-        actionGoals.AddGoal(3, new ZombieAttackGoal(this));
-        actionGoals.AddGoal(7, new RandomStrollGoal(this, 1));
-        actionGoals.AddGoal(8, new LookAtPlayerGoal(this, 8));
-        actionGoals.AddGoal(8, new RandomLookAroundGoal(this));
-        targetGoals.AddGoal(1, new HurtByTargetGoal(this));
-        targetGoals.AddGoal(2, new NearestAttackableTargetGoal(this, entity => entity is IPlayer));
-        targetGoals.AddGoal(3, new NearestAttackableTargetGoal(this, entity => entity.Type == EntityType.Villager, mustSee: false));
-        targetGoals.AddGoal(3, new NearestAttackableTargetGoal(this, entity => entity.Type == EntityType.IronGolem));
-        targetGoals.AddGoal(5, new NearestAttackableTargetGoal(this, entity => entity.Type == EntityType.Turtle &&
-            entity is IAgeable { IsBaby: true } && entity.MovementFlags.HasFlag(MovementFlags.OnGround)));
+        ai.Goals.Add(1, "minecraft:break_door", new BreakDoorGoal(this));
+        ai.Goals.Add(3, "minecraft:zombie_attack", new ZombieAttackGoal(this));
+        ai.Goals.Add(7, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, entity => entity is IPlayer));
+        ai.TargetGoals.Add(
+            3,
+            "minecraft:nearest_attackable_target_villager",
+            new NearestAttackableTargetGoal(this, entity => entity.Type == EntityType.Villager, mustSee: false));
+        ai.TargetGoals.Add(
+            3,
+            "minecraft:nearest_attackable_target_iron_golem",
+            new NearestAttackableTargetGoal(this, entity => entity.Type == EntityType.IronGolem));
+        ai.TargetGoals.Add(
+            5,
+            "minecraft:nearest_attackable_target_turtle",
+            new NearestAttackableTargetGoal(this, entity => entity.Type == EntityType.Turtle &&
+                entity is IAgeable { IsBaby: true } && entity.MovementFlags.HasFlag(MovementFlags.OnGround)));
     }
 
     protected override async ValueTask TickMobAsync()

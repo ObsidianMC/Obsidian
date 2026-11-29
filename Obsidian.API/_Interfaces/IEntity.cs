@@ -1,4 +1,4 @@
-﻿using Obsidian.API.AI;
+using Obsidian.API.AI;
 using Obsidian.API.Entities;
 
 namespace Obsidian.API;
@@ -22,8 +22,10 @@ public interface IEntity : Data.IAttachmentHolder
     public INavigator? Navigator { get; set; }
 
     /// <summary>
-    /// Gets or sets the AI goals that drive the entity, or <see langword="null"/> if it has none.
+    /// Gets or sets the AI goals that drive the entity, or <see langword="null"/> if it has none. On a mob this is its
+    /// <see cref="IMob.Goals"/> unless replaced.
     /// </summary>
+    [Obsolete("Use IMob.Goals.")]
     public IGoalController? GoalController { get; set; }
 
     /// <summary>

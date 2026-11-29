@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -35,12 +36,15 @@ public sealed partial class Frog : FarmAnimal
         }
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.RegisterGoals(actions, targets);
-        actions.AddGoal(1, new MeleeAttackGoal(this, 1.2f));
-        actions.AddGoal(5, new SeekWaterGoal(this));
-        targets.AddGoal(1, new NearestAttackableTargetGoal(this, target => target is Slime { Size: 1 }));
+        base.ConfigureAi(ai);
+        ai.Goals.Add(1, "minecraft:melee_attack", new MeleeAttackGoal(this, 1.2f));
+        ai.Goals.Add(5, "minecraft:seek_water", new SeekWaterGoal(this));
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, target => target is Slime { Size: 1 }));
     }
 
     protected override IEntity CreateOffspring(Animal mate)

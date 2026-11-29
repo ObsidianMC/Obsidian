@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -26,17 +27,25 @@ public sealed partial class PiglinBrute : PathfinderMob
         SetEquipment(EquipmentSlot.MainHand, ItemsRegistry.GetSingleItem(ItemsRegistry.GoldenAxe));
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
         ((Navigator)Navigator!).CanOpenDoors = true;
-        actions.AddGoal(0, new FloatGoal(this));
-        actions.AddGoal(2, new MeleeAttackGoal(this));
-        actions.AddGoal(5, new RandomStrollGoal(this, 0.6f));
-        actions.AddGoal(6, new LookAtPlayerGoal(this, 8));
-        actions.AddGoal(7, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, target => target is IPlayer && IsInRange(target, 12)));
-        targets.AddGoal(3, new NearestAttackableTargetGoal(this, target => target.Type is EntityType.WitherSkeleton or EntityType.Wither));
+        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(2, "minecraft:melee_attack", new MeleeAttackGoal(this));
+        ai.Goals.Add(5, "minecraft:random_stroll", new RandomStrollGoal(this, 0.6f));
+        ai.Goals.Add(6, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(7, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, target => target is IPlayer && IsInRange(target, 12)));
+        ai.TargetGoals.Add(
+            3,
+            "minecraft:nearest_attackable_target_wither_skeleton",
+            new NearestAttackableTargetGoal(
+                this,
+                target => target.Type is EntityType.WitherSkeleton or EntityType.Wither));
     }
 
     protected override async ValueTask TickMobAsync()

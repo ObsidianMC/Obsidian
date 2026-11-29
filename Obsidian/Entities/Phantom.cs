@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
@@ -39,10 +40,15 @@ public sealed partial class Phantom : PathfinderMob
         Anchor = (Vector)Position.Floor() + new Vector(0, 5, 0);
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(1, new PhantomFlightGoal(this));
-        targets.AddGoal(1, new NearestAttackableTargetGoal(this, target => target is IPlayer && Math.Abs(target.Position.Y - Position.Y) <= 64));
+        ai.Goals.Add(1, "minecraft:phantom_flight", new PhantomFlightGoal(this));
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(
+                this,
+                target => target is IPlayer && Math.Abs(target.Position.Y - Position.Y) <= 64));
     }
 
     protected override ValueTask TickMobAsync()
@@ -100,17 +106,18 @@ internal sealed class PhantomFlightGoal(Phantom phantom) : Goal
     private float height;
     private int direction;
     private int swoopTicks;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => true;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => true;
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         nextSwoop = phantom.AiTick + 200;
         radius = phantom.Random.Next(5, 16);
         height = phantom.Random.Next(-4, 6);
         direction = phantom.Random.Next(2) == 0 ? -1 : 1;
         angle = phantom.Random.NextSingle() * MathF.PI * 2;
+        return default;
     }
 
     public override async ValueTask TickAsync()

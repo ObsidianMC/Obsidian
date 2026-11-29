@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 using Obsidian.Net.Packets.Play.Clientbound;
 
@@ -24,14 +25,19 @@ public partial class Guardian : PathfinderMob
         return default;
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(4, new GuardianAttackGoal(this));
-        actions.AddGoal(7, new RandomStrollGoal(this, 1));
-        actions.AddGoal(8, new LookAtPlayerGoal(this, 8));
-        actions.AddGoal(9, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new NearestAttackableTargetGoal(this, target => (target.Type is EntityType.Player or EntityType.Squid or EntityType.GlowSquid or EntityType.Axolotl) &&
-            (target.Position - Position).MagnitudeSquared() > 9));
+        ai.Goals.Add(4, "minecraft:guardian_attack", new GuardianAttackGoal(this));
+        ai.Goals.Add(7, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(9, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(
+                this,
+                target => (target.Type is EntityType.Player or EntityType.Squid or EntityType.GlowSquid or EntityType.Axolotl) &&
+                    (target.Position - Position).MagnitudeSquared() > 9));
     }
 
     protected override ValueTask TickMobAsync()
@@ -92,18 +98,19 @@ public partial class Guardian : PathfinderMob
 internal sealed class GuardianAttackGoal(Guardian guardian) : Goal
 {
     private int chargeTicks;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => guardian.AttackTarget is { } target && guardian.IsValidTarget(target);
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => guardian.AttackTarget is { } target && guardian.IsValidTarget(target);
 
-    public override bool CanContinue() => CanUse() && (guardian is ElderGuardian ||
+    public override bool CanContinue() => CanStart() && (guardian is ElderGuardian ||
         (guardian.AttackTarget!.Position - guardian.Position).MagnitudeSquared() > 9);
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         chargeTicks = -10;
         ((Navigator)guardian.Navigator!).Stop();
         guardian.MoveControl.Stop();
+        return default;
     }
 
     public override async ValueTask TickAsync()

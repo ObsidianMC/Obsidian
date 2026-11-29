@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.API.Loot;
 using Obsidian.API.World.Generator.RandomSources;
@@ -18,13 +19,16 @@ public sealed partial class ZombifiedPiglin : Zombie
     protected override string? SoundName => "zombified_piglin";
     internal override float MovementSpeed => base.MovementSpeed + (AngerTicks > 0 && !IsBaby ? 0.05f : 0);
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(2, new MeleeAttackGoal(this));
-        actions.AddGoal(7, new RandomStrollGoal(this, 1));
-        actions.AddGoal(8, new LookAtPlayerGoal(this, 8));
-        actions.AddGoal(8, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new NearestAttackableTargetGoal(this, target => AngerTicks > 0 && target.Uuid == AngryAt));
+        ai.Goals.Add(2, "minecraft:melee_attack", new MeleeAttackGoal(this));
+        ai.Goals.Add(7, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, target => AngerTicks > 0 && target.Uuid == AngryAt));
     }
 
     protected override void FinalizeSpawn()
@@ -73,33 +77,52 @@ public sealed partial class ZombifiedPiglin : Zombie
             SoundCategory.Hostile, pitch: pitch);
     }
 
-    private void BecomeAngry(IEntity source)
+    private async ValueTask BecomeAngryAsync(IEntity source, TargetReason reason)
     {
-        if (!IsValidTarget(source) || source.Type == Type) return;
-        if (AngerTicks == 0) angrySoundTick = AiTick + Random.Next(21);
-        AngerTicks = Random.Next(400, 781);
+        if (!IsValidTarget(source) || source.Type == Type)
+            return;
+
+        // Drawn before the event, so a handler cancelling it leaves the piglin's random as it was.
+        int? soundDelay = AngerTicks == 0 ? Random.Next(21) : null;
+        var anger = Random.Next(400, 781);
+        if (!await ChangeTargetAsync(source, reason))
+            return;
+
+        if (soundDelay is int delay)
+            angrySoundTick = AiTick + delay;
+
+        AngerTicks = anger;
         AngryAt = source.Uuid;
-        AttackTarget = source;
     }
 
-    protected override ValueTask OnHurtAsync(IEntity source)
+    protected override async ValueTask OnHurtAsync(IEntity source)
     {
-        if (!ReferenceEquals(source, this)) BecomeAngry(source);
-        return default;
+        if (!ReferenceEquals(source, this))
+            await BecomeAngryAsync(source, TargetReason.HurtBy);
     }
 
-    protected override ValueTask TickMobAsync()
+    protected override async ValueTask TickMobAsync()
     {
-        if (AngerTicks <= 0) return default;
-        if (AttackTarget != null && (!IsValidTarget(AttackTarget) || !IsInRange(AttackTarget, FollowRange))) AttackTarget = null;
+        if (AngerTicks <= 0)
+            return;
+
+        if (AttackTarget != null && (!IsValidTarget(AttackTarget) || !IsInRange(AttackTarget, FollowRange)))
+            AttackTarget = null;
+
         if (AttackTarget is not IPlayer && --AngerTicks == 0)
         {
-            AngryAt = Guid.Empty;
-            AttackTarget = null;
-            SetAggressive(false);
-            return default;
-    }
-        if (MobBitMask.HasFlag(MobBitmask.NoAi)) return default;
+            // A handler cancelling the forgetting keeps the piglin after its target, still aggressive.
+            if (await ChangeTargetAsync(null, TargetReason.Forgotten))
+            {
+                AngryAt = Guid.Empty;
+                SetAggressive(false);
+            }
+
+            return;
+        }
+
+        if (MobBitMask.HasFlag(MobBitmask.NoAi))
+            return;
         if (AiTick >= angrySoundTick)
         {
             PlayMobSound("angry");
@@ -108,13 +131,19 @@ public sealed partial class ZombifiedPiglin : Zombie
         if (AttackTarget is { } target && AiTick >= nextAlert)
         {
             nextAlert = AiTick + Random.Next(80, 121);
-            foreach (var ally in GetEntitiesNear(FollowRange).OfType<ZombifiedPiglin>().Where(ally => ally.Alive && !ally.IsRemoved &&
-                ally.AttackTarget == null && Math.Abs(ally.Position.Y - Position.Y) <= 10 && ally.CanSee(target)))
+            var allies = GetEntitiesNear(FollowRange).OfType<ZombifiedPiglin>().ToArray();
+            foreach (var ally in allies)
             {
-                ally.BecomeAngry(target);
+                // Checked as each ally's turn comes, as an earlier ally's target event may have changed it.
+                var joins = ally.Alive
+                    && !ally.IsRemoved
+                    && ally.AttackTarget == null
+                    && Math.Abs(ally.Position.Y - Position.Y) <= 10
+                    && ally.CanSee(target);
+                if (joins)
+                    await ally.BecomeAngryAsync(target, TargetReason.AlertedByAlly);
             }
         }
-        return default;
     }
 
     protected override ValueTask OnDeathAsync(IEntity source)

@@ -89,7 +89,8 @@ public sealed partial class Strider : FarmAnimal, IItemSteerable
             && !GetEquipment(EquipmentSlot.Saddle).IsAir
             && Mount(player))
         {
-            GoalController?.Pause();
+            // Like vanilla's, its goals keep running while it's ridden; a rider steering it with a warped fungus on a
+            // stick replaces its travel.
         }
         else
         {
@@ -114,15 +115,20 @@ public sealed partial class Strider : FarmAnimal, IItemSteerable
         return true;
     }
 
+    // Like vanilla's Strider.getControllingPassenger: a player holding a warped fungus on a stick, saddled.
+    private protected override IPlayer? SteeringPlayer =>
+        !GetEquipment(EquipmentSlot.Saddle).IsAir
+        && Rider is { } rider
+        && (rider.GetHeldItem()?.Is(ItemsRegistry.WarpedFungusOnAStick) == true
+            || rider.GetOffHandItem()?.Is(ItemsRegistry.WarpedFungusOnAStick) == true)
+            ? rider
+            : null;
+
     protected override void TickRidden()
     {
         base.TickRidden();
         if (Rider == null)
-        {
-            if (GoalController is GoalSelector { IsPaused: true } goals)
-                goals.Resume();
             return;
-        }
         if (Rider.GetHeldItem()?.Is(ItemsRegistry.WarpedFungusOnAStick) != true
             && Rider.GetOffHandItem()?.Is(ItemsRegistry.WarpedFungusOnAStick) != true)
         {
@@ -130,6 +136,7 @@ public sealed partial class Strider : FarmAnimal, IItemSteerable
         }
 
         Yaw = Rider.Yaw;
+        LookControl.SnapHeadYaw(Yaw);
         var boost = boostDuration > 0 ? 1 + 1.15f * MathF.Sin((float)boostTicks / boostDuration * MathF.PI) : 1;
         MoveControl.Ride(MovementSpeed * 0.55f * boost);
     }

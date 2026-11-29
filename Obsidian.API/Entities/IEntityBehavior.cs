@@ -53,6 +53,13 @@ public interface IEntityBehavior
     /// the block at <paramref name="position"/>. Runs on the level's tick; read the level's loaded blocks only.
     /// </summary>
     public bool CanSpawn(ILevel level, Vector position) => true;
+
+    /// <summary>
+    /// Called once per mob of the type, before its first AI tick, whether it was spawned or loaded from a save: add its
+    /// goals here, plugin goals and the server's built-in ones (<see cref="AI.IAiBuilder.Vanilla"/>). A plugin mob
+    /// starts with no goals. <see cref="Events.MobAiConfiguringEventArgs"/> is raised after it.
+    /// </summary>
+    public void ConfigureAi(IMob mob, AI.IAiBuilder ai) { }
 }
 
 /// <summary>

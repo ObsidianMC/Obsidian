@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -46,12 +47,12 @@ public sealed partial class Wither : BossMob
         SynchronizeMetadata();
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(0, new WitherFlightGoal(this));
-        actions.AddGoal(5, new RandomStrollGoal(this, 1));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, CanAttack));
+        ai.Goals.Add(0, "minecraft:wither_flight", new WitherFlightGoal(this));
+        ai.Goals.Add(5, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        ai.TargetGoals.Add(2, "minecraft:nearest_attackable_target", new NearestAttackableTargetGoal(this, CanAttack));
     }
 
     private bool CanAttack(IEntity target) => target is Living && IsValidTarget(target) &&
@@ -234,10 +235,14 @@ public sealed partial class Wither : BossMob
 
     private sealed class WitherFlightGoal(Wither mob) : Goal
     {
-        public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-        public override bool CanUse() => mob.invulnerableTicks > 0 || mob.AttackTarget != null;
-        public override bool RequiresUpdateEveryTick => true;
-        public override void Start() => ((Navigator)mob.Navigator!).Stop();
+        public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+        public override bool CanStart() => mob.invulnerableTicks > 0 || mob.AttackTarget != null;
+        public override bool TickEveryTick => true;
+        public override ValueTask StartAsync()
+        {
+            ((Navigator)mob.Navigator!).Stop();
+            return default;
+        }
         public override void Stop() => mob.MoveControl.Stop();
 
         public override ValueTask TickAsync()

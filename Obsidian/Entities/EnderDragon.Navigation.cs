@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.WorldData;
 using Obsidian.API.World.Generator.RandomSources;
 
@@ -115,7 +116,7 @@ public sealed partial class EnderDragon
         hasFlightDestination = true;
     }
 
-    private void TickHolding()
+    private async ValueTask TickHoldingAsync()
     {
         var distance = (destination - Position).MagnitudeSquared();
         if (hasFlightDestination && distance >= 100 && distance <= 22500 && !MovementFlags.HasFlag(MovementFlags.HorizontalCollision))
@@ -131,11 +132,22 @@ public sealed partial class EnderDragon
                     return;
                 }
                 var target = Level.GetPlayersInRange(arena, 192).Where(IsValidTarget).MinBy(player => (player.Position - arena).MagnitudeSquared());
-                if (target != null && (Random.Next((int)((target.Position - arena).MagnitudeSquared() / 512 + 2)) == 0 || Random.Next(crystals + 2) == 0))
+                var strafes = target != null
+                    && (Random.Next((int)((target.Position - arena).MagnitudeSquared() / 512 + 2)) == 0
+                        || Random.Next(crystals + 2) == 0);
+                if (strafes)
                 {
-                    AttackTarget = target;
-                    SetPhase(DragonPhase.Strafing);
-                    return;
+                    var level = Level;
+                    var accepted = await ChangeTargetAsync(target, TargetReason.NearestTarget);
+                    if (!IsStillIn(DragonPhase.Holding, level))
+                        return;
+
+                    // A handler cancelling the target keeps the dragon circling, as if it had picked no one.
+                    if (accepted)
+                    {
+                        SetPhase(DragonPhase.Strafing);
+                        return;
+                    }
                 }
             }
             var node = NearestFlightNode(Position);

@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using System.Threading;
@@ -37,17 +38,17 @@ public partial class Camel : AbstractHorse, IRideableJumping
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0, Holder.Id: ItemIds.Cactus };
     protected override int GetExperienceReward() => IsBaby ? 0 : Random.Next(1, 4);
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(0, new FloatGoal(this));
-        actions.AddGoal(1, new PanicGoal(this, 1.2f));
-        actions.AddGoal(2, new BreedGoal(this));
-        actions.AddGoal(3, new TemptGoal(this, CanEat, 1.25f));
-        actions.AddGoal(4, new FollowParentGoal(this));
-        actions.AddGoal(5, new CamelSitGoal(this));
-        actions.AddGoal(6, new RandomStrollGoal(this, 1));
-        actions.AddGoal(7, new LookAtPlayerGoal(this, 6));
-        actions.AddGoal(8, new RandomLookAroundGoal(this));
+        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.2f));
+        ai.Goals.Add(2, "minecraft:breed", new BreedGoal(this));
+        ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, CanEat, 1.25f));
+        ai.Goals.Add(4, "minecraft:follow_parent", new FollowParentGoal(this));
+        ai.Goals.Add(5, "minecraft:camel_sit", new CamelSitGoal(this));
+        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
+        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
     }
 
     internal void SetSitting(bool sitting)
@@ -201,15 +202,16 @@ public partial class Camel : AbstractHorse, IRideableJumping
 internal sealed class CamelSitGoal(Camel camel) : Goal
 {
     private long endTick;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look | GoalFlags.Jump;
-    public override bool CanUse() => !camel.HasRider && !camel.IsBaby && !camel.InWater && !camel.InLava &&
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look | GoalControls.Jump;
+    public override bool CanStart() => !camel.HasRider && !camel.IsBaby && !camel.InWater && !camel.InLava &&
         camel.MovementFlags.HasFlag(MovementFlags.OnGround) && camel.AiTick - camel.LastHurtTick > 100 &&
         (camel.IsSitting || camel.Random.Next(500) == 0);
     public override bool CanContinue() => camel.IsSitting && !camel.HasRider && !camel.InWater && !camel.InLava && camel.AiTick < endTick;
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         endTick = camel.AiTick + camel.Random.Next(200, 601);
         camel.SetSitting(true);
+        return default;
     }
     public override void Stop() => camel.SetSitting(false);
 }

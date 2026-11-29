@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 using Obsidian.WorldData;
 
@@ -32,15 +33,18 @@ public sealed partial class SnowGolem : PathfinderMob, IShearable
         return default;
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(1, new SnowGolemAttackGoal(this));
-        actions.AddGoal(2, new RandomStrollGoal(this, 1));
-        actions.AddGoal(3, new LookAtPlayerGoal(this, 6));
-        actions.AddGoal(4, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new NearestAttackableTargetGoal(this, entity => entity is Mob mob &&
-            (mob.Hostile || entity.Type is EntityType.Zombie or EntityType.Husk or EntityType.Skeleton or EntityType.Stray or
-                EntityType.Bogged or EntityType.Parched or EntityType.Creeper or EntityType.Slime), false));
+        ai.Goals.Add(1, "minecraft:snow_golem_attack", new SnowGolemAttackGoal(this));
+        ai.Goals.Add(2, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(3, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
+        ai.Goals.Add(4, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, entity => entity is Mob mob &&
+                (mob.Hostile || entity.Type is EntityType.Zombie or EntityType.Husk or EntityType.Skeleton or EntityType.Stray or
+                    EntityType.Bogged or EntityType.Parched or EntityType.Creeper or EntityType.Slime), false));
     }
 
     protected override async ValueTask TickMobAsync()
@@ -99,9 +103,9 @@ internal sealed class SnowGolemAttackGoal(SnowGolem golem) : NavigationGoal(gole
 {
     private int cooldown;
     private int seenTicks;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => golem.AttackTarget is { } target && golem.IsValidTarget(target);
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => golem.AttackTarget is { } target && golem.IsValidTarget(target);
 
     public override ValueTask TickAsync()
     {
@@ -124,9 +128,10 @@ internal sealed class SnowGolemAttackGoal(SnowGolem golem) : NavigationGoal(gole
         return default;
     }
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         cooldown = 40;
         seenTicks = 0;
+        return default;
 }
 }

@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -28,10 +29,10 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
         return default;
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.RegisterGoals(actions, targets);
-        actions.AddGoal(5, new NautilusFollowOwnerGoal(this));
+        base.ConfigureAi(ai);
+        ai.Goals.Add(5, "minecraft:nautilus_follow_owner", new NautilusFollowOwnerGoal(this));
     }
 
     protected override async ValueTask TickMobAsync()
@@ -116,7 +117,7 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
             && !GetEquipment(EquipmentSlot.Saddle).IsAir
             && Mount(player))
         {
-            GoalController?.Pause();
+            // Like vanilla's, its AI keeps running while it's ridden; a saddled rider steering it replaces its travel.
         }
         else
         {
@@ -126,19 +127,19 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
         return true;
     }
 
+    // Like vanilla's AbstractNautilus.getControllingPassenger: a player on a saddled nautilus.
+    private protected override IPlayer? SteeringPlayer => !GetEquipment(EquipmentSlot.Saddle).IsAir ? Rider : null;
+
     protected override void TickRidden()
     {
         base.TickRidden();
         var charge = Interlocked.Exchange(ref pendingDashCharge, -1);
         if (Rider == null)
-        {
-            if (GoalController is GoalSelector { IsPaused: true } goals)
-                goals.Resume();
             return;
-        }
         if (MobBitMask.HasFlag(MobBitmask.NoAi))
             return;
         Yaw = Rider.Yaw;
+        LookControl.SnapHeadYaw(Yaw);
         Pitch = Rider.Pitch;
         var forward = (Rider.Input.HasFlag(PlayerInput.Forward) ? 1 : 0) - (Rider.Input.HasFlag(PlayerInput.Backward) ? 1 : 0);
         if (InWater)
@@ -201,7 +202,7 @@ internal sealed class NautilusFollowOwnerGoal(Nautilus nautilus) : NavigationGoa
 {
     private IPlayer? owner;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         owner = nautilus.Owner == Guid.Empty ? null : nautilus.Level.GetPlayersInRange(nautilus.Position, 32).FirstOrDefault(player => player.Uuid == nautilus.Owner);
         return owner != null && !nautilus.IsInRange(owner, 8);

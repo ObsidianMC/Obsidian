@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Net;
 
 using Obsidian.API.Inventory;
@@ -42,19 +43,19 @@ public class AbstractHorse : Animal, IRideable
     protected override string? SoundName => Type == EntityType.ZombieHorse ? "zombie_horse" : "horse";
     internal override float JumpPower => GetAttributeValue("minecraft:horse.jump_strength");
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(0, new FloatGoal(this));
-        actions.AddGoal(1, new PanicGoal(this, 1.2f));
+        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.2f));
         if (CanBreedHorse)
         {
-            actions.AddGoal(2, new BreedGoal(this));
-            actions.AddGoal(3, new FollowParentGoal(this));
-            actions.AddGoal(5, new HorseGrazeGoal(this));
+            ai.Goals.Add(2, "minecraft:breed", new BreedGoal(this));
+            ai.Goals.Add(3, "minecraft:follow_parent", new FollowParentGoal(this));
+            ai.Goals.Add(5, "minecraft:horse_graze", new HorseGrazeGoal(this));
         }
-        actions.AddGoal(6, new RandomStrollGoal(this, 1));
-        actions.AddGoal(7, new LookAtPlayerGoal(this, 6));
-        actions.AddGoal(8, new RandomLookAroundGoal(this));
+        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
+        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
     }
 
     protected override bool CanEat(ItemStack? item) => CanBreedHorse && item is { Count: > 0 } &&
@@ -123,13 +124,8 @@ public class AbstractHorse : Animal, IRideable
         if (tamed && await Obsidian.Plugins.ItemBehaviors.UseOnEntityAsync(player, hand, this))
             return true;
 
-        if (!player.Sneaking && Mount(player))
-        {
-            GoalController?.Pause();
-            return true;
-        }
-
-        return false;
+        // Like vanilla's, the horse's goals keep running while it's ridden; a rider steering it replaces its travel.
+        return !player.Sneaking && Mount(player);
     }
 
     private static async ValueTask ConsumeItemAsync(IPlayer player, int slot)
@@ -155,15 +151,14 @@ public class AbstractHorse : Animal, IRideable
         return default;
     }
 
+    // Like vanilla's AbstractHorse.getControllingPassenger: a player on a saddled horse.
+    private protected override IPlayer? SteeringPlayer => SupportsSaddle && HasSaddle ? Rider : null;
+
     protected override void TickRidden()
     {
         base.TickRidden();
         if (Rider == null)
-        {
-            if (GoalController is GoalSelector { IsPaused: true } goals)
-                goals.Resume();
             return;
-        }
         if (!HorseMask.HasFlag(HorseMask.Tamed))
         {
             if (Random.Next(50) != 0)
@@ -187,6 +182,7 @@ public class AbstractHorse : Animal, IRideable
         if (!SupportsSaddle || !HasSaddle)
             return;
         Yaw = Rider.Yaw;
+        LookControl.SnapHeadYaw(Yaw);
         Pitch = Rider.Pitch * 0.5f;
         var input = Rider.Input;
         var forward = (input.HasFlag(PlayerInput.Forward) ? 1f : 0) - (input.HasFlag(PlayerInput.Backward) ? 1f : 0);
@@ -208,21 +204,22 @@ public class AbstractHorse : Animal, IRideable
 internal sealed class HorseGrazeGoal(AbstractHorse horse) : Goal
 {
     private int ticks;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
 
-    public override bool CanUse() => !horse.HasRider && !horse.IsBaby && horse.Random.Next(300) == 0 &&
+    public override bool CanStart() => !horse.HasRider && !horse.IsBaby && horse.Random.Next(300) == 0 &&
         horse.Terrain.GetBlock((Vector)(horse.Position - new VectorD(0, 0.01f, 0)).Floor())?.RegistryId
             == BlockIds.GrassBlock;
 
     public override bool CanContinue() => ticks > 0 && !horse.HasRider;
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         ticks = 50;
         (horse.Navigator as Navigator)?.Stop();
         horse.HorseMask |= HorseMask.Eating;
         horse.SynchronizeMetadata();
+        return default;
     }
 
     public override ValueTask TickAsync()

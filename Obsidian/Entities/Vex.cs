@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -31,14 +32,17 @@ public sealed partial class Vex : PathfinderMob
         BoundPosition ??= (Vector)Position.Floor();
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(4, new VexChargeGoal(this));
-        actions.AddGoal(8, new VexWanderGoal(this));
-        actions.AddGoal(9, new LookAtPlayerGoal(this, 3));
-        actions.AddGoal(10, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, target => target is IPlayer));
+        ai.Goals.Add(4, "minecraft:vex_charge", new VexChargeGoal(this));
+        ai.Goals.Add(8, "minecraft:vex_wander", new VexWanderGoal(this));
+        ai.Goals.Add(9, "minecraft:look_at_player", new LookAtPlayerGoal(this, 3));
+        ai.Goals.Add(10, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, target => target is IPlayer));
     }
 
     protected override async ValueTask TickMobAsync()
@@ -57,7 +61,7 @@ public sealed partial class Vex : PathfinderMob
         if (OwnerUuid != Guid.Empty && AiTick % 20 == 0 &&
             Level.FindEntityInRange(OwnerUuid, Position, 64) is Mob { AttackTarget: { } target } && IsValidTarget(target))
         {
-            AttackTarget = target;
+            await ChangeTargetAsync(target, TargetReason.OwnerTarget);
         }
     }
 
@@ -103,17 +107,19 @@ public sealed partial class Vex : PathfinderMob
 internal sealed class VexChargeGoal(Vex vex) : Goal
 {
     private int ticks;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => vex.AttackTarget is { } target && vex.IsValidTarget(target) && vex.Random.Next(7) == 0;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() =>
+        vex.AttackTarget is { } target && vex.IsValidTarget(target) && vex.Random.Next(7) == 0;
     public override bool CanContinue() => ticks > 0 && vex.AttackTarget is { } target && vex.IsValidTarget(target);
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         ticks = 60;
         vex.Charging = true;
         vex.SynchronizeMetadata();
         vex.PlayMobSound("charge");
+        return default;
     }
 
     public override async ValueTask TickAsync()
@@ -141,10 +147,10 @@ internal sealed class VexWanderGoal(Vex vex) : Goal
 {
     private VectorD destination;
     private int ticks;
-    public override GoalFlags Flags => GoalFlags.Move;
-    public override bool RequiresUpdateEveryTick => true;
+    public override GoalControls Controls => GoalControls.Move;
+    public override bool TickEveryTick => true;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (vex.Random.Next(7) != 0)
             return false;
@@ -154,7 +160,11 @@ internal sealed class VexWanderGoal(Vex vex) : Goal
         return vex.Terrain.IsFree(vex.Dimension.CreateBBFromPosition(destination));
     }
 
-    public override void Start() => ticks = 60;
+    public override ValueTask StartAsync()
+    {
+        ticks = 60;
+        return default;
+    }
     public override bool CanContinue() => ticks > 0 && (destination - vex.Position).MagnitudeSquared() > 1;
 
     public override ValueTask TickAsync()

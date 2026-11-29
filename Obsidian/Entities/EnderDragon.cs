@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
@@ -225,7 +226,7 @@ public sealed partial class EnderDragon : BossMob
         switch (phase)
         {
             case DragonPhase.Holding:
-                TickHolding();
+                await TickHoldingAsync();
                 break;
             case DragonPhase.Hovering:
                 Motion = VectorD.Zero;
@@ -240,7 +241,7 @@ public sealed partial class EnderDragon : BossMob
                 TickLanding();
                 break;
             case DragonPhase.Scanning:
-                TickScanning();
+                await TickScanningAsync();
                 break;
             case DragonPhase.Attacking:
                 TickAttacking();
@@ -315,12 +316,26 @@ public sealed partial class EnderDragon : BossMob
         sittingDamage = 0;
     }
 
-    private void TickScanning()
+    private async ValueTask TickScanningAsync()
     {
         Motion = VectorD.Zero;
-        AttackTarget = Level.GetPlayersInRange(Position, 20)
+        var nearest = Level.GetPlayersInRange(Position, 20)
             .Where(target => IsValidTarget(target) && Math.Abs(target.Position.Y - Position.Y) < 10)
             .MinBy(target => (target.Position - Position).MagnitudeSquared());
+
+        // Finding no one drops the target without the event: the one it had is invalid or out of reach.
+        if (nearest is null)
+        {
+            AttackTarget = null;
+        }
+        else
+        {
+            var level = Level;
+            await ChangeTargetAsync(nearest, TargetReason.NearestTarget);
+            if (!IsStillIn(DragonPhase.Scanning, level))
+                return;
+        }
+
         if (AttackTarget != null)
             Face(AttackTarget.Position);
 
@@ -505,6 +520,14 @@ public sealed partial class EnderDragon : BossMob
         var difference = WrapDegrees(desired - Yaw);
         Yaw = (float)(Yaw + Math.Clamp(difference, -10, 10));
     }
+
+    /// <summary>
+    /// Whether the dragon is still alive, in <paramref name="level"/> and in <paramref name="expected"/>: checked after
+    /// awaiting a target event, whose handlers may kill it (it starts dying), move it or change its phase, before
+    /// applying a phase change made for the state it was in.
+    /// </summary>
+    private bool IsStillIn(DragonPhase expected, ILevel level) =>
+        phase == expected && Alive && !IsRemoved && ReferenceEquals(Level, level);
 
     private void SetPhase(DragonPhase next)
     {
@@ -759,11 +782,10 @@ public sealed partial class EnderDragon : BossMob
             await DamagePartAsync(destroyed, 10, 0);
         }
 
-        if (phase == DragonPhase.Holding && source is IPlayer && IsValidTarget(source))
-        {
-            AttackTarget = source;
+        var provoked = phase == DragonPhase.Holding && source is IPlayer && IsValidTarget(source);
+        var level = Level;
+        if (provoked && await ChangeTargetAsync(source, TargetReason.Provoked) && IsStillIn(DragonPhase.Holding, level))
             SetPhase(DragonPhase.Strafing);
-        }
     }
 
     public override async ValueTask RemoveAsync()

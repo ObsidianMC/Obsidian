@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.WorldData;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
@@ -19,17 +20,23 @@ public sealed partial class Creeper : PathfinderMob
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
     protected override int GetExperienceReward() => 5;
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(1, new FloatGoal(this));
-        actions.AddGoal(2, new CreeperSwellGoal(this));
-        actions.AddGoal(3, new AvoidEntityGoal(this, entity => entity.Type is EntityType.Cat or EntityType.Ocelot, 6, 1.2f));
-        actions.AddGoal(4, new MeleeAttackGoal(this));
-        actions.AddGoal(5, new RandomStrollGoal(this, 0.8f));
-        actions.AddGoal(6, new LookAtPlayerGoal(this, 8));
-        actions.AddGoal(6, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new NearestAttackableTargetGoal(this, entity => entity is IPlayer));
-        targets.AddGoal(2, new HurtByTargetGoal(this));
+        ai.Goals.Add(1, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(2, "minecraft:creeper_swell", new CreeperSwellGoal(this));
+        ai.Goals.Add(
+            3,
+            "minecraft:avoid_entity",
+            new AvoidEntityGoal(this, entity => entity.Type is EntityType.Cat or EntityType.Ocelot, 6, 1.2f));
+        ai.Goals.Add(4, "minecraft:melee_attack", new MeleeAttackGoal(this));
+        ai.Goals.Add(5, "minecraft:random_stroll", new RandomStrollGoal(this, 0.8f));
+        ai.Goals.Add(6, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(6, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, entity => entity is IPlayer));
+        ai.TargetGoals.Add(2, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
     }
 
     protected internal override ValueTask PerformMeleeAttackAsync(IEntity target) => default;
@@ -115,10 +122,14 @@ public sealed partial class Creeper : PathfinderMob
 
 internal sealed class CreeperSwellGoal(Creeper creeper) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => creeper.Swell > 0;
-    public override void Start() => (creeper.Navigator as Navigator)?.Stop();
+    public override GoalControls Controls => GoalControls.Move;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => creeper.Swell > 0;
+    public override ValueTask StartAsync()
+    {
+        (creeper.Navigator as Navigator)?.Stop();
+        return default;
+    }
     public override ValueTask TickAsync()
     {
         (creeper.Navigator as Navigator)?.Stop();
@@ -130,7 +141,7 @@ internal sealed class AvoidEntityGoal(PathfinderMob mob, Func<IEntity, bool> pre
 {
     private IEntity? threat;
     private VectorD destination;
-    public override bool CanUse()
+    public override bool CanStart()
     {
         threat = mob.Level.GetEntitiesInRange(mob.Position, range,
             entity => !ReferenceEquals(entity, mob) && entity.Health > 0 && predicate(entity)).FirstOrDefault();
@@ -139,6 +150,10 @@ internal sealed class AvoidEntityGoal(PathfinderMob mob, Func<IEntity, bool> pre
         destination = point;
         return (point - threat.Position).MagnitudeSquared() > (mob.Position - threat.Position).MagnitudeSquared();
     }
-    public override void Start() => MoveTo(destination);
+    public override ValueTask StartAsync()
+    {
+        MoveTo(destination);
+        return default;
+    }
     public override bool CanContinue() => threat != null && Navigation.IsNavigating;
 }

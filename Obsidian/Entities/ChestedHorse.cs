@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 
 namespace Obsidian.Entities;
@@ -73,12 +74,17 @@ public partial class Llama : ChestedHorse
         TryUpdateAttribute("minecraft:generic.max_health", health);
         Health = health;
     }
-    protected override void RegisterGoals(AI.GoalSelector actions, AI.GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.RegisterGoals(actions, targets);
-        actions.AddGoal(2, new LlamaSpitGoal(this));
-        targets.AddGoal(1, new AI.HurtByTargetGoal(this));
-        targets.AddGoal(2, new AI.NearestAttackableTargetGoal(this, target => target is Wolf { Tamed: false } && IsInRange(target, 16)));
+        base.ConfigureAi(ai);
+        ai.Goals.Add(2, "minecraft:llama_spit", new LlamaSpitGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new AI.HurtByTargetGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new AI.NearestAttackableTargetGoal(
+                this,
+                target => target is Wolf { Tamed: false } && IsInRange(target, 16)));
     }
     protected override IEntity CreateOffspring(Animal mate)
     {
@@ -186,11 +192,13 @@ public sealed partial class Donkey : ChestedHorse
 internal sealed class LlamaSpitGoal(Llama llama) : AI.NavigationGoal(llama, 1.2f)
 {
     private long nextSpit;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => llama.AttackTarget is { Health: > 0 } target && llama.IsValidTarget(target);
-    public override ValueTask TickAsync()
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => llama.AttackTarget is { Health: > 0 } target && llama.IsValidTarget(target);
+    public override async ValueTask TickAsync()
     {
-        if (llama.AttackTarget is not IEntity target) return default;
+        if (llama.AttackTarget is not IEntity target)
+            return;
+
         llama.LookControl.LookAt(target);
         if (!llama.IsInRange(target, 10) || !llama.CanSee(target))
         {
@@ -204,9 +212,11 @@ internal sealed class LlamaSpitGoal(Llama llama) : AI.NavigationGoal(llama, 1.2f
                 nextSpit = llama.AiTick + 40;
                 llama.Level.SpawnEntity(new MobProjectile(llama, EntityType.LlamaSpit, llama.EyePosition, target.Position + new VectorD(0, target.Dimension.Height / 3, 0) - llama.EyePosition));
                 llama.PlayMobSound("spit");
-                if (target is not Wolf) llama.AttackTarget = null;
+
+                // A llama lets go after one spit, unless it's spitting at a wolf.
+                if (target is not Wolf)
+                    await llama.ChangeTargetAsync(null, TargetReason.Forgotten);
             }
         }
-        return default;
     }
 }

@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -58,12 +59,12 @@ public sealed partial class Goat : FarmAnimal
         return await base.InteractAsync(player, hand);
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.RegisterGoals(actions, targets);
+        base.ConfigureAi(ai);
         // Vanilla's Goat constructor sets canFloat.
         ((Navigator)Navigator!).CanFloat = true;
-        actions.AddGoal(1, new GoatRamGoal(this));
+        ai.Goals.Add(1, "minecraft:goat_ram", new GoatRamGoal(this));
     }
 
     internal bool StartRam()
@@ -190,11 +191,15 @@ public sealed partial class Goat : FarmAnimal
 
 internal sealed class GoatRamGoal(Goat goat) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look | GoalFlags.Jump;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => goat.StartRam();
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look | GoalControls.Jump;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => goat.StartRam();
     public override bool CanContinue() => goat.IsRamming;
-    public override void Start() => ((Navigator)goat.Navigator!).Stop();
+    public override ValueTask StartAsync()
+    {
+        ((Navigator)goat.Navigator!).Stop();
+        return default;
+    }
     public override ValueTask TickAsync() => goat.RamAsync();
     public override void Stop() => goat.FinishRam();
 }

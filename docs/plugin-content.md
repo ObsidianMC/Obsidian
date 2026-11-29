@@ -1079,8 +1079,8 @@ var golem = registry.RegisterEntity("ruby:golem", new EntityProperties
 level.SpawnEntity(position, golem);
 ```
 
-A plugin's entities are mobs by default: they fall, take damage and run the goals given through
-`IEntity.GoalController`. With `Kind = EntityKind.Projectile` they fly along the motion they're spawned with, slowed by
+A plugin's entities are mobs by default: they fall, take damage and run the goals their behaviour gives them (see
+[AI](#ai)). With `Kind = EntityKind.Projectile` they fly along the motion they're spawned with, slowed by
 drag and pulled down by `Gravity`, and call `IEntityBehavior.HitAsync` on the first block or living entity in their
 way, which removes them; spawn them with `level.SpawnEntity(position, type, motion, owner)`. With `EntityKind.Object`
 they fall and rest where they land. Every kind calls the type's behaviour each tick and when a player uses it:
@@ -1113,6 +1113,83 @@ registry.RegisterEntity("ruby:strider", new EntityProperties
 });
 ```
 
+### AI
+
+Every mob, vanilla or a plugin's, is an `IMob`, with two goal sets like vanilla's selectors: `Goals`, which move and
+act, and `TargetGoals`, which choose its `Target`. A plugin mob starts with no goals; its behaviour's
+`ConfigureAi(mob, ai)` adds them, once per mob, before its first AI tick, whether it was spawned or loaded. Goals derive
+from `MobGoal`, and `ai.Vanilla` builds the server's own: `Float`, `MeleeAttack`, `RandomStroll`, `LookAtPlayer`,
+`RandomLookAround`, `Panic`, `HurtByTarget` and `NearestTarget<T>`.
+
+```csharp
+sealed class GolemBehavior : IEntityBehavior
+{
+    public void ConfigureAi(IMob mob, IAiBuilder ai)
+    {
+        ai.Goals.Add(0, "minecraft:float", ai.Vanilla.Float());
+        ai.Goals.Add(1, "minecraft:melee_attack", ai.Vanilla.MeleeAttack(speed: 1));
+        ai.Goals.Add(4, "ruby:guard_ore", new GuardOreGoal(mob));
+        ai.Goals.Add(5, "minecraft:random_stroll", ai.Vanilla.RandomStroll(speed: 0.8f));
+        ai.Goals.Add(6, "minecraft:look_at_player", ai.Vanilla.LookAtPlayer(range: 8));
+
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", ai.Vanilla.HurtByTarget());
+        ai.TargetGoals.Add(2, "minecraft:nearest_attackable_target", ai.Vanilla.NearestTarget<IPlayer>());
+    }
+}
+```
+
+The selector works as vanilla's: lower priorities win, goals sharing a `GoalControls` (Move, Look, Jump, Target) don't
+run together, and which goals run is updated every other tick, `TickEveryTick` goals ticking in between. Each goal has
+an identifier in its set; adding one twice throws. `Remove(id)` stops and removes a goal, `Replace(id, goal)` swaps it
+keeping its priority, and `Entries` lists them. Changes made while the set ticks or stops goals, from a goal or an event
+handler, apply in order once it's done. `Disable(controls)` stops the running goals holding those controls on the next
+update and keeps such goals from starting until `Enable`, like vanilla's disabled flags. Riding sets them too, every 5
+ticks as vanilla does: a mob steering the mob disables its Move, Look and Jump goals, and riding a boat its Jump goals;
+a player steering disables nothing, and `Enable` doesn't undo riding's.
+
+The server's mobs add their goals the same way, under `minecraft:` and vanilla's goal class name in snake case
+(`minecraft:random_stroll`, `minecraft:zombie_attack`). Where one mob has two goals of a class, the later ones say what
+they're for, like a zombie's `minecraft:nearest_attackable_target_villager`. `MobAiConfiguringEventArgs` is raised for
+every mob after its own configuration, so a plugin can change vanilla mobs:
+
+```csharp
+registry.MapEvent<MobAiConfiguringEventArgs>(e =>
+{
+    if (e.Mob.Type == EntityType.Zombie)
+        e.Ai.Goals.Remove("minecraft:random_stroll");
+
+    return ValueTask.CompletedTask;
+});
+```
+
+Goals a plugin adds, its own or built-in ones, are removed from every mob when it unloads. A goal may await work that
+finishes within the tick, like damage or events, never I/O or delays: the selector awaits each in turn, so a delay
+stalls the level's tick.
+
+`SetTargetAsync(target, reason)` sets the target through a cancellable `MobTargetEventArgs`, which the server's target
+goals raise too (as `NearestTarget`, `HurtBy`, `AlertedByAlly` or `Defend`); a cancelled one leaves the target as it
+was. Species that target on their own raise it as well:
+
+- `HurtBy` and `AlertedByAlly`: an enderman, polar bear, warden or zombified piglin turning on what hurt it, and polar
+  bears and zombified piglins joining in.
+- `NearestTarget`: a ghast picking the nearest player it sees, the ender dragon picking a player to strafe or to face
+  as it sits on the portal.
+- `Provoked`: an enderman a player stared at or that it's still angry at, a creaking a player looked at, a warden
+  roaring at what it's angriest at, the dragon after a player destroyed an end crystal.
+- `OwnerTarget`: a vex taking its evoker's target, as it's summoned and while it lives.
+- `Forgotten`, with no target: anger running out (bees, endermen, polar bears, zombified piglins), a bee after
+  stinging, a llama after spitting, a panda after biting, a creaking going dormant, a hoglin fleeing warped fungus.
+
+Cancelled, the mob keeps the target it had and skips what came with the new one: an enderman, polar bear or zombified
+piglin doesn't get angry, a creaking stays dormant, a warden doesn't roar and the dragon doesn't strafe. A cancelled
+`Forgotten` keeps the target, and an enderman or zombified piglin stays aggressive. A target that's no longer valid
+(it died or left, or the mob can't have one) is cleared without the event, as are a few changes made in synchronous
+code; see the [known gaps](known-gaps/mob-ai-api.md).
+
+`AiEnabled` is vanilla's NoAI: off, the mob runs no goals, navigation or controls and, unless a player steers it,
+doesn't travel. `IGoal` and `IEntity.GoalController` still work but are obsolete: an `IGoal` runs every tick at the last
+priority, holding Move, Look and Jump.
+
 ### Riding and flying
 
 A player who isn't sneaking mounts a plugin's mob by using it when the behaviour's `CanMount(entity, player)` says
@@ -1121,8 +1198,9 @@ with a free seat), `IEntity.StopRiding()` takes it off, and `IEntity.Vehicle` is
 too, see [Travel and portals](#travel-and-portals)); sneaking dismounts,
 as in vanilla. Riding reads use read-only passenger snapshots and never wait for inventory transfers. From an
 inventory hook, mounting and dismounting wait until its transaction releases the click locks; `StartRiding` returns
-true when queued, and the seat and cycle checks run on delivery. The first passenger steers, and the mob's goals
-pause meanwhile: a walking mob like a horse (its `MovementSpeed`, a quarter of it backwards, half of it sideways,
+true when queued, and the seat and cycle checks run on delivery. The first passenger steers, while the mob's goals
+keep running as a vanilla mount's do (the steering replaces its own travel and turns its head): a walking mob like
+a horse (its `MovementSpeed`, a quarter of it backwards, half of it sideways,
 jumping with jump), and a mob with
 `Movement = EntityMovementMode.Flying` like a happy ghast, towards where the rider looks, strafing sideways and rising
 with jump, gaining a tenth of its `FlyingSpeed` each tick. Flying mobs have no gravity or fall damage, and their goals

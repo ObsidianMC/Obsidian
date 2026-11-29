@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
@@ -19,16 +20,24 @@ public sealed partial class Ravager : PathfinderMob
     protected override int GetExperienceReward() => 20;
     internal override float MovementSpeed => attackTicks > 0 || stunTicks > 0 || roarTicks > 0 ? 0 : movementSpeed;
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(0, new FloatGoal(this));
-        actions.AddGoal(4, new RavagerMeleeGoal(this));
-        actions.AddGoal(5, new RandomStrollGoal(this, 0.4f));
-        actions.AddGoal(6, new LookAtPlayerGoal(this, 6));
-        actions.AddGoal(10, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, target => target is IPlayer));
-        targets.AddGoal(3, new NearestAttackableTargetGoal(this, target => target.Type is EntityType.Villager or EntityType.IronGolem or EntityType.WanderingTrader));
+        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(4, "minecraft:ravager_melee", new RavagerMeleeGoal(this));
+        ai.Goals.Add(5, "minecraft:random_stroll", new RandomStrollGoal(this, 0.4f));
+        ai.Goals.Add(6, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
+        ai.Goals.Add(10, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, target => target is IPlayer));
+        ai.TargetGoals.Add(
+            3,
+            "minecraft:nearest_attackable_target_villager",
+            new NearestAttackableTargetGoal(
+                this,
+                target => target.Type is EntityType.Villager or EntityType.IronGolem or EntityType.WanderingTrader));
     }
 
     internal bool CanAttack => stunTicks == 0 && roarTicks == 0;
@@ -132,6 +141,6 @@ public sealed partial class Ravager : PathfinderMob
 
 internal sealed class RavagerMeleeGoal(Ravager ravager) : MeleeAttackGoal(ravager)
 {
-    public override bool CanUse() => ravager.CanAttack && base.CanUse();
+    public override bool CanStart() => ravager.CanAttack && base.CanStart();
     public override bool CanContinue() => ravager.CanAttack && base.CanContinue();
 }

@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 
 namespace Obsidian.Entities;
@@ -61,19 +62,19 @@ public sealed partial class Pig : Animal, IItemSteerable
 
         return default;
     }
-    protected override void RegisterGoals(AI.GoalSelector actionGoals, AI.GoalSelector targetGoals)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actionGoals.AddGoal(0, new AI.FloatGoal(this));
-        actionGoals.AddGoal(1, new AI.PanicGoal(this, 1.25f));
-        actionGoals.AddGoal(3, new AI.BreedGoal(this));
-        actionGoals.AddGoal(
-            4,
+        ai.Goals.Add(0, "minecraft:float", new AI.FloatGoal(this));
+        ai.Goals.Add(1, "minecraft:panic", new AI.PanicGoal(this, 1.25f));
+        ai.Goals.Add(3, "minecraft:breed", new AI.BreedGoal(this));
+        ai.Goals.Add(
+            4, "minecraft:tempt",
             new AI.TemptGoal(this, item => item is { Count: > 0, Holder.Id: ItemIds.CarrotOnAStick }));
-        actionGoals.AddGoal(4, new AI.TemptGoal(this, IsFood));
-        actionGoals.AddGoal(5, new AI.FollowParentGoal(this));
-        actionGoals.AddGoal(6, new AI.RandomStrollGoal(this, 1));
-        actionGoals.AddGoal(7, new AI.LookAtPlayerGoal(this, 6));
-        actionGoals.AddGoal(8, new AI.RandomLookAroundGoal(this));
+        ai.Goals.Add(4, "minecraft:tempt_food", new AI.TemptGoal(this, IsFood));
+        ai.Goals.Add(5, "minecraft:follow_parent", new AI.FollowParentGoal(this));
+        ai.Goals.Add(6, "minecraft:random_stroll", new AI.RandomStrollGoal(this, 1));
+        ai.Goals.Add(7, "minecraft:look_at_player", new AI.LookAtPlayerGoal(this, 6));
+        ai.Goals.Add(8, "minecraft:random_look_around", new AI.RandomLookAroundGoal(this));
     }
 
     internal static bool IsFood(Obsidian.API.Inventory.ItemStack? item) => item is { Count: > 0 } &&
@@ -150,6 +151,15 @@ public sealed partial class Pig : Animal, IItemSteerable
         }
         MoveControl.Ride(MovementSpeed * 0.225f * boost);
     }
+
+    // Like vanilla's Pig.getControllingPassenger: a player holding a carrot on a stick on a saddled pig.
+    private protected override IPlayer? SteeringPlayer =>
+        HasSaddle
+        && Rider is { } rider
+        && (rider.GetHeldItem() is { Count: > 0, Holder.Id: ItemIds.CarrotOnAStick }
+            || rider.GetOffHandItem() is { Count: > 0, Holder.Id: ItemIds.CarrotOnAStick })
+            ? rider
+            : null;
 
     public bool HasSaddle
     {

@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
@@ -30,16 +31,16 @@ public sealed partial class WanderingTrader : AgeableMob
         return true;
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
         ((Navigator)Navigator!).CanOpenDoors = true;
-        actions.AddGoal(0, new FloatGoal(this));
-        actions.AddGoal(1, new PanicGoal(this, 0.5f));
-        actions.AddGoal(1, new TraderAvoidGoal(this));
-        actions.AddGoal(2, new TraderWanderGoal(this));
-        actions.AddGoal(7, new RandomStrollGoal(this, 1));
-        actions.AddGoal(9, new LookAtPlayerGoal(this, 3));
-        actions.AddGoal(10, new RandomLookAroundGoal(this));
+        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 0.5f));
+        ai.Goals.Add(1, "minecraft:trader_avoid", new TraderAvoidGoal(this));
+        ai.Goals.Add(2, "minecraft:trader_wander", new TraderWanderGoal(this));
+        ai.Goals.Add(7, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(9, "minecraft:look_at_player", new LookAtPlayerGoal(this, 3));
+        ai.Goals.Add(10, "minecraft:random_look_around", new RandomLookAroundGoal(this));
     }
 
     protected override async ValueTask TickMobAsync()
@@ -101,7 +102,7 @@ internal sealed class TraderAvoidGoal(WanderingTrader trader) : NavigationGoal(t
     private IEntity? threat;
     private VectorD destination;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         threat = trader.GetEntitiesNear(12).Where(entity => entity.Type is EntityType.Zombie or EntityType.Husk or
             EntityType.ZombieVillager or EntityType.Drowned or EntityType.Evoker or EntityType.Vindicator or EntityType.Pillager or
@@ -113,14 +114,19 @@ internal sealed class TraderAvoidGoal(WanderingTrader trader) : NavigationGoal(t
         return (point - threat.Position).MagnitudeSquared() > (trader.Position - threat.Position).MagnitudeSquared();
     }
 
-    public override void Start() => MoveTo(destination);
+    public override ValueTask StartAsync()
+    {
+        MoveTo(destination);
+        return default;
+    }
     public override bool CanContinue() => threat != null && trader.IsValidTarget(threat) && trader.IsInRange(threat, 16) && Navigation.IsNavigating;
 }
 
 internal sealed class TraderWanderGoal(WanderingTrader trader) : NavigationGoal(trader, 0.35f)
 {
-    public override bool CanUse() => trader.WanderTarget is { } target && (trader.Position - (VectorD)target).MagnitudeSquared() > 4;
-    public override bool CanContinue() => CanUse();
+    public override bool CanStart() =>
+        trader.WanderTarget is { } target && (trader.Position - (VectorD)target).MagnitudeSquared() > 4;
+    public override bool CanContinue() => CanStart();
 
     public override ValueTask TickAsync()
     {

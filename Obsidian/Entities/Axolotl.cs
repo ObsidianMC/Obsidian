@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -31,16 +32,19 @@ public sealed partial class Axolotl : FarmAnimal
         return await base.InteractAsync(player, hand);
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.RegisterGoals(actions, targets);
-        actions.AddGoal(0, new AxolotlPlayDeadGoal(this));
-        actions.AddGoal(1, new MeleeAttackGoal(this, 1.5f));
-        actions.AddGoal(5, new SeekWaterGoal(this));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, target => InWater && PlayingDeadTicks == 0 && huntingCooldown == 0 &&
-            target.Type is EntityType.Squid or EntityType.GlowSquid or EntityType.Tadpole or EntityType.Cod or EntityType.Salmon or
-                EntityType.TropicalFish or EntityType.Pufferfish or EntityType.Drowned or EntityType.Guardian or EntityType.ElderGuardian));
+        base.ConfigureAi(ai);
+        ai.Goals.Add(0, "minecraft:axolotl_play_dead", new AxolotlPlayDeadGoal(this));
+        ai.Goals.Add(1, "minecraft:melee_attack", new MeleeAttackGoal(this, 1.5f));
+        ai.Goals.Add(5, "minecraft:seek_water", new SeekWaterGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, target => InWater && PlayingDeadTicks == 0 && huntingCooldown == 0 &&
+                target.Type is EntityType.Squid or EntityType.GlowSquid or EntityType.Tadpole or EntityType.Cod or EntityType.Salmon or
+                    EntityType.TropicalFish or EntityType.Pufferfish or EntityType.Drowned or EntityType.Guardian or EntityType.ElderGuardian));
     }
 
     protected override IEntity CreateOffspring(Animal mate)
@@ -149,9 +153,13 @@ public sealed partial class Axolotl : FarmAnimal
 
 internal sealed class AxolotlPlayDeadGoal(Axolotl axolotl) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Jump | GoalFlags.Look;
-    public override bool CanUse() => axolotl.PlayingDeadTicks > 0 && axolotl.InWater;
-    public override void Start() => ((Navigator)axolotl.Navigator!).Stop();
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Jump | GoalControls.Look;
+    public override bool CanStart() => axolotl.PlayingDeadTicks > 0 && axolotl.InWater;
+    public override ValueTask StartAsync()
+    {
+        ((Navigator)axolotl.Navigator!).Stop();
+        return default;
+    }
 
     public override ValueTask TickAsync()
     {

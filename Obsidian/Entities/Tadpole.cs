@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
@@ -35,11 +36,11 @@ public sealed partial class Tadpole : PathfinderMob, IAgeLockable
     protected override bool TakesFallDamage => false;
     protected override string? SoundName => "tadpole";
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(1, new PanicGoal(this, 1.25f));
-        actions.AddGoal(2, new SeekWaterGoal(this));
-        actions.AddGoal(6, new RandomStrollGoal(this, 1));
+        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.25f));
+        ai.Goals.Add(2, "minecraft:seek_water", new SeekWaterGoal(this));
+        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
     }
 
     protected override VectorD Travel() => VolumeMovement.Travel(this, InWater);
@@ -128,7 +129,7 @@ internal sealed class SeekWaterGoal(PathfinderMob mob, bool onlyDuringDay = fals
 {
     private VectorD destination;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (mob.InWater || onlyDuringDay && (mob.Level.DayTime is < 0 or >= 12000) || mob.Random.Next(20) != 0)
             return false;
@@ -152,6 +153,10 @@ internal sealed class SeekWaterGoal(PathfinderMob mob, bool onlyDuringDay = fals
         return false;
     }
 
-    public override void Start() => MoveTo(destination);
+    public override ValueTask StartAsync()
+    {
+        MoveTo(destination);
+        return default;
+    }
     public override bool CanContinue() => !mob.InWater && Navigation.IsNavigating;
 }

@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -33,11 +34,11 @@ public sealed partial class Turtle : FarmAnimal
 
     protected override void FinalizeSpawn() => Home = (Vector)Position.Floor();
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.RegisterGoals(actions, targets);
-        actions.AddGoal(3, new TurtleLayEggGoal(this));
-        actions.AddGoal(5, new SeekWaterGoal(this));
+        base.ConfigureAi(ai);
+        ai.Goals.Add(3, "minecraft:turtle_lay_egg", new TurtleLayEggGoal(this));
+        ai.Goals.Add(5, "minecraft:seek_water", new SeekWaterGoal(this));
     }
 
     protected override IEntity CreateOffspring(Animal mate)
@@ -108,9 +109,9 @@ internal sealed class TurtleLayEggGoal(Turtle turtle) : NavigationGoal(turtle, 1
 {
     private Vector point;
     private int ticks;
-    public override bool RequiresUpdateEveryTick => true;
+    public override bool TickEveryTick => true;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (!turtle.HasEgg)
             return false;
@@ -127,10 +128,11 @@ internal sealed class TurtleLayEggGoal(Turtle turtle) : NavigationGoal(turtle, 1
         return false;
     }
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         ticks = 0;
         MoveTo(new VectorD(point.X + 0.5, point.Y, point.Z + 0.5));
+        return default;
     }
 
     public override bool CanContinue() => turtle.HasEgg && turtle.AiTick - turtle.LastHurtTick > 100 && ticks < 1000;

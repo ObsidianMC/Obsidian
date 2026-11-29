@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -28,12 +29,17 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0 } && TagsRegistry.Item.HappyGhastFood.Entries.Contains(item.Holder.Id);
     protected override VectorD Travel() => VolumeMovement.Travel(this, true);
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(0, new PanicGoal(this, 2));
-        actions.AddGoal(1, new TemptGoal(this, item => CanEat(item) || item is { Count: > 0 } && item.Holder.UnlocalizedName.EndsWith("_harness", StringComparison.Ordinal), 1));
-        actions.AddGoal(2, new RandomStrollGoal(this, 1));
-        actions.AddGoal(3, new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(0, "minecraft:panic", new PanicGoal(this, 2));
+        ai.Goals.Add(
+            1,
+            "minecraft:tempt",
+            new TemptGoal(
+                this,
+                item => CanEat(item) || item is { Count: > 0 } && item.Holder.UnlocalizedName.EndsWith("_harness", StringComparison.Ordinal), 1));
+        ai.Goals.Add(2, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(3, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
     }
 
     protected override async ValueTask TickMobAsync()
@@ -110,27 +116,23 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
         if (await Obsidian.Plugins.ItemBehaviors.UseOnEntityAsync(player, hand, this))
             return true;
 
-        if (!player.Sneaking && !GetEquipment(EquipmentSlot.Body).IsAir && Mount(player))
-        {
-            GoalController?.Pause();
-            return true;
-        }
-
-        return false;
+        // Like vanilla's, its goals keep running while it's ridden; a harnessed rider steering it replaces its travel.
+        return !player.Sneaking && !GetEquipment(EquipmentSlot.Body).IsAir && Mount(player);
     }
+
+    // Like vanilla's HappyGhast.getControllingPassenger: a player on a harnessed ghast off its still timeout.
+    private protected override IPlayer? SteeringPlayer =>
+        !GetEquipment(EquipmentSlot.Body).IsAir && stillTimeout == 0 ? Rider : null;
 
     protected override void TickRidden()
     {
         base.TickRidden();
         if (Rider == null)
-        {
-            if (GoalController is GoalSelector { IsPaused: true } goals)
-                goals.Resume();
             return;
-        }
         if (MobBitMask.HasFlag(MobBitmask.NoAi))
             return;
         Yaw = Rider.Yaw;
+        LookControl.SnapHeadYaw(Yaw);
         Pitch = Rider.Pitch;
         var forward = (Rider.Input.HasFlag(PlayerInput.Forward) ? 1f : 0) - (Rider.Input.HasFlag(PlayerInput.Backward) ? 0.5f : 0);
         var sideways = (Rider.Input.HasFlag(PlayerInput.Left) ? 1f : 0) - (Rider.Input.HasFlag(PlayerInput.Right) ? 1f : 0);

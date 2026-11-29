@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.WorldData;
@@ -86,22 +87,31 @@ public sealed partial class Wolf : Animal
         SoundVariant = Random.Next(7);
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(1, new FloatGoal(this));
-        actions.AddGoal(2, new WolfSitGoal(this));
-        actions.AddGoal(3, new AvoidEntityGoal(this, entity => entity.Type == EntityType.Llama && !Tamed, 24, 1.5f));
-        actions.AddGoal(4, new MeleeAttackGoal(this));
-        actions.AddGoal(5, new WolfFollowOwnerGoal(this));
-        actions.AddGoal(6, new BreedGoal(this));
-        actions.AddGoal(7, new RandomStrollGoal(this, 1));
-        actions.AddGoal(8, new LookAtPlayerGoal(this, 8));
-        actions.AddGoal(9, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new WolfRetaliateGoal(this));
-        targets.AddGoal(4, new NearestAttackableTargetGoal(this, entity => !Tamed && !OrderedToSit &&
-            entity.Type is EntityType.Sheep or EntityType.Rabbit or EntityType.Fox));
-        targets.AddGoal(5, new NearestAttackableTargetGoal(this, entity => !OrderedToSit &&
-            entity.Type is EntityType.Skeleton or EntityType.Stray or EntityType.Bogged or EntityType.Parched));
+        ai.Goals.Add(1, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(2, "minecraft:wolf_sit", new WolfSitGoal(this));
+        ai.Goals.Add(
+            3,
+            "minecraft:avoid_entity",
+            new AvoidEntityGoal(this, entity => entity.Type == EntityType.Llama && !Tamed, 24, 1.5f));
+        ai.Goals.Add(4, "minecraft:melee_attack", new MeleeAttackGoal(this));
+        ai.Goals.Add(5, "minecraft:wolf_follow_owner", new WolfFollowOwnerGoal(this));
+        ai.Goals.Add(6, "minecraft:breed", new BreedGoal(this));
+        ai.Goals.Add(7, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(9, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:wolf_retaliate", new WolfRetaliateGoal(this));
+        ai.TargetGoals.Add(
+            4,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, entity => !Tamed && !OrderedToSit &&
+                entity.Type is EntityType.Sheep or EntityType.Rabbit or EntityType.Fox));
+        ai.TargetGoals.Add(
+            5,
+            "minecraft:nearest_attackable_target_skeleton",
+            new NearestAttackableTargetGoal(this, entity => !OrderedToSit &&
+                entity.Type is EntityType.Skeleton or EntityType.Stray or EntityType.Bogged or EntityType.Parched));
     }
 
     internal bool CanAttack(IEntity target) => IsValidTarget(target) && target.Type is not EntityType.Creeper and not EntityType.Ghast &&
@@ -146,6 +156,8 @@ public sealed partial class Wolf : Animal
         }
         if (AngerTicks > 0 && --AngerTicks == 0)
         {
+            // Cleared without MobTargetEventArgs: an untamed wolf's retaliate goal stops with its anger and clears
+            // the target in its synchronous Stop anyway, so a cancelled event couldn't keep it.
             AttackTarget = null;
             AngryAt = Guid.Empty;
             SetAggressive(false);
@@ -333,16 +345,18 @@ public sealed partial class Wolf : Animal
 
 internal sealed class WolfSitGoal(Wolf wolf) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Jump;
-    public override bool CanUse() => wolf.Tamed && wolf.OrderedToSit && !wolf.InWater && wolf.MovementFlags.HasFlag(MovementFlags.OnGround);
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Jump;
+    public override bool CanStart() =>
+        wolf.Tamed && wolf.OrderedToSit && !wolf.InWater && wolf.MovementFlags.HasFlag(MovementFlags.OnGround);
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         var navigation = (Navigator)wolf.Navigator!;
         navigation.Stop();
         navigation.IsPaused = true;
         wolf.IsSitting = true;
         wolf.SynchronizeMetadata();
+        return default;
     }
 
     public override void Stop()
@@ -359,9 +373,9 @@ internal sealed class WolfFollowOwnerGoal(Wolf wolf) : NavigationGoal(wolf, 1)
 {
     private IPlayer? owner;
     private long nextPath;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         owner = wolf.Level.Players.Values.FirstOrDefault(player => player.Uuid == wolf.Owner && player.Health > 0 && player.GameMode != GameMode.Spectator);
         return wolf.Tamed && !wolf.OrderedToSit && wolf.AttackTarget == null && owner != null && (owner.Position - wolf.Position).MagnitudeSquared() > 100;
@@ -403,18 +417,22 @@ internal sealed class WolfRetaliateGoal(Wolf wolf) : Goal
 {
     private long handledTick = -100;
     private IEntity? candidate;
-    public override GoalFlags Flags => GoalFlags.Target;
+    public override GoalControls Controls => GoalControls.Target;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         candidate = wolf.AlertedTarget ?? (handledTick != wolf.LastHurtTick ? wolf.LastAttacker : null);
         return candidate != null && wolf.CanAttack(candidate);
     }
 
-    public override void Start()
+    public override async ValueTask StartAsync()
     {
+        var reason = wolf.AlertedTarget is not null ? TargetReason.AlertedByAlly : TargetReason.HurtBy;
         handledTick = wolf.LastHurtTick;
-        wolf.AttackTarget = candidate;
+        wolf.AlertedTarget = null;
+        if (!await wolf.ChangeTargetAsync(candidate, reason))
+            return;
+
         if (!wolf.Tamed)
         {
             wolf.AngryAt = candidate!.Uuid;
@@ -422,7 +440,6 @@ internal sealed class WolfRetaliateGoal(Wolf wolf) : Goal
                 wolf.AngerTicks = wolf.Random.Next(400, 800);
             wolf.SynchronizeMetadata();
         }
-        wolf.AlertedTarget = null;
         wolf.OrderedToSit = false;
         if (!wolf.Tamed)
         {
@@ -438,5 +455,5 @@ internal sealed class WolfRetaliateGoal(Wolf wolf) : Goal
     public override bool CanContinue() => wolf.AttackTarget is { } target && wolf.CanAttack(target) &&
         (wolf.Tamed || wolf.AngerTicks > 0) && (target.Position - wolf.Position).MagnitudeSquared() < wolf.FollowRange * wolf.FollowRange;
 
-    public override void Stop() => wolf.AttackTarget = null;
+    public override void Stop() => wolf.ClearTarget();
 }

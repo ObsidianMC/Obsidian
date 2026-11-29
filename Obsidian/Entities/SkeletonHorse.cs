@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
@@ -20,10 +21,10 @@ public sealed partial class SkeletonHorse : AbstractHorse
         Health = 15;
     }
 
-    protected override void RegisterGoals(AI.GoalSelector actions, AI.GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.RegisterGoals(actions, targets);
-        actions.AddGoal(1, new SkeletonHorseRiderGoal(this));
+        base.ConfigureAi(ai);
+        ai.Goals.Add(1, "minecraft:skeleton_horse_rider", new SkeletonHorseRiderGoal(this));
     }
 
     internal IEntity? RiderTarget => skeletonRider?.AttackTarget;
@@ -115,8 +116,8 @@ public sealed partial class SkeletonHorse : AbstractHorse
 
 internal sealed class SkeletonHorseRiderGoal(SkeletonHorse horse) : AI.NavigationGoal(horse, 1.2f)
 {
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => horse.RiderTarget is { Health: > 0 } target && target.Level == horse.Level;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => horse.RiderTarget is { Health: > 0 } target && target.Level == horse.Level;
 
     public override ValueTask TickAsync()
     {

@@ -14,9 +14,6 @@ internal sealed class PluginMob(EntityDefinition definition) : PathfinderMob
     // The last damage the mob was about to take and the tick it came, which its death names as its cause.
     private (DamageSource Source, long Tick)? lastDamage;
 
-    // Whether riding paused the mob's goals, which it resumes when its rider leaves.
-    private bool riddenPaused;
-
     public override EntityDefinition Definition => definition;
 
     /// <summary>
@@ -123,6 +120,14 @@ internal sealed class PluginMob(EntityDefinition definition) : PathfinderMob
         return true;
     }
 
+    // A plugin mob has no goals of its own: its type's behaviour adds them, as a call into its plugin.
+    private protected override ValueTask ConfigureBehaviorAiAsync(API.AI.IAiBuilder ai) =>
+        this.RunBehaviorAsync(behavior =>
+        {
+            behavior.ConfigureAi(this, ai);
+            return ValueTask.CompletedTask;
+        });
+
     protected override async ValueTask TickMobAsync()
     {
         await base.TickMobAsync();
@@ -164,7 +169,11 @@ internal sealed class PluginMob(EntityDefinition definition) : PathfinderMob
 
     // The first passenger steers, like a vanilla mount's controlling passenger: its client, once it sends where it
     // moved the mob (see ClientVehicleControl), or else the server from the rider's keys (MountSteering), as a walking
-    // mob like a horse or a flying one like a happy ghast. Its goals pause meanwhile.
+    // mob like a horse or a flying one like a happy ghast. Like a vanilla mount's, its goals keep running meanwhile:
+    // the rider's steering replaces its own travel and turns its head.
+    // The first passenger steers when it's a player.
+    private protected override IPlayer? SteeringPlayer => this.Rider;
+
     protected override void TickRidden()
     {
         base.TickRidden();
@@ -172,19 +181,7 @@ internal sealed class PluginMob(EntityDefinition definition) : PathfinderMob
         if (this.Rider is not IPlayer rider || this.MobBitMask.HasFlag(MobBitmask.NoAi))
         {
             this.ClientControl.Tick(this, this.Terrain, null, this.Flying);
-
-            if (this.riddenPaused && this.GoalController is GoalSelector { IsPaused: true } goals)
-                goals.Resume();
-
-            this.riddenPaused = false;
             return;
-        }
-
-        if (!this.riddenPaused && this.GoalController is GoalSelector { IsPaused: false } controller)
-        {
-            controller.Pause();
-            (this.Navigator as Navigator)?.Stop();
-            this.riddenPaused = true;
         }
 
         this.ClientControl.Tick(this, this.Terrain, rider, this.Flying);
@@ -193,6 +190,7 @@ internal sealed class PluginMob(EntityDefinition definition) : PathfinderMob
 
         var input = rider.Input;
         this.Yaw = rider.Yaw;
+        this.LookControl.SnapHeadYaw(this.Yaw);
 
         if (this.Flying)
         {

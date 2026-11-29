@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
 using Obsidian.WorldData;
@@ -23,15 +24,18 @@ public sealed partial class Breeze : PathfinderMob
     protected override bool CanTakeDamage(IEntity? source) => source is not Breeze;
     protected override int GetExperienceReward() => 10;
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(0, new FloatGoal(this));
-        actions.AddGoal(1, new BreezeAttackGoal(this));
-        actions.AddGoal(6, new RandomStrollGoal(this, 0.6f));
-        actions.AddGoal(8, new LookAtPlayerGoal(this, 8));
-        actions.AddGoal(9, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, entity => entity is IPlayer || entity.Type == EntityType.IronGolem));
+        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(1, "minecraft:breeze_attack", new BreezeAttackGoal(this));
+        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 0.6f));
+        ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(9, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, entity => entity is IPlayer || entity.Type == EntityType.IronGolem));
     }
 
     protected override async ValueTask TickMobAsync()
@@ -61,15 +65,16 @@ internal sealed class BreezeAttackGoal(Breeze breeze) : NavigationGoal(breeze, 1
     private int shootCooldown;
     private int jumpCooldown;
     private VectorD jumpVelocity;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look | GoalFlags.Jump;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => breeze.AttackTarget is { } target && breeze.IsValidTarget(target);
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look | GoalControls.Jump;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => breeze.AttackTarget is { } target && breeze.IsValidTarget(target);
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         phaseTicks = 0;
         shootCooldown = 0;
         jumpCooldown = 10;
+        return default;
     }
 
     public override void Stop()

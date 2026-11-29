@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
@@ -20,20 +21,32 @@ public partial class Skeleton : PathfinderMob
     internal int PowderSnowTicks { get; set; } = -1;
     internal int StrayConversionTicks { get; set; } = -1;
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(3, new SkeletonShelterGoal(this));
-        actions.AddGoal(3, new AvoidEntityGoal(this, entity => entity.Type == EntityType.Wolf, 6, 1.2f));
-        actions.AddGoal(4, new BowAttackGoal(this));
-        actions.AddGoal(4, new SkeletonMeleeGoal(this));
-        actions.AddGoal(5, new RandomStrollGoal(this, 1));
-        actions.AddGoal(6, new LookAtPlayerGoal(this, 8));
-        actions.AddGoal(6, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, entity => entity is IPlayer));
-        targets.AddGoal(3, new NearestAttackableTargetGoal(this, entity => entity.Type == EntityType.IronGolem));
-        targets.AddGoal(3, new NearestAttackableTargetGoal(this, entity => entity.Type == EntityType.Turtle &&
-            entity is IAgeable { IsBaby: true } && entity.MovementFlags.HasFlag(MovementFlags.OnGround)));
+        ai.Goals.Add(3, "minecraft:skeleton_shelter", new SkeletonShelterGoal(this));
+        ai.Goals.Add(
+            3,
+            "minecraft:avoid_entity",
+            new AvoidEntityGoal(this, entity => entity.Type == EntityType.Wolf, 6, 1.2f));
+        ai.Goals.Add(4, "minecraft:bow_attack", new BowAttackGoal(this));
+        ai.Goals.Add(4, "minecraft:skeleton_melee", new SkeletonMeleeGoal(this));
+        ai.Goals.Add(5, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(6, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(6, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, entity => entity is IPlayer));
+        ai.TargetGoals.Add(
+            3,
+            "minecraft:nearest_attackable_target_iron_golem",
+            new NearestAttackableTargetGoal(this, entity => entity.Type == EntityType.IronGolem));
+        ai.TargetGoals.Add(
+            3,
+            "minecraft:nearest_attackable_target_turtle",
+            new NearestAttackableTargetGoal(this, entity => entity.Type == EntityType.Turtle &&
+                entity is IAgeable { IsBaby: true } && entity.MovementFlags.HasFlag(MovementFlags.OnGround)));
     }
 
     /// <summary>
@@ -169,8 +182,8 @@ public partial class Skeleton : PathfinderMob
 
 internal sealed class SkeletonMeleeGoal(Skeleton skeleton) : MeleeAttackGoal(skeleton, 1.2f)
 {
-    public override bool CanUse() =>
-        !skeleton.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Bow) && base.CanUse();
+    public override bool CanStart() =>
+        !skeleton.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Bow) && base.CanStart();
     public override bool CanContinue() =>
         !skeleton.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Bow) && base.CanContinue();
 }
@@ -184,12 +197,16 @@ internal sealed class BowAttackGoal(Skeleton skeleton) : NavigationGoal(skeleton
     private bool clockwise;
     private bool backwards;
     private bool drawing;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => skeleton.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Bow) &&
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => skeleton.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Bow) &&
         skeleton.AttackTarget is { } target && skeleton.IsValidTarget(target);
-    public override bool CanContinue() => CanUse();
-    public override void Start() => skeleton.SetAggressive(true);
+    public override bool CanContinue() => CanStart();
+    public override ValueTask StartAsync()
+    {
+        skeleton.SetAggressive(true);
+        return default;
+    }
     public override ValueTask TickAsync()
     {
         var target = skeleton.AttackTarget!;
@@ -343,7 +360,7 @@ public sealed class Parched : Skeleton
 internal sealed class SkeletonShelterGoal(Skeleton skeleton) : NavigationGoal(skeleton, 1)
 {
     private VectorD destination;
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (skeleton.Type == EntityType.Parched || !skeleton.Burning || skeleton.Level.DayTime is < 0 or >= 12000 ||
             !skeleton.GetEquipment(EquipmentSlot.Helmet).IsAir || skeleton.Terrain.GetSkyLight((Vector)skeleton.Position.Floor()) < 15)
@@ -365,6 +382,10 @@ internal sealed class SkeletonShelterGoal(Skeleton skeleton) : NavigationGoal(sk
         }
         return false;
     }
-    public override void Start() => MoveTo(destination);
+    public override ValueTask StartAsync()
+    {
+        MoveTo(destination);
+        return default;
+    }
     public override bool CanContinue() => Navigation.IsNavigating;
 }

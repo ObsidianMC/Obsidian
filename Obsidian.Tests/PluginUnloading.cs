@@ -508,6 +508,66 @@ public sealed class PluginUnloading : IDisposable
     }
 
     [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task Unload_ReleasesTheGoalsItConfiguredOnItsOwnAndVanillaMobs()
+    {
+        await using var context = TestServerFactory.CreateServer($"probe-goals-{Guid.NewGuid():N}");
+        AddEmptyChunk(context.World);
+        await using var manager = CreateManager(context);
+        var path = Path.Join(this.folder, "probe.obby");
+        await File.WriteAllBytesAsync(path, PluginLoading.ProbeArchive("1.0.0"));
+
+        var pig = (Pig)context.World.SpawnEntity(position, EntityType.Pig);
+        AppContext.SetData(ProbePlugin.AiMobKey, pig.Uuid);
+
+        var loadContext = await RunPluginGoalsAsync(manager, path, context.World, pig);
+        await UnloadAllAsync(manager);
+
+        // Mobs drop what the plugin gave them on their level's next tick.
+        await context.World.DoWorldTickAsync();
+
+        // The goals the plugin's handler added to the pig are gone, its own stay, and nothing holds the plugin.
+        var ids = ((IMob)pig).Goals.Entries.Select(entry => entry.Id).ToList();
+        Assert.DoesNotContain("probe:count", ids);
+        Assert.DoesNotContain("probe:look_at_player", ids);
+        Assert.Contains("minecraft:look_at_player", ids);
+        await AssertCollectedAsync(loadContext);
+
+        AppContext.SetData(ProbePlugin.AiMobKey, null);
+    }
+
+    // Loads the plugin and runs the goals it configures: on its golem through ConfigureAi, a goal of its own and a
+    // built-in target goal; on the pig through its MobAiConfiguringEventArgs handler. Out of the test method so
+    // that no local keeps the plugin alive.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task<WeakReference> RunPluginGoalsAsync(
+        PluginManager manager,
+        string path,
+        World world,
+        Pig pig)
+    {
+        var container = (await manager.LoadPluginAsync(path))!;
+        Assert.True(EntityDefinitionsRegistry.TryGet("probe:golem", out var golemType));
+        var golem = (Mob)world.SpawnEntity(position, golemType);
+
+        // The golem's first tick configures it and runs its goal; hurt by the pig, it takes it as target.
+        await golem.TickAsync();
+        await golem.DamageAsync(pig, 1);
+        await golem.TickAsync();
+        await golem.TickAsync();
+        await pig.TickAsync();
+
+        Assert.True((int)AppContext.GetData($"{ProbePlugin.GoalTicksKey}:{golem.Uuid}")! > 0);
+        Assert.Same(pig, ((IMob)golem).Target);
+        Assert.Contains(((IMob)golem).TargetGoals.Entries, entry => entry.Id == "minecraft:hurt_by_target");
+        Assert.True((int)AppContext.GetData($"{ProbePlugin.GoalTicksKey}:{pig.Uuid}")! > 0);
+        Assert.Contains(((IMob)pig).Goals.Entries, entry => entry.Id == "probe:look_at_player");
+
+        AppContext.SetData($"{ProbePlugin.GoalTicksKey}:{golem.Uuid}", null);
+        AppContext.SetData($"{ProbePlugin.GoalTicksKey}:{pig.Uuid}", null);
+        return new WeakReference(container.LoadContext);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
     public async Task BackgroundWork_KeepsOwnershipAfterCallAndRejectsSpawningAfterUnload()
     {
         await using var context = TestServerFactory.CreateServer($"probe-background-{Guid.NewGuid():N}");

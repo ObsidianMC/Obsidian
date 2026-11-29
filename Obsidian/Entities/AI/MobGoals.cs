@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.WorldData;
 namespace Obsidian.Entities.AI;
 
@@ -49,9 +50,9 @@ public sealed class FloatGoal : Goal
             navigator.CanFloat = true;
     }
 
-    public override GoalFlags Flags => GoalFlags.Jump;
-    public override bool RequiresUpdateEveryTick => true;
-    public override bool CanUse() => mob.InWater || mob.InLava;
+    public override GoalControls Controls => GoalControls.Jump;
+    public override bool TickEveryTick => true;
+    public override bool CanStart() => mob.InWater || mob.InLava;
 
     public override ValueTask TickAsync()
     {
@@ -66,7 +67,7 @@ public abstract class NavigationGoal(PathfinderMob mob, float speed) : Goal
     protected PathfinderMob Mob { get; } = mob;
     protected Navigator Navigation => (Navigator)Mob.Navigator!;
     protected float Speed { get; } = speed;
-    public override GoalFlags Flags => GoalFlags.Move;
+    public override GoalControls Controls => GoalControls.Move;
     public override void Stop() => Navigation.Stop();
 
     protected void MoveTo(VectorD position)
@@ -86,7 +87,7 @@ public sealed class PanicGoal(PathfinderMob mob, float speed) : NavigationGoal(m
 {
     private VectorD destination;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (!Mob.Burning && (!Mob.PanicsWhenHurt || Mob.LastAttacker == null || Mob.AiTick - Mob.LastHurtTick > 100))
             return false;
@@ -118,7 +119,11 @@ public sealed class PanicGoal(PathfinderMob mob, float speed) : NavigationGoal(m
         return true;
     }
 
-    public override void Start() => MoveTo(destination);
+    public override ValueTask StartAsync()
+    {
+        MoveTo(destination);
+        return default;
+    }
     public override bool CanContinue() => Navigation.IsNavigating;
 }
 
@@ -126,7 +131,7 @@ public sealed class RandomStrollGoal(PathfinderMob mob, float speed) : Navigatio
 {
     private VectorD destination;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (Mob.AttackTarget != null || Mob.Random.Next(60) != 0)
             return false;
@@ -137,7 +142,11 @@ public sealed class RandomStrollGoal(PathfinderMob mob, float speed) : Navigatio
         return true;
     }
 
-    public override void Start() => MoveTo(destination);
+    public override ValueTask StartAsync()
+    {
+        MoveTo(destination);
+        return default;
+    }
     public override bool CanContinue() => Navigation.IsNavigating;
 }
 
@@ -155,9 +164,9 @@ public sealed class LookAtPlayerGoal(Mob mob, float range) : Goal
         return true;
     }
 
-    public override GoalFlags Flags => GoalFlags.Look;
+    public override GoalControls Controls => GoalControls.Look;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (mob.Random.NextSingle() >= 0.02f)
             return false;
@@ -167,7 +176,11 @@ public sealed class LookAtPlayerGoal(Mob mob, float range) : Goal
         return player != null;
     }
 
-    public override void Start() => endTick = mob.AiTick + 40 + mob.Random.Next(40);
+    public override ValueTask StartAsync()
+    {
+        endTick = mob.AiTick + 40 + mob.Random.Next(40);
+        return default;
+    }
 
     public override bool CanContinue() => player != null && player.Level == mob.Level && player.Health > 0 &&
         player.GameMode != GameMode.Spectator && mob.AiTick < endTick &&
@@ -186,14 +199,15 @@ public sealed class RandomLookAroundGoal(Mob mob) : Goal
 {
     private VectorD direction;
     private long endTick;
-    public override GoalFlags Flags => GoalFlags.Look;
-    public override bool CanUse() => mob.Random.NextSingle() < 0.02f;
+    public override GoalControls Controls => GoalControls.Look;
+    public override bool CanStart() => mob.Random.NextSingle() < 0.02f;
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         var angle = mob.Random.NextSingle() * MathF.Tau;
         direction = new VectorD(MathF.Cos(angle), 0, MathF.Sin(angle));
         endTick = mob.AiTick + 20 + mob.Random.Next(20);
+        return default;
     }
 
     public override bool CanContinue() => mob.AiTick < endTick;
@@ -219,9 +233,9 @@ public sealed class TemptGoal(Animal pig, Func<Obsidian.API.Inventory.ItemStack?
         return true;
     }
 
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (pig.AiTick < cooldownEnd)
             return false;
@@ -268,9 +282,9 @@ public sealed class FollowParentGoal(Animal pig) : NavigationGoal(pig, 1.1f)
         return true;
     }
 
-    public override GoalFlags Flags => GoalFlags.None;
+    public override GoalControls Controls => GoalControls.None;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (!pig.IsBaby)
             return false;
@@ -320,10 +334,10 @@ public sealed class BreedGoal(Animal pig) : NavigationGoal(pig, 1)
         return true;
     }
 
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (!pig.CanBreed)
             return false;
@@ -332,7 +346,11 @@ public sealed class BreedGoal(Animal pig) : NavigationGoal(pig, 1)
         return mate != null;
     }
 
-    public override void Start() => startTick = pig.AiTick;
+    public override ValueTask StartAsync()
+    {
+        startTick = pig.AiTick;
+        return default;
+    }
     public override bool CanContinue() => pig.CanBreed && mate != null && mate.CanBreed && mate.Level == pig.Level && pig.AiTick - startTick < 60;
 
     public override ValueTask TickAsync()
@@ -365,9 +383,9 @@ public sealed class NearestAttackableTargetGoal(PathfinderMob zombie, Func<IEnti
         return true;
     }
 
-    public override GoalFlags Flags => GoalFlags.Target;
+    public override GoalControls Controls => GoalControls.Target;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (zombie.Random.Next(5) != 0)
             return false;
@@ -377,9 +395,9 @@ public sealed class NearestAttackableTargetGoal(PathfinderMob zombie, Func<IEnti
         return candidate != null;
     }
 
-    public override void Start()
+    public override async ValueTask StartAsync()
     {
-        zombie.AttackTarget = candidate;
+        await zombie.ChangeTargetAsync(candidate, TargetReason.NearestTarget);
         unseenTicks = 0;
     }
 
@@ -398,7 +416,7 @@ public sealed class NearestAttackableTargetGoal(PathfinderMob zombie, Func<IEnti
 
     public override void Stop()
     {
-        zombie.AttackTarget = null;
+        zombie.ClearTarget();
         candidate = null;
     }
 }
@@ -417,19 +435,22 @@ public sealed class HurtByTargetGoal(PathfinderMob zombie) : Goal
         return true;
     }
 
-    public override GoalFlags Flags => GoalFlags.Target;
+    public override GoalControls Controls => GoalControls.Target;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         candidate = zombie.LastHurtTick != handledHurtTick ? zombie.LastAttacker : zombie.AlertedTarget;
         return candidate != null && zombie.IsValidTarget(candidate);
     }
 
-    public override void Start()
+    public override async ValueTask StartAsync()
     {
+        var reason = zombie.LastHurtTick != handledHurtTick ? TargetReason.HurtBy : TargetReason.AlertedByAlly;
         handledHurtTick = zombie.LastHurtTick;
-        zombie.AttackTarget = candidate;
         zombie.AlertedTarget = null;
+        if (!await zombie.ChangeTargetAsync(candidate, reason))
+            return;
+
         foreach (var ally in zombie.GetEntitiesNear(zombie.FollowRange).OfType<PathfinderMob>().Where(ally => ally.Type == zombie.Type))
         {
             if (ally.AttackTarget == null && ally.AlertedTarget == null && ally.IsValidTarget(candidate!))
@@ -440,7 +461,7 @@ public sealed class HurtByTargetGoal(PathfinderMob zombie) : Goal
     public override bool CanContinue() => zombie.AttackTarget is IEntity target && zombie.IsValidTarget(target) &&
         (target.Position - zombie.Position).MagnitudeSquared() <= zombie.FollowRange * zombie.FollowRange;
 
-    public override void Stop() => zombie.AttackTarget = null;
+    public override void Stop() => zombie.ClearTarget();
 }
 
 public class MeleeAttackGoal(PathfinderMob mob, float speed = 1) : NavigationGoal(mob, speed)
@@ -450,10 +471,10 @@ public class MeleeAttackGoal(PathfinderMob mob, float speed = 1) : NavigationGoa
     private long nextPathTick;
     private VectorD lastTargetPosition;
     protected int AttackCooldown => (int)Math.Max(0, nextAttackTick - Mob.AiTick);
-    public override bool RequiresUpdateEveryTick => true;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
+    public override bool TickEveryTick => true;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (Mob.AiTick - lastUseTick < 20)
             return false;
@@ -470,12 +491,13 @@ public class MeleeAttackGoal(PathfinderMob mob, float speed = 1) : NavigationGoa
     public override bool CanContinue() => Mob.AttackTarget is IEntity target && Mob.IsValidTarget(target) &&
         (Navigation.IsNavigating || Mob.IsWithinMeleeRange(target));
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         nextAttackTick = Mob.AiTick;
         nextPathTick = Mob.AiTick;
         MoveTo(Mob.AttackTarget!);
         Mob.SetAggressive(true);
+        return default;
     }
 
     public override async ValueTask TickAsync()
@@ -509,9 +531,9 @@ public sealed class ZombieAttackGoal(Zombie zombie) : MeleeAttackGoal(zombie)
 {
     private int raiseArmTicks;
 
-    public override void Start()
+    public override async ValueTask StartAsync()
     {
-        base.Start();
+        await base.StartAsync();
         raiseArmTicks = 0;
         zombie.SetAggressive(false);
     }

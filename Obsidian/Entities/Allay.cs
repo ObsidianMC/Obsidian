@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -52,11 +53,11 @@ public sealed partial class Allay : PathfinderMob
     protected override string? SoundName => "allay";
     protected override VectorD Travel() => VolumeMovement.Travel(this, true);
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(2, new RandomStrollGoal(this, 1));
-        actions.AddGoal(1, new AllayDeliveryGoal(this));
-        actions.AddGoal(3, new LookAtPlayerGoal(this, 6));
+        ai.Goals.Add(2, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(1, "minecraft:allay_delivery", new AllayDeliveryGoal(this));
+        ai.Goals.Add(3, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
     }
 
     public override ValueTask DamageAsync(IEntity source, float amount = 1) => source.Uuid == likedPlayer ? default : base.DamageAsync(source, amount);
@@ -225,7 +226,11 @@ public sealed partial class Allay : PathfinderMob
 
 internal sealed class AllayDeliveryGoal(Allay allay) : Goal
 {
-    public override GoalFlags Flags => GoalFlags.Move;
-    public override bool CanUse() => allay.Delivering;
-    public override void Start() => ((Navigator)allay.Navigator!).Stop();
+    public override GoalControls Controls => GoalControls.Move;
+    public override bool CanStart() => allay.Delivering;
+    public override ValueTask StartAsync()
+    {
+        ((Navigator)allay.Navigator!).Stop();
+        return default;
+    }
 }

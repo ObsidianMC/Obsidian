@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 
 namespace Obsidian.Entities;
@@ -16,43 +17,64 @@ public sealed partial class PolarBear : Animal
     internal override bool PanicsWhenHurt => IsBaby;
     protected override int GetExperienceReward() => IsBaby ? 0 : Random.Next(1, 4);
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(0, new FloatGoal(this));
-        actions.AddGoal(1, new PolarBearMeleeGoal(this));
-        actions.AddGoal(1, new PanicGoal(this, 2));
-        actions.AddGoal(4, new FollowParentGoal(this));
-        actions.AddGoal(5, new RandomStrollGoal(this, 1));
-        actions.AddGoal(6, new LookAtPlayerGoal(this, 6));
-        actions.AddGoal(7, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new NearestAttackableTargetGoal(this, entity => !IsBaby && AngerTicks > 0 && entity.Uuid == AngryAt));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, entity => !IsBaby && entity is IPlayer &&
-            Level.LevelData.Difficulty != Difficulty.Peaceful && IsInRange(entity, FollowRange / 2) &&
-            GetEntitiesNear(8).OfType<PolarBear>().Any(bear => bear.IsBaby && Math.Abs(bear.Position.Y - Position.Y) <= 4)));
-        targets.AddGoal(3, new NearestAttackableTargetGoal(this, entity => !IsBaby && entity.Type == EntityType.Fox));
+        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(1, "minecraft:polar_bear_melee", new PolarBearMeleeGoal(this));
+        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 2));
+        ai.Goals.Add(4, "minecraft:follow_parent", new FollowParentGoal(this));
+        ai.Goals.Add(5, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(6, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
+        ai.Goals.Add(7, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, entity => !IsBaby && AngerTicks > 0 && entity.Uuid == AngryAt));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target_player",
+            new NearestAttackableTargetGoal(this, entity => !IsBaby && entity is IPlayer &&
+                Level.LevelData.Difficulty != Difficulty.Peaceful && IsInRange(entity, FollowRange / 2) &&
+                GetEntitiesNear(8).OfType<PolarBear>().Any(bear => bear.IsBaby && Math.Abs(bear.Position.Y - Position.Y) <= 4)));
+        ai.TargetGoals.Add(
+            3,
+            "minecraft:nearest_attackable_target_fox",
+            new NearestAttackableTargetGoal(this, entity => !IsBaby && entity.Type == EntityType.Fox));
     }
 
-    protected override ValueTask OnHurtAsync(IEntity source)
+    protected override async ValueTask OnHurtAsync(IEntity source)
     {
         if (IsValidTarget(source))
         {
-            foreach (var bear in GetEntitiesNear(FollowRange).OfType<PolarBear>().Append(this).Where(bear => !bear.IsBaby))
+            var bears = GetEntitiesNear(FollowRange).OfType<PolarBear>().Append(this).ToArray();
+            foreach (var bear in bears)
             {
+                // Checked as each bear's turn comes, as an earlier bear's target event may have changed it.
+                if (bear.IsBaby)
+                    continue;
+
+                // Drawn before the event, so a handler cancelling one bear's leaves the others' anger as it was.
+                var anger = Random.Next(400, 800);
+                var reason = ReferenceEquals(bear, this) ? TargetReason.HurtBy : TargetReason.AlertedByAlly;
+                if (!await bear.ChangeTargetAsync(source, reason))
+                    continue;
+
                 bear.AngryAt = source.Uuid;
-                bear.AngerTicks = Random.Next(400, 800);
-                bear.AttackTarget = source;
+                bear.AngerTicks = anger;
             }
         }
-        return base.OnHurtAsync(source);
+
+        await base.OnHurtAsync(source);
     }
 
     protected override async ValueTask TickMobAsync()
     {
         await base.TickMobAsync();
-        if (AngerTicks > 0 && AttackTarget is not IPlayer && --AngerTicks == 0)
+        // A handler cancelling the forgetting keeps the bear after its target.
+        if (AngerTicks > 0 && AttackTarget is not IPlayer && --AngerTicks == 0
+            && await ChangeTargetAsync(null, TargetReason.Forgotten))
         {
             AngryAt = Guid.Empty;
-            AttackTarget = null;
         }
         if (Level.LevelData.Difficulty == Difficulty.Peaceful && AttackTarget is IPlayer)
         {
@@ -100,7 +122,7 @@ public sealed partial class PolarBear : Animal
 
 internal sealed class PolarBearMeleeGoal(PolarBear bear) : MeleeAttackGoal(bear, 1.25f)
 {
-    public override bool CanUse() => !bear.IsBaby && base.CanUse();
+    public override bool CanStart() => !bear.IsBaby && base.CanStart();
     public override bool CanContinue() => !bear.IsBaby && base.CanContinue();
 
     public override async ValueTask TickAsync()

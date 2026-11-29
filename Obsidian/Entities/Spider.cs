@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
 using Obsidian.WorldData;
@@ -59,16 +60,21 @@ public partial class Spider : PathfinderMob
         return skeleton;
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(1, new FloatGoal(this));
-        actions.AddGoal(2, new SpiderLeapGoal(this));
-        actions.AddGoal(3, new SpiderAttackGoal(this));
-        actions.AddGoal(5, new RandomStrollGoal(this, 0.8f));
-        actions.AddGoal(6, new LookAtPlayerGoal(this, 8));
-        actions.AddGoal(7, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, entity => Dark && (entity is IPlayer || entity.Type == EntityType.IronGolem)));
+        ai.Goals.Add(1, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(2, "minecraft:spider_leap", new SpiderLeapGoal(this));
+        ai.Goals.Add(3, "minecraft:spider_attack", new SpiderAttackGoal(this));
+        ai.Goals.Add(5, "minecraft:random_stroll", new RandomStrollGoal(this, 0.8f));
+        ai.Goals.Add(6, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(7, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(
+                this,
+                entity => Dark && (entity is IPlayer || entity.Type == EntityType.IronGolem)));
     }
     protected override ValueTask TickMobAsync()
     {
@@ -80,6 +86,8 @@ public partial class Spider : PathfinderMob
         }
         if (!Dark && AttackTarget != null && AiTick - LastHurtTick > 100 && Random.Next(100) == 0)
         {
+            // Cleared without MobTargetEventArgs: the target goals stop first, and their synchronous Stop clears a
+            // target they chose.
             TargetGoals.Cancel();
             AttackTarget = null;
         }
@@ -107,12 +115,12 @@ public partial class Spider : PathfinderMob
 internal sealed class SpiderLeapGoal(Spider spider) : Goal
 {
     private int ticks;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Jump;
-    public override bool CanUse() => spider.AttackTarget is { } target && spider.IsValidTarget(target) &&
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Jump;
+    public override bool CanStart() => spider.AttackTarget is { } target && spider.IsValidTarget(target) &&
         spider.MovementFlags.HasFlag(MovementFlags.OnGround) &&
         (target.Position - spider.Position).MagnitudeSquared() is >= 4 and <= 16 && spider.Random.Next(5) == 0;
     public override bool CanContinue() => --ticks > 0 && !spider.MovementFlags.HasFlag(MovementFlags.OnGround);
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         ticks = 20;
         var direction = spider.AttackTarget!.Position - spider.Position;
@@ -121,13 +129,14 @@ internal sealed class SpiderLeapGoal(Spider spider) : Goal
             direction /= direction.Magnitude;
         spider.Motion = direction * 0.4f + new VectorD(spider.Motion.X * 0.2f, 0.4f, spider.Motion.Z * 0.2f);
         ((Navigator)spider.Navigator!).Stop();
+        return default;
     }
 }
 
 internal sealed class SpiderAttackGoal(Spider spider) : MeleeAttackGoal(spider)
 {
-    public override bool CanUse() => spider.AttackTarget is { } target && spider.IsValidTarget(target);
-    public override bool CanContinue() => CanUse();
+    public override bool CanStart() => spider.AttackTarget is { } target && spider.IsValidTarget(target);
+    public override bool CanContinue() => CanStart();
     public override async ValueTask TickAsync()
     {
         await base.TickAsync();

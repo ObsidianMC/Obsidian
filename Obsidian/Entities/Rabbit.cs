@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
@@ -62,15 +63,31 @@ public sealed partial class Rabbit : FarmAnimal
         return child;
     }
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.RegisterGoals(actions, targets);
-        actions.AddGoal(4, new AvoidEntityGoal(this, entity => Variant != 99 && entity is IPlayer, 8, 2.2f));
-        actions.AddGoal(4, new AvoidEntityGoal(this, entity => Variant != 99 && (entity.Type is EntityType.Wolf or EntityType.Fox), 10, 2.2f));
-        actions.AddGoal(4, new RabbitMeleeGoal(this));
-        actions.AddGoal(5, new RabbitRaidGardenGoal(this));
-        targets.AddGoal(1, new NearestAttackableTargetGoal(this, entity => Variant == 99 && entity.Uuid == LastAttacker?.Uuid));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, entity => Variant == 99 && (entity is IPlayer || entity.Type == EntityType.Wolf)));
+        base.ConfigureAi(ai);
+        ai.Goals.Add(
+            4,
+            "minecraft:avoid_entity",
+            new AvoidEntityGoal(this, entity => Variant != 99 && entity is IPlayer, 8, 2.2f));
+        ai.Goals.Add(
+            4,
+            "minecraft:avoid_entity_predator",
+            new AvoidEntityGoal(
+                this,
+                entity => Variant != 99 && (entity.Type is EntityType.Wolf or EntityType.Fox), 10, 2.2f));
+        ai.Goals.Add(4, "minecraft:rabbit_melee", new RabbitMeleeGoal(this));
+        ai.Goals.Add(5, "minecraft:rabbit_raid_garden", new RabbitRaidGardenGoal(this));
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, entity => Variant == 99 && entity.Uuid == LastAttacker?.Uuid));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target_player",
+            new NearestAttackableTargetGoal(
+                this,
+                entity => Variant == 99 && (entity is IPlayer || entity.Type == EntityType.Wolf)));
     }
 
     protected override ValueTask OnDeathAsync(IEntity source)
@@ -102,7 +119,7 @@ internal sealed class RabbitRaidGardenGoal(Rabbit rabbit) : NavigationGoal(rabbi
     private long timeout;
     private bool ate;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (rabbit.AiTick < nextSearch || rabbit.AttackTarget != null)
             return false;
@@ -141,11 +158,12 @@ internal sealed class RabbitRaidGardenGoal(Rabbit rabbit) : NavigationGoal(rabbi
     private bool IsMature(Vector point) =>
         rabbit.Terrain.GetBlock(point) is { RegistryId: BlockIds.Carrots } block && block.GetProperty("age") == "7";
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         ate = false;
         timeout = rabbit.AiTick + 200;
         MoveTo(new VectorD(carrot.X + 0.5, carrot.Y, carrot.Z + 0.5));
+        return default;
     }
 
     public override bool CanContinue() => !ate && rabbit.AiTick < timeout && IsMature(carrot);
@@ -171,7 +189,7 @@ internal sealed class RabbitRaidGardenGoal(Rabbit rabbit) : NavigationGoal(rabbi
 
 internal sealed class RabbitMeleeGoal(Rabbit rabbit) : MeleeAttackGoal(rabbit, 1.4f)
 {
-    public override bool CanUse() => rabbit.Variant == 99 && base.CanUse();
+    public override bool CanStart() => rabbit.Variant == 99 && base.CanStart();
     public override bool CanContinue() => rabbit.Variant == 99 && base.CanContinue();
 }
 

@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
@@ -27,19 +28,30 @@ public sealed partial class Drowned : Zombie
     internal bool CanAttackNow(IEntity target) => Level.DayTime is < 0 or >= 12000 ||
         Terrain.GetBlock((Vector)(target.Position + new VectorD(0, 0.1f, 0)).Floor())?.RegistryId == BlockIds.Water;
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
-        actions.AddGoal(1, new SeekWaterGoal(this, onlyDuringDay: true));
-        actions.AddGoal(2, new DrownedTridentGoal(this));
-        actions.AddGoal(2, new DrownedMeleeGoal(this));
-        actions.AddGoal(7, new RandomStrollGoal(this, 1));
-        actions.AddGoal(8, new LookAtPlayerGoal(this, 8));
-        actions.AddGoal(8, new RandomLookAroundGoal(this));
-        targets.AddGoal(1, new HurtByTargetGoal(this));
-        targets.AddGoal(2, new NearestAttackableTargetGoal(this, target => target is IPlayer && CanAttackNow(target)));
-        targets.AddGoal(3, new NearestAttackableTargetGoal(this, target => target.Type is EntityType.Villager or EntityType.IronGolem or EntityType.Axolotl));
-        targets.AddGoal(5, new NearestAttackableTargetGoal(this, target => target.Type == EntityType.Turtle &&
-            target is IAgeable { IsBaby: true } && target.MovementFlags.HasFlag(MovementFlags.OnGround)));
+        ai.Goals.Add(1, "minecraft:seek_water", new SeekWaterGoal(this, onlyDuringDay: true));
+        ai.Goals.Add(2, "minecraft:drowned_trident", new DrownedTridentGoal(this));
+        ai.Goals.Add(2, "minecraft:drowned_melee", new DrownedMeleeGoal(this));
+        ai.Goals.Add(7, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        ai.TargetGoals.Add(
+            2,
+            "minecraft:nearest_attackable_target",
+            new NearestAttackableTargetGoal(this, target => target is IPlayer && CanAttackNow(target)));
+        ai.TargetGoals.Add(
+            3,
+            "minecraft:nearest_attackable_target_villager",
+            new NearestAttackableTargetGoal(
+                this,
+                target => target.Type is EntityType.Villager or EntityType.IronGolem or EntityType.Axolotl));
+        ai.TargetGoals.Add(
+            5,
+            "minecraft:nearest_attackable_target_turtle",
+            new NearestAttackableTargetGoal(this, target => target.Type == EntityType.Turtle &&
+                target is IAgeable { IsBaby: true } && target.MovementFlags.HasFlag(MovementFlags.OnGround)));
     }
 
     protected override void FinalizeSpawn()
@@ -83,8 +95,8 @@ public sealed partial class Drowned : Zombie
 
 internal sealed class DrownedMeleeGoal(Drowned drowned) : MeleeAttackGoal(drowned)
 {
-    public override bool CanUse() => !drowned.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Trident) &&
-        drowned.AttackTarget is { } target && drowned.CanAttackNow(target) && base.CanUse();
+    public override bool CanStart() => !drowned.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Trident) &&
+        drowned.AttackTarget is { } target && drowned.CanAttackNow(target) && base.CanStart();
 
     public override bool CanContinue() => !drowned.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Trident) &&
         drowned.AttackTarget is { } target && drowned.CanAttackNow(target) && base.CanContinue();
@@ -94,21 +106,22 @@ internal sealed class DrownedTridentGoal(Drowned drowned) : NavigationGoal(drown
 {
     private int sightTicks;
     private long nextThrow;
-    public override GoalFlags Flags => GoalFlags.Move | GoalFlags.Look;
-    public override bool RequiresUpdateEveryTick => true;
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
 
-    public override bool CanUse() => drowned.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Trident) &&
+    public override bool CanStart() => drowned.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Trident) &&
         drowned.AttackTarget is { } target && drowned.IsValidTarget(target) && drowned.CanAttackNow(target);
 
-    public override bool CanContinue() => CanUse();
+    public override bool CanContinue() => CanStart();
 
-    public override void Start()
+    public override ValueTask StartAsync()
     {
         sightTicks = 0;
         nextThrow = drowned.AiTick + 40;
         drowned.LivingBitMask |= LivingBitMask.HandActive;
         drowned.SetAggressive(true);
         drowned.SynchronizeMetadata();
+        return default;
     }
 
     public override ValueTask TickAsync()

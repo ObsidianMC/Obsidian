@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
@@ -81,11 +82,11 @@ public sealed partial class Warden : PathfinderMob
     protected override int GetExperienceReward() => 5;
     internal override float MovementSpeed => poseTicks > 0 || sonicTicks > 0 ? 0 : base.MovementSpeed;
 
-    protected override void RegisterGoals(GoalSelector actions, GoalSelector targets)
+    protected override void ConfigureAi(IAiBuilder ai)
     {
         // Vanilla's Warden constructor sets canFloat directly.
         ((Navigator)Navigator!).CanFloat = true;
-        actions.AddGoal(8, new WardenStrollGoal(this));
+        ai.Goals.Add(8, "minecraft:warden_stroll", new WardenStrollGoal(this));
     }
 
     private bool CanSense(IEntity entity) =>
@@ -102,14 +103,14 @@ public sealed partial class Warden : PathfinderMob
 
     protected override bool CanTakeDamage(IEntity? source) => Pose is not (Pose.Digging or Pose.Emerging);
 
-    protected override ValueTask OnHurtAsync(IEntity source)
+    protected override async ValueTask OnHurtAsync(IEntity source)
     {
         IncreaseAnger(source, 100);
         // Vanilla's hurtServer: a direct or close attacker becomes the target at once, skipping the roar.
         var direct = IncomingDirectSource == null || ReferenceEquals(IncomingDirectSource, source);
-        if (AttackTarget == null && CanSense(source) && (direct || IsInRange(source, 5)))
+        var targets = AttackTarget == null && CanSense(source) && (direct || IsInRange(source, 5));
+        if (targets && await ChangeTargetAsync(source, TargetReason.HurtBy))
         {
-            AttackTarget = source;
             if (Pose is Pose.Sniffing or Pose.Roaring)
             {
                 poseTicks = 0;
@@ -122,8 +123,6 @@ public sealed partial class Warden : PathfinderMob
             poseTicks = 0;
             SetPose(Pose.Standing);
         }
-
-        return default;
     }
 
     private void SetPose(Pose pose)
@@ -143,7 +142,13 @@ public sealed partial class Warden : PathfinderMob
         TickCooldowns();
         var nearby = GetEntitiesNear(32).Where(CanSense).ToArray();
         UpdateAnger(nearby);
-        ChooseTarget(nearby);
+        var level = Level;
+        await ChooseTargetAsync(nearby);
+
+        // A handler of the target event may have killed the warden or moved it; then it doesn't act here.
+        if (!Alive || IsRemoved || !ReferenceEquals(Level, level))
+            return;
+
         SyncClientAnger(nearby);
         if (AiTick % 120 == 0)
             SpreadDarkness();
@@ -204,7 +209,7 @@ public sealed partial class Warden : PathfinderMob
     }
 
     /// <summary>Drops a target it can no longer sense, and roars at the angriest entity when it has none.</summary>
-    private void ChooseTarget(IEntity[] nearby)
+    private async ValueTask ChooseTargetAsync(IEntity[] nearby)
     {
         var mostAngry = nearby
             .Where(entity => anger.GetValueOrDefault(entity.Uuid) >= AngryThreshold)
@@ -215,9 +220,10 @@ public sealed partial class Warden : PathfinderMob
         if (AttackTarget != null && (!CanSense(AttackTarget) || !IsInRange(AttackTarget, 32)))
             AttackTarget = null;
 
-        if (AttackTarget == null && mostAngry != null && poseTicks == 0)
+        // A handler cancelling the target spares the entity the roar; the warden may try again next tick.
+        var roars = AttackTarget == null && mostAngry != null && poseTicks == 0;
+        if (roars && await ChangeTargetAsync(mostAngry, TargetReason.Provoked))
         {
-            AttackTarget = mostAngry;
             poseTicks = 84;
             SetPose(Pose.Roaring);
             PlayMobSound("roar");
@@ -517,7 +523,7 @@ internal sealed class WardenStrollGoal(Warden warden) : NavigationGoal(warden, 0
 {
     private VectorD destination;
 
-    public override bool CanUse()
+    public override bool CanStart()
     {
         if (warden.Pose != Pose.Standing
             || warden.AttackTarget != null
@@ -531,7 +537,11 @@ internal sealed class WardenStrollGoal(Warden warden) : NavigationGoal(warden, 0
         return true;
     }
 
-    public override void Start() => MoveTo(destination);
+    public override ValueTask StartAsync()
+    {
+        MoveTo(destination);
+        return default;
+    }
 
     public override bool CanContinue() =>
         warden.Pose == Pose.Standing && warden.AttackTarget == null && Navigation.IsNavigating;

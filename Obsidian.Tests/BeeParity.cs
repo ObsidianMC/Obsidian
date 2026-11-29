@@ -35,7 +35,7 @@ public sealed class BeeParity
         await bee.GrowCropsAsync();
 
         Assert.Equal(11, bee.CropsGrownSincePollination);
-        Assert.False(new BeeGrowCropGoal(bee).CanUse());
+        Assert.False(new BeeGrowCropGoal(bee).CanStart());
         bee = Assert.IsType<Bee>(EntityNbt.Load(EntityNbt.Save(bee)!, context.World));
         Assert.Equal(11, bee.CropsGrownSincePollination);
         bee.HasNectar = false;
