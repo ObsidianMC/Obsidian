@@ -34,7 +34,11 @@ blocked_water_search and water_vertical_limit. Fallback chooses (-0.5, 64, -2.5)
 (-3.5, 64, 0.5) at age 40; age 41 refuses. The waterlogged case selects integer (1, 64, 0) without random draws.
 
 Random sequences use Java seeds **0, 12345, -1, -9223372036854775808**, with Gaussian reseeding to **777**.
-There are 54 species/light score probes, five idleness probes and two complete resolved panic tags.
+There are 54 species/light score probes, five idleness probes, two complete resolved panic tags and eight despawn
+probes. Round 2 adds seven stroll cases (21 total), all using seed 17: guardian_open_water, turtle_land,
+turtle_water_refused, turtle_home_refused, turtle_egg_refused, axolotl_amphibious_water and frog_water_malus.
+Guardian selects underwater targets, including (-0.5, 66, 10.5) at tick 46. Turtle's land case starts at tick 80;
+its water/home/egg cases refuse every check and retain the first integer from seed 17.
 
 ## What the captured paths match
 
@@ -66,8 +70,24 @@ The recent damage clock uses level game time; the historical LastDamageKind used
 and existing injected test randoms. Next() is Java's **signed** nextInt, not System.Random's nonnegative Next.
 NextSingle uses nextFloat, not a rounded nextDouble. The default seed uses RandomSupport's counter multiplier
 and a process clock; .NET's timestamp units differ from System.nanoTime. Captures reseed after constructors, so
-matching an unmodified live server's unique seed is neither claimed nor required. Unused System.Random methods
-such as NextInt64/NextBytes are not a Java RandomSource API and have no parity claim.
+matching an unmodified live server's unique seed is neither claimed nor required. Each complete operation is
+serialized by a per-instance lock, including Gaussian cache access, reseeding, two-integer long draws and byte fills.
+The lock avoids corruption when merchant container clicks and level AI share the villager's stream.
+
+NextInt64() now draws BitRandomSource.nextLong (two signed 32-bit values). Bounded NextInt64 overloads use Java
+RandomGenerator's nextLong bounds/rejection rules; byte arrays and spans use java.util.Random.nextBytes, including
+partial final groups. The captured Java sequence covers every override and a final integer verifies consumption.
+Both unbounded Next() and NextInt64() intentionally return Java's signed values despite the nonnegative .NET
+contract. No production parameterless Mob.Random.Next() caller exists: its callers are fixture/checkpoint readers.
+The grep's other parameterless Next calls use Globals.Random, Random.Shared, window counters, or MobSpawner's
+independently constructed random. Existing mob NextInt64 callers consume seeds and accept signed values.
+
+The Random member audit found NextInt64() calls in Mob.Environment, Parrot, Piglin (loot and sound), Pillager,
+Skeleton, Sniffer and VillagerTrades. SystemRandomSource also calls NextBytes(Span<byte>) and bounded
+NextInt64(min,max) when adapting Mob.Random for contexts; these now stay on the Java generator too. All other
+mob draws use the overridden Next bounds, NextSingle or NextDouble. No Mob.Random calls use Shuffle or GetItems;
+those .NET helpers are nonvirtual, and no native shuffle-algorithm parity is claimed. Their future use needs its own
+capture. Context-adapter and caller ordering remain in the inventory.
 
 ## Species score owners
 
@@ -107,6 +127,7 @@ remain their existing values. The native class named here supplies registerGoals
 | FarmAnimal | Common animal default: WaterAvoidingRandomStrollGoal, speed 1 |
 | FarmAnimal / Rabbit | Rabbit: WaterAvoidingRandomStrollGoal, speed 0.6 |
 | FarmAnimal / Strider | Strider: RandomStrollGoal, speed 1, interval 60 |
+| FarmAnimal / Turtle | Turtle.TurtleRandomStrollGoal, speed 1, interval 100 |
 | Guardian | Guardian: RandomStrollGoal, speed 1, interval 80 |
 | Ocelot | Ocelot: WaterAvoidingRandomStrollGoal, speed 0.8, probability 1.0000001E-5 |
 | Pig | Pig: WaterAvoidingRandomStrollGoal, speed 1 |
@@ -121,9 +142,19 @@ remain their existing values. The native class named here supplies registerGoals
 | ZombifiedPiglin | ZombifiedPiglin: WaterAvoidingRandomStrollGoal, speed 1 |
 
 The FarmAnimal default reaches ordinary cows (vanilla AbstractCow), chickens, sheep, foxes and pandas, whose native
-stroll is water-avoiding at speed 1. Rabbit and Strider are selected explicitly by the factory on that registration
-line. Other FarmAnimal-derived brain mobs retain approximate goal sets; sharing this registration does not establish
-parity for their activity composition. Specialized turtle stroll eligibility and intervals also remain follow-up.
+stroll is water-avoiding at speed 1. Rabbit, Strider and Turtle are selected explicitly by the factory on that
+registration line. Turtle's goal is implemented in Turtle.cs and refuses in-water, going-home and has-egg states
+before the interval draw. Other FarmAnimal-derived brain mobs retain approximate goal sets; sharing this
+registration does not establish parity for their activity composition.
+
+## Despawn draw ordering
+
+The captured native Mob.checkDespawn cases start at idle 601 (plus a 600 boundary control). Non-persistent cows
+consume nextInt(800) at both near and far player distances even though Animal.removeWhenFarAway is false. The near
+case then resets idleness. Persistent/no-player cases do not draw. A far zombie still makes the idle draw after
+its immediate-distance removal. Two cases choose and record a Java seed whose first nextInt(800) is zero, covering
+both the animal refusal and the zombie probabilistic removal. ShouldDespawn is the helper the ordinary mob tick calls;
+the replay checks its removal decision, idle counter and next signed integer together.
 
 ## Remaining differences
 
@@ -133,12 +164,16 @@ parity for their activity composition. Specialized turtle stroll eligibility and
   prevent matching a stream seeded before construction. The controlled seed boundary is after initialization.
 - Generic WanderHome/WanderHomeRadius state is internal. Existing species home/leash implementations do not yet
   populate it automatically. Its bias/restriction is proved when that state is supplied by a capture.
-- Turtle's internal GoingHome flag is available to scoring, but the existing approximate turtle AI does not set it.
+- Turtle's internal GoingHome and TravelPosition state is available to scoring, stroll and destination checks,
+  but the existing approximate turtle AI does not populate it as the native brain does.
 - Hoglin scoring reads the nearest tagged repellent once per AI tick. Vanilla reads the brain's remembered nearest
   repellent on the sensor's schedule. The distance/value rule is captured; sensor delay and stale memory are not.
-- Navigation-specific destination predicates beyond ordinary ground/flying and Bee's custom predicate remain
-  approximate (including specialized swimming/turtle navigation). Terrain reads only loaded chunks. Existing path
-  malus classification and collision/lighting behavior set the practical limits of candidate parity.
+- Sampling now distinguishes ordinary ground, WaterBoundPathNavigation's non-solid destination,
+  AmphibiousPathNavigation's non-air support, Turtle's travelling-water override and FlyingPathNavigation's
+  full collision top (plus Bee's non-air support override). Guardian, Fish, Dolphin, Tadpole, Nautilus, Axolotl,
+  Drowned and Turtle now have their native constructor water malus zero; Frog starts at four. These predicates do
+  not replace Obsidian's underlying navigation implementation. Terrain reads only loaded chunks, and existing path
+  classification/collision behavior still limits wider parity. Other specialized or plugin navigators need captures.
 - The goal's player-controller predicate follows native saddle, steering-item and HappyGhast timeout conditions,
   but mounted tick handling still pauses entire selectors in existing mount code; disabled controls are phase 1.
   The fixture covers a controlling mob and a non-controlling slime, not player-mount interaction sequences.
@@ -178,8 +213,10 @@ After stripping the UTF-8 BOM and excluding only generated declarations whose Ty
 remaining TagsRegistry.g.cs byte stream is identical before/after. Both SHA-256 values are
 `2dfeebb39b3f375fb85f616fed40ee135a1ee07cc9aaa43734183a69c9a4e15f`.
 The fixture independently compares resolved native panic memberships (including nested environmental causes).
-A repeat of the final capture produced byte-identical JSON, SHA-256
-`9FAB57E750D933FD9C74DDD443D76097D4B7E1B646CB5B85661D18CC914E155B`.
+The initial round-1 fixture reproduced byte-identically (SHA-256
+`9FAB57E750D933FD9C74DDD443D76097D4B7E1B646CB5B85661D18CC914E155B`). Round 2 appends new cases and random
+operations. Its guardian/turtle scenarios also record the actual light inputs used by native scoring, so the replay
+is deterministic despite the server light engine updating asynchronously. Existing round-1 scenarios are unchanged.
 
 ## Files changed
 
@@ -194,11 +231,11 @@ A repeat of the final capture produced byte-identical JSON, SHA-256
 - `Obsidian.Tests/Assets/mob_wandering.json`
   Store captured vanilla inputs, seed boundaries and observations.
 - `Obsidian.Tests/MobWanderingReplay.cs`
-  Replay six captured behavior groups with aggregated case failures.
+  Replay seven native behavior groups plus concurrent-draw atomicity.
 - `Obsidian/Entities/AI/MobGoals.cs`
   Add captured sampling, stroll and panic paths; retain old helper for other goals.
 - `Obsidian/Entities/AI/MobRandom.cs`
-  Adapt existing LegacyRandomSource to Random call sites.
+  Adapt existing LegacyRandomSource, including locked long, byte and Gaussian operations.
 - `Obsidian/Entities/AbstractHorse.cs`
   match stroll registration.
 - `Obsidian/Entities/Animal.cs`
@@ -234,7 +271,7 @@ A repeat of the final capture produced byte-identical JSON, SHA-256
 - `Obsidian/Entities/Hoglin.cs`
   Add native walk-target score.
 - `Obsidian/Entities/Mob.AI.cs`
-  Set Java random default; track recent damage, home and idleness; resolve controllers.
+  Set Java random default; track recent damage, home and idleness; preserve despawn draw ordering.
 - `Obsidian/Entities/Mooshroom.cs`
   Add native walk-target score.
 - `Obsidian/Entities/Nautilus.cs`
@@ -264,7 +301,7 @@ A repeat of the final capture produced byte-identical JSON, SHA-256
 - `Obsidian/Entities/Strider.cs`
   Add native walk-target score.
 - `Obsidian/Entities/Turtle.cs`
-  Add native walk-target score.
+  Add native walk-target score, turtle stroll/refusal goal and amphibious water cost.
 - `Obsidian/Entities/Vex.cs`
   Add native walk-target score.
 - `Obsidian/Entities/Vindicator.cs`
@@ -290,6 +327,17 @@ A repeat of the final capture produced byte-identical JSON, SHA-256
 - `docs/vanilla-captures.md`
   Document the Java adapter and native AI fixture.
 
+- `Obsidian/Entities/Dolphin.cs`
+  AgeableWaterCreature water malus zero.
+- `Obsidian/Entities/Drowned.cs`
+  Amphibious water malus zero.
+- `Obsidian/Entities/Fish.cs`
+  WaterAnimal water malus zero.
+- `Obsidian/Entities/Frog.cs`
+  Native initial water malus four.
+- `Obsidian/Entities/Tadpole.cs`
+  Inherited native WaterAnimal water malus zero.
+
 ### Other shared-mob-random sites not ordered by this change
 
 The following is an exhaustive source-location inventory of direct Mob.Random uses outside the newly captured
@@ -301,11 +349,11 @@ even for expressions that already use the same primitive as vanilla.
 
 - `AbstractHorse.cs`: 169, 171, 214.
 - `AgeLocks.cs`: 110, 111, 113.
-- `AI/MobGoals.cs`: 91, 92, 96, 101, 107, 320, 328, 348, 352, 354, 530, 645, 649.
+- `AI/MobGoals.cs`: 95, 96, 100, 105, 111, 325, 333, 353, 357, 359, 535, 650, 654.
 - `AI/Navigator.cs`: 181.
 - `Animal.cs`: 22, 92.
 - `Armadillo.cs`: 22, 65, 100, 148.
-- `Axolotl.cs`: 26, 52, 75.
+- `Axolotl.cs`: 30, 56, 79.
 - `Bat.cs`: 33, 35, 41.
 - `Bee.cs`: 74, 133, 303, 307.
 - `Blaze.cs`: 40, 127, 128.
@@ -317,33 +365,32 @@ even for expressions that already use the same primitive as vanilla.
 - `Chicken.cs`: 67, 76.
 - `CopperGolem.cs`: 124, 317, 331, 361.
 - `Cow.cs`: 33.
-- `Dolphin.cs`: 15, 46, 110.
-- `Drowned.cs`: 47, 48, 49, 51, 55, 76, 133, 134.
+- `Dolphin.cs`: 19, 50, 114.
+- `Drowned.cs`: 51, 52, 53, 55, 59, 80, 137, 138.
 - `EnderDragon.cs`: 714, 715, 716.
 - `EnderDragon.Navigation.cs`: 114, 128, 134, 143, 222.
 - `Enderman.cs`: 88, 114, 116, 126, 128, 156, 157, 194.
 - `Entity.Contacts.cs`: 88.
 - `Evoker.cs`: 75, 92, 112, 116, 169.
 - `FarmAnimal.cs`: 13.
-- `Fish.cs`: 17, 33, 34, 65, 138, 163, 212, 255, 256.
+- `Fish.cs`: 19, 35, 36, 67, 140, 165, 214, 257, 258.
 - `Fox.cs`: 30, 37, 66, 102, 175.
-- `Frog.cs`: 89.
+- `Frog.cs`: 93.
 - `Ghast.cs`: 38, 41, 42, 102, 103.
 - `GlowSquid.cs`: 27.
 - `Goat.cs`: 25, 26, 27, 33, 34, 121, 137, 157.
-- `Guardian.cs`: 51, 52, 69, 70, 75, 77, 192.
+- `Guardian.cs`: 55, 56, 73, 74, 79, 81, 196.
 - `Hoglin.cs`: 147, 232, 254, 255, 257.
 - `Horse.cs`: 14, 29, 34, 37, 42.
 - `Illusioner.cs`: 86.
 - `IronGolem.cs`: 17, 68, 69, 95.
 - `MagmaCube.cs`: 29.
 - `MerchantTrading.cs`: 271.
-- `Mob.AI.cs`: 425.
 - `Mob.Environment.cs`: 51, 116, 124.
 - `Mob.Equipment.cs`: 57, 121.
 - `Mooshroom.cs`: 134.
 - `Mule.cs`: 32.
-- `Nautilus.cs`: 71.
+- `Nautilus.cs`: 75.
 - `Ocelot.cs`: 16, 47.
 - `Panda.cs`: 48, 78, 79, 80, 82, 147, 167, 174, 179.
 - `Parrot.cs`: 68, 113, 145, 152, 165, 166, 178, 179, 184, 266, 267, 270.
@@ -365,8 +412,8 @@ even for expressions that already use the same primitive as vanilla.
 - `Spider.cs`: 84, 116.
 - `Squid.cs`: 16, 24, 25, 26, 80.
 - `Strider.cs`: 118, 147.
-- `Tadpole.cs`: 65, 133.
-- `Turtle.cs`: 76, 86, 129.
+- `Tadpole.cs`: 69, 137.
+- `Turtle.cs`: 81, 91, 134.
 - `Vex.cs`: 111, 152, 155, 156.
 - `Villager.cs`: 410, 447, 455, 456, 457.
 - `VillagerTrades.cs`: 48, 116.

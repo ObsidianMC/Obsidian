@@ -9,7 +9,11 @@ namespace Obsidian.Entities;
 public sealed partial class Tadpole : PathfinderMob, IAgeLockable
 {
     internal const int MaturationTicks = 24000;
-    public Tadpole() => Type = EntityType.Tadpole;
+    public Tadpole()
+    {
+        Type = EntityType.Tadpole;
+        SetPathfindingMalus(AI.PathType.WATER, 0);
+    }
     public int Age { get; internal set; }
 
     /// <summary>

@@ -6,7 +6,8 @@ namespace Obsidian.Entities.AI;
 
 /// <summary>
 /// Keeps existing Random call sites on vanilla Entity's LegacyRandomSource stream. Next() is Java's signed
-/// nextInt; NextSingle, NextDouble and NextGaussian use the existing Java LCG and Gaussian cache.
+/// nextInt and NextInt64() is signed nextLong. Long/byte/float/double/Gaussian operations share the existing
+/// Java LCG under one per-instance lock, including their caches and compound draws.
 /// </summary>
 internal sealed class MobRandom(long seed) : Random
 {
@@ -15,21 +16,127 @@ internal sealed class MobRandom(long seed) : Random
 
     public MobRandom() : this(CreateSeed()) { }
 
-    internal void SetSeed(long seed) => this.source.SetSeed(seed);
+    private readonly Lock streamLock = new();
 
-    internal double NextGaussian() => this.source.NextGaussian();
+    internal void SetSeed(long seed)
+    {
+        lock (streamLock)
+            source.SetSeed(seed);
+    }
 
-    public override int Next() => this.source.NextInt();
+    internal double NextGaussian()
+    {
+        lock (streamLock)
+            return source.NextGaussian();
+    }
 
-    public override int Next(int maxValue) => this.source.NextInt(maxValue);
+    // The mob stream deliberately exposes Java's signed nextInt/nextLong. Production callers of NextInt64
+    // use seeds; no production caller uses the parameterless Next(). Bounds follow Java's positive-range rules.
+    public override int Next()
+    {
+        lock (streamLock)
+            return source.NextInt();
+    }
 
-    public override int Next(int minValue, int maxValue) => this.source.NextInt(minValue, maxValue);
+    public override int Next(int maxValue)
+    {
+        lock (streamLock)
+            return source.NextInt(maxValue);
+    }
 
-    public override float NextSingle() => this.source.NextFloat();
+    public override int Next(int minValue, int maxValue)
+    {
+        lock (streamLock)
+            return source.NextInt(minValue, maxValue);
+    }
 
-    public override double NextDouble() => this.source.NextDouble();
+    public override long NextInt64()
+    {
+        lock (streamLock)
+            return source.NextLong();
+    }
 
-    protected override double Sample() => this.NextDouble();
+    public override long NextInt64(long maxValue)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxValue);
+        lock (streamLock)
+            return DrawLong(0, maxValue);
+    }
+
+    public override long NextInt64(long minValue, long maxValue)
+    {
+        if (minValue >= maxValue)
+            throw new ArgumentOutOfRangeException(nameof(maxValue));
+        lock (streamLock)
+            return DrawLong(minValue, maxValue);
+    }
+
+    private long DrawLong(long minValue, long maxValue)
+    {
+        // Java RandomGenerator's bounded-long derivation over BitRandomSource.nextLong: the two signed
+        // 32-bit LCG draws stay together, and rejection retries consume complete nextLong values.
+        var value = source.NextLong();
+        var range = unchecked(maxValue - minValue);
+        var mask = unchecked(range - 1);
+        if ((range & mask) == 0)
+            return unchecked((value & mask) + minValue);
+        if (range > 0)
+        {
+            var bits = value >>> 1;
+            var offset = bits % range;
+            while (unchecked(bits + mask - offset) < 0)
+            {
+                bits = source.NextLong() >>> 1;
+                offset = bits % range;
+            }
+            return unchecked(offset + minValue);
+        }
+        while (value < minValue || value >= maxValue)
+        {
+            value = source.NextLong();
+        }
+        return value;
+    }
+
+    public override void NextBytes(byte[] buffer)
+    {
+        ArgumentNullException.ThrowIfNull(buffer);
+        NextBytes(buffer.AsSpan());
+    }
+
+    public override void NextBytes(Span<byte> buffer)
+    {
+        lock (streamLock)
+        {
+            var index = 0;
+            while (index < buffer.Length)
+            {
+                // java.util.Random.nextBytes consumes one signed integer per four low-byte-first bytes,
+                // including one complete integer for a partial final group.
+                var value = source.NextInt();
+                var end = index + Math.Min(4, buffer.Length - index);
+                while (index < end)
+                {
+                    buffer[index++] = unchecked((byte)value);
+                    value >>= 8;
+                }
+            }
+        }
+    }
+
+    public override float NextSingle()
+    {
+        lock (streamLock)
+            return source.NextFloat();
+    }
+
+    public override double NextDouble()
+    {
+        lock (streamLock)
+            return source.NextDouble();
+    }
+
+    protected override double Sample() => NextDouble();
 
     private static long CreateSeed()
     {
