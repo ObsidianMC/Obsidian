@@ -6,6 +6,9 @@ uses width/vertical waypoint tolerances and advances at overshot corners. Search
 range and required length for every search. Committed client-notified collision changes queue navigation work
 outside block/transfer locks, with the remaining-path proximity test and the strict greater-than-20-ticks
 recompute interval. The world tick drains late random-tick and block-event changes before ticking entities.
+Ordinary stops retain a pending recompute, destination and reach; completed paths retain their final node index.
+The native `stops` checkpoints verify both resume after the throttle expires. Level changes, removal, death and
+plugin unload instead discard the request, so navigation cannot revive across those lifecycle boundaries.
 
 Reference behavior comes from 26.3 `PathNavigation.moveTo`, `createPath`, `followThePath`,
 `shouldTargetNextNodeInDirection`, `shouldRecomputePath` and `recomputePath`; `PathFinder.findPath` and `getBestH`;
@@ -27,8 +30,7 @@ The following boundaries remain:
   raw search retains the supplied target cell. The elevated-target capture intentionally tests raw `PathFinder`,
   rather than claiming that it reproduces this navigation-level target adjustment.
 - Existing stuck detection uses navigation-tick time spent on each node and the movement-speed attribute. Vanilla
-  uses game-time accumulation and the mob's current control speed. Stopping navigation clears deferred recomputes
-  in Obsidian; vanilla's low-level `stop` only drops the path.
+  uses game-time accumulation and the mob's current control speed.
 - Block writes are coalesced until an unlocked entity-action drain or the pre-entity phase. The replay covers a
   drain after each complete wall change; it does not claim vanilla's intermediate searches between several writes
   in the same locked update chain. Changes during an entity tick are observed by the next drain. Block-entity

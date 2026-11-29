@@ -1252,8 +1252,18 @@ stone column at `(4,65..67,0)` at game time 100 causes an immediate detour. Remo
 tick 120 retains the detour, and tick 121 restores the direct path. Replacing stone with dirt below that path at
 150 and changing a distant block at `(40,65,0)` at 160 retain its progress. Finally, moving the mob to
 `(2.1,65,0.5)` before ticking advances past an overshot waypoint outside the horizontal arrival tolerance.
-Each checkpoint stores `name`, `nodes`, `reached`, the next node index `next`, and the stored integer `target`.
+Each checkpoint stores `name`, `nodes`, `reached`, the next node index `next`, navigation completion `done`, and
+the stored integer `target`. A stopped navigation has null `nodes`, `reached` and `next`; a naturally finished
+path retains its nodes with `next` equal to their count.
 The probe controls game time directly and does not run ordinary mob AI or travel between these checkpoints.
+
+`stops` records pending recomputation surviving both completion and an explicit stop. A wall at
+`(4,65..67,-24..24)` produces a four-node partial path at game time 100. Opening the wall at 110 defers the search;
+the probe moves the mob along that partial path during ticks 111..114. `partial_finished_114` and
+`finished_deferred_120` retain the completed partial path, while `finished_recomputed_121` records a fresh path
+from `(3.5,65,0.5)` to the original target with reach 0. A second wall change at 200 and opening at 210 repeat the
+throttle with an explicit `stop`: `explicit_stop_210` and `stopped_deferred_220` have no path, and
+`stopped_recomputed_221` records the resumed search. The target remains `(9,65,0)` throughout both sequences.
 
 `VanillaNavigationPaths.ReplayNativePathSearches` replays the searches and all update checkpoints in one test,
 comparing every node, reached flag, visited count and navigation progress. It reuses searchers across range/length
@@ -1261,6 +1271,10 @@ changes. Block checkpoints go through Obsidian's committed block writes and queu
 fixture is embedded, so this test alone supports an artifacts directory outside the checkout. Other tests in the
 requested navigation/plugin subset locate repository fixtures by walking upward from the binary: use an artifacts
 directory inside the worktree for that subset, for example `--artifacts-path .artifacts/navigation`.
+
+`VanillaNavigationPaths.LifecycleResetDiscardsDeferredDestinations` separately checks Obsidian's lifecycle
+ownership: unload cleanup, initialization in another level and entity removal clear a deferred request and its
+entity reference. These are host lifecycle assertions rather than additional hand-written gameplay expectations.
 
 These captures exercise the raw ground search and controlled navigation, not every mob's specialized evaluator or
 ordinary movement physics. Remaining differences are listed in [mob navigation gaps](known-gaps/mob-navigation.md).
