@@ -86,6 +86,8 @@ public partial class Spider : PathfinderMob
         }
         if (!Dark && AttackTarget != null && AiTick - LastHurtTick > 100 && Random.Next(100) == 0)
         {
+            // Cleared without MobTargetEventArgs: the target goals stop first, and their synchronous Stop clears a
+            // target they chose.
             TargetGoals.Cancel();
             AttackTarget = null;
         }

@@ -42,27 +42,39 @@ public sealed partial class PolarBear : Animal
             new NearestAttackableTargetGoal(this, entity => !IsBaby && entity.Type == EntityType.Fox));
     }
 
-    protected override ValueTask OnHurtAsync(IEntity source)
+    protected override async ValueTask OnHurtAsync(IEntity source)
     {
         if (IsValidTarget(source))
         {
-            foreach (var bear in GetEntitiesNear(FollowRange).OfType<PolarBear>().Append(this).Where(bear => !bear.IsBaby))
+            var bears = GetEntitiesNear(FollowRange).OfType<PolarBear>().Append(this).ToArray();
+            foreach (var bear in bears)
             {
+                // Checked as each bear's turn comes, as an earlier bear's target event may have changed it.
+                if (bear.IsBaby)
+                    continue;
+
+                // Drawn before the event, so a handler cancelling one bear's leaves the others' anger as it was.
+                var anger = Random.Next(400, 800);
+                var reason = ReferenceEquals(bear, this) ? TargetReason.HurtBy : TargetReason.AlertedByAlly;
+                if (!await bear.ChangeTargetAsync(source, reason))
+                    continue;
+
                 bear.AngryAt = source.Uuid;
-                bear.AngerTicks = Random.Next(400, 800);
-                bear.AttackTarget = source;
+                bear.AngerTicks = anger;
             }
         }
-        return base.OnHurtAsync(source);
+
+        await base.OnHurtAsync(source);
     }
 
     protected override async ValueTask TickMobAsync()
     {
         await base.TickMobAsync();
-        if (AngerTicks > 0 && AttackTarget is not IPlayer && --AngerTicks == 0)
+        // A handler cancelling the forgetting keeps the bear after its target.
+        if (AngerTicks > 0 && AttackTarget is not IPlayer && --AngerTicks == 0
+            && await ChangeTargetAsync(null, TargetReason.Forgotten))
         {
             AngryAt = Guid.Empty;
-            AttackTarget = null;
         }
         if (Level.LevelData.Difficulty == Difficulty.Peaceful && AttackTarget is IPlayer)
         {

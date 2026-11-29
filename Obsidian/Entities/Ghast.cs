@@ -1,3 +1,4 @@
+using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 
 namespace Obsidian.Entities;
@@ -23,14 +24,36 @@ public sealed partial class Ghast : Mob
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
     protected override int GetExperienceReward() => 5;
 
-    protected override ValueTask TickMobAsync()
+    protected override async ValueTask TickMobAsync()
     {
         if (MobBitMask.HasFlag(MobBitmask.NoAi))
-            return default;
-        if (AttackTarget == null || !IsValidTarget(AttackTarget) || (AttackTarget.Position - Position).MagnitudeSquared() > 10000)
+            return;
+
+        // An invalid target is dropped without the event, before a replacement is asked for: a handler cancelling the
+        // replacement mustn't leave the ghast firing at it.
+        if (AttackTarget is { } current && !IsValidTarget(current))
+            AttackTarget = null;
+
+        if (AttackTarget == null || (AttackTarget.Position - Position).MagnitudeSquared() > 10000)
         {
-            AttackTarget = Level.GetPlayersInRange(Position, 100).Where(player => IsValidTarget(player) && CanSee(player))
+            var nearest = Level.GetPlayersInRange(Position, 100)
+                .Where(player => IsValidTarget(player) && CanSee(player))
                 .MinBy(player => (player.Position - Position).MagnitudeSquared());
+
+            // Finding no one drops the target without the event: the one it had is out of reach.
+            if (nearest is null)
+            {
+                AttackTarget = null;
+            }
+            else
+            {
+                var level = Level;
+                await ChangeTargetAsync(nearest, TargetReason.NearestTarget);
+
+                // A handler may have killed the ghast or moved it; then it neither flies nor fires here.
+                if (!Alive || IsRemoved || !ReferenceEquals(Level, level))
+                    return;
+            }
         }
 
         if (--flightTicks <= 0)
@@ -92,7 +115,6 @@ public sealed partial class Ghast : Mob
             Charging = charging;
             SynchronizeMetadata();
         }
-        return default;
     }
 
     protected override VectorD Travel() => EntityMovement.Move(this, Terrain, VectorD.Zero, 0, 0.91f);

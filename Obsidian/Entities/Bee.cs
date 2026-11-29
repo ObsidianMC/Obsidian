@@ -16,6 +16,8 @@ public sealed partial class Bee : FarmAnimal
     private bool hasNectar;
     private bool harvestTargetPending;
 
+    // Set without MobTargetEventArgs: a hive harvest calls this from its block use's synchronous effects
+    // (BlockUseEffects.After), which have no async path to await the event on.
     internal void TargetHarvester(IEntity player)
     {
         if (HasStung)
@@ -75,7 +77,7 @@ public sealed partial class Bee : FarmAnimal
 
         if (AngerTicks > 0 && --AngerTicks == 0)
         {
-            AttackTarget = null;
+            await ChangeTargetAsync(null, TargetReason.Forgotten);
             SynchronizeMetadata();
         }
         if (HasStung && ++stingTicks >= 1200)
@@ -156,7 +158,7 @@ public sealed partial class Bee : FarmAnimal
         }
         HasStung = true;
         AngerTicks = 0;
-        AttackTarget = null;
+        await ChangeTargetAsync(null, TargetReason.Forgotten);
         PlayMobSound("sting");
         SynchronizeMetadata();
     }

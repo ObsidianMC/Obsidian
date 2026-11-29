@@ -1168,7 +1168,25 @@ stalls the level's tick.
 
 `SetTargetAsync(target, reason)` sets the target through a cancellable `MobTargetEventArgs`, which the server's target
 goals raise too (as `NearestTarget`, `HurtBy`, `AlertedByAlly` or `Defend`); a cancelled one leaves the target as it
-was. `AiEnabled` is vanilla's NoAI: off, the mob runs no goals, navigation or controls and, unless a player steers it,
+was. Species that target on their own raise it as well:
+
+- `HurtBy` and `AlertedByAlly`: an enderman, polar bear, warden or zombified piglin turning on what hurt it, and polar
+  bears and zombified piglins joining in.
+- `NearestTarget`: a ghast picking the nearest player it sees, the ender dragon picking a player to strafe or to face
+  as it sits on the portal.
+- `Provoked`: an enderman a player stared at or that it's still angry at, a creaking a player looked at, a warden
+  roaring at what it's angriest at, the dragon after a player destroyed an end crystal.
+- `OwnerTarget`: a vex taking its evoker's target, as it's summoned and while it lives.
+- `Forgotten`, with no target: anger running out (bees, endermen, polar bears, zombified piglins), a bee after
+  stinging, a llama after spitting, a panda after biting, a creaking going dormant, a hoglin fleeing warped fungus.
+
+Cancelled, the mob keeps the target it had and skips what came with the new one: an enderman, polar bear or zombified
+piglin doesn't get angry, a creaking stays dormant, a warden doesn't roar and the dragon doesn't strafe. A cancelled
+`Forgotten` keeps the target, and an enderman or zombified piglin stays aggressive. A target that's no longer valid
+(it died or left, or the mob can't have one) is cleared without the event, as are a few changes made in synchronous
+code; see the [known gaps](known-gaps/mob-ai-api.md).
+
+`AiEnabled` is vanilla's NoAI: off, the mob runs no goals, navigation or controls and, unless a player steers it,
 doesn't travel. `IGoal` and `IEntity.GoalController` still work but are obsolete: an `IGoal` runs every tick at the last
 priority, holding Move, Look and Jump.
 

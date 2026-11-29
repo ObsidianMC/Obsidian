@@ -52,19 +52,29 @@ public sealed partial class Enderman : PathfinderMob
     {
         if (MobBitMask.HasFlag(MobBitmask.NoAi))
             return;
+
+        var level = Level;
         if (InWater || Terrain.IsRainingAt((Vector)Position.Floor()))
             TryTeleport();
         if (AttackTarget is { } invalid && !IsValidTarget(invalid))
             AttackTarget = null;
-        if (AngerTicks > 0 && --AngerTicks == 0)
+
+        // A handler cancelling the forgetting keeps the enderman after its target, still aggressive.
+        if (AngerTicks > 0 && --AngerTicks == 0 && await ChangeTargetAsync(null, TargetReason.Forgotten))
         {
-            AttackTarget = null;
             AngryAt = Guid.Empty;
             staringAt = Guid.Empty;
             SetAggressive(false);
         }
+
         if (AttackTarget == null && AngerTicks > 0)
-            AttackTarget = Level.GetPlayersInRange(Position, FollowRange).FirstOrDefault(player => player.Uuid == AngryAt && IsValidTarget(player));
+        {
+            var angryAt = Level.GetPlayersInRange(Position, FollowRange)
+                .FirstOrDefault(player => player.Uuid == AngryAt && IsValidTarget(player));
+            if (angryAt is not null)
+                await ChangeTargetAsync(angryAt, TargetReason.Provoked);
+        }
+
         if (AttackTarget == null)
         {
             var player = Level.GetPlayersInRange(Position, FollowRange).Where(IsStaring)
@@ -84,14 +94,25 @@ public sealed partial class Enderman : PathfinderMob
                 LookControl.LookAt(player);
                 if (++stareTicks >= 5)
                 {
-                    AttackTarget = player;
-                    AngryAt = player.Uuid;
-                    AngerTicks = Random.Next(400, 800);
-                    SetAggressive(true);
-                    PlayMobSound("stare");
+                    // Drawn before the event, so a handler leaves the enderman's random as it was. Cancelled, the
+                    // enderman doesn't get angry, and a player still staring provokes it again next tick.
+                    var anger = Random.Next(400, 800);
+                    if (await ChangeTargetAsync(player, TargetReason.Provoked))
+                    {
+                        AngryAt = player.Uuid;
+                        AngerTicks = anger;
+                        SetAggressive(true);
+                        PlayMobSound("stare");
+                    }
                 }
             }
         }
+
+        // A handler of a target event above may have killed the enderman or moved it; then it doesn't teleport or
+        // move blocks here.
+        if (!Alive || IsRemoved || !ReferenceEquals(Level, level))
+            return;
+
         var nowStaring = AttackTarget is IPlayer target && IsStaring(target);
         if (nowStaring != staring)
         {
@@ -182,20 +203,25 @@ public sealed partial class Enderman : PathfinderMob
         return true;
     }
 
-    protected override ValueTask OnHurtAsync(IEntity source)
+    protected override async ValueTask OnHurtAsync(IEntity source)
     {
         if (ReferenceEquals(source, this))
         {
             TryTeleport();
+            return;
         }
-        else if (IsValidTarget(source))
-        {
-            AttackTarget = source;
-            AngryAt = source.Uuid;
-            AngerTicks = Random.Next(400, 800);
-            SetAggressive(true);
-        }
-        return default;
+
+        if (!IsValidTarget(source))
+            return;
+
+        // Drawn before the event, so a handler cancelling it leaves the enderman's random as it was.
+        var anger = Random.Next(400, 800);
+        if (!await ChangeTargetAsync(source, TargetReason.HurtBy))
+            return;
+
+        AngryAt = source.Uuid;
+        AngerTicks = anger;
+        SetAggressive(true);
     }
 
     protected override ValueTask OnDeathAsync(IEntity source)
