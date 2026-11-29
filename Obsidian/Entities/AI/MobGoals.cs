@@ -281,7 +281,7 @@ public class RandomStrollGoal : NavigationGoal
 
     public override bool CanStart()
     {
-        if (Mob.HasWanderController || Mob.NoActionTime >= 100 || Mob.Random.Next((interval + 1) / 2) != 0)
+        if (Mob.ControllingPassenger is not null || Mob.NoActionTime >= 100 || Mob.Random.Next((interval + 1) / 2) != 0)
             return false;
         var position = GetPosition();
         if (position is not VectorD point)
@@ -297,7 +297,7 @@ public class RandomStrollGoal : NavigationGoal
         MoveTo(Destination);
         return default;
     }
-    public override bool CanContinue() => Navigation.IsNavigating && !Mob.HasWanderController;
+    public override bool CanContinue() => Navigation.IsNavigating && Mob.ControllingPassenger is null;
 }
 
 internal sealed class WaterAvoidingRandomStrollGoal(PathfinderMob mob, float speed, float probability = 0.001f)
