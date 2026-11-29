@@ -163,24 +163,36 @@ public class Navigator : INavigator, IPathfinder
 
     public void Stop()
     {
-        delayedRecompute = false;
-        requested = false;
         IsNavigating = false;
         path = null;
-        nextNode = 0;
+    }
+
+    // Lifecycle boundaries discard the destination as well as movement; ordinary goal stops retain it.
+    internal void Reset()
+    {
+        ClearRequest();
         mob?.MoveControl.Stop();
     }
 
     // Plugin eviction must not reach a custom MoveControl.Stop override.
     internal void ClearForUnload()
     {
+        ClearRequest();
+        mob?.MoveControl.ClearForUnload();
+    }
+
+    private void ClearRequest()
+    {
         Target = null;
+        TargetLocation = default;
+        reach = 1;
         delayedRecompute = false;
         requested = false;
-        IsNavigating = false;
-        path = null;
+        preparedPath = null;
+        lastRecompute = 0;
+        ReachedTarget = false;
         nextNode = 0;
-        mob?.MoveControl.ClearForUnload();
+        Stop();
     }
 
     /// <summary>
@@ -235,7 +247,6 @@ public class Navigator : INavigator, IPathfinder
         if (path == null)
         {
             IsNavigating = false;
-            mob.MoveControl.Stop();
             return;
         }
 
@@ -261,7 +272,7 @@ public class Navigator : INavigator, IPathfinder
 
         if (nextNode >= path.Nodes.Count)
         {
-            Stop();
+            IsNavigating = false;
             return;
         }
 

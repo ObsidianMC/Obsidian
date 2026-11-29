@@ -18,6 +18,62 @@ namespace Obsidian.Tests;
 public sealed class VanillaNavigationPaths(ITestOutputHelper output)
 {
     [Fact]
+    public async Task LifecycleResetDiscardsDeferredDestinations()
+    {
+        string[] boundaries = ["unload", "level_change", "removal"];
+        await FixtureCases.AssertAllAsync(boundaries, boundary => boundary, async boundary =>
+        {
+            await using var context = TestServerFactory.CreateServer($"navigation-reset-{Guid.NewGuid():N}");
+            await using var destination = TestServerFactory.CreateServer($"navigation-next-{Guid.NewGuid():N}");
+            var world = context.World;
+            for (var x = -2; x <= 5; x++)
+            {
+                for (var z = -2; z <= 1; z++)
+                {
+                    var chunk = new Chunk(x, z);
+                    chunk.SetChunkStatus(ChunkGenStage.full);
+                    world.LoadRegionByChunk(x, z).SetChunk(chunk);
+                }
+            }
+            Fill(world, new Vector(-24, 64, -24), new Vector(80, 64, 24), BlocksRegistry.Stone);
+            var mob = new Zombie { Level = world, Position = new VectorD(0.5, 65, 0.5) };
+            mob.InitializeAi(false);
+            mob.MovementFlags = MovementFlags.OnGround;
+            Assert.True(mob.TryUpdateAttribute("minecraft:generic.follow_range", 16));
+            Assert.True(world.TrySpawnEntity(mob, hostOwned: true));
+            var target = new Zombie { Level = world, Position = new VectorD(9.5, 65, 0.5) };
+            var navigation = Assert.IsType<Navigator>(mob.Navigator);
+            Assert.True(navigation.MoveTo(target, 0));
+            world.LevelData.GameTime = 100;
+            await ChangeBarrier(world, BlocksRegistry.Stone);
+            world.LevelData.GameTime = 110;
+            await ChangeBarrier(world, BlocksRegistry.Air);
+
+            // These host lifecycle operations cancel ownership of a request, beyond an ordinary goal stop.
+            switch (boundary)
+            {
+                case "unload":
+                    navigation.ClearForUnload();
+                    break;
+                case "level_change":
+                    mob.Level = destination.World;
+                    mob.InitializeAi(false);
+                    break;
+                case "removal":
+                    await mob.RemoveAsync();
+                    break;
+            }
+            mob.Level.LevelData.GameTime = 121;
+            navigation.Tick();
+
+            Assert.Null(navigation.Target);
+            Assert.Equal(default, navigation.TargetLocation);
+            Assert.Null(navigation.CurrentPath);
+            Assert.False(navigation.IsNavigating);
+        });
+    }
+
+    [Fact]
     public async Task ReplayNativePathSearches()
     {
         using var stream = typeof(VanillaNavigationPaths).Assembly
@@ -40,6 +96,7 @@ public sealed class VanillaNavigationPaths(ITestOutputHelper output)
         var cases = root.GetProperty("cases").EnumerateArray().ToArray();
         FixtureCases.AssertAll(cases, row => row.GetProperty("name").GetString()!, row => Replay(world, row));
         await ReplayUpdates(world, root.GetProperty("updates"));
+        await ReplayStops(world, root.GetProperty("stops"));
         output.WriteLine($"Replayed {cases.Length} native path searches (nodes, reached flag and visited count).");
     }
 
@@ -137,14 +194,105 @@ public sealed class VanillaNavigationPaths(ITestOutputHelper output)
                     break;
             }
 
+            AssertCheckpoint(navigation, row);
+        }
+        await world.DestroyEntityAsync(mob);
+    }
+
+    private static async Task ReplayStops(World world, JsonElement observations)
+    {
+        Fill(world, new Vector(-24, 63, -24), new Vector(80, 71, 24), BlocksRegistry.Air);
+        Fill(world, new Vector(-24, 64, -24), new Vector(80, 64, 24), BlocksRegistry.Stone);
+        var mob = new Zombie { Level = world, Position = new VectorD(0.5, 65, 0.5) };
+        mob.InitializeAi(false);
+        mob.MovementFlags = MovementFlags.OnGround;
+        Assert.True(mob.TryUpdateAttribute("minecraft:generic.follow_range", 16));
+        Assert.True(world.TrySpawnEntity(mob, hostOwned: true));
+        var navigation = Assert.IsType<Navigator>(mob.Navigator);
+        var target = new VectorD(9.5, 65, 0.5);
+        Assert.True(navigation.MoveTo(target, 0));
+
+        await FixtureCases.AssertAllAsync(observations.EnumerateArray().ToArray(),
+            row => row.GetProperty("name").GetString()!, async row =>
+            {
+                switch (row.GetProperty("name").GetString())
+                {
+                    case "partial_100":
+                        world.LevelData.GameTime = 100;
+                        await ChangeBarrier(world, BlocksRegistry.Stone);
+                        break;
+                    case "opened_110":
+                        world.LevelData.GameTime = 110;
+                        await ChangeBarrier(world, BlocksRegistry.Air);
+                        break;
+                    case "partial_finished_114":
+                        var partial = Assert.IsType<MobPath>(navigation.CurrentPath);
+                        for (var i = 0; i < partial.Nodes.Count; i++)
+                        {
+                            mob.Position = partial.Nodes[i];
+                            world.LevelData.GameTime = 111 + i;
+                            navigation.Tick();
+                        }
+                        break;
+                    case "finished_deferred_120":
+                        world.LevelData.GameTime = 120;
+                        navigation.Tick();
+                        break;
+                    case "finished_recomputed_121":
+                        world.LevelData.GameTime = 121;
+                        navigation.Tick();
+                        break;
+                    case "partial_200":
+                        mob.Position = new VectorD(0.5, 65, 0.5);
+                        world.LevelData.GameTime = 200;
+                        Assert.True(navigation.MoveTo(target, 0));
+                        await ChangeBarrier(world, BlocksRegistry.Stone);
+                        break;
+                    case "explicit_stop_210":
+                        world.LevelData.GameTime = 210;
+                        await ChangeBarrier(world, BlocksRegistry.Air);
+                        navigation.Stop();
+                        break;
+                    case "stopped_deferred_220":
+                        world.LevelData.GameTime = 220;
+                        navigation.Tick();
+                        break;
+                    case "stopped_recomputed_221":
+                        world.LevelData.GameTime = 221;
+                        navigation.Tick();
+                        break;
+                }
+
+                AssertCheckpoint(navigation, row);
+            });
+    }
+
+    private static void AssertCheckpoint(Navigator navigation, JsonElement row)
+    {
+        if (row.GetProperty("nodes").ValueKind == JsonValueKind.Null)
+        {
+            Assert.Null(navigation.CurrentPath);
+        }
+        else
+        {
             var path = Assert.IsType<MobPath>(navigation.CurrentPath);
             var expected = row.GetProperty("nodes").EnumerateArray().Select(Position).ToArray();
-            Assert.True(expected.SequenceEqual(path.Nodes.Select(node => (Vector)node.Floor())),
-                $"{name}: block-change path differs");
+            Assert.Equal(expected, path.Nodes.Select(node => (Vector)node.Floor()).ToArray());
             Assert.Equal(row.GetProperty("reached").GetBoolean(), path.ReachedTarget);
             Assert.Equal(row.GetProperty("next").GetInt32(), navigation.NextNodeIndex);
-            Assert.Equal(Position(row.GetProperty("target")), (Vector)navigation.TargetLocation.Floor());
         }
+        Assert.Equal(!row.GetProperty("done").GetBoolean(), navigation.IsNavigating);
+        Assert.Equal(Position(row.GetProperty("target")), (Vector)navigation.TargetLocation.Floor());
+    }
+
+    private static async Task ChangeBarrier(World world, IBlock block)
+    {
+        for (var y = 65; y <= 67; y++)
+        {
+            for (var z = -24; z <= 24; z++)
+                await world.SetBlockAsync(new Vector(4, y, z), block);
+        }
+        await world.RunQueuedEntityActionsAsync();
     }
 
     private static async Task ChangeWall(World world, IBlock block)

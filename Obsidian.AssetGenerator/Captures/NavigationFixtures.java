@@ -35,12 +35,14 @@ public final class NavigationFixtures {
                     capture(server.overworld(), entry.getAsJsonObject());
                 }
                 captureUpdates(server.overworld(), root);
+                captureStops(server.overworld(), root);
             }).join();
             root.addProperty("version", net.minecraft.SharedConstants.getCurrentVersion().id());
             var jar = Path.of(EntityTypes.class.getProtectionDomain().getCodeSource().getLocation().toURI());
             var hash = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(jar));
             root.addProperty("serverSha256", HexFormat.of().formatHex(hash));
-            Files.writeString(file, new GsonBuilder().setPrettyPrinting().create().toJson(root) + "\n");
+            Files.writeString(file,
+                new GsonBuilder().setPrettyPrinting().serializeNulls().create().toJson(root) + "\n");
             System.out.flush();
             Runtime.getRuntime().halt(0);
         } catch (Throwable error) {
@@ -163,7 +165,7 @@ public final class NavigationFixtures {
         row.addProperty("name", name);
         var path = navigation.getPath();
         var nodes = new JsonArray();
-        for (int i = 0; i < path.getNodeCount(); i++) {
+        for (int i = 0; path != null && i < path.getNodeCount(); i++) {
             var pos = path.getNodePos(i);
             var node = new JsonArray();
             node.add(pos.getX());
@@ -171,9 +173,15 @@ public final class NavigationFixtures {
             node.add(pos.getZ());
             nodes.add(node);
         }
-        row.add("nodes", nodes);
-        row.addProperty("reached", path.canReach());
-        row.addProperty("next", path.getNextNodeIndex());
+        row.add("nodes", path == null ? com.google.gson.JsonNull.INSTANCE : nodes);
+        if (path == null) {
+            row.add("reached", com.google.gson.JsonNull.INSTANCE);
+            row.add("next", com.google.gson.JsonNull.INSTANCE);
+        } else {
+            row.addProperty("reached", path.canReach());
+            row.addProperty("next", path.getNextNodeIndex());
+        }
+        row.addProperty("done", navigation.isDone());
         var target = navigation.getTargetPos();
         var stored = new JsonArray();
         stored.add(target.getX());
@@ -181,6 +189,74 @@ public final class NavigationFixtures {
         stored.add(target.getZ());
         row.add("target", stored);
         observations.add(row);
+    }
+
+    private static void captureStops(ServerLevel level, JsonObject root) {
+        for (var pos : BlockPos.betweenClosed(new BlockPos(-24, 63, -24), new BlockPos(80, 71, 24))) {
+            level.setBlock(pos, pos.getY() == 64 ? Blocks.STONE.defaultBlockState()
+                : Blocks.AIR.defaultBlockState(), 818);
+            level.getPathTypeCache().invalidate(pos);
+        }
+        var mob = EntityTypes.ZOMBIE.create(level, EntitySpawnReason.COMMAND);
+        mob.setPos(0.5, 65, 0.5);
+        mob.setOnGround(true);
+        mob.setNoAi(true);
+        mob.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(16);
+        mob.getNavigation().updatePathfinderMaxVisitedNodes();
+        level.addFreshEntity(mob);
+        var navigation = mob.getNavigation();
+        navigation.moveTo(9.5, 65, 0.5, 0, 1);
+        var data = (net.minecraft.world.level.storage.ServerLevelData)level.getLevelData();
+        var observations = new JsonArray();
+
+        data.setGameTime(100);
+        barrier(level, true);
+        observe(navigation, observations, "partial_100");
+        data.setGameTime(110);
+        barrier(level, false);
+        observe(navigation, observations, "opened_110");
+        var partial = navigation.getPath();
+        for (int i = 0; i < partial.getNodeCount(); i++) {
+            var node = partial.getNode(i);
+            mob.setPos(node.x + 0.5, node.y, node.z + 0.5);
+            data.setGameTime(111 + i);
+            navigation.tick();
+        }
+        observe(navigation, observations, "partial_finished_114");
+        data.setGameTime(120);
+        navigation.tick();
+        observe(navigation, observations, "finished_deferred_120");
+        data.setGameTime(121);
+        navigation.tick();
+        observe(navigation, observations, "finished_recomputed_121");
+
+        mob.setPos(0.5, 65, 0.5);
+        data.setGameTime(200);
+        navigation.moveTo(9.5, 65, 0.5, 0, 1);
+        barrier(level, true);
+        observe(navigation, observations, "partial_200");
+        data.setGameTime(210);
+        barrier(level, false);
+        navigation.stop();
+        observe(navigation, observations, "explicit_stop_210");
+        data.setGameTime(220);
+        navigation.tick();
+        observe(navigation, observations, "stopped_deferred_220");
+        data.setGameTime(221);
+        navigation.tick();
+        observe(navigation, observations, "stopped_recomputed_221");
+        root.add("stops", observations);
+        mob.discard();
+    }
+
+    private static void barrier(ServerLevel level, boolean closed) {
+        var state = closed ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState();
+        var old = closed ? Blocks.AIR.defaultBlockState() : Blocks.STONE.defaultBlockState();
+        for (var pos : BlockPos.betweenClosed(new BlockPos(4, 65, -24), new BlockPos(4, 67, 24))) {
+            level.setBlock(pos, state, 560);
+            level.getPathTypeCache().invalidate(pos);
+        }
+        level.sendBlockUpdated(new BlockPos(4, 65, 0), old, state, 3);
     }
 
     private static void startServer() throws Exception {
