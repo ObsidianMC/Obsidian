@@ -1340,6 +1340,10 @@ probe calls `mob.getRandom().setSeed(mobSeed)` after construction, brain initial
 calls `MobRandom.SetSeed` at the same boundary. Captures can therefore repeat a stream without claiming to
 recover a live entity's clock-generated seed. This boundary must remain explicit when adding other AI captures.
 
+After preparing each case, the probe waits for the light engine and clears the level's cached path types over the
+prepared area. Vanilla forgets a cached path type only on a block update in a block-ticking chunk, and the probe's
+chunks aren't ticking, so without the clear a case would read the path types an earlier case left.
+
 The fixture has these groups:
 
 - `random`: four Java `java.util.Random` seeds and ordered `draws` with a `method` and `value`. Methods include
