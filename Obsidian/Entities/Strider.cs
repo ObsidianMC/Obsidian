@@ -92,6 +92,9 @@ public sealed partial class Strider : FarmAnimal, IItemSteerable
         }
     }
 
+    protected override string? GetEquipSound(EquipmentSlot slot, ItemStack item) =>
+        slot == EquipmentSlot.Saddle ? "minecraft:entity.strider.saddle" : base.GetEquipSound(slot, item);
+
     internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand)
     {
         if (!Alive

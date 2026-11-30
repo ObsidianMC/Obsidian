@@ -15,6 +15,8 @@ internal sealed record Wearable(EquipmentSlot Slot, bool Dispensable, string Equ
     // Vanilla's Equippable defaults.
     private const string DefaultEquipSound = "minecraft:item.armor.equip_generic";
 
+    internal string? ShearingSound { get; private init; }
+
     /// <summary>The stack's equippable component, or null when it has none.</summary>
     internal static Wearable? Of(ItemStack stack)
     {
@@ -27,7 +29,10 @@ internal sealed record Wearable(EquipmentSlot Slot, bool Dispensable, string Equ
                 own.Slot,
                 own.Dispensable,
                 own.EquipSound.ResourceLocation,
-                type => FitsComponent(own, type));
+                type => FitsComponent(own, type))
+            {
+                ShearingSound = own.CanBeSheared ? own.ShearingSound.ResourceLocation : null
+            };
         }
 
         var component = CombatItems.Component(stack, "equippable");
@@ -44,7 +49,14 @@ internal sealed record Wearable(EquipmentSlot Slot, bool Dispensable, string Equ
             : DefaultEquipSound;
         var allowed = component.TryGetProperty("allowed_entities", out var entities) ? Allowed(entities) : null;
 
-        return new Wearable(slot, dispensable, sound, type => allowed is null || allowed.Contains((int)type));
+        var wearable = new Wearable(slot, dispensable, sound, type => allowed is null || allowed.Contains((int)type));
+        if (!component.TryGetProperty("can_be_sheared", out var shearable) || !shearable.GetBoolean())
+            return wearable;
+
+        var shearingSound = component.TryGetProperty("shearing_sound", out var namedShearingSound)
+            ? namedShearingSound.GetString()
+            : null;
+        return wearable with { ShearingSound = shearingSound ?? "minecraft:item.shears.snip" };
     }
 
     // Vanilla's EquipmentSlot names.

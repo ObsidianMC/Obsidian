@@ -81,7 +81,7 @@ public sealed partial class MainEventHandler : MinecraftEventHandler
             : null;
 
         // The entity's interaction and the item's use run on the entity's level tick, like the entity's own tick.
-        ValueTask Interact() => InteractWithEntityAsync(e.Player, e.Entity, hand, standUse);
+        ValueTask Interact() => InteractWithEntityAsync(e.Player, e.Entity, hand, standUse, e.Sneaking);
         if (e.Entity.Level is Obsidian.WorldData.AbstractLevel level)
             level.EnqueueEntityAction(Interact);
         else
@@ -92,8 +92,15 @@ public sealed partial class MainEventHandler : MinecraftEventHandler
     /// A player's use of an entity (right-clicking it) with the item in <paramref name="hand"/>.
     /// </summary>
     internal static async ValueTask InteractWithEntityAsync(IPlayer player, IEntity entity, InteractionHand hand,
-        ArmorStandUse? standUse = null)
+        ArmorStandUse? standUse = null, bool secondaryAction = false)
     {
+        // Vanilla's equipment shearing consumes the click before the mob's own interaction and its game event.
+        if (entity is Mob { HasAi: true } mount && player is PlayerBase shearer
+            && await mount.TryShearMountEquipmentAsync(shearer, hand, secondaryAction))
+        {
+            return;
+        }
+
         // Like vanilla's Player.interactOn, the entity's own interaction goes first, and the held item is used on a
         // living entity only when the entity didn't use the interaction. A plugin's projectile or object does what
         // its type's behaviour does, like a mob.

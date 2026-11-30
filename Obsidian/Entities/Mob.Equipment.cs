@@ -1,6 +1,8 @@
 using Obsidian.API.Inventory;
 using Obsidian.API.Inventory.DataComponents;
 using Obsidian.Net.Packets.Play.Clientbound;
+using Obsidian.WorldData;
+using Obsidian.WorldData.Dispensing;
 using System.Text.Json;
 
 namespace Obsidian.Entities;
@@ -147,9 +149,73 @@ public partial class Mob
             throw new ArgumentOutOfRangeException(nameof(slot));
         var previous = GetEquipment(slot);
         equipment[slot] = item;
+        PlayEquipSound(slot, previous, item);
         if (initialized)
             SynchronizeEquipment();
-        PlayEquipSound(slot, previous, item);
+    }
+
+    /// <summary>Shears take the first shearable equipment off an unridden mount before its regular use runs.</summary>
+    internal async ValueTask<bool> TryShearMountEquipmentAsync(
+        PlayerBase player, InteractionHand hand, bool secondaryAction)
+    {
+        if (this is not (Camel or Strider or Nautilus) || secondaryAction || !Alive || IsRemoved
+            || Passengers.Count != 0 || LeashHolder is not null || Level is not AbstractLevel level
+            || !player.Alive || player.Level != level || player.GameMode == GameMode.Spectator)
+        {
+            return false;
+        }
+
+        if (!player.Inventory.TryLock(out var handLock))
+            return false;
+
+        int handSlot;
+        (EquipmentSlot Slot, ItemStack Item, string Sound) removal;
+        using (handLock)
+        {
+            handSlot = hand == InteractionHand.OffHand ? 45 : player.CurrentHeldItemSlot;
+            if (player.Inventory.GetItem(handSlot) is not { Count: > 0, Holder.Id: ItemIds.Shears } shears)
+                return false;
+
+            var creative = player.GameMode == GameMode.Creative;
+            var target = FindShearableEquipment(creative);
+            if (target is null)
+                return false;
+
+            removal = target.Value;
+            if (!creative && CombatItems.HurtItem(shears, 1) && shears.Count == 0)
+                player.Inventory.SetItem(handSlot, null);
+        }
+
+        SetEquipment(removal.Slot, ItemStack.Air);
+        if (AiTick != 0)
+            level.EmitGameEvent(MobGameEvent.Unequip, Position, this);
+        level.EmitGameEvent(MobGameEvent.Shear, Position, player);
+        DropItem(removal.Item);
+
+        // Unlike equipping, vanilla shearing plays the sound after removal using the level's sound seed stream.
+        if (!Silent)
+            QueueEquipmentSound(removal.Sound, level.NextSoundSeed());
+
+        await player.SyncInventorySlotAsync(handSlot);
+        return true;
+    }
+
+    private (EquipmentSlot Slot, ItemStack Item, string Sound)? FindShearableEquipment(bool creative)
+    {
+        // Vanilla's equipment slot order puts nautilus body armor before the saddle.
+        foreach (var (slot, _) in SavedEquipmentSlots)
+        {
+            var item = GetEquipment(slot);
+            if (item.IsAir || Wearable.Of(item)?.ShearingSound is not string sound)
+                continue;
+
+            if (!creative && CombatItems.EnchantmentLevel(item, EnchantmentsRegistry.BindingCurse) > 0)
+                continue;
+
+            return (slot, item, sound);
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -179,6 +245,10 @@ public partial class Mob
         if (Silent || EquippableSlot(item) != slot || GetEquipSound(slot, item) is not string sound)
             return;
 
+        QueueEquipmentSound(sound, Random.NextInt64());
+    }
+
+    private void QueueEquipmentSound(string sound, long seed) =>
         PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, new SoundPacket
         {
             SoundLocation = sound,
@@ -186,9 +256,8 @@ public partial class Mob
             Category = MobSoundCategory,
             Volume = 1,
             Pitch = 1,
-            Seed = Random.NextInt64()
+            Seed = seed
         });
-    }
 
     // Vanilla's ItemStack.isSameItemSameComponents, with air as the empty stack.
     private static bool SameItem(ItemStack previous, ItemStack next)

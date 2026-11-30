@@ -86,6 +86,10 @@ public partial class Camel : AbstractHorse, IRideableJumping
         return (float)(baseline + height);
     }
 
+    protected override string? GetEquipSound(EquipmentSlot slot, ItemStack item) =>
+        slot == EquipmentSlot.Saddle ? "minecraft:entity.camel.saddle" : base.GetEquipSound(slot, item);
+
+    // Both vanilla camel types use this impulse. The spear rider's charge speed is separate.
     protected virtual float DashSpeed => 22.2222f;
     protected override string? SoundName => "camel";
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0, Holder.Id: ItemIds.Cactus };

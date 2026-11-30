@@ -40,13 +40,11 @@ by `brushing.json` and `armor_stand_use.json` (see [scenario captures](../scenar
 - **Hitting and breaking stands.** Only using a stand is modelled on `ArmorStand`: hitting it (the wobble, two hits to
   break it, creative breaking), dropping what it wears and holds, and fire and explosions breaking it aren't, and
   haven't been checked against vanilla.
-- **Other entities' interactions.** The `player_interacted_with_entity` trigger and the swing vanilla's
-  `handleInteract` gives a successful use are given for armor stands only. Every other entity's use still emits
-  `entity_interact` at the click, which vanilla doesn't do for armor stands (the replay checks they don't); whether it
-  does for the others hasn't been captured.
+- **Other entities' interactions.** The armor stand use handles the packet's success swing and
+  `player_interacted_with_entity` trigger. The generic mob-use path returns whether the mob used the click and emits
+  `entity_interact` on success. Saddle shearing takes a separate path. The `mount_interactions.json` replay
+  compares its `unequip` and `shear` events and removal sound.
 - **Equipment packets come sooner.** Vanilla sends a stand's changed equipment from its next tick; Obsidian sends the
   changed slot when the use commits. The packets are the same.
-- **The `scale` attribute.** Vanilla divides the clicked height by the stand's scale times its age scale; Obsidian uses
-  the age scale (half for a small stand) only, so a stand given another `scale` picks its slots as if it had none.
 - **Renaming with a name tag.** A name tag passes the stand's own use, as vanilla's does, and goes to the held item's
   use on a living entity, whose renaming isn't covered by this capture.

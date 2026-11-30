@@ -1,0 +1,429 @@
+{
+  "entitySeed": 9139,
+  "soundSeed": 59224,
+  "cases": [
+    {
+      "name": "camel_saddle",
+      "kind": "equip",
+      "entity": "camel",
+      "observed": {
+        "saddle": "minecraft:saddle",
+        "sounds": [
+          {
+            "id": "minecraft:entity.camel.saddle",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": -289478058932924859
+          }
+        ],
+        "nextEntityInt": 1688263136,
+        "nextSoundInt": 2037253742
+      }
+    },
+    {
+      "name": "camel_husk_saddle",
+      "kind": "equip",
+      "entity": "camel_husk",
+      "observed": {
+        "saddle": "minecraft:saddle",
+        "sounds": [
+          {
+            "id": "minecraft:entity.camel_husk.saddle",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": -289478058932924859
+          }
+        ],
+        "nextEntityInt": 1688263136,
+        "nextSoundInt": 2037253742
+      }
+    },
+    {
+      "name": "strider_saddle",
+      "kind": "equip",
+      "entity": "strider",
+      "observed": {
+        "saddle": "minecraft:saddle",
+        "sounds": [
+          {
+            "id": "minecraft:entity.strider.saddle",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": -289478058932924859
+          }
+        ],
+        "nextEntityInt": 1688263136,
+        "nextSoundInt": 2037253742
+      }
+    },
+    {
+      "name": "nautilus_dry_saddle",
+      "kind": "equip",
+      "entity": "nautilus",
+      "observed": {
+        "saddle": "minecraft:saddle",
+        "sounds": [
+          {
+            "id": "minecraft:item.nautilus_saddle_equip",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": -289478058932924859
+          }
+        ],
+        "nextEntityInt": 1688263136,
+        "nextSoundInt": 2037253742
+      }
+    },
+    {
+      "name": "nautilus_underwater_saddle",
+      "kind": "equip",
+      "entity": "nautilus",
+      "water": true,
+      "observed": {
+        "saddle": "minecraft:saddle",
+        "sounds": [
+          {
+            "id": "minecraft:item.nautilus_saddle_underwater_equip",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": -289478058932924859
+          }
+        ],
+        "nextEntityInt": 1688263136,
+        "nextSoundInt": 2037253742
+      }
+    },
+    {
+      "name": "nautilus_first_submerged_tick",
+      "kind": "equip",
+      "entity": "nautilus",
+      "water": true,
+      "waterTicks": 1,
+      "observed": {
+        "saddle": "minecraft:saddle",
+        "sounds": [
+          {
+            "id": "minecraft:item.nautilus_saddle_equip",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": -289478058932924859
+          }
+        ],
+        "nextEntityInt": 1688263136,
+        "nextSoundInt": 2037253742
+      }
+    },
+    {
+      "name": "zombie_nautilus_dry_saddle",
+      "kind": "equip",
+      "entity": "zombie_nautilus",
+      "observed": {
+        "saddle": "minecraft:saddle",
+        "sounds": [
+          {
+            "id": "minecraft:item.nautilus_saddle_equip",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": -289478058932924859
+          }
+        ],
+        "nextEntityInt": 1688263136,
+        "nextSoundInt": 2037253742
+      }
+    },
+    {
+      "name": "zombie_nautilus_underwater_saddle",
+      "kind": "equip",
+      "entity": "zombie_nautilus",
+      "water": true,
+      "observed": {
+        "saddle": "minecraft:saddle",
+        "sounds": [
+          {
+            "id": "minecraft:item.nautilus_saddle_underwater_equip",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": -289478058932924859
+          }
+        ],
+        "nextEntityInt": 1688263136,
+        "nextSoundInt": 2037253742
+      }
+    },
+    {
+      "name": "silent_saddle",
+      "kind": "equip",
+      "entity": "camel",
+      "silent": true,
+      "observed": {
+        "saddle": "minecraft:saddle",
+        "sounds": [],
+        "nextEntityInt": -67399363,
+        "nextSoundInt": 2037253742
+      }
+    },
+    {
+      "name": "clear_saddle",
+      "kind": "clear",
+      "entity": "camel",
+      "resetSeed": 9139,
+      "observed": {
+        "saddle": "minecraft:air",
+        "sounds": [],
+        "nextEntityInt": -67399363,
+        "nextSoundInt": 2037253742
+      }
+    },
+    {
+      "name": "strider_sheared",
+      "kind": "shear",
+      "entity": "strider",
+      "resetSeed": 9139,
+      "observed": {
+        "saddle": "minecraft:air",
+        "sounds": [
+          {
+            "id": "minecraft:item.saddle.unequip",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": 8749938194005881574
+          }
+        ],
+        "nextEntityInt": -67399363,
+        "nextSoundInt": 454020905,
+        "body": "minecraft:air",
+        "toolDamage": 1,
+        "dropped": 1,
+        "events": [
+          "minecraft:unequip",
+          "minecraft:shear"
+        ]
+      }
+    },
+    {
+      "name": "nautilus_sheared",
+      "kind": "shear",
+      "entity": "nautilus",
+      "resetSeed": 9139,
+      "observed": {
+        "saddle": "minecraft:air",
+        "sounds": [
+          {
+            "id": "minecraft:item.saddle.unequip",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": 8749938194005881574
+          }
+        ],
+        "nextEntityInt": -67399363,
+        "nextSoundInt": 454020905,
+        "body": "minecraft:air",
+        "toolDamage": 1,
+        "dropped": 1,
+        "events": [
+          "minecraft:unequip",
+          "minecraft:shear"
+        ]
+      }
+    },
+    {
+      "name": "nautilus_body_before_saddle",
+      "kind": "shear",
+      "entity": "nautilus",
+      "bodyArmor": true,
+      "resetSeed": 9139,
+      "observed": {
+        "saddle": "minecraft:saddle",
+        "sounds": [
+          {
+            "id": "minecraft:item.armor.unequip_nautilus",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": 8749938194005881574
+          }
+        ],
+        "nextEntityInt": -67399363,
+        "nextSoundInt": 454020905,
+        "body": "minecraft:air",
+        "toolDamage": 1,
+        "dropped": 0,
+        "events": [
+          "minecraft:unequip",
+          "minecraft:shear"
+        ]
+      }
+    },
+    {
+      "name": "camel_sheared",
+      "kind": "shear",
+      "entity": "camel",
+      "resetSeed": 9139,
+      "observed": {
+        "saddle": "minecraft:air",
+        "sounds": [
+          {
+            "id": "minecraft:item.saddle.unequip",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": 8749938194005881574
+          }
+        ],
+        "nextEntityInt": -67399363,
+        "nextSoundInt": 454020905,
+        "body": "minecraft:air",
+        "toolDamage": 1,
+        "dropped": 1,
+        "events": [
+          "minecraft:unequip",
+          "minecraft:shear"
+        ]
+      }
+    },
+    {
+      "name": "camel_secondary_action",
+      "kind": "shear",
+      "entity": "camel",
+      "resetSeed": 9139,
+      "secondaryAction": true,
+      "observed": {
+        "saddle": "minecraft:saddle",
+        "sounds": [],
+        "nextEntityInt": -67399363,
+        "nextSoundInt": 2037253742,
+        "body": "minecraft:air",
+        "toolDamage": 0,
+        "dropped": 0,
+        "events": [
+          "minecraft:entity_interact"
+        ]
+      }
+    },
+    {
+      "name": "camel_charge",
+      "kind": "charge",
+      "entity": "camel",
+      "observed": {
+        "spearSpeed": 1.0,
+        "dashZ": 2.222220039367676
+      }
+    },
+    {
+      "name": "camel_husk_charge",
+      "kind": "charge",
+      "entity": "camel_husk",
+      "observed": {
+        "spearSpeed": 4.0,
+        "dashZ": 2.222220039367676
+      }
+    },
+    {
+      "name": "scaled_stand_head",
+      "kind": "stand_take",
+      "entity": "armor_stand",
+      "scale": 0.5,
+      "height": 0.95,
+      "resetSeed": 9139,
+      "observed": {
+        "hand": "minecraft:iron_helmet",
+        "head": "minecraft:air",
+        "chest": "minecraft:iron_chestplate",
+        "sounds": [],
+        "nextEntityInt": -67399363
+      }
+    },
+    {
+      "name": "stand_helm_sound",
+      "kind": "stand_equip",
+      "entity": "armor_stand",
+      "scale": 1,
+      "height": 1.7,
+      "resetSeed": 9139,
+      "observed": {
+        "hand": "minecraft:air",
+        "head": "minecraft:iron_helmet",
+        "chest": "minecraft:air",
+        "sounds": [
+          {
+            "id": "minecraft:item.armor.equip_iron",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": -289478058932924859
+          }
+        ],
+        "nextEntityInt": 1688263136
+      }
+    },
+    {
+      "name": "milk_at_five_blocks",
+      "kind": "milk",
+      "entity": "cow",
+      "distance": 5,
+      "observed": {
+        "hand": "minecraft:milk_bucket"
+      }
+    },
+    {
+      "name": "milk_outside_reach",
+      "kind": "milk",
+      "entity": "cow",
+      "distance": 7,
+      "observed": {
+        "hand": "minecraft:bucket"
+      }
+    }
+  ],
+  "version": "26.3",
+  "jarSha256": "A362163EEC5D1612D520772BC16E5B39C09E3B234FDC045F56BF544284EE8AE6"
+}

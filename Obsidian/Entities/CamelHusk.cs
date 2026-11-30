@@ -10,7 +10,11 @@ public sealed partial class CamelHusk : Camel
     public CamelHusk() => Type = EntityType.CamelHusk;
     protected override string? SoundName => "camel_husk";
     protected override bool CanDespawn => true;
-    protected override float DashSpeed => 4;
+    internal override float ChargeSpeedModifier => 4;
+
+    protected override string? GetEquipSound(EquipmentSlot slot, ItemStack item) =>
+        slot == EquipmentSlot.Saddle ? "minecraft:entity.camel_husk.saddle" : base.GetEquipSound(slot, item);
+
     internal override bool CanBreed => false;
     internal override bool CanMateWith(Animal mate) => false;
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0 } && TagsRegistry.Item.CamelHuskFood.Entries.Contains(item.Holder.Id);

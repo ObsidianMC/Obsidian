@@ -196,7 +196,8 @@ public sealed partial class ArmorStand
     // this order.
     private EquipmentSlot ClickedSlot(double clickedHeight)
     {
-        var y = clickedHeight / (this.Small ? 0.5 : 1.0);
+        var ageScale = this.Small ? 0.5f : 1.0f;
+        var y = clickedHeight / (this.AttributeScale * ageScale);
         var small = this.Small;
         var filled = (EquipmentSlot slot) => !this.GetEquipment(slot).IsAir;
 
@@ -277,7 +278,7 @@ public sealed partial class ArmorStand
                 Category = SoundCategory.Neutral,
                 Volume = 1,
                 Pitch = 1,
-                Seed = Random.Shared.NextInt64()
+                Seed = this.Random.NextInt64()
             };
             this.PacketBroadcaster.QueuePacketToLevelInRange(level, this.Position, packet);
         }
