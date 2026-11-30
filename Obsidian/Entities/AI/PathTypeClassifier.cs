@@ -391,6 +391,16 @@ internal static class PathTypeClassifier
             Base(StateAt(body.Terrain, x, y - 1, z) ?? AirStateId) == PathType.RAIL;
     }
 
-    private static int? StateAt(IPathTerrain terrain, int x, int y, int z) =>
-        terrain.GetBlock(new Vector(x, y, z))?.GetHashCode();
+    private static int? StateAt(IPathTerrain terrain, int x, int y, int z)
+    {
+        var block = terrain.GetBlock(new Vector(x, y, z));
+        if (block is null)
+            return null;
+
+        // Built-in terrain reads registry blocks, whose hash is their state id. Preserve custom terrain's contract.
+        if (terrain is MobTerrain)
+            return block.State?.Id ?? block.DefaultId;
+
+        return block.GetHashCode();
+    }
 }
