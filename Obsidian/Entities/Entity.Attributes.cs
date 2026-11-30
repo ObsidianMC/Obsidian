@@ -25,7 +25,7 @@ public partial class Entity
     // Syncable attributes whose base or modifiers changed since clients were last sent them.
     private HashSet<string>? changedAttributes;
 
-    protected virtual ConcurrentDictionary<string, float> Attributes { get; } = new();
+    protected virtual ConcurrentDictionary<string, double> Attributes { get; } = new();
 
     public bool TryAddAttribute(string attributeResourceName, float value)
     {
@@ -55,9 +55,13 @@ public partial class Entity
 
     /// <summary>
     /// The attribute's value: its base with its modifiers applied and clamped to its range, like vanilla's
-    /// <c>AttributeInstance.getValue</c>, or 0 if the entity doesn't have it.
+    /// <c>AttributeInstance.getValue</c>, rounded to float, or 0 if the entity doesn't have it.
     /// </summary>
-    public float GetAttributeValue(string attributeResourceName)
+    public float GetAttributeValue(string attributeResourceName) =>
+        (float)this.GetAttributeValueDouble(attributeResourceName);
+
+    /// <summary>The computed attribute value before the plugin API's float conversion.</summary>
+    internal double GetAttributeValueDouble(string attributeResourceName)
     {
         var name = this.ResolveAttributeName(attributeResourceName);
         if (!this.Attributes.TryGetValue(name, out var baseValue))
@@ -67,7 +71,7 @@ public partial class Entity
         {
             var modifiers = this.attributeModifiers?.GetValueOrDefault(name);
 
-            return (float)Compute(VanillaName(name), baseValue, modifiers?.Values);
+            return Compute(VanillaName(name), baseValue, modifiers?.Values);
         }
     }
 
@@ -246,7 +250,7 @@ public partial class Entity
                 continue;
 
             if (entry.TryGetNumber<double>("base", out var value) && double.IsFinite(value))
-                this.Attributes[name] = (float)value;
+                this.Attributes[name] = value;
 
             if (!this.Attributes.ContainsKey(name))
                 continue;

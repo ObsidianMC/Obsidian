@@ -111,7 +111,7 @@ public partial class PlayerBase
             // Worn items' armour is in the attributes' modifiers. Like vanilla, the armour wears before protection
             // reduces the hit, so the wear comes before the commit; the rest of the hit follows it.
             UpdateEquipmentAttributes();
-            armor = GetAttributeValue("minecraft:armor");
+            armor = (float)Math.Floor(GetAttributeValueDouble("minecraft:armor"));
             toughness = GetAttributeValue("minecraft:armor_toughness");
             for (var slot = 5; slot <= 8; slot++)
                 await DamageInventoryItemAsync(slot, Math.Max(1, (int)(incoming / 4)), true);
@@ -280,7 +280,8 @@ public partial class PlayerBase
         {
             UpdateEquipmentAttributes();
 
-            return Math.Clamp((attackTicks + 0.5f) * GetAttributeValue("minecraft:attack_speed") / 20, 0, 1);
+            var delay = (float)(1 / GetAttributeValueDouble("minecraft:attack_speed") * 20);
+            return Math.Clamp((attackTicks + 0.5f) / delay, 0, 1);
         }
     }
 
@@ -292,7 +293,7 @@ public partial class PlayerBase
         var range = CombatItems.Component(item ?? GetHeldItem(), "attack_range");
         var reach = range.ValueKind == System.Text.Json.JsonValueKind.Object
             ? CombatItems.Number(range, GameMode == GameMode.Creative ? "max_creative_reach" : "max_reach", 4.5f)
-            : GetAttributeValue("minecraft:entity_interaction_range") + (GameMode == GameMode.Creative ? 2 : 0);
+            : GetAttributeValueDouble("minecraft:entity_interaction_range") + (GameMode == GameMode.Creative ? 2 : 0);
         var minimum = CombatItems.Number(range, GameMode == GameMode.Creative ? "min_creative_reach" : "min_reach");
         var bounds = target.Dimension.CreateBBFromPosition(target.Position);
         var nearest = new VectorD(Math.Clamp(eye.X, bounds.Min.X, bounds.Max.X),

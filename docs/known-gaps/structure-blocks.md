@@ -10,10 +10,13 @@ and generation coverage.
 `entities_included_and_ignored` pins four fields. The generic entity serializer writes four fields differently
 from vanilla for its armor stand: `attributes` includes Obsidian's default attribute set instead of an empty list;
 `PersistenceRequired:0b`, `TicksFrozen:0` and an empty `obsidian:attachments` compound are present where vanilla
-omits them. `entitySaveGaps` records the exact vanilla and Obsidian value of each field. The replay checks both
-sides before applying these four substitutions to that case's expected template entity NBT. Every other saved
-field, the entity list, relative positions, rotations, blocks, block entities, files and messages are compared
-from the first action. These are generic entity persistence differences, not a structure-specific serializer.
+omits them. `entitySaveGaps` records the vanilla and Obsidian values of each field. Attribute bases now retain
+double precision: the replay takes their exact values from the pinned jar's extracted `entities.json` defaults,
+replacing the float-rounded bases in the recorded Obsidian gap. Saving the full default attribute set remains
+a gap. The replay checks both sides before applying these four substitutions to that case's expected template
+entity NBT. Every other saved field, the entity list, relative positions, rotations, blocks, block entities,
+files and messages are compared from the first action. These are generic entity persistence differences,
+not a structure-specific serializer.
 
 `strict_false` action 2 separately pins the unsupported wire's dropped redstone count: vanilla drops one item, while
 Obsidian drops none when the wire's placement shape turns into air. The new guard prevents a crash when that air

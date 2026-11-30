@@ -128,7 +128,8 @@ internal sealed class BreezeWindCharge : Entity
                 delta = new VectorD(0, 1, 0);
             else
                 delta /= distance;
-            var resistance = Math.Clamp(entity.GetAttributeValue("minecraft:generic.knockback_resistance"), 0, 1);
+            var resistance = Math.Clamp(
+                entity.GetAttributeValueDouble("minecraft:generic.knockback_resistance"), 0, 1);
             entity.Motion += delta * ((1 - distance / 3) * 1.2f * (1 - resistance));
         }
         if (Level.LevelData.GetBooleanRule("minecraft:mob_griefing", true))

@@ -39,11 +39,11 @@ public partial class Living
 
     internal double ContactFallDamageAmount(double distance, float multiplier)
     {
-        var safe = this.GetAttributeValue("minecraft:safe_fall_distance");
+        var safe = this.GetAttributeValueDouble("minecraft:safe_fall_distance");
         if (this is Mob mob && !this.HasAttribute("minecraft:safe_fall_distance"))
             safe = mob.ContactSafeFallDistance;
 
-        var damageMultiplier = this.GetAttributeValue("minecraft:fall_damage_multiplier");
+        var damageMultiplier = this.GetAttributeValueDouble("minecraft:fall_damage_multiplier");
         // 26.3 adds the tolerance before subtracting safe distance, then floors after both multipliers.
         return Math.Floor((distance + 1e-6 - safe) * multiplier * damageMultiplier);
     }

@@ -383,7 +383,7 @@ public sealed partial class Warden : PathfinderMob
 
     private static void KnockBackSonicBoom(Living living, VectorD beam, double beamLength)
     {
-        var knockbackResistance = living.GetAttributeValue("minecraft:generic.knockback_resistance");
+        var knockbackResistance = living.GetAttributeValueDouble("minecraft:generic.knockback_resistance");
         var resistance = 1 - Math.Clamp(knockbackResistance, 0, 1);
         living.Motion += new VectorD(
             beam.X / beamLength * 2.5 * resistance,
@@ -407,7 +407,7 @@ public sealed partial class Warden : PathfinderMob
     {
         var delta = target.Position - Position;
         var horizontal = Math.Sqrt(delta.X * delta.X + delta.Z * delta.Z);
-        var knockbackResistance = hit.GetAttributeValue("minecraft:generic.knockback_resistance");
+        var knockbackResistance = hit.GetAttributeValueDouble("minecraft:generic.knockback_resistance");
         var strength = GetAttributeValue("minecraft:generic.attack_knockback")
             * (1 - Math.Clamp(knockbackResistance, 0, 1));
         if (horizontal > 0 && strength > 0)

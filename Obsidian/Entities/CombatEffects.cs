@@ -138,12 +138,12 @@ internal static class CombatEffects
         or EntityType.GlowSquid or EntityType.Turtle or EntityType.Dolphin or EntityType.Guardian
         or EntityType.ElderGuardian or EntityType.Nautilus;
 
-    internal static void Knockback(Living target, VectorD direction, float strength)
+    internal static void Knockback(Living target, VectorD direction, double strength)
     {
         // A player's worn items are in its attributes' modifiers; a mob's are added here.
         var resistance = target is IPlayer
-            ? target.GetAttributeValue("minecraft:knockback_resistance")
-            : target.GetAttributeValue("minecraft:knockback_resistance")
+            ? target.GetAttributeValueDouble("minecraft:knockback_resistance")
+            : target.GetAttributeValueDouble("minecraft:knockback_resistance")
                 + Armor(target).Sum(entry => CombatItems.Attribute(entry.Item, "knockback_resistance", entry.Slot));
         strength *= 1 - Math.Clamp(resistance, 0, 1);
         var horizontal = Math.Sqrt(direction.X * direction.X + direction.Z * direction.Z);

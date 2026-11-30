@@ -339,7 +339,7 @@ public interface IEntity : Data.IAttachmentHolder
 
     /// <summary>
     /// The attribute's value: its base with its modifiers applied, clamped to vanilla's range for it; 0 if the entity
-    /// doesn't have the attribute.
+    /// doesn't have the attribute. The value is computed in double precision and returned rounded to float.
     /// </summary>
     public float GetAttributeValue(string attributeResourceName);
 

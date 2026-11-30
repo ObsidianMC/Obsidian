@@ -40,7 +40,10 @@ public sealed partial class IronGolem : PathfinderMob
         var accepted = (target as Living)?.AcceptedDamageCount;
         await target.DamageAsync(this, AttackDamage);
         if (target is Living living && living.AcceptedDamageCount != accepted)
-            living.Motion += new VectorD(0, 0.4f * Math.Max(0, 1 - living.GetAttributeValue("minecraft:generic.knockback_resistance")), 0);
+            living.Motion += new VectorD(
+                0,
+                0.4f * Math.Max(0, 1 - living.GetAttributeValueDouble("minecraft:generic.knockback_resistance")),
+                0);
     }
 
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)

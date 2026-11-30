@@ -367,9 +367,27 @@ public sealed class VanillaStructureBlocks(ITestOutputHelper output)
         {
             var vanilla = JsonNode.Parse(gap.Value.GetProperty("vanilla").GetRawText());
             var obsidian = JsonNode.Parse(gap.Value.GetProperty("obsidian").GetRawText());
+            if (gap.Name == "attributes")
+                UseCapturedAttributeDefaults((JsonArray)obsidian!);
+
             Compare(vanilla, wanted[gap.Name], "vanilla entity save gap " + gap.Name, differences);
             Compare(obsidian, got[gap.Name], "Obsidian entity save gap " + gap.Name, differences);
             wanted[gap.Name] = obsidian?.DeepClone();
+        }
+    }
+
+    private static void UseCapturedAttributeDefaults(JsonArray attributes)
+    {
+        // The fixture's Obsidian-only gap recorded float-rounded bases. The pinned jar's extracted defaults
+        // supply their double values; the gap still pins which attributes Obsidian saves and vanilla omits.
+        using var stream = typeof(Entity).Assembly.GetManifestResourceStream("Obsidian.Assets.entities.json")!;
+        using var defaults = JsonDocument.Parse(stream);
+        var values = defaults.RootElement.GetProperty("minecraft:armor_stand").GetProperty("attributes");
+        foreach (var attribute in attributes)
+        {
+            var name = attribute!["id"]!.GetValue<string>();
+            var value = values.GetProperty(name).GetDouble();
+            attribute["base"] = "6:" + value.ToString("R", CultureInfo.InvariantCulture).ToLowerInvariant() + "d";
         }
     }
 
