@@ -247,7 +247,7 @@ internal sealed class SkeletonMeleeGoal(Skeleton skeleton) : MeleeAttackGoal(ske
 /// Vanilla's <c>RangedBowAttackGoal</c>: walks into range of its target, strafes once it has seen it for a second, and
 /// shoots once the bow has been drawn for 20 ticks, then waits out the attack interval before drawing again.
 /// </summary>
-internal sealed class BowAttackGoal(Skeleton skeleton) : NavigationGoal(skeleton, 1)
+internal sealed class BowAttackGoal(Skeleton mob) : NavigationGoal(mob, 1)
 {
     private const float AttackRadiusSquared = 15 * 15;
 
@@ -267,13 +267,13 @@ internal sealed class BowAttackGoal(Skeleton skeleton) : NavigationGoal(skeleton
     public override bool TickEveryTick => true;
 
     public override bool CanStart() =>
-        skeleton.HoldsBow && skeleton.AttackTarget is { } target && skeleton.IsValidTarget(target);
+        mob.HoldsBow && mob.AttackTarget is { } target && mob.IsValidTarget(target);
 
-    public override bool CanContinue() => (CanStart() || Navigation.IsNavigating) && skeleton.HoldsBow;
+    public override bool CanContinue() => (CanStart() || Navigation.IsNavigating) && mob.HoldsBow;
 
     public override ValueTask StartAsync()
     {
-        skeleton.SetAggressive(true);
+        mob.SetAggressive(true);
         return default;
     }
 
@@ -282,11 +282,11 @@ internal sealed class BowAttackGoal(Skeleton skeleton) : NavigationGoal(skeleton
         // LivingEntity.tick updates the drawn bow before the mob's AI runs.
         if (usingItem)
             ticksUsingItem++;
-        if (skeleton.AttackTarget is not { } target)
+        if (mob.AttackTarget is not { } target)
             return default;
 
-        var distanceSquared = (target.Position - skeleton.Position).MagnitudeSquared();
-        var hasLineOfSight = skeleton.CanSee(target);
+        var distanceSquared = (target.Position - mob.Position).MagnitudeSquared();
+        var hasLineOfSight = mob.CanSee(target);
         var hadLineOfSight = seeTime > 0;
         if (hasLineOfSight != hadLineOfSight)
             seeTime = 0;
@@ -305,9 +305,9 @@ internal sealed class BowAttackGoal(Skeleton skeleton) : NavigationGoal(skeleton
 
         if (strafingTime >= 20)
         {
-            if (skeleton.Random.NextSingle() < 0.3)
+            if (mob.Random.NextSingle() < 0.3)
                 strafingClockwise = !strafingClockwise;
-            if (skeleton.Random.NextSingle() < 0.3)
+            if (mob.Random.NextSingle() < 0.3)
                 strafingBackwards = !strafingBackwards;
             strafingTime = 0;
         }
@@ -320,12 +320,12 @@ internal sealed class BowAttackGoal(Skeleton skeleton) : NavigationGoal(skeleton
                 strafingBackwards = true;
             var forward = strafingBackwards ? -0.5f : 0.5f;
             var sideways = strafingClockwise ? 0.5f : -0.5f;
-            skeleton.MoveControl.Strafe(forward, sideways);
-            skeleton.TurnTowards(target, 30, 30);
+            mob.MoveControl.Strafe(forward, sideways);
+            mob.TurnTowards(target, 30, 30);
         }
         else
         {
-            skeleton.LookControl.LookAt(target, 30, 30);
+            mob.LookControl.LookAt(target, 30, 30);
         }
 
         if (usingItem)
@@ -337,7 +337,7 @@ internal sealed class BowAttackGoal(Skeleton skeleton) : NavigationGoal(skeleton
 
     public override void Stop()
     {
-        skeleton.SetAggressive(false);
+        mob.SetAggressive(false);
         seeTime = 0;
         attackTime = -1;
         SetUsingItem(false);
@@ -355,8 +355,8 @@ internal sealed class BowAttackGoal(Skeleton skeleton) : NavigationGoal(skeleton
             return;
 
         SetUsingItem(false);
-        skeleton.Shoot(target);
-        attackTime = skeleton.AttackInterval;
+        mob.Shoot(target);
+        attackTime = mob.AttackInterval;
     }
 
     // Vanilla's startUsingItem and stopUsingItem, shown to clients as the living entity's hand-active flag.
@@ -365,9 +365,9 @@ internal sealed class BowAttackGoal(Skeleton skeleton) : NavigationGoal(skeleton
         usingItem = use;
         ticksUsingItem = 0;
 
-        // Lower the bow on clients too, or it stays drawn after the skeleton gives up its target. Vanilla draws it
+        // Lower the bow on clients too, or it stays drawn after the mob gives up its target. Vanilla draws it
         // in the hand getWeaponHoldingHand picks, which clients see as the off-hand flag.
-        skeleton.SetHandActive(use, skeleton.BowHand == EquipmentSlot.OffHand);
+        mob.SetHandActive(use, mob.BowHand == EquipmentSlot.OffHand);
     }
 }
 
