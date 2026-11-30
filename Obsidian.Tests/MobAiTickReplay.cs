@@ -1,0 +1,399 @@
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading.Tasks;
+using Obsidian.API;
+using Obsidian.API.ChunkData;
+using Obsidian.API.Inventory;
+using Obsidian.API.Registries;
+using Obsidian.API.World.Generator.RandomSources;
+using Obsidian.Entities;
+using Obsidian.Entities.AI;
+using Obsidian.Entities.Factories;
+using Obsidian.Registries;
+using Obsidian.Tests.Fakes;
+using Obsidian.WorldData;
+using Obsidian.WorldData.Structures;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Obsidian.Tests;
+
+/// <summary>
+/// Oracle work in progress: every observed difference is output, without asserting known parity gaps.
+/// Setup, fixture integrity and execution errors still fail. Each scenario can become strict independently.
+/// </summary>
+public sealed class MobAiTickReplay(ITestOutputHelper output)
+{
+    public static IEnumerable<object[]> Scenarios()
+    {
+        using var fixture = ReadFixture();
+        return fixture.RootElement.GetProperty("scenarios").EnumerateArray()
+            .Select(row => new object[] { row.GetProperty("name").GetString()! }).ToArray();
+    }
+
+    [Theory]
+    [MemberData(nameof(Scenarios))]
+    public async Task ReportCompleteTickDifferences(string scenario)
+    {
+        using var fixture = ReadFixture();
+        var root = fixture.RootElement;
+        Assert.Equal("26.3", root.GetProperty("version").GetString());
+        Assert.Matches("^[0-9A-Fa-f]{64}$", root.GetProperty("jarSha256").GetString()!);
+        var input = root.GetProperty("scenarios").EnumerateArray()
+            .Single(row => row.GetProperty("name").GetString() == scenario);
+        var ticks = input.GetProperty("ticks").GetInt32();
+        var observations = input.GetProperty("observations");
+        Assert.InRange(ticks, 100, 300);
+        Assert.Equal(ticks, observations.GetArrayLength());
+
+        await using var context = TestServerFactory.CreateServer($"mob-ai-ticks-{Guid.NewGuid():N}");
+        Prepare(context.World);
+        var mobName = input.GetProperty("mob").GetString()!;
+        var type = Enum.Parse<EntityType>(mobName.Replace("_", ""), true);
+        var mob = Assert.IsAssignableFrom<Mob>(EntitySpawner.CreateMob(context.World, type));
+        mob.EntityId = root.GetProperty("entityId").GetInt32();
+        mob.Position = new VectorD(0.5, mob is HappyGhast ? 70 : 64, 0.5);
+        mob.MovementFlags = MovementFlags.OnGround;
+        mob.PersistenceRequired = true;
+        mob.InitializeAi(false);
+        if (mob is AbstractHorse horse)
+        {
+            horse.HorseMask |= HorseMask.Tamed;
+        }
+        if (mob is Skeleton)
+        {
+            mob.SetEquipment(EquipmentSlot.MainHand, ItemsRegistry.GetSingleItem(ItemsRegistry.Bow));
+        }
+
+        var player = TestServerFactory.CreateConnectedPlayer(
+            context.Server, context.World, "tick-player", new VectorD(6.5, 64, 0.5), new Guid(1, 0, 0, new byte[8]));
+        player.EntityId = root.GetProperty("playerId").GetInt32();
+        player.GameMode = GameMode.Survival;
+        player.Health = 20;
+        Assert.True(context.Server.AddPlayer(player));
+        Assert.True(context.World.TryAddPlayer(player));
+
+        // Replace only the bit source behind the real MobRandom. Its public operations, rejection loops and
+        // Gaussian cache remain production code. Recording and peeking consume no additional random values.
+        var random = Assert.IsType<MobRandom>(mob.Random);
+        var trace = new TickRandom(input.GetProperty("seed").GetInt64());
+        Field(typeof(MobRandom), "source").SetValue(random, trace);
+        var differences = new List<string>();
+        for (var tick = 1; tick <= ticks; tick++)
+        {
+            trace.Draws.Clear();
+            Assert.IsType<TestClient>(player.Client).ClearPackets();
+            context.World.LevelData.GameTime = root.GetProperty("startGameTime").GetInt64() + tick;
+            foreach (var action in input.GetProperty("actions").EnumerateArray())
+            {
+                if (action.GetProperty("tick").GetInt32() == tick)
+                {
+                    await Act(mob, player, action.GetProperty("kind").GetString()!);
+                }
+            }
+
+            await mob.TickAsync();
+
+            var expected = observations[tick - 1];
+            Assert.Equal(tick, expected.GetProperty("tick").GetInt32());
+            var actual = Observe(mob, player, trace, tick);
+            Compare(expected, JsonSerializer.SerializeToElement(actual), $"tick {tick}", differences);
+        }
+
+        if (differences.Count == 0)
+        {
+            output.WriteLine($"MATCH: {scenario}; all {ticks} ticks and fields agree.");
+            Assert.Empty(differences);
+        }
+        else
+        {
+            output.WriteLine($"DIFF: {scenario}; {differences.Count} differences. First: {differences[0]}");
+            foreach (var difference in differences)
+            {
+                output.WriteLine(difference);
+            }
+        }
+    }
+
+    private static void Prepare(World world)
+    {
+        for (var x = -2; x <= 2; x++)
+        {
+            for (var z = -2; z <= 2; z++)
+            {
+                var chunk = new Chunk(x, z);
+                chunk.SetChunkStatus(ChunkGenStage.full);
+                world.LoadRegionByChunk(x, z).SetChunk(chunk);
+            }
+        }
+        for (var x = -24; x <= 24; x++)
+        {
+            for (var z = -24; z <= 24; z++)
+            {
+                var chunk = world.GetLoadedChunk(x >> 4, z >> 4)!;
+                for (var y = 60; y <= 90; y++)
+                {
+                    chunk.SetBlock(x, y, z, y <= 63 ? BlocksRegistry.GrassBlock : BlocksRegistry.Air);
+                    chunk.SetLightLevel(x, y, z, LightType.Sky, 15);
+                }
+            }
+        }
+        world.DayTime = 18000;
+        world.LevelData.Difficulty = Difficulty.Easy;
+    }
+
+    private static async ValueTask Act(Mob mob, Obsidian.Entities.Player player, string kind)
+    {
+        switch (kind)
+        {
+            case "wheat":
+                player.Inventory.SetItem(player.CurrentHeldItemSlot, ItemsRegistry.GetSingleItem(ItemsRegistry.Wheat));
+                break;
+            case "empty_hand":
+                player.Inventory.SetItem(player.CurrentHeldItemSlot, null);
+                break;
+            case "carrot_stick":
+                player.Inventory.SetItem(player.CurrentHeldItemSlot,
+                    ItemsRegistry.GetSingleItem(ItemsRegistry.CarrotOnAStick));
+                break;
+            case "hit":
+                await mob.DamageCombatAsync(player, 1, CombatDamageKind.Melee);
+                break;
+            case "creative":
+                player.GameMode = GameMode.Creative;
+                break;
+            case "survival":
+                player.GameMode = GameMode.Survival;
+                break;
+            case "player_near":
+                mob.Position = new VectorD(mob.Position.X, 64, mob.Position.Z);
+                mob.NoGravity = false;
+                mob.MovementFlags |= MovementFlags.OnGround;
+                player.Position = mob.Position + new VectorD(0.8, 0, 0);
+                break;
+            case "player_far":
+                player.Position = new VectorD(16.5, 64, 0.5);
+                break;
+            case "player_unreachable":
+                player.Position = new VectorD(12.5, 64, 0.5);
+                mob.Position = new VectorD(mob.Position.X, 67, mob.Position.Z);
+                mob.NoGravity = true;
+                mob.MovementFlags &= ~MovementFlags.OnGround;
+                break;
+            case "mount":
+                Assert.True(mob.Mount(player));
+                break;
+            case "dismount":
+                player.LeaveVehicle();
+                player.Position = new VectorD(6.5, 64, 0.5);
+                break;
+            case "saddle":
+                mob.SetEquipment(EquipmentSlot.Saddle, ItemsRegistry.GetSingleItem(ItemsRegistry.Saddle));
+                break;
+            case "unsaddle":
+                mob.SetEquipment(EquipmentSlot.Saddle, ItemStack.Air);
+                break;
+            case "no_ai":
+                mob.AiEnabled = false;
+                break;
+            case "ai":
+                mob.AiEnabled = true;
+                break;
+            case "stand_on_ghast":
+                player.Position = mob.Position + new VectorD(0, mob.Dimension.Height, 0);
+                break;
+            case "leave_ghast":
+                player.Position = new VectorD(20.5, 64, 0.5);
+                break;
+            default:
+                throw new InvalidDataException($"Unknown captured tick action {kind}");
+        }
+        typeof(Entity).GetProperty(nameof(Entity.BoundingBox))!
+            .SetValue(mob, mob.Dimension.CreateBBFromPosition(mob.Position));
+        typeof(Entity).GetProperty(nameof(Entity.BoundingBox))!
+            .SetValue(player, player.Dimension.CreateBBFromPosition(player.Position));
+    }
+
+    private static JsonObject Observe(Mob mob, Obsidian.Entities.Player player, TickRandom random, int tick)
+    {
+        var path = mob.NavigationBackend.CurrentPath;
+        var wantedMove = Get<VectorD?>(mob.MoveControl, "wantedPosition");
+        var wantedLook = Get<VectorD?>(mob.LookControl, "wantedPosition");
+        var melee = mob.ActionGoals.Entries.Select(entry => entry.Goal).OfType<MeleeAttackGoal>().FirstOrDefault();
+        return new JsonObject
+        {
+            ["goals"] = Goals(mob.ActionGoals),
+            ["targetGoals"] = Goals(mob.TargetGoals),
+            ["target"] = mob.Target?.EntityId,
+            ["navigation"] = new JsonObject
+            {
+                ["nodes"] = path is null ? null : new JsonArray(path.Nodes.Select(node =>
+                    (JsonNode)Vector(node.Floor())).ToArray()),
+                ["next"] = path is null ? null : mob.NavigationBackend.NextNodeIndex,
+                ["reached"] = path?.ReachedTarget,
+                ["done"] = !mob.NavigationBackend.IsNavigating,
+                ["target"] = Get<bool>(mob.NavigationBackend, "requested")
+                    ? Vector(mob.NavigationBackend.TargetLocation.Floor()) : null
+            },
+            ["move"] = new JsonObject
+            {
+                ["operation"] = wantedMove is not null ? "MOVE_TO" : "WAIT",
+                ["wanted"] = wantedMove is VectorD move ? Vector(move) : null,
+                ["speed"] = Get<float>(mob.MoveControl, "speedModifier")
+            },
+            ["look"] = new JsonObject
+            {
+                ["wanted"] = wantedLook is VectorD look ? Vector(look) : null,
+                ["yawSpeed"] = Get<float>(mob.LookControl, "yawSpeed"),
+                ["pitchSpeed"] = Get<float>(mob.LookControl, "pitchSpeed")
+            },
+            ["jumpRequested"] = Get<bool>(mob.JumpControl, "requested"),
+            // Obsidian consumes jump requests during travel; it has no retained LivingEntity.jumping state.
+            ["jumping"] = false,
+            ["position"] = Vector(mob.Position),
+            ["motion"] = Vector(mob.Motion),
+            ["rotation"] = new JsonArray((double)(float)mob.Yaw, (double)(float)mob.Pitch,
+                (double)mob.LookControl.HeadYaw),
+            // Obsidian has one body yaw, rather than a separate body-rotation control.
+            ["bodyYaw"] = (float)mob.Yaw,
+            ["onGround"] = mob.MovementFlags.HasFlag(MovementFlags.OnGround),
+            ["ai"] = mob.AiEnabled,
+            ["controller"] = mob.ControllingPassenger?.EntityId,
+            ["passengers"] = mob.Passengers.Count,
+            ["ambientTime"] = Get<int>(mob, "ambientSoundTime"),
+            ["health"] = mob.Health,
+            ["playerHealth"] = player.Health,
+            ["arrows"] = mob.Level.GetEntitiesInRange(new VectorD(0, 64, 0), 64)
+                .Count(entity => entity.Type == EntityType.Arrow),
+            ["meleePathDelay"] = melee is null ? null : Math.Max(0, Get<long>(melee, "nextPathTick") - mob.AiTick),
+            ["stillTimeout"] = mob is HappyGhast ? Get<int>(mob, "stillTimeout") : null,
+            ["tick"] = tick,
+            ["randomDraws"] = JsonSerializer.SerializeToNode(random.Draws),
+            // Sound seeds currently come from MobRandom in Obsidian, so their draws are in randomDraws.
+            // Vanilla uses a separate level stream, recorded alongside its emitted sound packets.
+            ["soundRandomDraws"] = new JsonArray(),
+            ["sounds"] = Sounds(Assert.IsType<TestClient>(player.Client)),
+            ["nextRandom"] = random.Peek()
+        };
+    }
+
+    private static JsonArray Goals(GoalSelector selector) => new(selector.Entries
+        .Where(entry => entry.Running)
+        .Select(entry => (JsonNode)JsonValue.Create($"{entry.Priority}:{GoalName(entry.Goal.GetType().Name)}")!)
+        .ToArray());
+
+    // These names denote the same goal across the two codebases; priorities and all behavior remain compared.
+    private static string GoalName(string name) => name == "BowAttackGoal" ? "RangedBowAttackGoal" : name;
+
+    private static JsonArray Sounds(TestClient client)
+    {
+        var sounds = new JsonArray();
+        foreach (var packet in client.SentPackets)
+        {
+            if (packet is Obsidian.Net.Packets.Play.Clientbound.SoundEntityPacket entity)
+            {
+                sounds.Add(Sound(entity.SoundLocation, entity.Volume, entity.Pitch, entity.Seed));
+            }
+            else if (packet is Obsidian.Net.Packets.Play.Clientbound.SoundPacket position)
+            {
+                sounds.Add(Sound(position.SoundLocation, position.Volume, position.Pitch, position.Seed));
+            }
+        }
+        return sounds;
+    }
+
+    private static JsonObject Sound(string id, float volume, float pitch, long seed) => new()
+    {
+        ["id"] = id,
+        ["volume"] = volume,
+        ["pitch"] = pitch,
+        ["seed"] = seed
+    };
+
+    private static JsonArray Vector(VectorD position) => new(position.X, position.Y, position.Z);
+
+    private static T Get<T>(object target, string name) => (T)Field(target.GetType(), name).GetValue(target)!;
+
+    private static FieldInfo Field(Type type, string name)
+    {
+        for (Type? current = type; current is not null; current = current.BaseType)
+        {
+            var field = current.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+            if (field is not null)
+                return field;
+        }
+        throw new MissingFieldException(type.FullName, name);
+    }
+
+    private static void Compare(JsonElement expected, JsonElement actual, string field, List<string> differences)
+    {
+        if (expected.ValueKind != actual.ValueKind)
+        {
+            differences.Add($"{field}: vanilla={Format(expected)}, Obsidian={Format(actual)}");
+            return;
+        }
+        if (expected.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in expected.EnumerateObject())
+            {
+                Compare(property.Value, actual.GetProperty(property.Name), $"{field}.{property.Name}", differences);
+            }
+            Assert.Equal(expected.EnumerateObject().Count(), actual.EnumerateObject().Count());
+            return;
+        }
+        if (expected.ValueKind == JsonValueKind.Array)
+        {
+            if (expected.GetArrayLength() != actual.GetArrayLength())
+            {
+                differences.Add($"{field}.length: vanilla={expected.GetArrayLength()}, Obsidian={actual.GetArrayLength()}");
+            }
+            var common = Math.Min(expected.GetArrayLength(), actual.GetArrayLength());
+            for (var index = 0; index < common; index++)
+            {
+                Compare(expected[index], actual[index], $"{field}[{index}]", differences);
+            }
+            // Include complete unequal arrays so missing nodes, goals and random draws are all reviewable.
+            if (expected.GetArrayLength() != actual.GetArrayLength())
+            {
+                differences.Add($"{field}: vanilla={Format(expected)}, Obsidian={Format(actual)}");
+            }
+            return;
+        }
+        var equal = expected.ValueKind == JsonValueKind.Number
+            ? expected.GetDouble() == actual.GetDouble()
+            : expected.GetRawText() == actual.GetRawText();
+        if (!equal)
+        {
+            differences.Add($"{field}: vanilla={Format(expected)}, Obsidian={Format(actual)}");
+        }
+    }
+
+    private static string Format(JsonElement value) => JsonSerializer.Serialize(value);
+
+    private sealed class TickRandom(long seed) : LegacyRandomSource(seed)
+    {
+        public List<int[]> Draws { get; } = [];
+
+        public override int Next(int bits)
+        {
+            var value = base.Next(bits);
+            Draws.Add([bits, value]);
+            return value;
+        }
+
+        public int Peek() => new LegacyRandomSource(State ^ 0x5DEECE66DL).NextInt();
+    }
+
+    // CallerFilePath makes the fixture discoverable when --artifacts-path is outside the checkout. No existing
+    // project file needs modification to copy/embed this new diagnostic fixture.
+    private static JsonDocument ReadFixture([CallerFilePath] string source = "") =>
+        JsonDocument.Parse(File.ReadAllText(Path.Join(Path.GetDirectoryName(source), "Assets", "mob_ai_ticks.json")));
+}

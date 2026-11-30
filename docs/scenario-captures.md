@@ -1362,3 +1362,82 @@ do not demonstrate whole-mob AI tick parity. `MobWanderingReplay` replays each g
 case failures. Keep test artifacts inside the checkout because the fixture is found by walking up from the binary.
 
 See [remaining wandering differences](known-gaps/mob-wandering.md) for the unconverted helper and draw sites.
+
+## Complete mob AI tick oracle
+
+`mob_ai_ticks.json` records native vanilla 26.3 entity ticks through `MobAiTickFixtures.java`.
+Regenerate just this fixture with:
+
+```powershell
+./Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1
+```
+
+The script uses the pinned jar and libraries under `%LOCALAPPDATA%/Obsidian/vanilla/26.3`, compiles into a new
+temporary directory, starts an isolated dedicated server and atomically replaces the fixture. `-Cache` and
+`-Fixture` override those paths. It records `version` and the pinned jar's SHA-256 in `jarSha256`. A successful
+run removes its scratch directory; a failure preserves it and prints its path. Regeneration is all scenarios
+together; no other capture is refreshed. Two successive runs must produce byte-identical fixture files.
+
+Each scenario fixes the mob's random seed **after construction and equipment setup**, entity ID 2000, player ID
+2001 and initial tick count zero. It supplies ticks 1 onward as the level's entity dispatcher would, with game time
+`1000 + tick`. Actions run before that tick. The block view is a grass platform at y=60 through 63 over
+`[-24,24]` in X/Z, otherwise air through y=90. Empty chunks from -2 through 2 are loaded on both axes. The time
+marker is midnight, sky brightness is updated before capture, and difficulty is Easy. Mobs start at
+`[0.5,64,0.5]`, facing yaw/pitch zero and grounded; the adult happy ghast instead starts at y=70. The survival player
+starts at `[6.5,64,0.5]` with an empty hand. Horses are tamed; skeletons have a bow. Spawn finalization is omitted.
+
+The server-thread task invokes the selected mob's native `tick`, including base/environment ticks, competing
+goal and target selectors, navigation, species AI, move/look/jump controls and travel. It positions passengers
+after each tick. The mob is kept out of the level's entity storage; the player is registered for queries and sound
+delivery, with a socket-free packet listener marked client-loaded. The player is a fixed input actor and is not
+ticked; arrows are counted when launched and are not ticked. This is a bounded complete **mob** tick capture,
+not a whole-world or projectile-flight replay. No goal, path search, control or travel routine is replaced.
+
+The seven short scenarios are:
+
+- `cow_competing_goals` (300 ticks, seed 4): stroll, wheat at 30, a real player attack at 70, empty hand at 110,
+  and the player moved near at 220. The native trace includes stroll, temptation, panic and both look goals.
+- `zombie_chase_attack_failed_path` (180 ticks): acquire and chase the player, move the player into melee range at
+  10, move it away at 75, lift the chaser off the platform at 85, and land it beside the player at 135.
+  The airborne interval uses NoGravity and clears grounded status, so the native ground navigation rejects a
+  subsequent move request. `meleePathDelay` captures the failure penalty as well as the ordinary countdown.
+- `skeleton_ranged_and_look` (220 ticks, seed 4): ranged attacks, player switched to Creative at 100 so the look
+  goal can run, then Survival at 180. Arrow totals demonstrate launches without simulating their flight.
+- `cow_ambient` (240 ticks, seed 777): ordinary goal/control/travel ticks with naturally timed ambient playback.
+- `horse_player_controls` (140 ticks) and `pig_player_controls` (160 ticks): mounting, saddle changes, NoAI
+  disabled/enabled, dismounting, and the pig rider's carrot-on-a-stick changes. No directional rider input is sent.
+- `adult_happy_ghast_still_timeout` (120 ticks): player placed on its back at 1, removed at 75; the native still
+  timeout reaches zero at 84, then movement resumes.
+
+Unspecified mob seeds are 12345. `soundSeed` is 987654321, reset after setup for each scenario. Vanilla draws sound
+packet seeds from a separate level stream; `soundRandomDraws` records it too. Obsidian currently draws these seeds
+from the mob stream, so its replay reports that difference and leaves the separate-stream trace empty.
+
+Every `observations` row contains the running `goals` and `targetGoals` as `priority:class`, target entity ID or
+null, `navigation` nodes/next index/reached/done/target, move operation/active destination/speed, look active
+destination/yaw and pitch speeds, jump request and retained jumping state, position, motion, yaw/pitch/head yaw,
+body yaw, ground/AI state, controlling passenger and passenger count, ambient counter, mob/player health, arrow
+count, melee path delay, and happy-ghast still timeout. Native private fields are read only for observation.
+`sounds` contains emitted sound IDs, volume, pitch and seed. `randomDraws` and `soundRandomDraws` are ordered
+`[bitCount, signedValue]` rows from each native LCG transition, including compound and rejection draws.
+`nextRandom` peeks at the following signed integer **without consuming it**. Projectile-local random streams and
+unrelated world randomness are outside this mob oracle.
+
+`MobAiTickReplay.ReportCompleteTickDifferences` has one theory case per scenario. It runs every tick and collects
+every differing field, including missing array elements, then writes a `DIFF` summary with the first differing
+tick/field and the complete differences to xUnit output. Fully matching scenarios assert the empty difference
+list. Parity differences do not fail this oracle stage; malformed fixtures, setup failures and execution errors
+do fail. Numerical comparisons are exact, including angle representations and floating-point differences.
+The two implementations' bow-goal class names are normalized; priorities are still compared. Obsidian's single
+body yaw and consumed jump request are reported as its available state, with no fabricated body/jump controller.
+
+Run the focused replay with an external artifacts directory, for example:
+
+```powershell
+dotnet test Obsidian.Tests -c Release --filter "FullyQualifiedName~MobAiTickReplay" `
+  --artifacts-path "$env:TEMP/obsidian-mob-ai-ticks-tests" --logger "console;verbosity=detailed"
+```
+
+Use a TRX logger to retain all differences when the console would be too large. This new replay locates the
+fixture beside its compile-time source path, so an artifacts directory outside the checkout works; the source
+checkout must remain available. Each theory case can be made strict independently when the relevant fixes land.
