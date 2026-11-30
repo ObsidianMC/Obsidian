@@ -79,7 +79,7 @@ public abstract class NavigationGoal(PathfinderMob mob, float speed) : Goal
     protected void MoveTo(IEntity entity)
     {
         Navigation.SpeedModifier = Speed;
-        Navigation.NavigateTo(entity);
+        Navigation.MoveTo(entity);
     }
 }
 
@@ -484,9 +484,16 @@ public class MeleeAttackGoal(PathfinderMob mob, float speed = 1) : NavigationGoa
     }
 
     // Through the navigator, which then doesn't look for the same path again when the goal starts.
-    private MobPath? FindPath(VectorD to) => Mob.Navigator is Navigator navigator && navigator.TryFindPath(to, out var path)
+    private MobPath? FindPath(VectorD to) => Mob.Navigator is Navigator navigator
+        && navigator.TryFindPath(to, out var path, 0)
         ? path
-        : new PathFinder(Mob.PathBody).FindPath(to);
+        : new PathFinder(Mob.PathBody).FindPath(to, 0);
+
+    private bool MoveToTarget(IEntity target)
+    {
+        Navigation.SpeedModifier = Speed;
+        return Navigation.MoveTo(target, 0);
+    }
 
     public override bool CanContinue() => Mob.AttackTarget is IEntity target && Mob.IsValidTarget(target) &&
         (Navigation.IsNavigating || Mob.IsWithinMeleeRange(target));
@@ -495,7 +502,7 @@ public class MeleeAttackGoal(PathfinderMob mob, float speed = 1) : NavigationGoa
     {
         nextAttackTick = Mob.AiTick;
         nextPathTick = Mob.AiTick;
-        MoveTo(Mob.AttackTarget!);
+        MoveToTarget(Mob.AttackTarget!);
         Mob.SetAggressive(true);
         return default;
     }
@@ -511,7 +518,8 @@ public class MeleeAttackGoal(PathfinderMob mob, float speed = 1) : NavigationGoa
             lastTargetPosition = target.Position;
             var distance = (target.Position - Mob.Position).MagnitudeSquared();
             nextPathTick = Mob.AiTick + 4 + Mob.Random.Next(7) + (distance > 1024 ? 10 : distance > 256 ? 5 : 0);
-            MoveTo(target);
+            if (!MoveToTarget(target))
+                nextPathTick += 15;
         }
         if (AttackCooldown == 0 && Mob.IsWithinMeleeRange(target) && Mob.CanSee(target))
         {
