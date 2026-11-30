@@ -650,7 +650,7 @@ public abstract partial class AbstractLevel : ILevel
         (this.Generator as IStructureStartStorage)?.UntrackStructureChunk(chunk);
     }
 
-    private sealed record RegionLookup(AbstractLevel Level, long Key, int Version, IRegion Region);
+    private readonly record struct RegionLookup(AbstractLevel Level, long Key, int Version, IRegion Region);
 
     public IRegion? GetRegionForChunk(Vector location) => GetRegionForChunk(location.X, location.Z);
 

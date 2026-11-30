@@ -55,3 +55,16 @@ For `LastChunk`, `dotnet build Obsidian.MobAiBench -c Release` exited 0 (`163 Wa
 all fourteen samples retained the fingerprint and search count. Allocation was
 `710842.5300` → `573817.4100` bytes/tick, `216210.6100` → `130552.2300` navigation bytes/tick.
 Timing was `1.9668` → `1.9626` ms/tick, `0.5961` → `0.6322` navigation ms/tick.
+
+The same focused test command after `LastChunk` exited 0:
+`Passed!  - Failed:     0, Passed:    61, Skipped:     0, Total:    61, Duration: 6 s - Obsidian.Tests.dll (net11.0)`.
+`git diff --check`, `git add Obsidian/Entities/AI/MobTerrain.cs Obsidian.MobAiBench/results`, and
+`git commit` exited 0; commit output:
+`[perf/mob-ai-search-allocations a02760330] perf(ai): keep chunk lookup snapshots on each thread`.
+
+For `RegionLookup`, `dotnet build Obsidian.MobAiBench -c Release` exited 0
+(`163 Warning(s)`, `0 Error(s)`). `Compare.ps1` with prefix
+`Obsidian.MobAiBench/results/paired-03-region` exited 0; all fourteen samples retained the fingerprint
+and search count. Allocation was `573817.4100` → `517561.2700` bytes/tick and
+`130552.2300` → `102935.8900` navigation bytes/tick. Timing was `2.8213` → `2.3315` ms/tick,
+`0.7991` → `0.6752` navigation ms/tick. Outliers remain in the retained data; no timing win is claimed.
