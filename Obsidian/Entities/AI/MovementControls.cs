@@ -90,6 +90,19 @@ public class MoveControl(Mob mob)
 
     public virtual void Stop() => this.ClearForUnload();
 
+    /// <summary>
+    /// Drops the move request without touching the input, as vanilla's controls set the WAIT operation.
+    /// </summary>
+    protected void Wait() => operation = Operation.Wait;
+
+    /// <summary>Stops the mob's movement input, as vanilla zeroes an immobile mob's.</summary>
+    internal void ClearInput()
+    {
+        forward = 0;
+        sideways = 0;
+        Acceleration = VectorD.Zero;
+    }
+
     internal void ClearForUnload()
     {
         operation = Operation.Wait;
@@ -121,6 +134,10 @@ public class MoveControl(Mob mob)
 
     internal virtual void Tick()
     {
+        // LivingEntity.applyInput, before the mob's AI: the kept inputs fade, so a strafe's sideways input outlasts
+        // it.
+        forward *= 0.98F;
+        sideways *= 0.98F;
         switch (operation)
         {
             case Operation.Strafe:
@@ -275,10 +292,10 @@ public sealed class LookControl(Mob mob)
     private float pitchSpeed;
     private int headStableTime;
     private float lastStableHeadYaw;
-    internal float HeadYaw { get; private set; }
+    internal float HeadYaw { get; set; }
 
     /// <summary>The body's yaw, vanilla's <c>yBodyRot</c>: the head turns back to it and stays within reach of it.</summary>
-    internal float BodyYaw { get; private set; }
+    internal float BodyYaw { get; set; }
 
     /// <summary>The position the head is turning toward, as vanilla's <c>isLookingAtTarget</c> and wanted position.</summary>
     internal VectorD? WantedPosition => lookAtCooldown > 0 ? wantedPosition : null;
@@ -291,6 +308,20 @@ public sealed class LookControl(Mob mob)
     {
         HeadYaw = yaw;
         BodyYaw = yaw;
+    }
+
+    /// <summary>
+    /// Counts down a look request and gives its position, for a mob that turns itself toward it in place of this
+    /// control's turning, as vanilla's happy ghast does.
+    /// </summary>
+    internal bool TakeLookRequest(out VectorD position)
+    {
+        position = wantedPosition;
+        if (lookAtCooldown <= 0)
+            return false;
+
+        lookAtCooldown--;
+        return true;
     }
 
     /// <summary>Looks toward a position at the mob's own head speeds, as vanilla's <c>setLookAt(x, y, z)</c>.</summary>

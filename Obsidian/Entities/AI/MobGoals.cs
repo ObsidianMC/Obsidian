@@ -704,7 +704,7 @@ public sealed class LookAtPlayerGoal(Mob mob, float range) : Goal
 
     public override ValueTask TickAsync()
     {
-        mob.LookControl.LookAt(player!.Position + new VectorD(0, (float)(player.HeadY - player.Position.Y), 0));
+        mob.LookControl.LookAt(player!);
         return default;
     }
 
@@ -1131,7 +1131,7 @@ public class MeleeAttackGoal(PathfinderMob mob, float speed = 1) : NavigationGoa
     {
         if (Mob.AttackTarget is not IEntity target || !Mob.IsValidTarget(target))
             return;
-        Mob.LookControl.LookAt(target.Position + new VectorD(0, target is Mob other ? other.EyeHeight : target.Dimension.Height * 0.85f, 0), 30, 30);
+        Mob.LookControl.LookAt(target, 30, 30);
         if (Mob.CanSee(target) && Mob.AiTick >= nextPathTick &&
             (lastTargetPosition == VectorD.Zero || (lastTargetPosition - target.Position).MagnitudeSquared() >= 1 || Mob.Random.NextSingle() < 0.05f))
         {

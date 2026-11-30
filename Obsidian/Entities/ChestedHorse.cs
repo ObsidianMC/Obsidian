@@ -1,5 +1,6 @@
 using Obsidian.API.AI;
 using Obsidian.API.Inventory;
+using Obsidian.Entities.AI;
 
 namespace Obsidian.Entities;
 
@@ -74,10 +75,22 @@ public partial class Llama : ChestedHorse
         TryUpdateAttribute("minecraft:generic.max_health", health);
         Health = health;
     }
+    protected override bool CanEatGrass => false;
+
+    protected internal override bool CanPerformRearing => false;
+
+    // Vanilla's Llama.registerGoals, in its order, in place of the horse's. It has no caravans to follow yet.
     protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.ConfigureAi(ai);
-        ai.Goals.Add(2, "minecraft:llama_spit", new LlamaSpitGoal(this));
+        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(3, "minecraft:llama_spit", new LlamaSpitGoal(this));
+        ai.Goals.Add(3, "minecraft:panic", new PanicGoal(this, 1.2f));
+        ai.Goals.Add(4, "minecraft:breed", new BreedGoal(this));
+        ai.Goals.Add(5, "minecraft:tempt", new TemptGoal(this, IsTemptItem, 1.25f));
+        ai.Goals.Add(6, "minecraft:follow_parent", new FollowParentGoal(this));
+        ai.Goals.Add(7, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 0.7f));
+        ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
+        ai.Goals.Add(9, "minecraft:random_look_around", new RandomLookAroundGoal(this));
         // Vanilla's Llama.registerGoals: LlamaHurtByTargetGoal, alerting no one.
         ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new AI.HurtByTargetGoal(this));
         ai.TargetGoals.Add(
@@ -87,6 +100,9 @@ public partial class Llama : ChestedHorse
                 this,
                 target => target is Wolf { Tamed: false } && IsInRange(target, 16)));
     }
+    private static bool IsTemptItem(ItemStack? item) =>
+        item is { Count: > 0 } && TagsRegistry.Item.LlamaTemptItems.Entries.Contains(item.Holder.Id);
+
     protected override IEntity CreateOffspring(Animal mate)
     {
         var child = (Llama)base.CreateOffspring(mate);

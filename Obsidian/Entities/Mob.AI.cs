@@ -1000,6 +1000,12 @@ public partial class Mob : IMob
             NavigationBackend.Stop();
             MoveControl.Stop();
         }
+        else if (Immobile)
+        {
+            // LivingEntity.aiStep: an immobile mob skips its AI step, and its input and jump stop.
+            MoveControl.ClearInput();
+            JumpControl.Consume();
+        }
         else
         {
             // Mob.serverAiStep increments even persistent mobs, immediately before sensing and goals.
@@ -1027,7 +1033,7 @@ public partial class Mob : IMob
                 navigator.CompleteTick();
             }
             MoveControl.Tick();
-            LookControl.Tick();
+            TickLook();
         }
 
         if (AiTick % 5 == 0)
@@ -1087,6 +1093,12 @@ public partial class Mob : IMob
         var z = Math.Abs(Motion.Z) < 0.003 ? 0 : Motion.Z;
         Motion = new VectorD(x, y, z);
     }
+
+    /// <summary>Vanilla's <c>isImmobile</c> for a living mob, which then skips its AI step.</summary>
+    private protected virtual bool Immobile => false;
+
+    /// <summary>The look control's step after the move control's, as vanilla's <c>lookControl.tick()</c>.</summary>
+    private protected virtual void TickLook() => LookControl.Tick();
 
     // LivingEntity.tick turns the head and body after the move; a mob counts as moving past 0.0005 blocks across.
     private void TickBodyRotation(VectorD tickStart)

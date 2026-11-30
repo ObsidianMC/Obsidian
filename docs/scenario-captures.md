@@ -1452,7 +1452,9 @@ The script uses the pinned jar and libraries under `%LOCALAPPDATA%/Obsidian/vani
 temporary directory, starts an isolated dedicated server and atomically replaces the fixture. `-Cache` and
 `-Fixture` override those paths. It records `version` and the pinned jar's SHA-256 in `jarSha256`. A successful
 run removes its scratch directory; a failure preserves it and prints its path. Regeneration is all scenarios
-together; no other capture is refreshed. Two successive runs must produce byte-identical fixture files.
+together; no other capture is refreshed. Two successive runs must produce byte-identical fixture files. The current
+fixture came out the same from two runs; its SHA-256 is
+`b8b4094b27f6a4879658eb406de867578c49231624bbe1332bc69f07e203ab76`.
 
 Each scenario fixes the mob's random seed **after construction and equipment setup**, entity ID 2000, player ID
 2001 and initial tick count zero. It supplies ticks 1 onward as the level's entity dispatcher would, with game time
@@ -1462,7 +1464,9 @@ marker is midnight, sky brightness is updated before capture, and difficulty is 
 `[0.5,64,0.5]`, facing yaw/pitch zero and grounded; the adult happy ghast instead starts at y=70. The survival player
 starts at `[6.5,64,0.5]` with an empty hand. Horses are tamed; skeletons have a bow. Spawn finalization is omitted.
 
-The server-thread task invokes the selected mob's native `tick`, including base/environment ticks, competing
+Each tick, the server-thread task first runs what `ServerLevel`'s entity loop runs before the tick: the mob's
+`checkDespawn`, which resets its idle time near a player, and `commonTick`, which keeps its last position and
+rotation and counts its tick. It then invokes the mob's native `tick`, including base/environment ticks, competing
 goal and target selectors, navigation, species AI, move/look/jump controls and travel. It positions passengers
 after each tick. The mob is kept out of the level's entity storage; the player is registered for queries and sound
 delivery, with a socket-free packet listener marked client-loaded. The player is a fixed input actor and is not
@@ -1486,8 +1490,8 @@ The seven short scenarios are:
   timeout reaches zero at 84, then movement resumes.
 
 Unspecified mob seeds are 12345. `soundSeed` is 987654321, reset after setup for each scenario. Vanilla draws sound
-packet seeds from a separate level stream; `soundRandomDraws` records it too. Obsidian currently draws these seeds
-from the mob stream, so its replay reports that difference and leaves the separate-stream trace empty.
+packet seeds from a separate level stream; `soundRandomDraws` records it too. The replay seeds Obsidian's level
+sound stream the same way and compares its draws.
 
 Every `observations` row contains the running `goals` and `targetGoals` as `priority:class`, target entity ID or
 null, `navigation` nodes/next index/reached/done/target, move operation/active destination/speed, look active
@@ -1499,13 +1503,19 @@ count, melee path delay, and happy-ghast still timeout. Native private fields ar
 `nextRandom` peeks at the following signed integer **without consuming it**. Projectile-local random streams and
 unrelated world randomness are outside this mob oracle.
 
-`MobAiTickReplay.ReportCompleteTickDifferences` has one theory case per scenario. It runs every tick and collects
-every differing field, including missing array elements, then writes a `DIFF` summary with the first differing
-tick/field and the complete differences to xUnit output. Fully matching scenarios assert the empty difference
-list. Parity differences do not fail this oracle stage; malformed fixtures, setup failures and execution errors
-do fail. Numerical comparisons are exact, including angle representations and floating-point differences.
-The two implementations' bow-goal class names are normalized; priorities are still compared. Obsidian's single
-body yaw and consumed jump request are reported as its available state, with no fabricated body/jump controller.
+`MobAiTickReplay.ReplaysCapturedVanillaTicks` is one test over every scenario. It runs every tick, collects every
+differing field, including missing array elements, and writes a `MATCH` or `DIFF` line per scenario, with the
+first differing tick and field and the complete differences, to xUnit output. It then fails once, naming every
+scenario that differs. Numerical comparisons are exact, including angle representations and floating-point
+differences. The two implementations' bow-goal class names are normalized; priorities are still compared.
+Obsidian's consumed jump request is reported as its available state, with no fabricated jump controller. The replay
+adds the mob to Obsidian's level, which lands a hit only on a mob among its entities; the level itself never ticks
+it.
+
+The comparison leaves out only what its named exclusions list, each pointing at its known-gaps entry:
+
+- `step sounds` ([mob step sounds](known-gaps/mob-step-sounds.md)): every `.step`, `.step_wood` and `.gallop` sound
+  and the two sound-seed draws each one takes.
 
 Run the focused replay with an external artifacts directory, for example:
 
@@ -1514,6 +1524,6 @@ dotnet test Obsidian.Tests -c Release --filter "FullyQualifiedName~MobAiTickRepl
   --artifacts-path "$env:TEMP/obsidian-mob-ai-ticks-tests" --logger "console;verbosity=detailed"
 ```
 
-Use a TRX logger to retain all differences when the console would be too large. This new replay locates the
-fixture beside its compile-time source path, so an artifacts directory outside the checkout works; the source
-checkout must remain available. Each theory case can be made strict independently when the relevant fixes land.
+Use a TRX logger to retain all differences when the console would be too large. This replay locates the fixture
+beside its compile-time source path, so an artifacts directory outside the checkout works; the source checkout must
+remain available.

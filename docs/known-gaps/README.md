@@ -62,6 +62,7 @@ and where to start.
 - [Lightning](lightning.md)
 - [Mob ambient sounds](mob-ambient-sounds.md)
 - [Mob AI API](mob-ai-api.md)
+- [Mob step sounds](mob-step-sounds.md)
 - [Movement and swing details](movement-and-swing-details.md)
 - [Plugin entities](plugin-entities.md)
 - [Saved passenger trees and leads](saved-passenger-trees-and-leads.md)

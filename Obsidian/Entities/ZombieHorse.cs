@@ -1,4 +1,7 @@
-﻿using Obsidian.WorldData;
+﻿using Obsidian.API.AI;
+using Obsidian.API.Inventory;
+using Obsidian.Entities.AI;
+using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
 
@@ -7,6 +10,16 @@ public sealed partial class ZombieHorse : AbstractHorse
 {
     public ZombieHorse() => Type = EntityType.ZombieHorse;
     protected override bool UsesAi => true;
+
+    // Vanilla's ZombieHorse.addBehaviourGoals: it floats and follows its food, and never panics.
+    protected override void AddBehaviourGoals(IAiBuilder ai)
+    {
+        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, IsFood, 1.25f));
+    }
+
+    private static bool IsFood(ItemStack? item) =>
+        item is { Count: > 0 } && TagsRegistry.Item.ZombieHorseFood.Entries.Contains(item.Holder.Id);
 
     protected override async ValueTask TickMobAsync()
     {

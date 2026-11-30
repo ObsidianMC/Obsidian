@@ -161,15 +161,30 @@ public partial class Mob
         // Vanilla's makeSound and playHurtSound play the voice at the mob's own volume; its other sounds at full.
         var voice = kind is "ambient" or "hurt" or "death";
         var voicePitch = VoicePitch;
+        QueueSound($"minecraft:entity.{name}.{kind}{small}", voice ? SoundVolume : 1, voicePitch);
+    }
+
+    /// <summary>
+    /// Vanilla's <c>Entity.playSound(sound, volume, pitch)</c>: a sound from the mob at a set volume and pitch, unless
+    /// it is silent.
+    /// </summary>
+    protected internal void PlaySound(string location, float volume = 1, float pitch = 1)
+    {
+        if (!Silent)
+            QueueSound(location, volume, pitch);
+    }
+
+    private void QueueSound(string location, float volume, float pitch)
+    {
         // Vanilla's Level.playSound seeds the packet from the level's sound seed generator, not the mob's random.
         var seed = Level is AbstractLevel level ? level.NextSoundSeed() : Random.NextInt64();
         PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, new Obsidian.Net.Packets.Play.Clientbound.SoundEntityPacket
         {
             EntityId = EntityId,
-            SoundLocation = $"minecraft:entity.{name}.{kind}{small}",
+            SoundLocation = location,
             Category = MobSoundCategory,
-            Volume = voice ? SoundVolume : 1,
-            Pitch = voicePitch,
+            Volume = volume,
+            Pitch = pitch,
             Seed = seed
         }, EntityId);
     }

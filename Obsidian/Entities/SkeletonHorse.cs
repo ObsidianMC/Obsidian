@@ -21,6 +21,11 @@ public sealed partial class SkeletonHorse : AbstractHorse
         Health = 15;
     }
 
+    // Vanilla's SkeletonHorse.addBehaviourGoals adds only its trap's goal, which ConfigureAi adds last.
+    protected override void AddBehaviourGoals(IAiBuilder ai)
+    {
+    }
+
     protected override void ConfigureAi(IAiBuilder ai)
     {
         base.ConfigureAi(ai);
