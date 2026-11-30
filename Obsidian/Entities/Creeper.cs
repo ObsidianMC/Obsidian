@@ -30,7 +30,11 @@ public sealed partial class Creeper : PathfinderMob
         ai.Goals.Add(
             3,
             "minecraft:avoid_entity",
-            new AvoidEntityGoal(this, entity => entity.Type is EntityType.Cat or EntityType.Ocelot, 6, 1.2f));
+            new AvoidEntityGoal(this, entity => entity.Type is EntityType.Ocelot, 6, 1, 1.2f));
+        ai.Goals.Add(
+            3,
+            "minecraft:avoid_entity_cat",
+            new AvoidEntityGoal(this, entity => entity.Type is EntityType.Cat, 6, 1, 1.2f));
         ai.Goals.Add(4, "minecraft:melee_attack", new MeleeAttackGoal(this));
         ai.Goals.Add(5, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 0.8f));
         ai.Goals.Add(6, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
@@ -139,25 +143,4 @@ internal sealed class CreeperSwellGoal(Creeper creeper) : Goal
         (creeper.Navigator as Navigator)?.Stop();
         return default;
     }
-}
-
-internal sealed class AvoidEntityGoal(PathfinderMob mob, Func<IEntity, bool> predicate, float range, float speed) : NavigationGoal(mob, speed)
-{
-    private IEntity? threat;
-    private VectorD destination;
-    public override bool CanStart()
-    {
-        threat = mob.Level.GetEntitiesInRange(mob.Position, range,
-            entity => !ReferenceEquals(entity, mob) && entity.Health > 0 && predicate(entity)).FirstOrDefault();
-        if (threat == null || RandomPosition.Find(mob, 16, threat.Position) is not VectorD point)
-            return false;
-        destination = point;
-        return (point - threat.Position).MagnitudeSquared() > (mob.Position - threat.Position).MagnitudeSquared();
-    }
-    public override ValueTask StartAsync()
-    {
-        MoveTo(destination);
-        return default;
-    }
-    public override bool CanContinue() => threat != null && Navigation.IsNavigating;
 }

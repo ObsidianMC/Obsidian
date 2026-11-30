@@ -3,6 +3,7 @@ using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
+using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
 
@@ -19,8 +20,12 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
     }
 
     private int stillTimeout;
-    internal bool WanderStillTimeout => stillTimeout > 0;
-    private VectorD? home;
+    private int passengerCount;
+
+    /// <summary>
+    /// Vanilla's <c>isOnStillTimeout</c>: a player stands on the ghast or just got off it, so it holds still.
+    /// </summary>
+    internal bool OnStillTimeout => stillTimeout > 0;
     protected override int MaximumPassengers => 4;
 
     protected override VectorD PassengerOffset(int index)
@@ -53,48 +58,59 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0 } && TagsRegistry.Item.HappyGhastFood.Entries.Contains(item.Holder.Id);
     protected override VectorD Travel() => VolumeMovement.Travel(this, true);
 
+    // An adult's goals are vanilla's HappyGhast.registerGoals. A ghastling's are brain-driven in vanilla; Obsidian
+    // approximates its brain with goals that only a ghastling runs.
     protected override void ConfigureAi(IAiBuilder ai)
     {
-        ai.Goals.Add(0, "minecraft:panic", new PanicGoal(this, 2));
+        MoveControl = new HappyGhastMoveControl(this, MoveControl);
+
+        ai.Goals.Add(0, "minecraft:panic", new HappyGhastGoal(() => IsBaby, new PanicGoal(this, 2)));
         ai.Goals.Add(
             1,
-            "minecraft:tempt",
-            new TemptGoal(
-                this,
-                item => CanEat(item) || item is { Count: > 0 } && item.Holder.UnlocalizedName.EndsWith("_harness", StringComparison.Ordinal), 1));
-        ai.Goals.Add(2, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
-        ai.Goals.Add(3, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+            "minecraft:baby_tempt",
+            new HappyGhastGoal(() => IsBaby, new TemptGoal(this, CanEat, 1)));
+        ai.Goals.Add(2, "minecraft:random_stroll", new HappyGhastGoal(() => IsBaby, new RandomStrollGoal(this, 1)));
+        ai.Goals.Add(3, "minecraft:look_at_player", new HappyGhastGoal(() => IsBaby, new LookAtPlayerGoal(this, 8)));
+
+        ai.Goals.Add(3, "minecraft:float", new HappyGhastGoal(() => !IsBaby && !OnStillTimeout, new FloatGoal(this)));
+        ai.Goals.Add(4, "minecraft:tempt", new HappyGhastTemptGoal(this));
+        ai.Goals.Add(5, "minecraft:random_float_around", new RandomFloatAroundGoal(this, 16));
+    }
+
+    // The items that tempt an adult without a harness, or one with a harness and a ghastling.
+    internal bool Tempts(ItemStack? item)
+    {
+        if (item is not { Count: > 0 })
+            return false;
+
+        var tag = !IsBaby && GetEquipment(EquipmentSlot.Body).IsAir
+            ? TagsRegistry.Item.HappyGhastTemptItems
+            : TagsRegistry.Item.HappyGhastFood;
+        return tag.Entries.Contains(item.Holder.Id);
     }
 
     protected override async ValueTask TickMobAsync()
     {
         await base.TickMobAsync();
-        home ??= Position;
-        if (Rider != null)
-            home = Position;
-        if (stillTimeout > 0)
-            stillTimeout--;
-        if (!IsBaby && Level.GetPlayersInRange(Position, 5).Any(player => player.Vehicle is null &&
-            player.Position.Y >= Position.Y + Dimension.Height - 0.2 && player.Position.Y <= Position.Y + Dimension.Height + 1 &&
-            Math.Abs(player.Position.X - Position.X) <= Dimension.Width / 2 && Math.Abs(player.Position.Z - Position.Z) <= Dimension.Width / 2))
-        {
-            stillTimeout = 10;
-        }
 
-        if (stillTimeout > 0 && Rider == null)
+        // Vanilla's addPassenger and removePassenger, seen once the passengers have changed: a rider who isn't
+        // standing on top ends the still timeout, one who gets off starts it, and the last one off takes the home.
+        var passengers = Passengers.Count;
+        if (passengers > passengerCount)
         {
-            GoalController?.Pause();
-            MoveControl.Stop();
-            Motion = VectorD.Zero;
+            if (!PlayerAbove())
+                SetStillTimeout(0);
+            else if (stillTimeout > 10)
+                SetStillTimeout(10);
         }
-        else if (Rider == null && GoalController is GoalSelector { IsPaused: true } goals)
+        else if (passengers < passengerCount)
         {
-            goals.Resume();
+            SetStillTimeout(10);
+            if (passengers == 0)
+                ClearHome();
         }
+        passengerCount = passengers;
 
-        var radius = IsBaby || !GetEquipment(EquipmentSlot.Body).IsAir ? 32 : 64;
-        if (Rider == null && stillTimeout == 0 && home is { } center && (Position - center).MagnitudeSquared() > radius * radius)
-            MoveControl.MoveTo(center, 1);
         var fast = Terrain.IsRainingAt((Vector)Position.Floor()) || Terrain.GetTemperature((Vector)Position.Floor()) < 0.15;
         if (AiTick % (fast ? 20 : 600) == 0)
             Health = Math.Min(GetAttributeValue("minecraft:generic.max_health"), Health + 1);
@@ -148,25 +164,88 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
     private protected override IPlayer? SteeringPlayer =>
         !GetEquipment(EquipmentSlot.Body).IsAir && stillTimeout == 0 ? Rider : null;
 
+    // Runs after the mob's goals and controls, as vanilla's HappyGhast.tick runs its still timeout after its AI step,
+    // and its customServerAiStep keeps its home after its goals.
     protected override void TickRidden()
     {
         base.TickRidden();
-        if (Rider == null)
+        if (!MobBitMask.HasFlag(MobBitmask.NoAi))
+            CheckRestriction();
+
+        if (stillTimeout > 0 && AiTick > 60)
+            SetStillTimeout(stillTimeout - 1);
+        if (PlayerAbove())
+            SetStillTimeout(10);
+
+        // Vanilla's getControllingPassenger, read after the timeout updates: only a harnessed rider off the still
+        // timeout steers.
+        if (SteeringPlayer is not IPlayer rider)
             return;
         if (MobBitMask.HasFlag(MobBitmask.NoAi))
             return;
-        Yaw = Rider.Yaw;
+        Yaw = rider.Yaw;
         LookControl.SnapHeadYaw(Yaw);
-        Pitch = Rider.Pitch;
-        var forward = (Rider.Input.HasFlag(PlayerInput.Forward) ? 1f : 0) - (Rider.Input.HasFlag(PlayerInput.Backward) ? 0.5f : 0);
-        var sideways = (Rider.Input.HasFlag(PlayerInput.Left) ? 1f : 0) - (Rider.Input.HasFlag(PlayerInput.Right) ? 1f : 0);
+        Pitch = rider.Pitch;
+        var forward = (rider.Input.HasFlag(PlayerInput.Forward) ? 1f : 0) - (rider.Input.HasFlag(PlayerInput.Backward) ? 0.5f : 0);
+        var sideways = (rider.Input.HasFlag(PlayerInput.Left) ? 1f : 0) - (rider.Input.HasFlag(PlayerInput.Right) ? 1f : 0);
         var yaw = Yaw * MathF.PI / 180;
-        var input = (VectorD)Rider.GetLookDirection() * forward + new VectorD(MathF.Cos(yaw) * sideways,
-            Rider.Input.HasFlag(PlayerInput.Jump) ? 0.5f : 0, MathF.Sin(yaw) * sideways);
+        var input = (VectorD)rider.GetLookDirection() * forward + new VectorD(MathF.Cos(yaw) * sideways,
+            rider.Input.HasFlag(PlayerInput.Jump) ? 0.5f : 0, MathF.Sin(yaw) * sideways);
         if (input.MagnitudeSquared() > 1)
             input /= input.Magnitude;
         MoveControl.Acceleration = input * (GetAttributeValue("minecraft:generic.flying_speed") * 0.78f);
         Motion *= 0.8;
+    }
+
+    // Vanilla's checkRestriction: an unleashed, unridden ghast keeps a home where it is, 64 blocks across for an adult
+    // without a harness and 32 otherwise, moving it once the ghast strays 16 blocks past it.
+    internal void CheckRestriction()
+    {
+        if (LeashHolder is not null || Passengers.Count > 0)
+            return;
+
+        var radius = !IsBaby && GetEquipment(EquipmentSlot.Body).IsAir ? 64 : 32;
+        var block = (Vector)Position.Floor();
+        var reach = radius + 16;
+        var near = ((VectorD)(HomePosition - block)).MagnitudeSquared() < reach * reach;
+        if (!HasHome || !near || radius != HomeRadius)
+            SetHomeTo(block, radius);
+    }
+
+    // Vanilla's scanPlayerAboveGhast: a player, or what the player rides unless it's a happy ghast, inside the box
+    // over the ghast's top that's a block wider on each side and half the ghast's height tall.
+    private bool PlayerAbove()
+    {
+        var box = BoundingBox;
+        var minimum = new VectorD(box.Min.X - 1, box.Max.Y - 1.0E-5f, box.Min.Z - 1);
+        var maximum = new VectorD(box.Max.X + 1, box.Max.Y + (box.Max.Y - box.Min.Y) / 2, box.Max.Z + 1);
+        foreach (var player in Level.Players.Values)
+        {
+            if (player.GameMode == GameMode.Spectator)
+                continue;
+
+            IEntity root = player;
+            while (root.Vehicle is IEntity vehicle)
+                root = vehicle;
+            if (root is HappyGhast)
+                continue;
+
+            var position = root.Position;
+            if (position.X >= minimum.X && position.X < maximum.X && position.Y >= minimum.Y && position.Y < maximum.Y
+                && position.Z >= minimum.Z && position.Z < maximum.Z)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    internal void SetStillTimeout(int ticks)
+    {
+        var was = OnStillTimeout;
+        stillTimeout = ticks;
+        if (was != OnStillTimeout)
+            SynchronizeMetadata();
     }
 
     protected override ValueTask OnDeathAsync(IEntity source)
@@ -188,17 +267,320 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
     protected override void WriteAdditionalSave(INbtWriter writer)
     {
         writer.WriteInt("still_timeout", stillTimeout);
-        if (home is { } center)
-            writer.WriteArray("ObsidianHome", new[] { (int)center.X, (int)center.Y, (int)center.Z });
     }
 
     protected override void ReadAdditionalSave(NbtCompound tag)
     {
         stillTimeout = tag.TryGetNumber<int>("still_timeout", out var timeout) ? Math.Clamp(timeout, 0, 60) : 0;
-        if (tag.TryGetTag<NbtArray<int>>("ObsidianHome", out var saved) && saved.Count == 3)
-        {
-            var values = saved.GetArray();
-            home = new VectorD(values[0], values[1], values[2]);
     }
 }
+
+// A goal that only starts and continues while its condition holds, for the goals only an adult or a ghastling runs.
+internal sealed class HappyGhastGoal(Func<bool> condition, Goal inner) : Goal
+{
+    public override GoalControls Controls => inner.Controls;
+    public override bool Interruptible => inner.Interruptible;
+    public override bool TickEveryTick => inner.TickEveryTick;
+    public override bool CanStart() => condition() && inner.CanStart();
+    public override bool CanContinue() => condition() && inner.CanContinue();
+    public override ValueTask StartAsync() => inner.StartAsync();
+    public override ValueTask TickAsync() => inner.TickAsync();
+    public override void Stop() => inner.Stop();
+    internal override bool ForgetEvictedEntities(HashSet<IEntity> removed) => inner.ForgetEvictedEntities(removed);
+}
+
+/// <summary>
+/// Vanilla's GhastMoveControl, careful, for an adult: it holds a wanted position until it gets there or can't, and
+/// every few ticks pushes the ghast toward it, unless the still timeout holds the ghast in place. A ghastling's
+/// navigation keeps the volume control it had.
+/// </summary>
+internal sealed class HappyGhastMoveControl(HappyGhast ghast, MoveControl ghastling) : MoveControl(ghast)
+{
+    private VectorD? wanted;
+    private int floatDuration;
+
+    internal VectorD? Wanted => ghast.IsBaby ? null : wanted;
+
+    public override void MoveTo(VectorD position, float speed)
+    {
+        if (ghast.IsBaby)
+        {
+            ghastling.MoveTo(position, speed);
+            return;
+        }
+        wanted = position;
+    }
+
+    public override void Stop()
+    {
+        wanted = null;
+        ghastling.Stop();
+        base.Stop();
+    }
+
+    internal override void Tick()
+    {
+        if (ghast.IsBaby)
+        {
+            wanted = null;
+            ghastling.Tick();
+            Acceleration = ghastling.Acceleration;
+            return;
+        }
+
+        Acceleration = VectorD.Zero;
+
+        // Mob.stopInPlace: no path, no input and no motion.
+        if (ghast.OnStillTimeout)
+        {
+            wanted = null;
+            ((Navigator?)ghast.Navigator)?.Stop();
+            ghast.Motion = VectorD.Zero;
+        }
+
+        if (wanted is not VectorD target || floatDuration-- > 0)
+            return;
+
+        floatDuration += ghast.Random.Next(5) + 2;
+        var travel = target - ghast.Position;
+        if (!CanReach(travel))
+        {
+            wanted = null;
+            return;
+        }
+
+        // A player steering moves the ghast on their own client in vanilla, where the server's push never applies.
+        // The goals still choose, and the control still draws and checks, as the server's do.
+        if (ghast.ControllingPassenger is IPlayer)
+            return;
+
+        var speed = ghast.GetAttributeValue("minecraft:generic.flying_speed") * 5.0 / 3.0;
+        ghast.Motion += Normalize(travel) * speed;
+    }
+
+    // Vec3.normalize: a vector shorter than 1e-5 (as a float) has no direction, so it normalizes to zero.
+    private static VectorD Normalize(VectorD vector)
+    {
+        var length = vector.Magnitude;
+        return length < 1.0E-5F ? VectorD.Zero : vector / length;
+    }
+
+    // GhastMoveControl.canReach, careful: every block around the box at the destination, and every block the box
+    // passes through on the way, is one the ghast may cross. The sweep is sampled every half block.
+    private bool CanReach(VectorD travel)
+    {
+        var box = ghast.BoundingBox;
+        var destination = new BoundingBox(box.Min + travel, box.Max + travel);
+        var around = new BoundingBox(destination.Min - new VectorD(1, 1, 1), destination.Max + new VectorD(1, 1, 1));
+        if (!Blocks(around).All(position => Crossable(position, water: false, lava: false)))
+            return false;
+
+        var water = ghast.InWater;
+        var lava = ghast.InLava;
+        var steps = Math.Max(1, (int)Math.Ceiling(travel.Magnitude * 2));
+        for (var step = 1; step <= steps; step++)
+        {
+            var offset = travel * step / steps;
+            var moved = new BoundingBox(box.Min + offset, box.Max + offset);
+            foreach (var position in Blocks(moved))
+            {
+                if (!Inside(box, position) && !Crossable(position, water, lava))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    // BlockPos.betweenClosed over the blocks a box touches.
+    private static IEnumerable<Vector> Blocks(BoundingBox box)
+    {
+        var minimum = (Vector)box.Min.Floor();
+        var maximum = (Vector)box.Max.Floor();
+        for (var x = minimum.X; x <= maximum.X; x++)
+        {
+            for (var y = minimum.Y; y <= maximum.Y; y++)
+            {
+                for (var z = minimum.Z; z <= maximum.Z; z++)
+                    yield return new Vector(x, y, z);
+            }
+        }
+    }
+
+    private static bool Inside(BoundingBox box, Vector position) =>
+        box.Min.X < position.X + 1 && box.Max.X > position.X
+        && box.Min.Y < position.Y + 1 && box.Max.Y > position.Y
+        && box.Min.Z < position.Z + 1 && box.Max.Z > position.Z;
+
+    // blockTraversalPossible, careful: air, or a block without collision that the ghast doesn't avoid, through water
+    // or lava only while it's already in that fluid.
+    private bool Crossable(Vector position, bool water, bool lava)
+    {
+        var block = ghast.Terrain.GetBlock(position);
+        if (block is null || block.IsAir)
+            return true;
+        if (TagsRegistry.Block.HappyGhastAvoids.Entries.Contains(block.RegistryId))
+            return false;
+
+        var fluid = WorldData.Fluids.FluidState.Of(block);
+        if (fluid.IsWater)
+            return water;
+        if (fluid.IsLava)
+            return lava;
+        return BlockCollisionShapes.Get(ghast.Level, position, block).Count == 0;
+    }
+}
+
+/// <summary>
+/// Vanilla's TemptGoal.ForNonPathfinders for an adult: a player within its tempt range (16 blocks, less for a sneaking
+/// or invisible player) holding an item that tempts it draws it through its move control, to a random point between it
+/// and the player's eyes, until it's within 7 blocks. It calms down for 50 start attempts after.
+/// </summary>
+internal sealed class HappyGhastTemptGoal(HappyGhast ghast) : Goal
+{
+    private IPlayer? player;
+    private int calmDown;
+
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+
+    internal override bool ForgetEvictedEntities(HashSet<IEntity> removed)
+    {
+        if (player is null || !removed.Contains(player))
+            return false;
+
+        player = null;
+        return true;
+    }
+
+    public override bool CanStart()
+    {
+        if (ghast.IsBaby)
+            return false;
+        if (calmDown > 0)
+        {
+            calmDown--;
+            return false;
+        }
+
+        // TemptGoal's targeting: the tempt range attribute, scaled by how visible the player is, without sight. A
+        // range of 0 or less sets no distance limit, as TargetingConditions tests distance only for a positive range.
+        var range = ghast.GetAttributeValue("minecraft:tempt_range");
+        var candidates = range > 0
+            ? ghast.Level.GetPlayersInRange(ghast.Position, Math.Max(range, 2))
+            : ghast.Level.Players.Values;
+        player = candidates
+            .Where(target => target.Health > 0 && target.GameMode != GameMode.Spectator
+                && (range <= 0 || TargetVisibility.InRange(ghast, target, range))
+                && (ghast.Tempts(target.GetHeldItem()) || ghast.Tempts(target.GetOffHandItem())))
+            .MinBy(target => (target.Position - ghast.Position).MagnitudeSquared());
+        return player is not null;
+    }
+
+    public override ValueTask TickAsync()
+    {
+        if (player is null)
+            return default;
+
+        ghast.LookControl.LookAt(player);
+        if ((player.Position - ghast.Position).MagnitudeSquared() < 49)
+        {
+            ghast.MoveControl.Stop();
+            return default;
+        }
+
+        var eyes = player.Position + new VectorD(0, player.HeadY - player.Position.Y, 0);
+        var target = (eyes - ghast.Position) * ghast.Random.NextDouble() + ghast.Position;
+        ghast.MoveControl.MoveTo(target, 1);
+        return default;
+    }
+
+    public override void Stop()
+    {
+        player = null;
+        ghast.MoveControl.Stop();
+        calmDown = 50;
+    }
+}
+
+/// <summary>
+/// Vanilla's Ghast.RandomFloatAroundGoal with a distance of 16, for an adult: while it has no wanted position, or one
+/// under a block or over 60 blocks off, it picks one of 64 random points within 16 blocks on each axis that's inside
+/// its home, in air, with a block within 15 blocks in some direction, and drops below the surface to it.
+/// </summary>
+internal sealed class RandomFloatAroundGoal(HappyGhast ghast, int distanceToBlocks) : Goal
+{
+    public override bool CanStart()
+    {
+        if (ghast.IsBaby || ghast.MoveControl is not HappyGhastMoveControl control)
+            return false;
+        if (control.Wanted is not VectorD wanted)
+            return true;
+
+        var distance = (wanted - ghast.Position).MagnitudeSquared();
+        return distance < 1 || distance > 3600;
+    }
+
+    public override bool CanContinue() => false;
+
+    public override ValueTask StartAsync()
+    {
+        ghast.MoveControl.MoveTo(SuitableFlyToPosition(), 1);
+        return default;
+    }
+
+    // Kept public in this class so the replay can check the choice and its draws.
+    internal VectorD SuitableFlyToPosition()
+    {
+        var center = ghast.Position;
+        VectorD? result = null;
+        for (var attempt = 0; attempt < 64; attempt++)
+        {
+            result = RandomPosition(center);
+            if (ghast.HasHome && !ghast.IsWithinHome(result.Value))
+                result = null;
+            if (result is VectorD candidate && IsGoodTarget(candidate))
+                return candidate;
+        }
+
+        var chosen = result ?? RandomPosition(center);
+        var block = (Vector)chosen.Floor();
+        if (ghast.Level is AbstractLevel level && level.GetLoadedChunk(block.X >> 4, block.Z >> 4) is IChunk chunk)
+        {
+            var height = chunk.GetHeight(HeightmapType.MotionBlocking, block.X, block.Z);
+            if (height < block.Y && height > level.MinY)
+                chosen = new VectorD(chosen.X, ghast.Position.Y - Math.Abs(ghast.Position.Y - chosen.Y), chosen.Z);
+        }
+        return chosen;
+    }
+
+    // Three floats, each offsetting the axis by up to 16 blocks either way.
+    private VectorD RandomPosition(VectorD center)
+    {
+        var x = center.X + (ghast.Random.NextSingle() * 2.0f - 1.0f) * 16.0f;
+        var y = center.Y + (ghast.Random.NextSingle() * 2.0f - 1.0f) * 16.0f;
+        var z = center.Z + (ghast.Random.NextSingle() * 2.0f - 1.0f) * 16.0f;
+        return new VectorD(x, y, z);
+    }
+
+    private bool IsGoodTarget(VectorD target)
+    {
+        if (distanceToBlocks <= 0)
+            return true;
+
+        var block = (Vector)target.Floor();
+        if (!IsAir(block))
+            return false;
+
+        Vector[] directions = [Vector.Down, Vector.Up, new(0, 0, -1), new(0, 0, 1), new(-1, 0, 0), new(1, 0, 0)];
+        foreach (var direction in directions)
+        {
+            for (var distance = 1; distance < distanceToBlocks; distance++)
+            {
+                if (!IsAir(block + direction * distance))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private bool IsAir(Vector position) => ghast.Terrain.GetBlock(position) is not IBlock block || block.IsAir;
 }

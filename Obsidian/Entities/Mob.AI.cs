@@ -114,14 +114,113 @@ public partial class Mob : IMob
     private bool hasSentPosition;
     private int movementSyncTicks;
     internal int NoActionTime { get; set; }
-    internal Vector? WanderHome { get; set; }
-    internal int WanderHomeRadius { get; set; } = -1;
     private CombatDamageKind? recentDamageKind;
+    private string? recentDamageType;
     private long recentDamageTick;
 
     // LivingEntity.getLastDamageSource ages accepted damage by elapsed game time, independent of world clocks.
     internal CombatDamageKind? RecentDamageKind =>
         Level.LevelData.GameTime - recentDamageTick <= 40 ? recentDamageKind : null;
+
+    /// <summary>
+    /// The damage type identifier of the last accepted hit, within the same 40 ticks as <see cref="RecentDamageKind"/>.
+    /// </summary>
+    internal string? RecentDamageType =>
+        Level.LevelData.GameTime - recentDamageTick <= 40 ? recentDamageType : null;
+
+    /// <summary>
+    /// Vanilla's <c>Mob.homePosition</c>. Random wandering positions stay within <see cref="HomeRadius"/> of it.
+    /// </summary>
+    internal Vector HomePosition { get; private set; }
+
+    /// <summary>The home's radius in blocks, or -1 for no home.</summary>
+    internal int HomeRadius { get; private set; } = -1;
+
+    internal bool HasHome => HomeRadius != -1;
+
+    internal void SetHomeTo(Vector position, int radius)
+    {
+        HomePosition = position;
+        HomeRadius = radius;
+    }
+
+    internal void ClearHome() => HomeRadius = -1;
+
+    /// <summary>Whether a block is inside the home, measured between block corners; true without a home.</summary>
+    internal bool IsWithinHome(Vector position)
+    {
+        if (!HasHome)
+            return true;
+
+        var offset = (VectorD)(position - HomePosition);
+        return offset.MagnitudeSquared() < HomeRadius * HomeRadius;
+    }
+
+    /// <summary>Whether a point is inside the home, measured from the home block's centre; true without a home.</summary>
+    internal bool IsWithinHome(VectorD position)
+    {
+        if (!HasHome)
+            return true;
+
+        var center = new VectorD(HomePosition.X + 0.5, HomePosition.Y + 0.5, HomePosition.Z + 0.5);
+        return (position - center).MagnitudeSquared() < HomeRadius * HomeRadius;
+    }
+
+    /// <summary>
+    /// The vanilla damage type of a hit, which damage-type tags test. Obsidian's damage kinds don't keep the damage
+    /// type, so it's worked out from the kind, the attacker and the direct source: a player's melee hit is
+    /// <c>player_attack</c>, a bee's <c>sting</c>, a projectile's type follows the projectile, and fire contact is
+    /// <c>lava</c> while the mob touches lava.
+    /// </summary>
+    internal string DamageTypeIdentifier(CombatDamageKind kind, IEntity? attacker, IEntity? direct) =>
+        "minecraft:" + (kind switch
+        {
+            CombatDamageKind.Melee when attacker is IPlayer => "player_attack",
+            CombatDamageKind.Melee when attacker is Bee => "sting",
+            CombatDamageKind.Melee => "mob_attack",
+            CombatDamageKind.Projectile => ProjectileDamageType(attacker, direct),
+            CombatDamageKind.Fall => "fall",
+            CombatDamageKind.Fire => "on_fire",
+            CombatDamageKind.FireContact when InLava => "lava",
+            CombatDamageKind.FireContact => "in_fire",
+            CombatDamageKind.Explosion => "explosion",
+            CombatDamageKind.Magic => "magic",
+            CombatDamageKind.Starvation => "starve",
+            CombatDamageKind.Void => "out_of_world",
+            CombatDamageKind.SonicBoom => "sonic_boom",
+            CombatDamageKind.Suffocation => "in_wall",
+            CombatDamageKind.Freezing => "freeze",
+            CombatDamageKind.HotFloor => "hot_floor",
+            CombatDamageKind.Thorns => "thorns",
+            CombatDamageKind.Drowning => "drown",
+            CombatDamageKind.FallingStalactite => "falling_stalactite",
+            CombatDamageKind.SweetBerryBush => "sweet_berry_bush",
+            CombatDamageKind.Lightning => "lightning_bolt",
+            CombatDamageKind.Cactus => "cactus",
+            CombatDamageKind.Campfire => "campfire",
+            _ => throw new ArgumentOutOfRangeException(nameof(kind))
+        });
+
+    private static string ProjectileDamageType(IEntity? attacker, IEntity? direct) => direct?.Type switch
+    {
+        EntityType.Trident => "trident",
+        EntityType.Snowball or EntityType.Egg or EntityType.EnderPearl => "thrown",
+        EntityType.WindCharge or EntityType.BreezeWindCharge => "wind_charge",
+        EntityType.Fireball or EntityType.SmallFireball => attacker is null ? "unattributed_fireball" : "fireball",
+        EntityType.WitherSkull => "wither_skull",
+        EntityType.LlamaSpit => "spit",
+        EntityType.ShulkerBullet => "mob_projectile",
+        EntityType.FireworkRocket => "fireworks",
+        _ => "arrow"
+    };
+
+    /// <summary>
+    /// Called at the start of every hurt attempt on the mob, before any immunity, cooldown or plugin hook can refuse
+    /// the hit, as vanilla species that react in <c>hurtServer</c> before calling the base method do.
+    /// </summary>
+    private protected virtual void OnHurtAttempted()
+    {
+    }
 
     internal bool ShouldDespawn(double nearestPlayerDistanceSquared)
     {
@@ -1053,6 +1152,8 @@ public partial class Mob : IMob
             return;
         }
 
+        OnHurtAttempted();
+
         // The level the hit is dealt in: it lands there or nowhere, as the mob may travel while a hook suspends it.
         var level = Level;
         if (IsRemoved || !Alive || source.Level != level || !float.IsFinite(amount) || amount <= 0
@@ -1065,6 +1166,9 @@ public partial class Mob : IMob
         if (fire && FireProof)
             return;
 
+        // The damage type as the hit arrives, as vanilla's damage source fixes it: a plugin's hook may move the mob
+        // out of lava before the hit commits.
+        var damageType = DamageTypeIdentifier(kind, attacker, hit?.DirectSource);
         if (await FilterIncomingDamageAsync(source, amount, kind, hit) is not float filtered)
             return;
 
@@ -1153,6 +1257,7 @@ public partial class Mob : IMob
 
         AcceptedDamageCount++;
         recentDamageKind = kind;
+        recentDamageType = damageType;
         recentDamageTick = Level.LevelData.GameTime;
         if (source is IPlayer player)
         {

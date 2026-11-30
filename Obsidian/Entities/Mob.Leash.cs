@@ -98,6 +98,9 @@ public partial class Mob
         this.leashHolder = null;
         this.pendingLeashHolder = null;
         this.pendingKnot = null;
+
+        // Vanilla's Mob.onLeashRemoved: the home the lead kept the mob near goes with it.
+        this.ClearHome();
         if (dropItem)
             this.DropItem(ItemsRegistry.Lead);
 
@@ -169,6 +172,11 @@ public partial class Mob
         if (holder.Level != this.Level)
             return;
 
+        // Vanilla's PathfinderMob.whenLeashedTo, every tick the holder is in the mob's level: random wandering keeps
+        // within one block less than the pull distance of the holder's block.
+        if (this is PathfinderMob)
+            this.SetHomeTo((Vector)holder.Position.Floor(), (int)LeashPullDistance - 1);
+
         // Vanilla's elastic lead: it breaks when stretched too far, and pulls the mob back when it strays.
         var offset = holder.Position - this.Position;
         var distance = offset.Magnitude;
@@ -221,9 +229,12 @@ public partial class Mob
         HolderId = holder?.EntityId ?? 0
     };
 
-    // Vanilla saves a lead held by an entity as {UUID: [I; ...]} and one tied to a fence as the knot's position.
+    // Vanilla saves a lead held by an entity as {UUID: [I; ...]} and one tied to a fence as the knot's position. The
+    // mob's home is saved beside it, as home_radius and home_pos, only while it has one.
     private void WriteLeash(NbtCompound tag)
     {
+        this.WriteHome(tag);
+
         // A lead tied to a fence is saved as the fence's position, as vanilla saves it.
         if (((this.leashHolder as LeashKnot)?.Fence ?? this.pendingKnot) is Vector fence)
         {
@@ -242,8 +253,40 @@ public partial class Mob
             tag.Remove("leash");
     }
 
+    private void WriteHome(NbtCompound tag)
+    {
+        if (!this.HasHome)
+        {
+            if (tag.TryGetTag<INbtTag>("home_radius", out _))
+                tag.Remove("home_radius");
+            if (tag.TryGetTag<INbtTag>("home_pos", out _))
+                tag.Remove("home_pos");
+            return;
+        }
+
+        tag.Set(new NbtTag<int>("home_radius", this.HomeRadius));
+        tag.Set(new NbtArray<int>("home_pos", [this.HomePosition.X, this.HomePosition.Y, this.HomePosition.Z]));
+    }
+
+    private void ReadHome(NbtCompound tag)
+    {
+        var radius = tag.TryGetTag<NbtTag<int>>("home_radius", out var stored) ? stored.Value : -1;
+        if (radius < 0)
+        {
+            this.SetHomeTo(default, radius);
+            return;
+        }
+
+        var position = tag.TryGetTag<NbtArray<int>>("home_pos", out var home) && home.Count == 3
+            ? new Vector(home.GetArray()[0], home.GetArray()[1], home.GetArray()[2])
+            : default;
+        this.SetHomeTo(position, radius);
+    }
+
     private void ReadLeash(NbtCompound tag)
     {
+        this.ReadHome(tag);
+
         if (tag.TryGetTag<NbtCompound>("leash", out var leash)
             && leash.TryGetTag<NbtArray<int>>("UUID", out var holder)
             && holder.Count == 4)

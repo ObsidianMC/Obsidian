@@ -1127,6 +1127,13 @@ follow range and 10 blocks up or down. `HurtByTarget(alertOthers, ignoreDamageFr
 `ignoreDamageFrom` lists attackers it doesn't turn on, as a pillager ignores other raiders; and `alerted` lists the
 types it alerts in place of its own, as a zombie alerts husks, drowned and zombie villagers too.
 
+`Panic(speed)` runs from a hit whose damage type is in vanilla's `#minecraft:panic_causes`, for 40 ticks after the
+hit, seeking water first while the mob burns. `Panic(speed, damageTypeTag)` reads another damage-type tag instead:
+a vanilla one such as `minecraft:is_player_attack`, or a plugin's own from
+`data/<namespace>/tags/damage_type/<path>.json` (see [Tags](#tags)). The hit's damage type follows vanilla's:
+`player_attack` for a player's melee hit, `mob_attack` for a mob's, a projectile's own type (`arrow`, `thrown`,
+`trident` and so on), and `lava` or `in_fire` for fire contact.
+
 ```csharp
 sealed class GolemBehavior : IEntityBehavior
 {
@@ -1155,7 +1162,10 @@ a player steering disables nothing, and `Enable` doesn't undo riding's.
 
 The server's mobs add their goals the same way, under `minecraft:` and vanilla's goal class name in snake case
 (`minecraft:random_stroll`, `minecraft:zombie_attack`). Where one mob has two goals of a class, the later ones say what
-they're for, like a zombie's `minecraft:nearest_attackable_target_villager`.
+they're for, like a zombie's `minecraft:nearest_attackable_target_villager`. A creeper's `minecraft:avoid_entity`
+avoids ocelots and its `minecraft:avoid_entity_cat` cats; a wandering trader's `minecraft:avoid_entity` avoids
+zombies, and `minecraft:avoid_entity_evoker`, `_vindicator`, `_vex`, `_pillager`, `_illusioner` and `_zoglin` the
+others.
 
 Stroll identifiers follow the selected vanilla goal class: `RandomStrollGoal` uses `minecraft:random_stroll`,
 while `WaterAvoidingRandomStrollGoal` uses `minecraft:water_avoiding_random_stroll`. Blazes, cats, creepers, zombies
@@ -2306,7 +2316,8 @@ with a plugin's ingredient as if the slot refused it, and the window the server 
 ## Tags
 
 Tags are data pack tag files: `data/<namespace>/tags/block/<path>.json`, `tags/item/...`, `tags/entity_type/...`,
-`tags/worldgen/biome/...`, `tags/worldgen/placed_feature/...` or `tags/worldgen/configured_carver/...`, with
+`tags/damage_type/...`, `tags/worldgen/biome/...`, `tags/worldgen/placed_feature/...` or
+`tags/worldgen/configured_carver/...`, with
 `values` (identifiers, `#` followed by a tag, or `{ "id": ..., "required": false }`), `replace`, and NeoForge's
 `remove`. A
 file for a vanilla tag adds to it, for example `data/minecraft/tags/block/mineable/pickaxe.json` to mine a block with a

@@ -9367,7 +9367,7 @@
                 59,
                 -1
               ],
-              "rawLight": 11
+              "rawLight": 7
             },
             {
               "position": [
@@ -9375,7 +9375,7 @@
                 66,
                 10
               ],
-              "rawLight": 15
+              "rawLight": 0
             },
             {
               "position": [
@@ -9383,7 +9383,7 @@
                 70,
                 7
               ],
-              "rawLight": 15
+              "rawLight": 4
             },
             {
               "position": [
@@ -9391,7 +9391,7 @@
                 65,
                 1
               ],
-              "rawLight": 14
+              "rawLight": 0
             },
             {
               "position": [
@@ -9399,7 +9399,7 @@
                 70,
                 -8
               ],
-              "rawLight": 9
+              "rawLight": 8
             },
             {
               "position": [
@@ -9407,7 +9407,7 @@
                 67,
                 -4
               ],
-              "rawLight": 15
+              "rawLight": 2
             },
             {
               "position": [
@@ -9415,7 +9415,7 @@
                 61,
                 -2
               ],
-              "rawLight": 15
+              "rawLight": 0
             },
             {
               "position": [
@@ -9423,7 +9423,7 @@
                 66,
                 5
               ],
-              "rawLight": 15
+              "rawLight": 0
             },
             {
               "position": [
@@ -9431,7 +9431,7 @@
                 59,
                 5
               ],
-              "rawLight": 15
+              "rawLight": 0
             },
             {
               "position": [
@@ -9439,14 +9439,14 @@
                 59,
                 -6
               ],
-              "rawLight": 15
+              "rawLight": 4
             }
           ],
           "canUse": true,
           "target": [
-            -0.5,
-            66.0,
-            10.5
+            -9.5,
+            70.0,
+            -7.5
           ]
         },
         {
@@ -9974,7 +9974,7 @@
                 70,
                 -4
               ],
-              "rawLight": 15
+              "rawLight": 4
             },
             {
               "position": [
@@ -9982,7 +9982,7 @@
                 61,
                 -3
               ],
-              "rawLight": 15
+              "rawLight": 2
             },
             {
               "position": [
@@ -9990,7 +9990,7 @@
                 59,
                 9
               ],
-              "rawLight": 14
+              "rawLight": 0
             },
             {
               "position": [
@@ -10006,7 +10006,7 @@
                 59,
                 -8
               ],
-              "rawLight": 10
+              "rawLight": 7
             },
             {
               "position": [
@@ -10014,7 +10014,7 @@
                 64,
                 -4
               ],
-              "rawLight": 15
+              "rawLight": 2
             },
             {
               "position": [
@@ -10022,7 +10022,7 @@
                 68,
                 -6
               ],
-              "rawLight": 15
+              "rawLight": 4
             },
             {
               "position": [
@@ -10030,7 +10030,7 @@
                 69,
                 -7
               ],
-              "rawLight": 15
+              "rawLight": 5
             },
             {
               "position": [
@@ -10038,7 +10038,7 @@
                 66,
                 -3
               ],
-              "rawLight": 15
+              "rawLight": 1
             },
             {
               "position": [
@@ -10046,14 +10046,14 @@
                 65,
                 5
               ],
-              "rawLight": 13
+              "rawLight": 1
             }
           ],
           "canUse": true,
           "target": [
-            4.5,
-            70.0,
-            -3.5
+            -9.5,
+            68.0,
+            7.5
           ]
         },
         {
@@ -10341,7 +10341,7 @@
                 68,
                 0
               ],
-              "rawLight": 14
+              "rawLight": 2
             },
             {
               "position": [
@@ -10349,7 +10349,7 @@
                 60,
                 -7
               ],
-              "rawLight": 15
+              "rawLight": 5
             },
             {
               "position": [
@@ -10357,7 +10357,7 @@
                 64,
                 7
               ],
-              "rawLight": 15
+              "rawLight": 0
             },
             {
               "position": [
@@ -10365,7 +10365,7 @@
                 71,
                 6
               ],
-              "rawLight": 15
+              "rawLight": 5
             },
             {
               "position": [
@@ -10373,7 +10373,7 @@
                 65,
                 -6
               ],
-              "rawLight": 11
+              "rawLight": 6
             },
             {
               "position": [
@@ -10389,7 +10389,7 @@
                 64,
                 6
               ],
-              "rawLight": 15
+              "rawLight": 0
             },
             {
               "position": [
@@ -10397,7 +10397,7 @@
                 57,
                 8
               ],
-              "rawLight": 7
+              "rawLight": 6
             },
             {
               "position": [
@@ -10405,7 +10405,7 @@
                 71,
                 8
               ],
-              "rawLight": 15
+              "rawLight": 5
             },
             {
               "position": [
@@ -10413,14 +10413,14 @@
                 63,
                 2
               ],
-              "rawLight": 15
+              "rawLight": 0
             }
           ],
           "canUse": true,
           "target": [
-            0.5,
-            60.0,
-            -6.5
+            -8.5,
+            71.0,
+            3.5
           ]
         },
         {
@@ -10438,7 +10438,7 @@
                 65,
                 7
               ],
-              "rawLight": 8
+              "rawLight": 5
             },
             {
               "position": [
@@ -10446,7 +10446,7 @@
                 64,
                 5
               ],
-              "rawLight": 15
+              "rawLight": 0
             },
             {
               "position": [
@@ -10454,7 +10454,7 @@
                 66,
                 2
               ],
-              "rawLight": 15
+              "rawLight": 0
             },
             {
               "position": [
@@ -10462,7 +10462,7 @@
                 58,
                 -3
               ],
-              "rawLight": 15
+              "rawLight": 2
             },
             {
               "position": [
@@ -10470,7 +10470,7 @@
                 71,
                 -10
               ],
-              "rawLight": 15
+              "rawLight": 8
             },
             {
               "position": [
@@ -10478,7 +10478,7 @@
                 59,
                 9
               ],
-              "rawLight": 15
+              "rawLight": 0
             },
             {
               "position": [
@@ -10486,7 +10486,7 @@
                 67,
                 -5
               ],
-              "rawLight": 13
+              "rawLight": 4
             },
             {
               "position": [
@@ -10494,7 +10494,7 @@
                 60,
                 -10
               ],
-              "rawLight": 15
+              "rawLight": 8
             },
             {
               "position": [
@@ -10502,7 +10502,7 @@
                 57,
                 1
               ],
-              "rawLight": 15
+              "rawLight": 0
             },
             {
               "position": [
@@ -10510,14 +10510,14 @@
                 71,
                 0
               ],
-              "rawLight": 15
+              "rawLight": 5
             }
           ],
           "canUse": true,
           "target": [
-            5.5,
-            64.0,
-            5.5
+            9.5,
+            71.0,
+            -9.5
           ]
         }
       ],
@@ -10788,6 +10788,14 @@
                 -8
               ],
               "rawLight": 15
+            },
+            {
+              "position": [
+                4,
+                64,
+                3
+              ],
+              "rawLight": 15
             }
           ],
           "canUse": true,
@@ -10932,7 +10940,7 @@
                 64,
                 1
               ],
-              "rawLight": 11
+              "rawLight": 15
             },
             {
               "position": [
@@ -10941,21 +10949,13 @@
                 -9
               ],
               "rawLight": 15
-            },
-            {
-              "position": [
-                -4,
-                61,
-                -3
-              ],
-              "rawLight": 0
             }
           ],
           "canUse": true,
           "target": [
-            1.5,
+            -5.5,
             64.0,
-            -8.5
+            1.5
           ]
         },
         {
@@ -15658,6 +15658,4349 @@
         }
       ],
       "nextRandom": 262534908
+    },
+    {
+      "name": "leash_knot_home",
+      "mob": "cow",
+      "goal": "default",
+      "mobSeed": 17,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "calls": 160,
+      "noActionTime": 0,
+      "interval": 120,
+      "leash": [
+        3,
+        64,
+        1
+      ],
+      "setup": [
+        {
+          "pos": [
+            3,
+            64,
+            1
+          ],
+          "block": "oak_fence"
+        }
+      ],
+      "leashHome": [
+        3,
+        64,
+        1,
+        5
+      ],
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 2,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 4,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 6,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 8,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 10,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 12,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 14,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 16,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 18,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 20,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 22,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 24,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 26,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 28,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 30,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 32,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 34,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 36,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 38,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 40,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 42,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 44,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 46,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 48,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 50,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 52,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 54,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 56,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 58,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 60,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 62,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 64,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 66,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 68,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 70,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 72,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 74,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 76,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 78,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 80,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 82,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 84,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 86,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 88,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 90,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 92,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 94,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 96,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 98,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 100,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 102,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 104,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 106,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 108,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 110,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 112,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 114,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 116,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 118,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 120,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 122,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 124,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 126,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 128,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 130,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 132,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 134,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 136,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 138,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 140,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 142,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 144,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 146,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 148,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 150,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 152,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 154,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 156,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 158,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 160,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 162,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 164,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 166,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 168,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 170,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 172,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 174,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 176,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 178,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 180,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 182,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 184,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 186,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 188,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 190,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 192,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 194,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 196,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 198,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 200,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 202,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 204,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 206,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 208,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 210,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 212,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 214,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 216,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 218,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 220,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 222,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 224,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 226,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 228,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 230,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 232,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 234,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 236,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 238,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 240,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 242,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 244,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 246,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 248,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 250,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 252,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 254,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 256,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 258,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 260,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 262,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 264,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 266,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 268,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 270,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 272,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 274,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 276,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 278,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 280,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 282,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 284,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 286,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 288,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 290,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 292,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 294,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 296,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 298,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 300,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 302,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 304,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 306,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 308,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 310,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 312,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 314,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 316,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 318,
+          "canUse": false,
+          "target": null
+        }
+      ],
+      "nextRandom": 259935970
+    },
+    {
+      "name": "leash_removed",
+      "mob": "cow",
+      "goal": "default",
+      "mobSeed": 17,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "calls": 160,
+      "noActionTime": 0,
+      "interval": 120,
+      "leash": [
+        3,
+        64,
+        1
+      ],
+      "leashRemoved": true,
+      "setup": [
+        {
+          "pos": [
+            3,
+            64,
+            1
+          ],
+          "block": "oak_fence"
+        }
+      ],
+      "leashHome": null,
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 2,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 4,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 6,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 8,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 10,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 12,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 14,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 16,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 18,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 20,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 22,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 24,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 26,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 28,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 30,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 32,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 34,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 36,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 38,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 40,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 42,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 44,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 46,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 48,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 50,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 52,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 54,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 56,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 58,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 60,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 62,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 64,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 66,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 68,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 70,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 72,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 74,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 76,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 78,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 80,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 82,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 84,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 86,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 88,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 90,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 92,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 94,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 96,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 98,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 100,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 102,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 104,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 106,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 108,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 110,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 112,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 114,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 116,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 118,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 120,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 122,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 124,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 126,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 128,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 130,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 132,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 134,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 136,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 138,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 140,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 142,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 144,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 146,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 148,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 150,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 152,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 154,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 156,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 158,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 160,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 162,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 164,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 166,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 168,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 170,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 172,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 174,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 176,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 178,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 180,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 182,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 184,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 186,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 188,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 190,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 192,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 194,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 196,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 198,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 200,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 202,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 204,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 206,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 208,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 210,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 212,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 214,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 216,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 218,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 220,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 222,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 224,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 226,
+          "canUse": true,
+          "target": [
+            10.5,
+            64.0,
+            -3.5
+          ]
+        },
+        {
+          "tick": 228,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 230,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 232,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 234,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 236,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 238,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 240,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 242,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 244,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 246,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 248,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 250,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 252,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 254,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 256,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 258,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 260,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 262,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 264,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 266,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 268,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 270,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 272,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 274,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 276,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 278,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 280,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 282,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 284,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 286,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 288,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 290,
+          "canUse": true,
+          "target": [
+            9.5,
+            64.0,
+            7.5
+          ]
+        },
+        {
+          "tick": 292,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 294,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 296,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 298,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 300,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 302,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 304,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 306,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 308,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 310,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 312,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 314,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 316,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 318,
+          "canUse": false,
+          "target": null
+        }
+      ],
+      "nextRandom": 262534908
+    },
+    {
+      "name": "leash_guardian_home",
+      "mob": "guardian",
+      "goal": "guardian",
+      "mobSeed": 17,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "calls": 160,
+      "noActionTime": 0,
+      "waterVolume": true,
+      "recordLight": true,
+      "leash": [
+        3,
+        64,
+        1
+      ],
+      "setup": [
+        {
+          "pos": [
+            3,
+            64,
+            1
+          ],
+          "block": "oak_fence"
+        }
+      ],
+      "leashHome": [
+        3,
+        64,
+        1,
+        5
+      ],
+      "observations": [
+        {
+          "tick": 0,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 2,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 4,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 6,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 8,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 10,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 12,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 14,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 16,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 18,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 20,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 22,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 24,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 26,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 28,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 30,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 32,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 34,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 36,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 38,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 40,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 42,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 44,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 46,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 48,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 50,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 52,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 54,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 56,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 58,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 60,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 62,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 64,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 66,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 68,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 70,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 72,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 74,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 76,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 78,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 80,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 82,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 84,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 86,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 88,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 90,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 92,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 94,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 96,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 98,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 100,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 102,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 104,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 106,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 108,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 110,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 112,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 114,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 116,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 118,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 120,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 122,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 124,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 126,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 128,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 130,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 132,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 134,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 136,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 138,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 140,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 142,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 144,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 146,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 148,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 150,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 152,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 154,
+          "sampleLight": [
+            {
+              "position": [
+                3,
+                68,
+                2
+              ],
+              "rawLight": 2
+            }
+          ],
+          "canUse": true,
+          "target": [
+            3.5,
+            68.0,
+            2.5
+          ]
+        },
+        {
+          "tick": 156,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 158,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 160,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 162,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 164,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 166,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 168,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 170,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 172,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 174,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 176,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 178,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 180,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 182,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 184,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 186,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 188,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 190,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 192,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 194,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 196,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 198,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 200,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 202,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 204,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 206,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 208,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 210,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 212,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 214,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 216,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 218,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 220,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 222,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 224,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 226,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 228,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 230,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 232,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 234,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 236,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 238,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 240,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 242,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 244,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 246,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 248,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 250,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 252,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 254,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 256,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 258,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 260,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 262,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 264,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 266,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 268,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 270,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 272,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 274,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 276,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 278,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 280,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 282,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 284,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 286,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 288,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 290,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 292,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 294,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 296,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 298,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 300,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 302,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 304,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 306,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 308,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 310,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 312,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 314,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 316,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 318,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        }
+      ],
+      "nextRandom": 259935970
+    },
+    {
+      "name": "guardian_trigger",
+      "mob": "guardian",
+      "goal": "guardian",
+      "mobSeed": 17,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "calls": 4,
+      "noActionTime": 0,
+      "waterVolume": true,
+      "recordLight": true,
+      "triggerAt": [
+        2
+      ],
+      "observations": [
+        {
+          "tick": 0,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 2,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 4,
+          "sampleLight": [
+            {
+              "position": [
+                -6,
+                68,
+                -3
+              ],
+              "rawLight": 4
+            },
+            {
+              "position": [
+                8,
+                61,
+                -1
+              ],
+              "rawLight": 0
+            },
+            {
+              "position": [
+                -3,
+                60,
+                -3
+              ],
+              "rawLight": 1
+            },
+            {
+              "position": [
+                -7,
+                67,
+                -1
+              ],
+              "rawLight": 5
+            },
+            {
+              "position": [
+                -7,
+                60,
+                0
+              ],
+              "rawLight": 5
+            },
+            {
+              "position": [
+                8,
+                70,
+                4
+              ],
+              "rawLight": 4
+            },
+            {
+              "position": [
+                4,
+                69,
+                -7
+              ],
+              "rawLight": 5
+            },
+            {
+              "position": [
+                7,
+                70,
+                -2
+              ],
+              "rawLight": 4
+            },
+            {
+              "position": [
+                -1,
+                57,
+                -4
+              ],
+              "rawLight": 2
+            },
+            {
+              "position": [
+                10,
+                66,
+                -3
+              ],
+              "rawLight": 1
+            }
+          ],
+          "canUse": true,
+          "target": [
+            -6.5,
+            67.0,
+            -0.5
+          ]
+        },
+        {
+          "tick": 6,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        }
+      ],
+      "nextRandom": 1768044323
+    },
+    {
+      "name": "guardian_trigger_idle",
+      "mob": "guardian",
+      "goal": "guardian",
+      "mobSeed": 17,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "calls": 3,
+      "noActionTime": 120,
+      "waterVolume": true,
+      "recordLight": true,
+      "triggerAt": [
+        0
+      ],
+      "observations": [
+        {
+          "tick": 0,
+          "sampleLight": [
+            {
+              "position": [
+                8,
+                57,
+                -6
+              ],
+              "rawLight": 4
+            },
+            {
+              "position": [
+                -2,
+                64,
+                8
+              ],
+              "rawLight": 0
+            },
+            {
+              "position": [
+                -3,
+                57,
+                -3
+              ],
+              "rawLight": 1
+            },
+            {
+              "position": [
+                5,
+                70,
+                -7
+              ],
+              "rawLight": 5
+            },
+            {
+              "position": [
+                -6,
+                63,
+                -7
+              ],
+              "rawLight": 5
+            },
+            {
+              "position": [
+                2,
+                64,
+                8
+              ],
+              "rawLight": 0
+            },
+            {
+              "position": [
+                9,
+                59,
+                4
+              ],
+              "rawLight": 0
+            },
+            {
+              "position": [
+                5,
+                66,
+                7
+              ],
+              "rawLight": 0
+            },
+            {
+              "position": [
+                -9,
+                59,
+                -1
+              ],
+              "rawLight": 7
+            },
+            {
+              "position": [
+                -1,
+                66,
+                10
+              ],
+              "rawLight": 0
+            }
+          ],
+          "canUse": true,
+          "target": [
+            -8.5,
+            59.0,
+            -0.5
+          ]
+        },
+        {
+          "tick": 2,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 4,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        }
+      ],
+      "nextRandom": -542233468
+    },
+    {
+      "name": "guardian_hurt_trigger",
+      "mob": "guardian",
+      "goal": "guardian",
+      "mobSeed": 17,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "calls": 2,
+      "noActionTime": 0,
+      "waterVolume": true,
+      "recordLight": true,
+      "hurtBeforeSeed": "mob_attack",
+      "observations": [
+        {
+          "tick": 0,
+          "sampleLight": [
+            {
+              "position": [
+                8,
+                57,
+                -6
+              ],
+              "rawLight": 4
+            },
+            {
+              "position": [
+                -2,
+                64,
+                8
+              ],
+              "rawLight": 0
+            },
+            {
+              "position": [
+                -3,
+                57,
+                -3
+              ],
+              "rawLight": 1
+            },
+            {
+              "position": [
+                5,
+                70,
+                -7
+              ],
+              "rawLight": 5
+            },
+            {
+              "position": [
+                -6,
+                63,
+                -7
+              ],
+              "rawLight": 5
+            },
+            {
+              "position": [
+                2,
+                64,
+                8
+              ],
+              "rawLight": 0
+            },
+            {
+              "position": [
+                9,
+                59,
+                4
+              ],
+              "rawLight": 0
+            },
+            {
+              "position": [
+                5,
+                66,
+                7
+              ],
+              "rawLight": 0
+            },
+            {
+              "position": [
+                -9,
+                59,
+                -1
+              ],
+              "rawLight": 7
+            },
+            {
+              "position": [
+                -1,
+                66,
+                10
+              ],
+              "rawLight": 0
+            }
+          ],
+          "canUse": true,
+          "target": [
+            -8.5,
+            59.0,
+            -0.5
+          ]
+        },
+        {
+          "tick": 2,
+          "sampleLight": [],
+          "canUse": false,
+          "target": null
+        }
+      ],
+      "nextRandom": 1103322206
+    },
+    {
+      "name": "cod_swim",
+      "mob": "cod",
+      "goal": "fish_swim",
+      "mobSeed": 17,
+      "position": [
+        0.5,
+        64,
+        0.5
+      ],
+      "calls": 120,
+      "noActionTime": 0,
+      "waterVolume": true,
+      "inWater": true,
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 2,
+          "canUse": true,
+          "target": [
+            -5.5,
+            68.0,
+            -2.5
+          ]
+        },
+        {
+          "tick": 4,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 6,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 8,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 10,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 12,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 14,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 16,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 18,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 20,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 22,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 24,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 26,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 28,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 30,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 32,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 34,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 36,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 38,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 40,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 42,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 44,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 46,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 48,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 50,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 52,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 54,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 56,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 58,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 60,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 62,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 64,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 66,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 68,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 70,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 72,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 74,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 76,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 78,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 80,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 82,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 84,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 86,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 88,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 90,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 92,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 94,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 96,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 98,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 100,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 102,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 104,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 106,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 108,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 110,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 112,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 114,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 116,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 118,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 120,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 122,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 124,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 126,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 128,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 130,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 132,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 134,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 136,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 138,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 140,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 142,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 144,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 146,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 148,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 150,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 152,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 154,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 156,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 158,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 160,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 162,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 164,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 166,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 168,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 170,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 172,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 174,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 176,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 178,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 180,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 182,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 184,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 186,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 188,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 190,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 192,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 194,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 196,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 198,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 200,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 202,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 204,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 206,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 208,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 210,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 212,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 214,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 216,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 218,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 220,
+          "canUse": true,
+          "target": [
+            4.5,
+            70.0,
+            -3.5
+          ]
+        },
+        {
+          "tick": 222,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 224,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 226,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 228,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 230,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 232,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 234,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 236,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 238,
+          "canUse": false,
+          "target": null
+        }
+      ],
+      "nextRandom": 1465933447
+    },
+    {
+      "name": "cod_swim_surface",
+      "mob": "cod",
+      "goal": "fish_swim",
+      "mobSeed": 17,
+      "position": [
+        0.5,
+        62,
+        0.5
+      ],
+      "calls": 120,
+      "noActionTime": 0,
+      "floorY": 60,
+      "waterBelow": 63,
+      "inWater": true,
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 2,
+          "canUse": true,
+          "target": [
+            7.5,
+            57.0,
+            -6.5
+          ]
+        },
+        {
+          "tick": 4,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 6,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 8,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 10,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 12,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 14,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 16,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 18,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 20,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 22,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 24,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 26,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 28,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 30,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 32,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 34,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 36,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 38,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 40,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 42,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 44,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 46,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 48,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 50,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 52,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 54,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 56,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 58,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 60,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 62,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 64,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 66,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 68,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 70,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 72,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 74,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 76,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 78,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 80,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 82,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 84,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 86,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 88,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 90,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 92,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 94,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 96,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 98,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 100,
+          "canUse": true,
+          "target": [
+            2.5,
+            58.0,
+            -1.5
+          ]
+        },
+        {
+          "tick": 102,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 104,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 106,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 108,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 110,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 112,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 114,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 116,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 118,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 120,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 122,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 124,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 126,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 128,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 130,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 132,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 134,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 136,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 138,
+          "canUse": true,
+          "target": [
+            -6.5,
+            63.0,
+            7.5
+          ]
+        },
+        {
+          "tick": 140,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 142,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 144,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 146,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 148,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 150,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 152,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 154,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 156,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 158,
+          "canUse": true,
+          "target": [
+            -3.5,
+            57.0,
+            9.5
+          ]
+        },
+        {
+          "tick": 160,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 162,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 164,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 166,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 168,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 170,
+          "canUse": true,
+          "target": [
+            1.5,
+            59.0,
+            3.5
+          ]
+        },
+        {
+          "tick": 172,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 174,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 176,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 178,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 180,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 182,
+          "canUse": true,
+          "target": [
+            5.5,
+            58.0,
+            3.5
+          ]
+        },
+        {
+          "tick": 184,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 186,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 188,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 190,
+          "canUse": true,
+          "target": [
+            -8.5,
+            61.0,
+            1.5
+          ]
+        },
+        {
+          "tick": 192,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 194,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 196,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 198,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 200,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 202,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 204,
+          "canUse": true,
+          "target": [
+            1.5,
+            63.0,
+            4.5
+          ]
+        },
+        {
+          "tick": 206,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 208,
+          "canUse": true,
+          "target": [
+            -8.5,
+            57.0,
+            -1.5
+          ]
+        },
+        {
+          "tick": 210,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 212,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 214,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 216,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 218,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 220,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 222,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 224,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 226,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 228,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 230,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 232,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 234,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 236,
+          "canUse": false,
+          "target": null
+        },
+        {
+          "tick": 238,
+          "canUse": false,
+          "target": null
+        }
+      ],
+      "nextRandom": 1357301300
     }
   ],
   "panic": [
@@ -16225,6 +20568,623 @@
         }
       ],
       "nextRandom": -690846413
+    },
+    {
+      "name": "polar_bear_adult_attack",
+      "mob": "polar_bear",
+      "mobSeed": 54321,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "damage": "mob_attack",
+      "ages": [
+        0
+      ],
+      "fire": false,
+      "setup": [],
+      "registered": true,
+      "attacker": "zombie",
+      "priority": 1,
+      "speed": 2.0,
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": false,
+          "target": null
+        }
+      ],
+      "nextRandom": -1711385440
+    },
+    {
+      "name": "polar_bear_adult_freeze",
+      "mob": "polar_bear",
+      "mobSeed": 54321,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "damage": "freeze",
+      "ages": [
+        0
+      ],
+      "fire": false,
+      "setup": [],
+      "registered": true,
+      "priority": 1,
+      "speed": 2.0,
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": true,
+          "target": [
+            -0.5,
+            64.0,
+            -2.5
+          ]
+        }
+      ],
+      "nextRandom": 1746040282
+    },
+    {
+      "name": "polar_bear_baby_attack",
+      "mob": "polar_bear",
+      "mobSeed": 54321,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "damage": "mob_attack",
+      "ages": [
+        0
+      ],
+      "fire": false,
+      "setup": [],
+      "registered": true,
+      "baby": true,
+      "attacker": "zombie",
+      "priority": 1,
+      "speed": 2.0,
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": true,
+          "target": [
+            -0.5,
+            64.0,
+            -2.5
+          ]
+        }
+      ],
+      "nextRandom": 1746040282
+    },
+    {
+      "name": "turtle_water_within_seven",
+      "mob": "turtle",
+      "mobSeed": 54321,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "damage": "mob_attack",
+      "ages": [
+        0
+      ],
+      "fire": false,
+      "setup": [
+        {
+          "pos": [
+            6,
+            64,
+            0
+          ],
+          "block": "water"
+        }
+      ],
+      "registered": true,
+      "attacker": "zombie",
+      "priority": 0,
+      "speed": 1.2,
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": true,
+          "target": [
+            6.0,
+            64.0,
+            0.0
+          ]
+        }
+      ],
+      "nextRandom": -1711385440
+    },
+    {
+      "name": "turtle_no_water",
+      "mob": "turtle",
+      "mobSeed": 54321,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "damage": "mob_attack",
+      "ages": [
+        0
+      ],
+      "fire": false,
+      "setup": [],
+      "registered": true,
+      "attacker": "zombie",
+      "priority": 0,
+      "speed": 1.2,
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": true,
+          "target": [
+            -0.5,
+            64.0,
+            -2.5
+          ]
+        }
+      ],
+      "nextRandom": 1746040282
+    },
+    {
+      "name": "horse_mob_rider",
+      "mob": "horse",
+      "mobSeed": 54321,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "damage": "mob_attack",
+      "ages": [
+        0
+      ],
+      "fire": false,
+      "setup": [],
+      "registered": true,
+      "attacker": "zombie",
+      "controller": "skeleton",
+      "priority": 1,
+      "speed": 1.2,
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": true,
+          "target": [
+            -0.5,
+            64.0,
+            -2.5
+          ]
+        }
+      ],
+      "nextRandom": 1746040282
+    },
+    {
+      "name": "registered_cow",
+      "mob": "cow",
+      "mobSeed": 54321,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "damage": "mob_attack",
+      "ages": [
+        0
+      ],
+      "fire": false,
+      "setup": [],
+      "registered": true,
+      "attacker": "zombie",
+      "priority": 1,
+      "speed": 2.0,
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": true,
+          "target": [
+            -0.5,
+            64.0,
+            -2.5
+          ]
+        }
+      ],
+      "nextRandom": 1746040282
+    },
+    {
+      "name": "registered_chicken",
+      "mob": "chicken",
+      "mobSeed": 54321,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "damage": "mob_attack",
+      "ages": [
+        0
+      ],
+      "fire": false,
+      "setup": [],
+      "registered": true,
+      "attacker": "zombie",
+      "priority": 1,
+      "speed": 1.4,
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": true,
+          "target": [
+            -0.5,
+            64.0,
+            -2.5
+          ]
+        }
+      ],
+      "nextRandom": 1746040282
+    },
+    {
+      "name": "registered_sheep",
+      "mob": "sheep",
+      "mobSeed": 54321,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "damage": "mob_attack",
+      "ages": [
+        0
+      ],
+      "fire": false,
+      "setup": [],
+      "registered": true,
+      "attacker": "zombie",
+      "priority": 1,
+      "speed": 1.25,
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": true,
+          "target": [
+            -0.5,
+            64.0,
+            -2.5
+          ]
+        }
+      ],
+      "nextRandom": 1746040282
+    },
+    {
+      "name": "registered_cat",
+      "mob": "cat",
+      "mobSeed": 54321,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "damage": "mob_attack",
+      "ages": [
+        0
+      ],
+      "fire": false,
+      "setup": [],
+      "registered": true,
+      "attacker": "zombie",
+      "priority": 1,
+      "speed": 1.5,
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": true,
+          "target": [
+            -0.5,
+            64.0,
+            -2.5
+          ]
+        }
+      ],
+      "nextRandom": 1746040282
+    },
+    {
+      "name": "registered_parrot",
+      "mob": "parrot",
+      "mobSeed": 54321,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "damage": "mob_attack",
+      "ages": [
+        0
+      ],
+      "fire": false,
+      "setup": [],
+      "registered": true,
+      "attacker": "zombie",
+      "priority": 0,
+      "speed": 1.25,
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": false,
+          "target": null
+        }
+      ],
+      "nextRandom": 1746040282
+    },
+    {
+      "name": "registered_trader",
+      "mob": "wandering_trader",
+      "mobSeed": 54321,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "damage": "mob_attack",
+      "ages": [
+        0
+      ],
+      "fire": false,
+      "setup": [],
+      "registered": true,
+      "attacker": "zombie",
+      "priority": 1,
+      "speed": 0.5,
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": true,
+          "target": [
+            -0.5,
+            64.0,
+            -2.5
+          ]
+        }
+      ],
+      "nextRandom": 1746040282
+    },
+    {
+      "name": "registered_cod",
+      "mob": "cod",
+      "mobSeed": 54321,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "damage": "mob_attack",
+      "ages": [
+        0
+      ],
+      "fire": false,
+      "setup": [],
+      "registered": true,
+      "attacker": "zombie",
+      "waterVolume": true,
+      "inWater": true,
+      "priority": 0,
+      "speed": 1.25,
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": true,
+          "target": [
+            5.5,
+            61.0,
+            0.5
+          ]
+        }
+      ],
+      "nextRandom": 1746040282
+    },
+    {
+      "name": "tag_player_attack",
+      "mob": "cow",
+      "mobSeed": 54321,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "damage": "player_attack",
+      "ages": [
+        0
+      ],
+      "fire": false,
+      "setup": [],
+      "tag": "minecraft:is_player_attack",
+      "attacker": "player",
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": true,
+          "target": [
+            -0.5,
+            64.0,
+            -2.5
+          ]
+        }
+      ],
+      "nextRandom": 1746040282
+    },
+    {
+      "name": "tag_mob_attack",
+      "mob": "cow",
+      "mobSeed": 54321,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "damage": "mob_attack",
+      "ages": [
+        0
+      ],
+      "fire": false,
+      "setup": [],
+      "tag": "minecraft:is_player_attack",
+      "attacker": "zombie",
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": false,
+          "target": null
+        }
+      ],
+      "nextRandom": -1711385440
+    },
+    {
+      "name": "tag_lava",
+      "mob": "cow",
+      "mobSeed": 54321,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "damage": "lava",
+      "ages": [
+        0
+      ],
+      "fire": false,
+      "setup": [],
+      "tag": "minecraft:ignites_armor_stands",
+      "inLava": true,
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": false,
+          "target": null
+        }
+      ],
+      "nextRandom": -1711385440
+    },
+    {
+      "name": "tag_in_fire",
+      "mob": "cow",
+      "mobSeed": 54321,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "damage": "in_fire",
+      "ages": [
+        0
+      ],
+      "fire": false,
+      "setup": [],
+      "tag": "minecraft:ignites_armor_stands",
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": true,
+          "target": [
+            -0.5,
+            64.0,
+            -2.5
+          ]
+        }
+      ],
+      "nextRandom": 1746040282
+    },
+    {
+      "name": "tag_arrow",
+      "mob": "cow",
+      "mobSeed": 54321,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "damage": "arrow",
+      "ages": [
+        0
+      ],
+      "fire": false,
+      "setup": [],
+      "tag": "minecraft:always_kills_armor_stands",
+      "direct": "arrow",
+      "attacker": "skeleton",
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": true,
+          "target": [
+            -0.5,
+            64.0,
+            -2.5
+          ]
+        }
+      ],
+      "nextRandom": 1746040282
+    },
+    {
+      "name": "tag_thrown",
+      "mob": "cow",
+      "mobSeed": 54321,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "damage": "thrown",
+      "ages": [
+        0
+      ],
+      "fire": false,
+      "setup": [],
+      "tag": "minecraft:always_kills_armor_stands",
+      "direct": "snowball",
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": false,
+          "target": null
+        }
+      ],
+      "nextRandom": -1711385440
+    },
+    {
+      "name": "default_lava",
+      "mob": "cow",
+      "mobSeed": 54321,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "damage": "lava",
+      "ages": [
+        0
+      ],
+      "fire": false,
+      "setup": [],
+      "inLava": true,
+      "observations": [
+        {
+          "tick": 0,
+          "canUse": true,
+          "target": [
+            -0.5,
+            64.0,
+            -2.5
+          ]
+        }
+      ],
+      "nextRandom": 1746040282
     }
   ],
   "weights": [
@@ -16990,8 +21950,8 @@
         }
       ],
       "mobSeed": 1,
-      "rawLight": 15,
-      "value": "10.5"
+      "rawLight": 14,
+      "value": "10.277778"
     },
     {
       "name": "turtle_fluid",
@@ -17017,7 +21977,7 @@
         }
       ],
       "mobSeed": 1,
-      "rawLight": 15,
+      "rawLight": 14,
       "value": "10.0"
     },
     {
@@ -17080,8 +22040,8 @@
       ],
       "mobSeed": 1,
       "goingHome": true,
-      "rawLight": 15,
-      "value": "0.5"
+      "rawLight": 14,
+      "value": "0.27777773"
     },
     {
       "name": "strider_leaving_lava",
@@ -17194,7 +22154,7 @@
         }
       ],
       "mobSeed": 1,
-      "rawLight": 15,
+      "rawLight": 0,
       "value": "0.0"
     },
     {
@@ -17221,7 +22181,7 @@
         }
       ],
       "mobSeed": 1,
-      "rawLight": 15,
+      "rawLight": 0,
       "value": "0.0"
     },
     {
@@ -18116,6 +23076,1492 @@
       "firstDespawnRollZero": false,
       "discarded": false,
       "idleAfter": 600,
+      "nextRandom": -1149713343
+    }
+  ],
+  "avoid": [
+    {
+      "name": "creeper_cat",
+      "mob": "creeper",
+      "avoid": "cat",
+      "threat": "cat",
+      "threatPosition": [
+        3.5,
+        64,
+        0.75
+      ],
+      "maxDist": 6,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "mobSeed": 17,
+      "calls": 12,
+      "observations": [
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": true,
+          "target": [
+            -4,
+            64,
+            1
+          ]
+        },
+        {
+          "canUse": true,
+          "target": [
+            -11,
+            64,
+            11
+          ]
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": true,
+          "target": [
+            -2,
+            64,
+            9
+          ]
+        },
+        {
+          "canUse": false,
+          "target": null
+        }
+      ],
+      "nextRandom": -1989995076
+    },
+    {
+      "name": "creeper_ocelot_far",
+      "mob": "creeper",
+      "avoid": "ocelot",
+      "threat": "ocelot",
+      "threatPosition": [
+        7.5,
+        64,
+        0.75
+      ],
+      "maxDist": 6,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "mobSeed": 17,
+      "calls": 2,
+      "observations": [
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        }
+      ],
+      "nextRandom": -1149713343
+    },
+    {
+      "name": "creeper_cat_wall",
+      "mob": "creeper",
+      "avoid": "cat",
+      "threat": "cat",
+      "threatPosition": [
+        3.5,
+        64,
+        0.75
+      ],
+      "maxDist": 6,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "mobSeed": 17,
+      "calls": 2,
+      "setup": [
+        {
+          "pos": [
+            2,
+            64,
+            -2
+          ],
+          "block": "stone"
+        },
+        {
+          "pos": [
+            2,
+            64,
+            -1
+          ],
+          "block": "stone"
+        },
+        {
+          "pos": [
+            2,
+            64,
+            0
+          ],
+          "block": "stone"
+        },
+        {
+          "pos": [
+            2,
+            64,
+            1
+          ],
+          "block": "stone"
+        },
+        {
+          "pos": [
+            2,
+            64,
+            2
+          ],
+          "block": "stone"
+        },
+        {
+          "pos": [
+            2,
+            64,
+            3
+          ],
+          "block": "stone"
+        },
+        {
+          "pos": [
+            2,
+            65,
+            -2
+          ],
+          "block": "stone"
+        },
+        {
+          "pos": [
+            2,
+            65,
+            -1
+          ],
+          "block": "stone"
+        },
+        {
+          "pos": [
+            2,
+            65,
+            0
+          ],
+          "block": "stone"
+        },
+        {
+          "pos": [
+            2,
+            65,
+            1
+          ],
+          "block": "stone"
+        },
+        {
+          "pos": [
+            2,
+            65,
+            2
+          ],
+          "block": "stone"
+        },
+        {
+          "pos": [
+            2,
+            65,
+            3
+          ],
+          "block": "stone"
+        }
+      ],
+      "observations": [
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        }
+      ],
+      "nextRandom": -1149713343
+    },
+    {
+      "name": "trader_husk",
+      "mob": "wandering_trader",
+      "avoid": "zombie",
+      "threat": "husk",
+      "threatPosition": [
+        5.5,
+        64,
+        0.75
+      ],
+      "maxDist": 8,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "mobSeed": 17,
+      "calls": 12,
+      "observations": [
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": true,
+          "target": [
+            -4,
+            64,
+            1
+          ]
+        },
+        {
+          "canUse": true,
+          "target": [
+            -11,
+            64,
+            11
+          ]
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": true,
+          "target": [
+            -2,
+            64,
+            9
+          ]
+        },
+        {
+          "canUse": false,
+          "target": null
+        }
+      ],
+      "nextRandom": -1989995076
+    },
+    {
+      "name": "trader_pillager",
+      "mob": "wandering_trader",
+      "avoid": "pillager",
+      "threat": "pillager",
+      "threatPosition": [
+        12.5,
+        64,
+        0.75
+      ],
+      "maxDist": 15,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "mobSeed": 91,
+      "calls": 12,
+      "observations": [
+        {
+          "canUse": true,
+          "target": [
+            -6,
+            64,
+            10
+          ]
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": true,
+          "target": [
+            -6,
+            64,
+            -12
+          ]
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": true,
+          "target": [
+            -2,
+            64,
+            -13
+          ]
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": true,
+          "target": [
+            -7,
+            64,
+            12
+          ]
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": true,
+          "target": [
+            -2,
+            64,
+            -13
+          ]
+        }
+      ],
+      "nextRandom": 386477781
+    },
+    {
+      "name": "trader_husk_home",
+      "mob": "wandering_trader",
+      "avoid": "zombie",
+      "threat": "husk",
+      "threatPosition": [
+        5.5,
+        64,
+        0.75
+      ],
+      "maxDist": 8,
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "mobSeed": 17,
+      "calls": 12,
+      "home": [
+        0,
+        64,
+        0,
+        8
+      ],
+      "observations": [
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        },
+        {
+          "canUse": false,
+          "target": null
+        }
+      ],
+      "nextRandom": -260698513
+    }
+  ],
+  "sampler": [
+    {
+      "name": "away_open",
+      "mob": "cow",
+      "method": "away",
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "horizontal": 16,
+      "vertical": 7,
+      "from": [
+        3.5,
+        64,
+        0.75
+      ],
+      "mobSeed": 17,
+      "calls": 12,
+      "observations": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        [
+          -3.5,
+          64.0,
+          1.5
+        ],
+        [
+          -10.5,
+          64.0,
+          11.5
+        ],
+        null,
+        [
+          -1.5,
+          64.0,
+          9.5
+        ],
+        null
+      ],
+      "nextRandom": -1989995076
+    },
+    {
+      "name": "away_home",
+      "mob": "cow",
+      "method": "away",
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "horizontal": 16,
+      "vertical": 7,
+      "from": [
+        3.5,
+        64,
+        0.75
+      ],
+      "mobSeed": 17,
+      "calls": 12,
+      "home": [
+        -3,
+        64,
+        -2,
+        8
+      ],
+      "observations": [
+        null,
+        null,
+        null,
+        null,
+        [
+          -9.5,
+          64.0,
+          -2.5
+        ],
+        null,
+        null,
+        null,
+        null,
+        null,
+        [
+          -8.5,
+          64.0,
+          3.5
+        ],
+        null
+      ],
+      "nextRandom": -260698513
+    },
+    {
+      "name": "away_far_home",
+      "mob": "cow",
+      "method": "away",
+      "position": [
+        0.25,
+        64,
+        0.75
+      ],
+      "horizontal": 16,
+      "vertical": 7,
+      "from": [
+        -2.5,
+        64,
+        0.75
+      ],
+      "mobSeed": 773,
+      "calls": 12,
+      "home": [
+        -40,
+        64,
+        -40,
+        5
+      ],
+      "observations": [
+        null,
+        null,
+        null,
+        [
+          3.5,
+          64.0,
+          -11.5
+        ],
+        [
+          -1.5,
+          64.0,
+          -0.5
+        ],
+        null,
+        null,
+        [
+          0.5,
+          64.0,
+          -15.5
+        ],
+        null,
+        null,
+        [
+          2.5,
+          64.0,
+          12.5
+        ],
+        null
+      ],
+      "nextRandom": -243222247
+    },
+    {
+      "name": "towards_narrow",
+      "mob": "turtle",
+      "method": "towards",
+      "position": [
+        0.5,
+        70,
+        0.5
+      ],
+      "horizontal": 16,
+      "vertical": 3,
+      "to": [
+        100.5,
+        70,
+        0.5
+      ],
+      "radians": 0.3141592741012573,
+      "mobSeed": 17,
+      "calls": 12,
+      "waterVolume": true,
+      "inWater": true,
+      "observations": [
+        [
+          6.5,
+          67.0,
+          0.5
+        ],
+        [
+          14.5,
+          73.0,
+          -1.5
+        ],
+        [
+          3.5,
+          69.0,
+          0.5
+        ],
+        [
+          11.5,
+          67.0,
+          1.5
+        ],
+        [
+          12.5,
+          67.0,
+          3.5
+        ],
+        [
+          13.5,
+          72.0,
+          -1.5
+        ],
+        [
+          3.5,
+          73.0,
+          0.5
+        ],
+        [
+          12.5,
+          68.0,
+          -3.5
+        ],
+        [
+          4.5,
+          67.0,
+          0.5
+        ],
+        [
+          12.5,
+          73.0,
+          -2.5
+        ],
+        [
+          15.5,
+          68.0,
+          -2.5
+        ],
+        [
+          10.5,
+          73.0,
+          0.5
+        ]
+      ],
+      "nextRandom": 885197165
+    },
+    {
+      "name": "towards_wide",
+      "mob": "turtle",
+      "method": "towards",
+      "position": [
+        0.5,
+        70,
+        0.5
+      ],
+      "horizontal": 8,
+      "vertical": 7,
+      "to": [
+        -60.5,
+        70,
+        80.5
+      ],
+      "radians": 1.5707963705062866,
+      "mobSeed": 17,
+      "calls": 12,
+      "waterVolume": true,
+      "inWater": true,
+      "observations": [
+        [
+          -2.5,
+          67.0,
+          1.5
+        ],
+        [
+          -0.5,
+          75.0,
+          7.5
+        ],
+        [
+          -0.5,
+          74.0,
+          1.5
+        ],
+        [
+          -5.5,
+          71.0,
+          1.5
+        ],
+        [
+          -5.5,
+          70.0,
+          -3.5
+        ],
+        [
+          -1.5,
+          67.0,
+          6.5
+        ],
+        [
+          7.5,
+          70.0,
+          6.5
+        ],
+        [
+          -3.5,
+          77.0,
+          -2.5
+        ],
+        [
+          -5.5,
+          74.0,
+          2.5
+        ],
+        [
+          -5.5,
+          72.0,
+          -3.5
+        ],
+        [
+          -0.5,
+          76.0,
+          1.5
+        ],
+        [
+          -6.5,
+          65.0,
+          -0.5
+        ]
+      ],
+      "nextRandom": 965667473
+    }
+  ],
+  "turtleGoals": [
+    {
+      "name": "go_home_far",
+      "mob": "turtle",
+      "goal": "go_home",
+      "position": [
+        0.5,
+        64,
+        0.5
+      ],
+      "home": [
+        70,
+        64,
+        0
+      ],
+      "eligibleBound": 350,
+      "calls": 1,
+      "recordLight": true,
+      "mobSeed": 923,
+      "observations": [
+        {
+          "canUse": true
+        }
+      ],
+      "goingHomeAfterStart": true,
+      "travelPosAfterStart": null,
+      "tickLight": [
+        {
+          "position": [
+            9,
+            64,
+            -2
+          ],
+          "rawLight": 15
+        }
+      ],
+      "moveTarget": null,
+      "stuck": true,
+      "canContinue": false,
+      "nextRandom": -953694584,
+      "flags": []
+    },
+    {
+      "name": "go_home_far_second",
+      "mob": "turtle",
+      "goal": "go_home",
+      "position": [
+        0.5,
+        64,
+        0.5
+      ],
+      "home": [
+        70,
+        64,
+        0
+      ],
+      "eligibleBound": 350,
+      "eligibleSkip": 1,
+      "calls": 1,
+      "recordLight": true,
+      "mobSeed": 1482,
+      "observations": [
+        {
+          "canUse": true
+        }
+      ],
+      "goingHomeAfterStart": true,
+      "travelPosAfterStart": null,
+      "tickLight": [
+        {
+          "position": [
+            8,
+            64,
+            -2
+          ],
+          "rawLight": 15
+        }
+      ],
+      "moveTarget": null,
+      "stuck": true,
+      "canContinue": false,
+      "nextRandom": 309464882,
+      "flags": []
+    },
+    {
+      "name": "go_home_far_third",
+      "mob": "turtle",
+      "goal": "go_home",
+      "position": [
+        0.5,
+        64,
+        0.5
+      ],
+      "home": [
+        70,
+        64,
+        0
+      ],
+      "eligibleBound": 350,
+      "eligibleSkip": 2,
+      "calls": 1,
+      "recordLight": true,
+      "mobSeed": 1845,
+      "observations": [
+        {
+          "canUse": true
+        }
+      ],
+      "goingHomeAfterStart": true,
+      "travelPosAfterStart": null,
+      "tickLight": [
+        {
+          "position": [
+            6,
+            64,
+            7
+          ],
+          "rawLight": 15
+        }
+      ],
+      "moveTarget": null,
+      "stuck": true,
+      "canContinue": false,
+      "nextRandom": -1546966009,
+      "flags": []
+    },
+    {
+      "name": "go_home_near",
+      "mob": "turtle",
+      "goal": "go_home",
+      "position": [
+        0.5,
+        64,
+        0.5
+      ],
+      "home": [
+        10,
+        64,
+        0
+      ],
+      "eligibleBound": 350,
+      "calls": 1,
+      "recordLight": true,
+      "mobSeed": 923,
+      "observations": [
+        {
+          "canUse": false
+        }
+      ],
+      "nextRandom": -660244333,
+      "flags": []
+    },
+    {
+      "name": "go_home_egg",
+      "mob": "turtle",
+      "goal": "go_home",
+      "position": [
+        0.5,
+        64,
+        0.5
+      ],
+      "home": [
+        3,
+        64,
+        0
+      ],
+      "hasEgg": true,
+      "mobSeed": 17,
+      "calls": 1,
+      "recordLight": true,
+      "observations": [
+        {
+          "canUse": true
+        }
+      ],
+      "goingHomeAfterStart": true,
+      "travelPosAfterStart": null,
+      "tickLight": [],
+      "moveTarget": null,
+      "stuck": true,
+      "canContinue": false,
+      "nextRandom": -2136742235,
+      "flags": []
+    },
+    {
+      "name": "go_home_baby",
+      "mob": "turtle",
+      "goal": "go_home",
+      "position": [
+        0.5,
+        64,
+        0.5
+      ],
+      "home": [
+        70,
+        64,
+        0
+      ],
+      "baby": true,
+      "mobSeed": 17,
+      "calls": 3,
+      "recordLight": true,
+      "observations": [
+        {
+          "canUse": false
+        },
+        {
+          "canUse": false
+        },
+        {
+          "canUse": false
+        }
+      ],
+      "nextRandom": -1149713343,
+      "flags": []
+    },
+    {
+      "name": "go_home_water",
+      "mob": "turtle",
+      "goal": "go_home",
+      "position": [
+        0.5,
+        70,
+        0.5
+      ],
+      "home": [
+        70,
+        70,
+        0
+      ],
+      "eligibleBound": 350,
+      "calls": 1,
+      "recordLight": true,
+      "waterVolume": true,
+      "inWater": true,
+      "mobSeed": 923,
+      "observations": [
+        {
+          "canUse": true
+        }
+      ],
+      "goingHomeAfterStart": true,
+      "travelPosAfterStart": null,
+      "tickLight": [
+        {
+          "position": [
+            14,
+            69,
+            3
+          ],
+          "rawLight": 4
+        },
+        {
+          "position": [
+            13,
+            73,
+            1
+          ],
+          "rawLight": 7
+        },
+        {
+          "position": [
+            10,
+            71,
+            -1
+          ],
+          "rawLight": 5
+        },
+        {
+          "position": [
+            6,
+            72,
+            -1
+          ],
+          "rawLight": 6
+        },
+        {
+          "position": [
+            9,
+            70,
+            -2
+          ],
+          "rawLight": 4
+        }
+      ],
+      "moveTarget": [
+        13,
+        73,
+        1
+      ],
+      "stuck": false,
+      "canContinue": true,
+      "nextRandom": -2009655586,
+      "flags": []
+    },
+    {
+      "name": "travel_water",
+      "mob": "turtle",
+      "goal": "travel",
+      "position": [
+        0.5,
+        70,
+        0.5
+      ],
+      "mobSeed": 17,
+      "calls": 1,
+      "waterVolume": true,
+      "inWater": true,
+      "observations": [
+        {
+          "canUse": true
+        }
+      ],
+      "goingHomeAfterStart": false,
+      "travelPosAfterStart": [
+        -286,
+        70,
+        -443
+      ],
+      "moveTarget": [
+        -4,
+        67,
+        -6
+      ],
+      "stuck": false,
+      "canContinue": true,
+      "nextRandom": -1214149373,
+      "flags": []
+    },
+    {
+      "name": "travel_seed_91",
+      "mob": "turtle",
+      "goal": "travel",
+      "position": [
+        0.5,
+        70,
+        0.5
+      ],
+      "mobSeed": 91,
+      "calls": 1,
+      "waterVolume": true,
+      "inWater": true,
+      "observations": [
+        {
+          "canUse": true
+        }
+      ],
+      "goingHomeAfterStart": false,
+      "travelPosAfterStart": [
+        -47,
+        70,
+        309
+      ],
+      "moveTarget": [
+        -1,
+        68,
+        1
+      ],
+      "stuck": false,
+      "canContinue": true,
+      "nextRandom": -1004660942,
+      "flags": []
+    },
+    {
+      "name": "travel_going_home",
+      "mob": "turtle",
+      "goal": "travel",
+      "position": [
+        0.5,
+        70,
+        0.5
+      ],
+      "goingHome": true,
+      "mobSeed": 17,
+      "calls": 1,
+      "waterVolume": true,
+      "inWater": true,
+      "observations": [
+        {
+          "canUse": false
+        }
+      ],
+      "nextRandom": -1149713343,
+      "flags": []
+    }
+  ],
+  "happyGhast": [
+    {
+      "name": "float_restricted",
+      "mob": "happy_ghast",
+      "position": [
+        0.5,
+        70,
+        0.5
+      ],
+      "restrict": true,
+      "mobSeed": 17,
+      "calls": 2,
+      "home": [
+        0,
+        70,
+        0,
+        64
+      ],
+      "observations": [
+        {
+          "canUse": true,
+          "wanted": [
+            3.3776473999023438,
+            56.65459442138672,
+            -2.6590938568115234
+          ]
+        },
+        {
+          "canUse": false
+        }
+      ],
+      "nextRandom": -789258487
+    },
+    {
+      "name": "float_unrestricted",
+      "mob": "happy_ghast",
+      "position": [
+        0.5,
+        70,
+        0.5
+      ],
+      "mobSeed": 17,
+      "calls": 2,
+      "home": null,
+      "observations": [
+        {
+          "canUse": true,
+          "wanted": [
+            3.3776473999023438,
+            56.65459442138672,
+            -2.6590938568115234
+          ]
+        },
+        {
+          "canUse": false
+        }
+      ],
+      "nextRandom": -789258487
+    },
+    {
+      "name": "float_still",
+      "mob": "happy_ghast",
+      "position": [
+        0.5,
+        70,
+        0.5
+      ],
+      "restrict": true,
+      "still": true,
+      "mobSeed": 17,
+      "calls": 3,
+      "home": [
+        0,
+        70,
+        0,
+        64
+      ],
+      "observations": [
+        {
+          "canUse": true,
+          "wanted": [
+            3.3776473999023438,
+            56.65459442138672,
+            -2.6590938568115234
+          ],
+          "hasWantedAfterMoveTick": false,
+          "motionAfterMoveTick": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "canUse": true,
+          "wanted": [
+            7.138553619384766,
+            67.27684020996094,
+            5.603477478027344
+          ],
+          "hasWantedAfterMoveTick": false,
+          "motionAfterMoveTick": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "canUse": true,
+          "wanted": [
+            -15.37984848022461,
+            70.29818153381348,
+            -1.36724853515625
+          ],
+          "hasWantedAfterMoveTick": false,
+          "motionAfterMoveTick": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ],
+      "nextRandom": 1277892114
+    },
+    {
+      "name": "move_to_self",
+      "mode": "moveToSelf",
+      "mob": "happy_ghast",
+      "position": [
+        0.5,
+        70,
+        0.5
+      ],
+      "mobSeed": 17,
+      "hasWantedAfterMoveTick": true,
+      "motionAfterMoveTick": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "nextRandom": -876354855
+    },
+    {
+      "name": "tempt_player_12",
+      "mode": "tempt",
+      "player": [
+        12.5,
+        70,
+        0.5
+      ],
+      "item": "snowball",
+      "calls": 1,
+      "mob": "happy_ghast",
+      "position": [
+        0.5,
+        70,
+        0.5
+      ],
+      "mobSeed": 17,
+      "observations": [
+        {
+          "canUse": true
+        }
+      ],
+      "nextRandom": -1149713343
+    },
+    {
+      "name": "tempt_player_17",
+      "mode": "tempt",
+      "player": [
+        17.5,
+        70,
+        0.5
+      ],
+      "item": "snowball",
+      "calls": 1,
+      "mob": "happy_ghast",
+      "position": [
+        0.5,
+        70,
+        0.5
+      ],
+      "mobSeed": 17,
+      "observations": [
+        {
+          "canUse": false
+        }
+      ],
+      "nextRandom": -1149713343
+    },
+    {
+      "name": "tempt_sneaking_12",
+      "mode": "tempt",
+      "player": [
+        12.5,
+        70,
+        0.5
+      ],
+      "item": "snowball",
+      "sneaking": true,
+      "calls": 1,
+      "mob": "happy_ghast",
+      "position": [
+        0.5,
+        70,
+        0.5
+      ],
+      "mobSeed": 17,
+      "observations": [
+        {
+          "canUse": true
+        }
+      ],
+      "nextRandom": -1149713343
+    },
+    {
+      "name": "tempt_sneaking_14",
+      "mode": "tempt",
+      "player": [
+        14.5,
+        70,
+        0.5
+      ],
+      "item": "snowball",
+      "sneaking": true,
+      "calls": 1,
+      "mob": "happy_ghast",
+      "position": [
+        0.5,
+        70,
+        0.5
+      ],
+      "mobSeed": 17,
+      "observations": [
+        {
+          "canUse": false
+        }
+      ],
+      "nextRandom": -1149713343
+    },
+    {
+      "name": "tempt_no_item",
+      "mode": "tempt",
+      "player": [
+        12.5,
+        70,
+        0.5
+      ],
+      "calls": 1,
+      "mob": "happy_ghast",
+      "position": [
+        0.5,
+        70,
+        0.5
+      ],
+      "mobSeed": 17,
+      "observations": [
+        {
+          "canUse": false
+        }
+      ],
+      "nextRandom": -1149713343
+    },
+    {
+      "name": "tempt_zero_range_40",
+      "mode": "tempt",
+      "temptRange": 0,
+      "player": [
+        40.5,
+        70,
+        0.5
+      ],
+      "item": "snowball",
+      "calls": 1,
+      "mob": "happy_ghast",
+      "position": [
+        0.5,
+        70,
+        0.5
+      ],
+      "mobSeed": 17,
+      "observations": [
+        {
+          "canUse": true
+        }
+      ],
       "nextRandom": -1149713343
     }
   ]

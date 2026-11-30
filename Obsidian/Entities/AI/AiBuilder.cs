@@ -34,6 +34,12 @@ internal sealed class VanillaGoals(Mob mob) : IVanillaGoals
 
     public MobGoal Panic(float speed = 1.25f) => new PanicGoal(Pathfinder(), speed);
 
+    public MobGoal Panic(float speed, string damageTypeTag)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(damageTypeTag);
+        return new PanicGoal(Pathfinder(), speed, damageTypeTag);
+    }
+
     public MobGoal HurtByTarget() => HurtByTarget(alertOthers: true);
 
     public MobGoal HurtByTarget(

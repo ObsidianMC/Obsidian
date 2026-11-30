@@ -3,6 +3,8 @@ using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
+using Obsidian.WorldData;
+using Obsidian.WorldData.Generators;
 
 namespace Obsidian.Entities;
 
@@ -25,7 +27,7 @@ public sealed partial class Turtle : FarmAnimal
         DamageCombatAsync(this, float.MaxValue, CombatDamageKind.Lightning);
 
     internal Vector Home { get; private set; }
-    internal bool HasEgg { get; private set; }
+    internal bool HasEgg { get; set; }
     internal bool Laying { get; set; }
     public Turtle()
     {
@@ -55,12 +57,35 @@ public sealed partial class Turtle : FarmAnimal
 
     protected override void FinalizeSpawn() => Home = (Vector)Position.Floor();
 
+    // Vanilla's Turtle.registerGoals. Its TurtleGoToWaterGoal is Obsidian's water search, and its TurtleBreedGoal is
+    // the breed goal, as breeding gives a turtle its egg (see CreateOffspring).
     protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.ConfigureAi(ai);
-        ai.Goals.Add(3, "minecraft:turtle_lay_egg", new TurtleLayEggGoal(this));
-        ai.Goals.Add(5, "minecraft:seek_water", new SeekWaterGoal(this));
+        ai.Goals.Add(0, "minecraft:panic", new PanicGoal(this, 1.2f) { AlwaysSeeksWaterWithin = 7 });
+        ai.Goals.Add(1, "minecraft:breed", new BreedGoal(this));
+        ai.Goals.Add(1, "minecraft:turtle_lay_egg", new TurtleLayEggGoal(this));
+        ai.Goals.Add(2, "minecraft:tempt", new TemptGoal(this, CanEat, 1.1f));
+        ai.Goals.Add(3, "minecraft:seek_water", new SeekWaterGoal(this));
+        ai.Goals.Add(4, "minecraft:turtle_go_home", new TurtleGoHomeGoal(this));
+        ai.Goals.Add(7, "minecraft:turtle_travel", new TurtleTravelGoal(this));
+        ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
+        ai.Goals.Add(9, "minecraft:turtle_random_stroll", new TurtleRandomStrollGoal(this));
     }
+
+    // Vanilla's homePos.closerToCenterThan: within a distance of the home block's centre.
+    internal bool IsHomeWithin(double distance)
+    {
+        var center = new VectorD(Home.X + 0.5, Home.Y + 0.5, Home.Z + 0.5);
+        return (Position - center).MagnitudeSquared() < distance * distance;
+    }
+
+    // Vanilla's Level.getSeaLevel: the generator's, -63 for a superflat level, or the overworld's.
+    internal int SeaLevel => (Level as AbstractLevel)?.Generator switch
+    {
+        MojangGenerator generator => generator.SeaLevel,
+        SuperflatGenerator => -63,
+        _ => 63
+    };
 
     protected override IEntity CreateOffspring(Animal mate)
     {
@@ -192,4 +217,146 @@ internal sealed class TurtleLayEggGoal(Turtle turtle) : NavigationGoal(turtle, 1
 internal sealed class TurtleRandomStrollGoal(Turtle turtle) : RandomStrollGoal(turtle, 1, 100)
 {
     public override bool CanStart() => !turtle.InWater && !turtle.GoingHome && !turtle.HasEgg && base.CanStart();
+}
+
+// Vanilla's TurtleGoHomeGoal: a grown turtle with an egg, or now and then one more than 64 blocks from home, heads
+// home in legs of up to 16 blocks, keeping to water while it's far off, until it's within 7 blocks, stuck, or has
+// spent 300 of its goal ticks within 16 blocks.
+internal sealed class TurtleGoHomeGoal(Turtle turtle) : NavigationGoal(turtle, 1)
+{
+    private bool stuck;
+    private int closeToHomeTryTicks;
+
+    // Vanilla's goal sets no control flags, so it runs alongside the goals that move the turtle.
+    public override GoalControls Controls => GoalControls.None;
+
+    internal bool Stuck => stuck;
+
+    public override bool CanStart()
+    {
+        if (turtle.IsBaby)
+            return false;
+        if (turtle.HasEgg)
+            return true;
+        return turtle.Random.Next(350) == 0 && !turtle.IsHomeWithin(64);
+    }
+
+    public override ValueTask StartAsync()
+    {
+        turtle.GoingHome = true;
+        stuck = false;
+        closeToHomeTryTicks = 0;
+        return default;
+    }
+
+    public override bool CanContinue() => !turtle.IsHomeWithin(7) && !stuck && closeToHomeTryTicks <= 300;
+
+    public override ValueTask TickAsync()
+    {
+        var closeToHome = turtle.IsHomeWithin(16);
+        if (closeToHome)
+            closeToHomeTryTicks++;
+
+        if (Navigation.IsNavigating)
+            return default;
+
+        var home = new VectorD(turtle.Home.X + 0.5, turtle.Home.Y, turtle.Home.Z + 0.5);
+        var next = RandomPosition.FindTowards(turtle, 16, 3, home, (float)(Math.PI / 10))
+            ?? RandomPosition.FindTowards(turtle, 8, 7, home, (float)(Math.PI / 2));
+        if (next is VectorD point && !closeToHome
+            && turtle.Terrain.GetBlock((Vector)point.Floor())?.RegistryId != BlockIds.Water)
+        {
+            next = RandomPosition.FindTowards(turtle, 16, 5, home, (float)(Math.PI / 2));
+        }
+
+        if (next is not VectorD destination)
+        {
+            stuck = true;
+            return default;
+        }
+
+        MoveTo(destination);
+        return default;
+    }
+
+    // Vanilla's stop leaves the path to whatever goal moves the turtle next.
+    public override void Stop() => turtle.GoingHome = false;
+}
+
+// Vanilla's TurtleTravelGoal: a turtle in water, not heading home and without an egg, picks a far point within 512
+// blocks across and 4 up or down (kept level when that would rise above the sea) and swims toward it in legs of up to
+// 16 blocks, while the chunks around each leg's end are loaded.
+internal sealed class TurtleTravelGoal(Turtle turtle) : NavigationGoal(turtle, 1)
+{
+    private bool stuck;
+
+    // Vanilla's goal sets no control flags, so it runs alongside the goals that move the turtle.
+    public override GoalControls Controls => GoalControls.None;
+
+    internal bool Stuck => stuck;
+
+    public override bool CanStart() => !turtle.GoingHome && !turtle.HasEgg && turtle.InWater;
+
+    public override ValueTask StartAsync()
+    {
+        var x = turtle.Random.Next(1025) - 512;
+        var y = turtle.Random.Next(9) - 4;
+        var z = turtle.Random.Next(1025) - 512;
+        if (y + turtle.Position.Y > turtle.SeaLevel - 1)
+            y = 0;
+
+        turtle.TravelPosition = (Vector)(turtle.Position + new VectorD(x, y, z)).Floor();
+        stuck = false;
+        return default;
+    }
+
+    public override ValueTask TickAsync()
+    {
+        if (turtle.TravelPosition is not Vector travel)
+        {
+            stuck = true;
+            return default;
+        }
+
+        if (Navigation.IsNavigating)
+            return default;
+
+        var target = new VectorD(travel.X + 0.5, travel.Y, travel.Z + 0.5);
+        var next = RandomPosition.FindTowards(turtle, 16, 3, target, (float)(Math.PI / 10))
+            ?? RandomPosition.FindTowards(turtle, 8, 7, target, (float)(Math.PI / 2));
+        if (next is VectorD point && !ChunksLoadedAround((int)Math.Floor(point.X), (int)Math.Floor(point.Z)))
+            next = null;
+
+        if (next is not VectorD destination)
+        {
+            stuck = true;
+            return default;
+        }
+
+        MoveTo(destination);
+        return default;
+    }
+
+    // Level.hasChunksAt over the 34 blocks around the leg's end.
+    private bool ChunksLoadedAround(int x, int z)
+    {
+        if (turtle.Level is not AbstractLevel level)
+            return false;
+
+        for (var chunkX = (x - 34) >> 4; chunkX <= (x + 34) >> 4; chunkX++)
+        {
+            for (var chunkZ = (z - 34) >> 4; chunkZ <= (z + 34) >> 4; chunkZ++)
+            {
+                if (level.GetLoadedChunk(chunkX, chunkZ) is null)
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    public override bool CanContinue() =>
+        Navigation.IsNavigating && !stuck && !turtle.GoingHome && turtle.LoveTicks <= 0 && !turtle.HasEgg;
+
+    // Vanilla's stop forgets the travel position only: the path is left to whatever goal moves the turtle next.
+    public override void Stop() => turtle.TravelPosition = null;
 }

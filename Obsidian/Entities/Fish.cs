@@ -22,8 +22,8 @@ public abstract class Fish : PathfinderMob
     protected override void ConfigureAi(IAiBuilder ai)
     {
         ai.Goals.Add(0, "minecraft:panic", new PanicGoal(this, 1.25f));
-        ai.Goals.Add(2, "minecraft:avoid_entity", new AvoidEntityGoal(this, target => target is IPlayer player &&
-            player.GameMode is not GameMode.Creative and not GameMode.Spectator, 8, 1.6f));
+        // Vanilla's AbstractFish.registerGoals: players within 8 blocks, walking at 1.6 and sprinting at 1.4.
+        ai.Goals.Add(2, "minecraft:avoid_entity", new AvoidEntityGoal(this, target => target is IPlayer, 8, 1.6f, 1.4f));
         ai.Goals.Add(4, "minecraft:fish_swim", new FishSwimGoal(this));
     }
 
@@ -132,26 +132,13 @@ public abstract class SchoolingFish : Fish
     }
 }
 
-internal sealed class FishSwimGoal(Fish fish) : NavigationGoal(fish, 1)
+// Vanilla's AbstractFish.FishSwimGoal: a RandomSwimmingGoal that strolls to random swimmable positions every 40 ticks
+// or so, unless the fish follows a school's leader.
+internal sealed class FishSwimGoal(Fish fish) : RandomStrollGoal(fish, 1, 40)
 {
-    private VectorD destination;
+    public override bool CanStart() => fish is not SchoolingFish { Leader: not null } && base.CanStart();
 
-    public override bool CanStart()
-    {
-        if (!fish.InWater || fish is SchoolingFish { Leader: not null } || fish.Random.Next(40) != 0)
-            return false;
-        if (RandomPosition.Find(fish, 10) is not VectorD point)
-            return false;
-        destination = point;
-        return true;
-    }
-
-    public override ValueTask StartAsync()
-    {
-        MoveTo(destination);
-        return default;
-    }
-    public override bool CanContinue() => fish.InWater && Navigation.IsNavigating && fish is not SchoolingFish { Leader: not null };
+    private protected override VectorD? GetPosition() => RandomPosition.FindSwimmable(fish, 10, 7);
 }
 
 internal sealed class FollowSchoolGoal(SchoolingFish fish) : NavigationGoal(fish, 1)

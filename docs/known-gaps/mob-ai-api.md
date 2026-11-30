@@ -21,8 +21,7 @@
   one whose owner is the attacker, still turns on it. Axolotls, breezes, foxes, hoglins, zoglins, piglins, piglin
   brutes and zombie nautiluses, whose vanilla targeting is brain-driven, keep Obsidian's hurt-by goal alerting their
   own type.
-- Camels still pause their whole goal selector while ridden, which vanilla's brain-driven camels don't. A happy ghast
-  pauses its selector while a player stands on it (its still timeout).
+- Camels still pause their whole goal selector while ridden, which vanilla's brain-driven camels don't.
 - A NoAI mob travels only while a player steers it, as vanilla's does, by its species' rule for a steering rider:
   horses and camels (saddled), happy ghasts, nautiluses, pigs and striders (saddled, holding their stick), and plugin
   mobs. Other rideable mobs have no such rule, so under NoAI they don't move with a rider.
@@ -37,6 +36,9 @@
   `IEntity.Navigator` stay, and keep working, until the 26.3 port ships (the plan's open question 4).
 - Movement and navigation speeds must be finite and not negative, but have no upper bound, as vanilla's speed
   modifiers have none. A huge speed, such as `1e30f`, overflows the mob's acceleration.
+- An adult happy ghast's move control ignores the speed `IMobControls.MoveTo` passes, as vanilla's
+  `GhastMoveControl` does: every push toward the wanted position is its flying speed times 5/3, so a speed of 0 still
+  moves it.
 - A plugin unloading while the mob's navigation tick runs cancels its pending `MoveToAsync` at once, but the await
   resumes only when that tick returns. A plugin callback that blocks inside the tick delays it, as it delays the
   level's tick.

@@ -54,6 +54,24 @@ public interface IVanillaGoals
     public MobGoal Panic(float speed = 1.25f);
 
     /// <summary>
+    /// Vanilla's <c>PanicGoal</c> with its own damage-type tag, for <see cref="IAiBuilder.Goals"/>: the mob panics only
+    /// after a hit whose damage type is in <paramref name="damageTypeTag"/>, such as
+    /// <c>minecraft:panic_environmental_causes</c>. Plugin tags under <c>data/&lt;namespace&gt;/tags/damage_type</c> work
+    /// too.
+    /// </summary>
+    /// <param name="speed">How fast it runs, as a multiple of its movement speed.</param>
+    /// <param name="damageTypeTag">The damage-type tag's identifier, like <c>minecraft:panic_causes</c>.</param>
+    /// <exception cref="InvalidOperationException">The mob doesn't pathfind.</exception>
+    /// <exception cref="ArgumentException">
+    /// The server's implementation throws this when <paramref name="damageTypeTag"/> is null, empty or white space.
+    /// </exception>
+    /// <remarks>
+    /// Implementations predating this overload fall back to <see cref="Panic(float)"/> and ignore the tag, so they
+    /// neither validate nor use it. The server's implementation uses it.
+    /// </remarks>
+    public MobGoal Panic(float speed, string damageTypeTag) => Panic(speed);
+
+    /// <summary>
     /// Vanilla's <c>HurtByTargetGoal</c> with <c>setAlertOthers</c>, for <see cref="IAiBuilder.TargetGoals"/>: the mob
     /// targets what hurt it, and alerts the mobs of its type nearby, which target it too. The same as
     /// <see cref="HurtByTarget(bool, IEnumerable{EntityType}?, IEnumerable{EntityType}?)"/> with alerts on.

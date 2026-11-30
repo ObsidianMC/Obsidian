@@ -37,8 +37,90 @@ Random sequences use Java seeds **0, 12345, -1, -9223372036854775808**, with Gau
 There are 54 species/light score probes, five idleness probes, two complete resolved panic tags and eight despawn
 probes. Round 2 adds seven stroll cases (21 total), all using seed 17: guardian_open_water, turtle_land,
 turtle_water_refused, turtle_home_refused, turtle_egg_refused, axolotl_amphibious_water and frog_water_malus.
-Guardian selects underwater targets, including (-0.5, 66, 10.5) at tick 46. Turtle's land case starts at tick 80;
+Guardian selects underwater targets, including (-9.5, 70, -7.5) at tick 46. Turtle's land case starts at tick 80;
 its water/home/egg cases refuse every check and retain the first integer from seed 17.
+
+### Homes, leashes, avoidance, species panics and turtle travel
+
+These cases were added to the same fixture. It was then captured again in full: two runs produced the same file,
+SHA-256 `F1987E1F74658F47E67AF6AD3B0D8299E2B73E0E49CB8B414D268361DD7003F6`. The probe now waits for the light
+engine to finish before each case. It also clears the level's cached path types over the prepared area: the
+prepared chunks aren't block-ticking, so vanilla never forgets a cached path type there, and a case would otherwise
+read the types an earlier case left. The full capture changed guardian_open_water and turtle_land (their light
+readings, and so their targets) and the recorded light of five walk-value probes.
+
+| Group | Cases | Mob seed |
+|---|---|---|
+| stroll | leash_knot_home, leash_removed, leash_guardian_home | 17 |
+| stroll | guardian_trigger, guardian_trigger_idle, guardian_hurt_trigger, cod_swim, cod_swim_surface | 17 |
+| panic | polar_bear_adult_attack, polar_bear_adult_freeze, polar_bear_baby_attack | 54321 |
+| panic | turtle_water_within_seven, turtle_no_water, horse_mob_rider | 54321 |
+| panic | registered_cow, registered_chicken, registered_sheep, registered_cat | 54321 |
+| panic | registered_parrot, registered_trader, registered_cod | 54321 |
+| panic | tag_player_attack, tag_mob_attack, tag_lava, tag_in_fire, tag_arrow, tag_thrown, default_lava | 54321 |
+| avoid | creeper_cat, creeper_ocelot_far, creeper_cat_wall, trader_husk, trader_husk_home | 17 |
+| avoid | trader_pillager | 91 |
+| sampler | away_open, away_home, towards_narrow, towards_wide | 17 |
+| sampler | away_far_home | 773 |
+| turtleGoals | go_home_far, go_home_near, go_home_water | 923 |
+| turtleGoals | go_home_far_second, go_home_far_third | 1482, 1845 |
+| turtleGoals | go_home_egg, go_home_baby, travel_water, travel_going_home | 17 |
+| turtleGoals | travel_seed_91 | 91 |
+| happyGhast | float_restricted, float_unrestricted, float_still | 17 |
+
+The go-home seeds 923, 1482 and 1845 are the first, second and third seeds whose first `nextInt(350)` is zero.
+
+- Leashing a cow to a fence knot homes it on the knot with radius 5, so it doesn't stroll; dropping the lead clears
+  the home. A leashed guardian strolls only within the home.
+- A guardian's forced stroll (`trigger`) skips the idle and interval checks: a trigger before the third check, a
+  hurt, or a trigger while idle, each choose a target on that check.
+- Cod swims to random swimmable positions, refusing to start while it follows a school leader.
+- Registered panics: cow 2.0, chicken 1.4, sheep 1.25, cat 1.5, wandering trader 0.5 and horse 1.2 at priority 1;
+  parrot 1.25, cod 1.25 and turtle 1.2 at priority 0; polar bear 2.0 at priority 1. An adult polar bear panics only
+  for environmental causes (freezing, not a mob attack), a baby for every panic cause. A turtle runs to water within
+  7 blocks, (6, 64, 0) in turtle_water_within_seven, before falling back to a random position.
+- Damage-type tags: the tagged goal panics for player_attack against is_player_attack but not mob_attack, for
+  in_fire but not lava against ignites_armor_stands, and for arrow but not thrown against always_kills_armor_stands.
+- Avoidance: a creeper near a cat and a trader near a husk avoid at calls 7, 8 and 10 of 12 (to (-4, 64, 1),
+  (-11, 64, 11) and (-2, 64, 9)); a trader near a pillager at calls 0, 5, 7, 9 and 11. An ocelot 7.25 blocks away,
+  a wall between creeper and cat, and the trader's 8-block home refuse every call.
+- Turtle go-home: far from home it starts, and on land its first tick finds no leg toward home and gives up; within
+  64 blocks or as a baby it never starts; with an egg it starts at once. In water the first leg heads to
+  (13, 73, 1). Turtle travel picks (-286, 70, -443) with seed 17 and (-47, 70, 309) with seed 91, then swims a first
+  leg to (-4, 67, -6) and (-1, 68, 1); a turtle heading home doesn't travel.
+- The adult happy ghast floats to (3.3776473999023438, 56.65459442138672, -2.6590938568115234) whether or not
+  `checkRestriction` homed it at (0, 70, 0) with radius 64. On a still timeout it keeps choosing destinations while
+  its move control drops each one and holds it still.
+
+### Ghast tempting, a move to its own position, and turtle goal flags
+
+These cases were added later, captured twice with the same result: SHA-256
+`D10583200BD364FCBE4E0734054027F85E0E8B33251B01A546D4653483BAEA97`. Every turtleGoals case now also records the
+goal's control flags.
+
+| Group | Cases | Mob seed |
+|---|---|---|
+| happyGhast | move_to_self | 17 |
+| happyGhast | tempt_player_12, tempt_player_17, tempt_sneaking_12, tempt_sneaking_14, tempt_no_item | 17 |
+
+- Told to move to its own position, the adult happy ghast keeps the wanted position and gets no push: vanilla
+  normalizes a vector shorter than 1e-5 to zero. It draws the same `nextInt(5)` as any other move.
+- The adult happy ghast is tempted within its `minecraft:tempt_range` (16), scaled the way vanilla scales a
+  target's visibility (0.8 for a sneaking player), and it doesn't need to see the player. A player holding a
+  snowball tempts it at 12.5 blocks but not at 17.5; a sneaking one at 12.5 but not at 14.5. An empty hand doesn't.
+- The turtle's go-home and travel goals claim no flags.
+
+### A zero tempt range
+
+This case was added later and captured twice with the same result, alongside a re-capture of every turtleGoals case,
+which came out unchanged: SHA-256 `CC4D0521250FC3159158DB8C211FE27F11A20243276BB9C118C93A0290E0F559`.
+
+| Group | Cases | Mob seed |
+|---|---|---|
+| happyGhast | tempt_zero_range_40 | 17 |
+
+- With its `minecraft:tempt_range` base set to 0, the adult happy ghast is tempted by a player holding a snowball
+  40.5 blocks away: vanilla's targeting tests distance only for a positive range.
 
 ## What the captured paths match
 
@@ -168,10 +250,25 @@ the replay checks its removal decision, idle counter and next signed integer tog
   movement, path search or look behavior. Other draws alter the shared stream before the next stroll in a real mob.
 - Brain initialization, sensors, memories and activities remain phase 5 work. Missing constructor/sensor draws
   prevent matching a stream seeded before construction. The controlled seed boundary is after initialization.
-- Generic WanderHome/WanderHomeRadius state is internal. Existing species home/leash implementations do not yet
-  populate it automatically. Its bias/restriction is proved when that state is supplied by a capture.
-- Turtle's internal GoingHome and TravelPosition state is available to scoring, stroll and destination checks,
-  but the existing approximate turtle AI does not populate it as the native brain does.
+- Homes come from vanilla's sources that Obsidian wires: a leash homes a pathfinder mob on its holder within the
+  elastic distance less one (`whenLeashedTo`) and dropping the lead clears it, so a mob loaded with a lead and home
+  and then let go saves neither; the adult happy ghast's
+  `checkRestriction` homes it within 64 blocks, or 32 harnessed or as a baby; the elder guardian homes within 16 of
+  its block once it has none. Not wired: the wandering trader spawner's 16-block home, the nautilus, and the
+  brain-driven mobs. Obsidian's lead breaks past 10 blocks, where vanilla's snaps past 12. The elder guardian sets
+  its home at the start of its tick rather than after its goals run.
+- A mob loaded with a lead to a fence that's gone drops the lead at once and keeps its saved home. Vanilla's
+  `restoreLeashFromSave` ties it to a new knot anyway. The knot first checks its fence on its 101st tick, and only
+  then breaks, dropping the lead and clearing the home. A fence put back before that keeps both. Matching it needs a
+  fenceless knot that survives until its check, captured from vanilla.
+- An adult happy ghast saved before it kept vanilla's `home_pos` and `home_radius` had its home as `ObsidianHome`,
+  which isn't read any more. Such a ghast has no home when it loads, so `checkRestriction` homes it where it is. The
+  old home had no saved radius, and the old code steered the ghast back within 32 or 64 blocks of it, so the home
+  moves once, by about that much at most.
+- Turtle's go-home and travel goals are vanilla's goal-driven ones, captured through canUse, start and the first
+  tick. Like vanilla's, they hold no controls, so they run beside the goal that moves the turtle, and stopping
+  either one leaves that goal's path alone. Whole journeys, how the navigator swims each leg, and laying the egg on
+  arrival aren't captured.
 - Hoglin scoring reads the nearest tagged repellent once per AI tick. Vanilla reads the brain's remembered nearest
   repellent on the sensor's schedule. The distance/value rule is captured; sensor delay and stale memory are not.
 - Sampling now distinguishes ordinary ground, WaterBoundPathNavigation's non-solid destination,
@@ -184,12 +281,23 @@ the replay checks its removal decision, idle counter and next signed integer tog
 - The goal's player-controller predicate follows native saddle, steering-item and HappyGhast timeout conditions,
   and the integrated phase-1 code handles riding-disabled controls separately from plugin-disabled controls.
   The fixture covers a controlling mob and a non-controlling slime, not player-mount interaction sequences.
-- CombatDamageKind groups source identifiers: fire contact includes lava, melee includes player/mob attacks,
-  and projectile subtypes are grouped. Those groups have identical default panic membership. Custom source/tag
-  distinctions need richer damage tracking. This change does not add damage_type support to PluginTags.
-- Species-specific PanicGoal subclasses/tags and forced stroll triggers are not exposed by this implementation.
-  Existing species panic speeds/registrations remain unchanged. The captured default tag path has no independent
-  burning/freezing trigger; species panic behavior outside it needs separate captures.
+- A mob keeps its last hit's vanilla damage type for panic, worked out from the damage kind, the attacker and the
+  direct source: player and bee melee, each projectile's own type, and lava against in_fire for fire contact.
+  Explosions are always `explosion` (never `player_explosion`) and a goat's ram is a mob attack, so tags that tell
+  those apart differ from vanilla. Plugins add damage_type tags through their tag files, and
+  `Vanilla.Panic(speed, damageTypeTag)` builds a panic goal on one.
+- Species panic goals still approximated: FoxPanicGoal (skips a defending fox, priority 2), the panda's
+  (environmental causes, keeps going while sitting, priority 2), the rabbit's (changes speed each tick),
+  TamableAnimalPanicGoal's teleport to the owner, the strider's 1.65 and the llamas'. `RandomStrollGoal.trigger` is
+  wired for the guardian only, as vanilla uses it.
+- AvoidEntityGoal is shared, so Cat, Evoker, Fox, Hoglin, Ocelot, Piglin, Rabbit, Skeleton and Wolf take vanilla's
+  canUse too, but only the creeper's and trader's predicates and distances are captured. Visibility counts only a
+  player's armour, not a mob's armour or a worn mob head, and teams and alliances don't exempt anyone.
+- Swimmable positions accept any water block; vanilla asks whether the block is pathfindable as water, which
+  differs for blocks such as waterlogged fences.
+- The adult happy ghast's reach check approximates vanilla's by sweeping its box in half-block steps. Passenger
+  changes reach its still timeout a tick after vanilla's. The baby (ghastling) still runs approximate goals in place
+  of vanilla's brain.
 - Default random seed clocks are intentionally process-specific; Gaussian arithmetic permits 1e-15 cross-runtime
   error. Lighting probes fix observed light levels and do not validate the world light engine or every dimension.
 - The phase-3 behavior changes do not alter Navigator, PathFinder, MeleeAttackGoal or the brain implementation.
@@ -199,23 +307,21 @@ the replay checks its removal decision, idle counter and next signed integer tog
 
 The pre-existing `Find(mob, horizontalRange, awayFrom)` overload is explicitly marked non-vanilla in code. It
 retains X/Z/Y draws, a vertical range of three, column ground-search/volume checks, random scoring without a threat,
-and distance-from-threat scoring with one. Stroll/panic never call it. Its seven other callers remain unchanged:
+and distance-from-threat scoring with one. Stroll, panic, avoidance and fish swimming never call it. Its callers:
 
 | Caller | Native replacement / follow-up |
 |---|---|
-| Creeper / AvoidCatGoal | AvoidEntityGoal: DefaultRandomPos.getPosAway(mob, 16, 7, threat) |
-| Fish / SwimAroundGoal | AbstractFish.FishSwimGoal / RandomSwimmingGoal: random swimmable positions |
 | Goat / long jump | Brain LongJumpToRandomPos candidate/landing behavior, phase 5 |
 | Hoglin / HoglinAvoidFungusGoal | Repellent memories and brain avoidance activity, phase 5 |
 | Villager / VillagerFleeGoal | Brain avoidance/panic activities and away-position selection, phase 5 |
-| WanderingTrader / TraderAvoidGoal | AvoidEntityGoal: DefaultRandomPos.getPosAway(mob, 16, 7, threat) |
 | Warden / WardenStrollGoal | Brain stroll activity and random-position selection, phase 5 |
+| MobSpawner / village cats | Vanilla's CatSpawner position search, not captured |
 
 ### Damage-tag generation verification
 
 `Assets.GetTags` now supplies damage codec IDs through DamageTypeEntry; Tag.Get's existing recursive resolver is
 unchanged. A source grep for `TagsRegistry.DamageType` found no pre-existing consumers in Obsidian, Obsidian.API
-or Obsidian.Tests (rg exit 1). PluginTags is unchanged.
+or Obsidian.Tests (rg exit 1). PluginTags now also resolves damage_type entries from plugins' tag files.
 
 After stripping the UTF-8 BOM and excluding only generated declarations whose Type is damage_type, the entire
 remaining TagsRegistry.g.cs byte stream is identical before/after. Both SHA-256 values are
@@ -224,7 +330,9 @@ The fixture independently compares resolved native panic memberships (including 
 The initial round-1 fixture reproduced byte-identically (SHA-256
 `9FAB57E750D933FD9C74DDD443D76097D4B7E1B646CB5B85661D18CC914E155B`). Round 2 appends new cases and random
 operations. Its guardian/turtle scenarios also record the actual light inputs used by native scoring, so the replay
-is deterministic despite the server light engine updating asynchronously. Existing round-1 scenarios are unchanged.
+is deterministic despite the server light engine updating asynchronously. The full capture described under
+[homes, leashes, avoidance, species panics and turtle travel](#homes-leashes-avoidance-species-panics-and-turtle-travel)
+supersedes these hashes.
 
 ## Files changed
 

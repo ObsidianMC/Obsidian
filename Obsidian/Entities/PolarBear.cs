@@ -21,7 +21,9 @@ public sealed partial class PolarBear : Animal
     {
         ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
         ai.Goals.Add(1, "minecraft:polar_bear_melee", new PolarBearMeleeGoal(this));
-        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 2));
+        // Vanilla's PolarBear panics at any panic cause as a cub, and only at environmental ones once grown.
+        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(
+            this, 2, () => IsBaby ? PanicGoal.PanicCauses : PanicGoal.EnvironmentalCauses));
         ai.Goals.Add(4, "minecraft:follow_parent", new FollowParentGoal(this));
         ai.Goals.Add(5, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
         ai.Goals.Add(6, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));

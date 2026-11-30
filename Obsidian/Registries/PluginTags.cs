@@ -24,6 +24,11 @@ internal static partial class PluginTags
 {
     public const string Biome = "worldgen/biome";
 
+    /// <summary>
+    /// Damage type tags, like <c>minecraft:panic_causes</c>, which a panic goal's damage-type tag names.
+    /// </summary>
+    public const string DamageType = "damage_type";
+
     public const string PlacedFeature = "worldgen/placed_feature";
 
     public const string ConfiguredCarver = "worldgen/configured_carver";
@@ -38,7 +43,7 @@ internal static partial class PluginTags
     /// The registries plugins' tags may be for.
     /// </summary>
     public static FrozenSet<string> Registries { get; } =
-        FrozenSet.Create("block", "item", "entity_type", "potion", "enchantment", Biome,
+        FrozenSet.Create("block", "item", "entity_type", "potion", "enchantment", DamageType, Biome,
             PlacedFeature, ConfiguredCarver, Structure);
 
     // Worldgen registries that aren't synced and have no ids: their tags hold identifiers, and aren't sent to clients.
@@ -558,6 +563,9 @@ internal static partial class PluginTags
 
                 case Biome:
                     return CodecRegistry.TryGetBiome(identifier, out var biome) ? biome!.Id : null;
+
+                case DamageType:
+                    return CodecRegistry.DamageType.All.TryGetValue(identifier, out var damage) ? damage.Id : null;
             }
 
             var exists = worldgenEntries.Contains((registry, identifier))
