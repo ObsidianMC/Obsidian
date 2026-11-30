@@ -3,6 +3,8 @@ using Microsoft.Extensions.Logging;
 using Obsidian.API.BlockEntities;
 using Obsidian.API.Inventory;
 using Obsidian.Entities;
+using Obsidian.Entities.AI;
+using Obsidian.API.Blocks;
 using Obsidian.Nbt;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.Plugins;
@@ -42,9 +44,17 @@ public abstract partial class AbstractLevel
         if (entity is not BlockEntity placed || this.GetLoadedChunk(position.X.ToChunkCoord(), position.Z.ToChunkCoord()) is not Chunk chunk)
             return;
 
-        var previous = chunk.GetBlockEntity(position.X, position.Y, position.Z) as BlockEntity;
-        placed.BlockPosition = position;
-        chunk.SetBlockEntity(position.X, position.Y, position.Z, placed);
+        BlockEntity? previous;
+        lock (this.Fluids.TickLock)
+        {
+            previous = chunk.GetBlockEntity(position.X, position.Y, position.Z) as BlockEntity;
+            var block = chunk.GetBlock(position.X, position.Y, position.Z);
+            var before = BlockCollisionShapes.Get(this, position, block);
+            placed.BlockPosition = position;
+            chunk.SetBlockEntity(position.X, position.Y, position.Z, placed);
+            var after = BlockCollisionShapes.Get(this, position, block);
+            this.QueueNavigationChange(position, before, after);
+        }
         if (previous is not null && !ReferenceEquals(previous, placed))
             this.QueueBlockEntityRemoval(previous);
 
@@ -64,6 +74,21 @@ public abstract partial class AbstractLevel
             return;
 
         var host = this.BlockEntityHost;
+        lock (this.Fluids.TickLock)
+        {
+            var position = placed.BlockPosition;
+            var previous = this.GetResidentBlockEntity(position) as BlockEntity;
+            var block = this.GameEventBlock(position);
+            if (previous is not null && !ReferenceEquals(previous, placed)
+                && block is not null && previous.Id == placed.Id && block.BlockEntityType() == placed.Id)
+            {
+                // Unloading swaps in saved data after closing the plugin. Its last published boxes are still
+                // needed here, even though ordinary collision readers already ignore a closing owner.
+                this.QueueNavigationChange(position,
+                    previous.ShapeData?.Collision ?? BlockCollisionShapes.Get(block),
+                    placed.ShapeData?.Collision ?? BlockCollisionShapes.Get(block));
+            }
+        }
         placed.Host = host;
         host.Updates[placed] = true;
         this.QueueLoad(placed);
@@ -452,7 +477,8 @@ public abstract partial class AbstractLevel
                 var position = blockEntity.BlockPosition;
                 (this.GetLoadedChunk(position.X >> 4, position.Z >> 4) as Chunk)?.MarkUnsaved();
 
-                blockEntity.ShapeData = blockEntity.GetShapes();
+                var shapes = blockEntity.GetShapes();
+                this.PublishBlockEntityShapes(blockEntity, shapes);
             }
             catch (Exception ex)
             {
@@ -531,12 +557,46 @@ public abstract partial class AbstractLevel
     /// <summary>
     /// Publishes the current shapes and client data on the level tick, including between queued breaks.
     /// </summary>
-    internal bool RefreshBlockEntitySnapshot(BlockEntity blockEntity) =>
-        !blockEntity.IsRemoved && this.CallPlugin(blockEntity, blockEntity.Owner as PluginContainer, current =>
+    internal bool RefreshBlockEntitySnapshot(BlockEntity blockEntity)
+    {
+        if (blockEntity.IsRemoved)
+            return false;
+
+        var published = false;
+        var called = this.CallPlugin(blockEntity, blockEntity.Owner as PluginContainer, current =>
         {
-            current.ShapeData = current.GetShapes();
-            current.ClientData = current.GetUpdateData() is NbtCompound update ? DataBlockEntity.Copy(update) : null;
+            // Call once, outside the mutation lock. A callback may replace its own block on another thread.
+            var shapes = current.GetShapes();
+            var data = current.GetUpdateData() is NbtCompound update ? DataBlockEntity.Copy(update) : null;
+            published = this.PublishBlockEntityShapes(current, shapes);
+            if (published)
+                current.ClientData = data;
         });
+        return called && published;
+    }
+
+    /// <summary>Publishes already evaluated shapes only while the entity is still resident, without plugin calls.</summary>
+    internal bool PublishBlockEntityShapes(BlockEntity entity, BlockShapes? shapes)
+    {
+        lock (this.Fluids.TickLock)
+        {
+            var position = entity.BlockPosition;
+            var block = this.GameEventBlock(position);
+            if (entity.IsRemoved || entity.Owner is PluginContainer { IsClosing: true }
+                || !ReferenceEquals(this.GetResidentBlockEntity(position), entity)
+                || block is null)
+            {
+                return false;
+            }
+
+            var before = BlockCollisionShapes.Get(this, position, block);
+            entity.ShapeData = shapes;
+            var after = BlockCollisionShapes.Get(this, position, block);
+            // Only immutable boxes and a position cross the queue; searching runs at an unlocked drain.
+            this.QueueNavigationChange(position, before, after);
+            return true;
+        }
+    }
 
     private async ValueTask TickBlockEntityAsync(BlockEntity blockEntity)
     {
@@ -615,11 +675,18 @@ public abstract partial class AbstractLevel
             if (created is DataBlockEntity)
                 continue;
 
-            if (chunk.ReplaceBlockEntity(kept, created))
+            lock (this.Fluids.TickLock)
             {
+                if (!chunk.ReplaceBlockEntity(kept, created))
+                    continue;
+
                 kept.IsRemoved = true;
-                this.AttachBlockEntity(created);
+                var block = chunk.GetBlock(position.X, position.Y, position.Z);
+                this.QueueNavigationChange(position,
+                    BlockCollisionShapes.Get(block),
+                    created.ShapeData?.Collision ?? BlockCollisionShapes.Get(block));
             }
+            this.AttachBlockEntity(created);
         }
     }
 

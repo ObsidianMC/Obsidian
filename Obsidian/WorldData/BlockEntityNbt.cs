@@ -202,7 +202,11 @@ internal static partial class BlockEntityNbt
         blockEntity.Load(data);
         blockEntity.SavedData = DataBlockEntity.Copy(data);
         blockEntity.ClientData = CopyOrNull(blockEntity.GetUpdateData());
-        blockEntity.ShapeData = blockEntity.GetShapes();
+        var shapes = blockEntity.GetShapes();
+        if (blockEntity.Level is AbstractLevel level)
+            level.PublishBlockEntityShapes(blockEntity, shapes);
+        else
+            blockEntity.ShapeData = shapes;
     }
 
     /// <summary>

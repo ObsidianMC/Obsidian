@@ -42,11 +42,14 @@ The following boundaries remain:
   rather than claiming that it reproduces this navigation-level target adjustment.
 - Existing stuck detection uses navigation-tick time spent on each node and the movement-speed attribute. Vanilla
   uses game-time accumulation and the mob's current control speed.
-- Block writes are coalesced until an unlocked entity-action drain or the pre-entity phase. The replay covers a
-  drain after each complete wall change; it does not claim vanilla's intermediate searches between several writes
-  in the same locked update chain. Changes during an entity tick are observed by the next drain. Block-entity
-  collision is read from its currently published shape; a removed/replaced entity's previous dynamic shape cannot
-  be recovered here. Dynamic shape changes without a committed block-state change are not subscribed to.
+- Block writes remain coalesced until an unlocked entity-action drain or the pre-entity phase. The native
+  `collision_notification.json` case `ordered_block_clear` records air -> stone -> air at `(4,65,0)`, game time 100:
+  vanilla retains the intermediate step-up path through tick 120 and searches flat terrain at 121; Obsidian searches
+  final air at the drain. Matching those intermediate searches requires unlocking the write chain between writes.
+  The dynamic replacement/removal cases now replay vanilla: replacing an open shulker with stone leaves the path
+  unchanged, while removal to air recomputes. Vanilla also queries the old state's fallback shape after removal,
+  losing the expanded lid. Published plugin collision changes, including unloading to saved data and rebinding,
+  queue navigation work outside locks; equivalent occupied volumes do not trigger a search.
 - Mounted mobs still read their own malus array. Vanilla `Mob.getPathfindingMalus` can inherit the controlled
   vehicle's malus when that vehicle opts in. This needs a separate mounted-navigation capture and mob-level work.
 - Melee's failure delay is matched to the native method, but the new fixture does not replay random goal timing

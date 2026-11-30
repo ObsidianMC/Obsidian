@@ -62,8 +62,17 @@ public abstract partial class AbstractLevel
 
     private void QueueNavigationChange(Vector position, IBlock old, IBlock block)
     {
+        // Vanilla queries both states after replacement, when a removed entity's shape is no longer available.
         var before = BlockCollisionShapes.Get(this, position, old);
         var after = BlockCollisionShapes.Get(this, position, block);
+        this.QueueNavigationChange(position, before, after);
+    }
+
+    private void QueueNavigationChange(
+        Vector position,
+        IReadOnlyList<BoundingBox> before,
+        IReadOnlyList<BoundingBox> after)
+    {
         if (SameCollision(before, after))
             return;
 
