@@ -5,7 +5,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
@@ -40,7 +42,9 @@ public final class MobWanderingFixtures {
         var fixture = Path.of(args[0]);
         var root = JsonParser.parseString(Files.readString(fixture)).getAsJsonObject();
         try {
+            var selected = selectedCases(root, args.length > 2 ? args[2] : "");
             startServer();
+            validateProvenance(root, selected, server.getServerVersion(), args[1]);
             server.submit(() -> {
                 var level = server.overworld();
                 for (int x = -2; x <= 2; x++) {
@@ -49,14 +53,12 @@ public final class MobWanderingFixtures {
                     }
                 }
                 server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set noon");
-                var selected = args.length > 2 && !args[2].isBlank()
-                    ? Set.of(args[2].split("\\+")) : Set.<String>of();
                 capture(root, level, selected);
             }).join();
             root.addProperty("version", server.getServerVersion());
             root.addProperty("jarSha256", args[1]);
             var gson = new GsonBuilder().setPrettyPrinting().serializeNulls().create();
-            Files.writeString(fixture, gson.toJson(root) + "\n");
+            writeFixture(fixture, gson.toJson(root) + "\n");
             System.out.println("Captured " + root.getAsJsonArray("stroll").size() + " stroll, "
                 + root.getAsJsonArray("panic").size() + " panic, " + root.getAsJsonArray("weights").size()
                 + " walk-value cases and Java random sequences");
@@ -66,6 +68,48 @@ public final class MobWanderingFixtures {
             error.printStackTrace();
             System.out.flush();
             Runtime.getRuntime().halt(1);
+        }
+    }
+
+    private static Set<String> selectedCases(JsonObject root, String selector) {
+        if (selector.isBlank()) {
+            return Set.of();
+        }
+        var known = new HashSet<>(Set.of("random", "damageTags", "idleness"));
+        for (var group : new String[]{"stroll", "panic", "weights", "despawn"}) {
+            if (root.has(group)) {
+                for (var element : root.getAsJsonArray(group)) {
+                    known.add(element.getAsJsonObject().get("name").getAsString());
+                }
+            }
+        }
+        var selected = new HashSet<String>();
+        for (var name : selector.split("\\+", -1)) {
+            if (!known.contains(name)) {
+                throw new IllegalArgumentException("Unknown or empty capture case: '" + name + "'");
+            }
+            selected.add(name);
+        }
+        return selected;
+    }
+
+    private static void validateProvenance(JsonObject root, Set<String> selected, String version, String hash) {
+        if (!selected.isEmpty() && (!root.has("version") || !root.has("jarSha256")
+            || !version.equals(root.get("version").getAsString())
+            || !hash.equalsIgnoreCase(root.get("jarSha256").getAsString()))) {
+            throw new IllegalArgumentException("Partial capture requires matching version and jarSha256; "
+                + "omit -Cases for a full refresh");
+        }
+    }
+
+    private static void writeFixture(Path fixture, String json) throws Exception {
+        var destination = fixture.toAbsolutePath();
+        var temporary = Files.createTempFile(destination.getParent(), destination.getFileName() + ".", ".tmp");
+        try {
+            Files.writeString(temporary, json);
+            Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temporary);
         }
     }
 
@@ -85,20 +129,17 @@ public final class MobWanderingFixtures {
             }
             root.add("damageTags", damageTags);
         }
-        long eligibleSeed = 0;
-        while (new Random(eligibleSeed).nextInt(60) != 0) {
-            eligibleSeed++;
-        }
-        for (var element : root.getAsJsonArray("stroll")) {
-            var input = element.getAsJsonObject();
-            if (bool(input, "firstRollEligible")) {
-                input.addProperty("mobSeed", eligibleSeed);
-            }
-        }
         for (var element : root.getAsJsonArray("stroll")) {
             var input = element.getAsJsonObject();
             if (!selected.isEmpty() && !selected.contains(input.get("name").getAsString())) {
                 continue;
+            }
+            if (bool(input, "firstRollEligible")) {
+                long eligibleSeed = 0;
+                while (new Random(eligibleSeed).nextInt(60) != 0) {
+                    eligibleSeed++;
+                }
+                input.addProperty("mobSeed", eligibleSeed);
             }
             prepare(level, input);
             var mob = mob(level, input);
@@ -232,7 +273,7 @@ public final class MobWanderingFixtures {
             }
             prepare(level, input);
             var mob = mob(level, input);
-            if (input.has("goingHome")) {
+            if (bool(input, "goingHome")) {
                 set(mob, net.minecraft.world.entity.animal.turtle.Turtle.class, "goingHome", true);
             }
             if (input.has("repellent")) {
@@ -240,26 +281,10 @@ public final class MobWanderingFixtures {
                 mob.getBrain().setMemory(MemoryModuleType.NEAREST_REPELLENT, repellent);
             }
             var sample = blockPos(input.getAsJsonArray("sample"));
-            input.addProperty("rawLight", level.getMaxLocalRawBrightness(sample));
-            float value;
-            if (input.has("lightLevel")) {
-                int light = input.get("lightLevel").getAsInt();
-                var view = (net.minecraft.world.level.LevelReader)java.lang.reflect.Proxy.newProxyInstance(
-                    MobWanderingFixtures.class.getClassLoader(),
-                    new Class<?>[]{net.minecraft.world.level.LevelReader.class}, (proxy, method, arguments) -> {
-                        if (method.getName().equals("getMaxLocalRawBrightness")) {
-                            return light;
-                        }
-                        if (method.isDefault()) {
-                            return java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, arguments);
-                        }
-                        return method.invoke(level, arguments);
-                    });
-                value = mob.getWalkTargetValue(sample, view);
-                input.addProperty("rawLight", light);
-            } else {
-                value = mob.getWalkTargetValue(sample);
-            }
+            int light = input.has("lightLevel")
+                ? input.get("lightLevel").getAsInt() : level.getMaxLocalRawBrightness(sample);
+            input.addProperty("rawLight", light);
+            float value = mob.getWalkTargetValue(sample, fixedLight(level, light));
             input.addProperty("value", Float.isFinite(value) ? Float.toString(value) : "-Infinity");
         }
     }
@@ -403,6 +428,11 @@ public final class MobWanderingFixtures {
         }
         // Observe one real light reading, then let the native species method use that same reading. No score
         // formula or candidate logic is replaced; the view only prevents an asynchronous light update between reads.
+        return fixedLight(reader, light);
+    }
+
+    private static net.minecraft.world.level.LevelReader fixedLight(
+        net.minecraft.world.level.LevelReader reader, int light) {
         return (net.minecraft.world.level.LevelReader)java.lang.reflect.Proxy.newProxyInstance(
             MobWanderingFixtures.class.getClassLoader(),
             new Class<?>[]{net.minecraft.world.level.LevelReader.class}, (proxy, method, arguments) -> {

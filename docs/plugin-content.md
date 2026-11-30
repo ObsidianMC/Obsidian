@@ -1149,14 +1149,20 @@ a player steering disables nothing, and `Enable` doesn't undo riding's.
 
 The server's mobs add their goals the same way, under `minecraft:` and vanilla's goal class name in snake case
 (`minecraft:random_stroll`, `minecraft:zombie_attack`). Where one mob has two goals of a class, the later ones say what
-they're for, like a zombie's `minecraft:nearest_attackable_target_villager`. `MobAiConfiguringEventArgs` is raised for
-every mob after its own configuration, so a plugin can change vanilla mobs:
+they're for, like a zombie's `minecraft:nearest_attackable_target_villager`.
+
+Stroll identifiers follow the selected vanilla goal class: `RandomStrollGoal` uses `minecraft:random_stroll`,
+while `WaterAvoidingRandomStrollGoal` uses `minecraft:water_avoiding_random_stroll`. Blaze, Cat and Creeper now
+register the latter, as do Zombie and the other water-avoiding stroll owners listed in
+[wandering registrations](known-gaps/mob-wandering.md#registration-changes). Use `Entries` to inspect a mob's keys.
+
+`MobAiConfiguringEventArgs` is raised for every mob after its own configuration, so a plugin can change vanilla mobs:
 
 ```csharp
 registry.MapEvent<MobAiConfiguringEventArgs>(e =>
 {
     if (e.Mob.Type == EntityType.Zombie)
-        e.Ai.Goals.Remove("minecraft:random_stroll");
+        e.Ai.Goals.Remove("minecraft:water_avoiding_random_stroll");
 
     return ValueTask.CompletedTask;
 });

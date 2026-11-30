@@ -1226,6 +1226,8 @@ capture prints its retained scratch directory. This standalone capture is separa
 Only this fixture is rewritten. `-Cases` selects exact `+`-separated case names; `random`, `damageTags` and
 `idleness` select their fixed groups. Omit it to capture every group. `jarSha256` records the exact inner server jar;
 `version` comes from the server.
+Partial captures require the fixture's existing `version` and `jarSha256` to match the running server and jar.
+Use a full capture to change provenance. Empty or unknown names in an explicit selector are rejected.
 
 Each stroll/panic input records `mobSeed`: **the entity random seed**, independent of the world seed. The Java
 probe calls `mob.getRandom().setSeed(mobSeed)` after construction, brain initialization and setup. The replay
@@ -1257,8 +1259,9 @@ The fixture has these groups:
   final `nextRandom` have the same meaning as for stroll.
 - `weights`: a species, mob `position`, sampled `sample`, setup blocks and optional turtle `goingHome`, hoglin
   `repellent`, or mob fluid contact. `rawLight` and `value` are captured outputs; negative infinity is a string.
-  `lightLevel` probes use a LevelReader proxy that supplies only the light reading, calling vanilla's default
-  light-cost method and the native species method. The replay sets the captured chunk light at the sample.
+  Every score uses a LevelReader proxy holding the recorded `rawLight` fixed, calling vanilla's default light-cost
+  method and the native species method. `lightLevel` overrides that reading for explicit probes. The replay sets
+  the captured chunk light at the sample.
 - `damageTags`: the native registry's resolved `panic_causes` and `panic_environmental_causes` identifiers,
   including nested references. The replay compares complete membership against generated codec IDs.
 - `idleness`: native `Monster.updateNoActionTime`/`Raider.updateNoActionTime` probes starting at 99, with a cow
@@ -1268,9 +1271,11 @@ The fixture has these groups:
   added to the level's player list; no player tick or network interaction runs. `firstDespawnRollZero` selects and
   records the first Java seed whose initial nextInt(800) is zero.
 
-Setup uses a grass platform at y=63 around the mob, with explicit alternate blocks as requested. `solid` fills
-through y=67; `floorY` changes the platform height. Each setup placement has absolute `pos` and vanilla block state
-`block` without the `minecraft:` prefix. Entity positions are absolute too.
+Setup uses a grass platform at y=63 around the mob, with explicit alternate blocks as requested. Base grass is
+placed only from y=60 through y=73, inclusive. `solid` fills through y=67; `floorY` changes the platform height
+within those bounds. A `floorY` below 60 removes the base platform unless `solid` is set; values above 73 stop at 73.
+Use `setup` for explicit placements outside that base range. Each setup placement has absolute `pos` and vanilla
+block state `block` without the `minecraft:` prefix. Entity positions are absolute too.
 
 These are **isolated goal-decision scenarios**. Stroll selection is called at ticks 0, 2, 4, ... with the position
 held fixed; navigation is not started and other goals, movement and brains do not tick. The explicit idle input

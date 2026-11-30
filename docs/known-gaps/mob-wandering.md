@@ -64,7 +64,9 @@ The basic idle counter increments immediately before goals when AI runs (`Mob.se
 before the hurt cooldown test (`LivingEntity.hurtServer`). Bright Monster subclasses add two before their AI step;
 Raider subclasses always add two. Obsidian has no Monster/Raider base, so the inheritance sets are explicit in
 `Mob.UpdateWanderIdleness`. The counter replaces the earlier despawn-only age rather than adding a second clock.
-The recent damage clock uses level game time; the historical LastDamageKind used by other captures stays intact.
+The recent damage clock uses elapsed `LevelData.GameTime`, matching `LivingEntity.getLastDamageSource` and its
+`lastDamageStamp`. `Level.Time` is the adjustable overworld clock; changing or stopping it does not extend the
+damage window. The historical LastDamageKind used by other captures stays intact.
 
 `MobRandom` adapts the existing LegacyRandomSource (which owns JavaLcg) to System.Random, preserving call sites
 and existing injected test randoms. Next() is Java's **signed** nextInt, not System.Random's nonnegative Next.
@@ -116,6 +118,9 @@ vanilla factories keep their signatures; replay scenarios also exercise RandomSt
 
 Only the existing stroll registration line changed outside the score-owner files. Priorities and other goals
 remain their existing values. The native class named here supplies registerGoals; subclass inheritance applies.
+`RandomStrollGoal` registrations use `minecraft:random_stroll`; `WaterAvoidingRandomStrollGoal` registrations use
+`minecraft:water_avoiding_random_stroll`, including Blaze, Cat and Creeper. These class-based IDs replace their
+phase-1 stroll IDs before release; there are no aliases for the earlier IDs.
 
 | Obsidian registration owner | Vanilla owner / selected stroll and arguments |
 |---|---|

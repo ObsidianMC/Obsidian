@@ -234,7 +234,9 @@ public sealed class MobWanderingReplay
         await FixtureCases.AssertAllAsync(cases, Name, async input =>
         {
             Prepare(context.World, input);
-            context.World.Time = 1000;
+            // Distinct clocks also check that damage admission records game time.
+            context.World.Time = 6000;
+            context.World.LevelData.GameTime = 1000;
             var mob = CreateMob(context, input);
             mob.EntityId = Server.GetNextEntityId();
             Assert.True(context.World.TryAddEntity(mob));
@@ -243,6 +245,9 @@ public sealed class MobWanderingReplay
             {
                 await mob.DamageCombatAsync(mob, 1, DamageKind(damage.GetString()!));
             }
+            // Reversing and stopping the overworld clock must preserve the captured game-time damage window.
+            context.World.Time = 0;
+            context.World.LevelData.WorldClocks.States[WorldClocks.Overworld].Rate = 0;
             mob.FireTicks = Bool(input, "fire") ? 100 : 0;
             mob.Burning = Bool(input, "fire");
             var random = Assert.IsType<MobRandom>(mob.Random);
@@ -252,7 +257,7 @@ public sealed class MobWanderingReplay
             FixtureCases.AssertAll(input.GetProperty("observations").EnumerateArray(),
                 observation => $"tick={observation.GetProperty("tick").GetInt32()}", observation =>
                 {
-                    context.World.Time = 1000 + observation.GetProperty("tick").GetInt32();
+                    context.World.LevelData.GameTime = 1000 + observation.GetProperty("tick").GetInt32();
                     var eligible = goal.CanStart();
                     Assert.Equal(observation.GetProperty("canUse").GetBoolean(), eligible);
                     if (eligible)

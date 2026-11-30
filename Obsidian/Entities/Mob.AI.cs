@@ -114,8 +114,9 @@ public partial class Mob : IMob
     private CombatDamageKind? recentDamageKind;
     private long recentDamageTick;
 
+    // LivingEntity.getLastDamageSource ages accepted damage by elapsed game time, independent of world clocks.
     internal CombatDamageKind? RecentDamageKind =>
-        Level.Time - recentDamageTick <= 40 ? recentDamageKind : null;
+        Level.LevelData.GameTime - recentDamageTick <= 40 ? recentDamageKind : null;
 
     internal bool ShouldDespawn(double nearestPlayerDistanceSquared)
     {
@@ -991,7 +992,7 @@ public partial class Mob : IMob
 
         AcceptedDamageCount++;
         recentDamageKind = kind;
-        recentDamageTick = Level.Time;
+        recentDamageTick = Level.LevelData.GameTime;
         if (source is IPlayer player)
         {
             lastPlayerHurtTick = AiTick;

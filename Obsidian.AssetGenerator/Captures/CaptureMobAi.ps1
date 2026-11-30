@@ -4,7 +4,7 @@ param(
     [string] $Cases = ''
 )
 $ErrorActionPreference = 'Stop'
-$jar = Join-Path $Cache 'versions/26.3/server-26.3.jar'
+$jar = (Resolve-Path -LiteralPath (Join-Path $Cache 'versions/26.3/server-26.3.jar')).Path
 $fixturePath = (Resolve-Path -LiteralPath $Fixture).Path
 $source = Join-Path $PSScriptRoot 'MobWanderingFixtures.java'
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ("obsidian-mob-capture-" + [Guid]::NewGuid().ToString('N'))
@@ -18,7 +18,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "javac exited $LASTEXITCODE" }
     Push-Location $scratch
     try {
-        & java '--add-opens=java.base/java.lang=ALL-UNNAMED' -Xmx1G -cp "$scratch;$classpath" `
+        $runtimeClasspath = @($scratch, $classpath) -join [IO.Path]::PathSeparator
+        & java '--add-opens=java.base/java.lang=ALL-UNNAMED' -Xmx1G -cp $runtimeClasspath `
             MobWanderingFixtures $fixturePath $hash $Cases
         if ($LASTEXITCODE -ne 0) { throw "capture exited $LASTEXITCODE; scratch: $scratch" }
         $completed = $true
