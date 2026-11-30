@@ -8,6 +8,16 @@ public class ChestedHorse : AbstractHorse
 {
     protected const byte ChestedHorseMetadataCount = HorseMetadataCount + 1;
 
+    // Vanilla gives donkey and mule foals a higher attachment before shrinking their dimensions by half.
+    private protected VectorD ChestedHorsePassengerSeat(float adultSeatHeight, float adultModelHeight)
+    {
+        if (!this.IsBaby)
+            return new VectorD(0, adultSeatHeight * (double)this.AttributeScale, 0);
+
+        var height = (adultModelHeight + 0.03125f) * 0.5;
+        return this.RotatePassengerAttachment(height * this.AttributeScale, -0.15625 * this.AttributeScale);
+    }
+
     public bool HasChest { get; set; }
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
     {
@@ -58,6 +68,16 @@ public partial class Llama : ChestedHorse
         "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"];
     public int Strength { get; set; }
     public Llama() => Type = EntityType.Llama;
+
+    // Llamas and trader llamas have the same rearward attachment, with separate foal dimensions.
+    private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount)
+    {
+        var height = this.IsBaby ? (1.87f - 0.25f) * 0.5 : 1.37;
+        var forward = this.IsBaby ? -0.3f * 0.5 : -0.3;
+        var scale = this.AttributeScale;
+        return this.RotatePassengerAttachment(height * scale, forward * scale);
+    }
+
     protected override bool UsesAi => true;
     protected override bool CanBreedHorse => true;
     protected override string? SoundName => "llama";
@@ -193,6 +213,10 @@ public enum LlamaVariant : int
 public sealed partial class Donkey : ChestedHorse
 {
     public Donkey() => Type = EntityType.Donkey;
+
+    private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount) =>
+        this.ChestedHorsePassengerSeat(1.1125f, 1.5f);
+
     protected override bool UsesAi => true;
     protected override bool CanBreedHorse => true;
     protected override string? SoundName => "donkey";

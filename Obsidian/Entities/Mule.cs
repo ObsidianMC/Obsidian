@@ -7,6 +7,10 @@ namespace Obsidian.Entities;
 public sealed partial class Mule : ChestedHorse
 {
     public Mule() => Type = EntityType.Mule;
+
+    private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount) =>
+        this.ChestedHorsePassengerSeat(1.2125f, 1.6f);
+
     protected override bool UsesAi => true;
     protected override string? SoundName => "mule";
     protected override bool CanEat(ItemStack? item) => item is

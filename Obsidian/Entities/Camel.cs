@@ -24,15 +24,65 @@ public partial class Camel : AbstractHorse, IRideableJumping
 
     protected override bool UsesAi => true;
     protected override int MaximumPassengers => 2;
-    private protected override VectorD PassengerAttachmentPoint(int index)
+
+    private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount)
     {
-        var yaw = Yaw * MathF.PI / 180;
-        var offset = (index == 0 ? 0.5f : -0.7f) * this.AttributeScale;
-        return new VectorD(
-            -MathF.Sin(yaw) * offset,
-            Dimension.Height - (IsSitting ? 1.43f * this.AttributeScale : 0),
-            MathF.Cos(yaw) * offset);
+        var front = index == 0;
+        var forward = front ? 0.5f : -0.7f;
+        if (passengerCount > 1 && passenger is Animal)
+        {
+            forward += 0.2f;
+        }
+
+        var baby = this.IsBaby;
+        var attributeScale = this.AttributeScale;
+        var scale = (baby ? 0.6f : 1f) * attributeScale;
+        var height = this.IsRemoved ? 0.01f : this.PassengerSeatHeight(front, baby, attributeScale, scale);
+        return this.RotatePassengerAttachment(height, forward * scale);
     }
+
+    // Vanilla's camel seats follow the body as it sits or rises. Each seat reaches its bend at a different height.
+    private float PassengerSeatHeight(bool front, bool baby, float attributeScale, float scale)
+    {
+        var poseChangeTick = this.LastPoseChangeTick;
+        var sitting = poseChangeTick < 0;
+        var poseHeight = (baby, sitting) switch
+        {
+            (true, true) => 0.425f,
+            (true, false) => 1.4f,
+            (false, true) => 2.375f - 1.43f,
+            (false, false) => 2.375f
+        };
+        var baseline = poseHeight * attributeScale - (baby ? 0.09375 : 0.375);
+        var elapsed = Math.Max(0, this.Level.LevelData.GameTime + (sitting ? poseChangeTick : -poseChangeTick));
+        var duration = sitting ? 40 : 52;
+        var drop = 1.43f * scale;
+        var bendRange = drop - 0.2f * scale;
+        var bottom = drop - bendRange;
+        var end = sitting ? bottom : 0;
+        if (elapsed >= duration)
+            return (float)(baseline + end);
+
+        var (bendTick, bendFraction) = (sitting, front) switch
+        {
+            (true, true) => (28, 0.5f),
+            (true, false) => (28, 0.1f),
+            (false, true) => (24, 0.6f),
+            (false, false) => (32, 0.35f)
+        };
+        var start = sitting ? drop : bottom - drop;
+        var bend = drop - bendRange * bendFraction;
+        if (!sitting)
+        {
+            bend = bottom - bend;
+        }
+
+        var height = elapsed < bendTick
+            ? start + (float)elapsed / bendTick * (bend - start)
+            : bend + (float)(elapsed - bendTick) / (duration - bendTick) * (end - bend);
+        return (float)(baseline + height);
+    }
+
     protected virtual float DashSpeed => 22.2222f;
     protected override string? SoundName => "camel";
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0, Holder.Id: ItemIds.Cactus };

@@ -31,6 +31,10 @@ public sealed partial class Strider : FarmAnimal, IItemSteerable
     // Vanilla's Strider.shouldPassengersInheritMalus: a mob riding and steering a strider paths with its malus.
     private protected override bool PassengersInheritMalus => true;
 
+    // On the server an adult's seat is at the top. Vanilla gives babies a separate attachment.
+    private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount) =>
+        new(0, this.IsBaby ? 0.65625 * this.AttributeScale : this.Dimension.Height, 0);
+
     // Vanilla's Strider.canStandOnFluid: lava.
     internal override bool CanStandOnLava => true;
     protected override bool UsesFloatGoal => false;

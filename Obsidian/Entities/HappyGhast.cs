@@ -28,11 +28,11 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
     internal bool OnStillTimeout => stillTimeout > 0;
     protected override int MaximumPassengers => 4;
 
-    private protected override VectorD PassengerAttachmentPoint(int index)
+    private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount)
     {
-        var angle = (Yaw + index * 90) * MathF.PI / 180;
-        return new VectorD(-MathF.Sin(angle) * 1.1f * this.AttributeScale, Dimension.Height,
-            MathF.Cos(angle) * 1.1f * this.AttributeScale);
+        // Vanilla's four quarter-turn attachments are 1.7 blocks from the center before scaling.
+        var scale = this.DimensionScale * (double)this.AttributeScale;
+        return this.RotatePassengerAttachment(4 * scale, 1.7 * scale, Math.Min(index, 3) * 90);
     }
 
     public HappyGhast()

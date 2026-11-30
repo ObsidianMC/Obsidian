@@ -54,25 +54,31 @@ public partial class Entity
     /// <c>positionRider</c> places it, the vehicle's passenger attachment point less the passenger's vehicle
     /// attachment point.
     /// </summary>
-    protected virtual VectorD PassengerOffset(int index) =>
-        this.PassengerAttachmentPoint(index) - RiderAttachment(this.Passengers[index]);
+    protected virtual VectorD PassengerOffset(int index, Entity passenger, int passengerCount) =>
+        this.PassengerAttachmentPoint(index, passenger, passengerCount) - RiderAttachment(passenger);
 
     /// <summary>The vehicle's passenger attachment point for seat <paramref name="index"/>: by default its top.</summary>
-    private protected virtual VectorD PassengerAttachmentPoint(int index) => new(0, this.Dimension.Height, 0);
+    private protected virtual VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount) =>
+        new(0, this.Dimension.Height, 0);
+
+    // An attachment along the vehicle's length rotates with its yaw.
+    private protected VectorD RotatePassengerAttachment(double height, double forward, float yawOffset = 0)
+    {
+        var yaw = (this.Yaw + yawOffset) * (Math.PI / 180);
+        return new VectorD(-Math.Sin(yaw) * forward, height, Math.Cos(yaw) * forward);
+    }
 
     /// <summary>
-    /// Vanilla's vehicle attachment point of <paramref name="passenger"/>: a player's is 0.6 blocks up, scaled with
-    /// it, so it sits that far below the seat. Other passengers sit on the seat.
+    /// Vanilla's vehicle attachment point of <paramref name="passenger"/>, scaled with the rider.
     /// </summary>
     private protected static VectorD RiderAttachment(Entity passenger)
     {
-        if (passenger is not IPlayer)
-            return VectorD.Zero;
-
-        var scale = passenger.HasAttribute("minecraft:scale")
-            ? Math.Clamp(passenger.GetAttributeValue("minecraft:scale"), 0.0625f, 16f)
-            : 1f;
-        return new VectorD(0, 0.6 * scale, 0);
+        return passenger switch
+        {
+            IPlayer => new VectorD(0, 0.6 * passenger.AttributeScale, 0),
+            { Type: EntityType.Skeleton } => new VectorD(0, -0.7f * (double)passenger.AttributeScale, 0),
+            _ => VectorD.Zero
+        };
     }
 
     IEntity? IEntity.Vehicle => this.Vehicle;
@@ -202,7 +208,7 @@ public partial class Entity
             if (passenger.Vehicle != this)
                 continue;
 
-            var position = this.Position + this.PassengerOffset(index);
+            var position = this.Position + this.PassengerOffset(index, passenger, riders.Count);
             var clientGeneration = this switch
             {
                 Boat boat when passenger is IPlayer rider => boat.ClientControl.AcceptedGeneration(rider),

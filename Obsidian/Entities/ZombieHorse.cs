@@ -11,6 +11,12 @@ public sealed partial class ZombieHorse : AbstractHorse
     public ZombieHorse() => Type = EntityType.ZombieHorse;
     protected override bool UsesAi => true;
 
+    private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount)
+    {
+        var height = this.IsBaby ? (1.6f - 0.25f) * (double)0.7f : 1.31875f;
+        return new VectorD(0, height * this.AttributeScale, 0);
+    }
+
     // Vanilla's ZombieHorse.chargeSpeedModifier: a spear-wielding rider charges at 1.4 times its pace.
     internal override float ChargeSpeedModifier => 1.4f;
 
