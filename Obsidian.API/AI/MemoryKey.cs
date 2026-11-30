@@ -3,6 +3,7 @@ using Obsidian.API.Inventory.DataComponents;
 using Obsidian.Nbt;
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
 
 namespace Obsidian.API.AI;
 
@@ -13,6 +14,8 @@ namespace Obsidian.API.AI;
 /// </summary>
 /// <remarks>
 /// Keys are compared by reference; there is one per identifier. A memory without a codec isn't saved, like vanilla's.
+/// A key a plugin makes is the plugin's: when the plugin unloads, it's no longer found and every mob drops it, with
+/// its value.
 /// </remarks>
 public sealed class MemoryKey<T> : MemoryKey
 {
@@ -63,13 +66,42 @@ public abstract class MemoryKey
     /// </summary>
     public abstract bool IsSaved { get; }
 
+    /// <summary>
+    /// Finds the load context of the plugin whose call is running, if any; the server sets it.
+    /// </summary>
+    internal static Func<AssemblyLoadContext?>? ResolveOwner { get; set; }
+
+    // The load context of the plugin that made the key, or null for vanilla's and the server's.
+    internal AssemblyLoadContext? Owner { get; init; }
+
+    /// <summary>
+    /// Whether the key is the plugin's whose code is in <paramref name="context"/>: the plugin made it, or its values
+    /// are of the plugin's types.
+    /// </summary>
+    internal bool BelongsTo(AssemblyLoadContext context) =>
+        this.Owner == context || AssemblyLoadContext.GetLoadContext(this.ValueType.Assembly) == context;
+
+    /// <summary>
+    /// Forgets the keys of the plugin whose code is in <paramref name="context"/>, which is unloading, so that they're
+    /// no longer found; another key can then be made under their identifiers.
+    /// </summary>
+    internal static void Forget(AssemblyLoadContext context)
+    {
+        foreach (var entry in keys)
+        {
+            if (entry.Value.BelongsTo(context))
+                keys.TryRemove(entry);
+        }
+    }
+
     // Encode and decode with the key's codec; only for saved keys.
     internal abstract INbtTag Encode(object value);
 
     internal abstract object Decode(INbtTag tag);
 
     /// <summary>
-    /// Makes a memory key, or returns the one made before under the same identifier.
+    /// Makes a memory key, or returns the one made before under the same identifier. A key made in a plugin's call is
+    /// the plugin's.
     /// </summary>
     /// <param name="identifier">The key's identifier, in the plugin's namespace, like <c>myplugin:last_fed</c>.</param>
     /// <param name="codec">Saves the key's values with the mob, or <see langword="null"/> to not save them.</param>
@@ -82,7 +114,7 @@ public abstract class MemoryKey
         if (identifier.StartsWith("minecraft:", StringComparison.Ordinal))
             throw new ArgumentException("Vanilla's memories are in VanillaMemories.", nameof(identifier));
 
-        return GetOrAdd(identifier, codec);
+        return GetOrAdd(identifier, codec, ResolveOwner?.Invoke());
     }
 
     /// <summary>
@@ -96,11 +128,14 @@ public abstract class MemoryKey
     }
 
     internal static MemoryKey<T> Vanilla<T>(string identifier, ComponentCodec<T>? codec) =>
-        GetOrAdd(identifier, codec);
+        GetOrAdd(identifier, codec, owner: null);
 
-    private static MemoryKey<T> GetOrAdd<T>(string identifier, ComponentCodec<T>? codec)
+    private static MemoryKey<T> GetOrAdd<T>(string identifier, ComponentCodec<T>? codec, AssemblyLoadContext? owner)
     {
-        var key = keys.GetOrAdd(identifier, static (id, codec) => new MemoryKey<T>(id, codec), codec);
+        var key = keys.GetOrAdd(
+            identifier,
+            static (id, made) => new MemoryKey<T>(id, made.codec) { Owner = made.owner },
+            (codec, owner));
         if (key is MemoryKey<T> typed)
             return typed;
 

@@ -3,6 +3,7 @@ using Obsidian.API.Data;
 using Obsidian.Nbt;
 using System.Collections;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.Loader;
 
 namespace Obsidian.Entities.AI.Brain;
 
@@ -67,6 +68,35 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
     }
 
     public bool IsRegistered(MemoryKey key) => this.slots.ContainsKey(key);
+
+    /// <summary>
+    /// Drops the keys of the plugin whose code is in <paramref name="context"/>, which is unloading, with their values.
+    /// A saved value is kept as it was encoded and written back, as a key nothing registered is, so it loads again
+    /// when the plugin registers its key again; nothing kept holds the plugin's code.
+    /// </summary>
+    public void Forget(AssemblyLoadContext context)
+    {
+        var forgotten = this.slots.Keys.Where(key => key.BelongsTo(context)).ToList();
+        if (forgotten.Count == 0)
+            return;
+
+        foreach (var key in forgotten)
+        {
+            var slot = this.slots[key];
+            this.slots.Remove(key);
+            if (slot.Value is null || slot.Encoded is null)
+                continue;
+
+            var entry = new NbtCompound(key.Identifier);
+            entry.Add("value", slot.Encoded);
+            if (slot.TimeToLive != Permanent)
+                entry.Add("ttl", new NbtTag<long>("ttl", slot.TimeToLive));
+
+            this.kept[key.Identifier] = entry;
+        }
+
+        this.Publish();
+    }
 
     public bool Has(MemoryKey key) => this.Peek(key) is not null;
 

@@ -1,5 +1,6 @@
 using Obsidian.API.AI;
 using Obsidian.WorldData;
+using System.Runtime.Loader;
 
 namespace Obsidian.Entities.AI.Brain;
 
@@ -9,11 +10,15 @@ namespace Obsidian.Entities.AI.Brain;
 /// </summary>
 /// <remarks>
 /// Building one draws each sensor's first delay from the mob's random, in the order the sensors are given, as
-/// vanilla's constructor does; a mob builds its brain again, and draws again, when it loads.
+/// vanilla's constructor does; a mob builds its brain again, and draws again, when it loads. Plugins add behaviours
+/// and sensors through <see cref="IMobBrain"/>, after the brain's own.
 /// </remarks>
-internal sealed class MobBrain
+internal sealed class MobBrain : IMobBrain
 {
     private readonly List<BrainSensor> sensors;
+
+    // What plugins added while the brain ticked, which joins it once the tick is done.
+    private readonly List<Action> pendingAdds = [];
 
     // Vanilla's TreeMap of priorities, each a HashMap of activities to their behaviours in insertion order.
     private readonly SortedDictionary<int, List<(BrainActivity Activity, List<BrainBehavior> Behaviors)>> byPriority =
@@ -24,6 +29,8 @@ internal sealed class MobBrain
     private readonly HashSet<BrainActivity> active = [];
 
     private BrainActivity defaultActivity = BrainActivity.Idle;
+
+    private bool ticking;
 
     public MobBrain(Mob mob, IEnumerable<BrainSensor> sensors, IEnumerable<ActivityGraph> activities)
     {
@@ -94,17 +101,83 @@ internal sealed class MobBrain
     {
         var context = new BrainContext(this.Mob, (AbstractLevel)this.Mob.Level, gameTime);
         this.Mob.MemoryStore.Tick();
-        foreach (var sensor in this.sensors)
+        this.ticking = true;
+        try
         {
-            sensor.Tick(context);
+            foreach (var sensor in this.sensors)
+            {
+                sensor.Tick(context);
+            }
+
+            this.StartStopped(context);
+
+            // Vanilla collects the running behaviours before ticking any of them.
+            foreach (var behavior in this.Running.ToList())
+            {
+                behavior.TickOrStop(context);
+            }
+        }
+        finally
+        {
+            this.ticking = false;
         }
 
-        this.StartStopped(context);
+        this.ApplyPendingAdds();
+    }
 
-        // Vanilla collects the running behaviours before ticking any of them.
-        foreach (var behavior in this.Running.ToList())
+    public IReadOnlyList<string> Activities =>
+        [.. this.requirements.Keys.Select(activity => $"minecraft:{activity.Name}")];
+
+    public void AddBehavior(string activity, int priority, MobBehavior behavior)
+    {
+        ArgumentNullException.ThrowIfNull(activity);
+        ArgumentNullException.ThrowIfNull(behavior);
+
+        var target = this.requirements.Keys.FirstOrDefault(known => $"minecraft:{known.Name}" == activity)
+            ?? throw new ArgumentException(
+                $"The brain has no activity {activity}; it has {string.Join(", ", this.Activities)}.",
+                nameof(activity));
+
+        var added = new PluginBehavior(behavior);
+        this.RegisterMemories(added.Memories);
+        this.AddOrDefer(() => this.AddBehavior(target, priority, added));
+    }
+
+    public void AddSensor(MobSensor sensor)
+    {
+        ArgumentNullException.ThrowIfNull(sensor);
+
+        var added = new PluginSensor(sensor);
+        this.RegisterMemories(added.Memories);
+        this.AddOrDefer(() => this.sensors.Add(added));
+    }
+
+    /// <summary>
+    /// Drops the behaviours and sensors whose code is in <paramref name="context"/>, an unloading plugin's, and those
+    /// that plugin added, without calling them: its running behaviours stop without their Stop.
+    /// </summary>
+    public void ReleasePluginParts(AssemblyLoadContext context)
+    {
+        // Run between ticks, so nothing is pending.
+        this.sensors.RemoveAll(sensor => sensor is PluginSensor plugin && plugin.Owner == context);
+
+        foreach (var activities in this.byPriority.Values)
         {
-            behavior.TickOrStop(context);
+            foreach (var (_, behaviors) in activities)
+            {
+                behaviors.RemoveAll(behavior => behavior is PluginBehavior plugin && plugin.Owner == context);
+            }
+
+            activities.RemoveAll(entry => entry.Behaviors.Count == 0);
+        }
+
+        var emptyPriorities = this.byPriority
+            .Where(entry => entry.Value.Count == 0)
+            .Select(entry => entry.Key)
+            .ToList();
+        foreach (var priority in emptyPriorities)
+        {
+            this.byPriority.Remove(priority);
         }
     }
 
@@ -213,25 +286,56 @@ internal sealed class MobBrain
 
         foreach (var (priority, behavior) in graph.Behaviors)
         {
-            foreach (var key in behavior.Memories)
-            {
-                this.Mob.MemoryStore.Register(key);
-            }
+            this.RegisterMemories(behavior.Memories);
+            this.AddBehavior(graph.Activity, priority, behavior);
+        }
+    }
 
-            if (!this.byPriority.TryGetValue(priority, out var activities))
-            {
-                activities = [];
-                this.byPriority.Add(priority, activities);
-            }
+    private void AddBehavior(BrainActivity activity, int priority, BrainBehavior behavior)
+    {
+        if (!this.byPriority.TryGetValue(priority, out var activities))
+        {
+            activities = [];
+            this.byPriority.Add(priority, activities);
+        }
 
-            var index = activities.FindIndex(entry => entry.Activity == graph.Activity);
-            if (index < 0)
-            {
-                activities.Add((graph.Activity, []));
-                SortLikeJavaHashMap(activities);
-                index = activities.FindIndex(entry => entry.Activity == graph.Activity);
-            }
-            activities[index].Behaviors.Add(behavior);
+        var index = activities.FindIndex(entry => entry.Activity == activity);
+        if (index < 0)
+        {
+            activities.Add((activity, []));
+            SortLikeJavaHashMap(activities);
+            index = activities.FindIndex(entry => entry.Activity == activity);
+        }
+        activities[index].Behaviors.Add(behavior);
+    }
+
+    private void RegisterMemories(IEnumerable<MemoryKey> keys)
+    {
+        foreach (var key in keys)
+        {
+            this.Mob.MemoryStore.Register(key);
+        }
+    }
+
+    // A plugin's addition from a behaviour or sensor the brain is ticking would change the lists it walks.
+    private void AddOrDefer(Action add)
+    {
+        if (this.ticking)
+            this.pendingAdds.Add(add);
+        else
+            add();
+    }
+
+    private void ApplyPendingAdds()
+    {
+        if (this.pendingAdds.Count == 0)
+            return;
+
+        var adds = this.pendingAdds.ToList();
+        this.pendingAdds.Clear();
+        foreach (var add in adds)
+        {
+            add();
         }
     }
 

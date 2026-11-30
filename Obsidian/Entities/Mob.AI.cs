@@ -474,13 +474,16 @@ public partial class Mob : IMob
 
     /// <summary>
     /// Drops what an unloading plugin, whose code is in <paramref name="context"/>, gave the mob through the API:
-    /// goals, a navigator or a goal controller, which would keep the plugin loaded. Run on the mob's level's tick.
+    /// goals, a navigator or a goal controller, brain behaviours and sensors, and the plugin's memory keys with their
+    /// values, which would keep the plugin loaded. Run on the mob's level's tick.
     /// </summary>
     internal override void ReleasePluginObjects(AssemblyLoadContext context)
     {
         navigation?.ReleasePendingMove(context);
         goals.RemoveGoalsFrom(context);
         TargetGoals.RemoveGoalsFrom(context);
+        Brain?.ReleasePluginParts(context);
+        MemoryStore.Forget(context);
 
         if (GoalController is GoalSelector replacement)
             replacement.RemoveGoalsFrom(context);
