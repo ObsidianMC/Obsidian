@@ -134,16 +134,9 @@ public partial class Mob
         {
             this.pendingKnot = null;
             if (LeashKnot.IsFence(knotLevel.GetLoadedBlock(fence)) && LeashKnot.GetOrCreate(knotLevel, fence) is LeashKnot knot)
-            {
                 this.LeashTo(knot);
-            }
             else
-            {
-                // Vanilla ties the mob to a knot anyway, which breaks without its fence, and dropping that lead clears
-                // the saved home. Obsidian drops the lead at once, so the home goes now.
-                this.ClearHome();
                 this.DropItem(ItemsRegistry.Lead);
-            }
 
             return;
         }
