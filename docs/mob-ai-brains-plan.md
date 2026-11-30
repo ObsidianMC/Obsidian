@@ -35,10 +35,11 @@ memory conditions, or (villagers) by a schedule sampled from the environment's `
 at once.
 
 **Behaviours.** A behaviour is stopped or running: `tryStart`, `tickOrStop`, `doStop`. A timed `Behavior` that
-starts draws its duration from the **level's** random (`Behavior.java:47`), even when the duration is fixed; a start
-its checks reject draws nothing. One-shot behaviours (`OneShot.tryStart`) start and stop in the same brain tick and
-draw no duration. Gates (`GateBehavior.tryStart`) make no level draw of their own; only the timed children they start
-do. Gates run their children in order or shuffled, and run one or all of them. A shuffled
+starts draws its run duration from the **level's** random (`Behavior.java:47`), even when the duration is fixed. A
+rejected start, a one-shot (`OneShot.tryStart`, which starts and stops in the same brain tick) and a gate
+(`GateBehavior.tryStart`) make no run-duration draw, but a behaviour's own checks and triggers can still draw: a
+rejected long jump samples its cooldown (`LongJumpToRandomPos.java:93`), a look-target trigger samples its interval
+(`SetEntityLookTargetSometimes.java:60`), and `DoNothing` samples its own duration (`DoNothing.java:30`). Gates run their children in order or shuffled, and run one or all of them. A shuffled
 gate keeps its own random and draws one float per child each time it shuffles; `RunOne` tries children in weighted
 shuffled order until one starts. Brain behaviours don't take part in the goal selector's move, look and jump locks.
 
@@ -46,8 +47,8 @@ shuffled order until one starts. Brain behaviours don't take part in the goal se
 tries to start (by priority, then insertion order), then every running behaviour ticks, including those started this
 tick. The mob calls it from `customServerAiStep`, after navigation and before the controls, every tick it has AI.
 
-**Random draws the machinery makes:** one mob draw per sensor when built; one level draw per timed behaviour that
-starts (none for one-shots, gates or rejected starts); one
+**Random draws the machinery makes:** one mob draw per sensor when built; one level run-duration draw per timed
+behaviour that starts, plus whatever a behaviour's own checks and triggers draw; one
 float per child from a gate's own random per shuffle; one extra level `nextInt(20)` per nearest-bed scan by a baby.
 Species code adds its own (goat jump and ram cooldowns, frog jump cooldown, piglin first hunt, nautilus attack
 cooldown), often from the level's random during spawn.
@@ -69,7 +70,8 @@ activities, decisions, positions and every random draw.
   the mob's per-tick line-of-sight cache, but each keeps its own schedule and its own stale results, as vanilla's do.
   The visible-entities snapshot keeps its targetability answers until a scan replaces it
   (`NearestVisibleLivingEntities.java:25`), so a shared line-of-sight cache can't refresh it early. The breeze has two
-  sensors writing the nearest-living memories on different schedules (`Breeze.java:50`); that has to stay. The
+  sensors writing the nearest-living memories, each independently scheduled and sometimes on the same tick
+(`Breeze.java:50`); that has to stay. The
   warden's specific sensor is the only writer of its nearest-living memories (`WardenEntitySensor.java:22`).
 - **Activities and behaviours.** A brain holds activity graphs: priority, behaviour, entry conditions and exit
   memories. Behaviours have vanilla's lifecycle and draws. A small typed builder covers vanilla's one-shot style
@@ -93,9 +95,10 @@ activities, decisions, positions and every random draw.
 - **PR 2:** a plugin can add behaviours to a brain mob's activities and add sensors, through `IAiBuilder`, the way it
   adds goals. This waits for PR 2 so the shared animal behaviours show the API's shape first. Plugin-owned
   behaviours, sensors and memory keys are removed when the plugin unloads, as plugin goals are.
-- Plugin goals still run on brain mobs. That's Obsidian's own contract: no vanilla mob runs goals and a brain at once
-  (the happy ghast switches; adults restore goals and clear the brain, babies drop goals, `HappyGhast.java:120` and
-  400). The goal selector runs where it does now and the brain after navigation. A plugin goal that moves the mob can
+- Plugin goals still run on brain mobs. Vanilla mixes the two only in places: the tadpole runs its inherited fish
+  goals and its brain in the same tick (`AbstractFish.java:92`, `Tadpole.java:85`), which PR 2 keeps, while the happy
+  ghast switches (adults restore goals and clear the brain, babies drop goals, `HappyGhast.java:120` and 400). For a
+  plugin goal on any brain mob, the contract is Obsidian's own. The goal selector runs where it does now and the brain after navigation. A plugin goal that moves the mob can
   be overridden when the brain's movement behaviour starts or changes a path; writing the walk-target memory doesn't
   move the mob by itself, since that behaviour takes it up only when its own checks pass (`MoveToTargetSink.java:91`).
   The API docs say both.
@@ -116,7 +119,7 @@ level and gate random continuations. New for brains:
   brain (drawing the sensor offsets again) and continues.
 - **A world-tick mode.** Today's harness leaves the mob out of vanilla's entity storage and ticks it by hand
   (`MobAiTickFixtures.java:116`). Mobs that react to other entities or level events need it ticked by the level with
-  its actors present. Each PR that first needs it adds it and the observations it needs: PR 10 a registered vibration
+  its actors present. PR 3 adds it first, for registered mob actors; each later PR adds the observations it needs: PR 10 a registered vibration
   listener (the allay's note block), PR 10 and 11 inventories and item entities in the trace (to prove items are
   conserved across reload), PR 12 visible actor entities (hoglin herds).
 - A `Brain` NBT round trip for every mob in this plan: vanilla's saved compound loads and saves back equal as parsed
@@ -132,8 +135,8 @@ species tick, and replaces its known-gaps entries with what's still left.
 | # | PR | Size | What the capture proves |
 |---|---|---|---|
 | 1 | **Core:** memories, saving, sensors, activities, behaviours, gates, level random, tick placement; generated memory and sensor registries; capture plumbing (level and gate seeds; construction, spawn and reload); a brain workload in `Obsidian.MobAiBench`. Public: `MemoryKey<T>`, `IMob.Memories`, `VanillaMemories` | L | A test brain: memory states, time to live 0, 1 and permanent, empty collections, same-priority order, start-and-tick in one tick, exit erasure, all three random streams; a timed start, a rejected start, a one-shot and a gate whose children all fail; `Brain` NBT load and save |
-| 2 | **Shared animal behaviours and the tadpole:** look and walk targets, swim strolls, cooldown counters, panic, temptation. Public: plugin behaviours and sensors through `IAiBuilder` | M–L | Tadpole: idle swim, tempted, cooldown, hurt and panic, recovery |
-| 3 | **Camel and camel husk**, adding land strolls, adult following and breeding | M | Sitting and standing, refusal, temptation, panic, following an adult, breeding; with a passenger the brain keeps running, but while a player steers it the brain step is skipped (`AbstractHorse.java:963`, `LivingEntity.java:3074`) |
+| 2 | **Shared animal behaviours and the tadpole:** look and walk targets, swim strolls, cooldown counters, panic, temptation. Public: plugin behaviours and sensors through `IAiBuilder` | M–L | Tadpole, keeping its inherited fish goals: idle swim, tempted, cooldown, hurt and panic, recovery |
+| 3 | **Camel and camel husk**, adding land strolls, adult following and breeding | M | Sitting and standing, refusal, a land stroll, temptation, panic, following an adult, breeding (the first capture with registered mob actors in the level's entity storage, ticked by the level, since the nearest-living scan queries it: `NearestLivingEntitySensor.java:17`, `CamelAi.java:68`); with a passenger the brain keeps running, but while a player steers it the brain step is skipped (`AbstractHorse.java:963`, `LivingEntity.java:3074`) |
 | 4 | **Armadillo; baby happy ghast**, adding flying strolls | M each | Armadillo: stale scare perception, the 80-tick memory, roll, peek and unroll. Ghastling: player and adult preference, flying strolls and panic, growing up |
 | 5 | **Shared combat; zoglin and creaking** | M | Acquire, chase, hit, lose the target; creaking watched and unwatched (its heart rules stay a known gap if not covered) |
 | 6 | **Axolotl** | M | Hunting versus always-hostile tags, hunting cooldown, play dead, helping a player |
@@ -141,7 +144,7 @@ species tick, and replaces its known-gaps entries with what's still left.
 | 8 | **Long jump; goat** | L | Jump candidates and landing, ram preparation, hit, miss and horn |
 | 9 | **Frog**, after PR 8 (it reuses the long jump and its random-position behaviour) | L | Land and swim activities, preferred-block jumps, tongue reach and failure, pregnancy, laying spawn |
 | 10 | **Allay** | M–L | Pickup, full inventory, player and note block targets, throwing, reload |
-| 11 | **Copper golem** | L | Source and destination chests, blocked and full containers, retries, item conservation across reload |
+| 11 | **Copper golem** | L | Source and destination chests, blocked and full containers, retries, item conservation across reload (chests, loose items and the main-hand stack it carries) |
 | 12 | **Piglin brute and hoglin** | M–L | Brute home, anger and doors; hoglin repellent timing, herd counts, retreat |
 | 13 | **Piglin**, split into combat (melee, crossbow, spear) and social and items (admiring, barter, hunting, celebrating, riding) | XL | Group traces of each |
 | 14 | **Sniffer** | M–L | Search, sniff, dig, loot, explored sites saved |
