@@ -50,9 +50,8 @@ What's left of phases 1 to 3 is in the known gaps: [mob AI API](known-gaps/mob-a
 
 ## Next
 
-1. Fix the leftovers in those three known-gaps files.
-2. Phase 4, performance and tidying.
-3. Write the separate phase 5 plan, for brains.
+1. Phase 5, brains, following [its plan](mob-ai-brains-plan.md). Phase 4 is done (#789, #790, #793).
+2. Fix what's left in those three known-gaps files.
 
 ## Problems
 
