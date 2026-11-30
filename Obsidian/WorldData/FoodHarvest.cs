@@ -142,7 +142,7 @@ internal static class FoodHarvest
     }
 
     /// <summary>Emergency harvest release ignores weather, elapsed time and an obstructed exit.</summary>
-    internal static void ReleaseBees(BlockUse use)
+    internal static void ReleaseBees(BlockUse use, List<Bee> targets)
     {
         if (use.BlockEntity is not DataBlockEntity hive || hive.SnapshotTag<NbtList>("bees") is not NbtList occupants
             || occupants.Count == 0)
@@ -169,7 +169,8 @@ internal static class FoodHarvest
             foreach (var bee in nearby)
             {
                 var target = players[level.GrowthRandom.NextInt(players.Length)];
-                level.ActiveBlockUse!.After(() => bee.TargetHarvester(target));
+                if (bee.TargetHarvester(target))
+                    targets.Add(bee);
             }
         }
 
@@ -211,11 +212,11 @@ internal static class FoodHarvest
                 continue;
             }
 
+            if ((bee.Position - use.Player.Position).MagnitudeSquared() <= 16 && bee.TargetHarvester(use.Player))
+                targets.Add(bee);
+
             level.ActiveBlockUse!.After(() =>
             {
-                if ((bee.Position - use.Player.Position).MagnitudeSquared() <= 16)
-                    bee.TargetHarvester(use.Player);
-
                 BlockLighting.Play(level, use.Position, "minecraft:block.beehive.exit");
                 level.EmitGameEvent(MobGameEvent.BlockChange, center, bee);
             });

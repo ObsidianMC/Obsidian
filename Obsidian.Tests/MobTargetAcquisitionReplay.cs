@@ -105,10 +105,11 @@ public sealed class MobTargetAcquisitionReplay
             await HarvestAsync(context, player, origin);
             var released = world.GetEntitiesInRange((VectorD)origin, 4).OfType<Bee>().Except(bees).ToArray();
 
-            // Each bee's own step of its next tick takes the harvest's target and anger, as vanilla's next AI step
-            // updates its anger; its goals, which would sting a bee beside the player at once, don't run.
+            // Targets must already exist when the harvest returns; the next AI step only updates persistent anger.
             var observed = input.GetProperty("observed");
             var labels = new Labels(null, prior, player);
+            Assert.Equal(Targets(observed.GetProperty("bees")), bees.Select(bee => labels.Of(bee.AttackTarget)));
+            Assert.Equal(Targets(observed.GetProperty("released")), released.Select(bee => labels.Of(bee.AttackTarget)));
             Assert.Equal(States(observed.GetProperty("bees")), await StatesAsync(bees, labels));
             Assert.Equal(States(observed.GetProperty("released")), await StatesAsync(released, labels));
         });
@@ -126,6 +127,11 @@ public sealed class MobTargetAcquisitionReplay
             var world = context.World;
             var player = Player(context, origin, Offset(input.GetProperty("player")));
             var phantom = SpawnPhantom(world, player);
+            var spawn = Offset(input.GetProperty("spawn"));
+            phantom.Position = new VectorD(origin.X + spawn[0] + 0.5, origin.Y + spawn[1], origin.Z + spawn[2] + 0.5);
+            player.Invisible = Flag(input, "invisible");
+            if (Flag(input, "helmet"))
+                player.Inventory.SetItem(5, new ItemStack(ItemsRegistry.LeatherHelmet, 1));
             var labels = new Labels(null, null, player);
             var observed = input.GetProperty("observed");
             Assert.Equal(Text(observed.GetProperty("afterInsertion")), labels.Of(phantom.AttackTarget));
@@ -144,6 +150,7 @@ public sealed class MobTargetAcquisitionReplay
 
             Assert.Equal(observed.GetProperty("selectedAtUpdate").GetInt32(), selectedAt);
             Assert.Equal(Text(observed.GetProperty("selected")), labels.Of(phantom.AttackTarget));
+            Assert.Equal(observed.GetProperty("controls").GetString(), goal.Controls.ToString().ToLowerInvariant());
         });
     }
 
@@ -194,6 +201,9 @@ public sealed class MobTargetAcquisitionReplay
         .. rows.EnumerateArray().Select(row =>
             $"{Text(row.GetProperty("target")) ?? "null"} angry={row.GetProperty("angry").GetBoolean()}")
     ];
+
+    private static string?[] Targets(JsonElement rows) =>
+        [.. rows.EnumerateArray().Select(row => Text(row.GetProperty("target")))];
 
     private static void PrepareHive(World world, Vector origin, int occupants)
     {

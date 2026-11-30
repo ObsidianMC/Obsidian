@@ -1218,7 +1218,7 @@ was. Species that target on their own raise it as well:
   as it sits on the portal.
 - `Provoked`: an enderman a player stared at or that it's still angry at, a creaking a player looked at, a warden
   roaring at what it's angriest at, the dragon after a player destroyed an end crystal, a bee whose hive a player
-  harvested (on the bee's next tick; cancelled, the bee doesn't get angry).
+  harvested (before the harvest returns; cancelled, the bee doesn't get angry).
 - `OwnerTarget`: a vex taking its evoker's target, as it's summoned and while it lives.
 - `Forgotten`, with no target: anger running out (bees, endermen, polar bears, untamed wolves, zombified piglins),
   a bee after stinging, a llama after spitting, a panda after biting, a creaking going dormant, a hoglin fleeing

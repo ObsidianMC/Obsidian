@@ -98,6 +98,8 @@ public sealed partial class Phantom : PathfinderMob
 /// </summary>
 internal sealed class PhantomTargetPlayerGoal(Phantom phantom) : Goal
 {
+    public override GoalControls Controls => GoalControls.None;
+
     // Vanilla scans first after reducedTickDelay(20) selector updates, then every reducedTickDelay(60).
     private int scanDelay = 10;
     private IPlayer? candidate;
@@ -127,11 +129,26 @@ internal sealed class PhantomTargetPlayerGoal(Phantom phantom) : Goal
         candidate = phantom.Level.Players.Values
             .Where(player => InBox(box, player.Position)
                 && phantom.IsValidTarget(player)
-                && (player.Position - phantom.Position).MagnitudeSquared() <= 64 * 64
+                && InTargetingRange(player)
                 && phantom.CanSee(player))
             .OrderByDescending(player => player.Position.Y)
             .FirstOrDefault();
         return candidate is not null;
+    }
+
+    private bool InTargetingRange(IPlayer player)
+    {
+        // TargetingConditions.range uses LivingEntity's visibility: sneaking reduces it, and invisibility
+        // scales it by the fraction of occupied humanoid armor slots, with a minimum coverage of 0.1.
+        var visibility = player.Sneaking ? 0.8 : 1;
+        if (player.Invisible)
+        {
+            var armor = Enumerable.Range(5, 4).Count(slot => player.Inventory.GetItem(slot) is { Count: > 0 });
+            visibility *= 0.7 * Math.Max(0.1f, armor / 4f);
+        }
+
+        var range = Math.Max(2, 64 * visibility);
+        return (player.Position - phantom.Position).MagnitudeSquared() <= range * range;
     }
 
     private static bool InBox(BoundingBox box, VectorD position) =>

@@ -22,6 +22,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -218,6 +219,10 @@ public final class TargetAcquisitionFixtures {
     // then picks one on later selector updates.
     private static void capturePhantom(ServerLevel level, BlockPos center, JsonObject input) {
         var player = player(level, center, offset(input.getAsJsonArray("player")));
+        player.setInvisible(bool(input, "invisible"));
+        if (bool(input, "helmet")) {
+            player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+        }
         var spawn = offset(input.getAsJsonArray("spawn"));
         var position = center.offset(spawn[0], spawn[1], spawn[2]);
         var phantom = EntityTypes.PHANTOM.create(level, EntitySpawnReason.NATURAL);
@@ -228,6 +233,7 @@ public final class TargetAcquisitionFixtures {
         var observed = new JsonObject();
         observed.add("afterInsertion", label(phantom.getTarget(), null, null, player));
         var goal = phantomTargetGoal(phantom);
+        observed.addProperty("controls", goal.getFlags().isEmpty() ? "none" : goal.getFlags().toString());
         int selectedAt = -1;
         for (int update = 1; update <= input.get("updates").getAsInt() && selectedAt < 0; update++) {
             if (goal.canUse()) {

@@ -1,3 +1,5 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Obsidian.API;
 using Obsidian.API.AI;
 using Obsidian.API.Blocks;
@@ -12,7 +14,9 @@ using Obsidian.Tests.Fakes;
 using Obsidian.WorldData;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -66,18 +70,143 @@ public sealed class MobTargetAcquisitionEvents
         var player = Player(context, Center(6, 0));
         var seen = Record(context, targeting => ReferenceEquals(targeting.Mob, calm));
 
-        // The harvest angers both bees; each turns on the player on its next tick, where one is cancelled.
+        // The harvest resolves both events before returning, so cancellation leaves only that bee calm.
         await HarvestAsync(context, player);
-        Assert.Null(calm.AttackTarget);
-        await calm.TickAsync();
-        await angry.TickAsync();
 
         Assert.Null(calm.AttackTarget);
         Assert.Equal(0, calm.AngerTicks);
         Assert.Same(player, angry.AttackTarget);
+        await angry.TickAsync();
         Assert.True(angry.AngerTicks > 0);
+        Assert.False(calm.HasHarvestTarget);
+        Assert.False(angry.HasHarvestTarget);
         var expected = new (IMob, TargetReason)[] { (calm, TargetReason.Provoked), (angry, TargetReason.Provoked) };
         Assert.Equal(expected, seen.Select(targeting => (targeting.Mob, targeting.Reason)));
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task ADeferredClearKeepsATargetChosenByItsHandler()
+    {
+        await using var context = CreateServer("reentrant-clear");
+        var mob = (Mob)context.World.SpawnEntity(Center(0, 0), EntityType.Pillager);
+        var prior = (Mob)context.World.SpawnEntity(Center(3, 0), EntityType.Pig);
+        var other = (Mob)context.World.SpawnEntity(Center(-3, 0), EntityType.Pig);
+        mob.TargetGoals.Clear();
+        mob.ActionGoals.Clear();
+        mob.AttackTarget = prior;
+        var seen = new List<TargetReason>();
+        context.EventDispatcher.RegisterEvent(null, (Func<MobTargetEventArgs, ValueTask>)(async targeting =>
+        {
+            seen.Add(targeting.Reason);
+            if (targeting.Reason == TargetReason.Forgotten)
+                Assert.True(await mob.SetTargetAsync(other, TargetReason.Custom));
+        }));
+
+        mob.ClearTarget();
+        await mob.TickAsync();
+
+        Assert.Same(other, mob.Target);
+        Assert.Equal([TargetReason.Forgotten, TargetReason.Custom], seen);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task AGoalRemovingItsMobDuringStartCannotRestoreTheInterruptedTarget()
+    {
+        await using var context = CreateServer("removed-start");
+        var mob = new Zombie
+        {
+            Level = context.World,
+            Position = Center(0, 0),
+            EntityId = Server.GetNextEntityId(),
+            Random = new AlwaysSelects()
+        };
+        context.World.SpawnEntity(mob);
+        var prior = (Mob)context.World.SpawnEntity(Center(3, 0), EntityType.Pig);
+        mob.TargetGoals.Clear();
+        mob.ActionGoals.Clear();
+        var nearest = new NearestAttackableTargetGoal(mob, target => ReferenceEquals(target, prior), false);
+        mob.TargetGoals.Add(2, "test:nearest", nearest);
+        await mob.TargetGoals.TickAsync();
+        Assert.Same(prior, mob.Target);
+        var seen = Record(context, _ => false);
+
+        mob.TargetGoals.Add(1, "test:remove", new RemovingTargetGoal(mob));
+        await mob.TickAsync();
+
+        Assert.True(mob.IsRemoved);
+        Assert.Null(context.World.FindEntity(mob.Uuid));
+        Assert.Null(mob.Target);
+        Assert.Empty(seen);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task AnAwaitingHarvestKeepsItsBeeReservationAndRunsWithoutLocks()
+    {
+        await using var context = CreateServer("awaiting-harvest");
+        PrepareHive(context.World);
+        var bee = (Bee)context.World.SpawnEntity(Center(3, 1), EntityType.Bee);
+        var first = Player(context, Center(6, 0));
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var seen = new List<ILiving>();
+        var underLock = false;
+        context.EventDispatcher.RegisterEvent(null, (Func<MobTargetEventArgs, ValueTask>)(async targeting =>
+        {
+            if (!ReferenceEquals(targeting.Mob, bee) || targeting.Reason != TargetReason.Provoked)
+                return;
+
+            underLock |= context.World.Fluids.TickLock.IsHeldByCurrentThread;
+            if (first.Inventory.TryLock(out var inventoryLock))
+                inventoryLock.Dispose();
+            else
+                underLock = true;
+
+            seen.Add(targeting.Target);
+            entered.TrySetResult();
+            await release.Task;
+        }));
+
+        var harvest = HarvestAsync(context, first);
+        // The old implementation dispatched on the next tick. Drive that tick too so both versions reach the
+        // same suspended callback, without a sleep or a race with a worker thread.
+        var tick = bee.TickAsync().AsTask();
+        await entered.Task;
+        var completedBeforeEvent = harvest.IsCompleted;
+        var reservedDuringEvent = bee.HasHarvestTarget;
+
+        try
+        {
+            context.World.Players.TryRemove(first.Uuid, out _);
+            var second = Player(context, Center(6, 0));
+            PrepareHive(context.World);
+            await HarvestAsync(context, second);
+        }
+        finally
+        {
+            release.TrySetResult();
+            await Task.WhenAll(harvest, tick);
+        }
+
+        Assert.False(completedBeforeEvent);
+        Assert.True(reservedDuringEvent);
+        Assert.False(underLock);
+        Assert.Equal(new ILiving[] { first }, seen);
+        Assert.Same(first, bee.Target);
+        Assert.False(bee.HasHarvestTarget);
+    }
+
+    private sealed class AlwaysSelects : Random
+    {
+        public override int Next(int maxValue) => 0;
+    }
+
+    private sealed class RemovingTargetGoal(Mob mob) : MobGoal
+    {
+        public override GoalControls Controls => GoalControls.Target;
+
+        public override bool CanStart() => true;
+
+        public override ValueTask StartAsync() => mob.RemoveAsync();
     }
 
     [Fact(Timeout = TestServerFactory.TestTimeout)]
@@ -114,6 +243,54 @@ public sealed class MobTargetAcquisitionEvents
         await StartAsync(vanilla.HurtByTarget());
         Assert.Same(pig, ally.AttackTarget);
         Assert.Null(husk.AttackTarget);
+    }
+
+    [Fact]
+    public void AnExistingVanillaGoalsImplementerUsesTheDocumentedFallback()
+    {
+        // Compile a third-party implementation with only the original members. This checks source compatibility
+        // and then invokes the default member through the interface on the loaded implementation.
+        const string source = """
+            using System;
+            using Obsidian.API;
+            using Obsidian.API.AI;
+
+            public sealed class LegacyGoals(MobGoal goal) : IVanillaGoals
+            {
+                public MobGoal Float() => throw new NotSupportedException();
+                public MobGoal MeleeAttack(float speed = 1) => throw new NotSupportedException();
+                public MobGoal RandomStroll(float speed = 1) => throw new NotSupportedException();
+                public MobGoal LookAtPlayer(float range = 8) => throw new NotSupportedException();
+                public MobGoal RandomLookAround() => throw new NotSupportedException();
+                public MobGoal Panic(float speed = 1.25f) => throw new NotSupportedException();
+                public MobGoal HurtByTarget() => goal;
+                public MobGoal NearestTarget<T>(bool mustSee = true) where T : class, ILiving =>
+                    throw new NotSupportedException();
+            }
+            """;
+        var framework = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator);
+        var references = framework.Append(typeof(IVanillaGoals).Assembly.Location).Distinct()
+            .Select(path => MetadataReference.CreateFromFile(path));
+        var compilation = CSharpCompilation.Create(
+            "LegacyVanillaGoals",
+            [CSharpSyntaxTree.ParseText(source)],
+            references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var assembly = new MemoryStream();
+        var result = compilation.Emit(assembly);
+        Assert.True(result.Success, string.Join(Environment.NewLine, result.Diagnostics));
+
+        var type = Assembly.Load(assembly.ToArray()).GetType("LegacyGoals")!;
+        var goal = new FallbackGoal();
+        var legacy = (IVanillaGoals)Activator.CreateInstance(type, goal)!;
+
+        Assert.Same(goal, legacy.HurtByTarget());
+        Assert.Same(goal, legacy.HurtByTarget(false, [EntityType.Pig], [EntityType.Zombie]));
+    }
+
+    private sealed class FallbackGoal : MobGoal
+    {
+        public override bool CanStart() => false;
     }
 
     private static async Task StartAsync(MobGoal goal)

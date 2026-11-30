@@ -19,26 +19,45 @@ public sealed partial class Bee : FarmAnimal
     private int searchCooldown;
     private bool hasNectar;
 
-    // The player a hive harvest angered the bee at, until the bee's next tick targets them (see TargetHarvester).
+    // Reserved during the harvest's state commit, until its asynchronous target event finishes outside the locks.
     private IEntity? harvester;
+    private int harvestAngerPending;
 
     /// <summary>
     /// A hive harvest angers the bee at <paramref name="player"/>, as vanilla's <c>BeehiveBlock</c> sets its target.
-    /// The harvest calls this from its block use's synchronous effects, so the bee targets them on its next tick,
-    /// before its goals, through <see cref="API.Events.MobTargetEventArgs"/> as <see cref="TargetReason.Provoked"/>.
-    /// Until then the bee counts as targeted (see <see cref="HasHarvestTarget"/>), and a later harvest's target
-    /// doesn't replace the first.
+    /// Reserves the target during the state commit. The caller must resolve it with
+    /// <see cref="ResolveHarvestTargetAsync"/> after releasing the harvest locks and before returning.
     /// </summary>
-    internal void TargetHarvester(IEntity player)
+    internal bool TargetHarvester(IEntity player)
     {
-        if (HasStung)
-            return;
+        if (HasStung || AttackTarget is not null)
+            return false;
 
-        Interlocked.CompareExchange(ref harvester, player, null);
+        return Interlocked.CompareExchange(ref harvester, player, null) is null;
     }
 
     /// <summary>Whether a hive harvest angered the bee at a player it's yet to target.</summary>
     internal bool HasHarvestTarget => Volatile.Read(ref harvester) is not null;
+
+    internal void ClearHarvestTarget() => Volatile.Write(ref harvester, null);
+
+    internal async ValueTask ResolveHarvestTargetAsync()
+    {
+        try
+        {
+            if (Volatile.Read(ref harvester) is IEntity player
+                && !IsRemoved && Alive && IsValidTarget(player)
+                && await ChangeTargetAsync(player, TargetReason.Provoked))
+            {
+                // Vanilla sets the target during harvest; NeutralMob updates persistent anger on the next AI step.
+                Volatile.Write(ref harvestAngerPending, 1);
+            }
+        }
+        finally
+        {
+            ClearHarvestTarget();
+        }
+    }
 
     internal int CropsGrownSincePollination { get; private set; }
     public Bee() => Type = EntityType.Bee;
@@ -86,13 +105,14 @@ public sealed partial class Bee : FarmAnimal
         await base.TickMobAsync();
         if (MobBitMask.HasFlag(MobBitmask.NoAi))
             return;
-        // Cancelled, the bee keeps its target and doesn't get angry.
-        if (Interlocked.Exchange(ref harvester, null) is IEntity player
-            && IsValidTarget(player)
-            && await ChangeTargetAsync(player, TargetReason.Provoked))
+
+        if (Interlocked.Exchange(ref harvestAngerPending, 0) != 0)
         {
-            AngerTicks = Random.Next(400, 801);
-            SynchronizeMetadata();
+            if (AttackTarget is IEntity target && IsValidTarget(target))
+            {
+                AngerTicks = Random.Next(400, 801);
+                SynchronizeMetadata();
+            }
         }
 
         if (AngerTicks > 0 && --AngerTicks == 0)

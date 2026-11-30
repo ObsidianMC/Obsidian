@@ -80,10 +80,14 @@ public interface IVanillaGoals
     /// zombified piglins: list the types to alert instead.
     /// </param>
     /// <exception cref="InvalidOperationException">The mob doesn't pathfind.</exception>
+    /// <remarks>
+    /// Implementations predating this overload fall back to <see cref="HurtByTarget()"/> and ignore these options.
+    /// The server's implementation supports all options.
+    /// </remarks>
     public MobGoal HurtByTarget(
         bool alertOthers,
         IEnumerable<EntityType>? ignoreDamageFrom = null,
-        IEnumerable<EntityType>? alerted = null);
+        IEnumerable<EntityType>? alerted = null) => HurtByTarget();
 
     /// <summary>
     /// Vanilla's <c>NearestAttackableTargetGoal</c>, for <see cref="IAiBuilder.TargetGoals"/>: now and then the mob

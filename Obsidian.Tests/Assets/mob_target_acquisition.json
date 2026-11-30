@@ -365,6 +365,50 @@
       "updates": 40,
       "observed": {
         "afterInsertion": null,
+        "controls": "none",
+        "selectedAtUpdate": 11,
+        "selected": "player"
+      }
+    },
+    {
+      "name": "invisible_unarmoured_player_ten_blocks_away",
+      "player": [
+        0,
+        0,
+        0
+      ],
+      "spawn": [
+        0,
+        0,
+        10
+      ],
+      "invisible": true,
+      "updates": 40,
+      "observed": {
+        "afterInsertion": null,
+        "controls": "none",
+        "selectedAtUpdate": -1,
+        "selected": null
+      }
+    },
+    {
+      "name": "invisible_helmeted_player_ten_blocks_away",
+      "player": [
+        0,
+        0,
+        0
+      ],
+      "spawn": [
+        0,
+        0,
+        10
+      ],
+      "invisible": true,
+      "helmet": true,
+      "updates": 40,
+      "observed": {
+        "afterInsertion": null,
+        "controls": "none",
         "selectedAtUpdate": 11,
         "selected": "player"
       }

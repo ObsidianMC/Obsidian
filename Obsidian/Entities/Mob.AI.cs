@@ -294,9 +294,9 @@ public partial class Mob : IMob
     private int droppedAt;
 
     // A goal's Stop asked to clear the target (see ClearTarget): the count of target changes when it asked. The clear
-    // waits for the selector's tick to end, then raises the event if nothing changed the target since. Only a count
-    // is kept, so the pending clear holds no entity.
-    private int? clearRequestedAt;
+    // waits for the selector's tick to end, then raises the event if nothing changed the target or level since.
+    // The pending clear holds no target entity.
+    private (int Revision, ILevel Level)? clearRequestedAt;
 
     // While the goals stop for a reason that drops the target outright (see CancelGoalsDroppingTarget).
     private bool droppingTarget;
@@ -305,10 +305,10 @@ public partial class Mob : IMob
     {
         targetGoalStarting = true;
         droppedTarget = null;
-        return new TargetGoalStart(this);
+        return new TargetGoalStart(this, Level);
     }
 
-    private sealed class TargetGoalStart(Mob mob) : IDisposable
+    private sealed class TargetGoalStart(Mob mob, ILevel level) : IDisposable
     {
         public void Dispose()
         {
@@ -320,10 +320,11 @@ public partial class Mob : IMob
             if (mob.droppedTarget is IEntity dropped
                 && mob.AttackTarget is null
                 && mob.targetChanges == mob.droppedAt
+                && mob.IsResidentIn(level)
                 && mob.IsValidTarget(dropped))
             {
                 mob.AttackTarget = dropped;
-                mob.clearRequestedAt = mob.targetChanges;
+                mob.clearRequestedAt = (mob.targetChanges, level);
             }
 
             mob.droppedTarget = null;
@@ -366,7 +367,7 @@ public partial class Mob : IMob
         }
 
         if (AttackTarget is not null)
-            clearRequestedAt = targetChanges;
+            clearRequestedAt = (targetChanges, Level);
     }
 
     /// <summary>
@@ -376,12 +377,16 @@ public partial class Mob : IMob
     /// </summary>
     private async ValueTask ApplyRequestedClearAsync()
     {
-        if (clearRequestedAt is not int requestedAt)
+        if (!clearRequestedAt.HasValue)
             return;
 
+        var request = clearRequestedAt.Value;
         clearRequestedAt = null;
-        if (requestedAt != targetChanges || AttackTarget is not IEntity target)
+        if (request.Revision != targetChanges || !IsResidentIn(request.Level)
+            || AttackTarget is not IEntity target)
+        {
             return;
+        }
 
         if (!IsValidTarget(target))
         {
@@ -389,7 +394,7 @@ public partial class Mob : IMob
             return;
         }
 
-        await ChangeTargetAsync(null, TargetReason.Forgotten);
+        await ChangeTargetAsync(null, TargetReason.Forgotten, request.Revision, request.Level);
     }
 
     /// <summary>
@@ -409,6 +414,10 @@ public partial class Mob : IMob
     /// </summary>
     internal void CancelGoalsDroppingTarget(GoalSelector selector)
     {
+        // Cleanup invalidates a suspended start or event even when the interrupted goal already cleared the target.
+        droppedTarget = null;
+        clearRequestedAt = null;
+        targetChanges++;
         droppingTarget = true;
         try
         {
@@ -425,7 +434,17 @@ public partial class Mob : IMob
     /// <see cref="SetTargetAsync"/> does; a target that isn't living, or a mob in no server's level, is set without it.
     /// </summary>
     /// <returns>Whether the target was set: false if a handler cancelled the event.</returns>
-    internal async ValueTask<bool> ChangeTargetAsync(IEntity? target, TargetReason reason)
+    internal ValueTask<bool> ChangeTargetAsync(IEntity? target, TargetReason reason) =>
+        ChangeTargetAsync(target, reason, null, null);
+
+    private bool IsResidentIn(ILevel level) => Alive && !IsRemoved && ReferenceEquals(Level, level)
+        && level is AbstractLevel resident && ReferenceEquals(resident.FindEntity(Uuid), this);
+
+    private async ValueTask<bool> ChangeTargetAsync(
+        IEntity? target,
+        TargetReason reason,
+        int? expectedRevision,
+        ILevel? expectedLevel)
     {
         // A target goal starting stopped the one it interrupts, which cleared the target: the change is from the target
         // that goal dropped, used once.
@@ -454,12 +473,20 @@ public partial class Mob : IMob
             // no longer a valid one: dead, removed, or out of the mob's level.
             if (dropped is not null
                 && targetChanges == changes
+                && IsResidentIn(level)
                 && IsValidTarget(dropped)
                 && ReferenceEquals(level.FindEntity(dropped.Uuid), dropped))
             {
                 AttackTarget = dropped;
             }
 
+            return false;
+        }
+
+        // A deferred clear must not overwrite a reentrant SetTargetAsync or resurrect work after lifecycle cleanup.
+        if (expectedRevision is int revision
+            && (targetChanges != revision || expectedLevel is null || !IsResidentIn(expectedLevel)))
+        {
             return false;
         }
 
