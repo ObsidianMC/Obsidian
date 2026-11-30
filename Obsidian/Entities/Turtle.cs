@@ -232,9 +232,6 @@ internal sealed class TurtleGoHomeGoal(Turtle turtle) : NavigationGoal(turtle, 1
 
     internal bool Stuck => stuck;
 
-    /// <summary>Where the last leg headed, or null before the first.</summary>
-    internal VectorD? Destination { get; private set; }
-
     public override bool CanStart()
     {
         if (turtle.IsBaby)
@@ -278,7 +275,6 @@ internal sealed class TurtleGoHomeGoal(Turtle turtle) : NavigationGoal(turtle, 1
             return default;
         }
 
-        Destination = destination;
         MoveTo(destination);
         return default;
     }
@@ -298,9 +294,6 @@ internal sealed class TurtleTravelGoal(Turtle turtle) : NavigationGoal(turtle, 1
     public override GoalControls Controls => GoalControls.None;
 
     internal bool Stuck => stuck;
-
-    /// <summary>Where the last leg headed, or null before the first.</summary>
-    internal VectorD? Destination { get; private set; }
 
     public override bool CanStart() => !turtle.GoingHome && !turtle.HasEgg && turtle.InWater;
 
@@ -340,7 +333,6 @@ internal sealed class TurtleTravelGoal(Turtle turtle) : NavigationGoal(turtle, 1
             return default;
         }
 
-        Destination = destination;
         MoveTo(destination);
         return default;
     }

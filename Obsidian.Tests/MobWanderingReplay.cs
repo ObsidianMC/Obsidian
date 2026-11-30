@@ -164,86 +164,109 @@ public sealed class MobWanderingReplay
                 Assert.True(rider.Ride(mob, force: true));
             }
             var knot = Leash(context.World, mob, input);
-            RandomStrollGoal goal;
-            if (input.GetProperty("goal").GetString() == "turtle")
-            {
-                var turtle = Assert.IsType<Turtle>(mob);
-                turtle.GoingHome = Bool(input, "goingHome");
-                if (Bool(input, "hasEgg"))
-                {
-                    var property = typeof(Turtle).GetProperty(nameof(Turtle.HasEgg),
-                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
-                    property.SetValue(turtle, true);
-                }
-                goal = RandomStrollGoal.ForAnimal(turtle);
-            }
-            else if (input.GetProperty("goal").GetString() == "land")
-            {
-                var probability = input.TryGetProperty("probability", out var chance) ? chance.GetSingle() : 0.001f;
-                goal = new WaterAvoidingRandomStrollGoal(mob, 1, probability);
-            }
-            else if (input.GetProperty("goal").GetString() == "guardian")
-            {
-                // The guardian's own registered stroll, which its hurt and attack-stop paths trigger.
-                goal = Assert.IsType<Guardian>(mob).StrollGoal!;
-            }
-            else if (input.GetProperty("goal").GetString() == "fish_swim")
-            {
-                goal = new FishSwimGoal(Assert.IsAssignableFrom<Fish>(mob));
-            }
-            else
-            {
-                var interval = input.GetProperty("interval").GetInt32();
-                goal = interval == 120
-                    ? Assert.IsAssignableFrom<RandomStrollGoal>(new AiBuilder(mob).Vanilla.RandomStroll(1))
-                    : new RandomStrollGoal(mob, 1, interval);
-            }
             var hurt = input.TryGetProperty("hurtBeforeSeed", out var damage);
-            if (hurt)
+            // The world is shared by every case, so what this one adds goes even when an assertion fails.
+            try
             {
-                // Hurt first, as the capture does, so the hurt's own draws come before the pinned seed.
-                mob.EntityId = Server.GetNextEntityId();
-                Assert.True(context.World.TryAddEntity(mob));
-                await mob.DamageCombatAsync(mob, 1, DamageKind(damage.GetString()!));
+                await CheckStrollAsync(context, mob, input, hurt, damage);
             }
-            var random = Assert.IsType<MobRandom>(mob.Random);
-            random.SetSeed(input.GetProperty("mobSeed").GetInt64());
-            var triggers = input.TryGetProperty("triggerAt", out var triggerAt)
-                ? triggerAt.EnumerateArray().Select(index => index.GetInt32()).ToHashSet()
-                : [];
-
-            var idle = input.GetProperty("noActionTime").GetInt32();
-            FixtureCases.AssertAll(input.GetProperty("observations").EnumerateArray(),
-                observation => $"tick={observation.GetProperty("tick").GetInt32()}", observation =>
+            finally
+            {
+                mob.EjectPassengers();
+                if (knot is not null)
                 {
-                    mob.NoActionTime = idle;
-                    if (Bool(input, "incrementIdle"))
-                    {
-                        idle += 2;
-                    }
-                    if (triggers.Contains(observation.GetProperty("tick").GetInt32() / 2))
-                    {
-                        goal.Trigger();
-                    }
-                    ApplyLight(context.World, observation, "sampleLight");
-                    var eligible = goal.CanStart();
-                    Assert.Equal(observation.GetProperty("canUse").GetBoolean(), eligible);
-                    if (eligible)
-                    {
-                        Assert.Equal(Position(observation.GetProperty("target")), goal.Destination);
-                    }
-                });
-            Assert.Equal(input.GetProperty("nextRandom").GetInt32(), random.Next());
-            mob.EjectPassengers();
-            if (knot is not null)
-            {
-                context.World.RemoveEntity(knot, transferring: false);
-            }
-            if (hurt)
-            {
-                context.World.RemoveEntity(mob, transferring: false);
+                    context.World.RemoveEntity(knot, transferring: false);
+                }
+                if (hurt)
+                {
+                    context.World.RemoveEntity(mob, transferring: false);
+                }
             }
         });
+    }
+
+    // One stroll case's goal against its captured observations, after its mob, home, rider and lead are set up.
+    private static async Task CheckStrollAsync(
+        RealServerContext context,
+        PathfinderMob mob,
+        JsonElement input,
+        bool hurt,
+        JsonElement damage)
+    {
+        if (input.TryGetProperty("leash", out _))
+        {
+            AssertHome(input.GetProperty("leashHome"), mob);
+        }
+
+        RandomStrollGoal goal;
+        if (input.GetProperty("goal").GetString() == "turtle")
+        {
+            var turtle = Assert.IsType<Turtle>(mob);
+            turtle.GoingHome = Bool(input, "goingHome");
+            if (Bool(input, "hasEgg"))
+            {
+                var property = typeof(Turtle).GetProperty(nameof(Turtle.HasEgg),
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+                property.SetValue(turtle, true);
+            }
+            goal = RandomStrollGoal.ForAnimal(turtle);
+        }
+        else if (input.GetProperty("goal").GetString() == "land")
+        {
+            var probability = input.TryGetProperty("probability", out var chance) ? chance.GetSingle() : 0.001f;
+            goal = new WaterAvoidingRandomStrollGoal(mob, 1, probability);
+        }
+        else if (input.GetProperty("goal").GetString() == "guardian")
+        {
+            // The guardian's own registered stroll, which its hurt and attack-stop paths trigger.
+            goal = Assert.IsType<Guardian>(mob).StrollGoal!;
+        }
+        else if (input.GetProperty("goal").GetString() == "fish_swim")
+        {
+            goal = new FishSwimGoal(Assert.IsAssignableFrom<Fish>(mob));
+        }
+        else
+        {
+            var interval = input.GetProperty("interval").GetInt32();
+            goal = interval == 120
+                ? Assert.IsAssignableFrom<RandomStrollGoal>(new AiBuilder(mob).Vanilla.RandomStroll(1))
+                : new RandomStrollGoal(mob, 1, interval);
+        }
+        if (hurt)
+        {
+            // Hurt first, as the capture does, so the hurt's own draws come before the pinned seed.
+            mob.EntityId = Server.GetNextEntityId();
+            Assert.True(context.World.TryAddEntity(mob));
+            await mob.DamageCombatAsync(mob, 1, DamageKind(damage.GetString()!));
+        }
+        var random = Assert.IsType<MobRandom>(mob.Random);
+        random.SetSeed(input.GetProperty("mobSeed").GetInt64());
+        var triggers = input.TryGetProperty("triggerAt", out var triggerAt)
+            ? triggerAt.EnumerateArray().Select(index => index.GetInt32()).ToHashSet()
+            : [];
+
+        var idle = input.GetProperty("noActionTime").GetInt32();
+        FixtureCases.AssertAll(input.GetProperty("observations").EnumerateArray(),
+            observation => $"tick={observation.GetProperty("tick").GetInt32()}", observation =>
+            {
+                mob.NoActionTime = idle;
+                if (Bool(input, "incrementIdle"))
+                {
+                    idle += 2;
+                }
+                if (triggers.Contains(observation.GetProperty("tick").GetInt32() / 2))
+                {
+                    goal.Trigger();
+                }
+                ApplyLight(context.World, observation, "sampleLight");
+                var eligible = goal.CanStart();
+                Assert.Equal(observation.GetProperty("canUse").GetBoolean(), eligible);
+                if (eligible)
+                {
+                    Assert.Equal(Position(observation.GetProperty("target")), goal.Destination);
+                }
+            });
+        Assert.Equal(input.GetProperty("nextRandom").GetInt32(), random.Next());
     }
 
     [Fact]
@@ -263,62 +286,75 @@ public sealed class MobWanderingReplay
             var mob = CreateMob(context, input);
             mob.EntityId = Server.GetNextEntityId();
             Assert.True(context.World.TryAddEntity(mob));
-            if (Bool(input, "baby"))
+            // The world is shared by every case, so the mob and its rider go even when an assertion fails.
+            try
             {
-                Assert.IsAssignableFrom<AgeableMob>(mob).IsBaby = true;
+                await CheckPanicAsync(context, mob, input);
             }
-            if (input.TryGetProperty("controller", out var controller))
+            finally
             {
-                var rider = EntitySpawner.CreateMob(context.World, EntityKind(controller.GetString()!))!;
-                Assert.True(rider.Ride(mob, force: true));
+                mob.EjectPassengers();
+                context.World.RemoveEntity(mob, transferring: false);
             }
-            var damage = input.GetProperty("damage");
-            if (damage.ValueKind != JsonValueKind.Null)
-            {
-                var attacker = input.TryGetProperty("attacker", out var by) ? SourceEntity(context, by) : mob;
-                var direct = input.TryGetProperty("direct", out var through) ? SourceEntity(context, through) : null;
-                await mob.DamageCombatAsync(attacker, 1, DamageKind(damage.GetString()!), directSource: direct);
-            }
-            // Reversing and stopping the overworld clock must preserve the captured game-time damage window.
-            context.World.Time = 0;
-            context.World.LevelData.WorldClocks.States[WorldClocks.Overworld].Rate = 0;
-            mob.FireTicks = Bool(input, "fire") ? 100 : 0;
-            mob.Burning = Bool(input, "fire");
-            var random = Assert.IsType<MobRandom>(mob.Random);
-            random.SetSeed(input.GetProperty("mobSeed").GetInt64());
-            PanicGoal goal;
-            if (Bool(input, "registered"))
-            {
-                // The species' own registered panic goal, at its captured priority and speed.
-                var entry = RegisteredGoal(mob, "minecraft:panic");
-                goal = Assert.IsType<PanicGoal>(entry.Goal);
-                Assert.Equal(input.GetProperty("priority").GetInt32(), entry.Priority);
-                Assert.Equal(input.GetProperty("speed").GetSingle(), goal.PanicSpeed);
-            }
-            else if (input.TryGetProperty("tag", out var tag))
-            {
-                goal = Assert.IsType<PanicGoal>(new AiBuilder(mob).Vanilla.Panic(1.25f, tag.GetString()!));
-            }
-            else
-            {
-                goal = Assert.IsType<PanicGoal>(new AiBuilder(mob).Vanilla.Panic(1.25f));
-            }
-
-            FixtureCases.AssertAll(input.GetProperty("observations").EnumerateArray(),
-                observation => $"tick={observation.GetProperty("tick").GetInt32()}", observation =>
-                {
-                    context.World.LevelData.GameTime = 1000 + observation.GetProperty("tick").GetInt32();
-                    var eligible = goal.CanStart();
-                    Assert.Equal(observation.GetProperty("canUse").GetBoolean(), eligible);
-                    if (eligible)
-                    {
-                        Assert.Equal(Position(observation.GetProperty("target")), goal.Destination);
-                    }
-                });
-            Assert.Equal(input.GetProperty("nextRandom").GetInt32(), random.Next());
-            mob.EjectPassengers();
-            context.World.RemoveEntity(mob, transferring: false);
         });
+    }
+
+    // One panic case's goal against its captured observations, after its mob is in the world.
+    private static async Task CheckPanicAsync(RealServerContext context, PathfinderMob mob, JsonElement input)
+    {
+        if (Bool(input, "baby"))
+        {
+            Assert.IsAssignableFrom<AgeableMob>(mob).IsBaby = true;
+        }
+        if (input.TryGetProperty("controller", out var controller))
+        {
+            var rider = EntitySpawner.CreateMob(context.World, EntityKind(controller.GetString()!))!;
+            Assert.True(rider.Ride(mob, force: true));
+        }
+        var damage = input.GetProperty("damage");
+        if (damage.ValueKind != JsonValueKind.Null)
+        {
+            var attacker = input.TryGetProperty("attacker", out var by) ? SourceEntity(context, by) : mob;
+            var direct = input.TryGetProperty("direct", out var through) ? SourceEntity(context, through) : null;
+            await mob.DamageCombatAsync(attacker, 1, DamageKind(damage.GetString()!), directSource: direct);
+        }
+        // Reversing and stopping the overworld clock must preserve the captured game-time damage window.
+        context.World.Time = 0;
+        context.World.LevelData.WorldClocks.States[WorldClocks.Overworld].Rate = 0;
+        mob.FireTicks = Bool(input, "fire") ? 100 : 0;
+        mob.Burning = Bool(input, "fire");
+        var random = Assert.IsType<MobRandom>(mob.Random);
+        random.SetSeed(input.GetProperty("mobSeed").GetInt64());
+        PanicGoal goal;
+        if (Bool(input, "registered"))
+        {
+            // The species' own registered panic goal, at its captured priority and speed.
+            var entry = RegisteredGoal(mob, "minecraft:panic");
+            goal = Assert.IsType<PanicGoal>(entry.Goal);
+            Assert.Equal(input.GetProperty("priority").GetInt32(), entry.Priority);
+            Assert.Equal(input.GetProperty("speed").GetSingle(), goal.PanicSpeed);
+        }
+        else if (input.TryGetProperty("tag", out var tag))
+        {
+            goal = Assert.IsType<PanicGoal>(new AiBuilder(mob).Vanilla.Panic(1.25f, tag.GetString()!));
+        }
+        else
+        {
+            goal = Assert.IsType<PanicGoal>(new AiBuilder(mob).Vanilla.Panic(1.25f));
+        }
+
+        FixtureCases.AssertAll(input.GetProperty("observations").EnumerateArray(),
+            observation => $"tick={observation.GetProperty("tick").GetInt32()}", observation =>
+            {
+                context.World.LevelData.GameTime = 1000 + observation.GetProperty("tick").GetInt32();
+                var eligible = goal.CanStart();
+                Assert.Equal(observation.GetProperty("canUse").GetBoolean(), eligible);
+                if (eligible)
+                {
+                    Assert.Equal(Position(observation.GetProperty("target")), goal.Destination);
+                }
+            });
+        Assert.Equal(input.GetProperty("nextRandom").GetInt32(), random.Next());
     }
 
     [Fact]
@@ -341,32 +377,45 @@ public sealed class MobWanderingReplay
             threat.EntityId = Server.GetNextEntityId();
             Assert.True(context.World.TryAddEntity(threat));
 
-            // The species' own registered avoid goal for the captured class: its first is the bare id.
-            var avoided = input.GetProperty("avoid").GetString()!;
-            var id = (input.GetProperty("mob").GetString(), avoided) switch
+            // The world is shared by every case, so a threat left behind would be a later case's threat too.
+            try
             {
-                ("creeper", "ocelot") or ("wandering_trader", "zombie") => "minecraft:avoid_entity",
-                _ => "minecraft:avoid_entity_" + avoided
-            };
-            var goal = Assert.IsType<AvoidEntityGoal>(RegisteredGoal(mob, id).Goal);
-            var random = Assert.IsType<MobRandom>(mob.Random);
-            random.SetSeed(input.GetProperty("mobSeed").GetInt64());
-
-            FixtureCases.AssertAll(input.GetProperty("observations").EnumerateArray().Select((value, index) => (value, index)),
-                call => $"call={call.index}", call =>
-                {
-                    var observation = call.value;
-                    var eligible = goal.CanStart();
-                    Assert.Equal(observation.GetProperty("canUse").GetBoolean(), eligible);
-                    if (eligible)
-                    {
-                        Assert.Equal(BlockPosition(observation.GetProperty("target")),
-                            (Vector)goal.Destination.Floor());
-                    }
-                });
-            Assert.Equal(input.GetProperty("nextRandom").GetInt32(), random.Next());
-            context.World.RemoveEntity(threat, transferring: false);
+                CheckAvoid(mob, input);
+            }
+            finally
+            {
+                context.World.RemoveEntity(threat, transferring: false);
+            }
         });
+    }
+
+    // One avoid case's goal against its captured observations, with its threat in the world.
+    private static void CheckAvoid(PathfinderMob mob, JsonElement input)
+    {
+        // The species' own registered avoid goal for the captured class: its first is the bare id.
+        var avoided = input.GetProperty("avoid").GetString()!;
+        var id = (input.GetProperty("mob").GetString(), avoided) switch
+        {
+            ("creeper", "ocelot") or ("wandering_trader", "zombie") => "minecraft:avoid_entity",
+            _ => "minecraft:avoid_entity_" + avoided
+        };
+        var goal = Assert.IsType<AvoidEntityGoal>(RegisteredGoal(mob, id).Goal);
+        var random = Assert.IsType<MobRandom>(mob.Random);
+        random.SetSeed(input.GetProperty("mobSeed").GetInt64());
+
+        FixtureCases.AssertAll(input.GetProperty("observations").EnumerateArray().Select((value, index) => (value, index)),
+            call => $"call={call.index}", call =>
+            {
+                var observation = call.value;
+                var eligible = goal.CanStart();
+                Assert.Equal(observation.GetProperty("canUse").GetBoolean(), eligible);
+                if (eligible)
+                {
+                    Assert.Equal(BlockPosition(observation.GetProperty("target")),
+                        (Vector)goal.Destination.Floor());
+                }
+            });
+        Assert.Equal(input.GetProperty("nextRandom").GetInt32(), random.Next());
     }
 
     [Fact]
@@ -448,9 +497,9 @@ public sealed class MobWanderingReplay
 
                 await goal.TickAsync();
 
-                var destination = goHome ? ((TurtleGoHomeGoal)goal).Destination : ((TurtleTravelGoal)goal).Destination;
+                // The capture reads the navigator's stored target, which only a path the search found sets.
                 var stuck = goHome ? ((TurtleGoHomeGoal)goal).Stuck : ((TurtleTravelGoal)goal).Stuck;
-                Assert.Equal(OptionalBlock(input.GetProperty("moveTarget")), (Vector?)destination?.Floor());
+                Assert.Equal(OptionalBlock(input.GetProperty("moveTarget")), turtle.NavigationBackend.TargetCell);
                 Assert.Equal(input.GetProperty("stuck").GetBoolean(), stuck);
                 Assert.Equal(input.GetProperty("canContinue").GetBoolean(), goal.CanContinue());
             }
@@ -520,32 +569,6 @@ public sealed class MobWanderingReplay
         });
     }
 
-    // TargetingConditions tests distance only for a positive range, so a tempt range of 0 tempts from any distance.
-    [Fact]
-    public async Task HappyGhastWithZeroTemptRangeIsTemptedFromAnyDistance()
-    {
-        await using var context = TestServerFactory.CreateServer($"happy-ghast-tempt-{Guid.NewGuid():N}");
-        var ghast = Assert.IsType<HappyGhast>(EntitySpawner.CreateMob(context.World, EntityType.HappyGhast));
-        ghast.Position = new VectorD(4.5, 70, 4.5);
-        ghast.InitializeAi(false);
-        Assert.True(ghast.TryUpdateAttribute("minecraft:tempt_range", 0)
-            || ghast.TryAddAttribute("minecraft:tempt_range", 0));
-        Assert.Equal(0, ghast.GetAttributeValue("minecraft:tempt_range"));
-
-        var player = TestServerFactory.CreateConnectedPlayer(context.Server, context.World, "far-tempting",
-            new VectorD(44.5, 70, 4.5));
-        player.Inventory.SetItem(player.CurrentHeldItemSlot, new ItemStack(ItemsRegistry.Get("minecraft:snowball")));
-        Assert.True(context.World.TryAddPlayer(player));
-        try
-        {
-            Assert.True(RegisteredGoal(ghast, "minecraft:tempt").Goal.CanStart());
-        }
-        finally
-        {
-            context.World.TryRemovePlayer(player);
-        }
-    }
-
     // The move control wanting the ghast's own position: the zero travel normalizes to no push, never NaN.
     private static void CheckMoveToSelf(HappyGhast ghast, JsonElement input)
     {
@@ -561,9 +584,17 @@ public sealed class MobWanderingReplay
         Assert.Equal(input.GetProperty("nextRandom").GetInt32(), random.Next());
     }
 
-    // The adult's registered tempt goal against one player, holding the captured item and maybe sneaking.
+    // The adult's registered tempt goal against one player, holding the captured item and maybe sneaking, with the
+    // captured tempt range when the case sets one.
     private static void CheckTempt(RealServerContext context, HappyGhast ghast, JsonElement input)
     {
+        if (input.TryGetProperty("temptRange", out var temptRange))
+        {
+            var range = temptRange.GetSingle();
+            Assert.True(ghast.TryUpdateAttribute("minecraft:tempt_range", range)
+                || ghast.TryAddAttribute("minecraft:tempt_range", range));
+        }
+
         var player = TestServerFactory.CreateConnectedPlayer(context.Server, context.World, "tempting",
             Position(input.GetProperty("player")));
         if (input.TryGetProperty("item", out var item))
@@ -804,7 +835,6 @@ public sealed class MobWanderingReplay
         {
             mob.DropLeash(false);
         }
-        AssertHome(input.GetProperty("leashHome"), mob);
         return knot;
     }
 

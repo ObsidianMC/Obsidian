@@ -24538,6 +24538,31 @@
         }
       ],
       "nextRandom": -1149713343
+    },
+    {
+      "name": "tempt_zero_range_40",
+      "mode": "tempt",
+      "temptRange": 0,
+      "player": [
+        40.5,
+        70,
+        0.5
+      ],
+      "item": "snowball",
+      "calls": 1,
+      "mob": "happy_ghast",
+      "position": [
+        0.5,
+        70,
+        0.5
+      ],
+      "mobSeed": 17,
+      "observations": [
+        {
+          "canUse": true
+        }
+      ],
+      "nextRandom": -1149713343
     }
   ]
 }

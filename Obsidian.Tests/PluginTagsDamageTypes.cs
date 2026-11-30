@@ -48,9 +48,11 @@ public sealed class PluginTagsDamageTypes
 
         try
         {
-            PluginTags.Apply(
-                [PluginTags.FromEntries(PluginTags.DamageType, Tag, "tests", ["minecraft:freeze"])],
-                NullLogger.Instance);
+            // The plugin's file, found by its path and parsed as a data pack tag file.
+            var (_, registry, identifier) = Assert.Single(
+                PluginTags.FindFiles(["data/tagtests/tags/damage_type/frightening.json"]));
+            var file = PluginTags.Parse(registry, identifier, "tests", """{ "values": ["minecraft:freeze"] }"""u8);
+            PluginTags.Apply([file], NullLogger.Instance);
 
             var freeze = CodecRegistry.DamageType.All["minecraft:freeze"].Id;
             Assert.True(TagsRegistry.Contains(PluginTags.DamageType, Tag, freeze));

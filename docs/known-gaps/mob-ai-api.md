@@ -36,6 +36,9 @@
   `IEntity.Navigator` stay, and keep working, until the 26.3 port ships (the plan's open question 4).
 - Movement and navigation speeds must be finite and not negative, but have no upper bound, as vanilla's speed
   modifiers have none. A huge speed, such as `1e30f`, overflows the mob's acceleration.
+- An adult happy ghast's move control ignores the speed `IMobControls.MoveTo` passes, as vanilla's
+  `GhastMoveControl` does: every push toward the wanted position is its flying speed times 5/3, so a speed of 0 still
+  moves it.
 - A plugin unloading while the mob's navigation tick runs cancels its pending `MoveToAsync` at once, but the await
   resumes only when that tick returns. A plugin callback that blocks inside the tick delays it, as it delays the
   level's tick.

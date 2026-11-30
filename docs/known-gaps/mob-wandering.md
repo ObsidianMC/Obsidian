@@ -110,6 +110,18 @@ goal's control flags.
   snowball tempts it at 12.5 blocks but not at 17.5; a sneaking one at 12.5 but not at 14.5. An empty hand doesn't.
 - The turtle's go-home and travel goals claim no flags.
 
+### A zero tempt range
+
+This case was added later and captured twice with the same result, alongside a re-capture of every turtleGoals case,
+which came out unchanged: SHA-256 `CC4D0521250FC3159158DB8C211FE27F11A20243276BB9C118C93A0290E0F559`.
+
+| Group | Cases | Mob seed |
+|---|---|---|
+| happyGhast | tempt_zero_range_40 | 17 |
+
+- With its `minecraft:tempt_range` base set to 0, the adult happy ghast is tempted by a player holding a snowball
+  40.5 blocks away: vanilla's targeting tests distance only for a positive range.
+
 ## What the captured paths match
 
 | Behavior | Vanilla reference |
@@ -245,6 +257,10 @@ the replay checks its removal decision, idle counter and next signed integer tog
   its block once it has none. Not wired: the wandering trader spawner's 16-block home, the nautilus, and the
   brain-driven mobs. Obsidian's lead breaks past 10 blocks, where vanilla's snaps past 12. The elder guardian sets
   its home at the start of its tick rather than after its goals run.
+- An adult happy ghast saved before it kept vanilla's `home_pos` and `home_radius` had its home as `ObsidianHome`,
+  which isn't read any more. Such a ghast has no home when it loads, so `checkRestriction` homes it where it is. The
+  old home had no saved radius, and the old code steered the ghast back within 32 or 64 blocks of it, so the home
+  moves once, by about that much at most.
 - Turtle's go-home and travel goals are vanilla's goal-driven ones, captured through canUse, start and the first
   tick. Like vanilla's, they hold no controls, so they run beside the goal that moves the turtle, and stopping
   either one leaves that goal's path alone. Whole journeys, how the navigator swims each leg, and laying the egg on

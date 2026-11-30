@@ -462,10 +462,19 @@ public final class MobWanderingFixtures {
                 if (sampledLight != null) {
                     input.add("tickLight", sampledLight);
                     sampledLight = null;
+                } else {
+                    // A re-captured row that no longer samples light keeps none from an earlier run.
+                    input.remove("tickLight");
                 }
                 input.add("moveTarget", blockArray(turtle.getNavigation().getTargetPos()));
                 input.addProperty("stuck", (boolean)get(goal, goal.getClass(), "stuck"));
                 input.addProperty("canContinue", goal.canContinueToUse());
+            } else {
+                // A re-captured row whose goal no longer starts keeps none of an earlier run's start outputs.
+                for (var output : new String[]{"goingHomeAfterStart", "travelPosAfterStart", "tickLight",
+                    "moveTarget", "stuck", "canContinue"}) {
+                    input.remove(output);
+                }
             }
             input.addProperty("nextRandom", turtle.getRandom().nextInt());
         }
@@ -548,6 +557,10 @@ public final class MobWanderingFixtures {
                 new net.minecraft.world.item.ItemStack(item));
         }
         player.setShiftKeyDown(bool(input, "sneaking"));
+        if (input.has("temptRange")) {
+            ghast.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.TEMPT_RANGE)
+                .setBaseValue(input.get("temptRange").getAsDouble());
+        }
         level.players().add(player);
         var goal = (net.minecraft.world.entity.ai.goal.Goal)registered(ghast,
             net.minecraft.world.entity.ai.goal.TemptGoal.class);
