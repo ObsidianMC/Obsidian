@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Obsidian.API;
 using Obsidian.API.ChunkData;
 using Obsidian.API.Inventory;
+using Obsidian.API.Inventory.DataComponents;
 using Obsidian.API.Registries;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
@@ -100,7 +101,7 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
                 CompareMotion(observed.GetProperty("ravagerMotion"), ravagerMotion, differences);
                 break;
             case "ordinary":
-                var ordinary = Ordinary(world, Number(scenario, "resistance"));
+                var ordinary = Ordinary(world, scenario);
                 CompareMotion(observed, ordinary, differences);
                 break;
             case "water":
@@ -203,11 +204,28 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
         }
     }
 
-    private static VectorD Ordinary(World world, double resistance)
+    private static VectorD Ordinary(World world, JsonElement scenario)
     {
         var cow = CreateMob<Cow>(world, EntityType.Cow, Origin);
         cow.MovementFlags = MovementFlags.OnGround;
-        SetAttribute(cow, Resistance, resistance);
+        Assert.True(cow.TryUpdateAttribute(Resistance, scenario.GetProperty("resistance").GetSingle()));
+        if (scenario.TryGetProperty("bootResistance", out var bootResistance))
+        {
+            var modifier = new AttributeModifier
+            {
+                Id = AttributeIds.KnockbackResistance,
+                Name = "capture:boot_resistance",
+                Value = bootResistance.GetDouble(),
+                Operation = AttributeOperation.Add,
+                Slot = AttributeSlot.Feet
+            };
+            var boots = new ItemStack(ItemsRegistry.IronBoots, 1, ComponentBuilder.AttributeModifiers with
+            {
+                Value = [modifier]
+            });
+            cow.SetEquipment(EquipmentSlot.Boots, boots);
+        }
+
         CombatEffects.Knockback(cow, new VectorD(1, 0, 0), 0.5);
         return cow.Motion;
     }

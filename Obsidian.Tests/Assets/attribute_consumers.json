@@ -307,6 +307,17 @@
       }
     },
     {
+      "name": "ordinary_armor_resistance_clamped_at_minimum",
+      "kind": "ordinary",
+      "resistance": -2,
+      "bootResistance": -1,
+      "observed": {
+        "motionX": 1.5,
+        "motionY": 0.4,
+        "motionZ": 0.0
+      }
+    },
+    {
       "name": "ordinary_full_resistance",
       "kind": "ordinary",
       "resistance": 1,

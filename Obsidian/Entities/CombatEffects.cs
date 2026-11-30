@@ -140,11 +140,16 @@ internal static class CombatEffects
 
     internal static void Knockback(Living target, VectorD direction, double strength)
     {
+        const string resistanceAttribute = "minecraft:knockback_resistance";
         // A player's worn items are in its attributes' modifiers; a mob's are added here.
-        var resistance = target is IPlayer
-            ? target.GetAttributeValueDouble("minecraft:knockback_resistance")
-            : target.GetAttributeValueDouble("minecraft:knockback_resistance")
-                + Armor(target).Sum(entry => CombatItems.Attribute(entry.Item, "knockback_resistance", entry.Slot));
+        var resistance = target.GetAttributeValueDouble(resistanceAttribute);
+        if (target is not IPlayer)
+        {
+            var armorResistance = Armor(target)
+                .Sum(entry => CombatItems.Attribute(entry.Item, "knockback_resistance", entry.Slot));
+            resistance = VanillaAttributes.Sanitize(resistanceAttribute, resistance + armorResistance);
+        }
+
         strength *= 1 - resistance;
         var horizontal = Math.Sqrt(direction.X * direction.X + direction.Z * direction.Z);
         if (strength <= 0 || horizontal < 0.00001) return;

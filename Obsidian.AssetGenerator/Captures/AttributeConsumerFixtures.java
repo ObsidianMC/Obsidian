@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
@@ -26,6 +27,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.EquipmentSlotGroup;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.behavior.warden.SonicBoom;
@@ -35,6 +38,7 @@ import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.projectile.hurtingprojectile.windcharge.BreezeWindCharge;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -99,7 +103,7 @@ public final class AttributeConsumerFixtures {
             case "sonic" -> knockback(sonic(level, 0), sonic(level, number(input, "resistance")));
             case "roar" -> motion(roar(level, number(input, "resistance"), optionalNumber(input, "distance", 1)));
             case "ravager_melee" -> ravagerMelee(level, input);
-            case "ordinary" -> motion(ordinary(level, number(input, "resistance")));
+            case "ordinary" -> motion(ordinary(level, input));
             case "water" -> movement(level, input, false);
             case "lava" -> movement(level, input, true);
             case "squid" -> squid(level, input);
@@ -176,11 +180,28 @@ public final class AttributeConsumerFixtures {
         return result;
     }
 
-    private static Vec3 ordinary(ServerLevel level, double resistance) {
+    private static Vec3 ordinary(ServerLevel level, JsonObject input) throws ReflectiveOperationException {
         var target = EntityTypes.COW.create(level, EntitySpawnReason.COMMAND);
         target.setPos(ORIGIN);
         target.setOnGround(true);
-        target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(resistance);
+        var resistance = target.getAttribute(Attributes.KNOCKBACK_RESISTANCE);
+        resistance.setBaseValue(number(input, "resistance"));
+        if (input.has("bootResistance")) {
+            var id = Identifier.parse("capture:boot_resistance");
+            var modifier = new AttributeModifier(id, number(input, "bootResistance"),
+                AttributeModifier.Operation.ADD_VALUE);
+            var boots = new ItemStack(Items.IRON_BOOTS);
+            boots.set(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY.withModifierAdded(
+                Attributes.KNOCKBACK_RESISTANCE, modifier, EquipmentSlotGroup.FEET));
+            target.setItemSlot(EquipmentSlot.FEET, boots);
+
+            var updateEquipment = LivingEntity.class.getDeclaredMethod("detectEquipmentUpdates");
+            updateEquipment.setAccessible(true);
+            updateEquipment.invoke(target);
+            if (!resistance.hasModifier(id)) {
+                throw new IllegalStateException("The boots did not contribute their resistance modifier");
+            }
+        }
         target.knockback(0.5, -1, 0, level.damageSources().generic(), 1);
         return target.getDeltaMovement();
     }
