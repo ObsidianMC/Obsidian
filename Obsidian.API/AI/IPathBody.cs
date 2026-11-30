@@ -44,17 +44,18 @@ public interface IPathBody
     bool CanOpenDoors { get; }
 
     /// <summary>
-    /// Gets whether ground navigation may start at the water surface.
+    /// Gets whether ground navigation may start at the water surface, and flying navigation from water.
     /// </summary>
     bool CanFloat { get; }
 
     /// <summary>
-    /// Gets whether underwater navigation searches the swimming volume.
+    /// Gets whether the body searches with vanilla's swimming node evaluator while it is in water.
     /// </summary>
     bool SwimmingNavigation { get; }
 
     /// <summary>
-    /// Gets whether navigation searches a three-dimensional flying volume.
+    /// Gets whether the body searches with vanilla's flying node evaluator. It takes precedence over
+    /// <see cref="SwimmingNavigation"/>.
     /// </summary>
     bool FlyingNavigation { get; }
 

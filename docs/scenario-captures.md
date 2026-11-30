@@ -1315,6 +1315,49 @@ entity reference. These are host lifecycle assertions rather than additional han
 These captures exercise the raw ground search and controlled navigation, not every mob's specialized evaluator or
 ordinary movement physics. Remaining differences are listed in [mob navigation gaps](known-gaps/mob-navigation.md).
 
+## Deterministic volume navigation
+
+`Assets/volume_navigation_paths.json` is recorded by
+`Obsidian.AssetGenerator/Captures/VolumeNavigationFixtures.java` against the same cached 26.3 server and jar
+(`a362163eec5d1612d520772bc16e5b39c09e3b234fdc045f56bf544284ee8ae6`). Run only this capture with Java 25 installed:
+
+```powershell
+./Obsidian.AssetGenerator/Captures/CaptureVolumeNavigation.ps1
+```
+
+The script takes the same `-Cache` and `-Fixture` parameters as the ground capture, uses its own scratch world and
+regenerates nothing else. No mob's AI runs: the probe ticks only what each case names. Before each case it resets
+`(-24,60,-24)..(48,80,24)` to stone at y=64 with air above, then applies the case's `fills`, which take the same
+`min`/`max`/`block` form. Cases may place the mob `inWater` or `airborne`, and `baby` creates a
+baby. A small flier that can't start in its own cell draws its start from its random; `seed` seeds that random just
+before the search or request.
+
+| Section | Input | Captured |
+| --- | --- | --- |
+| `setup` | `mob` | Navigation `kind` (from `createNavigation`), `canFloat`, `canOpenDoors`, `requiredPathLength` and the constructor `malus` for every path type |
+| `searches` | `mob`, `start`, `target`, `followRange`, `requiredLength`, `reach`, optional `canFloat`, `canOpenDoors`, `malus`, and `evaluator: "fly"` for an explicit `FlyNodeEvaluator` | `effectiveCanFloat`/`effectiveCanOpenDoors` the evaluator holds, `nodes` with their `types`, `reached`, `visited` and `waterMalusAfter`, the water malus once the search has prepared the mob |
+| `requests` | `mob`, `start`, `request`, `reach`, `steps` that may set `position` and `onGround` and then run `ticks` navigation ticks | Per step: `nodes`, `reached`, `next`, `done`, `target` and `wanted`, the position navigation last sent the move control |
+| `controls` | `mob`, `start`, `request`, `reach`, `ticks`, `checkpoints` | `observations` at each checkpoint tick: the request checkpoint fields and the `speed` the move control stored |
+
+Searches go through the mob's own navigation's evaluator with the flags set through that navigation, as a plugin's
+rules would set them. They cover bees and parrots through gaps, over lava, past closed doors and fences and to
+unreachable targets, with and without floating in water; a parrot opening a door; a forbidden walkable type; an
+allay's far target; a baby
+happy ghast in a gap; an adult happy ghast at a pillar with an explicit flying evaluator; cod, dolphins and squid in
+open and narrow water, a guardian and a tadpole in open water and an elder guardian in a narrow channel; a dolphin
+breaching, a cod held under the surface and a dolphin whose breach malus is forbidden; turtles, frogs, axolotls and drowned crossing land and
+water, drowned at closed doors with and without opening, a turtle at an open door; and the axolotl's water malus
+after its search. Requests replay each navigation's path updates, direct moves and target cell for bees, a parrot
+over water, cod in open and narrow water and out of it, a dolphin at the surface, a turtle and a frog, and cauldron
+trimming for a zombie and a parrot. Controls tick navigation, then the move control, once per game tick for 105
+ticks without moving the mob, so a dolphin and a cod become stuck from the speed `SmoothSwimmingMoveControl` and
+`FishMoveControl` store.
+
+`VanillaVolumeNavigationPaths.ReplayVolumeNavigation` replays every section in one test and aggregates the
+failures. Obsidian's volume control forgets its wanted position once it has moved, so the controls replay compares
+everything except `wanted`. The fixture is embedded, as the ground fixture is. Remaining differences are listed in
+[mob navigation gaps](known-gaps/mob-navigation.md).
+
 ## Seeded mob goal decisions
 
 `Obsidian.Tests/Assets/mob_wandering.json` is recorded by

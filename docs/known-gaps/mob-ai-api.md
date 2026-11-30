@@ -6,12 +6,7 @@
 - `IMobNavigation`, `IMob.Navigation`, `IMob.Controls`, `IAiBuilder.Navigation` and `PathRules` are available,
   including `MoveToAsync` cancellation on replacement, stop, token cancellation, removal, level change and plugin
   unload. The detached public `Navigator()` constructor and public `IsNavigating` setter are gone.
-- `PathRules` has no independent `CanPassDoors` flag. Obsidian always passes open doors, matching vanilla's
-  default; its evaluator cannot disable that separately. `CanOpenDoors` controls closed wooden doors. Mobs without
-  a pathfinding body expose navigation but return no path; they cannot set a path-node malus.
-- `PathRules` applies to ground searches only. Flying and underwater swimming volume searches ignore node malus
-  (including -1), door settings, floating and fall limits; they use collision and fluid clearance. Honouring those
-  settings needs separate volume-search work and parity validation.
+- Mobs without a pathfinding body expose navigation but return no path; they cannot set a path-node malus.
 - Navigation ownership is the plugin call active when `MoveToAsync` starts, independent of how its ValueTask is
   awaited or bridged with `AsTask`. A move started without a known plugin call is cancelled on every plugin unload.
   Cancellation runs before active plugin calls drain, so an unloading command awaiting a paused move can finish.
