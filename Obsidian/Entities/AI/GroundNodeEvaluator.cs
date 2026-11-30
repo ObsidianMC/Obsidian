@@ -10,9 +10,9 @@ namespace Obsidian.Entities.AI;
 /// </summary>
 internal sealed class PathNode(Vector cell, VectorD position)
 {
-    public Vector Cell { get; } = cell;
+    public Vector Cell { get; private set; } = cell;
 
-    public VectorD Position { get; } = position;
+    public VectorD Position { get; private set; } = position;
 
     public PathType Type { get; set; } = PathType.BLOCKED;
 
@@ -29,6 +29,21 @@ internal sealed class PathNode(Vector cell, VectorD position)
     public float Walked { get; set; }
 
     public int QueueIndex { get; set; } = -1;
+
+    // A pooled node starts exactly as a new one does; no search state survives into its next cell.
+    public void Reset(Vector cell)
+    {
+        Cell = cell;
+        Position = new VectorD(cell.X + 0.5, cell.Y, cell.Z + 0.5);
+        Type = PathType.BLOCKED;
+        CostMalus = 0;
+        Closed = false;
+        Parent = null;
+        Cost = 0;
+        Estimate = 0;
+        Walked = 0;
+        QueueIndex = -1;
+    }
 }
 
 /// <summary>
@@ -44,6 +59,7 @@ internal class GroundNodeEvaluator(IPathBody body) : INodeEvaluator
 #pragma warning restore CS0618
 {
     private readonly Dictionary<Vector, PathNode> nodes = [];
+    private readonly PathNodePool nodePool = new();
     private readonly Dictionary<Vector, (PathType Type, float Cost)> cells = [];
 
     // Direction.Plane.HORIZONTAL: north, east, south, west. Each diagonal pairs a direction with the next one
@@ -72,6 +88,7 @@ internal class GroundNodeEvaluator(IPathBody body) : INodeEvaluator
     public virtual void Prepare()
     {
         nodes.Clear();
+        nodePool.Reset();
         cells.Clear();
         width = body.Dimension.Width;
         height = body.Dimension.Height;
@@ -88,7 +105,7 @@ internal class GroundNodeEvaluator(IPathBody body) : INodeEvaluator
     {
         if (!nodes.TryGetValue(cell, out var node))
         {
-            node = new PathNode(cell, new VectorD(cell.X + 0.5, cell.Y, cell.Z + 0.5));
+            node = nodePool.Take(cell);
             nodes.Add(cell, node);
         }
 

@@ -81,3 +81,28 @@ For `FluidContact`, `dotnet build Obsidian.MobAiBench -c Release` exited 0
 and search count. Allocation was `517561.2700` → `467385.2700` bytes/tick; navigation allocation
 remained `102935.8900` bytes/tick. Braces were added to the two changed multi-line cache guards to
 follow the repository's style; this does not change their Release behavior.
+
+Fluid timing was `1.9855` → `1.9457` ms/tick and `0.6224` → `0.6233` navigation ms/tick.
+The same focused test command exited 0:
+`Passed!  - Failed:     0, Passed:    61, Skipped:     0, Total:    61, Duration: 6 s - Obsidian.Tests.dll (net11.0)`.
+`git diff --check`, staging the two changed cache files plus benchmark results, and committing all exited 0:
+`[perf/mob-ai-search-allocations 5c8e50c80] perf(ai): cache fluid contact in thread-local value snapshots`.
+
+For pooled nodes, `dotnet build Obsidian.MobAiBench -c Release` exited 0
+(`162 Warning(s)`, `0 Error(s)`).
+
+`Compare.ps1` with prefix `Obsidian.MobAiBench/results/paired-05-nodes` exited 0; all fourteen samples
+retained the fingerprint and search count. Allocation was `467385.2700` → `385572.1100` bytes/tick,
+`102935.8900` → `21122.7300` navigation bytes/tick. Timing was `1.9341` → `1.9070` ms/tick,
+`0.6181` → `0.6132` navigation ms/tick.
+
+Final required commands, run sequentially after the node candidate:
+
+| Command | Exit | Copied key output |
+| --- | ---: | --- |
+| `dotnet build Obsidian.slnx -c Release` | 0 | `423 Warning(s)`; `0 Error(s)`; `Time Elapsed 00:00:08.53` |
+| Focused navigation command above, with the worktree `.artifacts` path | 0 | `Passed!  - Failed:     0, Passed:    61, Skipped:     0, Total:    61, Duration: 6 s - Obsidian.Tests.dll (net11.0)` |
+| `dotnet test Obsidian.Tests --filter "FullyQualifiedName~MobWanderingReplay"` (default paths) | 0 | `Passed!  - Failed:     0, Passed:     9, Skipped:     0, Total:     9, Duration: 4 s - Obsidian.Tests.dll (net11.0)` |
+
+The required filters include both captured vanilla navigation fixture replays and the navigation concurrency and
+robustness tests. No captures or tests were modified.

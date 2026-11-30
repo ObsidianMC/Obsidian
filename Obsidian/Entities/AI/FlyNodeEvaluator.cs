@@ -20,6 +20,7 @@ internal sealed class FlyNodeEvaluator(IPathBody body) : INodeEvaluator, PathTyp
     private const float InflatedStartSize = 1.1f;
 
     private readonly Dictionary<Vector, PathNode> nodes = [];
+    private readonly PathNodePool nodePool = new();
     private readonly Dictionary<Vector, PathType> boxTypes = [];
     private readonly Dictionary<Vector, PathType> cellTypes = [];
     private int minimumY;
@@ -29,6 +30,7 @@ internal sealed class FlyNodeEvaluator(IPathBody body) : INodeEvaluator, PathTyp
     public void Prepare()
     {
         nodes.Clear();
+        nodePool.Reset();
         boxTypes.Clear();
         cellTypes.Clear();
         minimumY = body.Level.DimensionType.Element.MinY;
@@ -213,7 +215,7 @@ internal sealed class FlyNodeEvaluator(IPathBody body) : INodeEvaluator, PathTyp
     {
         if (!nodes.TryGetValue(cell, out var node))
         {
-            node = new PathNode(cell, new VectorD(cell.X + 0.5, cell.Y, cell.Z + 0.5));
+            node = nodePool.Take(cell);
             nodes.Add(cell, node);
         }
 

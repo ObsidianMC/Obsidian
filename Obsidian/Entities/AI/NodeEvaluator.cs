@@ -131,3 +131,40 @@ internal enum EdgeClearance
     /// <summary>A swimming step: a volume step that must also end in water.</summary>
     Water,
 }
+
+/// <summary>
+/// Node storage owned by one evaluator, which serves one search at a time. A found path copies positions and types,
+/// so its nodes can be reused after the next Prepare. Large searches may allocate more without retaining them all.
+/// </summary>
+internal sealed class PathNodePool
+{
+    private const int MaxRetainedNodes = 1024;
+    private readonly List<PathNode> retained = [];
+    private int used;
+
+    public void Reset()
+    {
+        // A retained node's parent may be outside the pool after a large search; don't keep that chain alive.
+        foreach (var node in retained)
+            node.Parent = null;
+
+        used = 0;
+    }
+
+    public PathNode Take(Vector cell)
+    {
+        if (used < retained.Count)
+        {
+            var node = retained[used++];
+            node.Reset(cell);
+            return node;
+        }
+
+        var created = new PathNode(cell, new VectorD(cell.X + 0.5, cell.Y, cell.Z + 0.5));
+        if (retained.Count < MaxRetainedNodes)
+            retained.Add(created);
+
+        used++;
+        return created;
+    }
+}
