@@ -47,11 +47,22 @@ public partial class Squid : AgeableMob
     }
     protected override VectorD Travel()
     {
-        // Water travel has no sinking acceleration; outside water ordinary gravity applies.
-        var gravity = NoGravity;
-        NoGravity |= InWater;
-        var position = EntityMovement.Move(this, Terrain, VectorD.Zero);
-        NoGravity = gravity;
+        const double gravity = 0.08;
+        var position = EntityMovement.Displace(this, Terrain, Motion, gravity);
+        if (InWater)
+        {
+            Motion *= 0.8f;
+            return position;
+        }
+
+        // The squid's animation step applies its fixed gravity outside water, including in lava.
+        var motionY = Motion.Y;
+        if (ActivePotionEffects.TryGetValue((int)PotionEffect.Levitation - 1, out var levitation))
+            motionY = 0.05 * (levitation.EffectData.Amplifier + 1);
+        else if (!NoGravity)
+            motionY -= gravity;
+
+        Motion = new VectorD(0, motionY * 0.98f, 0);
         return position;
     }
     protected override async ValueTask TickAirSupplyAsync()

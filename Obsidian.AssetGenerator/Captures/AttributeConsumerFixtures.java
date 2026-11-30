@@ -1,0 +1,390 @@
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.mojang.authlib.GameProfile;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ServerboundInteractPacket;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.Main;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ClientInformation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.EquipmentSlotGroup;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.behavior.warden.SonicBoom;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.monster.Ravager;
+import net.minecraft.world.entity.monster.warden.Warden;
+import net.minecraft.world.entity.projectile.hurtingprojectile.windcharge.BreezeWindCharge;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+
+/** Captures motion and interaction outcomes from native 26.3 gameplay on the server thread. */
+public final class AttributeConsumerFixtures {
+    private static final Vec3 ORIGIN = new Vec3(8.5, 64, 8.5);
+
+    public static void main(String[] args) throws Exception {
+        var fixture = Path.of(args[0]);
+        var root = JsonParser.parseString(Files.readString(fixture)).getAsJsonObject();
+        try {
+            var server = startServer();
+            var level = server.overworld();
+            server.submit(() -> level.setChunkForced(0, 0, true)).join();
+            server.submit(() -> level.setChunkForced(-1, 0, true)).join();
+            var originBlock = BlockPos.containing(ORIGIN);
+            var adjacentBlock = new BlockPos(-1, originBlock.getY(), originBlock.getZ());
+            var deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(15);
+            while (!server.submit(() -> level.isPositionEntityTicking(originBlock)
+                && level.isPositionEntityTicking(adjacentBlock)).join()) {
+                if (System.nanoTime() > deadline) {
+                    throw new IllegalStateException("The capture chunk did not start ticking entities");
+                }
+                Thread.sleep(50);
+            }
+            server.submit(() -> {
+                for (var entry : root.getAsJsonArray("cases")) {
+                    var input = entry.getAsJsonObject();
+                    var name = input.get("name").getAsString();
+                    try {
+                        input.add("observed", capture(level, input));
+                        System.out.println("Captured " + name + ": " + input.get("observed"));
+                    } catch (ReflectiveOperationException error) {
+                        throw new IllegalStateException(name, error);
+                    }
+                }
+            }).join();
+
+            root.addProperty("version", server.getServerVersion());
+            root.addProperty("jarSha256", args[1]);
+            var temporary = Files.createTempFile(fixture.toAbsolutePath().getParent(), "attribute-consumers-", ".tmp");
+            try {
+                var json = new GsonBuilder().setPrettyPrinting().create().toJson(root);
+                Files.writeString(temporary, json + "\n");
+                Files.move(temporary, fixture, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
+            Runtime.getRuntime().halt(0);
+        } catch (Throwable error) {
+            error.printStackTrace();
+            Runtime.getRuntime().halt(1);
+        }
+    }
+
+    private static JsonObject capture(ServerLevel level, JsonObject input) throws ReflectiveOperationException {
+        return switch (input.get("kind").getAsString()) {
+            case "breeze" -> knockback(breeze(level, 0, 0),
+                breeze(level, number(input, "resistance"), number(input, "explosionResistance")));
+            case "sonic" -> knockback(sonic(level, 0), sonic(level, number(input, "resistance")));
+            case "roar" -> motion(roar(level, number(input, "resistance"), optionalNumber(input, "distance", 1)));
+            case "ravager_melee" -> ravagerMelee(level, input);
+            case "ordinary" -> motion(ordinary(level, input));
+            case "water" -> movement(level, input, false);
+            case "lava" -> movement(level, input, true);
+            case "squid" -> squid(level, input);
+            case "interact" -> interaction(level, input);
+            default -> throw new IllegalArgumentException("Unknown case " + input);
+        };
+    }
+
+    private static double breeze(ServerLevel level, double resistance, double explosionResistance)
+        throws ReflectiveOperationException {
+        var charge = EntityTypes.BREEZE_WIND_CHARGE.create(level, EntitySpawnReason.COMMAND);
+        var target = EntityTypes.COW.create(level, EntitySpawnReason.COMMAND);
+        target.setPos(ORIGIN.add(1, 0, 0));
+        target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(resistance);
+        target.getAttribute(Attributes.EXPLOSION_KNOCKBACK_RESISTANCE).setBaseValue(explosionResistance);
+        add(level, target);
+        try {
+            var explode = BreezeWindCharge.class.getDeclaredMethod("explode", Vec3.class);
+            explode.setAccessible(true);
+            explode.invoke(charge, ORIGIN);
+            return target.getDeltaMovement().x;
+        } finally {
+            target.discard();
+        }
+    }
+
+    private static double sonic(ServerLevel level, double resistance) throws ReflectiveOperationException {
+        var warden = EntityTypes.WARDEN.create(level, EntitySpawnReason.COMMAND);
+        warden.setPos(ORIGIN);
+        var target = EntityTypes.COW.create(level, EntitySpawnReason.COMMAND);
+        target.setPos(ORIGIN.add(4, 0, 0));
+        target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(resistance);
+        warden.getBrain().setMemory(MemoryModuleType.ATTACK_TARGET, target);
+        var tick = SonicBoom.class.getDeclaredMethod("tick", ServerLevel.class, Warden.class, long.class);
+        tick.setAccessible(true);
+        tick.invoke(new SonicBoom(), level, warden, level.getGameTime());
+        return target.getDeltaMovement().x;
+    }
+
+    private static Vec3 roar(ServerLevel level, double resistance, double distance) throws ReflectiveOperationException {
+        var ravager = EntityTypes.RAVAGER.create(level, EntitySpawnReason.COMMAND);
+        ravager.setPos(ORIGIN);
+        // An illager takes the roar's push without the damage hit's own knockback.
+        var target = EntityTypes.PILLAGER.create(level, EntitySpawnReason.COMMAND);
+        target.setPos(ORIGIN.add(distance, 0, 0));
+        target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(resistance);
+        add(level, target);
+        try {
+            var roar = Ravager.class.getDeclaredMethod("roar");
+            roar.setAccessible(true);
+            roar.invoke(ravager);
+            return target.getDeltaMovement();
+        } finally {
+            target.discard();
+        }
+    }
+
+    private static JsonObject ravagerMelee(ServerLevel level, JsonObject input) {
+        var ravager = EntityTypes.RAVAGER.create(level, EntitySpawnReason.COMMAND);
+        ravager.setPos(ORIGIN);
+        ravager.setYRot(0);
+        ravager.setDeltaMovement(number(input, "motionX"), number(input, "motionY"), number(input, "motionZ"));
+        var target = EntityTypes.PILLAGER.create(level, EntitySpawnReason.COMMAND);
+        target.setPos(ORIGIN.add(1, 0, 0));
+        target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(number(input, "resistance"));
+        if (!ravager.doHurtTarget(level, target)) {
+            throw new IllegalStateException("The ravager failed to land its melee attack");
+        }
+
+        // At yaw zero the extra knockback is along Z. The damage hit pushes along X.
+        var result = new JsonObject();
+        result.addProperty("extraMotionZ", target.getDeltaMovement().z);
+        result.add("ravagerMotion", motion(ravager.getDeltaMovement()));
+        return result;
+    }
+
+    private static Vec3 ordinary(ServerLevel level, JsonObject input) throws ReflectiveOperationException {
+        var target = EntityTypes.COW.create(level, EntitySpawnReason.COMMAND);
+        target.setPos(ORIGIN);
+        target.setOnGround(true);
+        var resistance = target.getAttribute(Attributes.KNOCKBACK_RESISTANCE);
+        resistance.setBaseValue(number(input, "resistance"));
+        if (input.has("bootResistance")) {
+            var id = Identifier.parse("capture:boot_resistance");
+            var modifier = new AttributeModifier(id, number(input, "bootResistance"),
+                AttributeModifier.Operation.ADD_VALUE);
+            var boots = new ItemStack(Items.IRON_BOOTS);
+            boots.set(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY.withModifierAdded(
+                Attributes.KNOCKBACK_RESISTANCE, modifier, EquipmentSlotGroup.FEET));
+            target.setItemSlot(EquipmentSlot.FEET, boots);
+
+            var updateEquipment = LivingEntity.class.getDeclaredMethod("detectEquipmentUpdates");
+            updateEquipment.setAccessible(true);
+            updateEquipment.invoke(target);
+            if (!resistance.hasModifier(id)) {
+                throw new IllegalStateException("The boots did not contribute their resistance modifier");
+            }
+        }
+        target.knockback(0.5, -1, 0, level.damageSources().generic(), 1);
+        return target.getDeltaMovement();
+    }
+
+    private static JsonObject movement(ServerLevel level, JsonObject input, boolean lava) {
+        var fluid = (lava ? Blocks.LAVA : Blocks.WATER).defaultBlockState();
+        fillPool(level, fluid);
+        var floor = BlockPos.containing(ORIGIN).below();
+        var slimeFloor = flag(input, "slimeFloor");
+        if (slimeFloor) {
+            level.setBlock(floor, Blocks.SLIME_BLOCK.defaultBlockState(), 818);
+        }
+        try {
+            var mobType = input.has("mob") ? input.get("mob").getAsString() : "cow";
+            var mob = switch (mobType) {
+                case "ghast" -> EntityTypes.GHAST.create(level, EntitySpawnReason.COMMAND);
+                case "happy_ghast" -> EntityTypes.HAPPY_GHAST.create(level, EntitySpawnReason.COMMAND);
+                case "cow" -> EntityTypes.COW.create(level, EntitySpawnReason.COMMAND);
+                default -> throw new IllegalArgumentException("Unknown fluid traveler " + mobType);
+            };
+            mob.setPos(ORIGIN.x, number(input, "y"), ORIGIN.z);
+            mob.setDeltaMovement(optionalNumber(input, "motionX", 0), number(input, "motionY"), 0);
+            mob.setNoGravity(flag(input, "noGravity"));
+            mob.setSprinting(flag(input, "sprinting"));
+            mob.getAttribute(Attributes.GRAVITY).setBaseValue(number(input, "gravity"));
+            if (flag(input, "slowFalling")) {
+                mob.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 100));
+            }
+            mob.baseTick();
+            if (!(lava ? mob.isInLava() : mob.isInWater())) {
+                throw new IllegalStateException(mobType + " did not enter the capture fluid");
+            }
+            mob.travel(new Vec3(0, optionalNumber(input, "inputY", 0), 0));
+            return motion(mob.getDeltaMovement());
+        } finally {
+            fillPool(level, Blocks.AIR.defaultBlockState());
+            if (slimeFloor) {
+                level.setBlock(floor, Blocks.AIR.defaultBlockState(), 818);
+            }
+        }
+    }
+
+    private static JsonObject squid(ServerLevel level, JsonObject input) {
+        var lava = flag(input, "lava");
+        if (lava) {
+            fillPool(level, Blocks.LAVA.defaultBlockState());
+        }
+        var squid = EntityTypes.SQUID.create(level, EntitySpawnReason.COMMAND);
+        try {
+            squid.setPos(lava ? ORIGIN.add(0, 0.5, 0) : ORIGIN);
+            squid.setDeltaMovement(optionalNumber(input, "motionX", 0), number(input, "motionY"), 0);
+            squid.setNoGravity(flag(input, "noGravity"));
+            squid.getAttribute(Attributes.GRAVITY).setBaseValue(number(input, "gravity"));
+            if (flag(input, "slowFalling")) {
+                squid.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 100));
+            }
+            if (lava) {
+                squid.baseTick();
+                if (!squid.isInLava()) {
+                    throw new IllegalStateException("Squid did not enter the capture lava");
+                }
+            }
+            squid.aiStep();
+            var result = motion(squid.getDeltaMovement());
+            result.addProperty("y", squid.getY());
+            return result;
+        } finally {
+            if (lava) {
+                fillPool(level, Blocks.AIR.defaultBlockState());
+            }
+        }
+    }
+
+    private static void fillPool(ServerLevel level, BlockState block) {
+        for (var pos : BlockPos.betweenClosed(new BlockPos(7, 64, 7), new BlockPos(9, 66, 9))) {
+            level.setBlock(pos, block, 818);
+        }
+    }
+
+    private static JsonObject interaction(ServerLevel level, JsonObject input) throws ReflectiveOperationException {
+        var server = level.getServer();
+        var profile = new GameProfile(new UUID(0, 1), "capture-player");
+        var player = new ServerPlayer(server, level, profile, ClientInformation.createDefault());
+        var connection = new Connection(PacketFlow.SERVERBOUND);
+        var listener = new ServerGamePacketListenerImpl(server, connection, player,
+            CommonListenerCookie.createInitial(profile, false)) {
+            @Override
+            public void send(Packet<?> packet) {
+                // The packet listener needs no socket to process the incoming click.
+            }
+        };
+        player.connection = listener;
+        var timeout = ServerGamePacketListenerImpl.class.getDeclaredField("clientLoadedTimeoutTimer");
+        timeout.setAccessible(true);
+        timeout.setInt(listener, 0);
+        var playerPosition = ORIGIN.add(-6, 0, 0);
+        player.setPos(playerPosition);
+        player.setGameMode(flag(input, "creative") ? GameType.CREATIVE : GameType.SURVIVAL);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_HELMET));
+        var reach = player.getAttribute(Attributes.ENTITY_INTERACTION_RANGE);
+        reach.setBaseValue(number(input, "reach"));
+        if (input.has("reachMultiplier")) {
+            reach.addTransientModifier(new AttributeModifier(Identifier.parse("capture:reach"),
+                number(input, "reachMultiplier"), AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        }
+
+        var target = EntityTypes.ARMOR_STAND.create(level, EntitySpawnReason.COMMAND);
+        var offset = number(input, "gap") + target.getBbWidth() / 2.0;
+        target.setPos(playerPosition.add(flag(input, "crossRegion") ? -offset : offset, 0, 0));
+        add(level, target);
+        try {
+            if (level.getEntity(target.getId()) != target) {
+                throw new IllegalStateException("The packet listener cannot find the stand");
+            }
+            listener.handleInteract(new ServerboundInteractPacket(target.getId(), InteractionHand.MAIN_HAND,
+                new Vec3(0, 1, 0), false));
+            var result = new JsonObject();
+            result.addProperty("accepted", target.getItemBySlot(EquipmentSlot.HEAD).is(Items.IRON_HELMET));
+            return result;
+        } finally {
+            target.discard();
+        }
+    }
+
+    private static void add(ServerLevel level, Entity entity) {
+        if (!level.addFreshEntity(entity)) {
+            throw new IllegalStateException("Cannot add " + entity);
+        }
+    }
+
+    private static JsonObject knockback(double baseline, double actual) {
+        if (baseline <= 0) {
+            throw new IllegalStateException("The unresisted hit did not push the entity");
+        }
+        var result = new JsonObject();
+        result.addProperty("unresistedMotionX", baseline);
+        result.addProperty("motionX", actual);
+        return result;
+    }
+
+    private static JsonObject motion(Vec3 motion) {
+        var result = new JsonObject();
+        result.addProperty("motionX", motion.x);
+        result.addProperty("motionY", motion.y);
+        result.addProperty("motionZ", motion.z);
+        return result;
+    }
+
+    private static boolean flag(JsonObject input, String key) {
+        return input.has(key) && input.get(key).getAsBoolean();
+    }
+
+    private static double number(JsonObject input, String key) {
+        return input.get(key).getAsDouble();
+    }
+
+    private static double optionalNumber(JsonObject input, String key, double fallback) {
+        return input.has(key) ? number(input, key) : fallback;
+    }
+
+    private static MinecraftServer startServer() throws Exception {
+        Files.writeString(Path.of("eula.txt"), "eula=true\n");
+        Files.writeString(Path.of("server.properties"), String.join("\n",
+            "level-type=minecraft\\:flat",
+            "generator-settings={\"layers\"\\:[{\"block\"\\:\"minecraft\\:air\",\"height\"\\:1}],"
+                + "\"biome\"\\:\"minecraft\\:plains\"}",
+            "generate-structures=false", "online-mode=false", "server-port=0", "max-tick-time=-1",
+            "pause-when-empty-seconds=-1", "view-distance=2", "simulation-distance=2", ""));
+        Main.main(new String[] {"--nogui"});
+        var hooks = Class.forName("java.lang.ApplicationShutdownHooks").getDeclaredField("hooks");
+        hooks.setAccessible(true);
+        var threads = (java.util.Map<?, ?>)hooks.get(null);
+        for (var hook : threads.keySet()) {
+            if (hook.getClass().getName().equals("net.minecraft.server.Main$1")) {
+                var reference = hook.getClass().getDeclaredField("val$dedicatedServer");
+                reference.setAccessible(true);
+                var server = (MinecraftServer)reference.get(hook);
+                while (!server.isReady()) {
+                    Thread.sleep(50);
+                }
+                return server;
+            }
+        }
+        throw new IllegalStateException("Dedicated server not found");
+    }
+}
