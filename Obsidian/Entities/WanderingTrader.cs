@@ -35,13 +35,24 @@ public sealed partial class WanderingTrader : AgeableMob
     {
         ((Navigator)Navigator!).CanOpenDoors = true;
         ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
+        // Vanilla's WanderingTrader.registerGoals: an avoid goal for each threat class, all ahead of panic at the same
+        // priority, so the first that can start takes the move control.
+        AddAvoid(ai, "minecraft:avoid_entity", entity => entity is Zombie, 8);
+        AddAvoid(ai, "minecraft:avoid_entity/evoker", entity => entity.Type is EntityType.Evoker, 12);
+        AddAvoid(ai, "minecraft:avoid_entity/vindicator", entity => entity.Type is EntityType.Vindicator, 8);
+        AddAvoid(ai, "minecraft:avoid_entity/vex", entity => entity.Type is EntityType.Vex, 8);
+        AddAvoid(ai, "minecraft:avoid_entity/pillager", entity => entity.Type is EntityType.Pillager, 15);
+        AddAvoid(ai, "minecraft:avoid_entity/illusioner", entity => entity.Type is EntityType.Illusioner, 12);
+        AddAvoid(ai, "minecraft:avoid_entity/zoglin", entity => entity.Type is EntityType.Zoglin, 10);
         ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 0.5f));
-        ai.Goals.Add(1, "minecraft:trader_avoid", new TraderAvoidGoal(this));
         ai.Goals.Add(2, "minecraft:trader_wander", new TraderWanderGoal(this));
         ai.Goals.Add(7, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 0.35f));
         ai.Goals.Add(9, "minecraft:look_at_player", new LookAtPlayerGoal(this, 3));
         ai.Goals.Add(10, "minecraft:random_look_around", new RandomLookAroundGoal(this));
     }
+
+    private void AddAvoid(IAiBuilder ai, string id, Func<IEntity, bool> threat, float distance) =>
+        ai.Goals.Add(1, id, new AvoidEntityGoal(this, threat, distance, 0.5f, 0.5f));
 
     protected override async ValueTask TickMobAsync()
     {
@@ -95,31 +106,6 @@ public sealed partial class WanderingTrader : AgeableMob
             WanderTarget = new Vector(x, y, z);
         }
     }
-}
-
-internal sealed class TraderAvoidGoal(WanderingTrader trader) : NavigationGoal(trader, 0.5f)
-{
-    private IEntity? threat;
-    private VectorD destination;
-
-    public override bool CanStart()
-    {
-        threat = trader.GetEntitiesNear(12).Where(entity => entity.Type is EntityType.Zombie or EntityType.Husk or
-            EntityType.ZombieVillager or EntityType.Drowned or EntityType.Evoker or EntityType.Vindicator or EntityType.Pillager or
-            EntityType.Ravager or EntityType.Zoglin).Where(entity => trader.IsValidTarget(entity) && trader.CanSee(entity))
-            .MinBy(entity => (entity.Position - trader.Position).MagnitudeSquared());
-        if (threat == null || RandomPosition.Find(trader, 16, threat.Position) is not VectorD point)
-            return false;
-        destination = point;
-        return (point - threat.Position).MagnitudeSquared() > (trader.Position - threat.Position).MagnitudeSquared();
-    }
-
-    public override ValueTask StartAsync()
-    {
-        MoveTo(destination);
-        return default;
-    }
-    public override bool CanContinue() => threat != null && trader.IsValidTarget(threat) && trader.IsInRange(threat, 16) && Navigation.IsNavigating;
 }
 
 internal sealed class TraderWanderGoal(WanderingTrader trader) : NavigationGoal(trader, 0.35f)

@@ -37,6 +37,9 @@ public final class MobWanderingFixtures {
     private static JsonArray sampledLight;
     private static final int Flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE
         | Block.UPDATE_SUPPRESS_DROPS | Block.UPDATE_SKIP_ON_PLACE;
+    private static final String[] Groups = {
+        "stroll", "panic", "weights", "despawn", "avoid", "sampler", "turtleGoals", "happyGhast"
+    };
 
     public static void main(String[] args) throws Exception {
         var fixture = Path.of(args[0]);
@@ -76,7 +79,7 @@ public final class MobWanderingFixtures {
             return Set.of();
         }
         var known = new HashSet<>(Set.of("random", "damageTags", "idleness"));
-        for (var group : new String[]{"stroll", "panic", "weights", "despawn"}) {
+        for (var group : Groups) {
             if (root.has(group)) {
                 for (var element : root.getAsJsonArray(group)) {
                     known.add(element.getAsJsonObject().get("name").getAsString());
@@ -151,12 +154,8 @@ public final class MobWanderingFixtures {
                 var target = net.minecraft.world.entity.EntityTypes.PIG.create(level, EntitySpawnReason.COMMAND);
                 mob.setTarget(target);
             }
-            if (input.has("controller")) {
-                var riderType = BuiltInRegistries.ENTITY_TYPE.getValue(
-                    Identifier.parse("minecraft:" + input.get("controller").getAsString()));
-                var rider = riderType.create(level, EntitySpawnReason.COMMAND);
-                rider.startRiding(mob, true, false);
-            }
+            ride(level, mob, input);
+            var knot = leash(level, mob, input);
             if (bool(input, "goingHome")) {
                 set(mob, net.minecraft.world.entity.animal.turtle.Turtle.class, "goingHome", true);
             }
@@ -171,19 +170,41 @@ public final class MobWanderingFixtures {
                 }
             }
             RandomStrollGoal goal;
-            if (input.get("goal").getAsString().equals("turtle")) {
+            var kind = input.get("goal").getAsString();
+            if (kind.equals("turtle")) {
                 goal = turtleStroll((net.minecraft.world.entity.animal.turtle.Turtle)mob);
-            } else if (input.get("goal").getAsString().equals("land")) {
+            } else if (kind.equals("land")) {
                 float probability = input.has("probability") ? input.get("probability").getAsFloat() : 0.001f;
                 goal = new WaterAvoidingRandomStrollGoal(mob, 1.0, probability);
+            } else if (kind.equals("guardian")) {
+                // The guardian's own registered stroll, which its hurt and attack-stop paths trigger.
+                goal = (RandomStrollGoal)get(mob, net.minecraft.world.entity.monster.Guardian.class,
+                    "randomStrollGoal");
+            } else if (kind.equals("fish_swim")) {
+                goal = (RandomStrollGoal)construct(
+                    "net.minecraft.world.entity.animal.fish.AbstractFish$FishSwimGoal",
+                    new Class<?>[]{net.minecraft.world.entity.animal.fish.AbstractFish.class}, mob);
             } else {
                 goal = new RandomStrollGoal(mob, 1.0, input.get("interval").getAsInt());
             }
+            if (input.has("hurtBeforeSeed")) {
+                // Hurt first: the hurt's own draws (sound pitch, knockback) happen before the pinned seed.
+                mob.hurtServer(level, damageSource(level, input.get("hurtBeforeSeed").getAsString(), null, null), 1);
+            }
             seed(mob, input);
+            var triggers = new HashSet<Integer>();
+            if (input.has("triggerAt")) {
+                for (var index : input.getAsJsonArray("triggerAt")) {
+                    triggers.add(index.getAsInt());
+                }
+            }
             var observations = new JsonArray();
             int idle = input.get("noActionTime").getAsInt();
             for (int i = 0; i < input.get("calls").getAsInt(); i++) {
                 mob.setNoActionTime(idle);
+                if (triggers.contains(i)) {
+                    goal.trigger();
+                }
                 var observation = new JsonObject();
                 observation.addProperty("tick", i * 2);
                 sampledLight = bool(input, "recordLight") ? new JsonArray() : null;
@@ -202,6 +223,9 @@ public final class MobWanderingFixtures {
             input.add("observations", observations);
             input.addProperty("nextRandom", mob.getRandom().nextInt());
             mob.ejectPassengers();
+            if (knot != null) {
+                knot.discard();
+            }
         }
         for (var element : root.getAsJsonArray("panic")) {
             var input = element.getAsJsonObject();
@@ -211,15 +235,31 @@ public final class MobWanderingFixtures {
             prepare(level, input);
             setTime(level, 1000);
             var mob = mob(level, input);
+            if (bool(input, "baby")) {
+                ((net.minecraft.world.entity.AgeableMob)mob).setBaby(true);
+            }
+            ride(level, mob, input);
             if (!input.get("damage").isJsonNull()) {
-                var key = ResourceKey.create(Registries.DAMAGE_TYPE,
-                    Identifier.parse("minecraft:" + input.get("damage").getAsString()));
-                var type = level.registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(key);
-                mob.hurtServer(level, new DamageSource(type), 1);
+                var attacker = input.has("attacker") ? sourceEntity(level, input.get("attacker").getAsString()) : null;
+                var direct = input.has("direct") ? sourceEntity(level, input.get("direct").getAsString()) : null;
+                var source = damageSource(level, input.get("damage").getAsString(), direct, attacker);
+                mob.hurtServer(level, source, 1);
             }
             mob.setRemainingFireTicks(bool(input, "fire") ? 100 : 0);
             seed(mob, input);
-            var goal = new PanicGoal(mob, 1.25);
+            PanicGoal goal;
+            if (bool(input, "registered")) {
+                // The species' own registered panic goal: a PanicGoal subclass or its damage-tag function.
+                goal = (PanicGoal)registered(mob, PanicGoal.class);
+                input.addProperty("priority", registeredPriority(mob, goal));
+                input.addProperty("speed", (double)get(goal, PanicGoal.class, "speedModifier"));
+            } else if (input.has("tag")) {
+                var tag = net.minecraft.tags.TagKey.create(Registries.DAMAGE_TYPE,
+                    Identifier.parse(input.get("tag").getAsString()));
+                goal = new PanicGoal(mob, 1.25, tag);
+            } else {
+                goal = new PanicGoal(mob, 1.25);
+            }
             var observations = new JsonArray();
             for (var age : input.getAsJsonArray("ages")) {
                 setTime(level, 1000 + age.getAsInt());
@@ -232,8 +272,13 @@ public final class MobWanderingFixtures {
             }
             input.add("observations", observations);
             input.addProperty("nextRandom", mob.getRandom().nextInt());
+            mob.ejectPassengers();
         }
         captureDespawn(root, level, selected);
+        captureAvoid(root, level, selected);
+        captureSampler(root, level, selected);
+        captureTurtleGoals(root, level, selected);
+        captureHappyGhast(root, level, selected);
         if (selected.isEmpty() || selected.contains("idleness")) {
             var idleness = new JsonArray();
             for (var type : new String[]{"cow", "zombie", "pillager", "evoker", "warden"}) {
@@ -287,6 +332,331 @@ public final class MobWanderingFixtures {
             float value = mob.getWalkTargetValue(sample, fixedLight(level, light));
             input.addProperty("value", Float.isFinite(value) ? Float.toString(value) : "-Infinity");
         }
+    }
+
+    // Native AvoidEntityGoal.canUse: the nearest threat of the avoided class, getPosAway(16, 7) and a path there.
+    @SuppressWarnings("unchecked")
+    private static void captureAvoid(JsonObject root, ServerLevel level, Set<String> selected) {
+        for (var input : group(root, "avoid", selected)) {
+            prepare(level, input);
+            var mob = mob(level, input);
+            // GroundPathNavigation only creates paths for a mob on the ground.
+            mob.setOnGround(true);
+            setHome(mob, input);
+            var threat = sourceEntity(level, input.get("threat").getAsString());
+            var at = input.getAsJsonArray("threatPosition");
+            threat.setPos(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble());
+            level.addFreshEntity(threat);
+            var avoided = (Class<net.minecraft.world.entity.LivingEntity>)sourceEntity(level,
+                input.get("avoid").getAsString()).getClass();
+            var goal = new net.minecraft.world.entity.ai.goal.AvoidEntityGoal<>(mob, avoided,
+                input.get("maxDist").getAsFloat(), 1.0, 1.2);
+            seed(mob, input);
+            var observations = new JsonArray();
+            for (int i = 0; i < input.get("calls").getAsInt(); i++) {
+                var observation = new JsonObject();
+                boolean eligible = goal.canUse();
+                observation.addProperty("canUse", eligible);
+                var path = (net.minecraft.world.level.pathfinder.Path)get(goal,
+                    net.minecraft.world.entity.ai.goal.AvoidEntityGoal.class, "path");
+                observation.add("target", eligible ? blockArray(path.getTarget()) : JsonNull.INSTANCE);
+                observations.add(observation);
+            }
+            input.add("observations", observations);
+            input.addProperty("nextRandom", mob.getRandom().nextInt());
+            threat.discard();
+        }
+    }
+
+    // DefaultRandomPos.getPosAway / getPosTowards called directly, recording every result and the stream after.
+    private static void captureSampler(JsonObject root, ServerLevel level, Set<String> selected) {
+        for (var input : group(root, "sampler", selected)) {
+            prepare(level, input);
+            var mob = mob(level, input);
+            setHome(mob, input);
+            seed(mob, input);
+            int horizontal = input.get("horizontal").getAsInt();
+            int vertical = input.get("vertical").getAsInt();
+            var observations = new JsonArray();
+            for (int i = 0; i < input.get("calls").getAsInt(); i++) {
+                net.minecraft.world.phys.Vec3 result;
+                if (input.get("method").getAsString().equals("away")) {
+                    result = net.minecraft.world.entity.ai.util.DefaultRandomPos.getPosAway(mob, horizontal, vertical,
+                        vec(input.getAsJsonArray("from")));
+                } else {
+                    result = net.minecraft.world.entity.ai.util.DefaultRandomPos.getPosTowards(mob, horizontal,
+                        vertical, vec(input.getAsJsonArray("to")), input.get("radians").getAsDouble());
+                }
+                observations.add(result == null ? JsonNull.INSTANCE : vecArray(result));
+            }
+            input.add("observations", observations);
+            input.addProperty("nextRandom", mob.getRandom().nextInt());
+        }
+    }
+
+    // Native Turtle.TurtleGoHomeGoal and TurtleTravelGoal: canUse, start and the first tick's sampling.
+    private static void captureTurtleGoals(JsonObject root, ServerLevel level, Set<String> selected) {
+        var cases = group(root, "turtleGoals", selected);
+        if (cases.isEmpty()) {
+            return;
+        }
+        // TurtleTravelGoal refuses a next position whose chunks within 34 blocks aren't loaded.
+        for (int x = -4; x <= 3; x++) {
+            for (int z = -4; z <= 3; z++) {
+                level.getChunk(x, z);
+            }
+        }
+        var turtleClass = net.minecraft.world.entity.animal.turtle.Turtle.class;
+        for (var input : cases) {
+            prepare(level, input);
+            var turtle = (net.minecraft.world.entity.animal.turtle.Turtle)mob(level, input);
+            if (input.has("home")) {
+                turtle.setHomePos(blockPos(input.getAsJsonArray("home")));
+            }
+            if (bool(input, "baby")) {
+                turtle.setBaby(true);
+            }
+            if (bool(input, "hasEgg")) {
+                invoke(turtle, turtleClass, "setHasEgg", new Class<?>[]{boolean.class}, true);
+            }
+            set(turtle, turtleClass, "goingHome", bool(input, "goingHome"));
+            var name = input.get("goal").getAsString().equals("go_home") ? "TurtleGoHomeGoal" : "TurtleTravelGoal";
+            var goal = (net.minecraft.world.entity.ai.goal.Goal)construct(turtleClass.getName() + "$" + name,
+                new Class<?>[]{turtleClass, double.class}, turtle, 1.0);
+            if (input.has("eligibleBound")) {
+                // The eligibleSkip-th seed (from zero) whose first bounded draw lets canUse go on.
+                int bound = input.get("eligibleBound").getAsInt();
+                int skip = input.has("eligibleSkip") ? input.get("eligibleSkip").getAsInt() : 0;
+                long eligibleSeed = -1;
+                for (int found = -1; found < skip; ) {
+                    eligibleSeed++;
+                    if (new Random(eligibleSeed).nextInt(bound) == 0) {
+                        found++;
+                    }
+                }
+                input.addProperty("mobSeed", eligibleSeed);
+            }
+            seed(turtle, input);
+            var observations = new JsonArray();
+            boolean started = false;
+            for (int i = 0; i < input.get("calls").getAsInt() && !started; i++) {
+                var observation = new JsonObject();
+                started = goal.canUse();
+                observation.addProperty("canUse", started);
+                observations.add(observation);
+            }
+            input.add("observations", observations);
+            if (started) {
+                goal.start();
+                input.addProperty("goingHomeAfterStart", (boolean)get(turtle, turtleClass, "goingHome"));
+                input.add("travelPosAfterStart", blockArray(
+                    (BlockPos)get(turtle, turtleClass, "travelPos")));
+                sampledLight = bool(input, "recordLight") ? new JsonArray() : null;
+                goal.tick();
+                if (sampledLight != null) {
+                    input.add("tickLight", sampledLight);
+                    sampledLight = null;
+                }
+                input.add("moveTarget", blockArray(turtle.getNavigation().getTargetPos()));
+                input.addProperty("stuck", (boolean)get(goal, goal.getClass(), "stuck"));
+                input.addProperty("canContinue", goal.canContinueToUse());
+            }
+            input.addProperty("nextRandom", turtle.getRandom().nextInt());
+        }
+    }
+
+    // The adult happy ghast's RandomFloatAroundGoal(16), its home from checkRestriction, and the still timeout,
+    // under which GhastMoveControl stops the ghast while the goals still choose destinations.
+    private static void captureHappyGhast(JsonObject root, ServerLevel level, Set<String> selected) {
+        var ghastClass = net.minecraft.world.entity.animal.happyghast.HappyGhast.class;
+        for (var input : group(root, "happyGhast", selected)) {
+            prepare(level, input);
+            var ghast = mob(level, input);
+            if (bool(input, "restrict")) {
+                invoke(ghast, ghastClass, "checkRestriction", new Class<?>[0]);
+            }
+            input.add("home", home(ghast));
+            if (bool(input, "still")) {
+                invoke(ghast, ghastClass, "setServerStillTimeout", new Class<?>[]{int.class}, 10);
+            }
+            var goal = (net.minecraft.world.entity.ai.goal.Goal)registered(ghast,
+                net.minecraft.world.entity.monster.Ghast.RandomFloatAroundGoal.class);
+            seed(ghast, input);
+            var moveControl = ghast.getMoveControl();
+            var observations = new JsonArray();
+            for (int i = 0; i < input.get("calls").getAsInt(); i++) {
+                var observation = new JsonObject();
+                boolean eligible = goal.canUse();
+                observation.addProperty("canUse", eligible);
+                if (eligible) {
+                    goal.start();
+                    var wanted = new JsonArray();
+                    wanted.add(moveControl.getWantedX());
+                    wanted.add(moveControl.getWantedY());
+                    wanted.add(moveControl.getWantedZ());
+                    observation.add("wanted", wanted);
+                }
+                if (bool(input, "still")) {
+                    moveControl.tick();
+                    observation.addProperty("hasWantedAfterMoveTick", moveControl.hasWanted());
+                    observation.add("motionAfterMoveTick", vecArray(ghast.getDeltaMovement()));
+                }
+                observations.add(observation);
+            }
+            input.add("observations", observations);
+            input.addProperty("nextRandom", ghast.getRandom().nextInt());
+        }
+    }
+
+    private static java.util.List<JsonObject> group(JsonObject root, String name, Set<String> selected) {
+        var cases = new ArrayList<JsonObject>();
+        if (!root.has(name)) {
+            return cases;
+        }
+        for (var element : root.getAsJsonArray(name)) {
+            var input = element.getAsJsonObject();
+            if (selected.isEmpty() || selected.contains(input.get("name").getAsString())) {
+                cases.add(input);
+            }
+        }
+        return cases;
+    }
+
+    private static void ride(ServerLevel level, PathfinderMob mob, JsonObject input) {
+        if (!input.has("controller")) {
+            return;
+        }
+        var riderType = BuiltInRegistries.ENTITY_TYPE.getValue(
+            Identifier.parse("minecraft:" + input.get("controller").getAsString()));
+        var rider = riderType.create(level, EntitySpawnReason.COMMAND);
+        rider.startRiding(mob, true, false);
+    }
+
+    // Ties the mob to a fence knot and runs one native Leashable.tickLeash, whose whenLeashedTo homes the mob on
+    // the holder; leashRemoved then takes the lead off, whose onLeashRemoved clears the home again.
+    private static Entity leash(ServerLevel level, PathfinderMob mob, JsonObject input) {
+        if (!input.has("leash")) {
+            return null;
+        }
+        var knot = net.minecraft.world.entity.decoration.LeashFenceKnotEntity.getOrCreateKnot(level,
+            blockPos(input.getAsJsonArray("leash")));
+        mob.setLeashedTo(knot, true);
+        net.minecraft.world.entity.Leashable.tickLeash(level, mob);
+        if (bool(input, "leashRemoved")) {
+            mob.removeLeash();
+        }
+        input.add("leashHome", home(mob));
+        return knot;
+    }
+
+    private static void setHome(PathfinderMob mob, JsonObject input) {
+        var home = input.getAsJsonArray("home");
+        if (home != null) {
+            mob.setHomeTo(blockPos(home), home.get(3).getAsInt());
+        }
+    }
+
+    private static com.google.gson.JsonElement home(PathfinderMob mob) {
+        if (!mob.hasHome()) {
+            return JsonNull.INSTANCE;
+        }
+        var home = blockArray(mob.getHomePosition());
+        home.getAsJsonArray().add(mob.getHomeRadius());
+        return home;
+    }
+
+    private static Entity sourceEntity(ServerLevel level, String name) {
+        if (name.equals("player")) {
+            var profile = new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "mob-capture");
+            return new net.minecraft.server.level.ServerPlayer(server, level, profile,
+                net.minecraft.server.level.ClientInformation.createDefault());
+        }
+        var type = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:" + name));
+        return type.create(level, EntitySpawnReason.COMMAND);
+    }
+
+    private static DamageSource damageSource(ServerLevel level, String damage, Entity direct, Entity attacker) {
+        var key = ResourceKey.create(Registries.DAMAGE_TYPE, Identifier.parse("minecraft:" + damage));
+        var type = level.registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(key);
+        return new DamageSource(type, direct == null ? attacker : direct, attacker);
+    }
+
+    // A goal the mob registered itself, by class, from its goal selector.
+    private static Object registered(PathfinderMob mob, Class<?> type) {
+        var selector = (net.minecraft.world.entity.ai.goal.GoalSelector)get(mob,
+            net.minecraft.world.entity.Mob.class, "goalSelector");
+        for (var wrapped : selector.getAvailableGoals()) {
+            if (type.isInstance(wrapped.getGoal())) {
+                return wrapped.getGoal();
+            }
+        }
+        throw new IllegalStateException(mob.getType() + " registers no " + type.getSimpleName());
+    }
+
+    private static int registeredPriority(PathfinderMob mob, Object goal) {
+        var selector = (net.minecraft.world.entity.ai.goal.GoalSelector)get(mob,
+            net.minecraft.world.entity.Mob.class, "goalSelector");
+        for (var wrapped : selector.getAvailableGoals()) {
+            if (wrapped.getGoal() == goal) {
+                return wrapped.getPriority();
+            }
+        }
+        throw new IllegalStateException("The goal isn't registered");
+    }
+
+    private static Object construct(String className, Class<?>[] parameters, Object... arguments) {
+        try {
+            var constructor = Class.forName(className).getDeclaredConstructor(parameters);
+            constructor.setAccessible(true);
+            return constructor.newInstance(arguments);
+        } catch (Exception error) {
+            throw new RuntimeException(error);
+        }
+    }
+
+    private static Object invoke(Object target, Class<?> owner, String name, Class<?>[] parameters,
+        Object... arguments) {
+        try {
+            var method = owner.getDeclaredMethod(name, parameters);
+            method.setAccessible(true);
+            return method.invoke(target, arguments);
+        } catch (Exception error) {
+            throw new RuntimeException(error);
+        }
+    }
+
+    private static Object get(Object target, Class<?> owner, String name) {
+        try {
+            var field = owner.getDeclaredField(name);
+            field.setAccessible(true);
+            return field.get(target);
+        } catch (Exception error) {
+            throw new RuntimeException(error);
+        }
+    }
+
+    private static com.google.gson.JsonElement blockArray(BlockPos position) {
+        if (position == null) {
+            return JsonNull.INSTANCE;
+        }
+        var result = new JsonArray();
+        result.add(position.getX());
+        result.add(position.getY());
+        result.add(position.getZ());
+        return result;
+    }
+
+    private static JsonArray vecArray(net.minecraft.world.phys.Vec3 vector) {
+        var result = new JsonArray();
+        result.add(vector.x);
+        result.add(vector.y);
+        result.add(vector.z);
+        return result;
+    }
+
+    private static net.minecraft.world.phys.Vec3 vec(JsonArray coordinates) {
+        return new net.minecraft.world.phys.Vec3(coordinates.get(0).getAsDouble(), coordinates.get(1).getAsDouble(),
+            coordinates.get(2).getAsDouble());
     }
 
     private static RandomStrollGoal turtleStroll(net.minecraft.world.entity.animal.turtle.Turtle turtle) {
@@ -352,6 +722,10 @@ public final class MobWanderingFixtures {
                     if (bool(input, "waterVolume")) {
                         block = Blocks.WATER;
                     }
+                    // A water layer up to waterBelow, over and under the floor, with air above it.
+                    if (input.has("waterBelow") && block == Blocks.AIR && y <= input.get("waterBelow").getAsInt()) {
+                        block = Blocks.WATER;
+                    }
                     level.setBlock(new BlockPos(x, y, z), block.defaultBlockState(), Flags);
                 }
             }
@@ -371,6 +745,29 @@ public final class MobWanderingFixtures {
                     throw new IllegalArgumentException(row.toString(), error);
                 }
             }
+        }
+        settleLight(level);
+    }
+
+    // The server light engine applies block changes on its own executor. Waiting for every queued task around the
+    // prepared area means each case reads fully propagated light, so a re-capture records the same readings.
+    private static void settleLight(ServerLevel level) {
+        var engine = level.getChunkSource().getLightEngine();
+        var pending = new ArrayList<java.util.concurrent.CompletableFuture<?>>();
+        for (int x = -2; x <= 2; x++) {
+            for (int z = -2; z <= 2; z++) {
+                pending.add(engine.waitForPendingTasks(x, z));
+            }
+        }
+        var all = java.util.concurrent.CompletableFuture.allOf(
+            pending.toArray(new java.util.concurrent.CompletableFuture<?>[0]));
+        long deadline = System.nanoTime() + 60_000_000_000L;
+        while (!all.isDone()) {
+            if (System.nanoTime() > deadline) {
+                throw new IllegalStateException("Light updates did not finish");
+            }
+            engine.tryScheduleUpdate();
+            java.util.concurrent.locks.LockSupport.parkNanos(200_000);
         }
     }
 

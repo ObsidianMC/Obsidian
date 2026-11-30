@@ -50,8 +50,9 @@ public sealed partial class Cat : Animal
     protected override void ConfigureAi(IAiBuilder ai)
     {
         ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
-        ai.Goals.Add(1, "minecraft:cat_sit", new CatSitGoal(this));
-        ai.Goals.Add(2, "minecraft:panic", new PanicGoal(this, 1.33f));
+        // Vanilla's TamableAnimalPanicGoal(1.5) at 1, ahead of sitting when ordered to at 2.
+        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.5f));
+        ai.Goals.Add(2, "minecraft:cat_sit", new CatSitGoal(this));
         ai.Goals.Add(3, "minecraft:cat_relax_on_owner", new CatRelaxOnOwnerGoal(this));
         ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, CanEat, 0.6f));
         ai.Goals.Add(4, "minecraft:breed", new BreedGoal(this));
