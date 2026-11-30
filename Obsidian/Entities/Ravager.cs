@@ -110,9 +110,13 @@ public sealed partial class Ravager : PathfinderMob
         if (target.Health < health && target is Living living)
         {
             var strength = (float)GetAttributeValueDouble("minecraft:attack_knockback") / 2f;
+            if (strength <= 0)
+                return;
+
             var angle = Yaw * Math.PI / 180;
             var forward = new VectorD(-Math.Sin(angle), 0, Math.Cos(angle));
             CombatEffects.Knockback(living, forward, strength);
+            Motion = new VectorD(Motion.X * 0.6, Motion.Y, Motion.Z * 0.6);
         }
     }
 

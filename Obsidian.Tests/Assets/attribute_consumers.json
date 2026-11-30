@@ -83,6 +83,35 @@
       }
     },
     {
+      "name": "water_slow_falling_before_upward_input",
+      "kind": "water",
+      "y": 64.5,
+      "gravity": 0.234375,
+      "motionY": -0.0078125,
+      "inputY": 1,
+      "slowFalling": true,
+      "observed": {
+        "motionX": 0.0,
+        "motionY": 0.009124999787658447,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "water_slow_falling_restitution_after_downward_input",
+      "kind": "water",
+      "y": 64.0078125,
+      "gravity": 0.234375,
+      "motionY": 0.00390625,
+      "inputY": -1,
+      "slowFalling": true,
+      "slimeFloor": true,
+      "observed": {
+        "motionX": 0.0,
+        "motionY": 0.0019473539598778324,
+        "motionZ": 0.0
+      }
+    },
+    {
       "name": "water_no_gravity",
       "kind": "water",
       "y": 64.5,
@@ -187,6 +216,34 @@
       }
     },
     {
+      "name": "squid_dry_slow_falling_keeps_fixed_gravity",
+      "kind": "squid",
+      "gravity": 0.234375,
+      "motionY": -0.125,
+      "slowFalling": true,
+      "observed": {
+        "motionX": 0.0,
+        "motionY": -0.2009000039100647,
+        "motionZ": 0.0,
+        "y": 63.875
+      }
+    },
+    {
+      "name": "squid_lava_keeps_fixed_gravity",
+      "kind": "squid",
+      "gravity": 0.234375,
+      "motionX": 0.125,
+      "motionY": -0.125,
+      "lava": true,
+      "slowFalling": true,
+      "observed": {
+        "motionX": 0.0,
+        "motionY": -0.2009000039100647,
+        "motionZ": 0.0,
+        "y": 64.375
+      }
+    },
+    {
       "name": "ravager_roar_ignores_resistance",
       "kind": "roar",
       "resistance": 1,
@@ -211,16 +268,32 @@
       "name": "ravager_melee_negative_resistance",
       "kind": "ravager_melee",
       "resistance": -1.25,
+      "motionX": 0.5,
+      "motionY": -0.125,
+      "motionZ": -0.25,
       "observed": {
-        "extraMotionZ": 1.6875
+        "extraMotionZ": 1.6875,
+        "ravagerMotion": {
+          "motionX": 0.3,
+          "motionY": -0.125,
+          "motionZ": -0.15
+        }
       }
     },
     {
       "name": "ravager_melee_full_resistance",
       "kind": "ravager_melee",
       "resistance": 1,
+      "motionX": 0.5,
+      "motionY": -0.125,
+      "motionZ": -0.25,
       "observed": {
-        "extraMotionZ": 0.0
+        "extraMotionZ": 0.0,
+        "ravagerMotion": {
+          "motionX": 0.3,
+          "motionY": -0.125,
+          "motionZ": -0.15
+        }
       }
     },
     {

@@ -19,46 +19,53 @@ internal static class EntityMovement
         double gravity = 0.08,
         float airFriction = 0.91f)
     {
-        var velocity = mob.Motion + acceleration;
-        if (mob is Living living && living.ActivePotionEffects.TryGetValue((int)PotionEffect.Levitation - 1, out var levitation))
-        {
-            velocity.Y += (0.05f * (levitation.EffectData.Amplifier + 1) - velocity.Y) * 0.2f;
-            gravity = 0;
-        }
         var fluidBounds = mob.Dimension.CreateBBFromPosition(mob.Position);
 
         // A mob's own terrain has its fluid contact for this tick already.
         var cached = mob is Mob withTerrain && ReferenceEquals(withTerrain.Terrain, terrain) ? withTerrain : null;
         var inWater = cached?.InWater ?? terrain.ContainsFluid(fluidBounds, water: true);
         var inLava = cached?.InLava ?? terrain.ContainsFluid(fluidBounds, water: false);
+        var inFluid = inWater || inLava;
+        var beforeInput = mob.Motion;
         if (mob is Mob && mob is not (Fish or Squid or Dolphin or Axolotl or Frog or Turtle or Nautilus or EnderDragon or Drowned { Swimming: true }))
         {
-            if (inWater) velocity += terrain.FluidPush(fluidBounds, water: true, velocity);
-            if (inLava) velocity += terrain.FluidPush(fluidBounds, water: false, velocity);
+            if (inWater) beforeInput += terrain.FluidPush(fluidBounds, water: true, beforeInput);
+            if (inLava) beforeInput += terrain.FluidPush(fluidBounds, water: false, beforeInput);
         }
+
+        var velocity = beforeInput + acceleration;
+        if (mob is Living living && living.ActivePotionEffects.TryGetValue((int)PotionEffect.Levitation - 1, out var levitation))
+        {
+            velocity.Y += (0.05f * (levitation.EffectData.Amplifier + 1) - velocity.Y) * 0.2f;
+            gravity = 0;
+        }
+
         var grounded = mob.MovementFlags.HasFlag(MovementFlags.OnGround);
         if (mob is Mob jumpingMob && jumpingMob.JumpControl.Consume())
         {
-            if (inWater || inLava)
+            if (inFluid)
+            {
+                beforeInput.Y += 0.04f;
                 velocity.Y += 0.04f;
+            }
             else if (grounded && jumpingMob.TryJump())
+            {
                 velocity.Y = Math.Max(JumpPower(jumpingMob, terrain), velocity.Y);
+            }
         }
 
-        var isFalling = velocity.Y <= 0;
-        var effectiveGravity = mob.NoGravity ? 0 : gravity;
-        if (isFalling && mob is Living falling && falling.HasPotionEffect((int)PotionEffect.SlowFalling - 1))
-            effectiveGravity = Math.Min(effectiveGravity, 0.01);
-
-        var next = Displace(mob, terrain, velocity, effectiveGravity);
+        // Fluid travel samples gravity before applying travel input. Collision samples the velocity it receives.
+        var travelMotionY = inFluid ? beforeInput.Y : velocity.Y;
+        var effectiveGravity = EffectiveGravity(mob, gravity, travelMotionY);
+        var next = Displace(mob, terrain, velocity, gravity);
         velocity = mob.Motion;
         var displacement = next - mob.Position;
         var horizontalCollision = mob.MovementFlags.HasFlag(MovementFlags.HorizontalCollision);
 
-        // Vanilla's travelFlying just drags velocity in fluids. Squid have their own travel too.
-        var usesFluidTravel = mob is not (Ghast or HappyGhast or Allay or Phantom or Squid
+        // Vanilla's travelFlying just drags velocity in fluids.
+        var usesFluidTravel = inFluid && mob is not (Ghast or HappyGhast or Allay or Phantom
             or PluginMob { FlyingNavigation: true });
-        if ((inWater || inLava) && usesFluidTravel)
+        if (usesFluidTravel)
         {
             // Water and shallow lava apply a sixteenth of gravity after drag. Lava also applies a quarter.
             var eyeHeight = cached?.EyeHeight ?? mob.Dimension.Height * 0.85f;
@@ -68,14 +75,14 @@ internal static class EntityMovement
             {
                 var fluidGravity = effectiveGravity / 16;
                 // Vanilla snaps small falling motion near the surface to prevent bobbing.
-                velocity.Y = isFalling && Math.Abs(velocity.Y - 0.005) >= 0.003
+                velocity.Y = travelMotionY <= 0 && Math.Abs(velocity.Y - 0.005) >= 0.003
                     && Math.Abs(velocity.Y - fluidGravity) < 0.003
                     ? -0.003 : velocity.Y - fluidGravity;
             }
             if (!inWater)
                 velocity.Y -= effectiveGravity / 4;
         }
-        else if (inWater || inLava)
+        else if (inFluid)
         {
             velocity.Y *= inWater ? 0.8f : 0.5;
         }
@@ -93,7 +100,7 @@ internal static class EntityMovement
             friction *= terrain.GetFriction(mob.Position);
 
         mob.Motion = new VectorD(velocity.X * friction, velocity.Y, velocity.Z * friction);
-        if (mob is Mob && usesFluidTravel && (inWater || inLava) && horizontalCollision)
+        if (mob is Mob && usesFluidTravel && horizontalCollision)
         {
             // Vanilla's fluid collision boost allows mobs to climb onto a bank.
             var exit = fluidBounds.OffsetBy(displacement + new VectorD(mob.Motion.X,
@@ -102,6 +109,16 @@ internal static class EntityMovement
                 mob.Motion = new VectorD(mob.Motion.X, 0.3f, mob.Motion.Z);
         }
         return next;
+    }
+
+    private static double EffectiveGravity(Entity entity, double gravity, double motionY)
+    {
+        if (entity.NoGravity)
+            return 0;
+
+        return motionY <= 0 && entity is Living living && living.HasPotionEffect((int)PotionEffect.SlowFalling - 1)
+            ? Math.Min(gravity, 0.01)
+            : gravity;
     }
 
     /// <summary>
@@ -205,7 +222,7 @@ internal static class EntityMovement
         entity.MovementFlags = (onGround ? MovementFlags.OnGround : MovementFlags.None)
             | (hitX || hitZ ? MovementFlags.HorizontalCollision : MovementFlags.None);
         var next = entity.Position + displacement;
-        var effectiveGravity = entity.NoGravity ? 0 : gravity;
+        var effectiveGravity = onGround ? EffectiveGravity(entity, gravity, motion.Y) : 0;
         (Vector, IBlock)? support = null;
         var needsSupport = onGround && (entity.ContactFallDistance > 0 || displacement.Y < 0
             || !entity.Sneaking && -motion.Y > effectiveGravity);

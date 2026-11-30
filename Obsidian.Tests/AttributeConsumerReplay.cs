@@ -95,8 +95,9 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
                 CompareMotion(observed, roar, differences);
                 break;
             case "ravager_melee":
-                var extraMotionZ = await RavagerMeleeAsync(world, Number(scenario, "resistance"));
+                var (extraMotionZ, ravagerMotion) = await RavagerMeleeAsync(world, scenario);
                 Compare("extra melee motion Z", Number(observed, "extraMotionZ"), extraMotionZ, differences);
+                CompareMotion(observed.GetProperty("ravagerMotion"), ravagerMotion, differences);
                 break;
             case "ordinary":
                 var ordinary = Ordinary(world, Number(scenario, "resistance"));
@@ -108,7 +109,7 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
                 CompareMotion(observed, fluidMotion, differences);
                 break;
             case "squid":
-                var (position, motion) = SquidMotion(world, scenario);
+                var (position, motion) = SquidMotion(world, chunk, scenario);
                 Compare("y", Number(observed, "y"), position.Y, differences);
                 CompareMotion(observed, motion, differences);
                 break;
@@ -179,11 +180,14 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
         }
     }
 
-    private static async Task<double> RavagerMeleeAsync(World world, double resistance)
+    private static async Task<(double ExtraMotionZ, VectorD RavagerMotion)> RavagerMeleeAsync(
+        World world, JsonElement scenario)
     {
         var ravager = CreateMob<Ravager>(world, EntityType.Ravager, Origin);
+        ravager.Motion = new VectorD(Number(scenario, "motionX"), Number(scenario, "motionY"),
+            Number(scenario, "motionZ"));
         var pillager = CreateMob<Mob>(world, EntityType.Pillager, Origin + new VectorD(1, 0, 0));
-        SetAttribute(pillager, Resistance, resistance);
+        SetAttribute(pillager, Resistance, Number(scenario, "resistance"));
         Assert.True(world.TryAddEntity(pillager));
         try
         {
@@ -191,7 +195,7 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
             await ravager.PerformMeleeAttackAsync(pillager);
             Assert.True(pillager.Health < health);
             // At yaw zero the extra knockback is along Z. The damage hit pushes along X.
-            return pillager.Motion.Z;
+            return (pillager.Motion.Z, ravager.Motion);
         }
         finally
         {
@@ -211,6 +215,9 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
     private static VectorD FluidMotion(World world, Chunk chunk, JsonElement scenario, bool lava)
     {
         FillPool(chunk, lava ? BlocksRegistry.Lava : BlocksRegistry.Water);
+        var slimeFloor = Flag(scenario, "slimeFloor");
+        if (slimeFloor)
+            chunk.SetBlock(8, 63, 8, BlocksRegistry.SlimeBlock);
         try
         {
             var position = new VectorD(Origin.X, Number(scenario, "y"), Origin.Z);
@@ -230,23 +237,43 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
                 mob.AddPotionEffect((int)PotionEffect.SlowFalling - 1, 100);
             Assert.True(lava ? mob.InLava : mob.InWater);
 
+            // MoveControl supplies an acceleration. The vanilla capture passes raw fluid travel input.
+            var inputY = OptionalNumber(scenario, "inputY", 0);
+            mob.MoveControl.Acceleration = new VectorD(0, inputY * 0.02f, 0);
             Method<Mob>("Travel").Invoke(mob, null);
             return mob.Motion;
         }
         finally
         {
             FillPool(chunk, BlocksRegistry.Air);
+            if (slimeFloor)
+                chunk.SetBlock(8, 63, 8, BlocksRegistry.Air);
         }
     }
 
-    private static (VectorD Position, VectorD Motion) SquidMotion(World world, JsonElement scenario)
+    private static (VectorD Position, VectorD Motion) SquidMotion(World world, Chunk chunk, JsonElement scenario)
     {
-        var squid = CreateMob<Squid>(world, EntityType.Squid, Origin);
-        SetAttribute(squid, Gravity, Number(scenario, "gravity"));
-        squid.NoGravity = Flag(scenario, "noGravity");
-        squid.Motion = new VectorD(0, Number(scenario, "motionY"), 0);
-        var position = (VectorD)Method<Squid>("Travel").Invoke(squid, null)!;
-        return (position, squid.Motion);
+        var lava = Flag(scenario, "lava");
+        if (lava)
+            FillPool(chunk, BlocksRegistry.Lava);
+        try
+        {
+            var start = lava ? Origin + new VectorD(0, 0.5, 0) : Origin;
+            var squid = CreateMob<Squid>(world, EntityType.Squid, start);
+            SetAttribute(squid, Gravity, Number(scenario, "gravity"));
+            squid.NoGravity = Flag(scenario, "noGravity");
+            squid.Motion = new VectorD(OptionalNumber(scenario, "motionX", 0), Number(scenario, "motionY"), 0);
+            if (Flag(scenario, "slowFalling"))
+                squid.AddPotionEffect((int)PotionEffect.SlowFalling - 1, 100);
+
+            var position = (VectorD)Method<Squid>("Travel").Invoke(squid, null)!;
+            return (position, squid.Motion);
+        }
+        finally
+        {
+            if (lava)
+                FillPool(chunk, BlocksRegistry.Air);
+        }
     }
 
     private static async Task<bool> InteractAsync(RealServerContext context, ServerPlayer player, JsonElement scenario)
@@ -264,10 +291,13 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
 
         var stand = new ArmorStand { Level = context.World, EntityId = Server.GetNextEntityId() };
         var offset = Number(scenario, "gap") + stand.Dimension.Width / 2.0;
-        if (Flag(scenario, "crossRegion"))
+        var crossRegion = Flag(scenario, "crossRegion");
+        if (crossRegion)
             offset = -offset;
         stand.Position = player.Position + new VectorD(offset, 0, 0);
         Assert.True(context.World.TryAddEntity(stand));
+        if (!crossRegion)
+            ((IPlayer)player).TrackEntity(stand);
         try
         {
             await SendInteractionAsync(context, player, stand.EntityId);
@@ -275,6 +305,7 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
         }
         finally
         {
+            ((IPlayer)player).UntrackEntity(stand.EntityId);
             await context.World.DestroyEntityAsync(stand);
         }
     }

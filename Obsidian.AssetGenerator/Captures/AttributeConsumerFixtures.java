@@ -37,6 +37,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 /** Captures motion and interaction outcomes from native 26.3 gameplay on the server thread. */
@@ -97,7 +98,7 @@ public final class AttributeConsumerFixtures {
                 breeze(level, number(input, "resistance"), number(input, "explosionResistance")));
             case "sonic" -> knockback(sonic(level, 0), sonic(level, number(input, "resistance")));
             case "roar" -> motion(roar(level, number(input, "resistance"), optionalNumber(input, "distance", 1)));
-            case "ravager_melee" -> ravagerMelee(level, number(input, "resistance"));
+            case "ravager_melee" -> ravagerMelee(level, input);
             case "ordinary" -> motion(ordinary(level, number(input, "resistance")));
             case "water" -> movement(level, input, false);
             case "lava" -> movement(level, input, true);
@@ -156,13 +157,14 @@ public final class AttributeConsumerFixtures {
         }
     }
 
-    private static JsonObject ravagerMelee(ServerLevel level, double resistance) {
+    private static JsonObject ravagerMelee(ServerLevel level, JsonObject input) {
         var ravager = EntityTypes.RAVAGER.create(level, EntitySpawnReason.COMMAND);
         ravager.setPos(ORIGIN);
         ravager.setYRot(0);
+        ravager.setDeltaMovement(number(input, "motionX"), number(input, "motionY"), number(input, "motionZ"));
         var target = EntityTypes.PILLAGER.create(level, EntitySpawnReason.COMMAND);
         target.setPos(ORIGIN.add(1, 0, 0));
-        target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(resistance);
+        target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(number(input, "resistance"));
         if (!ravager.doHurtTarget(level, target)) {
             throw new IllegalStateException("The ravager failed to land its melee attack");
         }
@@ -170,6 +172,7 @@ public final class AttributeConsumerFixtures {
         // At yaw zero the extra knockback is along Z. The damage hit pushes along X.
         var result = new JsonObject();
         result.addProperty("extraMotionZ", target.getDeltaMovement().z);
+        result.add("ravagerMotion", motion(ravager.getDeltaMovement()));
         return result;
     }
 
@@ -184,9 +187,11 @@ public final class AttributeConsumerFixtures {
 
     private static JsonObject movement(ServerLevel level, JsonObject input, boolean lava) {
         var fluid = (lava ? Blocks.LAVA : Blocks.WATER).defaultBlockState();
-        var pool = BlockPos.betweenClosed(new BlockPos(7, 64, 7), new BlockPos(9, 66, 9));
-        for (var pos : pool) {
-            level.setBlock(pos, fluid, 818);
+        fillPool(level, fluid);
+        var floor = BlockPos.containing(ORIGIN).below();
+        var slimeFloor = flag(input, "slimeFloor");
+        if (slimeFloor) {
+            level.setBlock(floor, Blocks.SLIME_BLOCK.defaultBlockState(), 818);
         }
         try {
             var mobType = input.has("mob") ? input.get("mob").getAsString() : "cow";
@@ -208,25 +213,51 @@ public final class AttributeConsumerFixtures {
             if (!(lava ? mob.isInLava() : mob.isInWater())) {
                 throw new IllegalStateException(mobType + " did not enter the capture fluid");
             }
-            mob.travel(Vec3.ZERO);
+            mob.travel(new Vec3(0, optionalNumber(input, "inputY", 0), 0));
             return motion(mob.getDeltaMovement());
         } finally {
-            for (var pos : pool) {
-                level.setBlock(pos, Blocks.AIR.defaultBlockState(), 818);
+            fillPool(level, Blocks.AIR.defaultBlockState());
+            if (slimeFloor) {
+                level.setBlock(floor, Blocks.AIR.defaultBlockState(), 818);
             }
         }
     }
 
     private static JsonObject squid(ServerLevel level, JsonObject input) {
+        var lava = flag(input, "lava");
+        if (lava) {
+            fillPool(level, Blocks.LAVA.defaultBlockState());
+        }
         var squid = EntityTypes.SQUID.create(level, EntitySpawnReason.COMMAND);
-        squid.setPos(ORIGIN);
-        squid.setDeltaMovement(0, number(input, "motionY"), 0);
-        squid.setNoGravity(flag(input, "noGravity"));
-        squid.getAttribute(Attributes.GRAVITY).setBaseValue(number(input, "gravity"));
-        squid.aiStep();
-        var result = motion(squid.getDeltaMovement());
-        result.addProperty("y", squid.getY());
-        return result;
+        try {
+            squid.setPos(lava ? ORIGIN.add(0, 0.5, 0) : ORIGIN);
+            squid.setDeltaMovement(optionalNumber(input, "motionX", 0), number(input, "motionY"), 0);
+            squid.setNoGravity(flag(input, "noGravity"));
+            squid.getAttribute(Attributes.GRAVITY).setBaseValue(number(input, "gravity"));
+            if (flag(input, "slowFalling")) {
+                squid.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 100));
+            }
+            if (lava) {
+                squid.baseTick();
+                if (!squid.isInLava()) {
+                    throw new IllegalStateException("Squid did not enter the capture lava");
+                }
+            }
+            squid.aiStep();
+            var result = motion(squid.getDeltaMovement());
+            result.addProperty("y", squid.getY());
+            return result;
+        } finally {
+            if (lava) {
+                fillPool(level, Blocks.AIR.defaultBlockState());
+            }
+        }
+    }
+
+    private static void fillPool(ServerLevel level, BlockState block) {
+        for (var pos : BlockPos.betweenClosed(new BlockPos(7, 64, 7), new BlockPos(9, 66, 9))) {
+            level.setBlock(pos, block, 818);
+        }
     }
 
     private static JsonObject interaction(ServerLevel level, JsonObject input) throws ReflectiveOperationException {

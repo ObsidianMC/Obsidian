@@ -427,10 +427,15 @@ public partial class PlayerBase
 
         var level = Level;
         if (level is AbstractLevel host && this is Player viewer
-            && viewer.TrackedEntities.TryGetValue(entityId, out var uuid)
-            && host.FindEntity(uuid) is IEntity tracked && tracked.EntityId == entityId)
+            && viewer.TrackedEntities.TryGetValue(entityId, out var uuid))
         {
-            return tracked;
+            // Removal updates regional membership and the UUID index under the transfer lock.
+            using var ownership = host.TransferLock.Enter();
+            if (ReferenceEquals(Level, host) && host.FindEntity(uuid) is IEntity tracked
+                && tracked.EntityId == entityId && ReferenceEquals(tracked.Level, host))
+            {
+                return tracked;
+            }
         }
 
         UpdateEquipmentAttributes();
