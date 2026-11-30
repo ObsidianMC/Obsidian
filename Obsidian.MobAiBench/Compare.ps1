@@ -2,7 +2,9 @@ param(
     [Parameter(Mandatory)] [string] $Before,
     [Parameter(Mandatory)] [string] $After,
     [Parameter(Mandatory)] [string] $OutputPrefix,
-    [string] $Fingerprint = 'c89537d451dd1c7f'
+    [string] $Fingerprint = 'c89537d451dd1c7f',
+    [ValidateRange(0, 63)] [int] $Cpu = 30,
+    [ValidateSet('BeforeFirst', 'AfterFirst', 'Alternating')] [string] $Order = 'Alternating'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -13,15 +15,20 @@ $samples = @{
     after = [Collections.Generic.List[string]]::new()
 }
 
-# Alternate independently built binaries. Every process runs the unchanged 400/2000-tick scenario once.
+# Every process runs the unchanged 400/2000-tick scenario once. Alternate pair order to counter order bias.
 for ($pair = 1; $pair -le 7; $pair++) {
-    foreach ($variant in 'before', 'after') {
+    $variants = @('before', 'after')
+    if ($Order -eq 'AfterFirst' -or ($Order -eq 'Alternating' -and $pair % 2 -eq 0)) {
+        $variants = @('after', 'before')
+    }
+
+    foreach ($variant in $variants) {
         $assembly = $Before
         if ($variant -eq 'after') {
             $assembly = $After
         }
 
-        $output = & dotnet $assembly --cpu 30 --runs 1
+        $output = & dotnet $assembly --cpu $Cpu --runs 1
         if ($LASTEXITCODE -ne 0) {
             throw "Pair $pair $variant exited $LASTEXITCODE"
         }
@@ -45,7 +52,7 @@ $names = 'ms/tick', 'mob_phase_ms/tick', 'mob_phase_pct', 'search_ms/tick', 'sea
     'searches/tick', 'bytes/tick', 'search_bytes/tick', 'gc0/run', 'gc1/run', 'gc2/run'
 foreach ($variant in 'before', 'after') {
     $lines = [Collections.Generic.List[string]]::new()
-    $lines.Add('Seven alternating before/after pairs; CPU 30; each process: --runs 1 --ticks 2000 --warmup 400')
+    $lines.Add("Seven before/after pairs; CPU $Cpu; order=$Order; each process: --runs 1 --ticks 2000 --warmup 400")
     $lines.Add($header)
     $lines.AddRange($samples[$variant])
     $lines.Add('metric,mean,sample_sd,min,max')

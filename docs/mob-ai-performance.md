@@ -1,7 +1,7 @@
 # Mob AI performance
 
-The current phase 4 comparison uses the navigation code at `cdde23257` on `26.3.x`, merged with
-the benchmark branch `990801874` at `691f229f67379b4f3c24cb5049bbd2035178bd06`. The older
+The current phase 4 comparison uses baseline `9de0ae3d4` (navigation code at `cdde23257` on `26.3.x`, merged with
+the benchmark branch `990801874` at `691f229f67379b4f3c24cb5049bbd2035178bd06`). The older
 `96deb5138c9a221858cf27d60ba88c4211f87472` baseline and profile are retained below as historical evidence.
 Their allocation ranking guided the candidates; their numbers are not the acceptance baseline for the new code.
 
@@ -23,11 +23,73 @@ On the same Windows/.NET 11 machine and CPU 30, the default seven-run command pr
 All seven runs performed 43,681 measured searches, reached 87.51% of requested destinations, and produced
 fingerprint **`c89537d451dd1c7f`**. Every later candidate must reproduce this fingerprint and search count.
 
-## Allocation candidates
+## Reviewed final seven-run benchmark
 
-Each row below compares one candidate with the preceding accepted source. Release output was copied into two
-local build-artifact directories. [Compare.ps1](../Obsidian.MobAiBench/Compare.ps1) alternated the before and after
-binaries seven times, always before then after, on CPU 30. Each process ran one complete unchanged scenario
+After independent review, only collision-shape indexing, the `RegionLookup` value record and evaluator-owned
+node pools remain. Separate `git revert` commits restore the original per-terrain `LastChunk` and per-mob
+`FluidContact` immutable caches. The reviewed production source is `d80298755`; its unchanged default
+seven-run CPU-30 command produced [this output](../Obsidian.MobAiBench/results/review-final-cpu30.txt).
+
+| Metric | Original baseline mean ± SD | Reviewed final mean ± SD |
+| --- | ---: | ---: |
+| Whole tick, ms | 2.0139 ± 0.0681 | 2.2691 ± 0.1675 |
+| Navigation requests, ms/tick | 0.5973 ± 0.0162 | 0.6565 ± 0.0244 |
+| Allocated bytes/tick | 797108.7571 ± 0.0136 | 572773.2011 ± 0.0136 |
+| Navigation-request bytes/tick | 217519.2840 ± 0 | 106781.1120 ± 0 |
+| Searches/tick | 21.8405 ± 0 | 21.8405 ± 0 |
+| Gen 0 collections/run | 95 ± 0 | 68 ± 0 |
+| Gen 1 collections/run | 91 ± 0 | 2 ± 0 |
+| Gen 2 collections/run | 0 ± 0 | 0 ± 0 |
+
+The retained changes reduce allocation **28.14% overall** and **50.91% inside navigation requests**.
+All seven reviewed final runs retain fingerprint `c89537d451dd1c7f`, 43,681 searches and 87.51% reach rate.
+The contiguous baseline and this later run were recorded at different times on a shared host; timing assessment
+uses the fresh counterbalanced paired comparison below. No timing improvement is claimed from this table.
+
+### Counterbalanced final comparison
+
+The baseline production files were restored from `9de0ae3d4`, built in Release, and copied to a baseline binary
+directory. The reviewed final binary was copied before that rebuild; the final source was then restored.
+This keeps the benchmark workload identical on both sides. The comparison command was:
+
+```powershell
+pwsh -NoProfile -File Obsidian.MobAiBench/Compare.ps1 `
+  -Before .artifacts/review-before/Obsidian.MobAiBench.dll `
+  -After .artifacts/review-after/Obsidian.MobAiBench.dll `
+  -OutputPrefix Obsidian.MobAiBench/results/paired-07-review-final `
+  -Cpu 30 -Order Alternating
+```
+
+`-Cpu` is now a parameter. `-Order` accepts `BeforeFirst`, `AfterFirst` and `Alternating`, the new default.
+For this run, odd pairs run baseline then final; even pairs run final then baseline. Each process still uses
+400 warm-up ticks and 2,000 measured ticks. Seven pairs supply seven samples per revision. Raw evidence:
+[baseline](../Obsidian.MobAiBench/results/paired-07-review-final-before.txt),
+[reviewed final](../Obsidian.MobAiBench/results/paired-07-review-final-after.txt),
+[actual execution order](../Obsidian.MobAiBench/results/paired-07-review-final-order.txt).
+
+| Paired metric | Baseline `9de0ae3d4`, mean ± SD | Reviewed final, mean ± SD |
+| --- | ---: | ---: |
+| Whole tick, ms | 1.9695 ± 0.0978 | 1.8915 ± 0.0873 |
+| Navigation requests, ms/tick | 0.5861 ± 0.0227 | 0.5674 ± 0.0184 |
+| Allocated bytes/tick | 797108.79 ± 0 | 572773.23 ± 0 |
+| Navigation-request bytes/tick | 217519.28 ± 0 | 106781.11 ± 0 |
+
+All fourteen samples retain fingerprint `c89537d451dd1c7f`, 43,681 searches and 87.51% reach rate.
+Whole-tick mean is 4.0% lower and navigation mean is 3.2% lower in these adjacent measurements. These smaller
+timing differences do not establish a timing win on this shared host; the retained result is the allocation
+reduction with the original per-owner cache behavior restored.
+
+The reviewed Release solution build passed with 0 errors. The brief's focused navigation filter passed
+61 tests with 0 failures using the worktree `.artifacts` path; `MobWanderingReplay` passed all 9 tests with
+default paths. The [review fix command record](../Obsidian.MobAiBench/results/review-fix-commands.md) contains
+the revert conflict resolutions, exact commands, exit codes and copied output.
+
+## Candidate measurements before review
+
+Each historical row below compares one candidate with the preceding source accepted at that time, including
+the two candidates since dropped. Release output was copied into two local build-artifact directories.
+The original version of [Compare.ps1](../Obsidian.MobAiBench/Compare.ps1) ran seven pairs, always before then after,
+on CPU 30. Each process ran one complete unchanged scenario
 (400 warm-up ticks, 2,000 measured ticks); there are seven samples per revision. Each sample is checked against
 the recorded fingerprint and 21.8405 searches/tick. This separates adjacent measurements from the host drift
 seen in the initial contiguous seven-run collision diagnostic, which is also retained.
@@ -39,16 +101,24 @@ fresh-process pairs should be compared within their row, separately from the def
 | Candidate | Bytes/tick | Navigation bytes/tick | Whole tick ms, mean ± SD | Navigation ms/tick, mean ± SD | Decision |
 | --- | ---: | ---: | ---: | ---: | --- |
 | Collision-shape indexing | 797108.91 ± 0.31 → 710842.53 ± 0.01 | 217519.28 ± 0 → 216210.61 ± 0 | 3.1501 ± 0.8712 → 2.5410 ± 0.3652 | 0.7702 ± 0.1458 → 0.7034 ± 0.0561 | Keep |
-| Thread-local `LastChunk` value | 710842.53 ± 0 → 573817.41 ± 0 | 216210.61 ± 0 → 130552.23 ± 0 | 1.9668 ± 0.1464 → 1.9626 ± 0.0466 | 0.5961 ± 0.0331 → 0.6322 ± 0.0144 | Keep |
+| Thread-local `LastChunk` value | 710842.53 ± 0 → 573817.41 ± 0 | 216210.61 ± 0 → 130552.23 ± 0 | 1.9668 ± 0.1464 → 1.9626 ± 0.0466 | 0.5961 ± 0.0331 → 0.6322 ± 0.0144 | Dropped after review |
 | `RegionLookup` value | 573817.41 ± 0 → 517561.27 ± 0 | 130552.23 ± 0 → 102935.89 ± 0 | 2.8213 ± 0.8457 → 2.3315 ± 0.1690 | 0.7991 ± 0.1972 → 0.6752 ± 0.0228 | Keep |
-| Thread-local `FluidContact` values | 517561.27 ± 0 → 467385.27 ± 0 | 102935.89 ± 0 → 102935.89 ± 0 | 1.9855 ± 0.0749 → 1.9457 ± 0.0528 | 0.6224 ± 0.0118 → 0.6233 ± 0.0091 | Keep |
+| Thread-local `FluidContact` values | 517561.27 ± 0 → 467385.27 ± 0 | 102935.89 ± 0 → 102935.89 ± 0 | 1.9855 ± 0.0749 → 1.9457 ± 0.0528 | 0.6224 ± 0.0118 → 0.6233 ± 0.0091 | Dropped after review |
 | Evaluator-owned node pool | 467385.27 ± 0 → 385572.11 ± 0 | 102935.89 ± 0 → 21122.73 ± 0 | 1.9341 ± 0.0617 → 1.9070 ± 0.0481 | 0.6181 ± 0.0151 → 0.6132 ± 0.0146 | Keep |
 
-All five candidates reduce allocation and preserve all fourteen paired fingerprints and search counts. None
-exceeds the documented timing-regression screen (about 16% whole tick, 8% navigation). `LastChunk`'s navigation
-mean is 6.1% higher, within that screen, while its whole-tick mean is unchanged. Collision and region comparisons
-include large host-noise outliers; all samples are retained. **No timing improvement is claimed.** Fluid-contact
-caching has no navigation-request allocation reduction in this workload; its reduction is in the whole tick.
+All five candidates reduced allocation and preserved the benchmark's paired fingerprints and search counts.
+Independent review found that the two thread-local caches changed behavior outside this fixed-terrain workload:
+
+- `FluidContact`: another mob on the same thread evicts the single slot, and an async continuation on another
+  thread loses it too. A mob can then recompute water/lava contact after a plugin changed the fluid mid-tick,
+  while the original per-mob cache would return its cached value. `CanUpdatePath` reads these flags.
+- `LastChunk`: the same eviction can make a terrain observe a newly loaded chunk instead of its cached miss,
+  or a replacement chunk instead of its cached instance, within the same tick.
+
+Both are dropped through separate revert commits. Race-free storage alone did not preserve cache lifetime.
+The old timing screen also missed evidence: `LastChunk` navigation rose 6.1%, with a slowdown in 6/7 pairs;
+the old combined result rose 7.7%, with a slowdown in 7/7 pairs. Consistent directional slowdown counts as
+evidence even below the old 8% percentage screen. Historical outliers and all raw samples remain available.
 
 Raw before/after evidence:
 
@@ -64,10 +134,11 @@ Raw before/after evidence:
 - Nodes: [before](../Obsidian.MobAiBench/results/paired-05-nodes-before.txt),
   [after](../Obsidian.MobAiBench/results/paired-05-nodes-after.txt).
 
-### Final seven-run check and cumulative timing screen
+### Superseded pre-review seven-run check and cumulative timing screen
 
-The final production source is `e75fcc0aebf98cf4156260997c23b405ce026f04`. The unchanged default
-seven-run command produced [this final output](../Obsidian.MobAiBench/results/final-cpu30.txt):
+The pre-review production source was `e75fcc0aebf98cf4156260997c23b405ce026f04`. This superseded result
+includes the two dropped caches; it is retained as review evidence. The unchanged default seven-run command
+produced [this historical output](../Obsidian.MobAiBench/results/final-cpu30.txt):
 
 | Metric | Merged baseline mean ± SD | Final mean ± SD |
 | --- | ---: | ---: |
@@ -80,7 +151,7 @@ seven-run command produced [this final output](../Obsidian.MobAiBench/results/fi
 | Gen 1 collections/run | 91 ± 0 | 3 ± 0 |
 | Gen 2 collections/run | 0 ± 0 | 0 ± 0 |
 
-Allocation falls **51.63% overall** and **90.29% inside navigation requests**. All seven final runs have the
+Pre-review allocation fell **51.63% overall** and **90.29% inside navigation requests**. All seven pre-review runs had the
 recorded `c89537d451dd1c7f` fingerprint, 43,681 searches and 87.51% reach rate. No workload or capture changed.
 
 The final contiguous navigation timing was 9.7% above the early contiguous baseline, exceeding the 8% screen.
@@ -97,10 +168,11 @@ in the final binary's fifth run are retained:
 | Allocated bytes/tick | 797108.79 ± 0 | 385572.11 ± 0 | -51.63% |
 | Navigation-request bytes/tick | 217519.28 ± 0 | 21122.73 ± 0 | -90.29% |
 
-The cumulative paired result remains within the 16%/8% screens, with navigation close to its limit.
-These changes are accepted for allocation, with no timing-win claim.
+The pre-review acceptance relied on the 16%/8% screens. Independent review rejected that conclusion because
+navigation slowed in all seven combined pairs, and the two caches changed behavior. This table does not
+describe the reviewed final branch.
 
-The Release solution build passed with 0 errors. The exact requested navigation filter passed 61 tests with
+The pre-review Release solution build passed with 0 errors. The exact requested navigation filter passed 61 tests with
 0 failures using the worktree `.artifacts` path; `MobWanderingReplay` passed all 9 tests with default paths.
 The filters include captured vanilla ground/volume paths and concurrency/robustness coverage. A full
 [command record](../Obsidian.MobAiBench/results/implementation-commands.md) preserves exit codes and key output.
@@ -108,12 +180,10 @@ The filters include captured vanilla ground/volume paths and concurrency/robustn
 ### Concurrency and retention
 
 Shape indexing keeps a local reference to the same immutable list, reads it in the same order, and adds no
-shared state. `LastChunk` uses a thread-static value keyed by terrain owner, tick and chunk coordinates.
-`FluidContact` uses separate thread-static water/lava values keyed by mob, tick and position. Both retain the
-tick-zero bypass and compute a cache miss through the original terrain calls. A reader never accesses another
-thread's mutable cache storage; reentrant calls can replace only the current thread's slot, and owner checks
-prevent cross-mob hits. `RegionLookup` was already thread-static: only its record representation changes, with
-level identity, region key and the volatile region-version check intact.
+shared state. `LastChunk` and `FluidContact` retain their original per-instance immutable objects, published and
+read with `Volatile`. Another terrain or mob cannot evict their entries. `RegionLookup` was already thread-static:
+only its record representation changes, with level identity, region key and the volatile region-version check
+intact.
 
 Each node pool belongs to one evaluator. `PathFinder`'s existing `searching` guard grants the retained evaluator
 to one search; parallel and nested calls get their own evaluator. `Prepare` clears the cell-to-node map and
@@ -129,7 +199,22 @@ rewrite. The remaining legacy ground-neighbour iterator is not used by `PathFind
 iterator is not a neighbour iterator. Neither was changed without evidence from this workload. No entity-range
 query occurs in the current search path; entity-range snapshots used by other mob work remain unchanged.
 No optional new profile was taken. Integer keys, attribute handles, state-id API work and goal constructor
-parameter names remain outside this allocation change. There were no rejected code candidates to revert.
+parameter names remain outside this allocation change. The two thread-local cache candidates were reverted
+after independent review.
+
+### Later candidates
+
+A later allocation candidate could retain an immutable per-terrain or per-mob snapshot published with
+`Volatile`, reusing it while chunk identity and validity hold. It must preserve the current per-owner cache
+lifetime as well as race-free publication. The validity protocol has open problems that need resolution first:
+
+- `AbstractLevel.ReadNeighbourEpoch` takes the fluid lock, which lock-free searches must not casually acquire.
+- The unload epoch does not invalidate a cached miss when a chunk arrives in an empty slot.
+- Replacement advances the epoch before publishing the replacement chunk. Reading the epoch and chunk
+  independently can therefore associate the new epoch with the old chunk; an equal epoch alone cannot validate
+  that pair.
+
+These are future design work. The reviewed final branch keeps the existing immutable per-owner caches.
 
 ## Run it
 

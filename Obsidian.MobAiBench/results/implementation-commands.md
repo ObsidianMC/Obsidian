@@ -1,5 +1,9 @@
 # Allocation implementation command record
 
+This is the historical pre-review implementation record. The thread-local `LastChunk` and `FluidContact`
+candidates recorded here were subsequently reverted. See [review-fix-commands.md](review-fix-commands.md) and
+the current performance document for the reviewed final measurements and decisions.
+
 All commands ran in this worktree on `perf/mob-ai-search-allocations`. Commands below are the
 build, measurement, validation and Git operations; source inspection used `Get-Content`, `rg`,
 `git status`, `git diff` and `git log`. No tools or packages were installed.
