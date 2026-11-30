@@ -1,8 +1,10 @@
 #nullable enable
 using Obsidian.API;
+using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Plugins;
 using Obsidian.Plugins.Archives;
+using Obsidian.Registries;
 using Obsidian.Tests.Fakes;
 using Obsidian.Tests.Utilities;
 using Obsidian.WorldData;
@@ -16,6 +18,39 @@ namespace Obsidian.Tests;
 
 public sealed partial class CollisionNotification
 {
+    [Fact]
+    public async Task PublicReplacementNotifiesWhenEmptyCollisionReturnsToTheStateFallback()
+    {
+        await using var context = TestServerFactory.CreateServer($"collision-public-replace-{Guid.NewGuid():N}");
+        await using var owner = LoadOwner();
+        var world = context.World;
+        PrepareGround(world);
+        var previous = await PlaceMachine(world);
+        previous.Owner = owner;
+        Assert.Empty(BlockCollisionShapes.Get(world, machinePosition, BlocksRegistry.Chest));
+        var mob = CreateMob(world);
+        var navigation = Assert.IsType<Navigator>(mob.Navigator);
+        Assert.True(navigation.MoveTo(new VectorD(9.5, 65, 0.5), 0));
+        AssertStarts(navigation, 0.5);
+
+        mob.Position = new VectorD(2.5, 65, 0.5);
+        world.LevelData.GameTime = 100;
+        var replacement = new CollisionNotificationBlockEntity { Id = previous.Id, Owner = owner };
+        await world.SetBlockEntity(machinePosition, replacement);
+
+        Assert.Same(replacement, world.GetResidentBlockEntity(machinePosition));
+        Assert.Null(replacement.ShapeData);
+        Assert.NotEmpty(BlockCollisionShapes.Get(world, machinePosition, BlocksRegistry.Chest));
+
+        // This refresh sees fallback before and after. Only the public swap can preserve the empty-to-fallback
+        // delta and cause a fresh path from the mob's new position at the unlocked drain.
+        world.SendBlockEntityUpdates();
+        await world.RunQueuedEntityActionsAsync();
+
+        Assert.Null(replacement.ShapeData);
+        AssertStarts(navigation, 2.5);
+    }
+
     [Fact(Timeout = TestServerFactory.TestTimeout)]
     public async Task ResidentNbtLoadReturnsWhileAnotherThreadHoldsTheMutationLock()
     {

@@ -52,6 +52,10 @@ The following boundaries remain:
   queue navigation work outside locks; equivalent occupied volumes do not trigger a search.
   Resident `/data` loads queue shape/client snapshots for the next block-entity update phase. The `Load` callback
   itself still runs on the caller's thread and can race the level tick; that pre-existing boundary is unchanged.
+- A deferred NBT collision notification is lost when a plugin entity on a beacon publishes empty collision,
+  `/data` changes it to full, and stone replaces the block before the next tick, because both states' fallbacks match.
+- A staged NBT load can publish shapes directly after becoming resident when its `GetUpdateData` or `GetShapes`
+  callback inserts the entity through `SetBlockEntityAt` during the load.
 - Mounted mobs still read their own malus array. Vanilla `Mob.getPathfindingMalus` can inherit the controlled
   vehicle's malus when that vehicle opts in. This needs a separate mounted-navigation capture and mob-level work.
 - Melee's failure delay is matched to the native method, but the new fixture does not replay random goal timing
