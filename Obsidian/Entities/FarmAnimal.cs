@@ -16,8 +16,7 @@ public abstract class FarmAnimal : Animal
     protected override void ConfigureAi(IAiBuilder ai)
     {
         if (UsesFloatGoal) ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
-        // Vanilla's AbstractCow panics at 2.0, which cows and mooshrooms share.
-        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, this is Cow ? 2 : PanicSpeed));
+        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, PanicSpeed));
         ai.Goals.Add(2, "minecraft:breed", new BreedGoal(this));
         ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, CanEat, TemptSpeed));
         ai.Goals.Add(4, "minecraft:follow_parent", new FollowParentGoal(this));
