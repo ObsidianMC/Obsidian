@@ -46,10 +46,9 @@ public sealed partial class Bee : FarmAnimal
         try
         {
             if (Volatile.Read(ref harvester) is IEntity player
-                && !IsRemoved && Alive && IsValidTarget(player)
+                && !IsRemoved && Alive && AiEnabled && IsValidTarget(player)
                 && await ChangeTargetAsync(player, TargetReason.Provoked))
             {
-                // Vanilla sets the target during harvest; NeutralMob updates persistent anger on the next AI step.
                 Volatile.Write(ref harvestAngerPending, 1);
             }
         }
@@ -106,13 +105,12 @@ public sealed partial class Bee : FarmAnimal
         if (MobBitMask.HasFlag(MobBitmask.NoAi))
             return;
 
-        if (Interlocked.Exchange(ref harvestAngerPending, 0) != 0)
+        // Harvested and alerted bees adopt persistent anger on their next AI step.
+        var harvested = Interlocked.Exchange(ref harvestAngerPending, 0) != 0;
+        if ((harvested || AngerTicks == 0) && AttackTarget is IEntity target && IsValidTarget(target))
         {
-            if (AttackTarget is IEntity target && IsValidTarget(target))
-            {
-                AngerTicks = Random.Next(400, 801);
-                SynchronizeMetadata();
-            }
+            AngerTicks = Random.Next(400, 801);
+            SynchronizeMetadata();
         }
 
         if (AngerTicks > 0 && --AngerTicks == 0)
@@ -171,15 +169,7 @@ public sealed partial class Bee : FarmAnimal
         if (ReferenceEquals(source, this) || HasStung)
             return default;
         AngerTicks = Random.Next(400, 801);
-        foreach (var bee in GetEntitiesNear(16).OfType<Bee>())
-        {
-            if (!bee.HasStung)
-            {
-                bee.AngerTicks = AngerTicks;
-                bee.AlertedTarget = source;
-                bee.SynchronizeMetadata();
-            }
-        }
+        // The hurt-by goal alerts allies when it starts, using the hurt bee's sight of the attacker.
         SynchronizeMetadata();
         return default;
     }

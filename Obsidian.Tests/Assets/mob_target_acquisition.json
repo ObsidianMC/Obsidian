@@ -250,6 +250,85 @@
           "prior"
         ]
       }
+    },
+    {
+      "name": "bee_alerts_after_its_goal_starts",
+      "mob": "bee",
+      "attacker": {
+        "mob": "pig",
+        "offset": [
+          4,
+          0,
+          0
+        ]
+      },
+      "allies": [
+        {
+          "mob": "bee",
+          "offset": [
+            0,
+            0,
+            4
+          ]
+        }
+      ],
+      "probeBeeAlerts": true,
+      "observed": {
+        "alliesBeforeStart": [
+          null
+        ],
+        "canUse": true,
+        "target": "attacker",
+        "allies": [
+          "attacker"
+        ],
+        "allyStates": [
+          {
+            "target": "attacker",
+            "angry": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "bee_does_not_alert_without_sight_of_attacker",
+      "mob": "bee",
+      "attacker": {
+        "mob": "pig",
+        "offset": [
+          4,
+          0,
+          0
+        ]
+      },
+      "allies": [
+        {
+          "mob": "bee",
+          "offset": [
+            0,
+            0,
+            4
+          ]
+        }
+      ],
+      "probeBeeAlerts": true,
+      "hiddenAttacker": true,
+      "observed": {
+        "alliesBeforeStart": [
+          null
+        ],
+        "canUse": true,
+        "target": "attacker",
+        "allies": [
+          null
+        ],
+        "allyStates": [
+          {
+            "target": null,
+            "angry": false
+          }
+        ]
+      }
     }
   ],
   "hiveHarvest": [
