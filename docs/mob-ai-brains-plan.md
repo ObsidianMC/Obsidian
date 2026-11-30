@@ -1,0 +1,181 @@
+# Mob AI phase 5: brains
+
+Phase 5 of the [mob AI plan](mob-ai-api-plan.md#phase-5-separate-plan-brains). Phases 1 to 4 gave goal-driven mobs
+vanilla's goal selection, navigation and randomness, and the leftovers' whole-mob tick captures (#792) checked their
+controls and every goal together. Vanilla 26.3
+drives 21 more mobs with brains instead of goals: villagers, piglins, piglin brutes, hoglins, zoglins, axolotls,
+goats, camels, camel husks, allays, frogs, tadpoles, sniffers, breezes, armadillos, wardens, creakings, copper golems,
+nautiluses, zombie nautiluses and baby happy ghasts. Obsidian runs each of them on approximate goals and species
+ticks, so their timing, random draws and decisions can't match vanilla.
+
+This plan adds a brain layer (memories, sensors, activities and behaviours), then moves the mobs onto it a group at
+a time, each proven by a whole-mob capture. It also gives plugins `IMob.Memories`.
+
+## How vanilla's brain works
+
+The facts the design has to keep. Class names are under `net.minecraft.world.entity.ai`.
+
+**Memories.** `MemoryModuleType` has 115 registered types; 52 have a codec and are saved. A brain knows a memory as
+unregistered, registered but empty, or present. Reading an unregistered memory throws; writing one does nothing.
+Writing an empty collection erases the value. Each value can carry a time to live: the brain checks expiry before it
+counts down, so a value with one tick left is still present that tick and gone the next. `Long.MAX_VALUE` means it
+never expires. Most memories are registered by what the sensors and behaviours ask for, not listed by hand.
+
+**Saving.** `Brain: { memories: { "minecraft:<key>": { value: …, ttl: <long, optional> } } }`. Only present values
+with a codec are saved. Activities, running behaviours, their deadlines and sensor countdowns are rebuilt on load,
+not saved.
+
+**Sensors.** 24 sensor types. Most scan every 20 ticks; `secondary_pois` every 40, `golem_detected` every 200,
+`armadillo_scare_detected` every 5. Each sensor, as the brain builds it, draws `nextInt(interval)` from the **mob's**
+random for its first scan (`Brain.java:85`), in the order the mob lists them. Loading a mob builds its brain again and
+draws again.
+
+**Activities.** 26 activities. A brain runs CORE plus one other activity, chosen by the mob: the first valid one, by
+memory conditions, or (villagers) by a schedule sampled from the environment's `villager_activity` attribute
+(`baby_villager_activity` for babies, `Villager.java:209`) every 21+ ticks. Leaving an activity erases its exit memories; its running behaviours stop through their own checks, not
+at once.
+
+**Behaviours.** A behaviour is stopped or running: `tryStart`, `tickOrStop`, `doStop`. A timed `Behavior` that
+starts draws its run duration from the **level's** random (`Behavior.java:47`), even when the duration is fixed. A
+rejected start, a one-shot (`OneShot.tryStart`, which starts and stops in the same brain tick) and a gate
+(`GateBehavior.tryStart`) make no run-duration draw, but a behaviour's own checks and triggers can still draw: a
+rejected long jump samples its cooldown (`LongJumpToRandomPos.java:93`), a look-target trigger samples its interval
+(`SetEntityLookTargetSometimes.java:60`), and `DoNothing` samples its own duration (`DoNothing.java:30`). Gates run their children in order or shuffled, and run one or all of them. A shuffled
+gate keeps its own random and draws one float per child each time it shuffles; `RunOne` tries children in weighted
+shuffled order until one starts. Brain behaviours don't take part in the goal selector's move, look and jump locks.
+
+**Tick order.** `Brain.tick`: memories expire, sensors tick in order, every stopped behaviour of the active activities
+tries to start (by priority, then insertion order), then every running behaviour ticks, including those started this
+tick. The mob calls it from `customServerAiStep`, after navigation and before the controls, every tick it has AI.
+
+**Random draws the machinery makes:** one mob draw per sensor when built; one level run-duration draw per timed
+behaviour that starts, plus whatever a behaviour's own checks and triggers draw; one
+float per child from a gate's own random per shuffle; one extra level `nextInt(20)` per nearest-bed scan by a baby.
+Species code adds its own (goat jump and ram cooldowns, frog jump cooldown, piglin first hunt, nautilus attack
+cooldown), often from the level's random during spawn.
+
+## Design
+
+Obsidian's own structure, not a port of Mojang's classes. What has to match is what a capture can see: memory values,
+activities, decisions, positions and every random draw.
+
+- **Memories.** `MemoryKey<T>`: a registry id, a value type and an optional codec, shaped like the data component
+  types. A per-mob memory store keeps the three states, the time to live and expiry, and the empty-collection rule.
+  Vanilla's 115 keys are generated from the jar (the AssetGenerator dumps the registry and which have codecs), not
+  hand-written.
+- **Saving.** The store reads and writes vanilla's `Brain` compound. It replaces the copied compound that
+  `Mob.Persistence.cs` keeps today, so a mob never saves two brains. Unknown keys (a plugin's, or vanilla's that
+  Obsidian doesn't model) are kept as raw NBT and written back. Existing `Obsidian*` timer fields that a memory replaces
+  are read once for old saves and no longer written.
+- **Sensors.** A sensor type has an interval and the memories it fills. Sensors share the level's spatial queries and
+  the mob's per-tick line-of-sight cache, but each keeps its own schedule and its own stale results, as vanilla's do.
+  The visible-entities snapshot keeps its targetability answers until a scan replaces it
+  (`NearestVisibleLivingEntities.java:25`), so a shared line-of-sight cache can't refresh it early. The breeze has two
+  sensors writing the nearest-living memories, each independently scheduled and sometimes on the same tick
+(`Breeze.java:50`); that has to stay. The
+  warden's specific sensor is the only writer of its nearest-living memories (`WardenEntitySensor.java:22`).
+- **Activities and behaviours.** A brain holds activity graphs: priority, behaviour, entry conditions and exit
+  memories. Behaviours have vanilla's lifecycle and draws. A small typed builder covers vanilla's one-shot style
+  (present, absent and registered memory triggers). Gates have ordered and shuffled order, run-one and try-all, with
+  their own Java-compatible random.
+- **Randomness.** Each draw uses the stream vanilla's does. The mob's `MobRandom` for sensors and the species draws
+  vanilla takes from the mob; the level's random for run durations and the species draws vanilla takes from the level
+  (such as the spawn cooldowns above), which needs a Java-compatible level random a capture can seed, as the sound
+  seed stream already is; and one random per shuffled gate. Each species PR names the stream of every draw it adds.
+- **Place in the tick.** `Mob.AI.cs` gets a brain step after navigation and before the controls, where vanilla's
+  `customServerAiStep` runs. A mob's species code that the brain replaces moves out of `TickMobAsync`, so no mob runs
+  both.
+- **Targets.** The attack-target memory and `IMob.Target` stay one value. Writing the memory goes through the same
+  cancellable, reentrancy-safe path as setting the target (`Mob.AI.cs` target events).
+
+### Plugin API
+
+- **PR 1:** `IMob.Memories`: get, set with an optional time to live, erase and check a memory, by `MemoryKey<T>`.
+  `MemoryKey<T>` uses the data component codec types, so a memory saves the way a component does. All 115 vanilla
+  memories are generated as typed keys in `VanillaMemories`. Plugins register their own keys, with a codec if they
+  want them saved.
+- **PR 2:** a plugin can add behaviours to a brain mob's activities and add sensors, through `IAiBuilder`, the way it
+  adds goals. This waits for PR 2 so the shared animal behaviours show the API's shape first. Plugin-owned
+  behaviours, sensors and memory keys are removed when the plugin unloads, as plugin goals are.
+- Plugin goals still run on brain mobs. Vanilla mixes the two only in places: the tadpole runs its inherited fish
+  goals and its brain in the same tick (`AbstractFish.java:92`, `Tadpole.java:85`), which PR 2 keeps, while the happy
+  ghast switches (adults restore goals and clear the brain, babies drop goals, `HappyGhast.java:120` and 400). For a
+  plugin goal on any brain mob, the contract is Obsidian's own. The goal selector runs where it does now and the brain after navigation. A plugin goal that moves the mob can
+  be overridden when the brain's movement behaviour starts or changes a path; writing the walk-target memory doesn't
+  move the mob by itself, since that behaviour takes it up only when its own checks pass (`MoveToTargetSink.java:91`).
+  The API docs say both.
+- Codecs and plugin callbacks run outside internal locks.
+
+## Captures
+
+Each PR is proven by whole-mob tick captures, extending `MobAiTickFixtures.java` and `MobAiTickReplay` from #792.
+Each tick records the activity, the memories that matter with their time to live, targets, path, pose, and the mob,
+level and gate random continuations. New for brains:
+
+- Seed the level's random and each shuffled gate's random, not only the mob's.
+- **Construction, spawn and reload are part of the scenario.** Vanilla builds the brain in the mob's constructor
+  (`LivingEntity.java:296`) and draws each sensor's start offset from the mob's random there (`Brain.java:83`), before
+  today's harness replaces that random. Spawn finalization sets more state: the piglin brute's `HOME`, and the goat,
+  frog, piglin and nautilus cooldowns (`PiglinBrute.java:58`). So every brain capture seeds the mob's random before
+  construction, runs spawn finalization where the mob would have it, and states it. A reload case saves, rebuilds the
+  brain (drawing the sensor offsets again) and continues.
+- **A world-tick mode.** Today's harness leaves the mob out of vanilla's entity storage and ticks it by hand
+  (`MobAiTickFixtures.java:116`). Mobs that react to other entities or level events need it ticked by the level with
+  its actors present. PR 3 adds it first, for registered mob actors; each later PR adds the observations it needs: PR 10 a registered vibration
+  listener (the allay's note block), PR 10 and 11 inventories and item entities in the trace (to prove items are
+  conserved across reload), PR 12 visible actor entities (hoglin herds).
+- A `Brain` NBT round trip for every mob in this plan: vanilla's saved compound loads and saves back equal as parsed
+  NBT (tag types, values, times to live and unknown entries). Not byte-equal: vanilla writes compounds in `HashMap`
+  order (`CompoundTag.java:168`).
+- One replay test per fixture, reporting every differing case. Exclusions are named and each points at a known gap.
+
+## PRs, in order
+
+Sizes: S small, M a focused feature, L substantial, XL split further. Each mob PR moves that mob off its goals and
+species tick, and replaces its known-gaps entries with what's still left.
+
+| # | PR | Size | What the capture proves |
+|---|---|---|---|
+| 1 | **Core:** memories, saving, sensors, activities, behaviours, gates, level random, tick placement; generated memory and sensor registries; capture plumbing (level and gate seeds; construction, spawn and reload); a brain workload in `Obsidian.MobAiBench`. Public: `MemoryKey<T>`, `IMob.Memories`, `VanillaMemories` | L | A test brain: memory states, time to live 0, 1 and permanent, empty collections, same-priority order, start-and-tick in one tick, exit erasure, all three random streams; a timed start, a rejected start, a one-shot and a gate whose children all fail; `Brain` NBT load and save |
+| 2 | **Shared animal behaviours and the tadpole:** look and walk targets, swim strolls, cooldown counters, panic, temptation. Public: plugin behaviours and sensors through `IAiBuilder` | M–L | Tadpole, keeping its inherited fish goals: idle swim, tempted, cooldown, hurt and panic, recovery. The tempting player comes from the level's player list (`TemptingSensor.java:40`), which today's harness already fills, so PR 2 needs no world-tick mode |
+| 3 | **Camel and camel husk**, adding land strolls, adult following and breeding | M | Sitting and standing, refusal, a land stroll, temptation, panic, following an adult, breeding (the first capture with registered mob actors in the level's entity storage, ticked by the level, since the nearest-living scan queries it: `NearestLivingEntitySensor.java:17`, `CamelAi.java:68`); with a passenger the brain keeps running, but while a player steers it the brain step is skipped (`AbstractHorse.java:963`, `LivingEntity.java:3074`) |
+| 4 | **Armadillo; baby happy ghast**, adding flying strolls | M each | Armadillo: stale scare perception, the 80-tick memory, roll, peek and unroll. Ghastling: player and adult preference, flying strolls and panic, growing up |
+| 5 | **Shared combat; zoglin and creaking** | M | Acquire, chase, hit, lose the target; creaking watched and unwatched (its heart rules stay a known gap if not covered) |
+| 6 | **Axolotl** | M | Hunting versus always-hostile tags, hunting cooldown, play dead, helping a player |
+| 7 | **Nautilus and zombie nautilus** | M | Wild hostility, charge and its cooldown, tamed home radius (vanilla has no owner-follow; drop Obsidian's) |
+| 8 | **Long jump; goat** | L | Jump candidates and landing, ram preparation, hit, miss and horn |
+| 9 | **Frog**, after PR 8 (it reuses the long jump and its random-position behaviour) | L | Land and swim activities, preferred-block jumps, tongue reach and failure, pregnancy, laying spawn |
+| 10 | **Allay** | M–L | Pickup, full inventory, player and note block targets, throwing, reload |
+| 11 | **Copper golem** | L | Source and destination chests, blocked and full containers, retries, item conservation across reload (chests, loose items and the main-hand stack it carries) |
+| 12 | **Piglin brute and hoglin** | M–L | Brute home, anger and doors; hoglin repellent timing, herd counts, retreat |
+| 13 | **Piglin**, split into combat (melee, crossbow, spear) and social and items (admiring, barter, hunting, celebrating, riding) | XL | Group traces of each |
+| 14 | **Sniffer** | M–L | Search, sniff, dig, loot, explored sites saved |
+| 15 | **Breeze** | L | Shoot, slide, inhale, jump; blocked landing; leaving water |
+| 16 | **Warden**, split into vibration and anger foundations, then behaviours | XL | Vibration, investigate, sniff, roar, melee, sonic boom, dig |
+| 17–20 | **Villager:** POIs and claims; work, rest and restock; sharing, farming, breeding and gossip; raids and hiding | XL | One small village arena per step |
+
+PR 1 comes first and alone. After it, PRs 2 to 7 build the shared animal and combat behaviours most other mobs reuse.
+A shared behaviour lands with the first mob whose capture exercises it, so none goes in unproven. From PR 8 on, mobs
+that share no files can run in parallel; PR 9 waits for PR 8. Villagers come last: they need a POI index (vanilla's
+tickets and village distances), which `AbstractLevel.Villages.cs`'s claim dictionary isn't.
+
+## Risks
+
+- **Random order.** Fixed-duration behaviours still draw; sensor order matters; three streams. Equal-priority order
+  across two activities isn't pinned by vanilla's code (a `HashMap`); take it from captures.
+- **Saving.** Old Obsidian saves with `Obsidian*` timers, vanilla saves with brains, and unknown keys must all load
+  and save cleanly.
+- **Systems outside the brain.** Many mobs also need POIs, game-event timing, item and container transactions or
+  species mechanics that a brain alone doesn't fix. Each mob PR names what it leaves out in known-gaps.
+- **Performance.** Sensors on staggered schedules, shared spatial queries, no per-behaviour scans. Measure with
+  `Obsidian.MobAiBench` and the load test before and after PR 1 and the villager PRs. The bench today runs only
+  goal mobs (`Obsidian.MobAiBench/Scenario.cs:96`), so PR 1 adds a workload with active sensors, and the villager PRs
+  one with villagers.
+- **API.** `MemoryKey<T>`, `IMob.Memories` and `VanillaMemories` are public once PR 1 lands; the behaviour and sensor
+  API once PR 2 does.
+
+## Decisions (2026-11-30)
+
+1. Plugins get memories in PR 1, and behaviours and sensors in PR 2, once the shared behaviours show the API's shape.
+2. `MemoryKey<T>` uses the data component codec types, not codecs of its own.
+3. All 115 vanilla memories get typed public keys, generated from the jar as `VanillaMemories`.

@@ -50,9 +50,8 @@ What's left of phases 1 to 3 is in the known gaps: [mob AI API](known-gaps/mob-a
 
 ## Next
 
-1. Fix the leftovers in those three known-gaps files.
-2. Phase 4, performance and tidying.
-3. Write the separate phase 5 plan, for brains.
+1. Phase 5, brains, following [its plan](mob-ai-brains-plan.md). Phase 4 is done (#789, #790, #793).
+2. Fix what's left in those three known-gaps files.
 
 ## Problems
 
@@ -473,7 +472,7 @@ Problems 14, 15, 17 and the stroll part of 19.
   separate burning or freezing check; vanilla's water search and `(5, 4)` fallback.
 - One scenario replay for wandering (a stroll from a fixed seed) and one for panic.
 
-### Phase 4: performance and tidying (next, after the leftovers)
+### Phase 4: performance and tidying (done, #789, #790, #793)
 
 Problems 20 to 23. Benchmark first with the load test (`Obsidian.LoadTest`) and a mob-heavy level, so each change is
 kept only if it shows.
@@ -491,8 +490,8 @@ nautiluses and baby happy ghasts with brains (memories, sensors, activities); ad
 Obsidian runs them on approximate goals, so their timing and random draws can't match
 ([mob parity](mob-parity.md#ai-movement-and-targeting)). Parity needs a brain layer: typed memories
 (`MemoryKey<T>`, shaped like data components and saved to vanilla's `Brain` NBT), sensors on vanilla's intervals,
-and activities. `IMob.Memories` would also give plugins state shared across goals. This is large enough to need its
-own plan, to be written after phase 4.
+and activities. `IMob.Memories` would also give plugins state shared across goals. Its own plan is
+[mob-ai-brains-plan.md](mob-ai-brains-plan.md).
 
 ## Open questions
 
