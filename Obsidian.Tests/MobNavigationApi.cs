@@ -124,6 +124,75 @@ public sealed class MobNavigationApi
         }
     }
 
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task AutomaticLegacyFollowReplacementCancelsAPendingAsyncMove()
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-follow-race-{Guid.NewGuid():N}");
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var resume = new ManualResetEventSlim();
+        var mob = new BlockingSearchZombie(entered, resume) { Level = context.World };
+        CreateMob(context.World, mob);
+        var target = new Zombie { Level = context.World, Position = destination, Health = 20 };
+        var navigation = mob.NavigationBackend;
+#pragma warning disable CS0618 // Verifies the legacy adapter's automatic replacement of the new API's move.
+        INavigator legacy = navigation;
+#pragma warning restore CS0618
+        legacy.NavigateTo(target);
+        target.Position += new VectorD(0, 0, 3);
+        for (var tick = 1; tick < 10; tick++)
+            Tick(navigation);
+        mob.BlockNextSearch();
+
+        // An automatic search runs outside the transition lock. A move accepted meanwhile must be cancelled
+        // when that search commits, with completion delivered after the navigation tick.
+        var following = Task.Run(() => Tick(navigation));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        try
+        {
+            var move = mob.Navigation.MoveToAsync(destination);
+            Assert.False(move.IsCompleted);
+
+            resume.Set();
+            await following;
+
+            Assert.Equal(NavigationStatus.Cancelled, await move.AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
+            Assert.Same(target, navigation.Target);
+            Assert.Equal(target.Position, navigation.TargetLocation);
+            Assert.Equal(NavigationStatus.Moving, mob.Navigation.Status);
+        }
+        finally
+        {
+            resume.Set();
+            await following;
+        }
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task LegacyFollowDoesNotRestartAfterStuckDetection()
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-follow-stuck-{Guid.NewGuid():N}");
+        var mob = CreateMob(context.World);
+        var target = new Zombie { Level = context.World, Position = destination, Health = 20 };
+        var navigation = mob.NavigationBackend;
+#pragma warning disable CS0618 // Stuck detection must stop following for existing plugins too.
+        INavigator legacy = navigation;
+#pragma warning restore CS0618
+        legacy.NavigateTo(target);
+        Assert.True(navigation.IsNavigating);
+
+        for (var tick = 0; navigation.IsNavigating && tick < 102; tick++)
+            Tick(navigation);
+        Assert.Equal(NavigationStatus.Stuck, mob.Navigation.Status);
+
+        target.Position += new VectorD(0, 0, 3);
+        for (var tick = 0; tick < 10; tick++)
+            Tick(navigation);
+
+        Assert.Equal(NavigationStatus.Stuck, mob.Navigation.Status);
+        Assert.False(navigation.IsNavigating);
+        Assert.Null(mob.Navigation.Path);
+    }
+
     private sealed class BlockingSearchZombie(TaskCompletionSource entered, ManualResetEventSlim resume) : Zombie
     {
         private int blockNext;

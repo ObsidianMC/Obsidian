@@ -24,7 +24,9 @@ public sealed class NavigationRobustness
         var mob = CreateMob(context.World);
         var target = CreateMob(context.World, new VectorD(9.5, 65, 0.5));
         var navigation = Assert.IsType<Navigator>(mob.Navigator);
+#pragma warning disable CS0618 // Exercises the legacy adapter's live-follow contract.
         INavigator adapter = navigation;
+#pragma warning restore CS0618
         adapter.NavigateTo(target);
         Assert.True(navigation.IsNavigating);
 
@@ -58,7 +60,9 @@ public sealed class NavigationRobustness
         var mob = CreateMob(context.World);
         var target = CreateMob(context.World, new VectorD(9.5, 65, 0.5));
         var navigation = Assert.IsType<Navigator>(mob.Navigator);
+#pragma warning disable CS0618 // Exercises the legacy adapter's airborne retry contract.
         INavigator adapter = navigation;
+#pragma warning restore CS0618
 
         mob.MovementFlags = MovementFlags.None;
         adapter.NavigateTo(target);
@@ -81,7 +85,9 @@ public sealed class NavigationRobustness
         var mob = CreateMob(context.World);
         var target = CreateMob(context.World, new VectorD(1.5, 65, 0.5));
         var navigation = Assert.IsType<Navigator>(mob.Navigator);
+#pragma warning disable CS0618 // Exercises the legacy adapter's follow-search throttle.
         INavigator adapter = navigation;
+#pragma warning restore CS0618
         adapter.NavigateTo(target);
         for (var tick = 0; tick < 10 && navigation.NextNodeIndex < navigation.CurrentPath?.Nodes.Count; tick++)
             navigation.Tick();
@@ -225,7 +231,9 @@ public sealed class NavigationRobustness
 
     // Plugin terrain may supply its own clearance and costs. These two approaches accept different heights
     // in cell (1,65,1), first from the upper route and then more cheaply from the lower route.
+#pragma warning disable CS0618 // Exercises terrain supplied through the legacy path-search contract.
     private sealed class FractionalSurfaceBody(ILevel level) : IPathBody, IPathTerrain
+#pragma warning restore CS0618
     {
         public VectorD Position => new(0.5, 65, 0.5);
         public EntityDimension Dimension => new() { Width = 0.6f, Height = 1.8f };

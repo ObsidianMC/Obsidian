@@ -272,6 +272,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     {
         lock (completionGate)
         {
+            followEntity = false;
             IsNavigating = false;
             path = null;
             Status = NavigationStatus.Stuck;
