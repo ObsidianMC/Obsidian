@@ -182,14 +182,16 @@ public sealed partial class EntityGenerator : IIncrementalGenerator
 
             if (entityElement.TryGetProperty("attributes", out var attributesElement))
             {
-                builder.Method("protected override ConcurrentDictionary<string, float> Attributes { get; } = new(new Dictionary<string, float>");
+                builder.Method(
+                    "protected override ConcurrentDictionary<string, double> Attributes { get; } = " +
+                    "new(new Dictionary<string, double>");
 
                 foreach (var attrElement in attributesElement.EnumerateObject())
                 {
                     var name = attrElement.Name;
-                    var value = attrElement.Value.GetSingle().ToString(CultureInfo.InvariantCulture);
+                    var value = attrElement.Value.GetDouble().ToString("R", CultureInfo.InvariantCulture);
 
-                    builder.Line($"{{ \"{name}\", {value}f }}, ");
+                    builder.Line($"{{ \"{name}\", {value}d }}, ");
                 }
 
                 builder.EndScope(")", true);
