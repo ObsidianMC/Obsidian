@@ -92,7 +92,14 @@ public sealed partial class Pig : Animal, IItemSteerable
 
     protected override bool CanEat(Obsidian.API.Inventory.ItemStack? item) => IsFood(item);
 
-    internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand)
+    internal override ValueTask<bool> InteractWithSecondaryUseAsync(
+        IPlayer player, InteractionHand hand, bool secondaryAction) =>
+        FeedInteractionAsync(player, hand, secondaryAction);
+
+    internal override ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand) =>
+        FeedAsync(player, hand, player.Sneaking);
+
+    internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand, bool secondaryAction)
     {
         if (!Alive || IsRemoved || player.Health <= 0 || player.Level != Level || player.GameMode == GameMode.Spectator ||
             !IsInRange(player, 4) || !CanSee(player))
@@ -104,7 +111,7 @@ public sealed partial class Pig : Animal, IItemSteerable
         var item = player.Inventory.GetItem(slot);
         if (IsFood(item))
             return await base.FeedAsync(player, hand);
-        if (HasSaddle && !player.Sneaking)
+        if (HasSaddle && !secondaryAction)
         {
             Mount(player);
             return true;

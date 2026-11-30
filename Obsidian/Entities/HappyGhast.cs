@@ -124,7 +124,14 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
             Health = Math.Min(GetAttributeValue("minecraft:generic.max_health"), Health + 1);
     }
 
-    internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand)
+    internal override ValueTask<bool> InteractWithSecondaryUseAsync(
+        IPlayer player, InteractionHand hand, bool secondaryAction) =>
+        FeedInteractionAsync(player, hand, secondaryAction);
+
+    internal override ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand) =>
+        FeedAsync(player, hand, player.Sneaking);
+
+    internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand, bool secondaryAction)
     {
         if (!Alive
             || IsRemoved
@@ -150,23 +157,15 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
             return true;
         }
 
-        if (held is { Count: > 0, Holder.Id: ItemIds.Shears }
-            && !GetEquipment(EquipmentSlot.Body).IsAir
-            && Rider == null)
-        {
-            DropItem(GetEquipment(EquipmentSlot.Body));
-            SetEquipment(EquipmentSlot.Body, ItemStack.Air);
-            await DamageInteractionToolAsync(player, hand, 1);
-            return true;
-        }
-
         // Like vanilla's, an adult happy ghast gives the held item its use before the player mounts.
         if (await Obsidian.Plugins.ItemBehaviors.UseOnEntityAsync(player, hand, this))
             return true;
 
         // Like vanilla's, its goals keep running while it's ridden; a harnessed rider steering it replaces its travel.
-        return !player.Sneaking && !GetEquipment(EquipmentSlot.Body).IsAir && Mount(player);
+        return !secondaryAction && !GetEquipment(EquipmentSlot.Body).IsAir && Mount(player);
     }
+
+    private protected override VectorD ShearedEquipmentOffset => new(0, 4 * DimensionScale * AttributeScale, 0);
 
     // Like vanilla's HappyGhast.getControllingPassenger: a player on a harnessed ghast off its still timeout.
     private protected override IPlayer? SteeringPlayer =>

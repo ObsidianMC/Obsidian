@@ -3,6 +3,8 @@ using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
+using Obsidian.WorldData;
+using Obsidian.WorldData.Fluids;
 using System.Threading;
 
 namespace Obsidian.Entities;
@@ -19,6 +21,8 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
     private int dashCooldown;
     private int dashTicks;
     private int pendingDashCharge = -1;
+    private bool eyesInWater;
+    private bool underwaterForEquipment;
     public Nautilus()
     {
         Type = EntityType.Nautilus;
@@ -29,6 +33,34 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
     protected override string? SoundName => "nautilus";
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0 } && TagsRegistry.Item.NautilusFood.Entries.Contains(item.Holder.Id);
     protected override VectorD Travel() => VolumeMovement.Travel(this, InWater);
+
+    protected override string? GetEquipSound(EquipmentSlot slot, ItemStack item)
+    {
+        if (slot != EquipmentSlot.Saddle)
+            return base.GetEquipSound(slot, item);
+
+        return underwaterForEquipment
+            ? "minecraft:item.nautilus_saddle_underwater_equip"
+            : "minecraft:item.nautilus_saddle_equip";
+    }
+
+    private bool EyesInWater()
+    {
+        var eye = EyePosition;
+        var position = (Vector)eye.Floor();
+        if (Terrain.GetBlock(position) is not IBlock block)
+            return false;
+
+        var water = FluidState.Of(block);
+        if (!water.IsWater)
+            return false;
+
+        var above = position + Vector.Up;
+        var waterAbove = Terrain.GetBlock(above) is IBlock upper && FluidState.Of(upper).IsWater;
+        var ceiling = water.IsSource && Level is AbstractLevel level && level.IsFaceSturdy(above, BlockFace.Down);
+        var height = waterAbove || ceiling ? 1 : water.OwnHeight;
+        return eye.Y <= position.Y + height;
+    }
 
     // Both nautilus types share the adult attachment. Vanilla specifies the baby's after shrinking its dimensions.
     private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount) =>
@@ -48,6 +80,11 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
 
     protected override async ValueTask TickMobAsync()
     {
+        // Vanilla's Entity.isUnderWater uses last tick's eyes and this tick's body water contact.
+        var inWater = InWater;
+        underwaterForEquipment = eyesInWater && inWater;
+        eyesInWater = inWater && EyesInWater();
+
         await base.TickMobAsync();
         if (dashCooldown > 0 && --dashCooldown == 0)
             PlayMobSound("dash_ready");
@@ -59,7 +96,20 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
             Rider.AddPotionEffect((int)PotionEffect.BreathOfTheNautilus - 1, 200, 0, EntityEffectFlags.ShowIcon);
     }
 
-    internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand)
+    internal override void BeginPlayerInteraction(IPlayer player)
+    {
+        if (player.GameMode != GameMode.Spectator)
+            PersistenceRequired = true;
+    }
+
+    internal override ValueTask<bool> InteractWithSecondaryUseAsync(
+        IPlayer player, InteractionHand hand, bool secondaryAction) =>
+        FeedInteractionAsync(player, hand, secondaryAction);
+
+    internal override ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand) =>
+        FeedAsync(player, hand, player.Sneaking);
+
+    internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand, bool secondaryAction)
     {
         if (!Alive
             || IsRemoved
@@ -70,6 +120,9 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
         {
             return false;
         }
+
+        if (Owner != Guid.Empty && !IsBaby && secondaryAction)
+            return true;
 
         var held = hand == InteractionHand.OffHand ? player.GetOffHandItem() : player.GetHeldItem();
         if (CanEat(held))
@@ -124,7 +177,7 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
             SetEquipment(EquipmentSlot.Body, new ItemStack(held));
             await ConsumeInteractionItemAsync(player, hand);
         }
-        else if (!player.Sneaking
+        else if (!secondaryAction
             && !GetEquipment(EquipmentSlot.Saddle).IsAir
             && Mount(player))
         {
