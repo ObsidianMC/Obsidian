@@ -74,21 +74,8 @@ public abstract partial class AbstractLevel
             return;
 
         var host = this.BlockEntityHost;
-        lock (this.Fluids.TickLock)
-        {
-            var position = placed.BlockPosition;
-            var previous = this.GetResidentBlockEntity(position) as BlockEntity;
-            var block = this.GameEventBlock(position);
-            if (previous is not null && !ReferenceEquals(previous, placed)
-                && block is not null && previous.Id == placed.Id && block.BlockEntityType() == placed.Id)
-            {
-                // Unloading swaps in saved data after closing the plugin. Its last published boxes are still
-                // needed here, even though ordinary collision readers already ignore a closing owner.
-                this.QueueNavigationChange(position,
-                    previous.ShapeData?.Collision ?? BlockCollisionShapes.Get(block),
-                    placed.ShapeData?.Collision ?? BlockCollisionShapes.Get(block));
-            }
-        }
+        // Public block-entity publication can run while a snapshot getter waits for it on another thread.
+        // Attachment must not acquire the mutation lock; notify at the actual replacement instead.
         placed.Host = host;
         host.Updates[placed] = true;
         this.QueueLoad(placed);

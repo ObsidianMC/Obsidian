@@ -50,6 +50,8 @@ The following boundaries remain:
   unchanged, while removal to air recomputes. Vanilla also queries the old state's fallback shape after removal,
   losing the expanded lid. Published plugin collision changes, including unloading to saved data and rebinding,
   queue navigation work outside locks; equivalent occupied volumes do not trigger a search.
+  Resident `/data` loads queue shape/client snapshots for the next block-entity update phase. The `Load` callback
+  itself still runs on the caller's thread and can race the level tick; that pre-existing boundary is unchanged.
 - Mounted mobs still read their own malus array. Vanilla `Mob.getPathfindingMalus` can inherit the controlled
   vehicle's malus when that vehicle opts in. This needs a separate mounted-navigation capture and mob-level work.
 - Melee's failure delay is matched to the native method, but the new fixture does not replay random goal timing

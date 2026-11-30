@@ -264,8 +264,10 @@ public sealed partial class CollisionNotification
                 }
 
                 var loaded = Assert.IsAssignableFrom<BlockEntity>(world.GetResidentBlockEntity(machinePosition));
-                Assert.Single(loaded.ShapeData!.Collision);
+                Assert.Empty(loaded.ShapeData!.Collision);
+                await world.DoWorldTickAsync();
                 await world.RunQueuedEntityActionsAsync();
+                Assert.Single(loaded.ShapeData!.Collision);
                 AssertStarts(navigation, source == "structure" ? 3.5 : 2.5);
 
                 // /data's "same key id" unload bug retains the full NBT header in SavedData. Normalize only

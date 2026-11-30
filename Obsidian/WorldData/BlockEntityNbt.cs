@@ -201,12 +201,18 @@ internal static partial class BlockEntityNbt
 
         blockEntity.Load(data);
         blockEntity.SavedData = DataBlockEntity.Copy(data);
+        if (blockEntity.Level is AbstractLevel level
+            && ReferenceEquals(level.GetResidentBlockEntity(blockEntity.BlockPosition), blockEntity))
+        {
+            // A /data caller may be completing a snapshot getter's cross-thread request. Queue the existing
+            // tick publication path instead of waiting for its mutation lock or sampling plugin shapes twice.
+            blockEntity.SendUpdate();
+            return;
+        }
+
+        // A template can load an entity before it is placed. Its initial snapshots must travel with it.
         blockEntity.ClientData = CopyOrNull(blockEntity.GetUpdateData());
-        var shapes = blockEntity.GetShapes();
-        if (blockEntity.Level is AbstractLevel level)
-            level.PublishBlockEntityShapes(blockEntity, shapes);
-        else
-            blockEntity.ShapeData = shapes;
+        blockEntity.ShapeData = blockEntity.GetShapes();
     }
 
     /// <summary>

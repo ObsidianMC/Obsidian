@@ -68,7 +68,8 @@ public abstract partial class AbstractLevel
         this.QueueNavigationChange(position, before, after);
     }
 
-    private void QueueNavigationChange(
+    /// <summary>Compares published collision snapshots and queues navigation without searching or calling plugins.</summary>
+    internal void QueueNavigationChange(
         Vector position,
         IReadOnlyList<BoundingBox> before,
         IReadOnlyList<BoundingBox> after)
@@ -122,6 +123,23 @@ public abstract partial class AbstractLevel
     {
         if (ReferenceEquals(before, after))
             return true;
+
+        if (before.Count == after.Count)
+        {
+            var equal = true;
+            for (var index = 0; index < before.Count; index++)
+            {
+                var left = before[index];
+                var right = after[index];
+                if (left.Min != right.Min || left.Max != right.Max)
+                {
+                    equal = false;
+                    break;
+                }
+            }
+            if (equal)
+                return true;
+        }
 
         // Compare occupied volume rather than box order or decomposition, as ServerLevel.sendBlockUpdated does.
         var boxes = before.Concat(after).ToArray();
