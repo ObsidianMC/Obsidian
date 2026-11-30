@@ -52,8 +52,10 @@ public final class MobAiTickFixtures {
                 throw new IllegalArgumentException("Whole tick captures must refresh all scenarios");
             }
             // A fixture names its scenarios under one key or both; a misspelt key must not pass as an empty capture.
-            if (!hasArray(root, "scenarios") && !hasArray(root, "brainScenarios")) {
-                throw new IllegalArgumentException(fixture + " has no scenarios or brainScenarios array");
+            if (!hasArray(root, "scenarios") && !hasArray(root, "brainScenarios")
+                && !hasArray(root, "brainMobScenarios")) {
+                throw new IllegalArgumentException(
+                    fixture + " has no scenarios, brainScenarios or brainMobScenarios array");
             }
             startServer();
             server.submit(() -> {
@@ -73,6 +75,11 @@ public final class MobAiTickFixtures {
                 if (root.has("brainScenarios")) {
                     for (var entry : root.getAsJsonArray("brainScenarios")) {
                         BrainTicks.capture(level, root, entry.getAsJsonObject());
+                    }
+                }
+                if (root.has("brainMobScenarios")) {
+                    for (var entry : root.getAsJsonArray("brainMobScenarios")) {
+                        BrainMobTicks.capture(level, root, entry.getAsJsonObject());
                     }
                 }
             }).join();
@@ -728,6 +735,245 @@ public final class MobAiTickFixtures {
                     var array = vector(global.pos().getX(), global.pos().getY(), global.pos().getZ());
                     array.add(global.dimension().identifier().toString());
                     yield array;
+                }
+                default -> throw new IllegalArgumentException("Unobserved memory value " + value);
+            };
+        }
+    }
+
+    /**
+     * Native whole-mob ticks of a brain mob in a pool of water. Unlike the goal scenarios, the mob's random is seeded
+     * as if before construction: the capture replaces it, then makes the constructor's draws again in the
+     * constructor's order (the UUID, the starting yaw, then the brain's sensor delays), recorded as
+     * constructionDraws. Spawn finalization runs as /summon runs it (finalizeSpawn with COMMAND), drawing from the
+     * seeded level random, recorded as spawnDraws. The player is in the level's entity storage too, as a real
+     * player is, so the nearest-living scan and the goals' entity searches find it; it is never ticked.
+     */
+    private static final class BrainMobTicks {
+        private static final java.util.List<MemoryModuleType<?>> OBSERVED = java.util.List.of(
+            MemoryModuleType.WALK_TARGET, MemoryModuleType.LOOK_TARGET, MemoryModuleType.PATH,
+            MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE, MemoryModuleType.IS_PANICKING, MemoryModuleType.HURT_BY,
+            MemoryModuleType.HURT_BY_ENTITY, MemoryModuleType.TEMPTING_PLAYER,
+            MemoryModuleType.TEMPTATION_COOLDOWN_TICKS, MemoryModuleType.NEAREST_PLAYERS,
+            MemoryModuleType.NEAREST_VISIBLE_PLAYER, MemoryModuleType.NEAREST_LIVING_ENTITIES);
+
+        static void capture(ServerLevel level, JsonObject root, JsonObject input) {
+            System.out.println("Capturing brain mob ticks: " + input.get("name").getAsString());
+            buildPool(level);
+            var type = BuiltInRegistries.ENTITY_TYPE.getValue(
+                Identifier.parse("minecraft:" + input.get("mob").getAsString()));
+            var mob = (Mob)type.create(level, EntitySpawnReason.COMMAND);
+            mob.setId(root.get("entityId").getAsInt());
+
+            // The constructor's draws, again, from the seeded random: Entity's UUID, LivingEntity's yaw, then the
+            // brain LivingEntity's constructor makes.
+            var random = new TickRandom(input.get("seed").getAsLong());
+            set(mob, "random", random);
+            mob.setUUID(net.minecraft.util.Mth.createInsecureUUID(random));
+            mob.setYRot(random.nextFloat() * (float)(Math.PI * 2));
+            rebuildBrain(mob, Brain.Packed.EMPTY);
+            input.add("constructionDraws", random.draws);
+
+            mob.setPos(0.5, 61, 0.5);
+            mob.setYRot(0);
+            mob.setXRot(0);
+            mob.setYHeadRot(0);
+            mob.yBodyRot = 0;
+            mob.setPersistenceRequired();
+
+            var levelRandom = new TickRandom(input.get("levelSeed").getAsLong());
+            var originalLevelRandom = get(level, "random");
+            set(level, "random", levelRandom);
+            mob.finalizeSpawn(level, level.getCurrentDifficultyAt(mob.blockPosition()), EntitySpawnReason.COMMAND,
+                null);
+            input.add("spawnDraws", levelRandom.draws);
+
+            var profile = new com.mojang.authlib.GameProfile(new UUID(0, 1), "tick-player");
+            var player = new ServerPlayer(server, level, profile,
+                net.minecraft.server.level.ClientInformation.createDefault());
+            var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+            var listener = new TickListener(connection, player, profile);
+            player.connection = listener;
+            set(player.connection, "clientLoadedTimeoutTimer", 0);
+            player.setId(root.get("playerId").getAsInt());
+            player.setPos(9.5, 62, 0.5);
+            player.setYRot(0);
+            player.setXRot(0);
+            level.addNewPlayer(player);
+            server.getPlayerList().getPlayers().add(player);
+
+            var soundRandom = new TickRandom(root.get("soundSeed").getAsLong());
+            set(level, "soundSeedGenerator", soundRandom);
+            mob.tickCount = 0;
+            var observations = new JsonArray();
+            for (int tick = 1; tick <= input.get("ticks").getAsInt(); tick++) {
+                random.draws = new JsonArray();
+                levelRandom.draws = new JsonArray();
+                soundRandom.draws = new JsonArray();
+                listener.sounds = new JsonArray();
+                setTime(level, root.get("startGameTime").getAsLong() + tick);
+                String saved = null;
+                for (var entry : input.getAsJsonArray("actions")) {
+                    var action = entry.getAsJsonObject();
+                    if (action.get("tick").getAsInt() != tick) {
+                        continue;
+                    }
+                    var kind = action.get("kind").getAsString();
+                    if (kind.equals("reload")) {
+                        // Saves the brain and builds it again from the save, as loading the mob would: the sensor
+                        // delays are drawn again and running behaviours start over.
+                        saved = save(mob.getBrain());
+                        var packed = Brain.Packed.CODEC.parse(NbtOps.INSTANCE, pack(mob.getBrain())).getOrThrow();
+                        rebuildBrain(mob, packed);
+                    } else {
+                        act(level, mob, player, kind);
+                    }
+                }
+                mob.checkDespawn();
+                mob.commonTick();
+                mob.tick();
+                var row = observe(mob, player);
+                row.add("brain", observeBrain(mob.getBrain()));
+                row.addProperty("tick", tick);
+                row.add("randomDraws", random.draws);
+                row.addProperty("nextRandom", random.peek());
+                row.add("levelDraws", levelRandom.draws);
+                row.addProperty("nextLevel", levelRandom.peek());
+                row.add("soundRandomDraws", soundRandom.draws);
+                row.add("sounds", listener.sounds);
+                if (saved != null) {
+                    row.addProperty("saved", saved);
+                }
+                observations.add(row);
+            }
+            input.add("observations", observations);
+            level.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+            server.getPlayerList().getPlayers().remove(player);
+            set(level, "random", originalLevelRandom);
+            mob.discard();
+        }
+
+        // A pool 25 blocks across and 6 deep, walled and floored with grass, open to the air above.
+        private static void buildPool(ServerLevel level) {
+            for (var pos : BlockPos.betweenClosed(new BlockPos(-24, 56, -24), new BlockPos(24, 90, 24))) {
+                var inside = Math.abs(pos.getX()) <= 12 && Math.abs(pos.getZ()) <= 12;
+                var state = pos.getY() <= 59 ? Blocks.GRASS_BLOCK.defaultBlockState()
+                    : pos.getY() <= 65 ? (inside ? Blocks.WATER.defaultBlockState()
+                        : Blocks.GRASS_BLOCK.defaultBlockState())
+                    : Blocks.AIR.defaultBlockState();
+                level.setBlock(pos, state, 818);
+                level.getPathTypeCache().invalidate(pos);
+            }
+        }
+
+        private static void act(ServerLevel level, Mob mob, ServerPlayer player, String kind) {
+            switch (kind) {
+                case "slime_ball" -> player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.SLIME_BALL));
+                case "empty_hand" -> player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+                case "hit" -> mob.hurtServer(level, mob.damageSources().playerAttack(player), 1);
+                default -> throw new IllegalArgumentException("Unknown brain mob action " + kind);
+            }
+        }
+
+        private static void rebuildBrain(Mob mob, Brain.Packed packed) {
+            try {
+                java.lang.reflect.Method make = null;
+                for (Class<?> type = mob.getClass(); type != null && make == null; type = type.getSuperclass()) {
+                    try {
+                        make = type.getDeclaredMethod("makeBrain", Brain.Packed.class);
+                    } catch (NoSuchMethodException ignored) {
+                        // Look in the superclass.
+                    }
+                }
+                make.setAccessible(true);
+                set(mob, "brain", make.invoke(mob, packed));
+            } catch (ReflectiveOperationException error) {
+                throw new RuntimeException(error);
+            }
+        }
+
+        private static net.minecraft.nbt.Tag pack(Brain<?> brain) {
+            return Brain.Packed.CODEC.encodeStart(NbtOps.INSTANCE, brain.pack()).getOrThrow();
+        }
+
+        // The Brain compound as base64 of an unnamed root compound in NBT's binary form.
+        private static String save(Brain<?> brain) {
+            try {
+                var bytes = new java.io.ByteArrayOutputStream();
+                net.minecraft.nbt.NbtIo.write((net.minecraft.nbt.CompoundTag)pack(brain),
+                    new java.io.DataOutputStream(bytes));
+                return java.util.Base64.getEncoder().encodeToString(bytes.toByteArray());
+            } catch (java.io.IOException error) {
+                throw new RuntimeException(error);
+            }
+        }
+
+        // The activity, the running behaviours named priority:activity:index in the brain's own order, and the
+        // observed memories with their times to live.
+        @SuppressWarnings("unchecked")
+        private static JsonObject observeBrain(Brain<?> brain) {
+            var row = new JsonObject();
+            var activity = brain.getActiveNonCoreActivity();
+            row.addProperty("activity", activity.map(net.minecraft.world.entity.schedule.Activity::getName).orElse(null));
+            var running = new JsonArray();
+            var byPriority = (Map<Integer, Map<net.minecraft.world.entity.schedule.Activity, java.util.Set<?>>>)get(
+                brain, "availableBehaviorsByPriority");
+            for (var priority : byPriority.entrySet()) {
+                for (var activities : priority.getValue().entrySet()) {
+                    var index = 0;
+                    for (var behavior : activities.getValue()) {
+                        var control = (net.minecraft.world.entity.ai.behavior.BehaviorControl<?>)behavior;
+                        if (control.getStatus() == Behavior.Status.RUNNING) {
+                            running.add(priority.getKey() + ":" + activities.getKey().getName() + ":" + index);
+                        }
+                        index++;
+                    }
+                }
+            }
+            row.add("running", running);
+            var memories = new JsonObject();
+            for (var type : OBSERVED) {
+                memories.add(BuiltInRegistries.MEMORY_MODULE_TYPE.getKey(type).toString(), memory(brain, type));
+            }
+            row.add("memories", memories);
+            return row;
+        }
+
+        private static com.google.gson.JsonElement memory(Brain<?> brain, MemoryModuleType<?> type) {
+            if (!brain.checkMemory(type, MemoryStatus.REGISTERED)) {
+                return JsonNull.INSTANCE;
+            }
+            var value = brain.getMemory(type);
+            if (value.isEmpty()) {
+                return new com.google.gson.JsonPrimitive("absent");
+            }
+            var result = new JsonObject();
+            result.add("value", value(value.get()));
+            var ttl = brain.getTimeUntilExpiry(type);
+            result.add("ttl", ttl == Long.MAX_VALUE ? JsonNull.INSTANCE : new com.google.gson.JsonPrimitive(ttl));
+            return result;
+        }
+
+        private static com.google.gson.JsonElement value(Object value) {
+            return switch (value) {
+                case Boolean flag -> new com.google.gson.JsonPrimitive(flag);
+                case Number number -> new com.google.gson.JsonPrimitive(number);
+                case Entity entity -> new com.google.gson.JsonPrimitive(entity.getId());
+                case java.util.Collection<?> collection -> new com.google.gson.JsonPrimitive(collection.size());
+                case net.minecraft.world.level.pathfinder.Path path -> new com.google.gson.JsonPrimitive(
+                    path.getNodeCount());
+                case net.minecraft.world.damagesource.DamageSource source -> new com.google.gson.JsonPrimitive(
+                    source.typeHolder().unwrapKey().orElseThrow().identifier().toString());
+                case net.minecraft.world.entity.ai.memory.WalkTarget walk -> {
+                    var target = walk.getTarget().currentPosition();
+                    var array = vector(target.x, target.y, target.z);
+                    array.add(walk.getSpeedModifier());
+                    array.add(walk.getCloseEnoughDist());
+                    yield array;
+                }
+                case net.minecraft.world.entity.ai.behavior.PositionTracker tracker -> {
+                    var target = tracker.currentPosition();
+                    yield vector(target.x, target.y, target.z);
                 }
                 default -> throw new IllegalArgumentException("Unobserved memory value " + value);
             };
