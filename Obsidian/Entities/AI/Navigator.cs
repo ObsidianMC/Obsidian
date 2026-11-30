@@ -256,9 +256,10 @@ public class Navigator : INavigator, IPathfinder
                 Reset();
                 return;
             }
-            // Moving within the path's target cell reuses the path; a new cell or no path searches, at most once
-            // per FollowSearchInterval.
-            var searches = path is null || target.Position.Floor() != TargetLocation.Floor();
+            // Moving within the target cell reuses an unfinished path, as MoveTo does; anything else searches, at
+            // most once per FollowSearchInterval.
+            var searches = path is null || nextNode >= path.Nodes.Count
+                || target.Position.Floor() != TargetLocation.Floor();
             if ((target.Position != TargetLocation || path is null)
                 && (!searches || navigationTick - followSearchTick >= FollowSearchInterval))
             {

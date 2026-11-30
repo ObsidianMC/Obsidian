@@ -74,6 +74,34 @@ public sealed class NavigationRobustness
     }
 
     [Fact]
+    public async Task PublicEntityRequestThrottlesSearchesAfterItsPathFinishes()
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-finished-{Guid.NewGuid():N}");
+        PrepareGround(context.World);
+        var mob = CreateMob(context.World);
+        var target = CreateMob(context.World, new VectorD(1.5, 65, 0.5));
+        var navigation = Assert.IsType<Navigator>(mob.Navigator);
+        INavigator adapter = navigation;
+        adapter.NavigateTo(target);
+        for (var tick = 0; tick < 10 && navigation.NextNodeIndex < navigation.CurrentPath?.Nodes.Count; tick++)
+            navigation.Tick();
+        var finished = Assert.IsType<MobPath>(navigation.CurrentPath);
+        Assert.Equal(finished.Nodes.Count, navigation.NextNodeIndex);
+
+        // A finished path can't be reused, so moving within the cell searches again, at most once every 10 ticks.
+        var searches = 0;
+        for (var tick = 1; tick <= 20; tick++)
+        {
+            var before = adapter.TargetLocation;
+            target.Position = new VectorD(1.5 + tick * 0.01, 65, 0.5);
+            navigation.Tick();
+            if (adapter.TargetLocation != before)
+                searches++;
+        }
+        Assert.InRange(searches, 1, 2);
+    }
+
+    [Fact]
     public async Task FailedEntityReplacementRetainsCompletePreviousRequest()
     {
         await using var context = TestServerFactory.CreateServer($"navigation-request-{Guid.NewGuid():N}");
