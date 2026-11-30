@@ -20,7 +20,17 @@ public sealed partial class Wither : BossMob
     private readonly int[] idleShots = new int[2];
     private int invulnerableTicks;
     private int breakBlocksTicks;
-    public Wither() => Type = EntityType.Wither;
+    public Wither()
+    {
+        Type = EntityType.Wither;
+
+        // Vanilla's createNavigation: a flier that doesn't open doors but floats.
+        var navigation = NavigationBackend;
+        navigation.Kind = NavigationKind.Flying;
+        navigation.CanOpenDoors = false;
+        navigation.CanFloat = true;
+    }
+
     protected override bool UsesAi => true;
     internal override bool Hostile => true;
     internal override bool FlyingNavigation => true;

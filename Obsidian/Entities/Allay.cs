@@ -45,7 +45,18 @@ public sealed partial class Allay : PathfinderMob
     }
     }
 
-    public Allay() => Type = EntityType.Allay;
+    public Allay()
+    {
+        Type = EntityType.Allay;
+
+        // Vanilla's createNavigation: a flier that doesn't open doors but floats, searching up to 48 blocks.
+        var navigation = NavigationBackend;
+        navigation.Kind = AI.NavigationKind.Flying;
+        navigation.CanOpenDoors = false;
+        navigation.CanFloat = true;
+        navigation.RequiredPathLength = 48;
+    }
+
     protected override bool UsesAi => true;
     internal override bool FlyingNavigation => true;
     protected override bool CanDespawn => false;

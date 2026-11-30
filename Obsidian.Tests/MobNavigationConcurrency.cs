@@ -1,12 +1,16 @@
 using Obsidian.API;
 using Obsidian.API.AI;
 using Obsidian.API.Blocks;
+using Obsidian.API.ChunkData;
+using Obsidian.API.Registry.Codecs.Biomes;
 using Obsidian.API.World;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
 using Obsidian.Registries;
 using Obsidian.Tests.Fakes;
+using Obsidian.WorldData;
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
@@ -312,6 +316,95 @@ public sealed class MobNavigationConcurrency
         Assert.False(path.ReachedTarget);
     }
 
+    // Vanilla's moveTo trims a route through a cauldron, which reads the blocks along it. Those blocks may come
+    // from a plugin's chunk, so the read must not hold the navigation's completion gate: a plugin that waits for
+    // another thread's Stop would otherwise never be answered.
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task CauldronTrimmingReadsPluginChunksOutsideTheCompletionGate()
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-trim-gate-{Guid.NewGuid():N}");
+        var (mob, chunk) = CreateCauldronMob(context.World);
+        var navigation = mob.NavigationBackend;
+        var to = new VectorD(8.5, 65, 2.5);
+        Assert.True(navigation.TryFindPath(to, out var found, reach: 0));
+        Assert.Equal(new VectorD(2.5, 65, 2.5), Assert.IsType<MobPath>(found).Nodes[0]);
+
+        using var stopped = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        chunk.ArmCauldronRead(() =>
+        {
+            entered.TrySetResult();
+            if (!stopped.Wait(TimeSpan.FromSeconds(10)))
+                throw new TimeoutException("Stop never ran while the cauldron read waited for it.");
+        });
+
+        var moving = Task.Run(() => navigation.MoveTo(to, reach: 0));
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Task.Run(() => mob.Navigation.Stop()).WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            stopped.Set();
+        }
+
+        Assert.True(await moving.WaitAsync(TimeSpan.FromSeconds(10)));
+        var path = Assert.IsType<MobPath>(navigation.CurrentPath);
+        Assert.Equal(new VectorD(2.5, 66, 2.5), path.Nodes[0]);
+        Assert.Equal(NavigationStatus.Moving, mob.Navigation.Status);
+    }
+
+    // A plugin chunk that throws while a move is trimmed must leave the move it would have replaced untouched.
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task CauldronTrimmingFailureLeavesTheCurrentMove()
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-trim-throw-{Guid.NewGuid():N}");
+        var (mob, chunk) = CreateCauldronMob(context.World);
+        var navigation = mob.NavigationBackend;
+        var current = mob.Navigation.MoveToAsync(new VectorD(8.5, 65, 5.5), reach: 0);
+        var currentPath = Assert.IsType<MobPath>(navigation.CurrentPath);
+
+        var to = new VectorD(8.5, 65, 2.5);
+        Assert.True(navigation.TryFindPath(to, out _, reach: 0));
+        chunk.ArmCauldronRead(() => throw new InvalidOperationException("The plugin chunk failed."));
+        Assert.Throws<InvalidOperationException>(() => navigation.MoveTo(to, reach: 0));
+
+        Assert.Same(currentPath, navigation.CurrentPath);
+        Assert.Equal(new Vector(8, 65, 5), navigation.TargetCell);
+        Assert.Equal(NavigationStatus.Moving, mob.Navigation.Status);
+
+        // The current move still owns its completion: following its route reaches the target.
+        for (var tick = 0; navigation.IsNavigating && tick < 128; tick++)
+        {
+            mob.Position = currentPath.Nodes[navigation.NextNodeIndex];
+            Tick(navigation);
+        }
+        Assert.Equal(NavigationStatus.Reached, await current);
+    }
+
+    // A zombie standing in a cauldron, on a plugin's chunk: its route's first node lies in the cauldron.
+    private static (Zombie Mob, HookedChunk Chunk) CreateCauldronMob(Obsidian.WorldData.World world)
+    {
+        var inner = new Chunk(0, 0);
+        inner.SetChunkStatus(ChunkGenStage.full);
+        for (var x = 0; x < 16; x++)
+        {
+            for (var z = 0; z < 16; z++)
+                inner.SetBlock(x, 64, z, BlocksRegistry.Stone);
+        }
+        inner.SetBlock(2, 65, 2, BlocksRegistry.Cauldron);
+        var chunk = new HookedChunk(inner, new Vector(2, 65, 2));
+        world.LoadRegionByChunk(0, 0).SetChunk(chunk);
+
+        var mob = new Zombie { Level = world };
+        mob.Position = new VectorD(2.5, 65.3125, 2.5);
+        mob.InitializeAi(false);
+        mob.MovementFlags = MovementFlags.OnGround;
+        Assert.True(world.TrySpawnEntity(mob, hostOwned: true));
+        return (mob, chunk);
+    }
+
     private static CallbackZombie CreateMob(Obsidian.WorldData.World world)
     {
         var mob = new CallbackZombie { Level = world };
@@ -421,5 +514,45 @@ public sealed class MobNavigationConcurrency
 
         public bool IsFree(BoundingBox bounds, bool ignoreWoodenDoors = false) => true;
         public bool IsInFluid(VectorD point, bool water) => false;
+    }
+
+    // A plugin's chunk: Obsidian's own chunk behind it, with one armed callback on the next read of a chosen block.
+    private sealed class HookedChunk(IChunk inner, Vector hooked) : IChunk
+    {
+        private Action? onRead;
+
+        internal void ArmCauldronRead(Action action) => Volatile.Write(ref onRead, action);
+
+        public int X => inner.X;
+        public int Z => inner.Z;
+        public bool IsGenerated => inner.IsGenerated;
+        public ChunkGenStage ChunkStatus => inner.ChunkStatus;
+        public int MinY => inner.MinY;
+        public int Height => inner.Height;
+        public IDictionary<HeightmapType, Heightmap> Heightmaps => inner.Heightmaps;
+        public ReadOnlySpan<IChunkSection> Sections => inner.Sections;
+
+        public IBlock GetBlock(int x, int y, int z)
+        {
+            if (new Vector(x, y, z) == hooked)
+                Interlocked.Exchange(ref onRead, null)?.Invoke();
+            return inner.GetBlock(x, y, z);
+        }
+
+        public BiomeCodec GetBiome(int x, int y, int z) => inner.GetBiome(x, y, z);
+        public void SetBiome(int x, int y, int z, BiomeCodec biome) => inner.SetBiome(x, y, z, biome);
+        public void SetBlock(int x, int y, int z, IBlock block) => inner.SetBlock(x, y, z, block);
+        public void SetLightLevel(int x, int y, int z, LightType lt, int level) => inner.SetLightLevel(x, y, z, lt, level);
+        public int GetLightLevel(int x, int y, int z, LightType lt) => inner.GetLightLevel(x, y, z, lt);
+        public IBlockEntity GetBlockEntity(int x, int y, int z) => inner.GetBlockEntity(x, y, z);
+        public void SetBlockEntity(int x, int y, int z, IBlockEntity tileEntityData) =>
+            inner.SetBlockEntity(x, y, z, tileEntityData);
+        public void RemoveBlockEntity(int x, int y, int z) => inner.RemoveBlockEntity(x, y, z);
+        public IReadOnlyCollection<IBlockEntity> GetBlockEntities() => inner.GetBlockEntities();
+        public void SetChunkStatus(ChunkGenStage status) => inner.SetChunkStatus(status);
+        public void WriteLightMaskTo(INetStreamWriter writer, LightType lt) => inner.WriteLightMaskTo(writer, lt);
+        public void WriteEmptyLightMaskTo(INetStreamWriter writer, LightType lt) => inner.WriteEmptyLightMaskTo(writer, lt);
+        public void WriteLightTo(INetStreamWriter writer, LightType lt) => inner.WriteLightTo(writer, lt);
+        public IChunk Clone(int x, int z) => inner.Clone(x, z);
     }
 }

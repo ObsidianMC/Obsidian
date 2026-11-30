@@ -254,9 +254,10 @@ the replay checks its removal decision, idle counter and next signed integer tog
 - Sampling now distinguishes ordinary ground, WaterBoundPathNavigation's non-solid destination,
   AmphibiousPathNavigation's non-air support, Turtle's travelling-water override and FlyingPathNavigation's
   full collision top (plus Bee's non-air support override). Guardian, Fish, Dolphin, Tadpole, Nautilus, Axolotl,
-  Drowned and Turtle now have their native constructor water malus zero; Frog starts at four. These predicates do
-  not replace Obsidian's underlying navigation implementation. Terrain reads only loaded chunks, and existing path
-  classification/collision behavior still limits wider parity. Other specialized or plugin navigators need captures.
+  Drowned and Turtle now have their native constructor water malus zero; Frog starts at four. Navigation now
+  searches with vanilla's flying, swimming and amphibious evaluators (see [mob navigation](mob-navigation.md)), but
+  `MobGoals`' random positions for flying and swimming mobs still test cells with `VolumeMovement`'s clearance
+  check; that is goal work (PR 4). Terrain reads only loaded chunks. Plugin navigators need captures.
 - The goal's player-controller predicate follows native saddle, steering-item and HappyGhast timeout conditions,
   and the integrated phase-1 code handles riding-disabled controls separately from plugin-disabled controls.
   The fixture covers a controlling mob and a non-controlling slime, not player-mount interaction sequences.

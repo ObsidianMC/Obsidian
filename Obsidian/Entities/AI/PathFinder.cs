@@ -247,18 +247,19 @@ internal sealed class WalkNodeEvaluator(IPathBody body)
 
 
 /// <summary>
-/// Vanilla's <c>PathFinder.findPath</c> A* search over the nodes a <see cref="GroundNodeEvaluator"/> accepts, or over
-/// a flying or swimming body's volume. A raw search keeps the target cell it is given; navigation adjusts a target
-/// to the terrain surface before asking.
+/// Vanilla's <c>PathFinder.findPath</c> A* search over the nodes the body's evaluator accepts: walking, flying,
+/// swimming or amphibious (see <see cref="NodeEvaluators"/>). A raw search keeps the target cell it is given;
+/// ground navigation adjusts a target to the terrain surface before asking.
 /// </summary>
 #pragma warning disable CS0618 // Supports the legacy path-search contract.
 internal sealed class PathFinder(IPathBody body)
 #pragma warning restore CS0618
 {
-    private readonly GroundNodeEvaluator evaluator = new(body);
+    // The evaluator kept between searches, made again when the body's navigation changes kind.
+    private INodeEvaluator? evaluator;
+    private NavigationKind evaluatorKind;
     private int searching;
     [ThreadStatic] private static SearchQueue? searchOpen;
-    [ThreadStatic] private static Dictionary<Vector, PathNode>? searchNodes;
     [ThreadStatic] private static List<PathNode>? searchNeighbors;
 
     internal float RequiredPathLength { get; set; } = 16;
@@ -272,21 +273,20 @@ internal sealed class PathFinder(IPathBody body)
 
     public MobPath? FindPath(VectorD target, int reach = 1)
     {
-        // Terrain can be a plugin's: read it before taking anything, so a throwing getter leaves nothing held.
+        // Terrain and a plugin body's abilities can be a plugin's: read them before taking anything, so a throwing
+        // getter leaves nothing held.
         using var pathTypes = PathTypeClassifier.CacheDuringSearch(body.Terrain);
+        var kind = NodeEvaluators.KindOf(body);
 
         // Detach cached storage for the lifetime of this call, so nested searches cannot borrow or clear it.
         var open = searchOpen ?? new();
-        var volumeNodes = searchNodes ?? [];
         var neighbors = searchNeighbors ?? [];
         searchOpen = null;
-        searchNodes = null;
         searchNeighbors = null;
         var retained = Interlocked.CompareExchange(ref searching, 1, 0) == 0;
-        var activeEvaluator = retained ? evaluator : new GroundNodeEvaluator(body);
         try
         {
-            var search = new Search(open, volumeNodes, neighbors, activeEvaluator);
+            var search = new Search(open, neighbors, EvaluatorFor(kind, retained));
             var found = Run(search, (Vector)target.Floor(), reach, out var visited);
             VisitedNodes = visited;
             return found;
@@ -294,37 +294,36 @@ internal sealed class PathFinder(IPathBody body)
         finally
         {
             open.Clear();
-            volumeNodes.Clear();
             neighbors.Clear();
             searchOpen = open;
-            searchNodes = volumeNodes;
             searchNeighbors = neighbors;
             if (retained)
                 Volatile.Write(ref searching, 0);
         }
     }
 
-    private readonly record struct Search(
-        SearchQueue Open,
-        Dictionary<Vector, PathNode> VolumeNodes,
-        List<PathNode> Neighbors,
-        GroundNodeEvaluator Evaluator);
+    // The kept evaluator when this search holds it; a search nested inside another gets one of its own.
+    private INodeEvaluator EvaluatorFor(NavigationKind kind, bool retained)
+    {
+        if (!retained)
+            return NodeEvaluators.Create(kind, body);
+
+        if (evaluator is null || evaluatorKind != kind)
+        {
+            evaluator = NodeEvaluators.Create(kind, body);
+            evaluatorKind = kind;
+        }
+
+        return evaluator;
+    }
+
+    private readonly record struct Search(SearchQueue Open, List<PathNode> Neighbors, INodeEvaluator Evaluator);
 
     private MobPath? Run(Search search, Vector target, int reach, out int visited)
     {
         visited = 0;
-        var volume = VolumeMovement.UsesVolume(body);
-        PathNode first;
-        if (volume)
-        {
-            first = new PathNode((Vector)body.Position.Floor(), body.Position);
-            search.VolumeNodes.Add(first.Cell, first);
-        }
-        else
-        {
-            search.Evaluator.Prepare();
-            first = search.Evaluator.Start();
-        }
+        search.Evaluator.Prepare();
+        var first = search.Evaluator.Start();
 
         var range = Math.Max(RequiredPathLength, body.FollowRange);
         var targetCenter = new VectorD(target.X + 0.5, target.Y, target.Z + 0.5);
@@ -346,21 +345,6 @@ internal sealed class PathFinder(IPathBody body)
 
             if (Distance(current.Position, first.Position) >= range)
                 continue;
-
-            if (volume)
-            {
-                foreach (var position in VolumeMovement.Neighbors(body, current.Position))
-                {
-                    var next = VolumeNode(search.VolumeNodes, position);
-                    // Volume points can differ within a cell; keep the first, so a later edge cannot reparent a
-                    // point it did not validate.
-                    if (next.Closed || next.Position.Y != position.Y)
-                        continue;
-
-                    Relax(search.Open, current, next, 0, range, targetCenter, ref best);
-                }
-                continue;
-            }
 
             search.Evaluator.GetNeighbors(current, search.Neighbors);
             foreach (var next in search.Neighbors)
@@ -398,18 +382,6 @@ internal sealed class PathFinder(IPathBody body)
 
         next.Estimate = cost + remaining * 1.5f;
         open.AddOrUpdate(next);
-    }
-
-    private static PathNode VolumeNode(Dictionary<Vector, PathNode> nodes, VectorD position)
-    {
-        var cell = (Vector)position.Floor();
-        if (!nodes.TryGetValue(cell, out var node))
-        {
-            node = new PathNode(cell, position);
-            nodes.Add(cell, node);
-        }
-
-        return node;
     }
 
     private static float Distance(VectorD left, VectorD right) => (float)(left - right).Magnitude;
