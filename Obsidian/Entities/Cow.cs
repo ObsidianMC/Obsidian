@@ -8,6 +8,10 @@ public partial class Cow : FarmAnimal
     public Cow() => Type = EntityType.Cow;
     public int Variant { get; set; } = 1;
     protected override string? SoundName => "cow";
+
+    // Vanilla's AbstractCow panics at 2.0, which cows and mooshrooms share.
+    protected override float PanicSpeed => 2;
+
     protected override void FinalizeSpawn() => Variant = GetFarmVariant();
 
     internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand)

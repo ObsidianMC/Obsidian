@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnablePreviewFeatures>true</EnablePreviewFeatures>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountingDelayMs" Value="0" />
+    <ProjectReference Include="..\Obsidian\Obsidian.csproj" />
+    <!-- Reuse the world's existing no-network/no-plugin fixture, as WorldgenBench does. -->
+    <Compile Include="..\Obsidian.Tests\Fakes\FakeInfrastructure.cs" Link="FakeInfrastructure.cs" />
+  </ItemGroup>
+</Project>

@@ -10,22 +10,35 @@ internal static class PathTypeClassifier
 {
     private const int AirStateId = 0;
 
-    /// <summary>The own-state type of a block state, before any surroundings are considered.</summary>
-    public static PathType Base(int stateId) => PathTypeStates.Get(stateId);
+    /// <summary>
+    /// The own-state type of a block state, before any surroundings are considered. A plugin block's states lie past
+    /// vanilla's table and take the type of the vanilla template their shapes come from
+    /// (<see cref="BlocksRegistry.TemplateStateOf"/>): stone's, glass's or cobweb's.
+    /// </summary>
+    public static PathType Base(int stateId)
+    {
+        if (stateId >= 0 && stateId < PathTypeStates.Count)
+            return PathTypeStates.Get(stateId);
+
+        return BlocksRegistry.TryGetPluginBlock(stateId, out var type)
+            ? PathTypeStates.Get(BlocksRegistry.TemplateStateOf(type))
+            : PathType.BLOCKED;
+    }
 
     /// <summary>
     /// Vanilla <c>getPathTypeStatic</c>: an air cell above a special block takes that block's danger type; otherwise an
-    /// air cell above a walkable block is walkable unless a neighbour makes it dangerous.
+    /// air cell above a walkable block is walkable unless a neighbour makes it dangerous. With
+    /// <paramref name="minimumY"/>, the level's lowest cell has no cell below it, so its own type is kept.
     /// </summary>
-    public static PathType Static(IPathTerrain terrain, int x, int y, int z)
+    public static PathType Static(IPathTerrain terrain, int x, int y, int z, int? minimumY = null)
     {
         if (searchCache is not { } cache || !ReferenceEquals(searchTerrain, terrain))
-            return ComputeStatic(terrain, x, y, z);
+            return ComputeStatic(terrain, x, y, z, minimumY);
 
         var cell = new Vector(x, y, z);
         if (!cache.TryGetValue(cell, out var type))
         {
-            type = ComputeStatic(terrain, x, y, z);
+            type = ComputeStatic(terrain, x, y, z, minimumY);
             // A plugin's block read can search again and classify this cell first; the terrain is the same, so is its type.
             cache.TryAdd(cell, type);
         }
@@ -81,14 +94,14 @@ internal static class PathTypeClassifier
         }
     }
 
-    private static PathType ComputeStatic(IPathTerrain terrain, int x, int y, int z)
+    private static PathType ComputeStatic(IPathTerrain terrain, int x, int y, int z, int? minimumY)
     {
         var type = Base(StateAt(terrain, x, y, z) ?? AirStateId);
         if (type != PathType.OPEN)
             return type;
 
         // Vanilla only applies the rule when the cell below exists (y >= min build height + 1).
-        if (StateAt(terrain, x, y - 1, z) is not { } below)
+        if (y <= minimumY || StateAt(terrain, x, y - 1, z) is not { } below)
             return type;
 
         return Base(below) switch
@@ -100,16 +113,20 @@ internal static class PathTypeClassifier
             PathType.POWDER_SNOW => PathType.ON_TOP_OF_POWDER_SNOW,
             PathType.DAMAGE_CAUTIOUS => PathType.DAMAGE_CAUTIOUS,
             PathType.TRAPDOOR => PathType.ON_TOP_OF_TRAPDOOR,
-            _ => Scan(terrain, x, y, z),
+            _ => Scan(terrain, x, y, z, PathType.WALKABLE),
         };
     }
 
-    /// <summary>Vanilla's neighbour scan (24 cells around the node, excluding its column), first match wins.</summary>
-    private static PathType Scan(IPathTerrain terrain, int x, int y, int z)
+
+    /// <summary>
+    /// Vanilla's neighbour scan (<c>checkNeighbourBlocks</c>): the 24 cells around the node outside its column, in
+    /// vanilla's x, y, z order, where the first danger found wins; <paramref name="fallback"/> when there is none.
+    /// </summary>
+    private static PathType Scan(IPathTerrain terrain, int x, int y, int z, PathType fallback)
     {
-        for (var dy = -1; dy <= 1; dy++)
+        for (var dx = -1; dx <= 1; dx++)
         {
-            for (var dx = -1; dx <= 1; dx++)
+            for (var dy = -1; dy <= 1; dy++)
             {
                 for (var dz = -1; dz <= 1; dz++)
                 {
@@ -132,23 +149,155 @@ internal static class PathTypeClassifier
             }
         }
 
-        return PathType.WALKABLE;
+        return fallback;
     }
 
-    /// <summary>The body's malus for a server path type.</summary>
+    /// <summary>
+    /// Vanilla <c>FlyNodeEvaluator.getPathType</c>: an open cell takes its type from the block below (fire over fire or
+    /// lava, a fence unless the mob stands on it, walkable over anything solid), and an open or walkable cell then takes
+    /// a danger next to it. <paramref name="mobCell"/> is the block the mob stands in.
+    /// </summary>
+    public static PathType FlyStatic(IPathTerrain terrain, int x, int y, int z, int minimumY, Vector mobCell)
+    {
+        var type = Base(StateAt(terrain, x, y, z) ?? AirStateId);
+        if (type == PathType.OPEN && y > minimumY)
+        {
+            var below = Base(StateAt(terrain, x, y - 1, z) ?? AirStateId);
+            type = below switch
+            {
+                PathType.FIRE or PathType.LAVA => PathType.FIRE,
+                PathType.DAMAGING => PathType.DAMAGING,
+                PathType.COCOA => PathType.COCOA,
+                PathType.FENCE => new Vector(x, y - 1, z) == mobCell ? PathType.OPEN : PathType.FENCE,
+                PathType.WALKABLE or PathType.OPEN or PathType.WATER => PathType.OPEN,
+                _ => PathType.WALKABLE,
+            };
+        }
+
+        if (type is PathType.WALKABLE or PathType.OPEN)
+            type = Scan(terrain, x, y, z, type);
+
+        return type;
+    }
+
+    /// <summary>
+    /// Vanilla <c>AmphibiousNodeEvaluator.getPathType</c>: water touching a blocked cell on any face is a water border,
+    /// other water is water, and anything else is classified as on land.
+    /// </summary>
+    public static PathType AmphibiousStatic(IPathTerrain terrain, int x, int y, int z, int minimumY)
+    {
+        if (Base(StateAt(terrain, x, y, z) ?? AirStateId) != PathType.WATER)
+            return Static(terrain, x, y, z, minimumY);
+
+        foreach (var (dx, dy, dz) in faces)
+        {
+            if (Base(StateAt(terrain, x + dx, y + dy, z + dz) ?? AirStateId) == PathType.BLOCKED)
+                return PathType.WATER_BORDER;
+        }
+
+        return PathType.WATER;
+    }
+
+    /// <summary>
+    /// The frog's evaluator: a cell above a block it prefers to jump to (lily pads, big dripleaves) is open; any other
+    /// is classified as for an amphibious mob.
+    /// </summary>
+    public static PathType FrogStatic(IPathTerrain terrain, int x, int y, int z, int minimumY)
+    {
+        var below = terrain.GetBlock(new Vector(x, y - 1, z));
+        if (below is not null && TagsRegistry.Block.FrogPreferJumpTo.Entries.Contains(below.RegistryId))
+            return PathType.OPEN;
+
+        return AmphibiousStatic(terrain, x, y, z, minimumY);
+    }
+
+    // Direction.values(): down, up, north, south, west, east.
+    private static readonly (int X, int Y, int Z)[] faces = [(0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1), (-1, 0, 0), (1, 0, 0)];
+
+    /// <summary>
+    /// Vanilla <c>isPathfindable(PathComputationType.WATER)</c>: powder snow, and a block holding water unless its
+    /// block class always refuses (stairs, walls, fences, panes and bars, chains, chests, lanterns, rods, campfires,
+    /// sensors, dripstone and a few others that can be waterlogged). Those classes are matched by the vanilla tag that
+    /// lists them, or by name where no tag does.
+    /// </summary>
+    public static bool PathfindableInWater(IBlock block)
+    {
+        if (block.RegistryId == BlockIds.PowderSnow)
+            return true;
+        if (!Obsidian.WorldData.Fluids.FluidState.Of(block).IsWater)
+            return false;
+
+        return !RefusesWater(block);
+    }
+
+    private static bool RefusesWater(IBlock block)
+    {
+        var id = block.RegistryId;
+        var tagged = TagsRegistry.Block.Stairs.Entries.Contains(id)
+            || TagsRegistry.Block.Walls.Entries.Contains(id)
+            || TagsRegistry.Block.Fences.Entries.Contains(id)
+            || TagsRegistry.Block.Campfires.Entries.Contains(id)
+            || TagsRegistry.Block.Lanterns.Entries.Contains(id)
+            || TagsRegistry.Block.LightningRods.Entries.Contains(id)
+            || TagsRegistry.Block.Speleothems.Entries.Contains(id)
+            || TagsRegistry.Block.WallHangingSigns.Entries.Contains(id);
+        if (tagged)
+            return true;
+
+        var name = block.UnlocalizedName;
+        return name.EndsWith("_pane", StringComparison.Ordinal)
+            || name.EndsWith("_bars", StringComparison.Ordinal)
+            || name.EndsWith("_chain", StringComparison.Ordinal)
+            || name.EndsWith("chest", StringComparison.Ordinal)
+            || name.EndsWith("sculk_sensor", StringComparison.Ordinal)
+            || name is "minecraft:conduit"
+                or "minecraft:decorated_pot"
+                or "minecraft:dried_ghast"
+                or "minecraft:heavy_core"
+                or "minecraft:sea_pickle";
+    }
+
+    /// <summary>
+    /// How a node evaluator classifies one cell (its <c>getPathType</c>) and the malus it reads for a type: the rules
+    /// <see cref="ForNode{TRules}"/> applies across a mob's bounding box.
+    /// </summary>
+    internal interface ICellRules
+    {
+        PathType CellType(int x, int y, int z);
+
+        float Malus(PathType type);
+    }
+
+    /// <summary>The ground rules: <see cref="Static"/> and the body's own malus.</summary>
 #pragma warning disable CS0618 // Supports the legacy path-search contract.
-    private static float Malus(IPathBody body, PathType type) => body.Malus(PathNodeMapping.ToPublic(type));
+    internal readonly struct WalkCells(IPathBody body) : ICellRules
+#pragma warning restore CS0618
+    {
+        private readonly int minimumY = body.Level.DimensionType.Element.MinY;
+
+        public PathType CellType(int x, int y, int z) => Static(body.Terrain, x, y, z, minimumY);
+
+        public float Malus(PathType type) => body.Malus(PathNodeMapping.ToPublic(type));
+    }
+
+    /// <summary>
+    /// Vanilla <c>WalkNodeEvaluator.getPathTypeOfMob</c> with the ground rules. See
+    /// <see cref="ForNode{TRules}"/>.
+    /// </summary>
+#pragma warning disable CS0618 // Supports the legacy path-search contract.
+    public static PathType ForNode(IPathBody body, Vector node) => ForNode(body, node, new WalkCells(body));
 #pragma warning restore CS0618
 
     /// <summary>
-    /// Vanilla <c>getPathTypeOfMob</c>: classifies a node from every cell of the mob's bounding box at that position,
-    /// applying door and rail rules for the mob, and returns the most restrictive type (or the highest malus). Since 26.1
-    /// a mob wider than one block treats a node whose own cell is less costly than its box as
-    /// <see cref="PathType.BIG_MOBS_CLOSE_TO_DANGER"/>.
+    /// Vanilla <c>getPathTypeOfMob</c>, which the walking, flying and amphibious evaluators share: classifies a node from
+    /// every cell of the mob's bounding box at that position by <paramref name="rules"/>, applying door and rail rules for
+    /// the mob, and returns the most restrictive type (or the highest malus). Since 26.1 a mob wider than one block
+    /// treats a node whose own cell is less costly than its box as <see cref="PathType.BIG_MOBS_CLOSE_TO_DANGER"/>.
     /// </summary>
 #pragma warning disable CS0618 // Supports the legacy path-search contract.
-    public static PathType ForNode(IPathBody body, Vector node)
+    public static PathType ForNode<TRules>(IPathBody body, Vector node, TRules rules)
 #pragma warning restore CS0618
+        where TRules : ICellRules
     {
         var canOpenDoors = body.CanOpenDoors;
         var sizeX = (int)MathF.Floor(body.Dimension.Width + 1);
@@ -161,10 +310,10 @@ internal static class PathTypeClassifier
             {
                 for (var dz = 0; dz < sizeX; dz++)
                 {
-                    var type = Static(body.Terrain, node.X + dx, node.Y + dy, node.Z + dz);
-                    // Vanilla: a closed wooden door is walkable when the navigation can pass doors (set by
-                    // setCanOpenDoors). Open doors are always passable: vanilla's blocking check reads the separate
-                    // canOpenDoors flag, which defaults to true and is never cleared by entity code.
+                    var type = rules.CellType(node.X + dx, node.Y + dy, node.Z + dz);
+                    // Vanilla: a closed wooden door is walkable when the navigation can open doors. Its canPassDoors
+                    // flag, which would also block open doors, is only ever cleared for the swimming evaluator, which
+                    // doesn't read it.
                     if (type == PathType.DOOR_WOOD_CLOSED && canOpenDoors)
                         type = PathType.WALKABLE_DOOR;
 
@@ -203,22 +352,22 @@ internal static class PathTypeClassifier
                 continue;
 
             var type = (PathType)index;
-            if (Malus(body, type) < 0)
+            if (rules.Malus(type) < 0)
                 return type;
-            if (Malus(body, type) >= Malus(body, result))
+            if (rules.Malus(type) >= rules.Malus(result))
                 result = type;
         }
 
-        var resultMalus = Malus(body, result);
-        var nodeType = Static(body.Terrain, node.X, node.Y, node.Z);
+        var resultMalus = rules.Malus(result);
+        var nodeType = rules.CellType(node.X, node.Y, node.Z);
 
         // Vanilla 26.1+: a wide mob whose box reaches something costlier than the node's own cell is close to danger,
         // unless that type costs it at least as much.
         if (sizeX > 1)
         {
-            return Malus(body, nodeType) < resultMalus && Malus(body, PathType.BIG_MOBS_CLOSE_TO_DANGER) < resultMalus
-                ? PathType.BIG_MOBS_CLOSE_TO_DANGER
-                : result;
+            var closeToDanger = rules.Malus(nodeType) < resultMalus
+                && rules.Malus(PathType.BIG_MOBS_CLOSE_TO_DANGER) < resultMalus;
+            return closeToDanger ? PathType.BIG_MOBS_CLOSE_TO_DANGER : result;
         }
 
         // Vanilla keeps an open node open when the mob is no wider than one block and the node itself is open.

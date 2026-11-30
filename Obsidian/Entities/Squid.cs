@@ -8,7 +8,12 @@ public partial class Squid : AgeableMob
 {
     private VectorD swimming;
     private int changeDirection;
-    public Squid() => Type = EntityType.Squid;
+    // Vanilla's water creatures path through water at no cost.
+    public Squid()
+    {
+        Type = EntityType.Squid;
+        SetPathfindingMalus(AI.PathType.WATER, 0);
+    }
     protected override bool UsesAi => true;
     protected override bool TakesFallDamage => false;
     protected override string? SoundName => "squid";

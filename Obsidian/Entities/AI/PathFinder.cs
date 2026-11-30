@@ -2,8 +2,16 @@ using Obsidian.API.AI;
 using System.Threading;
 namespace Obsidian.Entities.AI;
 
-internal sealed record MobPath(IReadOnlyList<VectorD> Nodes, bool ReachedTarget);
+/// <summary>
+/// A found path: its waypoints in travel order, whether it reaches the target, and for a search that recorded them,
+/// each node's path type as the search evaluated it.
+/// </summary>
+internal sealed record MobPath(IReadOnlyList<VectorD> Nodes, bool ReachedTarget, IReadOnlyList<PathType>? Types = null);
 
+/// <summary>
+/// Finds the standing surface in a column from a height, for goals and teleports choosing a destination. Path
+/// searches use <see cref="GroundNodeEvaluator"/>, vanilla's whole-cell node rules, instead.
+/// </summary>
 #pragma warning disable CS0618 // Supports the legacy path-search contract.
 internal sealed class WalkNodeEvaluator(IPathBody body)
 #pragma warning restore CS0618
@@ -95,8 +103,10 @@ internal sealed class WalkNodeEvaluator(IPathBody body)
                 if (CanOpenDoors && TagsRegistry.Block.WoodenDoors.Entries.Contains(block.RegistryId))
                     continue;
 
-                foreach (var shape in BlockCollisionShapes.Get(body.Level, new Vector(x, y, z), block))
+                var shapes = BlockCollisionShapes.Get(body.Level, new Vector(x, y, z), block);
+                for (var index = 0; index < shapes.Count; index++)
                 {
+                    var shape = shapes[index];
                     if (shape.Min.X <= 0.5f && shape.Max.X >= 0.5f && shape.Min.Z <= 0.5f && shape.Max.Z >= 0.5f)
                         candidates.Add(y + shape.Max.Y);
                 }
@@ -218,7 +228,16 @@ internal sealed class WalkNodeEvaluator(IPathBody body)
         var feet = body.Terrain.GetBlock((Vector)position.Floor());
         var below = body.Terrain.GetBlock((Vector)(position - new VectorD(0, 0.01f, 0)).Floor());
         // Negative infinity marks a cell with no node; a hazardous node has a finite negative cost.
-        return feet == null || below == null ? double.NegativeInfinity : body.NodeCost((Vector)position.Floor(), feet, below);
+        if (feet == null || below == null)
+            return double.NegativeInfinity;
+
+        // This surface finder stands on a floor whose own type a mob avoids (lava, cactus, fences, powder snow) only
+        // where it rejects it; the path search reaches the same cells through vanilla's node rules instead.
+        var floorType = PathTypeClassifier.Base(below.GetHashCode());
+        if (body is MobPathBody && floorType != PathType.BLOCKED && body.Malus(PathNodeMapping.ToPublic(floorType)) < 0)
+            return -1;
+
+        return body.NodeCost((Vector)position.Floor(), feet, below);
     }
 
     private bool Accepts(VectorD position, bool allowHazard)
@@ -228,14 +247,22 @@ internal sealed class WalkNodeEvaluator(IPathBody body)
     }
 }
 
+
+/// <summary>
+/// Vanilla's <c>PathFinder.findPath</c> A* search over the nodes the body's evaluator accepts: walking, flying,
+/// swimming or amphibious (see <see cref="NodeEvaluators"/>). A raw search keeps the target cell it is given;
+/// ground navigation adjusts a target to the terrain surface before asking.
+/// </summary>
 #pragma warning disable CS0618 // Supports the legacy path-search contract.
 internal sealed class PathFinder(IPathBody body)
 #pragma warning restore CS0618
 {
-    private readonly WalkNodeEvaluator evaluator = new(body);
+    // The evaluator kept between searches, made again when the body's navigation changes kind.
+    private INodeEvaluator? evaluator;
+    private NavigationKind evaluatorKind;
     private int searching;
     [ThreadStatic] private static SearchQueue? searchOpen;
-    [ThreadStatic] private static Dictionary<Vector, Node>? searchNodes;
+    [ThreadStatic] private static List<PathNode>? searchNeighbors;
 
     internal float RequiredPathLength { get; set; } = 16;
     internal float MaxVisitedNodesMultiplier { get; set; } = 1;
@@ -248,155 +275,151 @@ internal sealed class PathFinder(IPathBody body)
 
     public MobPath? FindPath(VectorD target, int reach = 1)
     {
-        // Terrain can be a plugin's: read it before taking anything, so a throwing getter leaves nothing held.
+        // Terrain and a plugin body's abilities can be a plugin's: read them before taking anything, so a throwing
+        // getter leaves nothing held.
         using var pathTypes = PathTypeClassifier.CacheDuringSearch(body.Terrain);
+        var kind = NodeEvaluators.KindOf(body);
 
         // Detach cached storage for the lifetime of this call, so nested searches cannot borrow or clear it.
         var open = searchOpen ?? new();
-        var nodes = searchNodes ?? [];
+        var neighbors = searchNeighbors ?? [];
         searchOpen = null;
-        searchNodes = null;
+        searchNeighbors = null;
         var retained = Interlocked.CompareExchange(ref searching, 1, 0) == 0;
-        var activeEvaluator = retained ? evaluator : new WalkNodeEvaluator(body);
         try
         {
-            var found = Search(target.Floor(), reach, open, nodes, activeEvaluator, out var visited);
+            var search = new Search(open, neighbors, EvaluatorFor(kind, retained));
+            var found = Run(search, (Vector)target.Floor(), reach, out var visited);
             VisitedNodes = visited;
             return found;
         }
         finally
         {
             open.Clear();
-            nodes.Clear();
+            neighbors.Clear();
             searchOpen = open;
-            searchNodes = nodes;
+            searchNeighbors = neighbors;
             if (retained)
                 Volatile.Write(ref searching, 0);
         }
     }
 
-    private MobPath? Search(
-        VectorD target,
-        int reach,
-        SearchQueue open,
-        Dictionary<Vector, Node> nodes,
-        WalkNodeEvaluator evaluator,
-        out int visited)
+    // The kept evaluator when this search holds it; a search nested inside another gets one of its own.
+    private INodeEvaluator EvaluatorFor(NavigationKind kind, bool retained)
+    {
+        if (!retained)
+            return NodeEvaluators.Create(kind, body);
+
+        if (evaluator is null || evaluatorKind != kind)
+        {
+            evaluator = NodeEvaluators.Create(kind, body);
+            evaluatorKind = kind;
+        }
+
+        return evaluator;
+    }
+
+    private readonly record struct Search(SearchQueue Open, List<PathNode> Neighbors, INodeEvaluator Evaluator);
+
+    private MobPath? Run(Search search, Vector target, int reach, out int visited)
     {
         visited = 0;
-        evaluator.Reset();
-        var volume = VolumeMovement.UsesVolume(body);
-        var start = volume ? body.Position : evaluator.FindGround(
-            (int)Math.Floor(body.Position.X), (int)Math.Floor(body.Position.Z), body.Position.Y);
-        if (start is not VectorD startPosition)
-            return null;
+        search.Evaluator.Prepare();
+        var first = search.Evaluator.Start();
 
         var range = Math.Max(RequiredPathLength, body.FollowRange);
         var targetCenter = new VectorD(target.X + 0.5, target.Y, target.Z + 0.5);
-        var first = new Node(startPosition) { Cost = 0 };
-        first.Estimate = Distance(startPosition, targetCenter);
-        nodes.Add(Key(startPosition), first);
-        open.Add(first);
-        var closest = first;
-        var closestDistance = first.Estimate;
+        first.Cost = 0;
+        first.Estimate = Distance(first.Position, targetCenter);
+        search.Open.Add(first);
+        var best = new Best(first, first.Estimate);
         var budget = VisitBudget;
 
         // PathFinder.findPath counts before removing a node: a budget of N processes at most N - 1 nodes.
-        while (open.Count > 0 && visited + 1 < budget)
+        while (search.Open.Count > 0 && visited + 1 < budget)
         {
-            var current = open.Take();
+            var current = search.Open.Take();
             current.Closed = true;
             visited++;
-            var delta = current.Position.Floor() - target;
+            var delta = current.Cell - target;
             if (Math.Abs(delta.X) + Math.Abs(delta.Y) + Math.Abs(delta.Z) <= reach)
-                return BuildPath(closest, true);
+                return BuildPath(best.Node, true);
 
-            if (Distance(current.Position, startPosition) >= range)
+            if (Distance(current.Position, first.Position) >= range)
                 continue;
 
-            var neighbors = volume ? VolumeMovement.Neighbors(body, current.Position)
-                : evaluator.GetNeighbors(current.Position);
-            foreach (var position in neighbors)
-            {
-                var key = Key(position);
-                if (!nodes.TryGetValue(key, out var next))
-                {
-                    next = new Node(position);
-                    nodes.Add(key, next);
-                }
-                if (next.Closed)
-                    continue;
-                // Vanilla nodes have integer coordinates. Obsidian can accept fractional surfaces in one cell;
-                // retain the first surface so a later edge cannot reparent a waypoint it did not validate.
-                if (next.Position.Y != position.Y)
-                    continue;
-
-                var distance = Distance(current.Position, position);
-                // Vanilla records the latest approach distance even when that approach does not improve g.
-                // This affects which frontier nodes can expand near the maximum walked length.
-                next.Walked = current.Walked + distance;
-                var malus = volume ? 0 : (float)Math.Max(0, evaluator.GetCost(position));
-                var cost = current.Cost + distance + malus;
-                if (next.Walked >= range || next.QueueIndex >= 0 && cost >= next.Cost)
-                    continue;
-
-                next.Parent = current;
-                next.Cost = cost;
-                var remaining = Distance(position, targetCenter);
-                if (remaining < closestDistance)
-                {
-                    closest = next;
-                    closestDistance = remaining;
-                }
-                next.Estimate = cost + remaining * 1.5f;
-                open.AddOrUpdate(next);
-            }
+            search.Evaluator.GetNeighbors(current, search.Neighbors);
+            foreach (var next in search.Neighbors)
+                Relax(search.Open, current, next, next.CostMalus, range, targetCenter, ref best);
         }
 
-        return BuildPath(closest, false);
+        return BuildPath(best.Node, false);
+    }
+
+    // The node nearest the target so far, which a partial path (and a reached one) ends at.
+    private record struct Best(PathNode Node, float Distance);
+
+    private static void Relax(
+        SearchQueue open,
+        PathNode current,
+        PathNode next,
+        float malus,
+        float range,
+        VectorD targetCenter,
+        ref Best best)
+    {
+        var distance = Distance(current.Position, next.Position);
+        // Vanilla records the latest approach distance even when that approach does not improve g.
+        // This affects which frontier nodes can expand near the maximum walked length.
+        next.Walked = current.Walked + distance;
+        var cost = current.Cost + distance + malus;
+        if (next.Walked >= range || next.QueueIndex >= 0 && cost >= next.Cost)
+            return;
+
+        next.Parent = current;
+        next.Cost = cost;
+        var remaining = Distance(next.Position, targetCenter);
+        if (remaining < best.Distance)
+            best = new Best(next, remaining);
+
+        next.Estimate = cost + remaining * 1.5f;
+        open.AddOrUpdate(next);
     }
 
     private static float Distance(VectorD left, VectorD right) => (float)(left - right).Magnitude;
-    private static Vector Key(VectorD position) => (Vector)position.Floor();
 
-    private static MobPath BuildPath(Node end, bool reached)
+    private static MobPath BuildPath(PathNode end, bool reached)
     {
-        var path = new List<VectorD>();
-        for (Node? node = end; node != null; node = node.Parent)
-            path.Add(node.Position);
+        var positions = new List<VectorD>();
+        var types = new List<PathType>();
+        for (var node = end; node is not null; node = node.Parent)
+        {
+            positions.Add(node.Position);
+            types.Add(node.Type);
+        }
 
-        path.Reverse();
-        return new MobPath(path, reached);
-    }
-
-    private sealed class Node(VectorD position)
-    {
-        public VectorD Position { get; } = position;
-        public Node? Parent { get; set; }
-        public float Cost { get; set; }
-        public float Estimate { get; set; }
-        public float Walked { get; set; }
-        public bool Closed { get; set; }
-        public int QueueIndex { get; set; } = -1;
+        positions.Reverse();
+        types.Reverse();
+        return new MobPath(positions, reached, types);
     }
 
     // A binary queue with in-place cost changes. Equal-cost insertion stays below its parent, and removal
     // chooses the right child on a tie, matching the ordering observed in vanilla's deterministic searches.
     private sealed class SearchQueue
     {
-        private readonly List<Node> entries = [];
+        private readonly List<PathNode> entries = [];
         public int Count => entries.Count;
 
         public void Clear() => entries.Clear();
 
-        public void Add(Node node)
+        public void Add(PathNode node)
         {
             node.QueueIndex = entries.Count;
             entries.Add(node);
             Raise(node.QueueIndex);
         }
 
-        public void AddOrUpdate(Node node)
+        public void AddOrUpdate(PathNode node)
         {
             if (node.QueueIndex < 0)
                 Add(node);
@@ -404,7 +427,7 @@ internal sealed class PathFinder(IPathBody body)
                 Raise(node.QueueIndex);
         }
 
-        public Node Take()
+        public PathNode Take()
         {
             var first = entries[0];
             var last = entries[^1];
@@ -443,7 +466,7 @@ internal sealed class PathFinder(IPathBody body)
             Set(index, node);
         }
 
-        private void Set(int index, Node node)
+        private void Set(int index, PathNode node)
         {
             entries[index] = node;
             node.QueueIndex = index;

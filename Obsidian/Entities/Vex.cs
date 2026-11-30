@@ -17,7 +17,13 @@ public sealed partial class Vex : PathfinderMob
     internal Guid OwnerUuid { get; set; }
     public Vector? BoundPosition { get; set; }
     public int? LifeTicks { get; set; }
-    public Vex() => Type = EntityType.Vex;
+    // Vanilla gives the vex a ground navigation, which it never uses: its goals steer its move control directly.
+    public Vex()
+    {
+        Type = EntityType.Vex;
+        NavigationBackend.Kind = AI.NavigationKind.Ground;
+    }
+
     protected override bool UsesAi => true;
     internal override bool Hostile => true;
     internal override bool FlyingNavigation => true;
@@ -41,7 +47,11 @@ public sealed partial class Vex : PathfinderMob
         ai.Goals.Add(8, "minecraft:vex_wander", new VexWanderGoal(this));
         ai.Goals.Add(9, "minecraft:look_at_player", new LookAtPlayerGoal(this, 3));
         ai.Goals.Add(10, "minecraft:random_look_around", new RandomLookAroundGoal(this));
-        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        // Vanilla's Vex.registerGoals: HurtByTargetGoal(Raider.class) with setAlertOthers().
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:hurt_by_target",
+            new HurtByTargetGoal(this) { AlertsOthers = true, IgnoresDamageFrom = HurtByTargetGoal.Raiders });
         ai.TargetGoals.Add(
             2,
             "minecraft:nearest_attackable_target",

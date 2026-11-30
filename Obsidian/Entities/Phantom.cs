@@ -11,7 +11,12 @@ public sealed partial class Phantom : PathfinderMob
 {
     private int size;
     internal Vector Anchor { get; set; }
-    public Phantom() => Type = EntityType.Phantom;
+    // Vanilla gives the phantom a ground navigation, which it never uses: its goals steer its move control directly.
+    public Phantom()
+    {
+        Type = EntityType.Phantom;
+        NavigationBackend.Kind = AI.NavigationKind.Ground;
+    }
 
     public int Size
     {
@@ -43,12 +48,7 @@ public sealed partial class Phantom : PathfinderMob
     protected override void ConfigureAi(IAiBuilder ai)
     {
         ai.Goals.Add(1, "minecraft:phantom_flight", new PhantomFlightGoal(this));
-        ai.TargetGoals.Add(
-            1,
-            "minecraft:nearest_attackable_target",
-            new NearestAttackableTargetGoal(
-                this,
-                target => target is IPlayer && Math.Abs(target.Position.Y - Position.Y) <= 64));
+        ai.TargetGoals.Add(1, "minecraft:phantom_attack_player_target", new PhantomTargetPlayerGoal(this));
     }
 
     protected override ValueTask TickMobAsync()
@@ -95,6 +95,79 @@ public sealed partial class Phantom : PathfinderMob
             Anchor = (Vector)Position.Floor() + new Vector(0, 5, 0);
         }
     }
+}
+
+/// <summary>
+/// Vanilla's <c>PhantomAttackPlayerTargetGoal</c>, the only way a phantom gets a target: its spawner gives it none.
+/// It holds no controls and its stop keeps the target, as vanilla's does.
+/// </summary>
+internal sealed class PhantomTargetPlayerGoal(Phantom phantom) : Goal
+{
+    public override GoalControls Controls => GoalControls.None;
+
+    // Vanilla scans first after reducedTickDelay(20) selector updates, then every reducedTickDelay(60).
+    private int scanDelay = 10;
+    private IPlayer? candidate;
+
+    internal override bool ForgetEvictedEntities(HashSet<IEntity> removed)
+    {
+        if (candidate is null || !removed.Contains(candidate))
+            return false;
+
+        candidate = null;
+        return true;
+    }
+
+    public override bool CanStart()
+    {
+        if (scanDelay > 0)
+        {
+            scanDelay--;
+            return false;
+        }
+
+        scanDelay = 30;
+
+        // The players within the phantom's box grown 16 across and 64 up and down, and 64 blocks of it, that it can
+        // see and attack, highest first, as vanilla's getNearbyPlayers and sort by Y pick them.
+        var box = phantom.Dimension.CreateBBFromPosition(phantom.Position);
+        candidate = phantom.Level.Players.Values
+            .Where(player => InBox(box, player.Position)
+                && phantom.IsValidTarget(player)
+                && InTargetingRange(player)
+                && phantom.CanSee(player))
+            .OrderByDescending(player => player.Position.Y)
+            .FirstOrDefault();
+        return candidate is not null;
+    }
+
+    private bool InTargetingRange(IPlayer player)
+    {
+        // TargetingConditions.range uses LivingEntity's visibility: sneaking reduces it, and invisibility
+        // scales it by the fraction of occupied humanoid armor slots, with a minimum coverage of 0.1.
+        var visibility = player.Sneaking ? 0.8 : 1;
+        if (player.Invisible)
+        {
+            var armor = Enumerable.Range(5, 4).Count(slot => player.Inventory.GetItem(slot) is { Count: > 0 });
+            visibility *= 0.7 * Math.Max(0.1f, armor / 4f);
+        }
+
+        var range = Math.Max(2, 64 * visibility);
+        return (player.Position - phantom.Position).MagnitudeSquared() <= range * range;
+    }
+
+    private static bool InBox(BoundingBox box, VectorD position) =>
+        position.X >= box.Min.X - 16 && position.X < box.Max.X + 16
+        && position.Y >= box.Min.Y - 64 && position.Y < box.Max.Y + 64
+        && position.Z >= box.Min.Z - 16 && position.Z < box.Max.Z + 16;
+
+    public override async ValueTask StartAsync()
+    {
+        await phantom.ChangeTargetAsync(candidate, TargetReason.NearestTarget);
+        candidate = null;
+    }
+
+    public override bool CanContinue() => phantom.AttackTarget is IEntity target && phantom.IsValidTarget(target);
 }
 
 internal sealed class PhantomFlightGoal(Phantom phantom) : Goal

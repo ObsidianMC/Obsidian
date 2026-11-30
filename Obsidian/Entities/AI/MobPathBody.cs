@@ -46,6 +46,24 @@ internal sealed class MobPathBody(PathfinderMob mob) : IPathBody
 
     public bool InWater => mob.InWater;
 
+    /// <summary>Whether the mob is on the ground, which decides where a ground search starts.</summary>
+    internal bool OnGround => mob.MovementFlags.HasFlag(MovementFlags.OnGround);
+
+    /// <summary>Whether the mob stands on lava, so a search in lava starts at its surface.</summary>
+    internal bool StandsOnLava => mob.CanStandOnLava;
+
+    /// <summary>The navigation vanilla gives the mob, which decides the evaluator its searches use.</summary>
+    internal NavigationKind NavigationKind => mob.NavigationBackend.Kind;
+
+    /// <summary>Whether a swimming search may take nodes at the surface with air above, as a dolphin's does.</summary>
+    internal bool Breaches => mob.Type == EntityType.Dolphin;
+
+    /// <summary>The mob's own random, which a flying search draws its start candidates from.</summary>
+    internal Random Random => mob.Random;
+
+    /// <summary>Sets one of the mob's malus values, as vanilla's amphibious search does for water.</summary>
+    internal void SetMalus(PathType type, float malus) => mob.SetPathfindingMalus(type, malus);
+
     public float Malus(PathNodeType type) => mob.GetPathfindingMalus(PathNodeMapping.ToInternal(type));
 
     public float NodeCost(Vector feetPosition, IBlock feet, IBlock floor) => mob.GetPathCost(feetPosition, feet, floor);

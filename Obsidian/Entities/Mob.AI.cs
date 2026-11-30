@@ -114,14 +114,113 @@ public partial class Mob : IMob
     private bool hasSentPosition;
     private int movementSyncTicks;
     internal int NoActionTime { get; set; }
-    internal Vector? WanderHome { get; set; }
-    internal int WanderHomeRadius { get; set; } = -1;
     private CombatDamageKind? recentDamageKind;
+    private string? recentDamageType;
     private long recentDamageTick;
 
     // LivingEntity.getLastDamageSource ages accepted damage by elapsed game time, independent of world clocks.
     internal CombatDamageKind? RecentDamageKind =>
         Level.LevelData.GameTime - recentDamageTick <= 40 ? recentDamageKind : null;
+
+    /// <summary>
+    /// The damage type identifier of the last accepted hit, within the same 40 ticks as <see cref="RecentDamageKind"/>.
+    /// </summary>
+    internal string? RecentDamageType =>
+        Level.LevelData.GameTime - recentDamageTick <= 40 ? recentDamageType : null;
+
+    /// <summary>
+    /// Vanilla's <c>Mob.homePosition</c>. Random wandering positions stay within <see cref="HomeRadius"/> of it.
+    /// </summary>
+    internal Vector HomePosition { get; private set; }
+
+    /// <summary>The home's radius in blocks, or -1 for no home.</summary>
+    internal int HomeRadius { get; private set; } = -1;
+
+    internal bool HasHome => HomeRadius != -1;
+
+    internal void SetHomeTo(Vector position, int radius)
+    {
+        HomePosition = position;
+        HomeRadius = radius;
+    }
+
+    internal void ClearHome() => HomeRadius = -1;
+
+    /// <summary>Whether a block is inside the home, measured between block corners; true without a home.</summary>
+    internal bool IsWithinHome(Vector position)
+    {
+        if (!HasHome)
+            return true;
+
+        var offset = (VectorD)(position - HomePosition);
+        return offset.MagnitudeSquared() < HomeRadius * HomeRadius;
+    }
+
+    /// <summary>Whether a point is inside the home, measured from the home block's centre; true without a home.</summary>
+    internal bool IsWithinHome(VectorD position)
+    {
+        if (!HasHome)
+            return true;
+
+        var center = new VectorD(HomePosition.X + 0.5, HomePosition.Y + 0.5, HomePosition.Z + 0.5);
+        return (position - center).MagnitudeSquared() < HomeRadius * HomeRadius;
+    }
+
+    /// <summary>
+    /// The vanilla damage type of a hit, which damage-type tags test. Obsidian's damage kinds don't keep the damage
+    /// type, so it's worked out from the kind, the attacker and the direct source: a player's melee hit is
+    /// <c>player_attack</c>, a bee's <c>sting</c>, a projectile's type follows the projectile, and fire contact is
+    /// <c>lava</c> while the mob touches lava.
+    /// </summary>
+    internal string DamageTypeIdentifier(CombatDamageKind kind, IEntity? attacker, IEntity? direct) =>
+        "minecraft:" + (kind switch
+        {
+            CombatDamageKind.Melee when attacker is IPlayer => "player_attack",
+            CombatDamageKind.Melee when attacker is Bee => "sting",
+            CombatDamageKind.Melee => "mob_attack",
+            CombatDamageKind.Projectile => ProjectileDamageType(attacker, direct),
+            CombatDamageKind.Fall => "fall",
+            CombatDamageKind.Fire => "on_fire",
+            CombatDamageKind.FireContact when InLava => "lava",
+            CombatDamageKind.FireContact => "in_fire",
+            CombatDamageKind.Explosion => "explosion",
+            CombatDamageKind.Magic => "magic",
+            CombatDamageKind.Starvation => "starve",
+            CombatDamageKind.Void => "out_of_world",
+            CombatDamageKind.SonicBoom => "sonic_boom",
+            CombatDamageKind.Suffocation => "in_wall",
+            CombatDamageKind.Freezing => "freeze",
+            CombatDamageKind.HotFloor => "hot_floor",
+            CombatDamageKind.Thorns => "thorns",
+            CombatDamageKind.Drowning => "drown",
+            CombatDamageKind.FallingStalactite => "falling_stalactite",
+            CombatDamageKind.SweetBerryBush => "sweet_berry_bush",
+            CombatDamageKind.Lightning => "lightning_bolt",
+            CombatDamageKind.Cactus => "cactus",
+            CombatDamageKind.Campfire => "campfire",
+            _ => throw new ArgumentOutOfRangeException(nameof(kind))
+        });
+
+    private static string ProjectileDamageType(IEntity? attacker, IEntity? direct) => direct?.Type switch
+    {
+        EntityType.Trident => "trident",
+        EntityType.Snowball or EntityType.Egg or EntityType.EnderPearl => "thrown",
+        EntityType.WindCharge or EntityType.BreezeWindCharge => "wind_charge",
+        EntityType.Fireball or EntityType.SmallFireball => attacker is null ? "unattributed_fireball" : "fireball",
+        EntityType.WitherSkull => "wither_skull",
+        EntityType.LlamaSpit => "spit",
+        EntityType.ShulkerBullet => "mob_projectile",
+        EntityType.FireworkRocket => "fireworks",
+        _ => "arrow"
+    };
+
+    /// <summary>
+    /// Called at the start of every hurt attempt on the mob, before any immunity, cooldown or plugin hook can refuse
+    /// the hit, as vanilla species that react in <c>hurtServer</c> before calling the base method do.
+    /// </summary>
+    private protected virtual void OnHurtAttempted()
+    {
+    }
 
     internal bool ShouldDespawn(double nearestPlayerDistanceSquared)
     {
@@ -199,8 +298,8 @@ public partial class Mob : IMob
             {
                 aiLevel = Level;
                 Terrain = new MobTerrain(Level);
-                goals.Cancel();
-                TargetGoals.Cancel();
+                CancelGoalsDroppingTarget(goals);
+                CancelGoalsDroppingTarget(TargetGoals);
                 NavigationBackend.Reset();
                 hasSentPosition = false;
             }
@@ -291,32 +390,142 @@ public partial class Mob : IMob
     // dropped as it stopped, which the starting goal's change is from. Nothing outlives the start.
     private bool targetGoalStarting;
     private IEntity? droppedTarget;
+    private int droppedAt;
+
+    // A goal's Stop asked to clear the target (see ClearTarget): the count of target changes when it asked. The clear
+    // waits for the selector's tick to end, then raises the event if nothing changed the target or level since.
+    // The pending clear holds no target entity.
+    private (int Revision, ILevel Level)? clearRequestedAt;
+
+    // While the goals stop for a reason that drops the target outright (see CancelGoalsDroppingTarget).
+    private bool droppingTarget;
 
     private TargetGoalStart OpenTargetGoalStart()
     {
         targetGoalStarting = true;
         droppedTarget = null;
-        return new TargetGoalStart(this);
+        return new TargetGoalStart(this, Level);
     }
 
-    private sealed class TargetGoalStart(Mob mob) : IDisposable
+    private sealed class TargetGoalStart(Mob mob, ILevel level) : IDisposable
     {
         public void Dispose()
         {
             mob.targetGoalStarting = false;
+
+            // A goal the start interrupted dropped the target, and the goal that started didn't change it: that drop
+            // was a clear of its own, which comes back until its event runs, if nothing changed the target since
+            // and it can still be targeted.
+            if (mob.droppedTarget is IEntity dropped
+                && mob.AttackTarget is null
+                && mob.targetChanges == mob.droppedAt
+                && mob.IsResidentIn(level)
+                && mob.IsValidTarget(dropped))
+            {
+                mob.AttackTarget = dropped;
+                mob.clearRequestedAt = (mob.targetChanges, level);
+            }
+
             mob.droppedTarget = null;
         }
     }
 
     /// <summary>
-    /// Clears <see cref="AttackTarget"/> as a target goal stops, without raising <see cref="MobTargetEventArgs"/>.
+    /// Clears <see cref="AttackTarget"/> as a goal stops, through <see cref="MobTargetEventArgs"/>: the target stays
+    /// until the selector's tick ends (see <see cref="ApplyRequestedClearAsync"/>), and a target change made
+    /// meanwhile replaces the clear. A goal a target goal's start interrupts drops the target at once instead, and
+    /// the starting goal's change is from it.
     /// </summary>
+    /// <remarks>
+    /// Vanilla's <c>TargetGoal.stop</c> sets the target to null at once; the event can't run in the synchronous
+    /// <see cref="MobGoal.Stop"/>, so the clear waits until the goals in that selector have stopped and started, before
+    /// the next selector ticks, as the action goals then see vanilla's cleared target.
+    /// </remarks>
     internal void ClearTarget()
     {
-        if (targetGoalStarting && droppedTarget is null)
-            droppedTarget = AttackTarget;
+        if (droppingTarget)
+        {
+            AttackTarget = null;
+            return;
+        }
 
+        if (targetGoalStarting)
+        {
+            if (droppedTarget is null)
+            {
+                droppedTarget = AttackTarget;
+                AttackTarget = null;
+                droppedAt = targetChanges;
+            }
+            else
+            {
+                AttackTarget = null;
+            }
+
+            return;
+        }
+
+        if (AttackTarget is not null)
+            clearRequestedAt = (targetChanges, Level);
+    }
+
+    /// <summary>
+    /// Raises the clear a goal's <see cref="ClearTarget"/> asked for, as <see cref="TargetReason.Forgotten"/>,
+    /// unless a target change replaced it. A target that's no longer valid is dropped without the event. Run on the
+    /// level's tick, under no lock, after a selector ticks.
+    /// </summary>
+    private async ValueTask ApplyRequestedClearAsync()
+    {
+        if (!clearRequestedAt.HasValue)
+            return;
+
+        var request = clearRequestedAt.Value;
+        clearRequestedAt = null;
+        if (request.Revision != targetChanges || !IsResidentIn(request.Level)
+            || AttackTarget is not IEntity target)
+        {
+            return;
+        }
+
+        if (!IsValidTarget(target))
+        {
+            AttackTarget = null;
+            return;
+        }
+
+        await ChangeTargetAsync(null, TargetReason.Forgotten, request.Revision, request.Level);
+    }
+
+    /// <summary>
+    /// The mob gives up its target on its own, like a wolf whose anger runs out: through
+    /// <see cref="MobTargetEventArgs"/> as <see cref="TargetReason.Forgotten"/>, replacing any clear a goal asked for.
+    /// </summary>
+    /// <returns>Whether the target is gone: false if a handler cancelled the event, and the mob keeps it.</returns>
+    internal ValueTask<bool> ForgetTargetAsync()
+    {
+        clearRequestedAt = null;
+        return ChangeTargetAsync(null, TargetReason.Forgotten);
+    }
+
+    /// <summary>
+    /// Stops the running goals for a reason that drops the target outright, without the event: the mob died, left,
+    /// changed level, or is in a state that allows no target. The goals' own clears then apply at once, as before.
+    /// </summary>
+    internal void CancelGoalsDroppingTarget(GoalSelector selector)
+    {
+        // Cleanup invalidates a suspended start or event even when the interrupted goal already cleared the target.
+        droppedTarget = null;
+        clearRequestedAt = null;
         AttackTarget = null;
+        droppingTarget = true;
+        try
+        {
+            selector.Cancel();
+        }
+        finally
+        {
+            droppingTarget = false;
+        }
     }
 
     /// <summary>
@@ -324,7 +533,17 @@ public partial class Mob : IMob
     /// <see cref="SetTargetAsync"/> does; a target that isn't living, or a mob in no server's level, is set without it.
     /// </summary>
     /// <returns>Whether the target was set: false if a handler cancelled the event.</returns>
-    internal async ValueTask<bool> ChangeTargetAsync(IEntity? target, TargetReason reason)
+    internal ValueTask<bool> ChangeTargetAsync(IEntity? target, TargetReason reason) =>
+        ChangeTargetAsync(target, reason, null, null);
+
+    private bool IsResidentIn(ILevel level) => Alive && !IsRemoved && ReferenceEquals(Level, level)
+        && level is AbstractLevel resident && ReferenceEquals(resident.FindEntity(Uuid), this);
+
+    private async ValueTask<bool> ChangeTargetAsync(
+        IEntity? target,
+        TargetReason reason,
+        int? expectedRevision,
+        ILevel? expectedLevel)
     {
         // A target goal starting stopped the one it interrupts, which cleared the target: the change is from the target
         // that goal dropped, used once.
@@ -345,20 +564,37 @@ public partial class Mob : IMob
         }
 
         var changes = targetChanges;
+        var aiEnabled = AiEnabled;
         var targeting = new MobTargetEventArgs(this, target as ILiving, previous as ILiving, reason, server);
         await level.EventDispatcher.ExecuteEventAsync(targeting);
+        var canCommit = IsResidentIn(level) && (!aiEnabled || AiEnabled);
         if (targeting.IsCancelled)
         {
             // Cancelled, the dropped target comes back, unless something else changed the target meanwhile or it's
             // no longer a valid one: dead, removed, or out of the mob's level.
             if (dropped is not null
                 && targetChanges == changes
+                && canCommit
                 && IsValidTarget(dropped)
                 && ReferenceEquals(level.FindEntity(dropped.Uuid), dropped))
             {
                 AttackTarget = dropped;
             }
 
+            return false;
+        }
+
+        // Callbacks can remove or transfer either participant, or disable a mob that was running AI.
+        if (!canCommit || target is not null
+            && (!IsValidTarget(target) || !ReferenceEquals(level.FindEntity(target.Uuid), target)))
+        {
+            return false;
+        }
+
+        // A deferred clear must not overwrite a reentrant SetTargetAsync or resurrect work after lifecycle cleanup.
+        if (expectedRevision is int revision
+            && (targetChanges != revision || expectedLevel is null || !IsResidentIn(expectedLevel)))
+        {
             return false;
         }
 
@@ -546,6 +782,9 @@ public partial class Mob : IMob
     }
     protected internal virtual float AttackDamage => GetAttributeValue("minecraft:generic.attack_damage");
 
+    /// <summary>Vanilla's <c>isAggressive</c>: the flag <see cref="SetAggressive"/> sets.</summary>
+    internal bool IsAggressive => MobBitMask.HasFlag(MobBitmask.Agressive);
+
     internal void SetAggressive(bool aggressive)
     {
         if (MobBitMask.HasFlag(MobBitmask.Agressive) == aggressive)
@@ -663,9 +902,9 @@ public partial class Mob : IMob
         var aiEnabled = AiEnabled;
         if (!aiEnabled)
         {
-            goals.Cancel();
-            TargetGoals.Cancel();
-            ActionGoals.Cancel();
+            CancelGoalsDroppingTarget(goals);
+            CancelGoalsDroppingTarget(TargetGoals);
+            CancelGoalsDroppingTarget(ActionGoals);
             NavigationBackend.Stop();
             MoveControl.Stop();
         }
@@ -674,13 +913,18 @@ public partial class Mob : IMob
             // Mob.serverAiStep increments even persistent mobs, immediately before sensing and goals.
             NoActionTime++;
             var updateSelection = AiTick <= 1 || (AiTick + EntityId) % 2 == 0;
+            // The clears the goals' stops asked for run after each selector, so the action goals see the target
+            // goals' as vanilla's do.
             if (CanUpdateTargetGoals)
                 await TargetGoals.TickAsync(updateSelection);
             else
-                TargetGoals.Cancel();
+                CancelGoalsDroppingTarget(TargetGoals);
 
+            await ApplyRequestedClearAsync();
             if (GoalController is GoalSelector selector)
                 await selector.TickAsync(updateSelection);
+
+            await ApplyRequestedClearAsync();
             var navigator = NavigationBackend;
             try
             {
@@ -908,6 +1152,8 @@ public partial class Mob : IMob
             return;
         }
 
+        OnHurtAttempted();
+
         // The level the hit is dealt in: it lands there or nowhere, as the mob may travel while a hook suspends it.
         var level = Level;
         if (IsRemoved || !Alive || source.Level != level || !float.IsFinite(amount) || amount <= 0
@@ -920,6 +1166,9 @@ public partial class Mob : IMob
         if (fire && FireProof)
             return;
 
+        // The damage type as the hit arrives, as vanilla's damage source fixes it: a plugin's hook may move the mob
+        // out of lava before the hit commits.
+        var damageType = DamageTypeIdentifier(kind, attacker, hit?.DirectSource);
         if (await FilterIncomingDamageAsync(source, amount, kind, hit) is not float filtered)
             return;
 
@@ -1008,6 +1257,7 @@ public partial class Mob : IMob
 
         AcceptedDamageCount++;
         recentDamageKind = kind;
+        recentDamageType = damageType;
         recentDamageTick = Level.LevelData.GameTime;
         if (source is IPlayer player)
         {
@@ -1068,8 +1318,8 @@ public partial class Mob : IMob
         EjectPassengers();
         LeaveVehicle();
         IsRemoved = true;
-        goals.Cancel();
-        TargetGoals.Cancel();
+        CancelGoalsDroppingTarget(goals);
+        CancelGoalsDroppingTarget(TargetGoals);
         NavigationBackend.Reset();
         await base.RemoveAsync();
     }
@@ -1119,8 +1369,8 @@ public partial class Mob : IMob
             if (charged && LastAttacker is PlayerBase attacker)
                 attacker.QueueProgress("kill_mob_near_sculk_catalyst", entity: this);
         }
-        goals.Cancel();
-        TargetGoals.Cancel();
+        CancelGoalsDroppingTarget(goals);
+        CancelGoalsDroppingTarget(TargetGoals);
         NavigationBackend.Reset();
         SendEntityEvent(3);
         PlayMobSound("death");

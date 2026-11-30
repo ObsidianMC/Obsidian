@@ -12,7 +12,15 @@ public sealed partial class Blaze : PathfinderMob
     internal bool Charged { get; set; }
     private int heightOffsetTicks;
     private float heightOffset;
-    public Blaze() => Type = EntityType.Blaze;
+    public Blaze()
+    {
+        Type = EntityType.Blaze;
+        SetPathfindingMalus(AI.PathType.WATER, -1);
+        SetPathfindingMalus(AI.PathType.LAVA, 8);
+        SetPathfindingMalus(AI.PathType.FIRE_IN_NEIGHBOR, 0);
+        SetPathfindingMalus(AI.PathType.FIRE, 0);
+    }
+
     protected override bool UsesAi => true;
     internal override bool Hostile => true;
     protected override bool TakesFallDamage => false;
@@ -27,7 +35,11 @@ public sealed partial class Blaze : PathfinderMob
         ai.Goals.Add(5, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 1, 0));
         ai.Goals.Add(6, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
         ai.Goals.Add(7, "minecraft:random_look_around", new RandomLookAroundGoal(this));
-        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        // Vanilla's Blaze.registerGoals: HurtByTargetGoal with setAlertOthers().
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:hurt_by_target",
+            new HurtByTargetGoal(this) { AlertsOthers = true });
         ai.TargetGoals.Add(
             2,
             "minecraft:nearest_attackable_target",

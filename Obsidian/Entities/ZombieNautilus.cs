@@ -25,7 +25,12 @@ public sealed partial class ZombieNautilus : Nautilus
         ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 0.5f));
         ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
         ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
-        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        // Vanilla's ZombieNautilus has no HurtByTargetGoal; Obsidian's stands in for its own targeting and
+        // alerts its type, as it always has.
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:hurt_by_target",
+            new HurtByTargetGoal(this) { AlertsOthers = true });
         ai.TargetGoals.Add(
             2,
             "minecraft:nearest_attackable_target",

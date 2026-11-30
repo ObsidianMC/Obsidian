@@ -156,11 +156,14 @@ public sealed partial class Wolf : Animal
         }
         if (AngerTicks > 0 && --AngerTicks == 0)
         {
-            // Cleared without MobTargetEventArgs: an untamed wolf's retaliate goal stops with its anger and clears
-            // the target in its synchronous Stop anyway, so a cancelled event couldn't keep it.
-            AttackTarget = null;
-            AngryAt = Guid.Empty;
-            SetAggressive(false);
+            // Its anger ran out: cancelled, the wolf keeps its target and stays aggressive. An untamed wolf's
+            // retaliate goal then stops with its anger, and that stop's clear raises the event again.
+            if (await ForgetTargetAsync())
+            {
+                AngryAt = Guid.Empty;
+                SetAggressive(false);
+            }
+
             SynchronizeMetadata();
         }
         if (Level.LevelData.Difficulty == Difficulty.Peaceful && AttackTarget is IPlayer)

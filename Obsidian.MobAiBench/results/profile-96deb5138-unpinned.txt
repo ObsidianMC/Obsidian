@@ -1,0 +1,122 @@
+measured_windows=7, main_thread_samples=41944, core_ai_samples=22333
+core_ai_sampled_thread_share_pct=53.24
+window,thread_samples,core_ai_samples,core_ai_share_pct
+1,5736,3136,54.6722
+2,6003,3249,54.1229
+3,6649,3362,50.5640
+4,5904,3250,55.0474
+5,5400,3004,55.6296
+6,6451,3237,50.1783
+7,5801,3095,53.3529
+core_ai_share_mean=53.3668,sample_sd=2.1696,min=50.1783,max=55.6296
+allocation_samples=181977, sampled_allocation_bytes=19399819992
+Candidate sampled stack shares (overlap; inlined methods may be absent)
+0.05%,22,attribute reads (visible frames only)
+0.26%,107,block state hashes (visible frames only)
+0.13%,54,ground cache tuple hash (visible frames only)
+28.13%,11797,ground neighbour iteration
+14.13%,5926,path node classification
+Sampled thread time exclusive
+40.80%,17113,Interop+Kernel32.QueryPerformanceCounter(int64*)
+11.07%,4644,System.SpanHelpers.ZeroMemoryNative(unsigned int8&,unsigned int)
+9.21%,3865,Obsidian.Entities.AI.MobTerrain.IsFree(value class Obsidian.API.BoundingBox,bool,class Obsidian.Entities.Entity)
+7.52%,3155,Obsidian.Entities.AI.PathTypeClassifier.ForNode(class Obsidian.API.AI.IPathBody,value class Obsidian.API.Vector)
+4.44%,1864,Obsidian.Entities.AI.WalkNodeEvaluator+<GetNeighbors>d__15.MoveNext()
+4.01%,1682,Obsidian.Entities.AI.Navigator.PrepareMove(value class Obsidian.API.VectorD,int32)
+3.16%,1327,System.Array.Copy(class System.Array,class System.Array,int32)
+2.72%,1139,Obsidian.Entities.AI.PathTypeClassifier.ComputeStatic(class Obsidian.API.AI.IPathTerrain,int32,int32,int32)
+2.69%,1127,Obsidian.Entities.AI.PathTypeClassifier.Static(class Obsidian.API.AI.IPathTerrain,int32,int32,int32)
+2.38%,999,Obsidian.Entities.AI.WalkNodeEvaluator.EvaluateGround(int32,int32,float64,bool)
+2.20%,922,Obsidian.Entities.AI.VolumeMovement+<Neighbors>d__4.MoveNext()
+2.18%,915,Obsidian.Entities.AI.BlockCollisionShapes.Get(int32)
+1.07%,447,Obsidian.MobAiBench.RouteGoal.TickAsync()
+0.71%,299,Obsidian.Entities.AI.MobPathBody.Malus(value class Obsidian.API.AI.PathNodeType)
+0.58%,244,Obsidian.WorldData.AbstractLevel+TickTimings.Lap(class System.String)
+0.55%,231,System.Threading.SemaphoreSlim.WaitCore(int64,value class System.Threading.CancellationToken)
+0.52%,218,Obsidian.Entities.AI.PathFinder+SearchQueue.Take()
+0.34%,143,Obsidian.Entities.AI.WalkNodeEvaluator.GetCost(value class Obsidian.API.VectorD)
+0.24%,99,System.Collections.Generic.ArraySortHelper`1[System.__Canon].IntroSort(value class System.Span`1<!0>,int32,class System.Comparison`1<!0>)
+0.22%,91,Obsidian.Registries.BlocksRegistry.TryGetPluginBlock(int32,class Obsidian.API.Blocks.BlockType&)
+0.20%,84,Obsidian.Entities.Sheep.get_Dimension()
+0.17%,73,System.Collections.Generic.Dictionary`2[Obsidian.API.Vector,System.__Canon].TryInsert(!0,!1,value class System.Collections.Generic.InsertionBehavior)
+0.16%,68,System.Threading.SemaphoreSlim.WaitUntilCountOrTimeout(int64,int64,value class System.Threading.CancellationToken)
+0.15%,65,Obsidian.Entities.Pig.get_Dimension()
+0.15%,64,Obsidian.Blocks.Air.GetHashCode()
+Sampled thread time inclusive (overlap)
+100.00%,41944,System.Environment.CallEntryPoint(int,class System.String[]*,int32*,bool,class System.Exception*)
+100.00%,41944,Program.<Main>$(class System.String[])
+99.98%,41937,Obsidian.MobAiBench.Scenario.Tick()
+99.98%,41936,Obsidian.MobAiBench.TickContext.Run(class System.Func`1<class System.Threading.Tasks.Task>)
+99.17%,41597,Obsidian.WorldData.AbstractLevel+<TickLevelAsync>d__515.MoveNext()
+99.09%,41564,Obsidian.WorldData.World+<DoWorldTickAsync>d__40.MoveNext()
+99.09%,41563,Obsidian.WorldData.World+<TickLevelsInOrderAsync>d__42.MoveNext()
+99.07%,41556,Obsidian.WorldData.AbstractLevel+<DoWorldTickAsync>d__505.MoveNext()
+98.92%,41493,Obsidian.WorldData.AbstractLevel.TickLevelAsync()
+53.72%,22531,Obsidian.Entities.Mob+<TickAsync>d__191.MoveNext()
+53.12%,22280,Obsidian.Entities.AI.GoalSelector+<TickAsync>d__46.MoveNext()
+53.12%,22279,Obsidian.Entities.AI.GoalSelector+<TickGoalsAsync>d__47.MoveNext()
+53.09%,22269,Obsidian.MobAiBench.RouteGoal.TickAsync()
+52.80%,22146,Obsidian.Entities.Animal+<TickAsync>d__16.MoveNext()
+52.03%,21822,Obsidian.Entities.AI.Navigator.MoveTo(value class Obsidian.API.VectorD,int32,bool,class Obsidian.API.IEntity,value class System.Nullable`1<float32>,bool,value class System.Nullable`1<int64>)
+52.03%,21822,Obsidian.Entities.AI.Navigator.PrepareMove(value class Obsidian.API.VectorD,int32)
+40.80%,17113,Interop+Kernel32.QueryPerformanceCounter(int64*)
+38.25%,16042,Obsidian.Entities.Animal.TickAsync()
+28.13%,11797,Obsidian.Entities.AI.WalkNodeEvaluator+<GetNeighbors>d__15.MoveNext()
+14.13%,5926,Obsidian.Entities.AI.PathTypeClassifier.ForNode(class Obsidian.API.AI.IPathBody,value class Obsidian.API.Vector)
+11.16%,4679,Obsidian.Entities.AI.MobTerrain.IsFree(value class Obsidian.API.BoundingBox,bool,class Obsidian.Entities.Entity)
+11.07%,4644,System.SpanHelpers.ZeroMemoryNative(unsigned int8&,unsigned int)
+10.87%,4558,System.Array.Clear(class System.Array)
+10.46%,4386,Obsidian.Entities.AI.WalkNodeEvaluator.GetCost(value class Obsidian.API.VectorD)
+7.57%,3177,Obsidian.Entities.AI.WalkNodeEvaluator.EvaluateGround(int32,int32,float64,bool)
+Sampled allocation types (estimated bytes)
+38.53%,7474546936,System.SZGenericArrayEnumerator`1[Obsidian.API.BoundingBox]
+18.29%,3547392872,LastChunk
+6.89%,1336102128,RegionLookup
+6.42%,1245940896,Node
+6.11%,1185592104,Obsidian.Entities.Entity[]
+3.54%,686898120,FluidContact
+3.47%,672691744,<GetNeighbors>d__15
+2.53%,491478288,<Neighbors>d__4
+2.32%,449995320,<>c__DisplayClass20_0
+2.08%,403803392,Enumerator[System.Int32,Obsidian.API.Effects.EffectWithCurrentDuration]
+1.82%,353252240,<>c__DisplayClass352_0
+1.71%,332697432,<>c__DisplayClass20_2
+1.66%,321357760,<>c__DisplayClass20_1
+0.67%,130185424,System.Int32[]
+0.65%,126104064,Obsidian.API.VectorD[]
+0.64%,123988256,<GetNonPlayerEntitiesInRange>d__500
+0.52%,100306224,<NearbySculk>d__707
+0.36%,70485088,Obsidian.Net.Packets.Play.Clientbound.MoveEntityPosRotPacket
+0.31%,60751272,<>c__DisplayClass691_0
+0.18%,35184056,System.SZGenericArrayEnumerator`1[System.Double[]]
+0.18%,34536064,Obsidian.WorldData.Chunk[]
+0.18%,34218088,Obsidian.Net.Packets.Play.Clientbound.RotateHeadPacket
+0.13%,24951480,System.Collections.Generic.List`1[Obsidian.Entities.Entity]
+0.13%,24839408,<>c__DisplayClass31_0
+0.10%,19826240,<>c__DisplayClass14_0
+Sampled allocation sites (first Obsidian frame)
+25.83%,5010803696,Obsidian.Entities.AI.MobTerrain.IsFree(value class Obsidian.API.BoundingBox,bool,class Obsidian.Entities.Entity)
+13.74%,2664729240,Obsidian.Entities.AI.PathTypeClassifier.ComputeStatic(class Obsidian.API.AI.IPathTerrain,int32,int32,int32)
+12.42%,2410110928,Obsidian.Entities.AI.Navigator.PrepareMove(value class Obsidian.API.VectorD,int32)
+9.94%,1929035672,Obsidian.Entities.AI.WalkNodeEvaluator.EvaluateGround(int32,int32,float64,bool)
+7.10%,1376752280,Obsidian.Entities.AI.MobTerrain.CollectCollisions(value class Obsidian.API.BoundingBox,class System.Collections.Generic.List`1<value class Obsidian.API.BoundingBox>,class Obsidian.Entities.Entity)
+6.34%,1230050024,Obsidian.WorldData.EntityGrid.NonPlayersInRange(value class Obsidian.API.VectorD,float64,class System.Func`2<class Obsidian.API.IEntity,bool>)
+5.79%,1123127464,Obsidian.Entities.AI.MobTerrain.ContainsSuffocatingBlock(value class Obsidian.API.BoundingBox)
+3.43%,665478712,Obsidian.Entities.Mob+<TickEnvironmentAsync>d__245.MoveNext()
+2.10%,406993208,Obsidian.Entities.AI.MobTerrain.IsInFluid(value class Obsidian.API.VectorD,bool)
+2.08%,403803392,Obsidian.Entities.Living+<TickAsync>d__95.MoveNext()
+1.82%,353252240,Obsidian.Entities.Entity+<TickEntityPortalAsync>d__352.MoveNext()
+1.06%,206158640,Obsidian.WorldData.AbstractLevel.GetLoadedChunk(int32,int32)
+0.99%,192385040,Obsidian.WorldData.AbstractLevel.GetRegionForChunk(int32,int32)
+0.84%,162670352,Obsidian.Entities.AI.WalkNodeEvaluator.GetCost(value class Obsidian.API.VectorD)
+0.75%,145937728,Obsidian.Entities.AI.PathFinder.BuildPath(class Node,bool)
+0.75%,145218440,Obsidian.Entities.Mob.SynchronizeMovement(value class Obsidian.API.VectorD)
+0.64%,123881656,Obsidian.WorldData.AbstractLevel.OfferToMobListeners(value class Obsidian.WorldData.MobVibration)
+0.64%,123433904,Obsidian.WorldData.AbstractLevel+<NearbySculk>d__707.MoveNext()
+0.55%,105748120,Obsidian.Entities.AI.VolumeMovement+<Neighbors>d__4.MoveNext()
+0.52%,100306224,Obsidian.WorldData.AbstractLevel.OfferToSculk(value class Obsidian.WorldData.MobVibration,int64)
+0.45%,86441288,Obsidian.Entities.Entity.SetHeadRotation(float32)
+0.31%,60987488,Obsidian.WorldData.AbstractLevel+<TickLevelAsync>d__515.MoveNext()
+0.30%,58192872,Obsidian.WorldData.AbstractLevel.EmitGameEvent(value class Obsidian.WorldData.MobGameEvent,value class Obsidian.API.VectorD,class Obsidian.API.IEntity,class Obsidian.API.IEntity,class Obsidian.API.IBlock)
+0.24%,47126880,Obsidian.Entities.AI.EntityMovement.Displace(class Obsidian.Entities.Entity,class Obsidian.Entities.AI.MobTerrain,value class Obsidian.API.VectorD,float64)
+0.19%,37734064,Obsidian.WorldData.AbstractLevel.GeneratedChunksThisTick()

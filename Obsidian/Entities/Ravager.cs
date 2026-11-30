@@ -30,7 +30,11 @@ public sealed partial class Ravager : PathfinderMob
         ai.Goals.Add(5, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 0.4f));
         ai.Goals.Add(6, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
         ai.Goals.Add(10, "minecraft:random_look_around", new RandomLookAroundGoal(this));
-        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        // Vanilla's Ravager.registerGoals: HurtByTargetGoal(Raider.class) with setAlertOthers().
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:hurt_by_target",
+            new HurtByTargetGoal(this) { AlertsOthers = true, IgnoresDamageFrom = HurtByTargetGoal.Raiders });
         ai.TargetGoals.Add(
             2,
             "minecraft:nearest_attackable_target",

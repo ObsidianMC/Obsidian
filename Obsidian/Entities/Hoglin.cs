@@ -83,7 +83,9 @@ public sealed partial class Hoglin : FarmAnimal
                 this,
                 target => IsBaby && ReferenceEquals(target, LastAttacker) && AiTick - LastHurtTick < 100, 8, 1.3f));
         ai.Goals.Add(3, "minecraft:hoglin_melee", new HoglinMeleeGoal(this));
-        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        // Vanilla's hoglins and zoglins have no HurtByTargetGoal; Obsidian's stands in for their own targeting and
+        // alerts their type, as it always has.
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this) { AlertsOthers = true });
         ai.TargetGoals.Add(
             2,
             "minecraft:nearest_attackable_target",
@@ -208,7 +210,9 @@ public sealed partial class Zoglin : PathfinderMob, IAgeable
         ai.Goals.Add(7, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
         ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
         ai.Goals.Add(9, "minecraft:random_look_around", new RandomLookAroundGoal(this));
-        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        // Vanilla's hoglins and zoglins have no HurtByTargetGoal; Obsidian's stands in for their own targeting and
+        // alerts their type, as it always has.
+        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this) { AlertsOthers = true });
         ai.TargetGoals.Add(
             2,
             "minecraft:nearest_attackable_target",

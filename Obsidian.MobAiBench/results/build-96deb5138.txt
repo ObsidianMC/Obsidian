@@ -1,0 +1,22 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Obsidian.Porting -> C:\Users\LostT\.t3\worktrees\Obsidian\t3-7a9dff24-490f77821cc80ea1\Obsidian.Porting\bin\Release\net11.0\Obsidian.Porting.dll
+  Obsidian.Nbt -> C:\Users\LostT\.t3\worktrees\Obsidian\t3-7a9dff24-490f77821cc80ea1\Obsidian.Nbt\Nbt\bin\Release\net11.0\Obsidian.Nbt.dll
+  Obsidian.SourceGenerators -> C:\Users\LostT\.t3\worktrees\Obsidian\t3-7a9dff24-490f77821cc80ea1\Obsidian.SourceGenerators\bin\Release\netstandard2.0\Obsidian.SourceGenerators.dll
+  Obsidian.AssetGenerator -> C:\Users\LostT\.t3\worktrees\Obsidian\t3-7a9dff24-490f77821cc80ea1\Obsidian.AssetGenerator\bin\Release\net11.0\Obsidian.AssetGenerator.dll
+  Obsidian.API.Analyzers -> C:\Users\LostT\.t3\worktrees\Obsidian\t3-7a9dff24-490f77821cc80ea1\Obsidian.API.Analyzers\bin\Release\netstandard2.0\Obsidian.API.Analyzers.dll
+  Obsidian.API -> C:\Users\LostT\.t3\worktrees\Obsidian\t3-7a9dff24-490f77821cc80ea1\Obsidian.API\bin\Release\net11.0\Obsidian.API.dll
+  Obsidian.API.Client -> C:\Users\LostT\.t3\worktrees\Obsidian\t3-7a9dff24-490f77821cc80ea1\Obsidian.API.Client\bin\Release\net11.0\Obsidian.API.Client.dll
+  Obsidian.Tests.EngineSample -> C:\Users\LostT\.t3\worktrees\Obsidian\t3-7a9dff24-490f77821cc80ea1\Obsidian.Tests.EngineSample\bin\Release\net11.0\EngineSample.dll
+  Obsidian -> C:\Users\LostT\.t3\worktrees\Obsidian\t3-7a9dff24-490f77821cc80ea1\Obsidian\bin\Release\net11.0\Obsidian.dll
+  Obsidian.LoadTest -> C:\Users\LostT\.t3\worktrees\Obsidian\t3-7a9dff24-490f77821cc80ea1\Obsidian.LoadTest\bin\Release\net11.0\Obsidian.LoadTest.dll
+  Obsidian.MobAiBench -> C:\Users\LostT\.t3\worktrees\Obsidian\t3-7a9dff24-490f77821cc80ea1\Obsidian.MobAiBench\bin\Release\net11.0\Obsidian.MobAiBench.dll
+  Obsidian.WorldgenBench -> C:\Users\LostT\.t3\worktrees\Obsidian\t3-7a9dff24-490f77821cc80ea1\Obsidian.WorldgenBench\bin\Release\net11.0\Obsidian.WorldgenBench.dll
+  Obsidian.ConsoleApp -> C:\Users\LostT\.t3\worktrees\Obsidian\t3-7a9dff24-490f77821cc80ea1\Obsidian.ConsoleApp\bin\Release\net11.0\Obsidian.ConsoleApp.dll
+  Obsidian.Tests -> C:\Users\LostT\.t3\worktrees\Obsidian\t3-7a9dff24-490f77821cc80ea1\Obsidian.Tests\bin\Release\net11.0\Obsidian.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:00.96

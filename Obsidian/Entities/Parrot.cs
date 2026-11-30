@@ -56,7 +56,20 @@ public sealed partial class Parrot : Animal
         [EntityType.ZombieVillager] = "zombie_villager"
     };
 
-    public Parrot() => Type = EntityType.Parrot;
+    public Parrot()
+    {
+        Type = EntityType.Parrot;
+        SetPathfindingMalus(AI.PathType.FIRE_IN_NEIGHBOR, -1);
+        SetPathfindingMalus(AI.PathType.FIRE, -1);
+        SetPathfindingMalus(AI.PathType.COCOA, -1);
+
+        // Vanilla's createNavigation: a flier that doesn't open doors but floats.
+        var navigation = NavigationBackend;
+        navigation.Kind = AI.NavigationKind.Flying;
+        navigation.CanOpenDoors = false;
+        navigation.CanFloat = true;
+    }
+
     public int Variant { get; internal set; }
     public Guid Owner { get; internal set; }
     public bool OrderedToSit { get; internal set; }
@@ -71,9 +84,10 @@ public sealed partial class Parrot : Animal
 
     protected override void ConfigureAi(IAiBuilder ai)
     {
+        // Vanilla's TamableAnimalPanicGoal(1.25) comes first, at 0 with the float goal.
+        ai.Goals.Add(0, "minecraft:panic", new PanicGoal(this, 1.25f));
         ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
         ai.Goals.Add(1, "minecraft:parrot_sit", new ParrotSitGoal(this));
-        ai.Goals.Add(2, "minecraft:panic", new PanicGoal(this, 1.25f));
         ai.Goals.Add(3, "minecraft:parrot_follow", new ParrotFollowGoal(this));
         ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
         ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));

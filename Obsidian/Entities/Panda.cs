@@ -69,7 +69,12 @@ public sealed partial class Panda : FarmAnimal
         base.ConfigureAi(ai);
         ai.Goals.Add(1, "minecraft:panda_rest", new PandaRestGoal(this));
         ai.Goals.Add(2, "minecraft:melee_attack", new MeleeAttackGoal(this, 1.2f));
-        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        // Vanilla's Panda.registerGoals: PandaHurtByTargetGoal with setAlertOthers(), whose alertOther alerts only
+        // aggressive pandas.
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:hurt_by_target",
+            new HurtByTargetGoal(this) { AlertsOthers = true, Alerts = (ally, _) => ally.IsAggressive });
     }
 
     protected override IEntity CreateOffspring(Animal mate)

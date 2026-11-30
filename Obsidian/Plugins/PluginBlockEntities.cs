@@ -1,5 +1,6 @@
 using Obsidian.API.BlockEntities;
 using Obsidian.Entities;
+using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Plugins.PluginProviders;
 using Obsidian.WorldData;
@@ -166,6 +167,16 @@ internal static class PluginBlockEntities
 
         if (!chunk.ReplaceBlockEntity(blockEntity, kept))
             return retired;
+
+        var block = chunk.GetBlock(position.X, position.Y, position.Z);
+        if (block.BlockEntityType() == blockEntity.Id)
+        {
+            // Keep already holds the mutation lock. Preserve the closing owner's last published collision
+            // here, after the replacement succeeds; ordinary readers now see the saved-data fallback.
+            level.QueueNavigationChange(position,
+                blockEntity.ShapeData?.Collision ?? BlockCollisionShapes.Get(block),
+                BlockCollisionShapes.Get(level, position, block));
+        }
 
         blockEntity.IsRemoved = true;
         blockEntity.Host = null;

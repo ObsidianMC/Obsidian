@@ -25,6 +25,9 @@ public partial class Guardian : PathfinderMob
     internal virtual int AttackDuration => 80;
     internal int BeamTarget { get; set; }
     private bool moving;
+
+    // Vanilla's Guardian.randomStrollGoal, which a hurt attempt or the end of an attack triggers.
+    internal RandomStrollGoal? StrollGoal { get; private set; }
     protected override VectorD Travel() => VolumeMovement.Travel(this, InWater);
 
     protected override ValueTask TickAirSupplyAsync()
@@ -36,7 +39,8 @@ public partial class Guardian : PathfinderMob
     protected override void ConfigureAi(IAiBuilder ai)
     {
         ai.Goals.Add(4, "minecraft:guardian_attack", new GuardianAttackGoal(this));
-        ai.Goals.Add(7, "minecraft:random_stroll", new RandomStrollGoal(this, 1, 80));
+        StrollGoal = new RandomStrollGoal(this, 1, 80) { StrollControls = GoalControls.Move | GoalControls.Look };
+        ai.Goals.Add(7, "minecraft:random_stroll", StrollGoal);
         ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
         ai.Goals.Add(9, "minecraft:random_look_around", new RandomLookAroundGoal(this));
         ai.TargetGoals.Add(
@@ -64,6 +68,9 @@ public partial class Guardian : PathfinderMob
         }
         return default;
     }
+
+    // Vanilla's Guardian.hurtServer triggers the stroll before the hit is tested, so a refused hit triggers it too.
+    private protected override void OnHurtAttempted() => StrollGoal?.Trigger();
 
     protected override async ValueTask OnHurtAsync(IEntity source)
     {
@@ -123,12 +130,14 @@ internal sealed class GuardianAttackGoal(Guardian guardian) : Goal
 
     public override async ValueTask TickAsync()
     {
-        var target = guardian.AttackTarget!;
+        if (guardian.AttackTarget is not IEntity target)
+            return;
+
         guardian.LookControl.LookAt(target);
         guardian.MoveControl.Stop();
         if (!guardian.CanSee(target))
         {
-            guardian.AttackTarget = null;
+            await guardian.ForgetTargetAsync();
             return;
         }
         if (++chargeTicks == 0)
@@ -160,11 +169,14 @@ internal sealed class GuardianAttackGoal(Guardian guardian) : Goal
         guardian.AttackTarget = null;
     }
 
+    // Vanilla's GuardianAttackGoal.stop clears the target: through the event, once the goals have ticked. It also
+    // triggers the guardian's stroll.
     public override void Stop()
     {
         guardian.BeamTarget = 0;
-        guardian.AttackTarget = null;
+        guardian.ClearTarget();
         guardian.SynchronizeMetadata();
+        guardian.StrollGoal?.Trigger();
     }
 }
 
@@ -179,6 +191,11 @@ public sealed partial class ElderGuardian : Guardian
     protected override async ValueTask TickMobAsync()
     {
         await base.TickMobAsync();
+
+        // Vanilla's ElderGuardian.customServerAiStep keeps it within 16 blocks of where it first finds itself homeless.
+        if (!MobBitMask.HasFlag(MobBitmask.NoAi) && !HasHome)
+            SetHomeTo((Vector)Position.Floor(), 16);
+
         if (MobBitMask.HasFlag(MobBitmask.NoAi) || (AiTick + EntityId) % 1200 != 0)
             return;
         foreach (var player in Level.GetPlayersInRange(Position, 50).Where(player =>

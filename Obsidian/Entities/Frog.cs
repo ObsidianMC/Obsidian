@@ -14,6 +14,10 @@ public sealed partial class Frog : FarmAnimal
     {
         Type = EntityType.Frog;
         SetPathfindingMalus(AI.PathType.WATER, 4);
+        SetPathfindingMalus(AI.PathType.TRAPDOOR, -1);
+
+        // Vanilla's FrogPathNavigation: amphibious navigation preferring shallow water.
+        NavigationBackend.Kind = AI.NavigationKind.Frog;
     }
     public int Variant { get; internal set; } = 1;
     public bool Pregnant { get; internal set; }

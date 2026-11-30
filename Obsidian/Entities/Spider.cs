@@ -71,6 +71,7 @@ public partial class Spider : PathfinderMob
         ai.Goals.Add(5, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 0.8f));
         ai.Goals.Add(6, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
         ai.Goals.Add(7, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        // Vanilla's Spider.registerGoals: HurtByTargetGoal, alerting no one.
         ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
         ai.TargetGoals.Add(
             2,
@@ -79,7 +80,7 @@ public partial class Spider : PathfinderMob
                 this,
                 entity => Dark && (entity is IPlayer || entity.Type == EntityType.IronGolem)));
     }
-    protected override ValueTask TickMobAsync()
+    protected override async ValueTask TickMobAsync()
     {
         var value = MovementFlags.HasFlag(MovementFlags.HorizontalCollision);
         if (climbing != value)
@@ -89,12 +90,11 @@ public partial class Spider : PathfinderMob
         }
         if (!Dark && AttackTarget != null && AiTick - LastHurtTick > 100 && Random.Next(100) == 0)
         {
-            // Cleared without MobTargetEventArgs: the target goals stop first, and their synchronous Stop clears a
-            // target they chose.
+            // Vanilla's SpiderAttackGoal gives up its target in daylight. The target goals stop, and the target goes
+            // through one Forgotten event in place of the clears their stops ask for; cancelled, the spider keeps it.
             TargetGoals.Cancel();
-            AttackTarget = null;
+            await ForgetTargetAsync();
         }
-        return default;
     }
     protected override VectorD Travel()
     {

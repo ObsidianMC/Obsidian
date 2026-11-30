@@ -34,7 +34,27 @@ internal sealed class VanillaGoals(Mob mob) : IVanillaGoals
 
     public MobGoal Panic(float speed = 1.25f) => new PanicGoal(Pathfinder(), speed);
 
-    public MobGoal HurtByTarget() => new HurtByTargetGoal(Pathfinder());
+    public MobGoal Panic(float speed, string damageTypeTag)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(damageTypeTag);
+        return new PanicGoal(Pathfinder(), speed, damageTypeTag);
+    }
+
+    public MobGoal HurtByTarget() => HurtByTarget(alertOthers: true);
+
+    public MobGoal HurtByTarget(
+        bool alertOthers,
+        IEnumerable<EntityType>? ignoreDamageFrom = null,
+        IEnumerable<EntityType>? alerted = null)
+    {
+        // Copied, so that changing the caller's collections later changes nothing.
+        return new HurtByTargetGoal(Pathfinder())
+        {
+            AlertsOthers = alertOthers,
+            IgnoresDamageFrom = new HashSet<EntityType>(ignoreDamageFrom ?? []),
+            AlertedTypes = alerted is null ? null : new HashSet<EntityType>(alerted)
+        };
+    }
 
     public MobGoal NearestTarget<T>(bool mustSee = true) where T : class, ILiving =>
         new NearestAttackableTargetGoal(Pathfinder(), entity => entity is T, mustSee);

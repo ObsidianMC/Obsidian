@@ -12,30 +12,15 @@ internal static class RandomPosition
     {
         VectorD? best = null;
         var score = double.NegativeInfinity;
-        var home = mob.WanderHomeRadius >= 0 ? mob.WanderHome : null;
-        var restrict = home is Vector center &&
-            (mob.Position - new VectorD(center.X + 0.5, center.Y + 0.5, center.Z + 0.5)).MagnitudeSquared()
-                < Math.Pow(mob.WanderHomeRadius + horizontal + 1.0, 2);
+        var restrict = Restricted(mob, horizontal);
 
         for (var attempt = 0; attempt < 10; attempt++)
         {
-            var x = (double)(mob.Random.Next(2 * horizontal + 1) - horizontal);
+            var x = mob.Random.Next(2 * horizontal + 1) - horizontal;
             var y = mob.Random.Next(2 * vertical + 1) - vertical;
-            var z = (double)(mob.Random.Next(2 * horizontal + 1) - horizontal);
-            if (home is Vector bias && horizontal > 1)
-            {
-                x += (mob.Position.X > bias.X ? -1 : 1) * mob.Random.NextDouble() * horizontal / 2.0;
-                z += (mob.Position.Z > bias.Z ? -1 : 1) * mob.Random.NextDouble() * horizontal / 2.0;
-            }
-
-            var sampled = (Vector)(mob.Position + new VectorD(x, y, z)).Floor();
-            if (mob.Level is AbstractLevel level && level.IsOutsideBuildHeight(sampled.Y))
-                continue;
-            if (restrict && home is Vector boundary &&
-                ((VectorD)sampled - (VectorD)boundary).MagnitudeSquared()
-                    >= (double)mob.WanderHomeRadius * mob.WanderHomeRadius)
-                continue;
-            if (!Stable(mob, sampled))
+            var z = mob.Random.Next(2 * horizontal + 1) - horizontal;
+            var sampled = TowardDirection(mob, horizontal, x, y, z);
+            if (!Valid(mob, restrict, sampled))
                 continue;
 
             var candidate = sampled;
@@ -50,8 +35,7 @@ internal static class RandomPosition
                 if (IsWater(mob, candidate))
                     continue;
             }
-            var type = PathTypeClassifier.Static(mob.Terrain, candidate.X, candidate.Y, candidate.Z);
-            if (mob.GetPathfindingMalus(type) != 0)
+            if (HasMalus(mob, candidate))
                 continue;
 
             var weight = mob.GetWalkTargetValue(candidate);
@@ -61,6 +45,110 @@ internal static class RandomPosition
             best = new VectorD(candidate.X + 0.5, candidate.Y, candidate.Z + 0.5);
         }
         return best;
+    }
+
+    /// <summary>
+    /// DefaultRandomPos.getPosTowards: ten blocks within <paramref name="radians"/> either side of the direction to
+    /// <paramref name="target"/>. Each attempt draws an angle float and a distance double, then the Y offset only when
+    /// the offset stays within <paramref name="horizontal"/> on both axes, then the home-bias doubles.
+    /// </summary>
+    internal static VectorD? FindTowards(PathfinderMob mob, int horizontal, int vertical, VectorD target, double radians)
+    {
+        var direction = target - mob.Position;
+        return FindWithinRadians(mob, horizontal, vertical, direction.X, direction.Z, radians);
+    }
+
+    /// <summary>DefaultRandomPos.getPosAway: like <see cref="FindTowards"/>, within a quarter turn of away from a point.</summary>
+    internal static VectorD? FindAway(PathfinderMob mob, int horizontal, int vertical, VectorD from)
+    {
+        var direction = mob.Position - from;
+        return FindWithinRadians(mob, horizontal, vertical, direction.X, direction.Z, (float)(Math.PI / 2));
+    }
+
+    /// <summary>
+    /// BehaviorUtils.getRandomSwimmablePos: <see cref="Find"/>'s open sampling, drawn again up to ten more times while
+    /// the chosen block isn't water a swimmer can path through.
+    /// </summary>
+    internal static VectorD? FindSwimmable(PathfinderMob mob, int horizontal, int vertical)
+    {
+        var position = Find(mob, horizontal, vertical, land: false);
+        var count = 0;
+        while (position is VectorD point && !IsWater(mob, (Vector)point.Floor()) && count++ < 10)
+            position = Find(mob, horizontal, vertical, land: false);
+        return position;
+    }
+
+    private static VectorD? FindWithinRadians(
+        PathfinderMob mob, int horizontal, int vertical, double directionX, double directionZ, double radians)
+    {
+        VectorD? best = null;
+        var score = double.NegativeInfinity;
+        var restrict = Restricted(mob, horizontal);
+        var center = JavaMath.Atan2(directionZ, directionX) - (float)(Math.PI / 2);
+
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            var yaw = center + (2.0f * mob.Random.NextSingle() - 1.0f) * radians;
+            var distance = Math.Sqrt(mob.Random.NextDouble()) * horizontal * JavaMath.SqrtOfTwo;
+            var x = -distance * Math.Sin(yaw);
+            var z = distance * Math.Cos(yaw);
+            if (Math.Abs(x) > horizontal || Math.Abs(z) > horizontal)
+                continue;
+
+            var y = mob.Random.Next(2 * vertical + 1) - vertical;
+            var sampled = TowardDirection(mob, horizontal, Math.Floor(x), y, Math.Floor(z));
+            if (!Valid(mob, restrict, sampled) || HasMalus(mob, sampled))
+                continue;
+
+            var weight = mob.GetWalkTargetValue(sampled);
+            if (!(weight > score))
+                continue;
+            score = weight;
+            best = new VectorD(sampled.X + 0.5, sampled.Y, sampled.Z + 0.5);
+        }
+        return best;
+    }
+
+    // GoalUtils.mobRestricted: the home limits sampling only while the mob is near enough to it to reach.
+    private static bool Restricted(PathfinderMob mob, int horizontal)
+    {
+        if (!mob.HasHome)
+            return false;
+
+        var home = mob.HomePosition;
+        var center = new VectorD(home.X + 0.5, home.Y + 0.5, home.Z + 0.5);
+        var reach = mob.HomeRadius + horizontal + 1.0;
+        return (mob.Position - center).MagnitudeSquared() < reach * reach;
+    }
+
+    // RandomPos.generateRandomPosTowardDirection: the offset leans half the range toward the home, then lands on the
+    // block holding the mob's position plus the offset.
+    private static Vector TowardDirection(PathfinderMob mob, int horizontal, double x, int y, double z)
+    {
+        if (mob.HasHome && horizontal > 1)
+        {
+            var home = mob.HomePosition;
+            x += (mob.Position.X > home.X ? -1 : 1) * mob.Random.NextDouble() * horizontal / 2.0;
+            z += (mob.Position.Z > home.Z ? -1 : 1) * mob.Random.NextDouble() * horizontal / 2.0;
+        }
+        return (Vector)(mob.Position + new VectorD(x, y, z)).Floor();
+    }
+
+    // GoalUtils.isOutsideLimits, isRestricted and isNotStable, in vanilla's order.
+    private static bool Valid(PathfinderMob mob, bool restrict, Vector sampled)
+    {
+        if (mob.Level is AbstractLevel level && level.IsOutsideBuildHeight(sampled.Y))
+            return false;
+        if (restrict && !mob.IsWithinHome(sampled))
+            return false;
+        return Stable(mob, sampled);
+    }
+
+    // GoalUtils.hasMalus.
+    private static bool HasMalus(PathfinderMob mob, Vector position)
+    {
+        var type = PathTypeClassifier.Static(mob.Terrain, position.X, position.Y, position.Z);
+        return mob.GetPathfindingMalus(type) != 0;
     }
 
     private static bool Stable(PathfinderMob mob, Vector position)
@@ -120,6 +208,75 @@ internal static class RandomPosition
     }
 }
 
+// Minecraft's Mth.atan2 and the float square root of two, ported so the sampled directions match vanilla's exactly.
+internal static class JavaMath
+{
+    internal const double SqrtOfTwo = 1.41421353816986083984375;
+
+    private static readonly double FracBias = BitConverter.Int64BitsToDouble(4805340802404319232L);
+    private static readonly double[] AsinTable = new double[257];
+    private static readonly double[] CosTable = new double[257];
+
+    static JavaMath()
+    {
+        for (var index = 0; index < 257; index++)
+        {
+            var asin = Math.Asin(index / 256.0);
+            CosTable[index] = Math.Cos(asin);
+            AsinTable[index] = asin;
+        }
+    }
+
+    // A table lookup with one correction step, folded into the first octant and unfolded after.
+    internal static double Atan2(double y, double x)
+    {
+        var lengthSquared = x * x + y * y;
+        if (double.IsNaN(lengthSquared))
+            return double.NaN;
+
+        var negativeY = y < 0;
+        if (negativeY)
+            y = -y;
+
+        var negativeX = x < 0;
+        if (negativeX)
+            x = -x;
+
+        var steep = y > x;
+        if (steep)
+            (x, y) = (y, x);
+
+        var inverse = FastInvSqrt(lengthSquared);
+        x *= inverse;
+        y *= inverse;
+
+        var biased = FracBias + y;
+        var index = unchecked((int)BitConverter.DoubleToInt64Bits(biased));
+        var phi = AsinTable[index];
+        var cosPhi = CosTable[index];
+        var sinPhi = biased - FracBias;
+        var sinDelta = y * cosPhi - x * sinPhi;
+        var delta = (6.0 + sinDelta * sinDelta) * sinDelta * 0.16666666666666666;
+        var theta = phi + delta;
+
+        if (steep)
+            theta = Math.PI / 2 - theta;
+        if (negativeX)
+            theta = Math.PI - theta;
+        if (negativeY)
+            theta = -theta;
+        return theta;
+    }
+
+    private static double FastInvSqrt(double value)
+    {
+        var half = 0.5 * value;
+        var bits = 6910469410427058090L - (BitConverter.DoubleToInt64Bits(value) >> 1);
+        var guess = BitConverter.Int64BitsToDouble(bits);
+        return guess * (1.5 - half * guess * guess);
+    }
+}
+
 public sealed class FloatGoal : Goal
 {
     private readonly PathfinderMob mob;
@@ -165,29 +322,75 @@ public abstract class NavigationGoal(PathfinderMob mob, float speed) : Goal
     }
 }
 
-public sealed class PanicGoal(PathfinderMob mob, float speed) : NavigationGoal(mob, speed)
+/// <summary>
+/// Vanilla's <c>PanicGoal</c>: after a hit whose damage type is in the goal's damage-type tag, within the last 40
+/// ticks, the mob runs to nearby water when it's burning, or else to a random position within 5 blocks across and 4
+/// up or down.
+/// </summary>
+public sealed class PanicGoal : NavigationGoal
 {
+    internal const string PanicCauses = "minecraft:panic_causes";
+    internal const string EnvironmentalCauses = "minecraft:panic_environmental_causes";
+
+    private readonly Func<string> damageTag;
+
+    public PanicGoal(PathfinderMob mob, float speed) : this(mob, speed, PanicCauses)
+    {
+    }
+
+    internal PanicGoal(PathfinderMob mob, float speed, string damageTag) : this(mob, speed, () => damageTag)
+    {
+    }
+
+    /// <summary>A goal whose damage-type tag the mob's state picks, as a polar bear's age does.</summary>
+    internal PanicGoal(PathfinderMob mob, float speed, Func<string> damageTag) : base(mob, speed)
+    {
+        this.damageTag = damageTag;
+    }
+
     internal VectorD Destination { get; private set; }
-    internal string DamageTag { get; init; } = "minecraft:panic_causes";
+
+    /// <summary>The goal's navigation speed modifier.</summary>
+    internal float PanicSpeed => Speed;
+
+    /// <summary>The damage-type tag the last hit must be in.</summary>
+    internal string DamageTag => damageTag();
+
+    /// <summary>
+    /// The horizontal reach of a water search the goal makes before its random position even when the mob isn't
+    /// burning, as vanilla's TurtlePanicGoal does within 7 blocks; null for the default goal.
+    /// </summary>
+    internal int? AlwaysSeeksWaterWithin { get; init; }
 
     public override bool CanStart()
     {
-        if (Mob.RecentDamageKind is not CombatDamageKind kind)
-            return false;
-        var identifier = DamageIdentifier(kind);
-        if (!CodecRegistry.DamageType.All.TryGetValue(identifier, out var damage)
-            || !TagsRegistry.Contains("damage_type", DamageTag, damage.Id))
+        if (!ShouldPanic())
             return false;
 
-        var water = Mob.Burning ? FindWater() : null;
-        var position = water ?? RandomPosition.Find(Mob, 5, 4, land: false);
-        if (position is not VectorD point)
+        if (AlwaysSeeksWaterWithin is not null || Mob.Burning)
+        {
+            if (FindWater(AlwaysSeeksWaterWithin ?? 5) is VectorD water)
+            {
+                Destination = water;
+                return true;
+            }
+        }
+
+        if (RandomPosition.Find(Mob, 5, 4, land: false) is not VectorD point)
             return false;
         Destination = point;
         return true;
     }
 
-    private VectorD? FindWater()
+    // LivingEntity.getLastDamageSource().is(tag): the last hit's damage type, kept 40 ticks.
+    private bool ShouldPanic() =>
+        Mob.RecentDamageType is string identifier
+        && CodecRegistry.DamageType.All.TryGetValue(identifier, out var damage)
+        && TagsRegistry.Contains("damage_type", DamageTag, damage.Id);
+
+    // PanicGoal.lookForWater: the first water block in BlockPos's Manhattan order within the horizontal reach and one
+    // block up or down, unless the mob's own block has collision.
+    private VectorD? FindWater(int reach)
     {
         var origin = (Vector)Mob.Position.Floor();
         var block = Mob.Terrain.GetBlock(origin);
@@ -195,15 +398,15 @@ public sealed class PanicGoal(PathfinderMob mob, float speed) : NavigationGoal(m
             return null;
 
         // BlockPos's Manhattan order: increasing distance, X then Y ascending, positive Z before its mirror.
-        for (var distance = 0; distance <= 11; distance++)
+        for (var distance = 0; distance <= 2 * reach + 1; distance++)
         {
-            for (var x = -Math.Min(5, distance); x <= Math.Min(5, distance); x++)
+            for (var x = -Math.Min(reach, distance); x <= Math.Min(reach, distance); x++)
             {
                 var reachY = Math.Min(1, distance - Math.Abs(x));
                 for (var y = -reachY; y <= reachY; y++)
                 {
                     var z = distance - Math.Abs(x) - Math.Abs(y);
-                    if (z > 5)
+                    if (z > reach)
                         continue;
                     var point = origin + new Vector(x, y, z);
                     if (RandomPosition.IsWater(Mob, point))
@@ -220,33 +423,6 @@ public sealed class PanicGoal(PathfinderMob mob, float speed) : NavigationGoal(m
         return null;
     }
 
-    // CombatDamageKind groups some sources (lava/fire contact and projectile subtypes). These groups have the
-    // same membership in the default panic tag. The generated entries include vanilla's nested tag references.
-    private static string DamageIdentifier(CombatDamageKind kind) => "minecraft:" + (kind switch
-    {
-        CombatDamageKind.Melee => "mob_attack",
-        CombatDamageKind.Projectile => "arrow",
-        CombatDamageKind.Fall => "fall",
-        CombatDamageKind.Fire => "on_fire",
-        CombatDamageKind.FireContact => "in_fire",
-        CombatDamageKind.Explosion => "explosion",
-        CombatDamageKind.Magic => "magic",
-        CombatDamageKind.Starvation => "starve",
-        CombatDamageKind.Void => "out_of_world",
-        CombatDamageKind.SonicBoom => "sonic_boom",
-        CombatDamageKind.Suffocation => "in_wall",
-        CombatDamageKind.Freezing => "freeze",
-        CombatDamageKind.HotFloor => "hot_floor",
-        CombatDamageKind.Thorns => "thorns",
-        CombatDamageKind.Drowning => "drown",
-        CombatDamageKind.FallingStalactite => "falling_stalactite",
-        CombatDamageKind.SweetBerryBush => "sweet_berry_bush",
-        CombatDamageKind.Lightning => "lightning_bolt",
-        CombatDamageKind.Cactus => "cactus",
-        CombatDamageKind.Campfire => "campfire",
-        _ => throw new ArgumentOutOfRangeException(nameof(kind))
-    });
-
     public override ValueTask StartAsync()
     {
         MoveTo(Destination);
@@ -261,6 +437,7 @@ public sealed class PanicGoal(PathfinderMob mob, float speed) : NavigationGoal(m
 public class RandomStrollGoal : NavigationGoal
 {
     private readonly int interval;
+    private volatile bool forceTrigger;
 
     public RandomStrollGoal(PathfinderMob mob, float speed) : this(mob, speed, 120) { }
 
@@ -279,14 +456,30 @@ public class RandomStrollGoal : NavigationGoal
         _ => new WaterAvoidingRandomStrollGoal(mob, 1)
     };
 
+    /// <summary>
+    /// The goal's controls: movement, plus looking for a guardian's stroll, which vanilla flags so.
+    /// </summary>
+    internal GoalControls StrollControls { get; init; } = GoalControls.Move;
+
+    public override GoalControls Controls => StrollControls;
+
+    /// <summary>
+    /// Vanilla's <c>RandomStrollGoal.trigger</c>: the goal's next start attempt skips the idleness test and the
+    /// interval draw. The trigger lasts until a start finds a position.
+    /// </summary>
+    internal void Trigger() => forceTrigger = true;
+
     public override bool CanStart()
     {
-        if (Mob.ControllingPassenger is not null || Mob.NoActionTime >= 100 || Mob.Random.Next((interval + 1) / 2) != 0)
+        if (Mob.ControllingPassenger is not null)
+            return false;
+        if (!forceTrigger && (Mob.NoActionTime >= 100 || Mob.Random.Next((interval + 1) / 2) != 0))
             return false;
         var position = GetPosition();
         if (position is not VectorD point)
             return false;
         Destination = point;
+        forceTrigger = false;
         return true;
     }
 
@@ -311,6 +504,166 @@ internal sealed class WaterAvoidingRandomStrollGoal(PathfinderMob mob, float spe
             ? RandomPosition.Find(Mob, 10, 7, land: true)
             : base.GetPosition();
     }
+}
+
+/// <summary>
+/// The visibility rules vanilla's <c>TargetingConditions</c> applies to a target's distance.
+/// </summary>
+internal static class TargetVisibility
+{
+    // LivingEntity.getVisibilityPercent: sneaking hides a little, invisibility a lot unless armour shows. Targeting
+    // conditions that test it scale their range by it, down to 2 blocks.
+    internal static double Percent(IEntity entity)
+    {
+        var visibility = entity.Sneaking ? 0.8 : 1;
+        if (entity.Invisible)
+        {
+            var armor = entity is IPlayer player
+                ? Enumerable.Range(5, 4).Count(slot => player.Inventory.GetItem(slot) is { Count: > 0 })
+                : 0;
+            visibility *= 0.7 * Math.Max(0.1f, armor / 4f);
+        }
+        return visibility;
+    }
+
+    /// <summary>
+    /// TargetingConditions' range test: whether <paramref name="target"/> is within <paramref name="range"/> of
+    /// <paramref name="from"/>, scaled by how visible it is.
+    /// </summary>
+    internal static bool InRange(IEntity from, IEntity target, double range)
+    {
+        var reach = Math.Max(range * Percent(target), 2.0);
+        return (target.Position - from.Position).MagnitudeSquared() <= reach * reach;
+    }
+}
+
+/// <summary>
+/// Vanilla's <c>AvoidEntityGoal</c>: the mob runs from the nearest threat that its targeting conditions see, to a
+/// random position away from it that leaves it no nearer and that it can find a path to, sprinting while the threat is
+/// within 7 blocks. A threat must be alive, not a spectator or creative player, not in peaceful difficulty when it's
+/// a player, within the maximum distance scaled by its visibility, and in the mob's line of sight.
+/// </summary>
+internal sealed class AvoidEntityGoal : NavigationGoal
+{
+    private readonly Func<IEntity, bool> predicate;
+    private readonly float maxDistance;
+    private readonly float walkSpeed;
+    private readonly float sprintSpeed;
+    private IEntity? threat;
+
+    /// <summary>A goal that walks and sprints at the same <paramref name="speed"/>.</summary>
+    public AvoidEntityGoal(PathfinderMob mob, Func<IEntity, bool> predicate, float range, float speed)
+        : this(mob, predicate, range, speed, speed)
+    {
+    }
+
+    public AvoidEntityGoal(
+        PathfinderMob mob, Func<IEntity, bool> predicate, float maxDistance, float walkSpeed, float sprintSpeed)
+        : base(mob, walkSpeed)
+    {
+        this.predicate = predicate;
+        this.maxDistance = maxDistance;
+        this.walkSpeed = walkSpeed;
+        this.sprintSpeed = sprintSpeed;
+    }
+
+    internal VectorD Destination { get; private set; }
+
+    internal override bool ForgetEvictedEntities(HashSet<IEntity> removed)
+    {
+        if (threat is null || !removed.Contains(threat))
+            return false;
+
+        threat = null;
+        return true;
+    }
+
+    public override bool CanStart()
+    {
+        threat = FindThreat();
+        if (threat is null)
+            return false;
+
+        if (RandomPosition.FindAway(Mob, 16, 7, threat.Position) is not VectorD point)
+            return false;
+
+        if ((point - threat.Position).MagnitudeSquared() < (Mob.Position - threat.Position).MagnitudeSquared())
+            return false;
+
+        Destination = point;
+        return Navigation.TryFindPath(point, out var path, 0) && path is not null;
+    }
+
+    // The nearest candidate whose box meets the mob's box grown by the maximum distance across and 3 up and down.
+    private IEntity? FindThreat()
+    {
+        var area = Mob.BoundingBox;
+        area = new BoundingBox(
+            area.Min - new VectorD(maxDistance, 3, maxDistance),
+            area.Max + new VectorD(maxDistance, 3, maxDistance));
+        var width = Mob.Dimension.Width;
+        var reach = (float)Math.Sqrt(2 * Math.Pow(maxDistance + width + 2, 2) + Math.Pow(Mob.Dimension.Height + 6, 2));
+
+        IEntity? nearest = null;
+        var nearestDistance = double.MaxValue;
+        foreach (var entity in Mob.Level.GetEntitiesInRange(Mob.Position, reach, entity => predicate(entity)))
+        {
+            if (!Overlaps(area, entity.Dimension.CreateBBFromPosition(entity.Position)) || !IsThreat(entity))
+                continue;
+
+            var distance = (entity.Position - Mob.Position).MagnitudeSquared();
+            if (distance < nearestDistance)
+            {
+                nearestDistance = distance;
+                nearest = entity;
+            }
+        }
+        return nearest;
+    }
+
+    // TargetingConditions.forCombat().range(maxDistance), with the default selector, which skips spectators.
+    private bool IsThreat(IEntity entity)
+    {
+        if (ReferenceEquals(entity, Mob) || entity.Health <= 0 || entity is Mob { IsRemoved: true })
+            return false;
+
+        if (entity is IPlayer player)
+        {
+            if (player.GameMode is GameMode.Spectator or GameMode.Creative)
+                return false;
+            if (Mob.Level.LevelData.Difficulty == Difficulty.Peaceful)
+                return false;
+        }
+
+        var range = Math.Max(maxDistance * TargetVisibility.Percent(entity), 2.0);
+        if ((entity.Position - Mob.Position).MagnitudeSquared() > range * range)
+            return false;
+        return Mob.CanSee(entity);
+    }
+
+    private static bool Overlaps(BoundingBox first, BoundingBox second) =>
+        first.Min.X < second.Max.X && first.Max.X > second.Min.X
+        && first.Min.Y < second.Max.Y && first.Max.Y > second.Min.Y
+        && first.Min.Z < second.Max.Z && first.Max.Z > second.Min.Z;
+
+    public override ValueTask StartAsync()
+    {
+        Navigation.SpeedModifier = walkSpeed;
+        Navigation.MoveTo(Destination, 0);
+        return default;
+    }
+
+    public override bool CanContinue() => Navigation.IsNavigating;
+
+    public override ValueTask TickAsync()
+    {
+        var near = threat is not null && (Mob.Position - threat.Position).MagnitudeSquared() < 49;
+        Navigation.SpeedModifier = near ? sprintSpeed : walkSpeed;
+        return default;
+    }
+
+    // Vanilla's stop forgets the threat and leaves the path to whatever goal moves the mob next.
+    public override void Stop() => threat = null;
 }
 
 public sealed class LookAtPlayerGoal(Mob mob, float range) : Goal
@@ -584,10 +937,50 @@ public sealed class NearestAttackableTargetGoal(PathfinderMob zombie, Func<IEnti
     }
 }
 
-public sealed class HurtByTargetGoal(PathfinderMob zombie) : Goal
+/// <summary>
+/// Vanilla's <c>HurtByTargetGoal</c>: the mob targets what hurt it and, with <see cref="AlertsOthers"/>, alerts the
+/// mobs of its kind nearby, as <c>setAlertOthers</c> does.
+/// </summary>
+public sealed class HurtByTargetGoal(PathfinderMob mob) : Goal
 {
+    private static readonly IReadOnlySet<EntityType> none = new HashSet<EntityType>();
+
+    /// <summary>The types of vanilla's <c>Raider</c> class, which illagers' goals ignore damage from.</summary>
+    internal static readonly IReadOnlySet<EntityType> Raiders = new HashSet<EntityType>
+    {
+        EntityType.Evoker,
+        EntityType.Illusioner,
+        EntityType.Pillager,
+        EntityType.Ravager,
+        EntityType.Vindicator,
+        EntityType.Witch
+    };
+
     private long handledHurtTick = -100;
     private IEntity? candidate;
+
+    /// <summary>
+    /// Whether the mob alerts the mobs of the <see cref="AlertedTypes"/> around it when it's hurt, as vanilla's
+    /// <c>setAlertOthers</c> does; off by default, as in vanilla.
+    /// </summary>
+    internal bool AlertsOthers { get; init; }
+
+    /// <summary>
+    /// The types it alerts: vanilla alerts the mob's class and its subclasses except those <c>setAlertOthers</c>
+    /// names. Null alerts the mob's own type.
+    /// </summary>
+    internal IReadOnlySet<EntityType>? AlertedTypes { get; init; }
+
+    /// <summary>
+    /// The attackers it doesn't turn on, vanilla's <c>ignoreDamageFromTheseTypes</c> (a class and its subclasses).
+    /// </summary>
+    internal IReadOnlySet<EntityType> IgnoresDamageFrom { get; init; } = none;
+
+    /// <summary>
+    /// A species' own rule for an ally it would alert, given the ally and the attacker, like vanilla's overrides of
+    /// <c>alertOther</c>. Null alerts every one.
+    /// </summary>
+    internal Func<Mob, IEntity, bool>? Alerts { get; init; }
 
     internal override bool ForgetEvictedEntities(HashSet<IEntity> removed)
     {
@@ -602,29 +995,74 @@ public sealed class HurtByTargetGoal(PathfinderMob zombie) : Goal
 
     public override bool CanStart()
     {
-        candidate = zombie.LastHurtTick != handledHurtTick ? zombie.LastAttacker : zombie.AlertedTarget;
-        return candidate != null && zombie.IsValidTarget(candidate);
+        if (mob.LastHurtTick != handledHurtTick)
+        {
+            candidate = mob.LastAttacker;
+            if (candidate?.Type is EntityType attacker && IgnoresDamageFrom.Contains(attacker))
+                return false;
+        }
+        else
+        {
+            candidate = mob.AlertedTarget;
+        }
+
+        return candidate != null && mob.IsValidTarget(candidate);
     }
 
     public override async ValueTask StartAsync()
     {
-        var reason = zombie.LastHurtTick != handledHurtTick ? TargetReason.HurtBy : TargetReason.AlertedByAlly;
-        handledHurtTick = zombie.LastHurtTick;
-        zombie.AlertedTarget = null;
-        if (!await zombie.ChangeTargetAsync(candidate, reason))
+        var hurt = mob.LastHurtTick != handledHurtTick;
+        var reason = hurt ? TargetReason.HurtBy : TargetReason.AlertedByAlly;
+        handledHurtTick = mob.LastHurtTick;
+        mob.AlertedTarget = null;
+        if (!await mob.ChangeTargetAsync(candidate, reason))
             return;
 
-        foreach (var ally in zombie.GetEntitiesNear(zombie.FollowRange).OfType<PathfinderMob>().Where(ally => ally.Type == zombie.Type))
+        // Vanilla alerts others only from the mob that was hurt, not from one it alerted.
+        if (hurt && AlertsOthers && candidate is IEntity attacker)
+            await AlertOthersAsync(attacker);
+    }
+
+    // HurtByTargetGoal.alertOthers: the mobs of its kind whose boxes meet the block-sized box at its position grown
+    // by its follow range across and 10 up and down, that have no target, each targeting the attacker.
+    private async ValueTask AlertOthersAsync(IEntity attacker)
+    {
+        var range = mob.FollowRange;
+        var corner = mob.Position;
+        var area = new BoundingBox(
+            corner - new VectorD(range, 10, range),
+            corner + new VectorD(range + 1, 11, range + 1));
+        var reach = (float)Math.Sqrt(2 * Math.Pow(range + 1, 2) + 11 * 11) + 4;
+        var alerted = AlertedTypes ?? (mob.Type is EntityType own ? new HashSet<EntityType> { own } : none);
+
+        var allies = mob.Level.GetEntitiesInRange(corner, reach)
+            .OfType<Mob>()
+            .Where(ally => !ReferenceEquals(ally, mob)
+                && ally.Type is EntityType type
+                && alerted.Contains(type)
+                && !ally.IsRemoved
+                && Overlaps(area, ally.Dimension.CreateBBFromPosition(ally.Position)))
+            .ToArray();
+
+        foreach (var ally in allies)
         {
-            if (ally.AttackTarget == null && ally.AlertedTarget == null && ally.IsValidTarget(candidate!))
-                ally.AlertedTarget = candidate;
+            if (ally.AttackTarget is not null || Alerts?.Invoke(ally, attacker) == false)
+                continue;
+
+            if (ally.IsValidTarget(attacker))
+                await ally.ChangeTargetAsync(attacker, TargetReason.AlertedByAlly);
         }
     }
 
-    public override bool CanContinue() => zombie.AttackTarget is IEntity target && zombie.IsValidTarget(target) &&
-        (target.Position - zombie.Position).MagnitudeSquared() <= zombie.FollowRange * zombie.FollowRange;
+    private static bool Overlaps(BoundingBox first, BoundingBox second) =>
+        first.Min.X < second.Max.X && first.Max.X > second.Min.X
+        && first.Min.Y < second.Max.Y && first.Max.Y > second.Min.Y
+        && first.Min.Z < second.Max.Z && first.Max.Z > second.Min.Z;
 
-    public override void Stop() => zombie.ClearTarget();
+    public override bool CanContinue() => mob.AttackTarget is IEntity target && mob.IsValidTarget(target) &&
+        (target.Position - mob.Position).MagnitudeSquared() <= mob.FollowRange * mob.FollowRange;
+
+    public override void Stop() => mob.ClearTarget();
 }
 
 public class MeleeAttackGoal(PathfinderMob mob, float speed = 1) : NavigationGoal(mob, speed)

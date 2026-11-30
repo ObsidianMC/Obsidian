@@ -184,8 +184,9 @@ internal sealed class MobTerrain(ILevel level) : IPathTerrain
                     if (ignoreWoodenDoors && TagsRegistry.Block.WoodenDoors.Entries.Contains(block.RegistryId))
                         continue;
 
-                    foreach (var shape in BlockCollisionShapes.Get(level, position, block))
-                        yield return (shape.OffsetBy(new VectorD(x, y, z)), position);
+                    var shapes = BlockCollisionShapes.Get(level, position, block);
+                    for (var index = 0; index < shapes.Count; index++)
+                        yield return (shapes[index].OffsetBy(new VectorD(x, y, z)), position);
                 }
             }
         }
@@ -211,8 +212,9 @@ internal sealed class MobTerrain(ILevel level) : IPathTerrain
                         continue;
                     }
 
-                    foreach (var shape in BlockCollisionShapes.Get(level, position, block, entity))
-                        shapes.Add(shape.OffsetBy(new VectorD(x, y, z)));
+                    var boxes = BlockCollisionShapes.Get(level, position, block, entity);
+                    for (var index = 0; index < boxes.Count; index++)
+                        shapes.Add(boxes[index].OffsetBy(new VectorD(x, y, z)));
                 }
             }
         }
@@ -246,9 +248,10 @@ internal sealed class MobTerrain(ILevel level) : IPathTerrain
                     if (ignoreWoodenDoors && TagsRegistry.Block.WoodenDoors.Entries.Contains(block.RegistryId))
                         continue;
 
-                    foreach (var shape in BlockCollisionShapes.Get(level, position, block, entity))
+                    var shapes = BlockCollisionShapes.Get(level, position, block, entity);
+                    for (var index = 0; index < shapes.Count; index++)
                     {
-                        if (Overlaps(bounds, shape.OffsetBy(new VectorD(x, y, z))))
+                        if (Overlaps(bounds, shapes[index].OffsetBy(new VectorD(x, y, z))))
                             return false;
                     }
                 }
@@ -310,9 +313,10 @@ internal sealed class MobTerrain(ILevel level) : IPathTerrain
             if (block == null)
                 return false;
 
-            foreach (var shape in BlockCollisionShapes.Get(level, cell, block))
+            var shapes = BlockCollisionShapes.Get(level, cell, block);
+            for (var index = 0; index < shapes.Count; index++)
             {
-                if (IntersectsSegment(shape.OffsetBy((VectorD)cell), start, direction))
+                if (IntersectsSegment(shapes[index].OffsetBy((VectorD)cell), start, direction))
                     return false;
             }
 

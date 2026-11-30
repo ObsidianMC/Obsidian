@@ -262,6 +262,8 @@ public sealed class MobNavigationApi
 #pragma warning restore CS0618
         legacy.NavigateTo(target);
         Assert.True(navigation.IsNavigating);
+        // Only the navigator ticks here, so stand in for the speed the move control would have moved the mob at.
+        mob.MoveControl.Speed = mob.MovementSpeed;
 
         for (var tick = 0; navigation.IsNavigating && tick < 102; tick++)
             Tick(navigation);
@@ -357,12 +359,21 @@ public sealed class MobNavigationApi
     {
         await using var context = TestServerFactory.CreateServer($"navigation-result-{Guid.NewGuid():N}");
         var mob = CreateMob(context.World);
-        var target = expected == NavigationStatus.Partial ? new VectorD(60.5, 65, 2.5) : destination;
+        var target = destination;
+        if (expected == NavigationStatus.Partial)
+        {
+            // Over an empty column, vanilla's findSurfacePosition lifts the target above the build height.
+            target = new VectorD(12.5, 65, 2.5);
+            context.World.GetLoadedChunk(0, 0)!.SetBlock(12, 64, 2, BlocksRegistry.Air);
+        }
+
         var move = mob.Navigation.MoveToAsync(target, reach: 0);
         Assert.False(move.IsCompleted);
 
         if (expected == NavigationStatus.Stuck)
         {
+            // Only the navigator ticks here, so stand in for the speed the move control would have moved the mob at.
+            mob.MoveControl.Speed = mob.MovementSpeed;
             for (var i = 0; mob.NavigationBackend.IsNavigating && i < 102; i++)
                 Tick(mob.NavigationBackend);
         }

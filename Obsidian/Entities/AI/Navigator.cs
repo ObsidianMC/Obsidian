@@ -14,18 +14,24 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     private int searching;
     private MobPath? path;
     private int nextNode;
-    // Vanilla's PathNavigation bookkeeping: a tick counter, the last displacement check, and the time spent on the current node.
+    // Vanilla's PathNavigation stuck bookkeeping. The displacement check counts navigation ticks from where the mob
+    // stood at the last check; the node timeout adds up the game time spent on nodes since the last search, holding
+    // it to three times the time the current node should take at the mob's speed.
     private long navigationTick;
     private long stuckCheckTick;
     private VectorD stuckCheckPosition;
-    private int nextNodeAtStart = -1;
-    private long nodeStartTick;
-    private double nodeExpectedTicks;
+    private Vector timeoutNode;
+    private long timeoutTimer;
+    private long lastTimeoutCheck;
+    private double timeoutLimit;
+    // The cell the current route was searched for: the request moved onto the terrain surface, as vanilla's
+    // targetPos. Unset until a search succeeds.
+    private Vector? targetCell;
     private int reach = 1;
     private bool delayedRecompute;
     private long lastRecompute;
     private bool requested;
-    private bool pathUsesVolume;
+    private NavigationKind pathKind;
     private bool followEntity;
     private long followSearchTick;
     private long requestVersion;
@@ -40,12 +46,21 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     public float SpeedModifier { get; set; } = 1;
     public bool CanOpenDoors { get; set; }
 
-    // Vanilla's canFloat: set by FloatGoal (and a few mobs' constructors); lets a ground path start from a water surface.
-    internal bool CanFloat { get; set; }
+    // Vanilla's canFloat: set by FloatGoal (and a few mobs' constructors). A ground path may start from a water
+    // surface and a flying one above water. Swimming and amphibious navigation ignore it, as vanilla's setCanFloat
+    // does for them.
+    private bool canFloat;
+
+    internal bool CanFloat
+    {
+        get => canFloat && Kind is NavigationKind.Ground or NavigationKind.Flying;
+        set => canFloat = value;
+    }
     internal float RequiredPathLength { get; set; } = 16;
     internal float MaxVisitedNodesMultiplier { get; set; } = 1;
     internal MobPath? CurrentPath => path;
     internal int NextNodeIndex => nextNode;
+    internal Vector? TargetCell => targetCell;
     public bool ReachedTarget { get; private set; }
 
     internal Navigator(Mob owner)
@@ -134,15 +149,19 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         ArgumentOutOfRangeException.ThrowIfNegative(reach);
         var level = owner.Level;
         if (mob is null)
-            return new PathRequest(null, false, level);
+            return new PathRequest(null, NavigationKind.Ground, level, null, default, null);
 
+        // Terrain reads stay outside completionGate: the surface and the mob's water may be a plugin's to answer.
+        var cell = NavigationTarget(to);
+        var kind = Kind;
+        var from = TempMobPosition(kind);
         PreparedPath? prepared;
         lock (completionGate)
         {
-            if (TargetLocation.Floor() == to.Floor() && this.reach == reach
+            if (cell is not null && targetCell == cell && this.reach == reach
                 && path is not null && nextNode < path.Nodes.Count)
             {
-                return new PathRequest(path, pathUsesVolume, level);
+                return new PathRequest(path, pathKind, level, cell, from, path);
             }
 
             prepared = preparedPath;
@@ -150,11 +169,12 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         }
 
         // Searching may call an overridden path cost. Never call plugin code under completionGate.
-        var usesVolume = VolumeMovement.UsesVolume(mob);
-        var found = prepared is not null && prepared.From == mob.Position && prepared.To.Floor() == to.Floor()
-            && prepared.UsesVolume == usesVolume && prepared.Reach == reach && prepared.Tick == mob.AiTick
-            ? prepared.Path : Search(to, reach);
-        return new PathRequest(found, usesVolume, level);
+        var found = prepared is not null && prepared.From == mob.Position && prepared.Cell == cell
+            && prepared.Kind == kind && prepared.Reach == reach && prepared.Tick == mob.AiTick
+            ? prepared.Path : SearchCell(cell, reach);
+        // Vanilla's moveTo trims the route it accepts. The cauldron check reads terrain a plugin's chunk may answer,
+        // so it runs here too, and acceptance installs the trimmed copy.
+        return new PathRequest(found, kind, level, cell, from, found is null ? null : TrimPath(found));
     }
 
     // Applying a request and attaching its completion are one transition. A concurrent Stop or start sees
@@ -180,7 +200,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
             return false;
         }
 
-        var reuse = TargetLocation.Floor() == to.Floor() && this.reach == reach
+        var reuse = request.Cell is not null && targetCell == request.Cell && this.reach == reach
             && path is not null && nextNode < path.Nodes.Count;
         // Publish the identity and destination together only after the entity request is accepted.
         TargetType = entity is null ? TargetType.Location : TargetType.Entity;
@@ -189,22 +209,94 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         this.reach = reach;
         requested = true;
         followEntity = followTarget;
+        // Vanilla keeps the stored target when a search fails.
+        if (request.Path is not null)
+            targetCell = request.Cell;
         if (reuse)
         {
             stuckCheckTick = navigationTick;
-            stuckCheckPosition = mob.Position;
+            stuckCheckPosition = request.From;
             Status = NavigationStatus.Moving;
             return true;
         }
-        SetPath(request.Path, request.UsesVolume);
+        // Vanilla's moveTo trims the route it accepts; a recomputed route isn't trimmed.
+        SetPath(request.Path, request.Kind, request.From, request.Trimmed);
         return IsNavigating;
     }
 
-    private readonly record struct PathRequest(MobPath? Path, bool UsesVolume, ILevel Level);
+    // A move's search result, with the surface cell it was searched for, the mob's stuck-check position and the
+    // route trimmed for cauldrons, which acceptance installs.
+    private readonly record struct PathRequest(
+        MobPath? Path,
+        NavigationKind Kind,
+        ILevel Level,
+        Vector? Cell,
+        VectorD From,
+        MobPath? Trimmed);
 
-    private MobPath? Search(VectorD to, int reach)
+    /// <summary>
+    /// Vanilla <c>GroundPathNavigation.createPath</c>'s target: none while its chunk isn't loaded, otherwise moved
+    /// onto the terrain surface by <see cref="SurfaceCell"/>. Every other navigation's <c>createPath</c> searches for
+    /// the target's own cell.
+    /// </summary>
+    private Vector? NavigationTarget(VectorD to)
     {
-        if (!CanUpdatePath())
+        var cell = (Vector)to.Floor();
+        if (mob is null || Kind != NavigationKind.Ground)
+            return cell;
+        var unloaded = mob.Level is Obsidian.WorldData.AbstractLevel level
+            && level.GetLoadedChunk(cell.X >> 4, cell.Z >> 4) is null;
+        if (unloaded)
+            return null;
+
+        return SurfaceCell(cell);
+    }
+
+    // Vanilla GroundPathNavigation.findSurfacePosition: an air target drops to the cell above the first block below
+    // it, or, over an empty column, rises to the first block above it; a target inside a solid block rises out of
+    // it. Cells outside the build height read as air.
+    private Vector SurfaceCell(Vector cell)
+    {
+        var dimension = mob!.Level.DimensionType.Element;
+        var minimumY = dimension.MinY;
+        var maximumY = dimension.MinY + dimension.Height - 1;
+        if (IsAir(cell))
+        {
+            var column = cell + Vector.Down;
+            while (column.Y >= minimumY && IsAir(column))
+                column += Vector.Down;
+            if (column.Y >= minimumY)
+                return column + Vector.Up;
+
+            column = cell + Vector.Up;
+            while (column.Y <= maximumY && IsAir(column))
+                column += Vector.Up;
+            cell = column;
+        }
+
+        if (!IsSolid(cell))
+            return cell;
+
+        var above = cell + Vector.Up;
+        while (above.Y <= maximumY && IsSolid(above))
+            above += Vector.Up;
+        return above;
+
+        bool IsAir(Vector position) => Block(position) is not { IsAir: false };
+
+        bool IsSolid(Vector position) => Block(position) is { } block && block.IsSolid();
+
+        IBlock? Block(Vector position) =>
+            position.Y < minimumY || position.Y > maximumY ? null : mob.Terrain.GetBlock(position);
+    }
+
+    private MobPath? Search(VectorD to, int reach) => SearchCell(NavigationTarget(to), reach);
+
+    private MobPath? SearchCell(Vector? cell, int reach)
+    {
+        if (cell is not Vector target || mob is null)
+            return null;
+        if (mob.Position.Y < mob.Level.DimensionType.Element.MinY || !CanUpdatePath())
             return null;
 
         var retained = Interlocked.CompareExchange(ref searching, 1, 0) == 0;
@@ -213,7 +305,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         {
             finder.RequiredPathLength = RequiredPathLength;
             finder.MaxVisitedNodesMultiplier = MaxVisitedNodesMultiplier;
-            return finder.FindPath(to, reach);
+            return finder.FindPath((VectorD)target, reach);
         }
         finally
         {
@@ -222,20 +314,37 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         }
     }
 
-    private void SetPath(MobPath? found, bool usesVolume)
+    // Installs a route. A new move also starts the displacement check from where the mob stands (vanilla's
+    // moveTo); a recomputed route keeps it running. A move installs the trimmed copy of the route it found, which
+    // its preparation made outside completionGate; the untrimmed route decides whether it replaces the current one.
+    private void SetPath(MobPath? found, NavigationKind kind, VectorD? stuckCheckFrom, MobPath? trimmed = null)
     {
+        // Reset only when the caller accepts a search result under completionGate. A discarded search must not
+        // clear the timeout accumulated by a newer request while its plugin callbacks were running.
+        if (found is not null)
+            ResetStuckTimeoutLocked();
+
         if (path is null || found is null || !path.Nodes.SequenceEqual(found.Nodes))
         {
-            path = found;
+            path = trimmed ?? found;
             nextNode = 0;
         }
-        pathUsesVolume = usesVolume;
+        pathKind = kind;
         ReachedTarget = path?.ReachedTarget == true;
         IsNavigating = path is not null && nextNode < path.Nodes.Count;
-        stuckCheckTick = navigationTick;
-        stuckCheckPosition = mob!.Position;
-        nextNodeAtStart = -1;
+        if (stuckCheckFrom is VectorD from)
+        {
+            stuckCheckTick = navigationTick;
+            stuckCheckPosition = from;
+        }
         UpdateStatus();
+    }
+
+    private void ResetStuckTimeoutLocked()
+    {
+        timeoutNode = default;
+        timeoutTimer = 0;
+        timeoutLimit = 0;
     }
 
     internal bool ShouldRecomputePath(Vector position)
@@ -262,7 +371,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         var now = level.LevelData.GameTime;
         var canUpdate = CanUpdatePath();
         long version;
-        VectorD destination;
+        Vector destination;
         int targetReach;
         lock (completionGate)
         {
@@ -273,28 +382,31 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
                 delayedRecompute = true;
                 return;
             }
+            // Vanilla recomputes toward its stored target, and does nothing before a search has set one.
+            if (targetCell is not Vector stored)
+                return;
 
             version = requestVersion;
-            destination = TargetLocation;
+            destination = stored;
             targetReach = reach;
         }
 
-        var usesVolume = VolumeMovement.UsesVolume(mob);
-        var found = Search(destination, targetReach);
+        var kind = Kind;
+        var cell = NavigationTarget((VectorD)destination);
+        var found = SearchCell(cell, targetReach);
         lock (completionGate)
         {
             if (version != requestVersion || !ReferenceEquals(level, mob.Level))
                 return;
 
             path = null;
-            SetPath(found, usesVolume);
+            SetPath(found, kind, stuckCheckFrom: null);
+            if (found is not null)
+                targetCell = cell;
             lastRecompute = now;
             delayedRecompute = false;
         }
     }
-
-    private bool CanUpdatePath() => mob is not null && (VolumeMovement.UsesVolume(mob) || mob.InWater || mob.InLava
-        || mob.MovementFlags.HasFlag(MovementFlags.OnGround) || mob.Vehicle is not null);
 
     public void Stop()
     {
@@ -354,6 +466,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     {
         Target = null;
         TargetLocation = default;
+        targetCell = null;
         reach = 1;
         delayedRecompute = false;
         requested = false;
@@ -389,8 +502,9 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         if (mob is null)
             return false;
 
-        found = Search(to, reach);
-        preparedPath = new PreparedPath(found, mob.Position, to, VolumeMovement.UsesVolume(mob), reach, mob.AiTick);
+        var cell = NavigationTarget(to);
+        found = SearchCell(cell, reach);
+        preparedPath = new PreparedPath(found, mob.Position, cell, Kind, reach, mob.AiTick);
         return true;
     }
 
@@ -489,7 +603,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
 
         MobPath? current;
         int node;
-        bool routeUsesVolume;
+        NavigationKind routeKind;
         lock (completionGate)
         {
             version = requestVersion;
@@ -497,22 +611,28 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
                 return version;
             current = path;
             node = nextNode;
-            routeUsesVolume = pathUsesVolume;
+            routeKind = pathKind;
             destination = TargetLocation;
             targetReach = reach;
         }
 
-        var usesVolume = VolumeMovement.UsesVolume(mob);
-        if (current is not null && routeUsesVolume != usesVolume)
+        // A mob whose navigation changed kind (a plugin's mob that took off, say) searches again by its new rules.
+        var kind = Kind;
+        if (current is not null && routeKind != kind)
         {
+            var level = mob.Level;
             var found = Search(destination, targetReach);
             lock (completionGate)
             {
-                if (version != requestVersion || !ReferenceEquals(current, path))
+                if (version != requestVersion || !ReferenceEquals(current, path)
+                    || !ReferenceEquals(level, mob.Level))
+                {
                     return null;
-                SetPath(found, usesVolume);
+                }
+                SetPath(found, kind, mob.Position);
                 current = path;
                 node = nextNode;
+                routeKind = kind;
             }
         }
 
@@ -529,6 +649,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
 
         // Inspect one coherent route outside the gate: dimensions and terrain may invoke plugin code.
         var mobPosition = mob.Position;
+        var measured = TempMobPosition(routeKind);
         var width = mob.Dimension.Width;
         var tolerance = width > 0.75f ? width / 2 : 0.75f - width / 2;
         var canUpdate = CanUpdatePath();
@@ -537,21 +658,23 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         {
             var difference = current.Nodes[advanced] - mobPosition;
             var close = Math.Abs(difference.X) < tolerance && Math.Abs(difference.Z) < tolerance
-                && Math.Abs(difference.Y) < 1;
-            if (canUpdate && (close || CanSkipCorner(current, advanced, mobPosition)))
+                && Math.Abs(difference.Y) < MaxVerticalDistanceToWaypoint(routeKind);
+            if (canUpdate && (close || CanSkipCorner(current, advanced, measured, routeKind)))
             {
                 advanced++;
             }
-            else if (!canUpdate && mobPosition.Y > current.Nodes[advanced].Y
-                && mobPosition.Floor().X == current.Nodes[advanced].Floor().X
-                && mobPosition.Floor().Z == current.Nodes[advanced].Floor().Z)
+            else if (!canUpdate && PassesWithoutUpdate(current, advanced, routeKind, measured))
             {
                 advanced++;
             }
         }
 
-        var speed = advanced < current.Nodes.Count ? mob.GetAttributeValue("minecraft:generic.movement_speed") : 0;
-        VectorD waypoint;
+        var waypoint = advanced < current.Nodes.Count
+            ? MoveTarget(current.Nodes[advanced], routeKind)
+            : default;
+        // Vanilla's stuck detection reads the speed the move control last moved the mob at, and game time.
+        var speed = mob.MoveControl.Speed;
+        var now = mob.Level.LevelData.GameTime;
         float modifier;
         lock (completionGate)
         {
@@ -565,28 +688,8 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
                 return version;
             }
 
-            // Preserve vanilla's displacement and node-timeout checks without touching a superseding request.
-            if (navigationTick - stuckCheckTick > 100)
-            {
-                var factor = speed >= 1 ? speed : speed * speed;
-                var required = factor * 25;
-                if ((mobPosition - stuckCheckPosition).MagnitudeSquared() < required * required)
-                {
-                    StopStuckLocked();
-                    return null;
-                }
-                stuckCheckTick = navigationTick;
-                stuckCheckPosition = mobPosition;
-            }
-
-            waypoint = current.Nodes[advanced];
-            if (advanced != nextNodeAtStart)
-            {
-                nextNodeAtStart = advanced;
-                nodeStartTick = navigationTick;
-                nodeExpectedTicks = speed > 0 ? (waypoint - mobPosition).Magnitude / speed * 20 : 0;
-            }
-            if (nodeExpectedTicks > 0 && navigationTick - nodeStartTick > nodeExpectedTicks * 3)
+            // Vanilla runs stuck detection only while following the path, never for a mob that can't update it.
+            if (canUpdate && IsStuckLocked(current, advanced, measured, speed, now))
             {
                 StopStuckLocked();
                 return null;
@@ -600,30 +703,46 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         return version;
     }
 
-    private bool CanSkipCorner(MobPath currentPath, int node, VectorD position)
+    // Vanilla doStuckDetection. Every 100 navigation ticks the mob must have moved a distance that grows with its
+    // speed; meanwhile the game time spent on nodes since the last search may not exceed three times the time the
+    // current node should take at that speed, measured when the mob first headed for it.
+    private bool IsStuckLocked(MobPath current, int node, VectorD measured, float speed, long now)
     {
-        if (mob is null || node + 1 >= currentPath.Nodes.Count)
-            return false;
+        if (navigationTick - stuckCheckTick > 100)
+        {
+            var factor = speed >= 1 ? speed : speed * speed;
+            var required = factor * 100 * 0.25f;
+            if ((measured - stuckCheckPosition).MagnitudeSquared() < required * required)
+                return true;
 
-        var current = currentPath.Nodes[node];
-        var type = PathTypeClassifier.ForNode(mob.PathBody, (Vector)current.Floor());
-        if (type is PathType.FIRE_IN_NEIGHBOR or PathType.DAMAGING_IN_NEIGHBOR or PathType.WALKABLE_DOOR)
-            return false;
+            stuckCheckTick = navigationTick;
+            stuckCheckPosition = measured;
+        }
 
-        var toCurrent = current - position;
-        var distance = toCurrent.MagnitudeSquared();
-        if (distance >= 4)
-            return false;
+        var cell = (Vector)current.Nodes[node].Floor();
+        if (cell == timeoutNode)
+        {
+            timeoutTimer += now - lastTimeoutCheck;
+        }
+        else
+        {
+            timeoutNode = cell;
+            var center = new VectorD(cell.X + 0.5, cell.Y, cell.Z + 0.5);
+            timeoutLimit = speed > 0 ? (measured - center).Magnitude / speed * 20 : 0;
+        }
 
-        var toNext = currentPath.Nodes[node + 1] - position;
-        if (toNext.MagnitudeSquared() >= distance && distance >= 0.5)
-            return false;
+        lastTimeoutCheck = now;
+        if (timeoutLimit > 0 && timeoutTimer > timeoutLimit * 3)
+        {
+            ResetStuckTimeoutLocked();
+            return true;
+        }
 
-        return toCurrent.X * toNext.X + toCurrent.Y * toNext.Y + toCurrent.Z * toNext.Z < 0;
+        return false;
     }
 
     private sealed record PreparedPath(
-        MobPath? Path, VectorD From, VectorD To, bool UsesVolume, int Reach, long Tick);
+        MobPath? Path, VectorD From, Vector? Cell, NavigationKind Kind, int Reach, long Tick);
 
     private void UpdateStatus()
     {

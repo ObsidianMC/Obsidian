@@ -16,6 +16,7 @@ public sealed partial class Axolotl : FarmAnimal
     {
         Type = EntityType.Axolotl;
         SetPathfindingMalus(AI.PathType.WATER, 0);
+        NavigationBackend.Kind = AI.NavigationKind.Amphibious;
     }
     public int Variant { get; internal set; }
     public bool FromBucket { get; internal set; }
@@ -45,7 +46,12 @@ public sealed partial class Axolotl : FarmAnimal
         ai.Goals.Add(0, "minecraft:axolotl_play_dead", new AxolotlPlayDeadGoal(this));
         ai.Goals.Add(1, "minecraft:melee_attack", new MeleeAttackGoal(this, 1.5f));
         ai.Goals.Add(5, "minecraft:seek_water", new SeekWaterGoal(this));
-        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        // Vanilla's Axolotl has no HurtByTargetGoal; Obsidian's stands in for its own targeting and
+        // alerts its type, as it always has.
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:hurt_by_target",
+            new HurtByTargetGoal(this) { AlertsOthers = true });
         ai.TargetGoals.Add(
             2,
             "minecraft:nearest_attackable_target",

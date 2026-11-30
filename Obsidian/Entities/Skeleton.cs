@@ -36,6 +36,7 @@ public partial class Skeleton : PathfinderMob
         ai.Goals.Add(5, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 1));
         ai.Goals.Add(6, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
         ai.Goals.Add(6, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        // Vanilla's AbstractSkeleton.registerGoals: HurtByTargetGoal, alerting no one.
         ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
         ai.TargetGoals.Add(
             2,
