@@ -1,9 +1,104 @@
 # Mob AI performance
 
-The current phase 4 comparison uses baseline `9de0ae3d4` (navigation code at `cdde23257` on `26.3.x`, merged with
+Phase 4b measures the remaining candidates from current `26.3.x` baseline `309f5201d`, after #788 and #789.
+The phase 4a comparison below uses baseline `9de0ae3d4` (navigation code at `cdde23257` on `26.3.x`, merged with
 the benchmark branch `990801874` at `691f229f67379b4f3c24cb5049bbd2035178bd06`). The older
 `96deb5138c9a221858cf27d60ba88c4211f87472` baseline and profile are retained below as historical evidence.
 Their allocation ranking guided the candidates; their numbers are not the acceptance baseline for the new code.
+
+## Phase 4b remaining candidates
+
+Recorded 2026-11-30 on the same Windows/.NET 11 workstation, CPU 30, workstation GC, without a profiler.
+The workload, seeds, request schedule and 400/2,000 warm-up/measured ticks are unchanged. The fresh
+[seven-run baseline](../Obsidian.MobAiBench/results/4b-baseline-309f5201d-cpu30.txt) on `309f5201d` is:
+
+| Metric | Mean | Sample SD |
+| --- | ---: | ---: |
+| Whole tick, ms | 1.8122 | 0.0426 |
+| Navigation requests, ms/tick | 0.5544 | 0.0092 |
+| Allocated bytes/tick | 572773.2011 | 0.0136 |
+| Navigation-request bytes/tick | 106781.1120 | 0 |
+
+All seven runs still have fingerprint `c89537d451dd1c7f`, 43,681 searches and 87.51% reach rate.
+Each candidate is built separately and compared with the preceding retained implementation using
+`Compare.ps1 -Cpu 30 -Order Alternating`: seven fresh-process pairs, before/after on odd pairs and
+after/before on even pairs. Builds and tests do not run alongside these measurements. All samples,
+including outliers, are retained. Acceptance uses the existing 16% whole-tick / 8% navigation timing
+screens or an improvement in every pair; deterministic allocation savings can be established separately.
+
+### Phase 4b decisions
+
+Each timing cell is **before mean ± sample SD → after mean ± sample SD**, in ms/tick.
+Allocation cells are before → after, in bytes/tick.
+
+| Candidate | Whole tick | Navigation | Total allocation | Navigation allocation | Decision |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Packed ground cell-cache key | 1.8427 ± 0.0489 → 1.8143 ± 0.0467 | 0.5561 ± 0.0204 → 0.5405 ± 0.0118 | 572773.23 → 572429.24 | 106781.11 → 106437.12 | Revert |
+| Direct state/default id in classification | 1.8031 ± 0.0214 → 1.8203 ± 0.0346 | 0.5317 ± 0.0066 → 0.5525 ± 0.0069 | 572429.39 → 572429.24 | 106437.12 → 106437.12 | Revert |
+| Reuse follow range inside one search | 1.8034 ± 0.0547 → 2.2486 ± 1.1323 | 0.5352 ± 0.0096 → 0.5740 ± 0.0859 | 572429.24 → 572429.27 | 106437.12 → 106437.12 | Revert |
+
+The ground evaluator's cell-type/cost cache uses a signed 26/12/26-bit key inside that coordinate range,
+and an exact `Vector` fallback outside it. Its cache lifetime and evaluation order are unchanged; storage
+remains owned by one evaluator serving one search at a time. The observed saving is **343.99 bytes/tick**,
+or **0.0601% overall / 0.3221% inside navigation**, in every pair. Whole-tick timing improves in 4/7 pairs
+and navigation in 5/7, so the 1.54% / 2.80% mean timing differences do not establish a timing win.
+The saving is too small to justify a second, fallback cache for coordinates outside the packed range, so
+the orchestrator reverted the candidate before merging. No phase 4b candidate is kept.
+
+Raw packed-key evidence:
+[before](../Obsidian.MobAiBench/results/4b-01-integer-key-before.txt),
+[after](../Obsidian.MobAiBench/results/4b-01-integer-key-after.txt),
+[execution order](../Obsidian.MobAiBench/results/4b-01-integer-key-order.txt).
+
+Direct state-id candidate `30458b605` reads `IBlock.State.Id` or `DefaultId` for built-in terrain,
+retaining `GetHashCode()` for custom terrain; no public API addition or generator change is necessary.
+Navigation is slower in **7/7 pairs**, by **3.93%** on average; whole-tick mean is 0.96% higher.
+Navigation allocation is unchanged. The tiny whole-process allocation difference is one baseline sample's
+background allocation, not a saving in classification. A separate revert commit drops this candidate.
+The plugin block's existing `State` getter also constructs a wrapper, another reason to retain its direct hash route.
+Raw state-id evidence:
+[before](../Obsidian.MobAiBench/results/4b-02-state-id-before.txt),
+[after](../Obsidian.MobAiBench/results/4b-02-state-id-after.txt),
+[execution order](../Obsidian.MobAiBench/results/4b-02-state-id-order.txt).
+
+Follow-range candidate `fa636b44d` reuses the range already read by `PathFinder.Run` when computing a
+built-in mob's visit budget; custom bodies still read their getter separately. It retains no value across
+searches or ticks. Navigation improves in only **3/7 pairs**, and whole-tick time in **1/7**; navigation
+allocation is unchanged. The first candidate sample is an outlier (4.8151 ms/tick, 0.7661 navigation
+ms/tick), retained in the means above. These data show no repeatable gain, rather than establishing a
+24.69% tick-time regression from that outlier. Revert `5767fb580` drops the candidate.
+
+The ground evaluator already reads step height once in `Prepare`, and the surface finder caches its
+maximum rise until `Reset`. Movement speed is outside this search path. Typed handles and caches shared
+across searches or ticks remain deferred: they require changes to attribute storage and invalidation
+outside this candidate's file ownership. Existing synchronized attribute reads remain in place.
+Raw follow-range evidence:
+[before](../Obsidian.MobAiBench/results/4b-03-follow-range-before.txt),
+[after](../Obsidian.MobAiBench/results/4b-03-follow-range-after.txt),
+[execution order](../Obsidian.MobAiBench/results/4b-03-follow-range-order.txt).
+
+All 42 paired samples have fingerprint `c89537d451dd1c7f`, 43,681 searches and 87.51% reach rate.
+No candidate remains in production source; `IBlock` is unchanged.
+
+The final Release solution build has 0 errors. The requested focused navigation filter passes **56 tests**
+with 0 failures using this worktree's `.artifacts` path; `MobWanderingReplay` passes **13 tests** with
+0 failures using the default output path. The [command record](../Obsidian.MobAiBench/results/4b-commands.md)
+contains the exact commands, exit codes and copied validation output.
+
+The [final seven-run output](../Obsidian.MobAiBench/results/4b-final-cpu30.txt) was taken on production source
+`5767fb580`, which still had the packed key; it keeps the same fingerprint, search count and reach rate in every run.
+With the key reverted, production source equals the `309f5201d` baseline above.
+
+| Metric | Final mean | Sample SD |
+| --- | ---: | ---: |
+| Whole tick, ms | 2.0937 | 0.5197 |
+| Navigation requests, ms/tick | 0.5921 | 0.0901 |
+| Allocated bytes/tick | 572429.2131 | 0.0136 |
+| Navigation-request bytes/tick | 106437.1240 | 0 |
+| Gen 0 / Gen 1 / Gen 2 collections/run | 68 / 2 / 0 | 0 / 0 / 0 |
+
+All final samples are retained, including the slower third and fourth runs. Contiguous baseline/final
+timing remains variable; the paired comparison supports the small allocation reduction, with no timing claim.
 
 ## Current navigation baseline
 
