@@ -525,12 +525,22 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
             return;
         }
         var equal = expected.ValueKind == JsonValueKind.Number
-            ? expected.GetDouble() == actual.GetDouble()
+            ? NumbersEqual(expected, actual)
             : expected.GetRawText() == actual.GetRawText();
         if (!equal)
         {
             differences.Add($"{field}: vanilla={Format(expected)}, Obsidian={Format(actual)}");
         }
+    }
+
+    // Integers, such as 64-bit sound seeds, compare exactly as integers; other numbers as doubles, which every
+    // float the rows hold converts to exactly.
+    private static bool NumbersEqual(JsonElement expected, JsonElement actual)
+    {
+        if (expected.TryGetInt64(out var expectedInteger) && actual.TryGetInt64(out var actualInteger))
+            return expectedInteger == actualInteger;
+
+        return expected.GetDouble() == actual.GetDouble();
     }
 
     private static string Format(JsonElement value) => JsonSerializer.Serialize(value);

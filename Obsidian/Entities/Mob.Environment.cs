@@ -178,7 +178,7 @@ public partial class Mob
         if (blockDamage && Level is AbstractLevel world)
         {
             var pitch = (Random.NextSingle() - Random.NextSingle()) * 0.2f + (baby ? 1.5f : 1);
-            LevelSounds.Play(world, Position, $"minecraft:entity.{SoundName}.hurt", MobSoundCategory, 1, pitch);
+            LevelSounds.Play(world, Position, $"minecraft:entity.{SoundName}.hurt", MobSoundCategory, SoundVolume, pitch);
             return;
         }
 

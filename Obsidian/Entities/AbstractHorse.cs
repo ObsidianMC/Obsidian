@@ -243,8 +243,7 @@ public class AbstractHorse : Animal, IRideable
         // Vanilla heals a horse one point in 900 ticks.
         if (Random.Next(900) == 0)
             Health = Math.Min(GetAttributeValue("minecraft:generic.max_health"), Health + 1);
-        if (CanEatGrass)
-            TickGrazing();
+        TickGrazing();
         if (standCounter > 0 && --standCounter <= 0)
         {
             HorseMask &= ~HorseMask.Rearing;
@@ -252,10 +251,12 @@ public class AbstractHorse : Animal, IRideable
         }
     }
 
-    // Vanilla grazes one tick in 300 on a grass block, unridden, for 50 ticks.
+    // Vanilla grazes one tick in 300 on a grass block, unridden, for 50 ticks, if the species grazes at all. Vanilla
+    // also ends grazing only for a species that grazes, as no other ever starts; Obsidian's older llamas did and saved
+    // it, so any horse's grazing ends here, or one loaded grazing would stay immobile.
     private void TickGrazing()
     {
-        if (!IsEating && Passengers.Count == 0 && Random.Next(300) == 0 && StandsOnGrass())
+        if (CanEatGrass && !IsEating && Passengers.Count == 0 && Random.Next(300) == 0 && StandsOnGrass())
             SetEating(true);
         if (IsEating && ++eatingCounter > 50)
         {
