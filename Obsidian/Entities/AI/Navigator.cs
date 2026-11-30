@@ -398,7 +398,11 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
             navigationTick++;
             preparedPath = null;
             if (tokenCancelled != 0)
+            {
+                // Unlike an ordinary Stop, a cancelled or unloaded move must not come back through a deferred recompute.
+                delayedRecompute = false;
                 StopLocked();
+            }
         }
 
         try

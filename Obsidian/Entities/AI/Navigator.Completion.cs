@@ -24,7 +24,7 @@ public partial class Navigator
     {
         ValidateSpeed(speed);
         var plugin = PluginCall.CurrentPlugin;
-        if (plugin?.IsClosing == true)
+        if (plugin?.IsClosing == true || cancellationToken.IsCancellationRequested)
             return new ValueTask<NavigationStatus>(NavigationStatus.Cancelled);
 
         var request = PrepareMove(target, reach);
@@ -33,7 +33,9 @@ public partial class Navigator
         lock (completionGate)
         {
             // Checked again under the gate unload cancels under, before clearing the stop it may have left pending.
-            if (plugin?.IsClosing == true || owner.IsRemoved || !ReferenceEquals(request.Level, owner.Level))
+            // A request cancelled meanwhile leaves the current move alone.
+            if (plugin?.IsClosing == true || cancellationToken.IsCancellationRequested || owner.IsRemoved
+                || !ReferenceEquals(request.Level, owner.Level))
                 return new ValueTask<NavigationStatus>(NavigationStatus.Cancelled);
 
             CancelMoveLocked();

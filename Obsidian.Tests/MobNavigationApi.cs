@@ -437,6 +437,13 @@ public sealed class MobNavigationApi
             Assert.Throws<ArgumentOutOfRangeException>(() => mob.Controls.LookAt(mob.Position, maxYawChange: limit));
             Assert.Throws<ArgumentOutOfRangeException>(() => mob.Controls.LookAt(mob.Position, maxPitchChange: limit));
         }
+        double[] invalidComponents = [double.NaN, double.PositiveInfinity, double.NegativeInfinity];
+        foreach (var value in invalidComponents)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => mob.Controls.LookAt(new VectorD(value, 65, 2.5)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => mob.Controls.LookAt(new VectorD(10.5, value, 2.5)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => mob.Controls.LookAt(new VectorD(10.5, 65, value)));
+        }
         mob.LookControl.Tick();
         Assert.NotEqual(0, mob.LookControl.HeadYaw);
         Assert.True(float.IsFinite(mob.Pitch));
@@ -462,19 +469,58 @@ public sealed class MobNavigationApi
         double[] invalidComponents = [double.NaN, double.PositiveInfinity, double.NegativeInfinity];
         foreach (var value in invalidComponents)
         {
+            // Rejected destinations lie behind the mob, so one that reached the control would turn it around.
             Assert.Throws<ArgumentOutOfRangeException>(() => mob.Controls.MoveTo(new VectorD(value, 65, 2.5)));
-            Assert.Throws<ArgumentOutOfRangeException>(() => mob.Controls.MoveTo(new VectorD(10.5, value, 2.5)));
-            Assert.Throws<ArgumentOutOfRangeException>(() => mob.Controls.MoveTo(new VectorD(10.5, 65, value)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => mob.Controls.MoveTo(new VectorD(-5.5, value, 2.5)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => mob.Controls.MoveTo(new VectorD(-5.5, 65, value)));
+        }
+
+        mob.MoveControl.Tick();
+        var acceleration = mob.MoveControl.Acceleration;
+        Assert.True(double.IsFinite(acceleration.X) && double.IsFinite(acceleration.Z));
+        Assert.True(acceleration.X > 0);
+
+        mob.Controls.MoveTo(destination, speed: 0);
+        mob.MoveControl.Tick();
+        Assert.Equal(VectorD.Zero, mob.MoveControl.Acceleration);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task InvalidStrafeInputDoesNotReplaceAQueuedStrafe()
+    {
+        await using var context = TestServerFactory.CreateServer($"controls-strafe-input-{Guid.NewGuid():N}");
+        var mob = CreateMob(context.World);
+        mob.Controls.Strafe(-1, 0);
+        float[] invalid = [float.NaN, float.PositiveInfinity, float.NegativeInfinity];
+        foreach (var value in invalid)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => mob.Controls.Strafe(value, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => mob.Controls.Strafe(0, value));
         }
 
         mob.MoveControl.Tick();
         var acceleration = mob.MoveControl.Acceleration;
         Assert.True(double.IsFinite(acceleration.X) && double.IsFinite(acceleration.Z));
         Assert.True(acceleration.MagnitudeSquared() > 0);
+    }
 
-        mob.Controls.MoveTo(destination, speed: 0);
-        mob.MoveControl.Tick();
-        Assert.Equal(VectorD.Zero, mob.MoveControl.Acceleration);
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task AlreadyCancelledRequestLeavesTheCurrentMoveRunning()
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-precancelled-{Guid.NewGuid():N}");
+        var mob = CreateMob(context.World);
+        var current = mob.Navigation.MoveToAsync(destination);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+
+        var rejected = mob.Navigation.MoveToAsync(destination + new VectorD(0, 0, 3), cancellationToken: cancelled.Token);
+
+        Assert.True(rejected.IsCompleted);
+        Assert.Equal(NavigationStatus.Cancelled, await rejected);
+        Assert.False(current.IsCompleted);
+        Assert.Equal(destination, mob.NavigationBackend.TargetLocation);
+        FollowPath(mob);
+        Assert.Equal(NavigationStatus.Reached, await current);
     }
 
     [Fact(Timeout = TestServerFactory.TestTimeout)]

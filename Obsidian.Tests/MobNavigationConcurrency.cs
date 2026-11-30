@@ -196,6 +196,54 @@ public sealed class MobNavigationConcurrency
     }
 
     [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task TokenCancelledMoveIsNotRestoredByADeferredRecompute()
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-cancel-recompute-{Guid.NewGuid():N}");
+        var mob = CreateMob(context.World);
+        using var cancellation = new CancellationTokenSource();
+        var move = mob.Navigation.MoveToAsync(destination, cancellationToken: cancellation.Token);
+        // A block change within 20 ticks of the last search defers the recompute to a later tick.
+        context.World.LevelData.GameTime = 10;
+        mob.NavigationBackend.RecomputePath();
+
+        cancellation.Cancel();
+        Assert.Equal(NavigationStatus.Cancelled, await move);
+        context.World.LevelData.GameTime = 100;
+        Tick(mob.NavigationBackend);
+        Tick(mob.NavigationBackend);
+
+        Assert.Null(mob.Navigation.Path);
+        Assert.Equal(NavigationStatus.Idle, mob.Navigation.Status);
+        Assert.False(mob.NavigationBackend.IsNavigating);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task NestedClassificationOfTheSameCellSharesTheSearchCache()
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-cache-nested-{Guid.NewGuid():N}");
+        var terrain = new PluginTerrainBody(context.World);
+        var expected = PathTypeClassifier.Static(terrain, 0, 66, 0);
+        using (PathTypeClassifier.CacheDuringSearch(terrain))
+        {
+            // A plugin's block read searches again, and that nested search classifies the cell the outer read is for.
+            PathType? nested = null;
+            var depth = 0;
+            terrain.OnBlock = () =>
+            {
+                if (depth++ == 0)
+                    nested = PathTypeClassifier.Static(terrain, 0, 66, 0);
+                depth--;
+            };
+
+            var outer = PathTypeClassifier.Static(terrain, 0, 66, 0);
+            terrain.OnBlock = null;
+
+            Assert.Equal(expected, nested);
+            Assert.Equal(expected, outer);
+        }
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
     public async Task MaximumFallCannotScanBelowTheLevelsMinimumHeight()
     {
         await using var context = TestServerFactory.CreateServer($"navigation-fall-bound-{Guid.NewGuid():N}");
@@ -282,6 +330,7 @@ public sealed class MobNavigationConcurrency
 #pragma warning restore CS0618
     {
         internal Action OnCost;
+        internal Action OnBlock;
         internal bool Empty;
         internal int MaximumFall = 3;
         public VectorD Position => new(0.5, 65, 0.5);
@@ -306,6 +355,7 @@ public sealed class MobNavigationConcurrency
 
         public IBlock GetBlock(Vector position)
         {
+            OnBlock?.Invoke();
             if (position.Y < level.DimensionType.Element.MinY)
                 throw new InvalidOperationException("The search read below the level's minimum height.");
             if (!Empty && position.Y is 64 or 65)

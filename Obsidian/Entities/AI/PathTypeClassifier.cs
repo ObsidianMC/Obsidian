@@ -26,7 +26,8 @@ internal static class PathTypeClassifier
         if (!cache.TryGetValue(cell, out var type))
         {
             type = ComputeStatic(terrain, x, y, z);
-            cache.Add(cell, type);
+            // A plugin's block read can search again and classify this cell first; the terrain is the same, so is its type.
+            cache.TryAdd(cell, type);
         }
 
         return type;

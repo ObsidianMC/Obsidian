@@ -6,6 +6,8 @@ internal sealed class MobControls(Mob mob) : IMobControls
 {
     public void LookAt(VectorD position, float maxYawChange = 10, float maxPitchChange = 40)
     {
+        if (!double.IsFinite(position.X) || !double.IsFinite(position.Y) || !double.IsFinite(position.Z))
+            throw new ArgumentOutOfRangeException(nameof(position));
         if (!float.IsFinite(maxYawChange) || maxYawChange < 0)
             throw new ArgumentOutOfRangeException(nameof(maxYawChange));
         if (!float.IsFinite(maxPitchChange) || maxPitchChange < 0)
@@ -28,7 +30,15 @@ internal sealed class MobControls(Mob mob) : IMobControls
         mob.MoveControl.MoveTo(position, speed);
     }
 
-    public void Strafe(float forward, float sideways) => mob.MoveControl.Strafe(forward, sideways);
+    public void Strafe(float forward, float sideways)
+    {
+        if (!float.IsFinite(forward))
+            throw new ArgumentOutOfRangeException(nameof(forward));
+        if (!float.IsFinite(sideways))
+            throw new ArgumentOutOfRangeException(nameof(sideways));
+
+        mob.MoveControl.Strafe(forward, sideways);
+    }
 }
 
 public class MoveControl(Mob mob)

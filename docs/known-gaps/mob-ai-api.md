@@ -42,3 +42,5 @@
   outer change, if not cancelled, sets its target when the event returns.
 - The obsolete `IGoal`, `IGoalController`, `IEntity.GoalController`, `INavigator`, `IPathfinder`, `IPathBody` and
   `IEntity.Navigator` stay until the plan's open question 4 is settled.
+- Movement and navigation speeds must be finite and not negative, but have no upper bound, as vanilla's speed
+  modifiers have none. A huge speed, such as `1e30f`, overflows the mob's acceleration.
