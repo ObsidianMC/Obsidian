@@ -33,7 +33,15 @@ public partial class InteractPacket
         if (player is not PlayerBase user)
             return;
 
-        user.Sneaking = this.Sneaking;
+        if (user.Sneaking != this.Sneaking)
+        {
+            var previousPose = user.Pose;
+            user.Sneaking = this.Sneaking;
+            user.UpdatePose();
+            if (user.Pose == previousPose)
+                user.BroadcastFlags(includeSelf: false);
+        }
+
         if (user.FindInteractionTarget(this.EntityId) is not { } entity)
             return;
 

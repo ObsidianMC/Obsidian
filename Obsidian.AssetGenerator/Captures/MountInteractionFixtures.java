@@ -290,7 +290,7 @@ public final class MountInteractionFixtures {
             result.addProperty("toolDamage", user.getMainHandItem().getDamageValue());
             result.addProperty("rider", user.getVehicle() == target);
             result.addProperty("persistent", ((Mob) target).isPersistenceRequired());
-            result.add("drops", drops(level, target));
+            result.add("drops", drops(level, target, Math.max(5, leashDistance(input) + 1)));
             result.add("events", events.deepCopy());
             if (input.has("leash")) {
                 result.addProperty("leashed", ((Leashable) target).isLeashed()
@@ -321,10 +321,14 @@ public final class MountInteractionFixtures {
         }
 
         var follower = EntityTypes.COW.create(level, EntitySpawnReason.COMMAND);
-        follower.setPos(TARGET.add(1, 0, 0));
+        follower.setPos(TARGET.add(leashDistance(input), 0, 0));
         level.addFreshEntity(follower);
         follower.setLeashedTo(target, true);
         return follower;
+    }
+
+    private static double leashDistance(JsonObject input) {
+        return input.has("leashDistance") ? input.get("leashDistance").getAsDouble() : 1;
     }
 
     private static AdvancementHolder registerInteractCriterion(ServerLevel level, ServerPlayer user, JsonObject input)
@@ -345,8 +349,8 @@ public final class MountInteractionFixtures {
         return holder;
     }
 
-    private static JsonArray drops(ServerLevel level, LivingEntity target) {
-        var drops = level.getEntitiesOfClass(ItemEntity.class, target.getBoundingBox().inflate(5));
+    private static JsonArray drops(ServerLevel level, LivingEntity target, double radius) {
+        var drops = level.getEntitiesOfClass(ItemEntity.class, target.getBoundingBox().inflate(radius));
         drops.sort(java.util.Comparator.comparing((ItemEntity drop) -> item(drop.getItem()))
             .thenComparingDouble(Entity::getX).thenComparingDouble(Entity::getY).thenComparingDouble(Entity::getZ));
         var result = new JsonArray();

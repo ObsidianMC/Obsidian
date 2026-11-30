@@ -85,9 +85,19 @@ public partial class Mob
         var bounds = CurrentBox;
         var center = (bounds.Min + bounds.Max) * 0.5;
         var margin = new VectorD(16);
-        var attached = level.EntitiesIn(center - margin, center + margin)
+        var min = center - margin;
+        var max = center + margin;
+        var attached = level.Regions.Values.OfType<Region>()
+            .SelectMany(region => region.Entities.Values)
             .OfType<Mob>()
             .Where(mob => ReferenceEquals(mob.LeashHolder, this))
+            .Where(mob =>
+            {
+                var box = mob.CurrentBox;
+                return box.Min.X < max.X && box.Max.X > min.X
+                    && box.Min.Y < max.Y && box.Max.Y > min.Y
+                    && box.Min.Z < max.Z && box.Max.Z > min.Z;
+            })
             .ToArray();
 
         List<VectorD>? drops = null;

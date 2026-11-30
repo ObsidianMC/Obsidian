@@ -43,6 +43,8 @@ by `brushing.json` and `armor_stand_use.json` (see [scenario captures](../scenar
 - **Other entities' interactions.** Armor stand use and mob shearing each handle the success swing and
   `player_interacted_with_entity` trigger. Equipment shearing also awards `player_sheared_equipment`.
   Ordinary mob use returns whether the mob used the click and emits `entity_interact` on success.
+- **Busy inventory on a mob click.** When the inventory is busy both at capture and at dispatch, the click follows
+  the ordinary mob-use path. Direct dispatch has only the dispatch-time inventory check.
 - **Equipment packets come sooner.** Vanilla sends a stand's changed equipment from its next tick; Obsidian sends the
   changed slot when the use commits. The packets are the same.
 - **Renaming with a name tag.** A name tag passes the stand's own use, as vanilla's does, and goes to the held item's

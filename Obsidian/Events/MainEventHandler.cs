@@ -80,11 +80,11 @@ public sealed partial class MainEventHandler : MinecraftEventHandler
             ? await ArmorStandUse.CaptureAsync(user, hand, e.TargetPosition)
             : null;
         var mobUse = e.Entity is Mob { HasAi: true, Level: AbstractLevel mobLevel } && e.Player is PlayerBase actor
-            ? await MobUse.CaptureAsync(actor, mobLevel, hand, e.Sneaking)
+            ? MobUse.TryCapture(actor, mobLevel, hand, e.Sneaking)
             : null;
 
         // The entity's interaction and the item's use run on the entity's level tick, like the entity's own tick.
-        ValueTask Interact() => InteractWithEntityAsync(e.Player, e.Entity, hand, standUse, mobUse);
+        ValueTask Interact() => InteractWithEntityAsync(e.Player, e.Entity, hand, standUse, mobUse, e.Sneaking);
         if ((mobUse?.Level ?? e.Entity.Level) is AbstractLevel level)
             level.EnqueueEntityAction(Interact);
         else
@@ -95,11 +95,18 @@ public sealed partial class MainEventHandler : MinecraftEventHandler
     /// A player's use of an entity (right-clicking it) with the item in <paramref name="hand"/>.
     /// </summary>
     internal static async ValueTask InteractWithEntityAsync(IPlayer player, IEntity entity, InteractionHand hand,
-        ArmorStandUse? standUse = null, MobUse? mobUse = null)
+        ArmorStandUse? standUse = null, MobUse? mobUse = null, bool? secondaryAction = null)
     {
-        // Vanilla's equipment shearing consumes the click before the mob's own interaction and its game event.
-        if (entity is Mob mobWithShears && mobUse is not null && await mobWithShears.TryHandleShearsAsync(mobUse))
-            return;
+        if (entity is Mob { HasAi: true } target)
+        {
+            target.BeginPlayerInteraction(player);
+            if (mobUse is null && player is PlayerBase actor && target.Level is AbstractLevel level)
+                mobUse = MobUse.TryCapture(actor, level, hand, secondaryAction ?? actor.Sneaking);
+
+            // Vanilla's equipment shearing consumes the click before the mob's own interaction and its game event.
+            if (mobUse is not null && await target.TryHandleShearsAsync(mobUse))
+                return;
+        }
 
         // Like vanilla's Player.interactOn, the entity's own interaction goes first, and the held item is used on a
         // living entity only when the entity didn't use the interaction. A plugin's projectile or object does what
@@ -111,9 +118,9 @@ public sealed partial class MainEventHandler : MinecraftEventHandler
             IPlayerInteractable interactable when player is PlayerBase user => await interactable.InteractAsync(user, hand),
             // Like vanilla's Mob.interact, leads come before the mob's own interaction.
             Mob { HasAi: true } mob => player is PlayerBase leader && await mob.UseLeashAsync(leader, hand)
-                || (mobUse is null
-                    ? await mob.InteractAsync(player, hand)
-                    : await mob.InteractWithSecondaryUseAsync(player, hand, mobUse.SecondaryAction))
+                || (secondaryAction is bool secondary
+                    ? await mob.InteractWithSecondaryUseAsync(player, hand, secondary)
+                    : await mob.InteractAsync(player, hand))
                 || await AgeLocks.TryToggleAsync(mob, player, hand),
             _ => false
         };

@@ -237,6 +237,48 @@
       }
     },
     {
+      "name": "camel_outgoing_lead_six_blocks_away",
+      "kind": "shear",
+      "entity": "camel",
+      "leash": "outgoing",
+      "leashDistance": 6,
+      "resetSeed": 9139,
+      "observed": {
+        "saddle": "minecraft:saddle",
+        "sounds": [
+          {
+            "id": "minecraft:item.shears.snip",
+            "source": "player",
+            "x": 68,
+            "y": 516,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": 8749938194005881574
+          }
+        ],
+        "nextEntityInt": -67399363,
+        "nextSoundInt": 454020905,
+        "body": "minecraft:air",
+        "toolDamage": 1,
+        "rider": false,
+        "persistent": false,
+        "drops": [
+          {
+            "id": "minecraft:lead",
+            "count": 1,
+            "x": 14.5,
+            "y": 64.0,
+            "z": 8.5
+          }
+        ],
+        "events": [
+          "minecraft:shear"
+        ],
+        "leashed": false
+      }
+    },
+    {
       "name": "camel_hand_changed_before_action",
       "kind": "shear",
       "entity": "camel",

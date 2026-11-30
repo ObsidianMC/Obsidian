@@ -96,6 +96,12 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
             Rider.AddPotionEffect((int)PotionEffect.BreathOfTheNautilus - 1, 200, 0, EntityEffectFlags.ShowIcon);
     }
 
+    internal override void BeginPlayerInteraction(IPlayer player)
+    {
+        if (player.GameMode != GameMode.Spectator)
+            PersistenceRequired = true;
+    }
+
     internal override ValueTask<bool> InteractWithSecondaryUseAsync(
         IPlayer player, InteractionHand hand, bool secondaryAction) =>
         FeedInteractionAsync(player, hand, secondaryAction);

@@ -12,14 +12,17 @@ internal sealed record MobUse(
     PlayerBase Player, AbstractLevel Level, InteractionHand Hand, bool SecondaryAction, int Slot,
     ItemStack? Item, ItemStack? UsedItem)
 {
-    internal static async ValueTask<MobUse> CaptureAsync(
+    internal static MobUse? TryCapture(
         PlayerBase player, AbstractLevel level, InteractionHand hand, bool secondaryAction)
     {
-        var slot = hand == InteractionHand.OffHand ? 45 : player.CurrentHeldItemSlot;
-        using (await player.Inventory.LockAsync())
+        if (!player.Inventory.TryLock(out var handLock))
+            return null;
+
+        using (handLock)
         {
+            var slot = hand == InteractionHand.OffHand ? 45 : player.CurrentHeldItemSlot;
             var item = player.Inventory.GetItem(slot);
-            var copy = item is null ? null : new ItemStack(item, item.Count);
+            var copy = item is { Count: > 0, Holder.Id: ItemIds.Shears } ? new ItemStack(item, item.Count) : null;
             return new MobUse(player, level, hand, secondaryAction, slot, item, copy);
         }
     }
@@ -174,6 +177,11 @@ public partial class Mob
 
     private sealed record ShearedEquipment(EquipmentSlot Slot, ItemStack Item, string Sound, VectorD DropPosition);
 
+    // Vanilla's interaction entry can do species-specific work before the shared mob action.
+    internal virtual void BeginPlayerInteraction(IPlayer player)
+    {
+    }
+
     /// <summary>Apply the packet's secondary use to mobs that handle it.</summary>
     internal virtual ValueTask<bool> InteractWithSecondaryUseAsync(
         IPlayer player, InteractionHand hand, bool secondaryAction) => InteractAsync(player, hand);
@@ -181,7 +189,13 @@ public partial class Mob
     /// <summary>Handles a shears click or refuses an expired click before ordinary mob use can run.</summary>
     internal async ValueTask<bool> TryHandleShearsAsync(MobUse use)
     {
+        if (use.UsedItem is not { Count: > 0, Holder.Id: ItemIds.Shears })
+            return false;
+
         var player = use.Player;
+        if (player.GameMode == GameMode.Spectator)
+            return true;
+
         var level = use.Level;
         var position = Position;
         if (!TryCommitMobUse(use, out var removal, out var leads))
@@ -244,10 +258,6 @@ public partial class Mob
                 {
                     return false;
                 }
-
-                // Both native overrides mark persistence before dispatching the interaction.
-                if (this is CamelHusk or Nautilus)
-                    PersistenceRequired = true;
 
                 if (held is not { Count: > 0, Holder.Id: ItemIds.Shears } shears)
                     return true;

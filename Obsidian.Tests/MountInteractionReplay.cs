@@ -134,7 +134,8 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
         finally
         {
             user.LeaveVehicle();
-            foreach (var resident in world.GetNonPlayerEntitiesInRange(target, 6).ToArray())
+            var cleanupRange = Math.Max(6, LeashDistance(input) + 1);
+            foreach (var resident in world.GetNonPlayerEntitiesInRange(target, cleanupRange).ToArray())
                 await world.DestroyEntityAsync(resident);
 
             if (water)
@@ -259,7 +260,8 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
 
         var body = ItemName(mount.GetEquipment(EquipmentSlot.Body));
         var toolDamage = user.GetHeldItem()?.Damage ?? 0;
-        var drops = world.GetNonPlayerEntitiesInRange(target, 5).OfType<ItemEntity>()
+        var dropRange = Math.Max(5, LeashDistance(input) + 1);
+        var drops = world.GetNonPlayerEntitiesInRange(target, dropRange).OfType<ItemEntity>()
             .OrderBy(entity => ItemName(entity.Item), StringComparer.Ordinal)
             .ThenBy(entity => entity.Position.X).ThenBy(entity => entity.Position.Y).ThenBy(entity => entity.Position.Z)
             .Select(entity => new
@@ -298,27 +300,28 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
         {
             Level = world,
             EntityId = Server.GetNextEntityId(),
-            Position = target + new VectorD(1, 0, 0)
+            Position = target + new VectorD(LeashDistance(input), 0, 0)
         };
         Assert.True(world.TryAddEntity(cow));
         cow.LeashTo(mount);
         return cow;
     }
 
+    private static float LeashDistance(JsonElement input) =>
+        input.TryGetProperty("leashDistance", out var distance) ? distance.GetSingle() : 1;
+
     private static async Task ShearsClickAsync(WorldData.World world, ServerPlayer user, Mob mount, JsonElement input)
     {
         var guard = input.TryGetProperty("queueGuard", out var queued) ? queued.GetString() : null;
-        var shears = new ItemStack(ItemsRegistry.Shears);
         var slot = user.CurrentHeldItemSlot;
-        if (guard != "changed")
-            user.Inventory.SetItem(slot, shears);
+        user.Inventory.SetItem(slot, new ItemStack(ItemsRegistry.Shears));
 
         await SendClickAsync(user, mount, 1, Flag(input, "secondaryAction"));
 
         // Inject changes between the click and the queue, an Obsidian-only boundary.
         user.Sneaking = false;
         if (guard == "changed")
-            user.Inventory.SetItem(slot, shears);
+            user.Inventory.SetItem(slot, new ItemStack(ItemsRegistry.Shears));
         if (guard == "removed")
             await world.DestroyEntityAsync(mount);
 
