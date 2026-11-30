@@ -60,7 +60,8 @@ internal class GroundNodeEvaluator(IPathBody body) : INodeEvaluator
 {
     private readonly Dictionary<Vector, PathNode> nodes = [];
     private readonly PathNodePool nodePool = new();
-    private readonly Dictionary<Vector, (PathType Type, float Cost)> cells = [];
+    private readonly Dictionary<long, (PathType Type, float Cost)> cells = [];
+    private Dictionary<Vector, (PathType Type, float Cost)>? unpackedCells;
 
     // Direction.Plane.HORIZONTAL: north, east, south, west. Each diagonal pairs a direction with the next one
     // clockwise.
@@ -90,6 +91,7 @@ internal class GroundNodeEvaluator(IPathBody body) : INodeEvaluator
         nodes.Clear();
         nodePool.Reset();
         cells.Clear();
+        unpackedCells?.Clear();
         width = body.Dimension.Width;
         height = body.Dimension.Height;
         stepHeight = body.StepHeight;
@@ -468,12 +470,27 @@ internal class GroundNodeEvaluator(IPathBody body) : INodeEvaluator
     /// </summary>
     protected (PathType Type, float Cost) Classify(Vector cell)
     {
-        if (cells.TryGetValue(cell, out var known))
+        // A signed 26/12/26-bit cell covers Minecraft's coordinates. Keep all other plugin coordinates exact too.
+        if (cell.X is < -33554432 or > 33554431 || cell.Z is < -33554432 or > 33554431
+            || cell.Y is < -2048 or > 2047)
+        {
+            unpackedCells ??= [];
+            if (unpackedCells.TryGetValue(cell, out var unpacked))
+                return unpacked;
+
+            unpacked = Evaluate(cell);
+            unpackedCells.TryAdd(cell, unpacked);
+            return unpacked;
+        }
+
+        var key = ((long)(cell.X & 0x3ffffff) << 38)
+            | ((long)(cell.Z & 0x3ffffff) << 12) | (uint)(cell.Y & 0xfff);
+        if (cells.TryGetValue(key, out var known))
             return known;
 
         known = Evaluate(cell);
         // A plugin's cost can search again; the terrain is the same, so is its answer.
-        cells.TryAdd(cell, known);
+        cells.TryAdd(key, known);
         return known;
     }
 
