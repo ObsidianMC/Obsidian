@@ -136,8 +136,8 @@ species tick, and replaces its known-gaps entries with what's still left.
 
 | # | PR | Size | What the capture proves |
 |---|---|---|---|
-| 1 | **Core:** memories, saving, sensors, activities, behaviours, gates, level random, tick placement; generated memory and sensor registries; capture plumbing (level and gate seeds; construction, spawn and reload); a brain workload in `Obsidian.MobAiBench`. Public: `MemoryKey<T>`, `IMob.Memories`, `VanillaMemories` | L | A test brain: memory states, time to live 0, 1 and permanent, empty collections, same-priority order, start-and-tick in one tick, exit erasure, all three random streams; a timed start, a rejected start, a one-shot and a gate whose children all fail; `Brain` NBT load and save |
-| 2 | **Shared animal behaviours and the tadpole:** look and walk targets, swim strolls, cooldown counters, panic, temptation. Public: plugin behaviours and sensors through `IAiBuilder` | M–L | Tadpole, keeping its inherited fish goals: idle swim, tempted, cooldown, hurt and panic, recovery. The tempting player comes from the level's player list (`TemptingSensor.java:40`), which today's harness already fills, so PR 2 needs no world-tick mode |
+| 1 | **Core:** memories, saving, sensors, activities, behaviours, gates, level random, tick placement; generated memory and sensor registries; capture plumbing (level and gate seeds; construction, spawn and reload). Public: `MemoryKey<T>`, `IMob.Memories`, `VanillaMemories` | L | A test brain: memory states, time to live 0, 1 and permanent, empty collections, same-priority order, start-and-tick in one tick, exit erasure, all three random streams; a timed start, a rejected start, a one-shot and a gate whose children all fail; `Brain` NBT load and save |
+| 2 | **Shared animal behaviours and the tadpole:** look and walk targets, swim strolls, cooldown counters, panic, temptation; a brain workload of tadpoles in `Obsidian.MobAiBench`. Public: plugin behaviours and sensors through `IAiBuilder` | M–L | Tadpole, keeping its inherited fish goals: idle swim, tempted, cooldown, hurt and panic, recovery. The tempting player comes from the level's player list (`TemptingSensor.java:40`), which today's harness already fills, so PR 2 needs no world-tick mode |
 | 3 | **Camel and camel husk**, adding land strolls, adult following and breeding | M | Sitting and standing, refusal, a land stroll, temptation, panic, following an adult, breeding (the first capture with registered mob actors in the level's entity storage, ticked by the level, since the nearest-living scan queries it: `NearestLivingEntitySensor.java:17`, `CamelAi.java:68`); with a passenger the brain keeps running, but while a player steers it the brain step is skipped (`AbstractHorse.java:963`, `LivingEntity.java:3074`) |
 | 4 | **Armadillo; baby happy ghast**, adding flying strolls | M each | Armadillo: stale scare perception, the 80-tick memory, roll, peek and unroll. Ghastling: player and adult preference, flying strolls and panic, growing up |
 | 5 | **Shared combat; zoglin and creaking** | M | Acquire, chase, hit, lose the target; creaking watched and unwatched (its heart rules stay a known gap if not covered) |
@@ -168,9 +168,10 @@ tickets and village distances), which `AbstractLevel.Villages.cs`'s claim dictio
 - **Systems outside the brain.** Many mobs also need POIs, game-event timing, item and container transactions or
   species mechanics that a brain alone doesn't fix. Each mob PR names what it leaves out in known-gaps.
 - **Performance.** Sensors on staggered schedules, shared spatial queries, no per-behaviour scans. Measure with
-  `Obsidian.MobAiBench` and the load test before and after PR 1 and the villager PRs. The bench today runs only
-  goal mobs (`Obsidian.MobAiBench/Scenario.cs:96`), so PR 1 adds a workload with active sensors, and the villager PRs
-  one with villagers.
+  `Obsidian.MobAiBench` and the load test before and after PR 2 and the villager PRs. The bench today runs only
+  goal mobs (`Obsidian.MobAiBench/Scenario.cs:96`) and reaches the server only through its public API. PR 1 has only
+  a test brain, so PR 2 adds a workload of tadpoles, the first mob with real sensors, and the villager PRs one with
+  villagers.
 - **API.** `MemoryKey<T>`, `IMob.Memories` and `VanillaMemories` are public once PR 1 lands; the behaviour and sensor
   API once PR 2 does.
 
