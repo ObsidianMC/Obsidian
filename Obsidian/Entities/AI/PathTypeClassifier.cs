@@ -10,8 +10,20 @@ internal static class PathTypeClassifier
 {
     private const int AirStateId = 0;
 
-    /// <summary>The own-state type of a block state, before any surroundings are considered.</summary>
-    public static PathType Base(int stateId) => PathTypeStates.Get(stateId);
+    /// <summary>
+    /// The own-state type of a block state, before any surroundings are considered. A plugin block's states lie past
+    /// vanilla's table and take the type of the vanilla template their shapes come from
+    /// (<see cref="BlocksRegistry.TemplateStateOf"/>): stone's, glass's or cobweb's.
+    /// </summary>
+    public static PathType Base(int stateId)
+    {
+        if (stateId >= 0 && stateId < PathTypeStates.Count)
+            return PathTypeStates.Get(stateId);
+
+        return BlocksRegistry.TryGetPluginBlock(stateId, out var type)
+            ? PathTypeStates.Get(BlocksRegistry.TemplateStateOf(type))
+            : PathType.BLOCKED;
+    }
 
     /// <summary>
     /// Vanilla <c>getPathTypeStatic</c>: an air cell above a special block takes that block's danger type; otherwise an
