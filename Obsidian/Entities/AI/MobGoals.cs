@@ -838,7 +838,7 @@ public sealed class TemptGoal : NavigationGoal
     private const double StopDistance = 2.5;
     private const double ScareDistance = 6;
 
-    private readonly Animal pig;
+    private readonly Animal mob;
     private readonly Func<Obsidian.API.Inventory.ItemStack?, bool> food;
     private IPlayer? player;
     private int calmDown;
@@ -848,15 +848,15 @@ public sealed class TemptGoal : NavigationGoal
     private float playerPitch;
     private float playerYaw;
 
-    public TemptGoal(Animal pig, Func<Obsidian.API.Inventory.ItemStack?, bool> food, double speed = 1.2)
-        : base(pig, speed)
+    public TemptGoal(Animal mob, Func<Obsidian.API.Inventory.ItemStack?, bool> food, double speed = 1.2)
+        : base(mob, speed)
     {
-        this.pig = pig;
+        this.mob = mob;
         this.food = food;
     }
 
-    public TemptGoal(Animal pig, Func<Obsidian.API.Inventory.ItemStack?, bool> food, float speed)
-        : this(pig, food, (double)speed)
+    public TemptGoal(Animal mob, Func<Obsidian.API.Inventory.ItemStack?, bool> food, float speed)
+        : this(mob, food, (double)speed)
     {
     }
 
@@ -894,14 +894,14 @@ public sealed class TemptGoal : NavigationGoal
 
         // TemptGoal's targeting: the tempt range attribute, scaled by how visible the player is, without sight. A
         // range of 0 or less sets no distance limit, as TargetingConditions tests distance only for a positive range.
-        var range = pig.GetAttributeValueDouble("minecraft:tempt_range");
+        var range = mob.GetAttributeValueDouble("minecraft:tempt_range");
         // Keep the float query broad enough even after it squares the radius. The exact test below uses the double.
         var candidates = range > 0
-            ? pig.Level.GetPlayersInRange(pig.Position, MathF.BitIncrement((float)Math.Max(range, 2)))
-            : pig.Level.Players.Values;
+            ? mob.Level.GetPlayersInRange(mob.Position, MathF.BitIncrement((float)Math.Max(range, 2)))
+            : mob.Level.Players.Values;
         player = candidates
-            .Where(target => IsTempting(target) && (range <= 0 || TargetVisibility.InRange(pig, target, range)))
-            .MinBy(target => (target.Position - pig.Position).MagnitudeSquared());
+            .Where(target => IsTempting(target) && (range <= 0 || TargetVisibility.InRange(mob, target, range)))
+            .MinBy(target => (target.Position - mob.Position).MagnitudeSquared());
         return player != null && (Allowed is null || Allowed());
     }
 
@@ -922,7 +922,7 @@ public sealed class TemptGoal : NavigationGoal
     // moved more than 0.1 blocks from where they stood, or turned more than 5 degrees either way since the last check.
     private bool ScaredBy(IPlayer target)
     {
-        if ((target.Position - pig.Position).MagnitudeSquared() < ScareDistance * ScareDistance)
+        if ((target.Position - mob.Position).MagnitudeSquared() < ScareDistance * ScareDistance)
         {
             if ((target.Position - playerPosition).MagnitudeSquared() > 0.010000000000000002)
                 return true;
@@ -948,8 +948,8 @@ public sealed class TemptGoal : NavigationGoal
 
     public override ValueTask TickAsync()
     {
-        pig.LookControl.LookAt(player!, pig.MaxHeadYawOffset + 20, pig.MaxHeadPitch);
-        if ((player!.Position - pig.Position).MagnitudeSquared() < StopDistance * StopDistance)
+        mob.LookControl.LookAt(player!, mob.MaxHeadYawOffset + 20, mob.MaxHeadPitch);
+        if ((player!.Position - mob.Position).MagnitudeSquared() < StopDistance * StopDistance)
             Navigation.Stop();
         else
             MoveTo(player);
@@ -967,7 +967,7 @@ public sealed class TemptGoal : NavigationGoal
     }
 }
 
-public sealed class FollowParentGoal(Animal pig) : NavigationGoal(pig, 1.1)
+public sealed class FollowParentGoal(Animal mob) : NavigationGoal(mob, 1.1)
 {
     private Animal? parent;
     private long nextPathTick;
@@ -985,29 +985,29 @@ public sealed class FollowParentGoal(Animal pig) : NavigationGoal(pig, 1.1)
 
     public override bool CanStart()
     {
-        if (!pig.IsBaby)
+        if (!mob.IsBaby)
             return false;
-        parent = pig.GetEntitiesNear(16).OfType<Animal>().Where(target => target.Type == pig.Type && !target.IsBaby && target.Alive && !target.IsRemoved &&
-            Math.Abs(target.Position.X - pig.Position.X) <= 8 + pig.Dimension.Width &&
-            Math.Abs(target.Position.Y - pig.Position.Y) <= 4 + pig.Dimension.Height &&
-            Math.Abs(target.Position.Z - pig.Position.Z) <= 8 + pig.Dimension.Width)
-            .MinBy(target => (target.Position - pig.Position).MagnitudeSquared());
-        return parent != null && (parent.Position - pig.Position).MagnitudeSquared() >= 9;
+        parent = mob.GetEntitiesNear(16).OfType<Animal>().Where(target => target.Type == mob.Type && !target.IsBaby && target.Alive && !target.IsRemoved &&
+            Math.Abs(target.Position.X - mob.Position.X) <= 8 + mob.Dimension.Width &&
+            Math.Abs(target.Position.Y - mob.Position.Y) <= 4 + mob.Dimension.Height &&
+            Math.Abs(target.Position.Z - mob.Position.Z) <= 8 + mob.Dimension.Width)
+            .MinBy(target => (target.Position - mob.Position).MagnitudeSquared());
+        return parent != null && (parent.Position - mob.Position).MagnitudeSquared() >= 9;
     }
 
     public override bool CanContinue()
     {
-        if (!pig.IsBaby || parent == null || !parent.Alive || parent.IsRemoved || parent.Level != pig.Level)
+        if (!mob.IsBaby || parent == null || !parent.Alive || parent.IsRemoved || parent.Level != mob.Level)
             return false;
-        var distance = (parent.Position - pig.Position).MagnitudeSquared();
+        var distance = (parent.Position - mob.Position).MagnitudeSquared();
         return distance is >= 9 and <= 256;
     }
 
     public override ValueTask TickAsync()
     {
-        if (pig.AiTick >= nextPathTick)
+        if (mob.AiTick >= nextPathTick)
         {
-            nextPathTick = pig.AiTick + 10;
+            nextPathTick = mob.AiTick + 10;
             MoveTo(parent!);
         }
         return default;
@@ -1019,7 +1019,7 @@ public sealed class FollowParentGoal(Animal pig) : NavigationGoal(pig, 1.1)
     }
 }
 
-public sealed class BreedGoal(Animal pig) : NavigationGoal(pig, 1)
+public sealed class BreedGoal(Animal mob) : NavigationGoal(mob, 1)
 {
     private Animal? mate;
     private long startTick;
@@ -1038,26 +1038,26 @@ public sealed class BreedGoal(Animal pig) : NavigationGoal(pig, 1)
 
     public override bool CanStart()
     {
-        if (!pig.CanBreed)
+        if (!mob.CanBreed)
             return false;
-        mate = pig.GetEntitiesNear(8).OfType<Animal>().Where(pig.CanMateWith)
-            .MinBy(target => (target.Position - pig.Position).MagnitudeSquared());
+        mate = mob.GetEntitiesNear(8).OfType<Animal>().Where(mob.CanMateWith)
+            .MinBy(target => (target.Position - mob.Position).MagnitudeSquared());
         return mate != null;
     }
 
     public override ValueTask StartAsync()
     {
-        startTick = pig.AiTick;
+        startTick = mob.AiTick;
         return default;
     }
-    public override bool CanContinue() => pig.CanBreed && mate != null && mate.CanBreed && mate.Level == pig.Level && pig.AiTick - startTick < 60;
+    public override bool CanContinue() => mob.CanBreed && mate != null && mate.CanBreed && mate.Level == mob.Level && mob.AiTick - startTick < 60;
 
     public override ValueTask TickAsync()
     {
-        pig.LookControl.LookAt(mate!);
+        mob.LookControl.LookAt(mate!);
         MoveTo(mate!);
-        if (pig.AiTick - startTick >= 59 && (mate!.Position - pig.Position).MagnitudeSquared() < 9)
-            pig.BreedWith(mate);
+        if (mob.AiTick - startTick >= 59 && (mate!.Position - mob.Position).MagnitudeSquared() < 9)
+            mob.BreedWith(mate);
         return default;
     }
 
@@ -1068,7 +1068,7 @@ public sealed class BreedGoal(Animal pig) : NavigationGoal(pig, 1)
     }
 }
 
-public sealed class NearestAttackableTargetGoal(PathfinderMob zombie, Func<IEntity, bool> predicate, bool mustSee = true) : Goal
+public sealed class NearestAttackableTargetGoal(PathfinderMob mob, Func<IEntity, bool> predicate, bool mustSee = true) : Goal
 {
     private IEntity? candidate;
     private int unseenTicks;
@@ -1086,36 +1086,36 @@ public sealed class NearestAttackableTargetGoal(PathfinderMob zombie, Func<IEnti
 
     public override bool CanStart()
     {
-        if (zombie.Random.Next(5) != 0)
+        if (mob.Random.Next(5) != 0)
             return false;
-        candidate = zombie.Level.GetEntitiesInRange(zombie.Position, zombie.FollowRange, predicate)
-            .Where(target => zombie.IsValidTarget(target) && (!mustSee || zombie.CanSee(target)))
-            .MinBy(target => (target.Position - zombie.Position).MagnitudeSquared());
+        candidate = mob.Level.GetEntitiesInRange(mob.Position, mob.FollowRange, predicate)
+            .Where(target => mob.IsValidTarget(target) && (!mustSee || mob.CanSee(target)))
+            .MinBy(target => (target.Position - mob.Position).MagnitudeSquared());
         return candidate != null;
     }
 
     public override async ValueTask StartAsync()
     {
-        await zombie.ChangeTargetAsync(candidate, TargetReason.NearestTarget);
+        await mob.ChangeTargetAsync(candidate, TargetReason.NearestTarget);
         unseenTicks = 0;
     }
 
     public override bool CanContinue()
     {
-        var target = zombie.AttackTarget;
-        if (target == null || !zombie.IsValidTarget(target) ||
-            (target.Position - zombie.Position).MagnitudeSquared() > zombie.FollowDistance * zombie.FollowDistance)
+        var target = mob.AttackTarget;
+        if (target == null || !mob.IsValidTarget(target) ||
+            (target.Position - mob.Position).MagnitudeSquared() > mob.FollowDistance * mob.FollowDistance)
         {
             return false;
         }
 
-        unseenTicks = !mustSee || zombie.CanSee(target) ? 0 : unseenTicks + 2;
+        unseenTicks = !mustSee || mob.CanSee(target) ? 0 : unseenTicks + 2;
         return unseenTicks <= 60;
     }
 
     public override void Stop()
     {
-        zombie.ClearTarget();
+        mob.ClearTarget();
         candidate = null;
     }
 }
