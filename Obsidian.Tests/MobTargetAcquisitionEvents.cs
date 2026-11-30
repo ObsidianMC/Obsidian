@@ -228,6 +228,44 @@ public sealed class MobTargetAcquisitionEvents
     }
 
     [Theory(Timeout = TestServerFactory.TestTimeout)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AGuardianLosingSightRaisesACancellableForgottenEvent(bool cancel)
+    {
+        await using var context = CreateServer("guardian-hidden-target");
+        var guardian = (Guardian)context.World.SpawnEntity(Center(0, 0), EntityType.Guardian);
+        var player = Player(context, Center(6, 0));
+        guardian.AttackTarget = player;
+        var attack = new GuardianAttackGoal(guardian);
+        await attack.StartAsync();
+        var health = player.Health;
+        var seen = Record(context, _ => cancel);
+
+        for (var y = 0; y <= 3; y++)
+        {
+            for (var z = -1; z <= 1; z++)
+                context.World.BlockUpdates.SetBlock(origin + new Vector(3, y, z), BlocksRegistry.Stone, Quiet);
+        }
+
+        // Repeated cancelled drops keep the target but must return before charging or dealing beam damage.
+        const int hiddenTicks = 100;
+        for (var tick = 0; tick < hiddenTicks; tick++)
+            await attack.TickAsync();
+
+        Assert.Same(cancel ? player : null, guardian.Target);
+        Assert.Equal(cancel ? hiddenTicks : 1, seen.Count);
+        Assert.All(seen, targeting =>
+        {
+            Assert.Same(guardian, targeting.Mob);
+            Assert.Equal(TargetReason.Forgotten, targeting.Reason);
+            Assert.Same(player, targeting.PreviousTarget);
+            Assert.Null(targeting.Target);
+        });
+        Assert.Equal(0, guardian.BeamTarget);
+        Assert.Equal(health, player.Health);
+    }
+
+    [Theory(Timeout = TestServerFactory.TestTimeout)]
     [InlineData("removed")]
     [InlineData("transferred")]
     [InlineData("unregistered")]

@@ -1234,12 +1234,16 @@ Each `cases` entry is both input and captured output:
 | Field | Meaning |
 | --- | --- |
 | `name` | Stable case name |
-| `start` | Adult zombie position `[x, y, z]`, grounded, without finalizing a spawn or ticking AI |
+| `start` | Mob position `[x, y, z]`, without finalizing a spawn or ticking AI |
+| `mob` | Entity type, `zombie` when omitted; created as an adult |
+| `airborne`, `inWater` | The mob is not on the ground; the mob's fluid state is refreshed and must report water |
+| `canOpenDoors`, `canFloat` | Set on the node evaluator before the search, as navigation does from its own settings |
 | `target` | Integer target node `[x, y, z]`, passed directly to `PathFinder.findPath` |
 | `followRange`, `requiredLength` | Maximum search length is their maximum; required length normally defaults to 16 |
 | `multiplier` | Multiplies the visit budget, after flooring maximum length times 16 |
 | `reach` | Manhattan node distance accepted at the target; ordinary movement uses 1 and melee uses 0 |
-| `fills` | Ordered inclusive `min`/`max` boxes of `stone` or source `water` over the base terrain |
+| `fills` | Ordered inclusive `min`/`max` boxes of any block state, such as `stone` or `snow[layers=3]` |
+| `blocks` | Ordered single `pos`/`state` writes after the fills, for multi-block states such as doors |
 | `nodes` | Captured whole-cell path nodes, in travel order |
 | `reached` | Vanilla's `Path.canReach()` |
 | `visited` | Debug closed-set size plus the reached node, which vanilla omits from that set |
@@ -1248,7 +1252,12 @@ The base terrain is stone at y=64, x=-24..80, z=-24..24, with air at y=63 and y=
 that terrain and invalidates vanilla's path-type cache before searching. No mob is ticked and path searches draw
 no randomness. Captures cover flat ground, default reach, step-up, a wall detour, two scaled visit caps on long
 paths, elevated unreachable targets, water malus, a larger follow range, a larger required length, a symmetric
-partial path and the walked-length cutoff around a wall. The long-path caps process 63 and 31 nodes with budgets
+partial path and the walked-length cutoff around a wall. Further cases cover a ravager and an iron golem in the
+open, near lava and in one- and two-block gaps; wooden and iron doors, open and closed, for a zombie and for a villager
+that opens doors; fence corners for a chicken, a zombie and a ravager; bottom slabs, a slab staircase, stairs, open
+and closed trapdoors on the floor and ceiling and a trapdoor step; honey, soul sand and snow layers whose heights
+compete with full blocks; and a floating mob at the water surface, a sinking one and airborne starts over stone and
+a slab. The long-path caps process 63 and 31 nodes with budgets
 64 and 32, respectively: vanilla increments the counter before testing the cap. The best discovered frontier node
 can be in the returned path without having been visited.
 
@@ -1272,12 +1281,32 @@ from `(3.5,65,0.5)` to the original target with reach 0. A second wall change at
 throttle with an explicit `stop`: `explicit_stop_210` and `stopped_deferred_220` have no path, and
 `stopped_recomputed_221` records the resumed search. The target remains `(9,65,0)` throughout both sequences.
 
-`VanillaNavigationPaths.ReplayNativePathSearches` replays the searches and all update checkpoints in one test,
-comparing every node, reached flag, visited count and navigation progress. It reuses searchers across range/length
-changes. Block checkpoints go through Obsidian's committed block writes and queued entity-action phase. The
-fixture is embedded, so this test alone supports an artifacts directory outside the checkout. Other tests in the
-requested navigation/plugin subset locate repository fixtures by walking upward from the binary: use an artifacts
-directory inside the worktree for that subset, for example `--artifacts-path .artifacts/navigation`.
+`navigation` records coordinate requests through a registered zombie's `GroundPathNavigation.moveTo`, which
+moves the target onto the terrain surface before searching. Each case has `start`, `fills`, `reach` and either a
+`request` coordinate or a `targetEntity` position, an entity in the air at that point. `unloaded` marks a request
+whose chunk the probe checks is not loaded. The case records the checkpoint fields above, so `target` is the
+adjusted cell: elevated and floor-level requests land on the surface, a buried request rises out of a column, a
+slab target rises above the slab, water keeps its cell, an empty column rises above the build height and an
+unloaded chunk gives no path or target.
+
+`stuck` records stuck detection from `start` with ordered `steps`. A step may set the game `time`, the mob's
+`position` and its control `speed` (`Mob.setSpeed`), request `moveTo` with reach 1, then run `ticks` navigation
+ticks; navigation ticks do not advance game time. Each step then records the checkpoint fields. The steps cover a
+game-time jump on one node, a speed raised before the node timeout, the timeout itself, a slow request stuck by the
+100-tick displacement check, a mob that keeps moving past that check, and a speed drop that makes it stuck.
+
+`mounts` records the malus a passenger reads for every path type. Each case names a `vehicle` and `passenger`
+entity type, `vehicleNoAi` for a vehicle without AI, whether the passenger is the `controlled` vehicle's
+controlling passenger, and `malus`, the passenger's `getPathfindingMalus` for each path type. A zombie steering a
+strider takes the strider's malus; a strider without AI, a slime rider and a pig leave the zombie's own.
+
+`VanillaNavigationPaths.ReplayNativePathSearches` replays the searches, update checkpoints, requests, stuck steps
+and mounts in one test, comparing every node, reached flag, visited count, navigation progress, target and malus.
+It reuses searchers across range/length changes. Block checkpoints go through Obsidian's committed block writes
+and queued entity-action phase. The fixture is embedded, so this test alone supports an artifacts directory outside
+the checkout. Other tests in the requested navigation/plugin subset locate repository fixtures by walking upward
+from the binary: use an artifacts directory inside the worktree for that subset, for example
+`--artifacts-path .artifacts/navigation`.
 
 `VanillaNavigationPaths.LifecycleResetDiscardsDeferredDestinations` separately checks Obsidian's lifecycle
 ownership: unload cleanup, initialization in another level and entity removal clear a deferred request and its
