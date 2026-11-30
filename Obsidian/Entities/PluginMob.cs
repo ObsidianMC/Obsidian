@@ -71,24 +71,9 @@ internal sealed class PluginMob(EntityDefinition definition) : PathfinderMob
     // A seat per passenger attachment, at least one.
     protected override int MaximumPassengers => Math.Max(1, definition.Settings.PassengerAttachments.Length);
 
-    // At the type's passenger attachment, less the rider's vehicle attachment: vanilla scales the player's
-    // 0.6-block VEHICLE attachment with EntityDimensions.scale, so server positions agree with the client for
-    // scaled riders too. Other passengers sit on the attachment itself.
-    protected override VectorD PassengerOffset(int index)
-    {
-        var seat = definition.Settings.PassengerAttachment(index, this.Yaw);
-
-        var passenger = this.Passengers[index];
-        var scale = passenger.HasAttribute("minecraft:scale")
-            ? Math.Clamp(passenger.GetAttributeValue("minecraft:scale"), 0.0625f, 16f)
-            : 1f;
-        var vehicleAttachment = passenger is IPlayer ? 0.6 * scale : 0;
-
-        return new VectorD(
-            seat.X * this.AttributeScale,
-            seat.Y * this.AttributeScale - vehicleAttachment,
-            seat.Z * this.AttributeScale);
-    }
+    // Scale the type's passenger attachment the same way as its dimensions.
+    private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount) =>
+        definition.Settings.PassengerAttachment(index, this.Yaw) * this.AttributeScale;
 
     // Its jump_strength, which mods can change with attribute modifiers, and its rider's client predicts with.
     internal override float JumpPower => this.GetAttributeValue("minecraft:jump_strength");

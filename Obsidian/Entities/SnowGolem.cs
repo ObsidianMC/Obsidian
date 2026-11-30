@@ -100,7 +100,7 @@ public sealed partial class SnowGolem : PathfinderMob, IShearable
     }
 }
 
-internal sealed class SnowGolemAttackGoal(SnowGolem golem) : NavigationGoal(golem, 1.25f)
+internal sealed class SnowGolemAttackGoal(SnowGolem golem) : NavigationGoal(golem, 1.25)
 {
     private int cooldown;
     private int seenTicks;

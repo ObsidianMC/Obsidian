@@ -11,6 +11,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:bee")]
 public sealed partial class Bee : FarmAnimal
 {
+    // Vanilla's Bee.getAmbientSound: no ambient sound; its buzz is the client's.
+    protected internal override string? AmbientSound => null;
+
     internal override float GetWalkTargetValue(Vector position) =>
         Terrain.GetBlock(position)?.IsAir == true ? 10 : 0;
 
@@ -91,6 +94,13 @@ public sealed partial class Bee : FarmAnimal
     public int AngerTicks { get; internal set; }
     public Vector? HivePosition { get; internal set; }
     public Vector? FlowerPosition { get; internal set; }
+
+    private protected override void TickLook()
+    {
+        if (AngerTicks <= 0)
+            base.TickLook();
+    }
+
     internal override bool FlyingNavigation => true;
     protected override bool TakesFallDamage => false;
     protected override string? SoundName => "bee";

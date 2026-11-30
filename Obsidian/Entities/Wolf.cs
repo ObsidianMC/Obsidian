@@ -8,6 +8,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:wolf")]
 public sealed partial class Wolf : Animal
 {
+    // Vanilla's Wolf.getMaxHeadXRot: a sitting wolf pitches its head less.
+    internal override int MaxHeadPitch => IsSitting ? 20 : base.MaxHeadPitch;
+
     internal static readonly string[] VariantNames = ["ashen", "black", "chestnut", "pale", "rusty", "snowy", "spotted", "striped", "woods"];
     internal static readonly string[] SoundVariantNames = ["angry", "big", "classic", "cute", "grumpy", "puglin", "sad"];
     private Guid owner;
@@ -94,7 +97,7 @@ public sealed partial class Wolf : Animal
         ai.Goals.Add(
             3,
             "minecraft:avoid_entity",
-            new AvoidEntityGoal(this, entity => entity.Type == EntityType.Llama && !Tamed, 24, 1.5f));
+            new AvoidEntityGoal(this, entity => entity.Type == EntityType.Llama && !Tamed, 24, 1.5));
         ai.Goals.Add(4, "minecraft:melee_attack", new MeleeAttackGoal(this));
         ai.Goals.Add(5, "minecraft:wolf_follow_owner", new WolfFollowOwnerGoal(this));
         ai.Goals.Add(6, "minecraft:breed", new BreedGoal(this));

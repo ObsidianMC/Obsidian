@@ -30,6 +30,10 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0 } && TagsRegistry.Item.NautilusFood.Entries.Contains(item.Holder.Id);
     protected override VectorD Travel() => VolumeMovement.Travel(this, InWater);
 
+    // Both nautilus types share the adult attachment. Vanilla specifies the baby's after shrinking its dimensions.
+    private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount) =>
+        new(0, (this.IsBaby ? 0.5f : 1.1375f) * (double)this.AttributeScale, 0);
+
     protected override ValueTask TickAirSupplyAsync()
     {
         Air = 300;

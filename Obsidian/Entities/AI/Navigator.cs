@@ -43,8 +43,50 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     // A path a goal found this tick (see FindPath), kept until the navigator ticks.
     private PreparedPath? preparedPath;
 
-    public float SpeedModifier { get; set; } = 1;
+    /// <summary>
+    /// The speed modifier the mob follows its path at, vanilla's <c>PathNavigation.speedModifier</c>, kept as a double
+    /// like vanilla's.
+    /// </summary>
+    internal double Speed { get; set; } = 1;
+
+    /// <summary>The speed modifier the mob follows its path at, as a float; it reads and writes <see cref="Speed"/>.</summary>
+    public float SpeedModifier
+    {
+        get => (float)Speed;
+        set => Speed = value;
+    }
     public bool CanOpenDoors { get; set; }
+
+    /// <summary>
+    /// Vanilla's <c>NodeEvaluator.getPathType(mob, pos)</c> as <c>MoveControl.isWalkable</c> reads it: whether the
+    /// navigation's own rules make one block walkable. A swimmer's rules make a block water, a breach or blocked, never
+    /// walkable. With no mob, as vanilla's with no evaluator, any block is.
+    /// </summary>
+    internal bool IsWalkable(Vector cell)
+    {
+        if (mob is null)
+            return true;
+
+        var body = mob.PathBody;
+        var terrain = body.Terrain;
+        var minimumY = body.Level.DimensionType.Element.MinY;
+        var type = Kind switch
+        {
+            NavigationKind.Flying => PathTypeClassifier.FlyStatic(
+                terrain,
+                cell.X,
+                cell.Y,
+                cell.Z,
+                minimumY,
+                (Vector)body.Position.Floor()),
+            NavigationKind.Amphibious => PathTypeClassifier.AmphibiousStatic(terrain, cell.X, cell.Y, cell.Z, minimumY),
+            NavigationKind.Frog => PathTypeClassifier.FrogStatic(terrain, cell.X, cell.Y, cell.Z, minimumY),
+            NavigationKind.WaterBound => PathType.WATER,
+            _ => PathTypeClassifier.Static(terrain, cell.X, cell.Y, cell.Z, minimumY)
+        };
+
+        return type == PathType.WALKABLE;
+    }
 
     // Vanilla's canFloat: set by FloatGoal (and a few mobs' constructors). A ground path may start from a water
     // surface and a flying one above water. Swimming and amphibious navigation ignore it, as vanilla's setCanFloat
@@ -185,15 +227,15 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         int reach,
         bool keepPathOnFailure,
         IEntity? entity = null,
-        float? speed = null,
+        double? speed = null,
         bool followTarget = false)
     {
         if (request.Path is null && keepPathOnFailure)
             return false;
 
         requestVersion++;
-        if (speed is float modifier)
-            SpeedModifier = modifier;
+        if (speed is double modifier)
+            Speed = modifier;
         if (mob is null)
         {
             Status = NavigationStatus.NoPath;
@@ -675,7 +717,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         // Vanilla's stuck detection reads the speed the move control last moved the mob at, and game time.
         var speed = mob.MoveControl.Speed;
         var now = mob.Level.LevelData.GameTime;
-        float modifier;
+        double modifier;
         lock (completionGate)
         {
             if (version != requestVersion || !ReferenceEquals(current, path) || nextNode != node)
@@ -696,7 +738,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
             }
 
             IsNavigating = true;
-            modifier = SpeedModifier;
+            modifier = Speed;
         }
 
         mob.MoveControl.MoveTo(waypoint, modifier);

@@ -41,21 +41,110 @@ public class AbstractHorse : Animal, IRideable
     }
 
     protected override string? SoundName => Type == EntityType.ZombieHorse ? "zombie_horse" : "horse";
+
+    // Vanilla's AbstractHorse.addPassenger: the rider turns to the view the horse had as its last tick began
+    // (getViewYRot(0) and getViewXRot(0)), as absSnapRotationTo sets it.
+    private protected override void OnPassengerAdded(Entity passenger)
+    {
+        passenger.Yaw = PreviousHeadYaw % 360;
+        passenger.Pitch = Math.Clamp(PreviousPitch, -90, 90) % 360;
+    }
+
+    // Vanilla's horse seat moves up and back with the previous tick's rearing progress, scaled with the horse.
+    protected override VectorD PassengerOffset(int index, Entity passenger, int passengerCount)
+    {
+        var seat = base.PassengerOffset(index, passenger, passengerCount);
+        var scale = this.AttributeScale;
+        return seat + RotatePassengerAttachment(
+            0.15 * seatRearingProgress * scale,
+            -0.7 * seatRearingProgress * scale);
+    }
+
+    // Vanilla's AbstractHorse.getEquipSound: every horse-like mob saddles with the horse's sound.
+    protected override string? GetEquipSound(EquipmentSlot slot, ItemStack item) =>
+        slot == EquipmentSlot.Saddle ? "minecraft:entity.horse.saddle" : base.GetEquipSound(slot, item);
+
+    // Vanilla's AbstractHorse.getAmbientSoundInterval and getSoundVolume.
+    protected internal override int AmbientSoundInterval => 400;
+
+    protected internal override float SoundVolume => 0.8f;
     internal override float JumpPower => GetAttributeValue("minecraft:horse.jump_strength");
 
+    // Vanilla's eatingCounter and standCounter: how long the horse has grazed, and how long it has left to rear.
+    private int eatingCounter;
+    private int standCounter;
+    private float rearingProgress;
+    private float seatRearingProgress;
+
+    internal bool IsEating => HorseMask.HasFlag(HorseMask.Eating);
+
+    internal bool IsStanding => HorseMask.HasFlag(HorseMask.Rearing);
+
+    /// <summary>Vanilla's <c>canEatGrass</c>: whether the horse stops now and then to graze.</summary>
+    protected virtual bool CanEatGrass => true;
+
+    /// <summary>Vanilla's <c>canPerformRearing</c>: whether the horse rears up.</summary>
+    protected internal virtual bool CanPerformRearing => true;
+
+    // Vanilla's AbstractHorse.isImmobile: a grazing or rearing horse skips its AI step.
+    private protected override bool Immobile => IsEating || IsStanding;
+
+    /// <summary>
+    /// Vanilla's AbstractHorse.registerGoals, in its order. Its RunAroundLikeCrazyGoal, which bucks an untamed rider,
+    /// is the riding step in <see cref="TickRidden"/>.
+    /// </summary>
     protected override void ConfigureAi(IAiBuilder ai)
     {
-        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
-        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.2f));
-        if (CanBreedHorse)
-        {
-            ai.Goals.Add(2, "minecraft:breed", new BreedGoal(this));
-            ai.Goals.Add(3, "minecraft:follow_parent", new FollowParentGoal(this));
-            ai.Goals.Add(5, "minecraft:horse_graze", new HorseGrazeGoal(this));
-        }
-        ai.Goals.Add(6, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 0.7f));
+        ai.Goals.Add(2, "minecraft:breed", new BreedGoal(this));
+        ai.Goals.Add(4, "minecraft:follow_parent", new FollowParentGoal(this));
+        ai.Goals.Add(6, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 0.7));
         ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
         ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        if (CanPerformRearing)
+            ai.Goals.Add(9, "minecraft:random_stand", new RandomStandGoal(this));
+        AddBehaviourGoals(ai);
+    }
+
+    /// <summary>
+    /// Vanilla's <c>addBehaviourGoals</c>, added after the others: floating, panicking and being tempted.
+    /// </summary>
+    protected virtual void AddBehaviourGoals(IAiBuilder ai)
+    {
+        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.2));
+        ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, IsTemptItem, 1.25));
+    }
+
+    private static bool IsTemptItem(ItemStack? item) =>
+        item is { Count: > 0 } && TagsRegistry.Item.HorseTemptItems.Entries.Contains(item.Holder.Id);
+
+    /// <summary>Vanilla's <c>setStanding</c>: the horse stops grazing and rears for the given ticks.</summary>
+    internal void Stand(int ticks)
+    {
+        HorseMask = (HorseMask & ~HorseMask.Eating) | HorseMask.Rearing;
+        standCounter = ticks;
+        SynchronizeMetadata();
+    }
+
+    /// <summary>Vanilla's <c>getAmbientStandSound</c>, the ambient sound, played at full volume and pitch.</summary>
+    internal void PlayAmbientStandSound()
+    {
+        if (SoundName is string name)
+            PlaySound($"minecraft:entity.{name}.ambient");
+    }
+
+    private void SetEating(bool eating)
+    {
+        HorseMask = eating ? HorseMask | HorseMask.Eating : HorseMask & ~HorseMask.Eating;
+        SynchronizeMetadata();
+    }
+
+    // AbstractHorse.aiStep, before the rest of the mob's: one tick in 200 the horse swishes its tail, which only
+    // clients animate.
+    protected override ValueTask TickMobAsync()
+    {
+        _ = Random.Next(200);
+        return base.TickMobAsync();
     }
 
     protected override bool CanEat(ItemStack? item) => CanBreedHorse && item is { Count: > 0 } &&
@@ -154,9 +243,54 @@ public class AbstractHorse : Animal, IRideable
     // Like vanilla's AbstractHorse.getControllingPassenger: a player on a saddled horse.
     private protected override IPlayer? SteeringPlayer => SupportsSaddle && HasSaddle ? Rider : null;
 
+    // Runs after the mob's goals and controls, as the rest of vanilla's AbstractHorse.aiStep and tick run after its AI
+    // step: the rider, then healing, grazing and rearing.
     protected override void TickRidden()
     {
         base.TickRidden();
+        TickRider();
+        if (!Alive)
+            return;
+
+        // Vanilla heals a horse one point in 900 ticks.
+        if (Random.Next(900) == 0)
+            Health = Math.Min(GetAttributeValue("minecraft:generic.max_health"), Health + 1);
+        TickGrazing();
+        if (standCounter > 0 && --standCounter <= 0)
+        {
+            HorseMask &= ~HorseMask.Rearing;
+            SynchronizeMetadata();
+        }
+
+        seatRearingProgress = rearingProgress;
+        var change = IsStanding
+            ? (1 - rearingProgress) * 0.4f + 0.05f
+            : (0.8f * rearingProgress * rearingProgress * rearingProgress - rearingProgress) * 0.6f - 0.05f;
+        rearingProgress = Math.Clamp(rearingProgress + change, 0, 1);
+    }
+
+    // Vanilla grazes one tick in 300 on a grass block, unridden, for 50 ticks, if the species grazes at all. Vanilla
+    // also ends grazing only for a species that grazes, as no other ever starts; Obsidian's older llamas did and saved
+    // it, so any horse's grazing ends here, or one loaded grazing would stay immobile.
+    private void TickGrazing()
+    {
+        if (CanEatGrass && !IsEating && Passengers.Count == 0 && Random.Next(300) == 0 && StandsOnGrass())
+            SetEating(true);
+        if (IsEating && ++eatingCounter > 50)
+        {
+            eatingCounter = 0;
+            SetEating(false);
+        }
+    }
+
+    private bool StandsOnGrass()
+    {
+        var below = (Vector)Position.Floor() - new Vector(0, 1, 0);
+        return Terrain.GetBlock(below)?.RegistryId == BlockIds.GrassBlock;
+    }
+
+    private void TickRider()
+    {
         if (Rider == null)
             return;
         if (!HorseMask.HasFlag(HorseMask.Tamed))
@@ -201,38 +335,44 @@ public class AbstractHorse : Animal, IRideable
     }
 }
 
-internal sealed class HorseGrazeGoal(AbstractHorse horse) : Goal
+/// <summary>
+/// Vanilla's RandomStandGoal: the horse waits out its ambient sound interval, then grows likelier to rear each tick.
+/// </summary>
+internal sealed class RandomStandGoal : Goal
 {
-    private int ticks;
-    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    private readonly AbstractHorse horse;
+    private int nextStand;
+
+    public RandomStandGoal(AbstractHorse horse)
+    {
+        this.horse = horse;
+        ResetStandInterval();
+    }
+
     public override bool TickEveryTick => true;
 
-    public override bool CanStart() => !horse.HasRider && !horse.IsBaby && horse.Random.Next(300) == 0 &&
-        horse.Terrain.GetBlock((Vector)(horse.Position - new VectorD(0, 0.01f, 0)).Floor())?.RegistryId
-            == BlockIds.GrassBlock;
+    public override bool CanStart()
+    {
+        nextStand++;
+        if (nextStand <= 0 || horse.Random.Next(1000) >= nextStand)
+            return false;
 
-    public override bool CanContinue() => ticks > 0 && !horse.HasRider;
+        ResetStandInterval();
+        return !horse.IsEating && !horse.IsStanding && horse.Random.Next(10) == 0;
+    }
 
+    public override bool CanContinue() => false;
+
+    // Vanilla's standIfPossible, then the stand sound, which is the horse's ambient sound.
     public override ValueTask StartAsync()
     {
-        ticks = 50;
-        (horse.Navigator as Navigator)?.Stop();
-        horse.HorseMask |= HorseMask.Eating;
-        horse.SynchronizeMetadata();
+        horse.Stand(20);
+        horse.PlayAmbientStandSound();
         return default;
     }
 
-    public override ValueTask TickAsync()
-    {
-        ticks--;
-        return default;
-    }
-
-    public override void Stop()
-    {
-        horse.HorseMask &= ~HorseMask.Eating;
-        horse.SynchronizeMetadata();
-    }
+    // Vanilla's getAmbientStandInterval is the ambient sound interval.
+    private void ResetStandInterval() => nextStand = -horse.AmbientSoundInterval;
 }
 
 public enum HorseMask

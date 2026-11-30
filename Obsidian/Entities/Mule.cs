@@ -7,6 +7,10 @@ namespace Obsidian.Entities;
 public sealed partial class Mule : ChestedHorse
 {
     public Mule() => Type = EntityType.Mule;
+
+    private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount) =>
+        this.ChestedHorsePassengerSeat(1.2125f, 1.6f);
+
     protected override bool UsesAi => true;
     protected override string? SoundName => "mule";
     protected override bool CanEat(ItemStack? item) => item is
@@ -21,13 +25,6 @@ public sealed partial class Mule : ChestedHorse
     };
     internal override bool CanBreed => false;
     protected override bool IsBreedingFood(Item food) => false;
-    protected override void ConfigureAi(IAiBuilder ai)
-    {
-        base.ConfigureAi(ai);
-        ai.Goals.Add(3, "minecraft:follow_parent", new AI.FollowParentGoal(this));
-        ai.Goals.Add(5, "minecraft:horse_graze", new HorseGrazeGoal(this));
-    }
-
     protected override void FinalizeSpawn()
     {
         var health = 15 + Random.Next(8) + Random.Next(9);

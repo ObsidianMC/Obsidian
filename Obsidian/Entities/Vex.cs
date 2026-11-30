@@ -183,7 +183,7 @@ internal sealed class VexWanderGoal(Vex vex) : Goal
     public override ValueTask TickAsync()
     {
         ticks--;
-        vex.MoveControl.MoveTo(destination, 0.25f);
+        vex.MoveControl.MoveTo(destination, 0.25);
         return default;
     }
 

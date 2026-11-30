@@ -6,6 +6,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:iron_golem")]
 public sealed partial class IronGolem : PathfinderMob
 {
+    // Vanilla's AbstractGolem.getAmbientSound: no ambient sound.
+    protected internal override string? AmbientSound => null;
+
     public IronGolem()
     {
         Type = EntityType.IronGolem;
@@ -20,7 +23,7 @@ public sealed partial class IronGolem : PathfinderMob
     protected override void ConfigureAi(IAiBuilder ai)
     {
         ai.Goals.Add(1, "minecraft:melee_attack", new MeleeAttackGoal(this));
-        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 0.6f));
+        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 0.6));
         ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
         ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
         ai.TargetGoals.Add(1, "minecraft:golem_defend", new GolemDefendGoal(this));

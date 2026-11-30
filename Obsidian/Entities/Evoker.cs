@@ -30,7 +30,7 @@ public sealed partial class Evoker : PathfinderMob
         ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
         ai.Goals.Add(1, "minecraft:evoker_casting", new EvokerCastingGoal(this));
         ai.Goals.Add(2, "minecraft:avoid_entity", new AvoidEntityGoal(this, target => target is IPlayer, 8, 1));
-        ai.Goals.Add(8, "minecraft:random_stroll", new RandomStrollGoal(this, 0.6f));
+        ai.Goals.Add(8, "minecraft:random_stroll", new RandomStrollGoal(this, 0.6));
         ai.Goals.Add(9, "minecraft:look_at_player", new LookAtPlayerGoal(this, 3));
         ai.Goals.Add(10, "minecraft:random_look_around", new RandomLookAroundGoal(this));
         // Vanilla's Evoker.registerGoals: HurtByTargetGoal(Raider.class) with setAlertOthers().

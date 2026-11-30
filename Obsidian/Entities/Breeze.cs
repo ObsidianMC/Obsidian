@@ -8,6 +8,11 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:breeze")]
 public sealed partial class Breeze : PathfinderMob
 {
+    // Vanilla's Breeze.getMaxHeadYRot and getHeadRotSpeed.
+    internal override int MaxHeadYawOffset => 30;
+
+    internal override int HeadRotationSpeed => 25;
+
     internal override float GetWalkTargetValue(Vector position) =>
         -WalkLightValue(position);
 
@@ -31,7 +36,7 @@ public sealed partial class Breeze : PathfinderMob
     {
         ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
         ai.Goals.Add(1, "minecraft:breeze_attack", new BreezeAttackGoal(this));
-        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 0.6f));
+        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 0.6));
         ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
         ai.Goals.Add(9, "minecraft:random_look_around", new RandomLookAroundGoal(this));
         // Vanilla's Breeze has no HurtByTargetGoal; Obsidian's stands in for its own targeting and

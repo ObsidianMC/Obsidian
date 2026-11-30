@@ -28,11 +28,11 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
     internal bool OnStillTimeout => stillTimeout > 0;
     protected override int MaximumPassengers => 4;
 
-    protected override VectorD PassengerOffset(int index)
+    private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount)
     {
-        var angle = (Yaw + index * 90) * MathF.PI / 180;
-        return new VectorD(-MathF.Sin(angle) * 1.1f * this.AttributeScale, Dimension.Height,
-            MathF.Cos(angle) * 1.1f * this.AttributeScale);
+        // Vanilla's four quarter-turn attachments are 1.7 blocks from the center before scaling.
+        var scale = this.DimensionScale * (double)this.AttributeScale;
+        return this.RotatePassengerAttachment(4 * scale, 1.7 * scale, Math.Min(index, 3) * 90);
     }
 
     public HappyGhast()
@@ -55,6 +55,14 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
     protected override float DimensionScale => IsBaby ? 0.2375f : 1;
     internal override bool CanBreed => false;
     protected override string? SoundName => "happy_ghast";
+
+    // Vanilla's HappyGhast: an animal's interval, six times as long while it carries anyone, a loud adult voice and
+    // a fixed pitch, which draws nothing.
+    protected internal override int AmbientSoundInterval => Passengers.Count > 0 ? 120 * 6 : 120;
+
+    protected internal override float SoundVolume => IsBaby ? 1 : 4;
+
+    protected internal override float VoicePitch => 1;
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0 } && TagsRegistry.Item.HappyGhastFood.Entries.Contains(item.Holder.Id);
     protected override VectorD Travel() => VolumeMovement.Travel(this, true);
 
@@ -164,6 +172,52 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
     private protected override IPlayer? SteeringPlayer =>
         !GetEquipment(EquipmentSlot.Body).IsAir && stillTimeout == 0 ? Rider : null;
 
+    /// <summary>
+    /// Vanilla's HappyGhastLookControl for an adult, which turns the ghast itself: squared to the nearest quarter on
+    /// the still timeout, toward a look request's position, or else toward the way it drifts.
+    /// </summary>
+    private protected override void TickLook()
+    {
+        if (IsBaby)
+        {
+            base.TickLook();
+            return;
+        }
+
+        if (OnStillTimeout)
+        {
+            Yaw -= WrapDegrees90(Yaw);
+            LookControl.HeadYaw = Yaw;
+            return;
+        }
+
+        if (LookControl.TakeLookRequest(out var wanted))
+        {
+            Yaw = FacingYaw(wanted.X - Position.X, wanted.Z - Position.Z);
+            LookControl.SnapHeadYaw(Yaw);
+            return;
+        }
+
+        // Ghast.faceMovementDirection, for a ghast with no target: the body turns with it, the head does not.
+        Yaw = FacingYaw(Motion.X, Motion.Z);
+        LookControl.BodyYaw = Yaw;
+    }
+
+    // The ghasts' -atan2(x, z) in degrees, worked out in floats as vanilla's are.
+    private static float FacingYaw(double x, double z) =>
+        -(float)AI.JavaMath.Atan2(x, z) * (180.0F / MathF.PI);
+
+    // Mth.wrapDegrees90: the angle's offset from the nearest multiple of 90 degrees.
+    private static float WrapDegrees90(float degrees)
+    {
+        var wrapped = degrees % 90.0F;
+        if (wrapped >= 45.0F)
+            wrapped -= 90.0F;
+        if (wrapped < -45.0F)
+            wrapped += 90.0F;
+        return wrapped;
+    }
+
     // Runs after the mob's goals and controls, as vanilla's HappyGhast.tick runs its still timeout after its AI step,
     // and its customServerAiStep keeps its home after its goals.
     protected override void TickRidden()
@@ -193,7 +247,7 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
             rider.Input.HasFlag(PlayerInput.Jump) ? 0.5f : 0, MathF.Sin(yaw) * sideways);
         if (input.MagnitudeSquared() > 1)
             input /= input.Magnitude;
-        MoveControl.Acceleration = input * (GetAttributeValue("minecraft:generic.flying_speed") * 0.78f);
+        MoveControl.Acceleration = input * (GetAttributeValueDouble("minecraft:generic.flying_speed") * 0.78f);
         Motion *= 0.8;
     }
 
@@ -296,24 +350,23 @@ internal sealed class HappyGhastGoal(Func<bool> condition, Goal inner) : Goal
 /// </summary>
 internal sealed class HappyGhastMoveControl(HappyGhast ghast, MoveControl ghastling) : MoveControl(ghast)
 {
-    private VectorD? wanted;
     private int floatDuration;
 
-    internal VectorD? Wanted => ghast.IsBaby ? null : wanted;
+    // Vanilla's MoveControl state, kept by the base: the wanted position while it moves, and its speed modifier.
+    internal VectorD? Wanted => ghast.IsBaby ? null : WantedPosition;
 
-    public override void MoveTo(VectorD position, float speed)
+    public override void MoveTo(VectorD position, double speed)
     {
         if (ghast.IsBaby)
         {
             ghastling.MoveTo(position, speed);
             return;
         }
-        wanted = position;
+        base.MoveTo(position, speed);
     }
 
     public override void Stop()
     {
-        wanted = null;
         ghastling.Stop();
         base.Stop();
     }
@@ -322,7 +375,7 @@ internal sealed class HappyGhastMoveControl(HappyGhast ghast, MoveControl ghastl
     {
         if (ghast.IsBaby)
         {
-            wanted = null;
+            Wait();
             ghastling.Tick();
             Acceleration = ghastling.Acceleration;
             return;
@@ -333,19 +386,19 @@ internal sealed class HappyGhastMoveControl(HappyGhast ghast, MoveControl ghastl
         // Mob.stopInPlace: no path, no input and no motion.
         if (ghast.OnStillTimeout)
         {
-            wanted = null;
+            Wait();
             ((Navigator?)ghast.Navigator)?.Stop();
             ghast.Motion = VectorD.Zero;
         }
 
-        if (wanted is not VectorD target || floatDuration-- > 0)
+        if (WantedPosition is not VectorD target || floatDuration-- > 0)
             return;
 
         floatDuration += ghast.Random.Next(5) + 2;
         var travel = target - ghast.Position;
         if (!CanReach(travel))
         {
-            wanted = null;
+            Wait();
             return;
         }
 
@@ -354,7 +407,8 @@ internal sealed class HappyGhastMoveControl(HappyGhast ghast, MoveControl ghastl
         if (ghast.ControllingPassenger is IPlayer)
             return;
 
-        var speed = ghast.GetAttributeValue("minecraft:generic.flying_speed") * 5.0 / 3.0;
+        // Vanilla's GhastMoveControl scales the push by the attribute's double, unlike the float travel speed.
+        var speed = ghast.GetAttributeValueDouble("minecraft:generic.flying_speed") * 5.0 / 3.0;
         ghast.Motion += Normalize(travel) * speed;
     }
 
@@ -463,9 +517,9 @@ internal sealed class HappyGhastTemptGoal(HappyGhast ghast) : Goal
 
         // TemptGoal's targeting: the tempt range attribute, scaled by how visible the player is, without sight. A
         // range of 0 or less sets no distance limit, as TargetingConditions tests distance only for a positive range.
-        var range = ghast.GetAttributeValue("minecraft:tempt_range");
+        var range = ghast.GetAttributeValueDouble("minecraft:tempt_range");
         var candidates = range > 0
-            ? ghast.Level.GetPlayersInRange(ghast.Position, Math.Max(range, 2))
+            ? ghast.Level.GetPlayersInRange(ghast.Position, (float)Math.Max(range, 2))
             : ghast.Level.Players.Values;
         player = candidates
             .Where(target => target.Health > 0 && target.GameMode != GameMode.Spectator

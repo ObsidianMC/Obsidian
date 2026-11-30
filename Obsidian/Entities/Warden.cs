@@ -10,6 +10,17 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:warden")]
 public sealed partial class Warden : PathfinderMob
 {
+    // Vanilla's Warden.getAmbientSound: none while roaring, digging or emerging; otherwise its anger level's sound,
+    // agitated from 40 anger and angry from 80.
+    protected internal override string? AmbientSound => Pose is Pose.Roaring or Pose.Digging or Pose.Emerging
+        ? null
+        : clientAnger switch
+        {
+            >= 80 => "minecraft:entity.warden.angry",
+            >= 40 => "minecraft:entity.warden.agitated",
+            _ => "minecraft:entity.warden.ambient"
+        };
+
     internal override float GetWalkTargetValue(Vector position) =>
         0;
 
@@ -315,7 +326,7 @@ public sealed partial class Warden : PathfinderMob
         else
         {
             if (Navigator is Navigator navigation)
-                navigation.SpeedModifier = 1.2f;
+                navigation.Speed = 1.2;
 
             Navigator?.NavigateTo(target);
         }
@@ -522,7 +533,7 @@ public sealed partial class Warden : PathfinderMob
         tag.TryGetNumber<int>(name, out var value) ? Math.Clamp(value, 0, maximum) : defaultValue;
 }
 
-internal sealed class WardenStrollGoal(Warden warden) : NavigationGoal(warden, 0.5f)
+internal sealed class WardenStrollGoal(Warden warden) : NavigationGoal(warden, 0.5)
 {
     private VectorD destination;
 

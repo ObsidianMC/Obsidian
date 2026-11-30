@@ -487,7 +487,8 @@ public partial class Mob
     {
         var tamed = ReadFlag(tag, "Tame") ? HorseMask.Tamed : HorseMask.None;
         var bred = ReadFlag(tag, "Bred") ? HorseMask.HasBred : HorseMask.None;
-        horse.HorseMask = tamed | bred;
+        var eating = ReadFlag(tag, "EatingHaystack") ? HorseMask.Eating : HorseMask.None;
+        horse.HorseMask = tamed | bred | eating;
         if (tag.TryGetNumber<int>("Temper", out var temper))
             horse.Temper = Math.Clamp(temper, 0, 100);
 

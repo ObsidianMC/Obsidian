@@ -7,18 +7,32 @@ namespace Obsidian.Entities;
 public abstract class FarmAnimal : Animal
 {
     protected override bool UsesAi => true;
+    /// <summary>The panic goal's speed modifier, as a float; the goal reads it unless the species sets its own.</summary>
     protected virtual float PanicSpeed => 1.25f;
+
+    /// <summary>The tempt goal's speed modifier, as a float; the goal reads it unless the species sets its own.</summary>
     protected virtual float TemptSpeed => 1.25f;
+
+    // The server's species set their speed modifiers here, as doubles like vanilla's.
+    private protected virtual double PanicSpeedModifier => PanicSpeed;
+    private protected virtual double TemptSpeedModifier => TemptSpeed;
+
     protected virtual bool UsesFloatGoal => true;
+
+    /// <summary>
+    /// The priority of the stroll goal. Looking at players and looking around take the two priorities after it, as
+    /// each species' registerGoals in vanilla lays them out.
+    /// </summary>
+    protected virtual int StrollPriority => 6;
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0, Holder.Id: ItemIds.Wheat };
     protected override int GetExperienceReward() => IsBaby ? 0 : Random.Next(1, 4);
 
     protected override void ConfigureAi(IAiBuilder ai)
     {
         if (UsesFloatGoal) ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
-        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, PanicSpeed));
+        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, PanicSpeedModifier));
         ai.Goals.Add(2, "minecraft:breed", new BreedGoal(this));
-        ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, CanEat, TemptSpeed));
+        ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, CanEat, TemptSpeedModifier));
         ai.Goals.Add(4, "minecraft:follow_parent", new FollowParentGoal(this));
         var stroll = RandomStrollGoal.ForAnimal(this);
         var strollId = stroll switch
@@ -27,9 +41,9 @@ public abstract class FarmAnimal : Animal
             TurtleRandomStrollGoal => "minecraft:turtle_random_stroll",
             _ => "minecraft:random_stroll"
         };
-        ai.Goals.Add(6, strollId, stroll);
-        ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
-        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.Goals.Add(StrollPriority, strollId, stroll);
+        ai.Goals.Add(StrollPriority + 1, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
+        ai.Goals.Add(StrollPriority + 2, "minecraft:random_look_around", new RandomLookAroundGoal(this));
     }
 
     protected ValueTask GiveInteractionItemAsync(IPlayer player, InteractionHand hand, Item result) =>

@@ -90,7 +90,10 @@ public partial class PlayerBase
 
         var incomingFrom = sourcePosition ?? (directSource ?? source).Position;
         if (await TryBlockDamageAsync(source, amount, kind, weapon, incomingFrom))
+        {
+            SettleBlockedHit(level, source, kind);
             return;
+        }
 
         // A hit the player travelled away from while it was being blocked changes nothing.
         if (!IsStillHitIn(level, source))
@@ -150,7 +153,7 @@ public partial class PlayerBase
         }
 
         var previousHealth = Health;
-        if (!TryCommitDamage(level, source, Settle, out var healthTaken))
+        if (!TryCommitDamage(level, source, Settle, out var healthTaken, out var dying))
             return;
 
         AcceptedDamageCount++;
@@ -160,13 +163,86 @@ public partial class PlayerBase
         if (kind is CombatDamageKind.Melee or CombatDamageKind.Projectile && !ReferenceEquals(source, this))
             CombatEffects.Knockback(this, Position - source.Position, 0.4f);
         this.RecordProgressDamage(source, amount, previousHealth);
-        var previousAbsorption = Absorption;
         if (healthTaken)
             await ShowDamageAsync(level, source);
-        // Vanilla broadcasts the damage event for an accepted hit even when absorption takes all of it.
-        if (Health < previousHealth || Absorption < previousAbsorption)
-            this.QueueDamageEvent(source, directSource, kind, sourcePosition);
+
+        // Like vanilla's hurtServer, only a fresh hit, one past the hurt cooldown, sends the damage event and the hurt
+        // or death sound, even when absorption takes all of it; a stronger hit inside the cooldown sends neither.
+        if (!freshHit)
+            return;
+
+        this.QueueDamageEvent(source, directSource, kind, sourcePosition);
+        PlayHurtSounds(level, kind, dying);
     }
+
+    // Vanilla's hurtServer goes on with a hit a shield took all of as a hit of no damage: a fresh one starts the hurt
+    // cooldown and plays the block and hurt sounds, and one inside the cooldown is dropped there.
+    private void SettleBlockedHit(ILevel level, IEntity source, CombatDamageKind kind)
+    {
+        float? Settle()
+        {
+            if (damageCooldown > 0)
+                return null;
+
+            damageCooldown = 10;
+            HurtTime = 10;
+            lastIncomingDamage = 0;
+            return 0;
+        }
+
+        if (!TryCommitDamage(level, source, Settle, out _))
+            return;
+
+        PlayShieldBlockSound(level);
+        PlayHurtSounds(level, kind, dying: false);
+    }
+
+    // Vanilla's hurt sounds for a fresh hit: the player's death sound for a hit that kills them, its hurt sound
+    // otherwise, then the thorns sound for a thorns hit.
+    private void PlayHurtSounds(ILevel level, CombatDamageKind kind, bool dying)
+    {
+        var voice = dying ? "minecraft:entity.player.death" : HurtSound(kind);
+        PlayPlayerSound(level, voice, EntityId);
+
+        // LivingEntity.playSecondaryHurtSound plays it with no player left out, so the victim hears it too.
+        if (kind == CombatDamageKind.Thorns)
+            PlayPlayerSound(level, "minecraft:enchant.thorns.hit", excludedId: null);
+    }
+
+    // A sound at the player for those in range, seeded from the level's stream. The player's voice leaves the player
+    // out, like Player.playSound: their own client plays it. Player.getVoicePitch is fixed at 1, so nothing is drawn
+    // for the pitch.
+    private void PlayPlayerSound(ILevel level, string sound, int? excludedId)
+    {
+        if (level is not AbstractLevel sounds)
+            return;
+
+        var packet = new SoundPacket
+        {
+            SoundLocation = sound,
+            SoundPosition = new SoundPosition(Position.X, Position.Y, Position.Z),
+            Category = SoundCategory.Players,
+            Volume = 1,
+            Pitch = 1,
+            Seed = sounds.NextSoundSeed()
+        };
+
+        if (excludedId is int excluded)
+            PacketBroadcaster.QueuePacketToLevelInRange(level, Position, packet, excluded);
+        else
+            PacketBroadcaster.QueuePacketToLevelInRange(level, Position, packet);
+    }
+
+    // The sound of each damage type's effects, as Player.getHurtSound reads it: thorns hurts like any other hit.
+    private static string HurtSound(CombatDamageKind kind) => kind switch
+    {
+        CombatDamageKind.Fire or CombatDamageKind.FireContact or CombatDamageKind.HotFloor or CombatDamageKind.Campfire
+            => "minecraft:entity.player.hurt_on_fire",
+        CombatDamageKind.Drowning => "minecraft:entity.player.hurt_drown",
+        CombatDamageKind.SweetBerryBush => "minecraft:entity.player.hurt_sweet_berry_bush",
+        CombatDamageKind.Freezing => "minecraft:entity.player.hurt_freeze",
+        _ => "minecraft:entity.player.hurt"
+    };
 
     // What's left of a hit of incoming damage after the hurt cooldown, or null when the cooldown takes all of it.
     private float? PastHurtCooldown(float incoming)

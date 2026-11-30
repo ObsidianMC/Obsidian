@@ -13,8 +13,18 @@ public sealed partial class Pig : Animal, IItemSteerable
 
     protected override bool UsesAi => true;
     protected override string? SoundName => "pig";
+
+    // Vanilla's Pig.getEquipSound: a saddle goes on with the pig's own sound.
+    protected override string? GetEquipSound(EquipmentSlot slot, ItemStack item) =>
+        slot == EquipmentSlot.Saddle ? "minecraft:entity.pig.saddle" : base.GetEquipSound(slot, item);
+
     protected override int GetExperienceReward() => IsBaby ? 0 : Random.Next(1, 4);
-    internal override float EyeHeight => (IsBaby ? 0.425f : 0.85f) * this.AttributeScale;
+    // Vanilla's passenger attachments: 0.86875 up on an adult pig, 0.5 on a baby.
+    private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount) =>
+        new(0, (IsBaby ? 0.5f : 0.86875f) * (double)this.AttributeScale, 0);
+
+    // Vanilla gives a baby pig its own eye height and an adult the default, 85% of its 0.9 height.
+    internal override float EyeHeight => (IsBaby ? 0.40625f : 0.9f * 0.85f) * this.AttributeScale;
     public int Variant { get; set; } = 1;
 
     protected override void FinalizeSpawn()
@@ -65,7 +75,7 @@ public sealed partial class Pig : Animal, IItemSteerable
     protected override void ConfigureAi(IAiBuilder ai)
     {
         ai.Goals.Add(0, "minecraft:float", new AI.FloatGoal(this));
-        ai.Goals.Add(1, "minecraft:panic", new AI.PanicGoal(this, 1.25f));
+        ai.Goals.Add(1, "minecraft:panic", new AI.PanicGoal(this, 1.25));
         ai.Goals.Add(3, "minecraft:breed", new AI.BreedGoal(this));
         ai.Goals.Add(
             4, "minecraft:tempt",

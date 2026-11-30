@@ -21,6 +21,11 @@ public sealed partial class SkeletonHorse : AbstractHorse
         Health = 15;
     }
 
+    // Vanilla's SkeletonHorse.addBehaviourGoals adds only its trap's goal, which ConfigureAi adds last.
+    protected override void AddBehaviourGoals(IAiBuilder ai)
+    {
+    }
+
     protected override void ConfigureAi(IAiBuilder ai)
     {
         base.ConfigureAi(ai);
@@ -36,10 +41,12 @@ public sealed partial class SkeletonHorse : AbstractHorse
         skeleton.Ride(this, force: true);
     }
 
-    // The trap's skeletons sit lower than a player would.
-    protected override VectorD PassengerOffset(int index) => this.Passengers[index] is Skeleton
-        ? new VectorD(0, this.Dimension.Height * 0.75f, 0)
-        : base.PassengerOffset(index);
+    // Vanilla puts the foal's attachment a quarter block below the model height before scaling.
+    private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount)
+    {
+        var height = this.IsBaby ? (1.6f - 0.25f) * (double)0.7f : 1.31875f;
+        return new VectorD(0, height * this.AttributeScale, 0);
+    }
 
     protected override async ValueTask TickMobAsync()
     {
@@ -114,7 +121,7 @@ public sealed partial class SkeletonHorse : AbstractHorse
     }
 }
 
-internal sealed class SkeletonHorseRiderGoal(SkeletonHorse horse) : AI.NavigationGoal(horse, 1.2f)
+internal sealed class SkeletonHorseRiderGoal(SkeletonHorse horse) : AI.NavigationGoal(horse, 1.2)
 {
     public override bool TickEveryTick => true;
     public override bool CanStart() => horse.RiderTarget is { Health: > 0 } target && target.Level == horse.Level;

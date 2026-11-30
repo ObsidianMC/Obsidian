@@ -24,18 +24,41 @@ public partial class Skeleton : PathfinderMob
     internal int PowderSnowTicks { get; set; } = -1;
     internal int StrayConversionTicks { get; set; } = -1;
 
+    // The weapon goals' identifiers, which plugins address them by.
+    private const string BowGoalId = "minecraft:bow_attack";
+    private const string MeleeGoalId = "minecraft:skeleton_melee";
+
+    private BowAttackGoal? bowGoal;
+    private SkeletonMeleeGoal? meleeGoal;
+    private bool holdsBow;
+
+    // Whether either hand holds a bow, the one vanilla's ProjectileUtil.getWeaponHoldingHand picks.
+    internal bool HoldsBow => GetEquipment(BowHand).Is(ItemsRegistry.Bow);
+
+    // Vanilla's ProjectileUtil.getWeaponHoldingHand for a bow: the main hand when it holds one, else the off hand.
+    internal EquipmentSlot BowHand =>
+        GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Bow) ? EquipmentSlot.MainHand : EquipmentSlot.OffHand;
+
+    // Vanilla's AbstractSkeleton runs reassessWeaponGoal after registerGoals, so its weapon goal comes last in
+    // the selector's order: the bow goal while it holds a bow, the melee goal otherwise, never both.
     protected override void ConfigureAi(IAiBuilder ai)
     {
         ai.Goals.Add(3, "minecraft:skeleton_shelter", new SkeletonShelterGoal(this));
         ai.Goals.Add(
             3,
             "minecraft:avoid_entity",
-            new AvoidEntityGoal(this, entity => entity.Type == EntityType.Wolf, 6, 1.2f));
-        ai.Goals.Add(4, "minecraft:bow_attack", new BowAttackGoal(this));
-        ai.Goals.Add(4, "minecraft:skeleton_melee", new SkeletonMeleeGoal(this));
+            new AvoidEntityGoal(this, entity => entity.Type == EntityType.Wolf, 6, 1.2));
         ai.Goals.Add(5, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 1));
         ai.Goals.Add(6, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
         ai.Goals.Add(6, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        bowGoal = new BowAttackGoal(this);
+        meleeGoal = new SkeletonMeleeGoal(this);
+        holdsBow = HoldsBow;
+        if (holdsBow)
+            ai.Goals.Add(4, BowGoalId, bowGoal);
+        else
+            ai.Goals.Add(4, MeleeGoalId, meleeGoal);
+
         // Vanilla's AbstractSkeleton.registerGoals: HurtByTargetGoal, alerting no one.
         ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
         ai.TargetGoals.Add(
@@ -85,8 +108,30 @@ public partial class Skeleton : PathfinderMob
         SetEquipment(EquipmentSlot.MainHand, ItemsRegistry.GetSingleItem(ItemsRegistry.Bow));
     }
 
+    /// <summary>
+    /// Vanilla's <c>AbstractSkeleton.reassessWeaponGoal</c>, which vanilla runs when the skeleton equips something:
+    /// removes its own weapon goals and adds the one for what it now holds, last in the selector's order. Like
+    /// vanilla's, it removes only its own goal instances: a goal a plugin put under either identifier stays, and then
+    /// the skeleton's goal isn't added in its place.
+    /// </summary>
+    private void ReassessWeaponGoal()
+    {
+        if (bowGoal is null || meleeGoal is null || HoldsBow == holdsBow)
+            return;
+
+        holdsBow = HoldsBow;
+        var selector = ActionGoals;
+        selector.RemoveInstance(meleeGoal);
+        selector.RemoveInstance(bowGoal);
+        if (holdsBow)
+            selector.TryAdd(4, BowGoalId, bowGoal);
+        else
+            selector.TryAdd(4, MeleeGoalId, meleeGoal);
+    }
+
     protected override async ValueTask TickMobAsync()
     {
+        ReassessWeaponGoal();
         if (Level.LevelData.Difficulty == Difficulty.Peaceful)
         {
             await RemoveAsync();
@@ -128,36 +173,44 @@ public partial class Skeleton : PathfinderMob
         }
     }
 
+    /// <summary>
+    /// Vanilla's <c>AbstractSkeleton.performRangedAttack</c> and the illusioner's. The arrow's spread and damage come
+    /// from the arrow's own random, as vanilla's do; only the shooting sound's pitch comes from the skeleton's.
+    /// </summary>
     internal void Shoot(IEntity target)
     {
         var origin = EyePosition - new VectorD(0, 0.1f, 0);
         var delta = target.Position + new VectorD(0, target.Dimension.Height / 3, 0) - origin;
         delta.Y += Math.Sqrt(delta.X * delta.X + delta.Z * delta.Z) * 0.2f;
+        var arrow = new Arrow
+        {
+            Level = Level,
+            EntityId = Server.GetNextEntityId(),
+            Position = origin,
+            Type = EntityType.Arrow,
+            Owner = this,
+            Effect = ArrowEffect,
+            EffectDuration = ArrowEffectDuration,
+            FireSeconds = this is WitherSkeleton ? 100 : 0,
+            Burning = this is WitherSkeleton
+        };
+        var spread = arrow.ReleaseRandom;
         var direction = delta / delta.Magnitude;
         var deviation = 0.0172275f * (14 - 4 * (int)Level.LevelData.Difficulty);
-        direction += new VectorD(Random.NextSingle() - Random.NextSingle(), Random.NextSingle() - Random.NextSingle(), Random.NextSingle() - Random.NextSingle()) * deviation;
-        Level.SpawnEntity(new Arrow
-        {
-            Level = Level, EntityId = Server.GetNextEntityId(), Position = origin, Type = EntityType.Arrow,
-            Owner = this, Motion = direction * 1.6f,
-            Damage = 2 + MathF.Sqrt(-2 * MathF.Log(Math.Max(float.Epsilon, Random.NextSingle()))) *
-                MathF.Cos(2 * MathF.PI * Random.NextSingle()) * 0.25f + (int)Level.LevelData.Difficulty * 0.11f,
-            Effect = ArrowEffect, EffectDuration = ArrowEffectDuration,
-            FireSeconds = this is WitherSkeleton ? 100 : 0, Burning = this is WitherSkeleton
-        });
-        if (this is Illusioner)
-        {
-            if (!Silent)
-            {
-                PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, new Obsidian.Net.Packets.Play.Clientbound.SoundEntityPacket
-                { EntityId = EntityId, SoundLocation = "minecraft:entity.skeleton.shoot", Category = SoundCategory.Hostile,
-                    Volume = 1, Pitch = 1 / (Random.NextSingle() * 0.4f + 0.8f), Seed = Random.NextInt64() }, EntityId);
-            }
-        }
-        else
-        {
-            PlayMobSound("shoot");
-        }
+        var offset = new VectorD(
+            spread.NextFloat() - spread.NextFloat(),
+            spread.NextFloat() - spread.NextFloat(),
+            spread.NextFloat() - spread.NextFloat());
+        direction += offset * deviation;
+        arrow.Motion = direction * 1.6f;
+        var gaussian = MathF.Sqrt(-2 * MathF.Log(Math.Max(float.Epsilon, spread.NextFloat())));
+        var angle = MathF.Cos(2 * MathF.PI * spread.NextFloat());
+        arrow.Damage = 2 + gaussian * angle * 0.25f + (int)Level.LevelData.Difficulty * 0.11f;
+        Level.SpawnEntity(arrow);
+
+        // Every skeleton, and the illusioner, plays the skeleton's shot; the pitch is drawn even when silent.
+        var pitch = 1 / (Random.NextSingle() * 0.4f + 0.8f);
+        PlaySound("minecraft:entity.skeleton.shoot", 1, pitch);
     }
 
     protected override ValueTask OnDeathAsync(IEntity source)
@@ -184,99 +237,137 @@ public partial class Skeleton : PathfinderMob
     }
 }
 
-internal sealed class SkeletonMeleeGoal(Skeleton skeleton) : MeleeAttackGoal(skeleton, 1.2f)
+internal sealed class SkeletonMeleeGoal(Skeleton skeleton) : MeleeAttackGoal(skeleton, 1.2)
 {
-    public override bool CanStart() =>
-        !skeleton.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Bow) && base.CanStart();
-    public override bool CanContinue() =>
-        !skeleton.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Bow) && base.CanContinue();
+    public override bool CanStart() => !skeleton.HoldsBow && base.CanStart();
+    public override bool CanContinue() => !skeleton.HoldsBow && base.CanContinue();
 }
 
+/// <summary>
+/// Vanilla's <c>RangedBowAttackGoal</c>: walks into range of its target, strafes once it has seen it for a second, and
+/// shoots once the bow has been drawn for 20 ticks, then waits out the attack interval before drawing again.
+/// </summary>
 internal sealed class BowAttackGoal(Skeleton skeleton) : NavigationGoal(skeleton, 1)
 {
-    private int sightTicks;
-    private int drawTicks;
-    private long nextShot;
-    private int strafeTicks = -1;
-    private bool clockwise;
-    private bool backwards;
-    private bool drawing;
+    private const float AttackRadiusSquared = 15 * 15;
+
+    // Vanilla's attackTime, seeTime and strafing state.
+    private int attackTime = -1;
+    private int seeTime;
+    private bool strafingClockwise;
+    private bool strafingBackwards;
+    private int strafingTime = -1;
+
+    // Vanilla's LivingEntity use of the bow: whether it is drawn and, as getTicksUsingItem, for how many ticks.
+    private bool usingItem;
+    private int ticksUsingItem;
+
     public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+
     public override bool TickEveryTick => true;
-    public override bool CanStart() => skeleton.GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Bow) &&
-        skeleton.AttackTarget is { } target && skeleton.IsValidTarget(target);
-    public override bool CanContinue() => CanStart();
+
+    public override bool CanStart() =>
+        skeleton.HoldsBow && skeleton.AttackTarget is { } target && skeleton.IsValidTarget(target);
+
+    public override bool CanContinue() => (CanStart() || Navigation.IsNavigating) && skeleton.HoldsBow;
+
     public override ValueTask StartAsync()
     {
         skeleton.SetAggressive(true);
         return default;
     }
+
     public override ValueTask TickAsync()
     {
-        var target = skeleton.AttackTarget!;
-        var visible = skeleton.CanSee(target);
-        sightTicks = visible ? Math.Max(0, sightTicks) + 1 : Math.Min(0, sightTicks) - 1;
-        skeleton.LookControl.LookAt(target.Position + new VectorD(0, target.Dimension.Height * 0.85f, 0), 30, 30);
-        var distance = (target.Position - skeleton.Position).MagnitudeSquared();
-        if (distance <= 225 && sightTicks >= 20)
+        // LivingEntity.tick updates the drawn bow before the mob's AI runs.
+        if (usingItem)
+            ticksUsingItem++;
+        if (skeleton.AttackTarget is not { } target)
+            return default;
+
+        var distanceSquared = (target.Position - skeleton.Position).MagnitudeSquared();
+        var hasLineOfSight = skeleton.CanSee(target);
+        var hadLineOfSight = seeTime > 0;
+        if (hasLineOfSight != hadLineOfSight)
+            seeTime = 0;
+        seeTime += hasLineOfSight ? 1 : -1;
+
+        if (distanceSquared <= AttackRadiusSquared && seeTime >= 20)
         {
             Navigation.Stop();
-            strafeTicks++;
+            strafingTime++;
         }
         else
         {
             MoveTo(target);
-            strafeTicks = -1;
+            strafingTime = -1;
         }
-        if (strafeTicks >= 20)
+
+        if (strafingTime >= 20)
         {
-            if (skeleton.Random.NextSingle() < 0.3f) clockwise = !clockwise;
-            if (skeleton.Random.NextSingle() < 0.3f) backwards = !backwards;
-            strafeTicks = 0;
+            if (skeleton.Random.NextSingle() < 0.3)
+                strafingClockwise = !strafingClockwise;
+            if (skeleton.Random.NextSingle() < 0.3)
+                strafingBackwards = !strafingBackwards;
+            strafingTime = 0;
         }
-        if (strafeTicks >= 0)
+
+        if (strafingTime > -1)
         {
-            if (distance > 225 * 0.75f) backwards = false;
-            else if (distance < 225 * 0.25f) backwards = true;
-            skeleton.Yaw = LookControl.RotateTowards(skeleton.Yaw,
-                (float)(Math.Atan2(target.Position.Z - skeleton.Position.Z, target.Position.X - skeleton.Position.X) * 180 / Math.PI - 90), 30);
-            skeleton.MoveControl.Strafe(backwards ? -0.5f : 0.5f, clockwise ? 0.5f : -0.5f);
+            if (distanceSquared > AttackRadiusSquared * 0.75f)
+                strafingBackwards = false;
+            else if (distanceSquared < AttackRadiusSquared * 0.25f)
+                strafingBackwards = true;
+            var forward = strafingBackwards ? -0.5f : 0.5f;
+            var sideways = strafingClockwise ? 0.5f : -0.5f;
+            skeleton.MoveControl.Strafe(forward, sideways);
+            skeleton.TurnTowards(target, 30, 30);
         }
-        if (!drawing && skeleton.AiTick >= nextShot && sightTicks >= -60)
+        else
         {
-            drawing = true;
-            skeleton.LivingBitMask |= LivingBitMask.HandActive;
-            skeleton.SynchronizeMetadata();
+            skeleton.LookControl.LookAt(target, 30, 30);
         }
-        if (drawing)
-            drawTicks++;
-        if (drawing && visible && drawTicks >= 20)
-        {
-            skeleton.Shoot(target);
-            drawTicks = 0;
-            nextShot = skeleton.AiTick + skeleton.AttackInterval;
-            drawing = false;
-            skeleton.LivingBitMask &= ~LivingBitMask.HandActive;
-            skeleton.SynchronizeMetadata();
-        }
-        if (sightTicks < -60)
-        {
-            drawTicks = 0;
-            drawing = false;
-            skeleton.LivingBitMask &= ~LivingBitMask.HandActive;
-            skeleton.SynchronizeMetadata();
-        }
+
+        if (usingItem)
+            TickDrawnBow(target, hasLineOfSight);
+        else if (--attackTime <= 0 && seeTime >= -60)
+            SetUsingItem(true);
         return default;
     }
+
     public override void Stop()
     {
-        base.Stop();
-        drawTicks = sightTicks = 0;
-        drawing = false;
-        skeleton.LivingBitMask &= ~LivingBitMask.HandActive;
-        // Lower the bow on clients too, or it stays drawn after the skeleton gives up its target.
-        skeleton.SynchronizeMetadata();
         skeleton.SetAggressive(false);
+        seeTime = 0;
+        attackTime = -1;
+        SetUsingItem(false);
+    }
+
+    private void TickDrawnBow(IEntity target, bool hasLineOfSight)
+    {
+        if (!hasLineOfSight && seeTime < -60)
+        {
+            SetUsingItem(false);
+            return;
+        }
+
+        if (!hasLineOfSight || ticksUsingItem < 20)
+            return;
+
+        SetUsingItem(false);
+        skeleton.Shoot(target);
+        attackTime = skeleton.AttackInterval;
+    }
+
+    // Vanilla's startUsingItem and stopUsingItem, shown to clients as the living entity's hand-active flag.
+    private void SetUsingItem(bool use)
+    {
+        usingItem = use;
+        ticksUsingItem = 0;
+
+        // Lower the bow on clients too, or it stays drawn after the skeleton gives up its target. Vanilla draws it
+        // in the hand getWeaponHoldingHand picks, which clients see as the off-hand flag.
+        skeleton.SetHandActive(use, skeleton.BowHand == EquipmentSlot.OffHand);
     }
 }
 

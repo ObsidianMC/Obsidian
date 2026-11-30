@@ -11,6 +11,10 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:turtle")]
 public sealed partial class Turtle : FarmAnimal
 {
+    // Vanilla's Turtle.getAmbientSound: an adult on land makes its land sound; otherwise, as for any animal, none.
+    protected internal override string? AmbientSound =>
+        !InWater && MovementFlags.HasFlag(MovementFlags.OnGround) && !IsBaby ? "minecraft:entity.turtle.ambient_land" : null;
+
     internal bool GoingHome { get; set; }
     internal Vector? TravelPosition { get; set; }
 
@@ -61,10 +65,10 @@ public sealed partial class Turtle : FarmAnimal
     // the breed goal, as breeding gives a turtle its egg (see CreateOffspring).
     protected override void ConfigureAi(IAiBuilder ai)
     {
-        ai.Goals.Add(0, "minecraft:panic", new PanicGoal(this, 1.2f) { AlwaysSeeksWaterWithin = 7 });
+        ai.Goals.Add(0, "minecraft:panic", new PanicGoal(this, 1.2) { AlwaysSeeksWaterWithin = 7 });
         ai.Goals.Add(1, "minecraft:breed", new BreedGoal(this));
         ai.Goals.Add(1, "minecraft:turtle_lay_egg", new TurtleLayEggGoal(this));
-        ai.Goals.Add(2, "minecraft:tempt", new TemptGoal(this, CanEat, 1.1f));
+        ai.Goals.Add(2, "minecraft:tempt", new TemptGoal(this, CanEat, 1.1));
         ai.Goals.Add(3, "minecraft:seek_water", new SeekWaterGoal(this));
         ai.Goals.Add(4, "minecraft:turtle_go_home", new TurtleGoHomeGoal(this));
         ai.Goals.Add(7, "minecraft:turtle_travel", new TurtleTravelGoal(this));

@@ -67,10 +67,10 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         ai.Goals.Add(
             2,
             "minecraft:avoid_entity_attacker",
-            new AvoidEntityGoal(this, target => IsBaby && ReferenceEquals(target, LastAttacker), 8, 1.4f));
+            new AvoidEntityGoal(this, target => IsBaby && ReferenceEquals(target, LastAttacker), 8, 1.4));
         ai.Goals.Add(3, "minecraft:piglin_crossbow", new PiglinCrossbowGoal(this));
         ai.Goals.Add(3, "minecraft:piglin_melee", new PiglinMeleeGoal(this));
-        ai.Goals.Add(5, "minecraft:random_stroll", new RandomStrollGoal(this, 0.6f));
+        ai.Goals.Add(5, "minecraft:random_stroll", new RandomStrollGoal(this, 0.6));
         ai.Goals.Add(6, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
         ai.Goals.Add(7, "minecraft:random_look_around", new RandomLookAroundGoal(this));
         // Vanilla's Piglin has no HurtByTargetGoal; Obsidian's stands in for its own targeting and

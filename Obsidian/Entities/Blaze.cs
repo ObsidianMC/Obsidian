@@ -124,7 +124,7 @@ internal sealed class BlazeAttackGoal(Blaze blaze) : NavigationGoal(blaze, 1)
             MoveTo(target);
             return;
         }
-        if (distance < blaze.FollowRange * blaze.FollowRange && visible)
+        if (distance < blaze.FollowDistance * blaze.FollowDistance && visible)
         {
             Navigation.Stop();
             if (cooldown > 0)

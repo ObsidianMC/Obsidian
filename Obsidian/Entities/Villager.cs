@@ -10,6 +10,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:villager")]
 public sealed partial class Villager : AgeableMob
 {
+    // Vanilla's Villager.getAmbientSound: none while asleep.
+    protected internal override string? AmbientSound => Pose == Pose.Sleeping ? null : base.AmbientSound;
+
     internal static readonly string[] Professions = ["none", "armorer", "butcher", "cartographer", "cleric", "farmer", "fisherman", "fletcher", "leatherworker", "librarian", "mason", "nitwit", "shepherd", "toolsmith", "weaponsmith"];
     internal static readonly string[] BiomeTypes = ["desert", "jungle", "plains", "savanna", "snow", "swamp", "taiga"];
 
@@ -56,10 +59,10 @@ public sealed partial class Villager : AgeableMob
     {
         ((Navigator)Navigator!).CanOpenDoors = true;
         ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
-        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.2f));
+        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.2));
         ai.Goals.Add(2, "minecraft:villager_avoid_threat", new VillagerAvoidThreatGoal(this));
         ai.Goals.Add(3, "minecraft:villager_shelter", new VillagerShelterGoal(this));
-        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 0.6f));
+        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 0.6));
         ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
         ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
     }
@@ -401,7 +404,7 @@ public sealed partial class Villager : AgeableMob
     }
 }
 
-internal sealed class VillagerAvoidThreatGoal(Villager villager) : NavigationGoal(villager, 1.2f)
+internal sealed class VillagerAvoidThreatGoal(Villager villager) : NavigationGoal(villager, 1.2)
 {
     private IEntity? threat;
     private VectorD destination;
@@ -441,7 +444,7 @@ internal sealed class VillagerAvoidThreatGoal(Villager villager) : NavigationGoa
     }
 }
 
-internal sealed class VillagerShelterGoal(Villager villager) : NavigationGoal(villager, 0.8f)
+internal sealed class VillagerShelterGoal(Villager villager) : NavigationGoal(villager, 0.8)
 {
     private VectorD destination;
 

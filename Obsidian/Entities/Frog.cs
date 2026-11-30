@@ -9,6 +9,14 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:frog")]
 public sealed partial class Frog : FarmAnimal
 {
+    // Vanilla's Frog.getHeadRotSpeed and getMaxHeadYRot.
+    internal override int HeadRotationSpeed => 35;
+
+    internal override int MaxHeadYawOffset => 5;
+
+    // Vanilla's FrogLookControl.resetXRotOnTick: a frog using its tongue keeps its pitch.
+    internal override bool ResetsPitchOnTick => Pose != Pose.UsingTongue;
+
     private int jumpCooldown;
     public Frog()
     {
@@ -47,7 +55,7 @@ public sealed partial class Frog : FarmAnimal
     protected override void ConfigureAi(IAiBuilder ai)
     {
         base.ConfigureAi(ai);
-        ai.Goals.Add(1, "minecraft:melee_attack", new MeleeAttackGoal(this, 1.2f));
+        ai.Goals.Add(1, "minecraft:melee_attack", new MeleeAttackGoal(this, 1.2));
         ai.Goals.Add(5, "minecraft:seek_water", new SeekWaterGoal(this));
         ai.TargetGoals.Add(
             1,

@@ -149,7 +149,7 @@ internal sealed class HoglinMeleeGoal(Hoglin hoglin) : MeleeAttackGoal(hoglin)
     public override bool CanContinue() => CanAttack && base.CanContinue();
 }
 
-internal sealed class HoglinAvoidFungusGoal(Hoglin hoglin) : NavigationGoal(hoglin, 1.3f)
+internal sealed class HoglinAvoidFungusGoal(Hoglin hoglin) : NavigationGoal(hoglin, 1.3)
 {
     private VectorD destination;
 

@@ -8,6 +8,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:creaking")]
 public sealed partial class Creaking : PathfinderMob
 {
+    // Vanilla's Creaking.getAmbientSound: none while active.
+    protected internal override string? AmbientSound => Active ? null : base.AmbientSound;
+
     internal override float GetWalkTargetValue(Vector position) =>
         0;
 
@@ -36,7 +39,7 @@ public sealed partial class Creaking : PathfinderMob
     protected override void ConfigureAi(IAiBuilder ai)
     {
         ai.Goals.Add(1, "minecraft:melee_attack", new MeleeAttackGoal(this));
-        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 0.3f));
+        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 0.3));
         ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
         ai.TargetGoals.Add(
             2,

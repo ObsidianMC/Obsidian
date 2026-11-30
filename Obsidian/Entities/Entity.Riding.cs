@@ -49,8 +49,37 @@ public partial class Entity
     /// <summary>How many passengers the entity seats when they board normally.</summary>
     protected virtual int MaximumPassengers => 1;
 
-    /// <summary>Where the passenger in seat <paramref name="index"/> sits, relative to the vehicle.</summary>
-    protected virtual VectorD PassengerOffset(int index) => new(0, this.Dimension.Height, 0);
+    /// <summary>
+    /// Where the passenger in seat <paramref name="index"/> sits, relative to the vehicle: as vanilla's
+    /// <c>positionRider</c> places it, the vehicle's passenger attachment point less the passenger's vehicle
+    /// attachment point.
+    /// </summary>
+    protected virtual VectorD PassengerOffset(int index, Entity passenger, int passengerCount) =>
+        this.PassengerAttachmentPoint(index, passenger, passengerCount) - RiderAttachment(passenger);
+
+    /// <summary>The vehicle's passenger attachment point for seat <paramref name="index"/>: by default its top.</summary>
+    private protected virtual VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount) =>
+        new(0, this.Dimension.Height, 0);
+
+    // An attachment along the vehicle's length rotates with its yaw.
+    private protected VectorD RotatePassengerAttachment(double height, double forward, float yawOffset = 0)
+    {
+        var yaw = (this.Yaw + yawOffset) * (Math.PI / 180);
+        return new VectorD(-Math.Sin(yaw) * forward, height, Math.Cos(yaw) * forward);
+    }
+
+    /// <summary>
+    /// Vanilla's vehicle attachment point of <paramref name="passenger"/>, scaled with the rider.
+    /// </summary>
+    private protected static VectorD RiderAttachment(Entity passenger)
+    {
+        return passenger switch
+        {
+            IPlayer => new VectorD(0, 0.6 * passenger.AttributeScale, 0),
+            { Type: EntityType.Skeleton } => new VectorD(0, -0.7f * (double)passenger.AttributeScale, 0),
+            _ => VectorD.Zero
+        };
+    }
 
     IEntity? IEntity.Vehicle => this.Vehicle;
 
@@ -110,7 +139,13 @@ public partial class Entity
 
         previous?.SynchronizePassengers();
         vehicle.SynchronizePassengers();
+        vehicle.OnPassengerAdded(this);
         return true;
+    }
+
+    /// <summary>What the vehicle does once <paramref name="passenger"/> has boarded, as vanilla's addPassenger.</summary>
+    private protected virtual void OnPassengerAdded(Entity passenger)
+    {
     }
 
     /// <summary>Gets off the vehicle the entity rides, if any.</summary>
@@ -173,7 +208,7 @@ public partial class Entity
             if (passenger.Vehicle != this)
                 continue;
 
-            var position = this.Position + this.PassengerOffset(index);
+            var position = this.Position + this.PassengerOffset(index, passenger, riders.Count);
             var clientGeneration = this switch
             {
                 Boat boat when passenger is IPlayer rider => boat.ClientControl.AcceptedGeneration(rider),

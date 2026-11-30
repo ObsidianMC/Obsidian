@@ -4,9 +4,9 @@ namespace Obsidian.Entities.AI;
 internal sealed class VolumeMoveControl(Mob mob) : MoveControl(mob)
 {
     private VectorD? destination;
-    private float speed;
+    private double speed;
 
-    public override void MoveTo(VectorD position, float modifier)
+    public override void MoveTo(VectorD position, double modifier)
     {
         destination = position;
         speed = modifier;
@@ -54,13 +54,13 @@ internal sealed class VolumeMoveControl(Mob mob) : MoveControl(mob)
         // FlyingMoveControl stores flying speed off the ground; swimming controls store their movement speed.
         // Navigation reads this stored value even when collisions or plugins prevent displacement.
         var controlSpeed = mob.FlyingNavigation && !mob.MovementFlags.HasFlag(MovementFlags.OnGround)
-            ? mob.GetAttributeValue("minecraft:flying_speed")
-            : mob.MovementSpeed;
-        Speed = controlSpeed * speed;
+            ? mob.GetAttributeValueDouble("minecraft:flying_speed")
+            : mob.ControlSpeed;
+        Speed = (float)(speed * controlSpeed);
         mob.Yaw = LookControl.RotateTowards(mob.Yaw, (float)(Math.Atan2(-delta.X, delta.Z) * 180 / Math.PI), 30);
-        Acceleration = delta / delta.Magnitude * (mob.MovementSpeed * speed * (mob.InWater ? 0.02f : 0.05f));
+        Acceleration = delta / delta.Magnitude * (mob.MovementSpeed * (float)speed * (mob.InWater ? 0.02f : 0.05f));
         if (mob.InWater && mob is Fish)
-            Acceleration = new VectorD(Acceleration.X, delta.Y / delta.Magnitude * mob.MovementSpeed * speed * 0.1f, Acceleration.Z);
+            Acceleration = new VectorD(Acceleration.X, delta.Y / delta.Magnitude * mob.MovementSpeed * (float)speed * 0.1f, Acceleration.Z);
     }
 
     // Vanilla SmoothSwimmingMoveControl's speed factors in and out of water: the dolphin's, the tadpole's and the
@@ -80,7 +80,7 @@ internal sealed class VolumeMoveControl(Mob mob) : MoveControl(mob)
     /// eases its speed an eighth of the way to its target each tick. A smooth swimmer turns at most 10 degrees a tick
     /// and swims at a fraction of its speed, out of water a smaller one that falls off while it still has to turn.
     /// </summary>
-    private void StoreSwimmingSpeed(VectorD? wanted, float modifier, float yaw, float stored)
+    private void StoreSwimmingSpeed(VectorD? wanted, double modifier, float yaw, float stored)
     {
         var fish = mob is Fish;
         var smooth = SmoothSwimming;
@@ -97,7 +97,7 @@ internal sealed class VolumeMoveControl(Mob mob) : MoveControl(mob)
             return;
         }
 
-        var targetSpeed = (float)(modifier * (double)mob.MovementSpeed);
+        var targetSpeed = (float)(modifier * mob.ControlSpeed);
         var delta = target - mob.Position;
         var targetYaw = (float)(Math.Atan2(delta.Z, delta.X) * 180 / MathF.PI) - 90;
         if (fish)
@@ -166,14 +166,53 @@ internal static class VolumeMovement
             body.Terrain.IsInFluid(point, water: true));
 #pragma warning restore CS0618
 
+    /// <summary>
+    /// Moves <paramref name="mob"/> for this tick. A weightless mob out of fluids flies (see <see cref="Fly"/>); any
+    /// other moves as <see cref="EntityMovement.Move(Mob)"/> does, without gravity while it's weightless.
+    /// </summary>
     internal static VectorD Travel(Mob mob, bool weightless)
     {
         var gravity = mob.NoGravity;
         mob.NoGravity |= weightless;
-        if (weightless && !mob.InWater && !mob.InLava)
-            mob.Motion = new VectorD(mob.Motion.X, mob.Motion.Y * (0.91f / 0.98f), mob.Motion.Z);
-        var next = EntityMovement.Move(mob);
+        var next = weightless && !mob.InWater && !mob.InLava ? Fly(mob) : EntityMovement.Move(mob);
         mob.NoGravity = gravity;
         return next;
     }
+
+    /// <summary>
+    /// A flying mob's move in the air, by the travel vanilla gives it. The allay, happy ghast, phantom and a plugin's
+    /// flier use <c>travelFlying</c>: the move takes the whole velocity, and only then does it slow by 0.91 on every
+    /// axis, whatever the mob stands on. The bee, parrot and bat fly through <c>travelInAir</c> instead (see
+    /// <see cref="TravelsInAir"/>). Seeds and client positions follow the exact values, so the order has to match.
+    /// </summary>
+    private static VectorD Fly(Mob mob)
+    {
+        const float airFriction = 0.91f;
+
+        var inAir = TravelsInAir(mob);
+        var velocity = mob.Motion + mob.MoveControl.Acceleration;
+        if (inAir && mob.ActivePotionEffects.TryGetValue((int)PotionEffect.Levitation - 1, out var levitation))
+        {
+            velocity.Y += (0.05f * (levitation.EffectData.Amplifier + 1) - velocity.Y) * 0.2f;
+        }
+
+        var grounded = mob.MovementFlags.HasFlag(MovementFlags.OnGround);
+        if (mob.JumpControl.Consume() && grounded && mob.TryJump())
+        {
+            velocity.Y = Math.Max(EntityMovement.JumpPower(mob, mob.Terrain), velocity.Y);
+        }
+
+        var next = EntityMovement.Displace(mob, mob.Terrain, velocity, 0);
+
+        var friction = inAir && grounded ? mob.Terrain.GetFriction(mob.Position) * airFriction : airFriction;
+        var moved = mob.Motion;
+        mob.Motion = new VectorD(moved.X * friction, moved.Y * airFriction, moved.Z * friction);
+        return next;
+    }
+
+    // The fliers vanilla moves with the ordinary travelInAir while their flying control turns gravity off: levitation
+    // lifts them, and the block they stand on adds its friction to the air's. The bee and parrot are omnidirectional
+    // air movers, slowing by the air's 0.91 vertically too; the bat keeps that here as well, as its flight is
+    // Obsidian's own.
+    private static bool TravelsInAir(Mob mob) => mob is Bee or Parrot or Bat;
 }

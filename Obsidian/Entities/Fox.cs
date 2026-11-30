@@ -18,6 +18,12 @@ public sealed partial class Fox : FarmAnimal
     public Guid SecondTrustedPlayer { get; internal set; }
     protected override string? SoundName => "fox";
 
+    private protected override void TickLook()
+    {
+        if (!Sleeping)
+            base.TickLook();
+    }
+
     protected override bool CanEat(ItemStack? item) =>
         item is { Count: > 0, Holder.Id: ItemIds.SweetBerries or ItemIds.GlowBerries };
 
@@ -48,7 +54,7 @@ public sealed partial class Fox : FarmAnimal
             "minecraft:avoid_entity",
             new AvoidEntityGoal(this, entity => entity is IPlayer player && !player.Sneaking &&
                 player.Uuid != TrustedPlayer && player.Uuid != SecondTrustedPlayer && player.GameMode is not GameMode.Creative and not GameMode.Spectator ||
-                entity.Type is EntityType.Wolf or EntityType.PolarBear, 8, 1.6f));
+                entity.Type is EntityType.Wolf or EntityType.PolarBear, 8, 1.6));
         ai.Goals.Add(3, "minecraft:fox_pounce", new FoxPounceGoal(this));
         // Vanilla's Fox has no HurtByTargetGoal; Obsidian's stands in for its own targeting and
         // alerts its type, as it always has.
@@ -180,7 +186,7 @@ internal sealed class FoxSleepGoal(Fox fox) : Goal
     }
 }
 
-internal sealed class FoxPounceGoal(Fox fox) : MeleeAttackGoal(fox, 1.2f)
+internal sealed class FoxPounceGoal(Fox fox) : MeleeAttackGoal(fox, 1.2)
 {
     public override async ValueTask TickAsync()
     {

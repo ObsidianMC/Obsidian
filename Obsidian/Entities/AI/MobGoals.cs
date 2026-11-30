@@ -26,12 +26,7 @@ internal static class RandomPosition
             var candidate = sampled;
             if (land)
             {
-                while (mob.Terrain.GetBlock(candidate)?.IsSolid() == true)
-                {
-                    candidate += Vector.Up;
-                    if (mob.Level is AbstractLevel bounds && bounds.IsOutsideBuildHeight(candidate.Y - 1))
-                        break;
-                }
+                candidate = RiseOutOfSolid(mob, sampled);
                 if (IsWater(mob, candidate))
                     continue;
             }
@@ -63,6 +58,58 @@ internal static class RandomPosition
     {
         var direction = mob.Position - from;
         return FindWithinRadians(mob, horizontal, vertical, direction.X, direction.Z, (float)(Math.PI / 2));
+    }
+
+    /// <summary>
+    /// LandRandomPos.getPosAway with a distance range: ten blocks on land within a quarter turn of away from
+    /// <paramref name="from"/>, between <paramref name="minHorizontal"/> and <paramref name="maxHorizontal"/> away
+    /// (times the square root of two, as vanilla scales it). A mob standing on <paramref name="from"/> draws a random
+    /// direction first. Each attempt draws as <see cref="FindTowards"/>'s do; a block in a solid rises out of it.
+    /// </summary>
+    internal static VectorD? FindAwayOnLand(
+        PathfinderMob mob,
+        double minHorizontal,
+        double maxHorizontal,
+        int vertical,
+        VectorD from)
+    {
+        var direction = mob.Position - from;
+        if (direction.Magnitude == 0)
+            direction = new VectorD(mob.Random.NextDouble() - 0.5, 0, mob.Random.NextDouble() - 0.5);
+
+        VectorD? best = null;
+        var score = double.NegativeInfinity;
+        var restrict = Restricted(mob, maxHorizontal);
+        var center = JavaMath.Atan2(direction.Z, direction.X) - (float)(Math.PI / 2);
+        var radians = (double)(float)(Math.PI / 2);
+
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            var yaw = center + (2.0f * mob.Random.NextSingle() - 1.0f) * radians;
+            var spread = Math.Sqrt(mob.Random.NextDouble());
+            var distance = (minHorizontal + spread * (maxHorizontal - minHorizontal)) * JavaMath.SqrtOfTwo;
+            var x = -distance * Math.Sin(yaw);
+            var z = distance * Math.Cos(yaw);
+            if (Math.Abs(x) > maxHorizontal || Math.Abs(z) > maxHorizontal)
+                continue;
+
+            var y = mob.Random.Next(2 * vertical + 1) - vertical;
+            var sampled = TowardDirection(mob, maxHorizontal, Math.Floor(x), y, Math.Floor(z));
+            if (!Valid(mob, restrict, sampled))
+                continue;
+
+            var landed = RiseOutOfSolid(mob, sampled);
+            if (IsWater(mob, landed) || HasMalus(mob, landed))
+                continue;
+
+            var weight = mob.GetWalkTargetValue(landed);
+            if (!(weight > score))
+                continue;
+
+            score = weight;
+            best = new VectorD(landed.X + 0.5, landed.Y, landed.Z + 0.5);
+        }
+        return best;
     }
 
     /// <summary>
@@ -110,7 +157,7 @@ internal static class RandomPosition
     }
 
     // GoalUtils.mobRestricted: the home limits sampling only while the mob is near enough to it to reach.
-    private static bool Restricted(PathfinderMob mob, int horizontal)
+    private static bool Restricted(PathfinderMob mob, double horizontal)
     {
         if (!mob.HasHome)
             return false;
@@ -123,7 +170,7 @@ internal static class RandomPosition
 
     // RandomPos.generateRandomPosTowardDirection: the offset leans half the range toward the home, then lands on the
     // block holding the mob's position plus the offset.
-    private static Vector TowardDirection(PathfinderMob mob, int horizontal, double x, int y, double z)
+    private static Vector TowardDirection(PathfinderMob mob, double horizontal, double x, int y, double z)
     {
         if (mob.HasHome && horizontal > 1)
         {
@@ -132,6 +179,19 @@ internal static class RandomPosition
             z += (mob.Position.Z > home.Z ? -1 : 1) * mob.Random.NextDouble() * horizontal / 2.0;
         }
         return (Vector)(mob.Position + new VectorD(x, y, z)).Floor();
+    }
+
+    // RandomPos.moveUpOutOfSolid: the first block above a solid one, stopping at the top of the world.
+    private static Vector RiseOutOfSolid(PathfinderMob mob, Vector position)
+    {
+        var candidate = position;
+        while (mob.Terrain.GetBlock(candidate)?.IsSolid() == true)
+        {
+            candidate += Vector.Up;
+            if (mob.Level is AbstractLevel bounds && bounds.IsOutsideBuildHeight(candidate.Y - 1))
+                break;
+        }
+        return candidate;
     }
 
     // GoalUtils.isOutsideLimits, isRestricted and isNotStable, in vanilla's order.
@@ -301,23 +361,34 @@ public sealed class FloatGoal : Goal
     }
 }
 
-public abstract class NavigationGoal(PathfinderMob mob, float speed) : Goal
+public abstract class NavigationGoal(PathfinderMob mob, double speed) : Goal
 {
+    /// <summary>A goal moving at a float speed modifier, widened to the double the goal keeps.</summary>
+    protected NavigationGoal(PathfinderMob mob, float speed) : this(mob, (double)speed)
+    {
+    }
+
     protected PathfinderMob Mob { get; } = mob;
     protected Navigator Navigation => (Navigator)Mob.Navigator!;
-    protected float Speed { get; } = speed;
+
+    /// <summary>The goal's speed modifier as a float; the goal moves at <see cref="SpeedModifier"/>.</summary>
+    protected float Speed => (float)SpeedModifier;
+
+    // The goal's speed modifier, a double like vanilla's.
+    private protected double SpeedModifier { get; } = speed;
+
     public override GoalControls Controls => GoalControls.Move;
     public override void Stop() => Navigation.Stop();
 
     protected void MoveTo(VectorD position)
     {
-        Navigation.SpeedModifier = Speed;
+        Navigation.Speed = SpeedModifier;
         Navigation.NavigateTo(position);
     }
 
     protected void MoveTo(IEntity entity)
     {
-        Navigation.SpeedModifier = Speed;
+        Navigation.Speed = SpeedModifier;
         Navigation.MoveTo(entity);
     }
 }
@@ -334,16 +405,20 @@ public sealed class PanicGoal : NavigationGoal
 
     private readonly Func<string> damageTag;
 
-    public PanicGoal(PathfinderMob mob, float speed) : this(mob, speed, PanicCauses)
+    public PanicGoal(PathfinderMob mob, double speed) : this(mob, speed, PanicCauses)
     {
     }
 
-    internal PanicGoal(PathfinderMob mob, float speed, string damageTag) : this(mob, speed, () => damageTag)
+    public PanicGoal(PathfinderMob mob, float speed) : this(mob, (double)speed)
+    {
+    }
+
+    internal PanicGoal(PathfinderMob mob, double speed, string damageTag) : this(mob, speed, () => damageTag)
     {
     }
 
     /// <summary>A goal whose damage-type tag the mob's state picks, as a polar bear's age does.</summary>
-    internal PanicGoal(PathfinderMob mob, float speed, Func<string> damageTag) : base(mob, speed)
+    internal PanicGoal(PathfinderMob mob, double speed, Func<string> damageTag) : base(mob, speed)
     {
         this.damageTag = damageTag;
     }
@@ -351,7 +426,7 @@ public sealed class PanicGoal : NavigationGoal
     internal VectorD Destination { get; private set; }
 
     /// <summary>The goal's navigation speed modifier.</summary>
-    internal float PanicSpeed => Speed;
+    internal double PanicSpeed => SpeedModifier;
 
     /// <summary>The damage-type tag the last hit must be in.</summary>
     internal string DamageTag => damageTag();
@@ -439,9 +514,11 @@ public class RandomStrollGoal : NavigationGoal
     private readonly int interval;
     private volatile bool forceTrigger;
 
-    public RandomStrollGoal(PathfinderMob mob, float speed) : this(mob, speed, 120) { }
+    public RandomStrollGoal(PathfinderMob mob, double speed) : this(mob, speed, 120) { }
 
-    internal RandomStrollGoal(PathfinderMob mob, float speed, int interval) : base(mob, speed)
+    public RandomStrollGoal(PathfinderMob mob, float speed) : this(mob, (double)speed) { }
+
+    internal RandomStrollGoal(PathfinderMob mob, double speed, int interval) : base(mob, speed)
     {
         this.interval = interval;
     }
@@ -452,7 +529,7 @@ public class RandomStrollGoal : NavigationGoal
     {
         Strider => new RandomStrollGoal(mob, 1, 60),
         Turtle turtle => new TurtleRandomStrollGoal(turtle),
-        Rabbit => new WaterAvoidingRandomStrollGoal(mob, 0.6f),
+        Rabbit => new WaterAvoidingRandomStrollGoal(mob, 0.6),
         _ => new WaterAvoidingRandomStrollGoal(mob, 1)
     };
 
@@ -493,7 +570,7 @@ public class RandomStrollGoal : NavigationGoal
     public override bool CanContinue() => Navigation.IsNavigating && Mob.ControllingPassenger is null;
 }
 
-internal sealed class WaterAvoidingRandomStrollGoal(PathfinderMob mob, float speed, float probability = 0.001f)
+internal sealed class WaterAvoidingRandomStrollGoal(PathfinderMob mob, double speed, float probability = 0.001f)
     : RandomStrollGoal(mob, speed)
 {
     private protected override VectorD? GetPosition()
@@ -547,18 +624,18 @@ internal sealed class AvoidEntityGoal : NavigationGoal
 {
     private readonly Func<IEntity, bool> predicate;
     private readonly float maxDistance;
-    private readonly float walkSpeed;
-    private readonly float sprintSpeed;
+    private readonly double walkSpeed;
+    private readonly double sprintSpeed;
     private IEntity? threat;
 
     /// <summary>A goal that walks and sprints at the same <paramref name="speed"/>.</summary>
-    public AvoidEntityGoal(PathfinderMob mob, Func<IEntity, bool> predicate, float range, float speed)
+    public AvoidEntityGoal(PathfinderMob mob, Func<IEntity, bool> predicate, float range, double speed)
         : this(mob, predicate, range, speed, speed)
     {
     }
 
     public AvoidEntityGoal(
-        PathfinderMob mob, Func<IEntity, bool> predicate, float maxDistance, float walkSpeed, float sprintSpeed)
+        PathfinderMob mob, Func<IEntity, bool> predicate, float maxDistance, double walkSpeed, double sprintSpeed)
         : base(mob, walkSpeed)
     {
         this.predicate = predicate;
@@ -648,7 +725,7 @@ internal sealed class AvoidEntityGoal : NavigationGoal
 
     public override ValueTask StartAsync()
     {
-        Navigation.SpeedModifier = walkSpeed;
+        Navigation.Speed = walkSpeed;
         Navigation.MoveTo(Destination, 0);
         return default;
     }
@@ -658,7 +735,7 @@ internal sealed class AvoidEntityGoal : NavigationGoal
     public override ValueTask TickAsync()
     {
         var near = threat is not null && (Mob.Position - threat.Position).MagnitudeSquared() < 49;
-        Navigation.SpeedModifier = near ? sprintSpeed : walkSpeed;
+        Navigation.Speed = near ? sprintSpeed : walkSpeed;
         return default;
     }
 
@@ -687,9 +764,20 @@ public sealed class LookAtPlayerGoal(Mob mob, float range) : Goal
         if (mob.Random.NextSingle() >= 0.02f)
             return false;
         player = mob.Level.GetPlayersInRange(mob.Position, range)
-            .Where(target => target.Health > 0 && target.GameMode != GameMode.Spectator)
+            .Where(target => target.Health > 0 && target.GameMode != GameMode.Spectator && !Rides(target))
             .MinBy(target => (target.Position - mob.Position).MagnitudeSquared());
         return player != null;
+    }
+
+    // Vanilla's EntitySelector.notRiding: the mob doesn't look at a player riding it, directly or higher up a stack.
+    private bool Rides(IEntity entity)
+    {
+        for (var vehicle = entity.Vehicle; vehicle is not null; vehicle = vehicle.Vehicle)
+        {
+            if (ReferenceEquals(vehicle, mob))
+                return true;
+        }
+        return false;
     }
 
     public override ValueTask StartAsync()
@@ -704,7 +792,7 @@ public sealed class LookAtPlayerGoal(Mob mob, float range) : Goal
 
     public override ValueTask TickAsync()
     {
-        mob.LookControl.LookAt(player!.Position + new VectorD(0, (float)(player.HeadY - player.Position.Y), 0));
+        mob.LookControl.LookAt(player!);
         return default;
     }
 
@@ -713,32 +801,76 @@ public sealed class LookAtPlayerGoal(Mob mob, float range) : Goal
 
 public sealed class RandomLookAroundGoal(Mob mob) : Goal
 {
-    private VectorD direction;
-    private long endTick;
-    public override GoalControls Controls => GoalControls.Look;
+    private double relativeX;
+    private double relativeZ;
+    private int lookTime;
+
+    // Vanilla's RandomLookAroundGoal holds the move control too, so it doesn't run alongside a stroll.
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
     public override bool CanStart() => mob.Random.NextSingle() < 0.02f;
 
     public override ValueTask StartAsync()
     {
-        var angle = mob.Random.NextSingle() * MathF.Tau;
-        direction = new VectorD(MathF.Cos(angle), 0, MathF.Sin(angle));
-        endTick = mob.AiTick + 20 + mob.Random.Next(20);
+        // Vanilla draws the direction as a double and the duration after it.
+        var angle = Math.PI * 2 * mob.Random.NextDouble();
+        relativeX = Math.Cos(angle);
+        relativeZ = Math.Sin(angle);
+        lookTime = 20 + mob.Random.Next(20);
         return default;
     }
 
-    public override bool CanContinue() => mob.AiTick < endTick;
+    public override bool CanContinue() => lookTime >= 0;
 
     public override ValueTask TickAsync()
     {
-        mob.LookControl.LookAt(mob.EyePosition + direction);
+        lookTime--;
+        var target = new VectorD(mob.Position.X + relativeX, mob.EyePosition.Y, mob.Position.Z + relativeZ);
+        mob.LookControl.LookAt(target);
         return default;
     }
 }
 
-public sealed class TemptGoal(Animal pig, Func<Obsidian.API.Inventory.ItemStack?, bool> food, float speed = 1.2f) : NavigationGoal(pig, speed)
+public sealed class TemptGoal : NavigationGoal
 {
+    // Vanilla's TemptGoal: the distance it stops short of the player at, and how close a player must come before a
+    // goal that can scare checks them for sudden moves.
+    private const double StopDistance = 2.5;
+    private const double ScareDistance = 6;
+
+    private readonly Animal pig;
+    private readonly Func<Obsidian.API.Inventory.ItemStack?, bool> food;
     private IPlayer? player;
-    private long cooldownEnd;
+    private int calmDown;
+
+    // Vanilla's px, py, pz, pRotX and pRotY: where the player stood and looked when last checked.
+    private VectorD playerPosition;
+    private float playerPitch;
+    private float playerYaw;
+
+    public TemptGoal(Animal pig, Func<Obsidian.API.Inventory.ItemStack?, bool> food, double speed = 1.2)
+        : base(pig, speed)
+    {
+        this.pig = pig;
+        this.food = food;
+    }
+
+    public TemptGoal(Animal pig, Func<Obsidian.API.Inventory.ItemStack?, bool> food, float speed)
+        : this(pig, food, (double)speed)
+    {
+    }
+
+    /// <summary>
+    /// Vanilla's <c>canScare</c>: whether a player tempting the mob scares it off by moving or turning sharply while
+    /// close, asked of that player. Null for a goal that can't scare.
+    /// </summary>
+    internal Func<IPlayer, bool>? CanScare { get; init; }
+
+    /// <summary>A further condition for the goal to start or go on, after it looks for a player, as the cat's.</summary>
+    internal Func<bool>? Allowed { get; init; }
+
+    /// <summary>Runs after each of the goal's ticks with the player it follows, as the cat's goal picks a player.</summary>
+    internal Action<IPlayer>? Ticked { get; init; }
 
     internal override bool ForgetEvictedEntities(HashSet<IEntity> removed)
     {
@@ -751,28 +883,78 @@ public sealed class TemptGoal(Animal pig, Func<Obsidian.API.Inventory.ItemStack?
 
     public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
 
+    // Vanilla counts the calm down off in the checks that would start the goal, not in ticks.
     public override bool CanStart()
     {
-        if (pig.AiTick < cooldownEnd)
+        if (calmDown > 0)
+        {
+            calmDown--;
             return false;
-        player = pig.Level.GetPlayersInRange(pig.Position, 10)
-            .Where(IsTempting).MinBy(target => (target.Position - pig.Position).MagnitudeSquared());
-        return player != null;
+        }
+
+        // TemptGoal's targeting: the tempt range attribute, scaled by how visible the player is, without sight. A
+        // range of 0 or less sets no distance limit, as TargetingConditions tests distance only for a positive range.
+        var range = pig.GetAttributeValueDouble("minecraft:tempt_range");
+        // Keep the float query broad enough even after it squares the radius. The exact test below uses the double.
+        var candidates = range > 0
+            ? pig.Level.GetPlayersInRange(pig.Position, MathF.BitIncrement((float)Math.Max(range, 2)))
+            : pig.Level.Players.Values;
+        player = candidates
+            .Where(target => IsTempting(target) && (range <= 0 || TargetVisibility.InRange(pig, target, range)))
+            .MinBy(target => (target.Position - pig.Position).MagnitudeSquared());
+        return player != null && (Allowed is null || Allowed());
     }
 
     private bool IsTempting(IPlayer target) => target.Health > 0 && target.GameMode != GameMode.Spectator &&
         (food(target.GetHeldItem()) || food(target.GetOffHandItem()));
 
-    public override bool CanContinue() => player != null && player.Level == pig.Level && IsTempting(player) &&
-        (player.Position - pig.Position).MagnitudeSquared() <= 100;
+    // Vanilla's goal goes on only as long as it could start again: the nearest tempting player may change. A goal
+    // that can scare first gives up when its player, close by, moved or turned since the last check.
+    public override bool CanContinue()
+    {
+        if (player is not null && CanScare is not null && CanScare(player) && ScaredBy(player))
+            return false;
+
+        return CanStart();
+    }
+
+    // Vanilla's canContinueToUse checks for a goal that can scare: a player within 6 blocks scares the mob by having
+    // moved more than 0.1 blocks from where they stood, or turned more than 5 degrees either way since the last check.
+    private bool ScaredBy(IPlayer target)
+    {
+        if ((target.Position - pig.Position).MagnitudeSquared() < ScareDistance * ScareDistance)
+        {
+            if ((target.Position - playerPosition).MagnitudeSquared() > 0.010000000000000002)
+                return true;
+
+            if (Math.Abs(target.Pitch - playerPitch) > 5 || Math.Abs(target.Yaw - playerYaw) > 5)
+                return true;
+        }
+        else
+        {
+            playerPosition = target.Position;
+        }
+
+        playerPitch = target.Pitch;
+        playerYaw = target.Yaw;
+        return false;
+    }
+
+    public override ValueTask StartAsync()
+    {
+        playerPosition = player!.Position;
+        return default;
+    }
 
     public override ValueTask TickAsync()
     {
-        pig.LookControl.LookAt(player!);
-        if ((player!.Position - pig.Position).MagnitudeSquared() < 6.25f)
+        pig.LookControl.LookAt(player!, pig.MaxHeadYawOffset + 20, pig.MaxHeadPitch);
+        if ((player!.Position - pig.Position).MagnitudeSquared() < StopDistance * StopDistance)
             Navigation.Stop();
         else
             MoveTo(player);
+
+        Ticked?.Invoke(player);
         return default;
     }
 
@@ -780,11 +962,12 @@ public sealed class TemptGoal(Animal pig, Func<Obsidian.API.Inventory.ItemStack?
     {
         base.Stop();
         player = null;
-        cooldownEnd = pig.AiTick + 100;
+        // Vanilla's reducedTickDelay(100): checks come every other tick.
+        calmDown = 50;
     }
 }
 
-public sealed class FollowParentGoal(Animal pig) : NavigationGoal(pig, 1.1f)
+public sealed class FollowParentGoal(Animal pig) : NavigationGoal(pig, 1.1)
 {
     private Animal? parent;
     private long nextPathTick;
@@ -921,7 +1104,7 @@ public sealed class NearestAttackableTargetGoal(PathfinderMob zombie, Func<IEnti
     {
         var target = zombie.AttackTarget;
         if (target == null || !zombie.IsValidTarget(target) ||
-            (target.Position - zombie.Position).MagnitudeSquared() > zombie.FollowRange * zombie.FollowRange)
+            (target.Position - zombie.Position).MagnitudeSquared() > zombie.FollowDistance * zombie.FollowDistance)
         {
             return false;
         }
@@ -1027,7 +1210,7 @@ public sealed class HurtByTargetGoal(PathfinderMob mob) : Goal
     // by its follow range across and 10 up and down, that have no target, each targeting the attacker.
     private async ValueTask AlertOthersAsync(IEntity attacker)
     {
-        var range = mob.FollowRange;
+        var range = mob.FollowDistance;
         var corner = mob.Position;
         var area = new BoundingBox(
             corner - new VectorD(range, 10, range),
@@ -1060,13 +1243,17 @@ public sealed class HurtByTargetGoal(PathfinderMob mob) : Goal
         && first.Min.Z < second.Max.Z && first.Max.Z > second.Min.Z;
 
     public override bool CanContinue() => mob.AttackTarget is IEntity target && mob.IsValidTarget(target) &&
-        (target.Position - mob.Position).MagnitudeSquared() <= mob.FollowRange * mob.FollowRange;
+        (target.Position - mob.Position).MagnitudeSquared() <= mob.FollowDistance * mob.FollowDistance;
 
     public override void Stop() => mob.ClearTarget();
 }
 
-public class MeleeAttackGoal(PathfinderMob mob, float speed = 1) : NavigationGoal(mob, speed)
+public class MeleeAttackGoal(PathfinderMob mob, double speed = 1) : NavigationGoal(mob, speed)
 {
+    public MeleeAttackGoal(PathfinderMob mob, float speed) : this(mob, (double)speed)
+    {
+    }
+
     private long lastUseTick = -20;
     private long nextAttackTick;
     private long nextPathTick;
@@ -1092,7 +1279,7 @@ public class MeleeAttackGoal(PathfinderMob mob, float speed = 1) : NavigationGoa
 
     private bool MoveToTarget(IEntity target)
     {
-        Navigation.SpeedModifier = Speed;
+        Navigation.Speed = SpeedModifier;
         return Navigation.MoveTo(target, 0);
     }
 
@@ -1112,7 +1299,7 @@ public class MeleeAttackGoal(PathfinderMob mob, float speed = 1) : NavigationGoa
     {
         if (Mob.AttackTarget is not IEntity target || !Mob.IsValidTarget(target))
             return;
-        Mob.LookControl.LookAt(target.Position + new VectorD(0, target is Mob other ? other.EyeHeight : target.Dimension.Height * 0.85f, 0), 30, 30);
+        Mob.LookControl.LookAt(target, 30, 30);
         if (Mob.CanSee(target) && Mob.AiTick >= nextPathTick &&
             (lastTargetPosition == VectorD.Zero || (lastTargetPosition - target.Position).MagnitudeSquared() >= 1 || Mob.Random.NextSingle() < 0.05f))
         {
@@ -1139,6 +1326,10 @@ public class MeleeAttackGoal(PathfinderMob mob, float speed = 1) : NavigationGoa
 public sealed class ZombieAttackGoal(Zombie zombie) : MeleeAttackGoal(zombie)
 {
     private int raiseArmTicks;
+
+    // Vanilla's zombie doesn't follow a target it can't see (MeleeAttackGoal's followingTargetEvenIfNotSeen is
+    // false), so it keeps attacking only while its path lasts, however close the target is.
+    public override bool CanContinue() => zombie.AttackTarget is IEntity { Health: > 0 } && Navigation.IsNavigating;
 
     public override async ValueTask StartAsync()
     {

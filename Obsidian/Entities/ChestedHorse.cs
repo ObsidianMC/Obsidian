@@ -1,11 +1,22 @@
 using Obsidian.API.AI;
 using Obsidian.API.Inventory;
+using Obsidian.Entities.AI;
 
 namespace Obsidian.Entities;
 
 public class ChestedHorse : AbstractHorse
 {
     protected const byte ChestedHorseMetadataCount = HorseMetadataCount + 1;
+
+    // Vanilla gives donkey and mule foals a higher attachment before shrinking their dimensions by half.
+    private protected VectorD ChestedHorsePassengerSeat(float adultSeatHeight, float adultModelHeight)
+    {
+        if (!this.IsBaby)
+            return new VectorD(0, adultSeatHeight * (double)this.AttributeScale, 0);
+
+        var height = (adultModelHeight + 0.03125f) * 0.5;
+        return this.RotatePassengerAttachment(height * this.AttributeScale, -0.15625 * this.AttributeScale);
+    }
 
     public bool HasChest { get; set; }
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
@@ -57,6 +68,16 @@ public partial class Llama : ChestedHorse
         "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"];
     public int Strength { get; set; }
     public Llama() => Type = EntityType.Llama;
+
+    // Llamas and trader llamas have the same rearward attachment, with separate foal dimensions.
+    private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount)
+    {
+        var height = this.IsBaby ? (1.87f - 0.25f) * 0.5 : 1.37;
+        var forward = this.IsBaby ? -0.3f * 0.5 : -0.3;
+        var scale = this.AttributeScale;
+        return this.RotatePassengerAttachment(height * scale, forward * scale);
+    }
+
     protected override bool UsesAi => true;
     protected override bool CanBreedHorse => true;
     protected override string? SoundName => "llama";
@@ -74,10 +95,22 @@ public partial class Llama : ChestedHorse
         TryUpdateAttribute("minecraft:generic.max_health", health);
         Health = health;
     }
+    protected override bool CanEatGrass => false;
+
+    protected internal override bool CanPerformRearing => false;
+
+    // Vanilla's Llama.registerGoals, in its order, in place of the horse's. It has no caravans to follow yet.
     protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.ConfigureAi(ai);
-        ai.Goals.Add(2, "minecraft:llama_spit", new LlamaSpitGoal(this));
+        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
+        ai.Goals.Add(3, "minecraft:llama_spit", new LlamaSpitGoal(this));
+        ai.Goals.Add(3, "minecraft:panic", new PanicGoal(this, 1.2));
+        ai.Goals.Add(4, "minecraft:breed", new BreedGoal(this));
+        ai.Goals.Add(5, "minecraft:tempt", new TemptGoal(this, IsTemptItem, 1.25));
+        ai.Goals.Add(6, "minecraft:follow_parent", new FollowParentGoal(this));
+        ai.Goals.Add(7, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 0.7));
+        ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
+        ai.Goals.Add(9, "minecraft:random_look_around", new RandomLookAroundGoal(this));
         // Vanilla's Llama.registerGoals: LlamaHurtByTargetGoal, alerting no one.
         ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new AI.HurtByTargetGoal(this));
         ai.TargetGoals.Add(
@@ -87,6 +120,9 @@ public partial class Llama : ChestedHorse
                 this,
                 target => target is Wolf { Tamed: false } && IsInRange(target, 16)));
     }
+    private static bool IsTemptItem(ItemStack? item) =>
+        item is { Count: > 0 } && TagsRegistry.Item.LlamaTemptItems.Entries.Contains(item.Holder.Id);
+
     protected override IEntity CreateOffspring(Animal mate)
     {
         var child = (Llama)base.CreateOffspring(mate);
@@ -177,6 +213,10 @@ public enum LlamaVariant : int
 public sealed partial class Donkey : ChestedHorse
 {
     public Donkey() => Type = EntityType.Donkey;
+
+    private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount) =>
+        this.ChestedHorsePassengerSeat(1.1125f, 1.5f);
+
     protected override bool UsesAi => true;
     protected override bool CanBreedHorse => true;
     protected override string? SoundName => "donkey";
@@ -190,7 +230,7 @@ public sealed partial class Donkey : ChestedHorse
     }
 }
 
-internal sealed class LlamaSpitGoal(Llama llama) : AI.NavigationGoal(llama, 1.2f)
+internal sealed class LlamaSpitGoal(Llama llama) : AI.NavigationGoal(llama, 1.2)
 {
     private long nextSpit;
     public override bool TickEveryTick => true;

@@ -39,7 +39,7 @@ public sealed partial class Sheep : FarmAnimal, IShearable
         SynchronizeMetadata();
         return default;
     }
-    protected override float TemptSpeed => 1.1f;
+    private protected override double TemptSpeedModifier => 1.1;
     protected override void ConfigureAi(IAiBuilder ai)
     {
         base.ConfigureAi(ai);

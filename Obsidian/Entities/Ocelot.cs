@@ -19,19 +19,20 @@ public sealed partial class Ocelot : Animal
     protected override void ConfigureAi(IAiBuilder ai)
     {
         ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
-        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.33f));
-        ai.Goals.Add(2, "minecraft:tempt", new TemptGoal(this, CanEat, 0.6f));
+        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.33));
+        // Vanilla's OcelotTemptGoal: sudden moves scare the ocelot off until it trusts players.
+        ai.Goals.Add(2, "minecraft:tempt", new TemptGoal(this, CanEat, 0.6) { CanScare = _ => !Trusting });
         ai.Goals.Add(3, "minecraft:breed", new BreedGoal(this));
         ai.Goals.Add(
             4,
             "minecraft:avoid_entity",
             new AvoidEntityGoal(this, entity => !Trusting && entity is IPlayer player &&
                 player.GameMode is not GameMode.Creative and not GameMode.Spectator &&
-                !CanEat(player.GetHeldItem()) && !CanEat(player.GetOffHandItem()), 16, 1.33f));
-        ai.Goals.Add(5, "minecraft:melee_attack", new MeleeAttackGoal(this, 1.2f));
+                !CanEat(player.GetHeldItem()) && !CanEat(player.GetOffHandItem()), 16, 1.33));
+        ai.Goals.Add(5, "minecraft:melee_attack", new MeleeAttackGoal(this, 1.2));
         ai.Goals.Add(6, "minecraft:follow_parent", new FollowParentGoal(this));
         ai.Goals.Add(7, "minecraft:water_avoiding_random_stroll",
-            new WaterAvoidingRandomStrollGoal(this, 0.8f, 1.0000001E-5f));
+            new WaterAvoidingRandomStrollGoal(this, 0.8, 1.0000001E-5f));
         ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
         ai.Goals.Add(9, "minecraft:random_look_around", new RandomLookAroundGoal(this));
         ai.TargetGoals.Add(

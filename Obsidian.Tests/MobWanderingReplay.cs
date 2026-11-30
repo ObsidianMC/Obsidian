@@ -332,7 +332,7 @@ public sealed class MobWanderingReplay
             var entry = RegisteredGoal(mob, "minecraft:panic");
             goal = Assert.IsType<PanicGoal>(entry.Goal);
             Assert.Equal(input.GetProperty("priority").GetInt32(), entry.Priority);
-            Assert.Equal(input.GetProperty("speed").GetSingle(), goal.PanicSpeed);
+            Assert.Equal(input.GetProperty("speed").GetDouble(), goal.PanicSpeed);
         }
         else if (input.TryGetProperty("tag", out var tag))
         {

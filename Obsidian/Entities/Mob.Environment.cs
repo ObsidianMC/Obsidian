@@ -10,6 +10,32 @@ public partial class Mob
 
     /// <summary>Vanilla's <c>getSoundSource</c>: the category of the sounds the mob makes.</summary>
     internal SoundCategory SoundSource => MobSoundCategory;
+
+    /// <summary>
+    /// Vanilla's <c>getAmbientSoundInterval</c>: how long the mob waits, at least, after an ambient sound before it
+    /// may make another.
+    /// </summary>
+    protected internal virtual int AmbientSoundInterval => this switch
+    {
+        Ocelot => 900,
+        Turtle => 200,
+        Guardian => 160,
+        Animal or Squid or Dolphin or Fish or Tadpole or IronGolem or SnowGolem or CopperGolem or Shulker => 120,
+        _ => 80
+    };
+
+    /// <summary>
+    /// Vanilla's <c>getSoundVolume</c>: the volume of the mob's voice, its ambient, hurt and death sounds.
+    /// </summary>
+    protected internal virtual float SoundVolume => this switch
+    {
+        Bat => 0.1f,
+        Cow or Squid or Wolf or Bee or Allay => 0.4f,
+        CubeMob cube => 0.4f * cube.Size,
+        Ghast or EnderDragon => 5,
+        Warden => 4,
+        _ => 1
+    };
     protected internal float EffectiveDifficulty
     {
         get
@@ -46,13 +72,38 @@ public partial class Mob
         return true;
     }
 
+    // Vanilla's Mob.baseTick: a living mob makes its ambient sound at a chance that grows each tick it doesn't.
+    private void TickAmbientSound()
+    {
+        if (!Alive || Random.Next(1000) >= ambientSoundTime++)
+            return;
+
+        ambientSoundTime = -AmbientSoundInterval;
+        PlayMobSound("ambient");
+    }
+
+    /// <summary>
+    /// Vanilla's <c>getAmbientSound</c>: the sound the mob makes now and then, or null for a mob that makes none now,
+    /// as a bee never does. Read once each time the mob would make it; a mob whose choice draws from its random (the
+    /// bat's) draws here.
+    /// </summary>
+    protected internal virtual string? AmbientSound =>
+        SoundName is null ? null : $"minecraft:entity.{SoundName}.ambient";
+
+    // Vanilla's Mob.playAmbientSound through LivingEntity.makeSound: no sound, no draws; otherwise the voice pitch is
+    // drawn even for a silent mob, which then plays nothing.
+    private void PlayAmbientSound()
+    {
+        if (AmbientSound is not string sound)
+            return;
+
+        var pitch = VoicePitch;
+        if (!Silent)
+            QueueSound(sound, SoundVolume, pitch);
+    }
+
     private async ValueTask TickEnvironmentAsync()
     {
-        if (Random.Next(1000) < ambientSoundTime++)
-        {
-            ambientSoundTime = -120;
-            PlayMobSound("ambient");
-        }
         if (jumpDelay > 0)
             jumpDelay--;
         if (!IsFireImmune && InLava)
@@ -102,9 +153,22 @@ public partial class Mob
         }
     }
 
+    /// <summary>Vanilla's <c>getVoicePitch</c>: drawn from the mob's random, higher for a baby.</summary>
+    protected internal virtual float VoicePitch =>
+        (Random.NextSingle() - Random.NextSingle()) * 0.2f + (this is IAgeable { IsBaby: true } ? 1.5f : 1);
+
     protected internal virtual void PlayMobSound(string kind)
     {
-        if (Silent || SoundName == null || kind == "ambient" && this is Creeper or Slime)
+        // Vanilla's Mob.playHurtSound puts the ambient sound off for its interval, even for a silent mob.
+        if (kind == "hurt")
+            ambientSoundTime = -AmbientSoundInterval;
+        if (kind == "ambient")
+        {
+            PlayAmbientSound();
+            return;
+        }
+
+        if (Silent || SoundName == null)
             return;
         var baby = this is IAgeable { IsBaby: true };
         // Only a hurt sound reads the hit: the others are played far more often.
@@ -114,14 +178,40 @@ public partial class Mob
         if (blockDamage && Level is AbstractLevel world)
         {
             var pitch = (Random.NextSingle() - Random.NextSingle()) * 0.2f + (baby ? 1.5f : 1);
-            LevelSounds.Play(world, Position, $"minecraft:entity.{SoundName}.hurt", MobSoundCategory, 1, pitch);
+            LevelSounds.Play(world, Position, $"minecraft:entity.{SoundName}.hurt", MobSoundCategory, SoundVolume, pitch);
             return;
         }
 
+        var name = this is Wolf && kind == "shake" ? "wolf" : SoundName;
+        var small = this is Slime { Size: 1 } && (this is not MagmaCube || kind != "jump") ? "_small" : "";
+        // Vanilla's makeSound and playHurtSound play the voice at the mob's own volume; its other sounds at full.
+        var voice = kind is "hurt" or "death";
+        var voicePitch = VoicePitch;
+        QueueSound($"minecraft:entity.{name}.{kind}{small}", voice ? SoundVolume : 1, voicePitch);
+    }
+
+    /// <summary>
+    /// Vanilla's <c>Entity.playSound(sound, volume, pitch)</c>: a sound from the mob at a set volume and pitch, unless
+    /// it is silent.
+    /// </summary>
+    protected internal void PlaySound(string location, float volume = 1, float pitch = 1)
+    {
+        if (!Silent)
+            QueueSound(location, volume, pitch);
+    }
+
+    private void QueueSound(string location, float volume, float pitch)
+    {
+        // Vanilla's Level.playSound seeds the packet from the level's sound seed generator, not the mob's random.
+        var seed = Level is AbstractLevel level ? level.NextSoundSeed() : Random.NextInt64();
         PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, new Obsidian.Net.Packets.Play.Clientbound.SoundEntityPacket
         {
-            EntityId = EntityId, SoundLocation = $"minecraft:entity.{(this is Wolf && kind == "shake" ? "wolf" : SoundName)}.{kind}{(this is Slime { Size: 1 } && (this is not MagmaCube || kind != "jump") ? "_small" : "")}", Category = MobSoundCategory,
-            Volume = 1, Pitch = (Random.NextSingle() - Random.NextSingle()) * 0.2f + (baby ? 1.5f : 1), Seed = Random.NextInt64()
+            EntityId = EntityId,
+            SoundLocation = location,
+            Category = MobSoundCategory,
+            Volume = volume,
+            Pitch = pitch,
+            Seed = seed
         }, EntityId);
     }
 }

@@ -10,6 +10,12 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:sniffer")]
 public sealed partial class Sniffer : FarmAnimal
 {
+    // Vanilla's Sniffer.getAmbientSound: its idle sound, none while searching (4) or digging (5).
+    protected internal override string? AmbientSound => State is 4 or 5 ? null : "minecraft:entity.sniffer.idle";
+
+    // Vanilla's Sniffer.getMaxHeadYRot.
+    internal override int MaxHeadYawOffset => 50;
+
     private readonly Queue<Vector> explored = new();
     private long nextDig;
     internal int State { get; private set; }

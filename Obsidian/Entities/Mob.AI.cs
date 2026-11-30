@@ -4,6 +4,7 @@ using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData;
+using System.Collections.Frozen;
 using System.Runtime.Loader;
 using System.Threading;
 
@@ -43,8 +44,101 @@ public partial class Mob : IMob
     internal bool IsRemoved { get; private set; }
     internal IEntity? LastAttacker { get; private set; }
     internal long LastHurtTick { get; private set; } = -100;
-    internal virtual float EyeHeight => Dimension.Height * 0.85f;
+    /// <summary>
+    /// The height of the mob's eyes above its feet: the eye height vanilla's entity type gives an adult, scaled with
+    /// it, or else vanilla's default of 85% of its height.
+    /// </summary>
+    internal virtual float EyeHeight =>
+        this is not IAgeable { IsBaby: true } && Type is EntityType type && AdultEyeHeights.TryGetValue(type, out var eyes)
+            ? eyes * this.AttributeScale
+            : Dimension.Height * 0.85f;
+
+    // The eye heights vanilla's EntityTypes set apart from the default, which looking and line of sight start from.
+    private static readonly FrozenDictionary<EntityType, float> AdultEyeHeights = new Dictionary<EntityType, float>
+    {
+        [EntityType.Allay] = 0.36f,
+        [EntityType.Armadillo] = 0.26f,
+        [EntityType.Axolotl] = 0.2751f,
+        [EntityType.Bat] = 0.45f,
+        [EntityType.Bee] = 0.3f,
+        [EntityType.Bogged] = 1.74f,
+        [EntityType.Breeze] = 1.3452f,
+        [EntityType.Camel] = 2.275f,
+        [EntityType.CamelHusk] = 2.275f,
+        [EntityType.Cat] = 0.35f,
+        [EntityType.CaveSpider] = 0.45f,
+        [EntityType.Chicken] = 0.644f,
+        [EntityType.Cod] = 0.195f,
+        [EntityType.Cow] = 1.3f,
+        [EntityType.Creaking] = 2.3f,
+        [EntityType.Dolphin] = 0.3f,
+        [EntityType.Donkey] = 1.425f,
+        [EntityType.Drowned] = 1.74f,
+        [EntityType.ElderGuardian] = 0.99875f,
+        [EntityType.Enderman] = 2.55f,
+        [EntityType.Endermite] = 0.13f,
+        [EntityType.Fox] = 0.4f,
+        [EntityType.Ghast] = 2.6f,
+        [EntityType.HappyGhast] = 2.6f,
+        [EntityType.Giant] = 10.44f,
+        [EntityType.GlowSquid] = 0.4f,
+        [EntityType.Guardian] = 0.425f,
+        [EntityType.Horse] = 1.52f,
+        [EntityType.Husk] = 1.74f,
+        [EntityType.Llama] = 1.7765f,
+        [EntityType.MagmaCube] = 0.325f,
+        [EntityType.Mooshroom] = 1.3f,
+        [EntityType.Mule] = 1.52f,
+        [EntityType.Nautilus] = 0.2751f,
+        [EntityType.Parched] = 1.74f,
+        [EntityType.Parrot] = 0.54f,
+        [EntityType.Phantom] = 0.175f,
+        [EntityType.Piglin] = 1.79f,
+        [EntityType.PiglinBrute] = 1.79f,
+        [EntityType.Pufferfish] = 0.455f,
+        [EntityType.Rabbit] = 0.59f,
+        [EntityType.Salmon] = 0.26f,
+        [EntityType.Sheep] = 1.235f,
+        [EntityType.Shulker] = 0.5f,
+        [EntityType.Silverfish] = 0.13f,
+        [EntityType.Skeleton] = 1.74f,
+        [EntityType.SkeletonHorse] = 1.52f,
+        [EntityType.Slime] = 0.325f,
+        [EntityType.Sniffer] = 1.05f,
+        [EntityType.Spider] = 0.65f,
+        [EntityType.Squid] = 0.4f,
+        [EntityType.Stray] = 1.74f,
+        [EntityType.SulfurCube] = 0.175f,
+        [EntityType.Tadpole] = 0.19500001f,
+        [EntityType.TraderLlama] = 1.7765f,
+        [EntityType.TropicalFish] = 0.26f,
+        [EntityType.Vex] = 0.51875f,
+        [EntityType.WanderingTrader] = 1.62f,
+        [EntityType.Witch] = 1.62f,
+        [EntityType.WitherSkeleton] = 2.1f,
+        [EntityType.Wolf] = 0.68f,
+        [EntityType.Zombie] = 1.74f,
+        [EntityType.ZombieHorse] = 1.52f,
+        [EntityType.ZombieNautilus] = 0.2751f,
+        [EntityType.ZombieVillager] = 1.74f,
+        [EntityType.ZombifiedPiglin] = 1.79f,
+    }.ToFrozenDictionary();
     internal VectorD EyePosition => Position + new VectorD(0, EyeHeight, 0);
+
+    /// <summary>How far the head turns a tick toward a position looked at, as vanilla's <c>getHeadRotSpeed</c>.</summary>
+    internal virtual int HeadRotationSpeed => 10;
+
+    /// <summary>How far the head pitches toward a position looked at, as vanilla's <c>getMaxHeadXRot</c>.</summary>
+    internal virtual int MaxHeadPitch => 40;
+
+    /// <summary>How far the head turns from the body, as vanilla's <c>getMaxHeadYRot</c>.</summary>
+    internal virtual int MaxHeadYawOffset => 75;
+
+    /// <summary>
+    /// Whether the look control levels the mob's pitch before each of its ticks, as vanilla's
+    /// <c>LookControl.resetXRotOnTick</c>.
+    /// </summary>
+    internal virtual bool ResetsPitchOnTick => true;
     internal virtual float MovementSpeed
     {
         get
@@ -57,6 +151,28 @@ public partial class Mob : IMob
             return speed;
         }
     }
+
+    /// <summary>
+    /// The movement speed vanilla's move controls multiply by their speed modifier before narrowing to a float: the
+    /// attribute's exact value, unless powder snow, an effect or the species changes the speed, which Obsidian works
+    /// out in float.
+    /// </summary>
+    internal double ControlSpeed
+    {
+        get
+        {
+            var speed = MovementSpeed;
+            var exact = GetAttributeValueDouble("minecraft:generic.movement_speed");
+            return speed == (float)exact ? exact : speed;
+        }
+    }
+
+    /// <summary>The head yaw and pitch as the mob's last tick began, vanilla's <c>yHeadRotO</c> and <c>xRotO</c>.</summary>
+    internal float PreviousHeadYaw { get; private set; }
+
+    /// <inheritdoc cref="PreviousHeadYaw"/>
+    internal float PreviousPitch { get; private set; }
+
     internal virtual float JumpPower => 0.42f;
     protected virtual bool TakesFallDamage => !TagsRegistry.EntityType.FallDamageImmune.Entries.Contains(TypeId);
     protected virtual float SafeFallDistance => 3;
@@ -68,7 +184,10 @@ public partial class Mob : IMob
     internal virtual bool SwimmingNavigation => false;
     internal virtual bool PanicsWhenHurt => true;
     protected virtual VectorD Travel() => EntityMovement.Move(this);
-    internal float FollowRange => GetAttributeValue("minecraft:generic.follow_range");
+    internal float FollowRange => (float)FollowDistance;
+
+    /// <summary>The follow range attribute's exact value, which vanilla's target goals compare distances with.</summary>
+    internal double FollowDistance => GetAttributeValueDouble("minecraft:generic.follow_range");
     internal IEntity? AttackTarget
     {
         get => attackTarget;
@@ -793,6 +912,53 @@ public partial class Mob : IMob
         SynchronizeMetadata();
     }
 
+    /// <summary>
+    /// Vanilla's <c>startUsingItem</c> and <c>stopUsingItem</c> as clients see them: the hand-active flag, which
+    /// draws a bow or lowers a spear, and on starting, the flag naming the hand in use, set for
+    /// <paramref name="offHand"/>. Stopping leaves the hand flag as it was, as vanilla's does.
+    /// </summary>
+    internal void SetHandActive(bool active, bool offHand = false)
+    {
+        var flags = LivingBitMask;
+        if (active)
+        {
+            flags |= LivingBitMask.HandActive;
+            flags = offHand ? flags | LivingBitMask.ActiveHand : flags & ~LivingBitMask.ActiveHand;
+        }
+        else
+        {
+            flags &= ~LivingBitMask.HandActive;
+        }
+
+        if (flags == LivingBitMask)
+            return;
+
+        LivingBitMask = flags;
+        SynchronizeMetadata();
+    }
+
+    /// <summary>
+    /// Vanilla's <c>Mob.chargeSpeedModifier</c>: how much faster than its rider's own pace the mob carries a rider
+    /// charging with a spear.
+    /// </summary>
+    internal virtual float ChargeSpeedModifier => 1;
+
+    /// <summary>
+    /// Vanilla's <c>Mob.lookAt(entity, yMax, xMax)</c>: turns the mob itself, not its look control, toward the
+    /// target's eyes by at most <paramref name="maxYaw"/> and <paramref name="maxPitch"/> degrees.
+    /// </summary>
+    internal void TurnTowards(IEntity target, float maxYaw, float maxPitch)
+    {
+        var dx = target.Position.X - Position.X;
+        var dz = target.Position.Z - Position.Z;
+        var dy = LookControl.EyePosition(target).Y - EyePosition.Y;
+        var horizontal = Math.Sqrt(dx * dx + dz * dz);
+        var wantedYaw = (float)(AI.JavaMath.Atan2(dz, dx) * LookControl.DegreesPerRadian) - 90.0f;
+        var wantedPitch = (float)-(AI.JavaMath.Atan2(dy, horizontal) * LookControl.DegreesPerRadian);
+        Pitch = LookControl.RotateTowards(Pitch, wantedPitch, maxPitch);
+        Yaw = LookControl.RotateTowards(Yaw, wantedYaw, maxYaw);
+    }
+
     internal bool IsWithinMeleeRange(IEntity target)
     {
         var bounds = Dimension.CreateBBFromPosition(Position);
@@ -829,6 +995,8 @@ public partial class Mob : IMob
 
     public override async ValueTask TickAsync()
     {
+        // Where the mob was as its tick began, vanilla's previous position, which turning the body compares with.
+        var tickStart = Position;
         await base.TickAsync();
         if (IsRemoved)
             return;
@@ -847,6 +1015,8 @@ public partial class Mob : IMob
         }
 
         AiTick++;
+        PreviousHeadYaw = LookControl.HeadYaw;
+        PreviousPitch = Pitch;
         visibility.Clear();
         if (Hostile && Level.LevelData.Difficulty == Difficulty.Peaceful &&
             Level is not AbstractLevel { Generator: Obsidian.WorldData.Generators.MobTestGenerator })
@@ -887,6 +1057,7 @@ public partial class Mob : IMob
             Motion = VectorD.Zero;
             return;
         }
+        TickAmbientSound();
         UpdateWanderIdleness();
         await TickMobAsync();
         if (IsRemoved)
@@ -895,6 +1066,7 @@ public partial class Mob : IMob
         if (!Alive)
             return;
         await PickupEquipmentAsync();
+        SettleSlowMotion();
 
         // Like vanilla's Mob.isEffectiveAi, NoAI skips the whole AI step: goals, navigation and controls, and the
         // mob's own travel below. Vanilla's setNoAi stops nothing; Obsidian stops the goals that ran, a replacement
@@ -908,8 +1080,16 @@ public partial class Mob : IMob
             NavigationBackend.Stop();
             MoveControl.Stop();
         }
-        else
+        else if (Immobile)
         {
+            // LivingEntity.aiStep: an immobile mob skips its AI step, and its input and jump stop.
+            MoveControl.ClearInput();
+            JumpControl.Cancel();
+        }
+        else if (ControllingPassenger is not IPlayer)
+        {
+            // Vanilla's isEffectiveAi is false while a player steers the mob, whose client then moves it: the server
+            // runs none of the AI step, and goals that were running stay so until it runs again.
             // Mob.serverAiStep increments even persistent mobs, immediately before sensing and goals.
             NoActionTime++;
             var updateSelection = AiTick <= 1 || (AiTick + EntityId) % 2 == 0;
@@ -935,7 +1115,7 @@ public partial class Mob : IMob
                 navigator.CompleteTick();
             }
             MoveControl.Tick();
-            LookControl.Tick();
+            TickLook();
         }
 
         if (AiTick % 5 == 0)
@@ -982,8 +1162,32 @@ public partial class Mob : IMob
         }
 
         PositionPassengers();
+        TickBodyRotation(tickStart);
         if (Level is AbstractLevel events) await events.EmitMovementGameEventsAsync(this, oldPosition, oldMovementFlags);
         SynchronizeMovement(oldPosition);
+    }
+
+    // LivingEntity.aiStep, before the mob thinks: what's left of a move slower than 0.003 a tick on an axis stops.
+    private void SettleSlowMotion()
+    {
+        var x = Math.Abs(Motion.X) < 0.003 ? 0 : Motion.X;
+        var y = Math.Abs(Motion.Y) < 0.003 ? 0 : Motion.Y;
+        var z = Math.Abs(Motion.Z) < 0.003 ? 0 : Motion.Z;
+        Motion = new VectorD(x, y, z);
+    }
+
+    /// <summary>Vanilla's <c>isImmobile</c> for a living mob, which then skips its AI step.</summary>
+    private protected virtual bool Immobile => false;
+
+    /// <summary>The look control's step after the move control's, as vanilla's <c>lookControl.tick()</c>.</summary>
+    private protected virtual void TickLook() => LookControl.Tick();
+
+    // LivingEntity.tick turns the head and body after the move; a mob counts as moving past 0.0005 blocks across.
+    private void TickBodyRotation(VectorD tickStart)
+    {
+        var x = Position.X - tickStart.X;
+        var z = Position.Z - tickStart.Z;
+        LookControl.TickBody(x * x + z * z > 2.5000003E-7F);
     }
 
     private void SynchronizeMovement(VectorD oldPosition)
@@ -1206,7 +1410,8 @@ public partial class Mob : IMob
         var toughness = 0f;
         if (applyArmor && !absorbedByEquipment)
         {
-            armor = GetAttributeValue("minecraft:generic.armor") + EquipmentArmor;
+            // Vanilla's getArmorValue floors the armour attribute, worn armour included.
+            armor = (float)Math.Floor(GetAttributeValueDouble("minecraft:generic.armor") + EquipmentArmor);
             toughness = GetAttributeValue("minecraft:generic.armor_toughness") + EquipmentToughness;
             foreach (var slot in armorSlots)
                 DamageEquipment(slot, Math.Max(1, (int)(incoming / 4)));
@@ -1298,7 +1503,8 @@ public partial class Mob : IMob
     {
         var direction = Position - attacker.Position;
         var horizontal = Math.Sqrt(direction.X * direction.X + direction.Z * direction.Z);
-        var strength = 0.4f * (1 - Math.Clamp(GetAttributeValue("minecraft:generic.knockback_resistance"), 0, 1));
+        var resistance = GetAttributeValueDouble("minecraft:generic.knockback_resistance");
+        var strength = 0.4f * (1 - Math.Clamp(resistance, 0, 1));
         var knocked = horizontal > 0.0001f && strength > 0;
         if (!knocked)
             return null;

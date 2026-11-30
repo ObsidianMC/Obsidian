@@ -11,6 +11,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:copper_golem")]
 public sealed partial class CopperGolem : PathfinderMob
 {
+    // Vanilla's AbstractGolem.getAmbientSound: no ambient sound.
+    protected internal override string? AmbientSound => null;
+
     private static readonly string[] WeatherStates = ["unaffected", "exposed", "weathered", "oxidized"];
     private static readonly string[] StatueFacings = ["south", "west", "north", "east"];
 

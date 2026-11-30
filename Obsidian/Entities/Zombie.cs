@@ -45,17 +45,34 @@ public partial class Zombie : PathfinderMob, IAgeable
         ? new HashSet<EntityType> { EntityType.Zombie, EntityType.Husk, EntityType.ZombieVillager, EntityType.Drowned }
         : null;
 
+    // Vanilla's Zombie.registerGoals, in its order, which the selector keeps: stamping on turtle eggs and looking
+    // around come before the behaviour goals every zombie-family mob adds after them.
     protected override void ConfigureAi(IAiBuilder ai)
     {
-        ((Navigator)Navigator!).CanOpenDoors = CanBreakDoors;
-        ai.Goals.Add(1, "minecraft:break_door", new BreakDoorGoal(this));
-        ai.Goals.Add(3, "minecraft:zombie_attack", new ZombieAttackGoal(this));
-        ai.Goals.Add(7, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 1));
+        ai.Goals.Add(4, "minecraft:zombie_attack_turtle_egg", new ZombieAttackTurtleEggGoal(this));
         ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
         ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
-        // Vanilla's Zombie.registerGoals: HurtByTargetGoal with setAlertOthers(ZombifiedPiglin.class), which alerts
-        // the mob's class and its subclasses: a zombie alerts husks, zombie villagers and drowned too, but a husk or
-        // zombie villager, whose classes have no subclass, alerts only its own type.
+        AddBehaviourGoals(ai);
+    }
+
+    /// <summary>
+    /// Vanilla's <c>Zombie.addBehaviourGoals</c>: the goals and target goals a zombie-family mob adds after the ones
+    /// every zombie has. The zombie's own move through villages (vanilla's <c>MoveThroughVillageGoal</c>) is left
+    /// out, as Obsidian has no villages (see docs/known-gaps/zombie-village-goal.md).
+    /// </summary>
+    private protected virtual void AddBehaviourGoals(IAiBuilder ai)
+    {
+        ((Navigator)Navigator!).CanOpenDoors = CanBreakDoors;
+        ai.Goals.Add(2, "minecraft:spear_use", new SpearUseGoal(this, 1, 1, 10, 2));
+        ai.Goals.Add(3, "minecraft:zombie_attack", new ZombieAttackGoal(this));
+        ai.Goals.Add(7, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 1));
+
+        // Vanilla adds the door goal when spawning makes the zombie a door breaker, after the goals above.
+        ai.Goals.Add(1, "minecraft:break_door", new BreakDoorGoal(this));
+
+        // Vanilla's HurtByTargetGoal with setAlertOthers(ZombifiedPiglin.class), which alerts the mob's class and its
+        // subclasses: a zombie alerts husks, zombie villagers and drowned too, but a husk or zombie villager, whose
+        // classes have no subclass, alerts only its own type.
         ai.TargetGoals.Add(
             1,
             "minecraft:hurt_by_target",

@@ -9,6 +9,11 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:axolotl")]
 public sealed partial class Axolotl : FarmAnimal
 {
+    // Vanilla's Axolotl.getMaxHeadXRot and getMaxHeadYRot.
+    internal override int MaxHeadPitch => 1;
+
+    internal override int MaxHeadYawOffset => 1;
+
     internal override float GetWalkTargetValue(Vector position) =>
         0;
 
@@ -44,7 +49,7 @@ public sealed partial class Axolotl : FarmAnimal
     {
         base.ConfigureAi(ai);
         ai.Goals.Add(0, "minecraft:axolotl_play_dead", new AxolotlPlayDeadGoal(this));
-        ai.Goals.Add(1, "minecraft:melee_attack", new MeleeAttackGoal(this, 1.5f));
+        ai.Goals.Add(1, "minecraft:melee_attack", new MeleeAttackGoal(this, 1.5));
         ai.Goals.Add(5, "minecraft:seek_water", new SeekWaterGoal(this));
         // Vanilla's Axolotl has no HurtByTargetGoal; Obsidian's stands in for its own targeting and
         // alerts its type, as it always has.

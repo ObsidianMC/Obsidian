@@ -9,6 +9,12 @@ public abstract class Goal : MobGoal
 {
     // Host goals can drop cached targets without Stop callbacks; external plugin goals cannot override this.
     internal virtual bool ForgetEvictedEntities(HashSet<IEntity> removed) => false;
+
+    /// <summary>
+    /// Vanilla's <c>Goal.reducedTickDelay</c>: a delay of <paramref name="ticks"/> counted in selection checks, which
+    /// come every other tick, rounded up.
+    /// </summary>
+    private protected static int ReducedTickDelay(int ticks) => (ticks + 1) / 2;
 }
 
 #pragma warning disable CS0618 // The obsolete IGoalController and IGoal stay as adapters over IGoalSet.
@@ -17,6 +23,13 @@ public sealed class GoalSelector : IGoalSet, IGoalController
 {
     private readonly List<WrappedGoal> goals = [];
     private readonly List<WrappedGoal> conflicts = [];
+
+    // Vanilla's GoalSelector.lockedFlags: the goal that last took each control. A goal stopped during selection keeps
+    // its controls until the next selection clears them, so a lower goal can't start in its place in the same tick.
+    private readonly Dictionary<GoalControls, WrappedGoal> locks = [];
+
+    private static readonly GoalControls[] LockableControls =
+        [GoalControls.Move, GoalControls.Look, GoalControls.Jump, GoalControls.Target];
 
     // Every change to the goals, applied in order once no goal code runs: the selector's tick and the goals' Stop
     // callbacks iterate the goals, and a callback may change them. Visible to the duplicate checks until applied.
@@ -85,6 +98,45 @@ public sealed class GoalSelector : IGoalSet, IGoalController
         return true;
     }
 
+    /// <summary>
+    /// Adds one of the server's own goals unless the identifier is taken, as by a plugin's goal in its place.
+    /// </summary>
+    /// <returns>Whether the goal was added.</returns>
+    internal bool TryAdd(int priority, string id, Goal goal)
+    {
+        if (WillContain(id))
+            return false;
+
+        Add(priority, id, goal);
+        return true;
+    }
+
+    /// <summary>
+    /// Removes this very goal, wherever it is in the set once the queued changes apply, like vanilla's
+    /// <c>GoalSelector.removeGoal</c>: a goal put under the same identifier in its place stays.
+    /// </summary>
+    internal void RemoveInstance(Goal goal)
+    {
+        var ids = goals.Where(entry => ReferenceEquals(entry.Goal, goal)).Select(entry => entry.Id).ToList();
+        foreach (var change in pending)
+        {
+            if (change.Kind is ChangeKind.Add or ChangeKind.Replace && ReferenceEquals(change.Goal, goal))
+            {
+                if (!ids.Contains(change.Id))
+                    ids.Add(change.Id);
+            }
+            else if (change.Kind is ChangeKind.Remove or ChangeKind.Replace
+                || change.Kind == ChangeKind.RemoveInstance && ReferenceEquals(change.Goal, goal))
+            {
+                ids.Remove(change.Id);
+            }
+        }
+
+        foreach (var id in ids)
+            pending.Add(new Change(ChangeKind.RemoveInstance, 0, id, goal, null));
+        DrainIfIdle();
+    }
+
     public void Disable(GoalControls controls) => disabled |= controls;
 
     public void Enable(GoalControls controls) => disabled &= ~controls;
@@ -141,6 +193,7 @@ public sealed class GoalSelector : IGoalSet, IGoalController
 
             entry.Running = false;
             goals.Remove(entry);
+            ReleaseLocks(entry);
         }
 
         pending.RemoveAll(change => change.Goal is not null && FromContext(change.Goal, change.Owner));
@@ -193,7 +246,7 @@ public sealed class GoalSelector : IGoalSet, IGoalController
             contains = change.Kind switch
             {
                 ChangeKind.Add => true,
-                ChangeKind.Remove => false,
+                ChangeKind.Remove or ChangeKind.RemoveInstance => false,
                 _ => contains
             };
         }
@@ -210,6 +263,7 @@ public sealed class GoalSelector : IGoalSet, IGoalController
         var entry = goals[index];
         goals.RemoveAt(index);
         Stop(entry);
+        ReleaseLocks(entry);
     }
 
     private void ReplaceNow(string id, Goal goal, AssemblyLoadContext? owner)
@@ -221,6 +275,18 @@ public sealed class GoalSelector : IGoalSet, IGoalController
         var old = goals[index];
         goals[index] = new WrappedGoal(old.Priority, id, goal, owner);
         Stop(old);
+        ReleaseLocks(old);
+    }
+
+    // Drops the controls a removed goal still holds. The next selection would clear them anyway, as it does for any
+    // stopped goal, but until then they'd keep the goal, and with it an unloading plugin's code, reachable.
+    private void ReleaseLocks(WrappedGoal entry)
+    {
+        foreach (var control in LockableControls)
+        {
+            if (locks.TryGetValue(control, out var holder) && ReferenceEquals(holder, entry))
+                locks.Remove(control);
+        }
     }
 
     private void Enqueue(Change change)
@@ -267,6 +333,11 @@ public sealed class GoalSelector : IGoalSet, IGoalController
             case ChangeKind.Replace:
                 ReplaceNow(change.Id, change.Goal!, change.Owner);
                 break;
+
+            case ChangeKind.RemoveInstance:
+                if (goals.Any(entry => entry.Id == change.Id && ReferenceEquals(entry.Goal, change.Goal)))
+                    RemoveNow(change.Id);
+                break;
         }
     }
 
@@ -282,6 +353,7 @@ public sealed class GoalSelector : IGoalSet, IGoalController
         goals.Clear();
         pending.Clear();
         conflicts.Clear();
+        locks.Clear();
     }
 
     internal void ForgetEvictedEntities(HashSet<IEntity> removed)
@@ -359,6 +431,12 @@ public sealed class GoalSelector : IGoalSet, IGoalController
                 Stop(entry);
         }
 
+        foreach (var control in LockableControls)
+        {
+            if (locks.TryGetValue(control, out var holder) && (!holder.Running || !goals.Contains(holder)))
+                locks.Remove(control);
+        }
+
         foreach (var entry in goals)
         {
             if (entry.Running || (entry.Goal.Controls & disabledControls) != 0)
@@ -366,13 +444,13 @@ public sealed class GoalSelector : IGoalSet, IGoalController
 
             conflicts.Clear();
             var blocked = false;
-            foreach (var other in goals)
+            foreach (var control in LockableControls)
             {
-                if (!other.Running || (other.Goal.Controls & entry.Goal.Controls) == 0)
+                if ((entry.Goal.Controls & control) == 0 || !locks.TryGetValue(control, out var holder))
                     continue;
 
-                conflicts.Add(other);
-                if (other.Priority <= entry.Priority || !other.Goal.Interruptible)
+                conflicts.Add(holder);
+                if (holder.Priority <= entry.Priority || !holder.Goal.Interruptible)
                     blocked = true;
             }
 
@@ -383,6 +461,12 @@ public sealed class GoalSelector : IGoalSet, IGoalController
             {
                 foreach (var conflict in conflicts)
                     Stop(conflict);
+
+                foreach (var control in LockableControls)
+                {
+                    if ((entry.Goal.Controls & control) != 0)
+                        locks[control] = entry;
+                }
 
                 entry.Running = true;
                 await entry.Goal.StartAsync();
@@ -411,7 +495,10 @@ public sealed class GoalSelector : IGoalSet, IGoalController
     {
         Add,
         Remove,
-        Replace
+        Replace,
+
+        // Removes the goal under the identifier only if it's still the change's goal.
+        RemoveInstance
     }
 
     private readonly record struct Change(
