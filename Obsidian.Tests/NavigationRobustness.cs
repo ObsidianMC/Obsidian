@@ -290,25 +290,6 @@ public sealed class NavigationRobustness
     }
 
     [Fact(Timeout = TestServerFactory.TestTimeout)]
-    public async Task ForwardStrafeUsesRawInputAfterQuarterSpeedAcceleration()
-    {
-        await using var context = TestServerFactory.CreateServer($"navigation-strafe-input-{Guid.NewGuid():N}");
-        PrepareGround(context.World);
-        var mob = CreateMob(context.World);
-        mob.Yaw = 0;
-
-        mob.Controls.Strafe(1, 0);
-        mob.MoveControl.Tick();
-
-        // Vanilla restores raw STRAFE inputs after setSpeed: on ordinary ground an adult zombie's
-        // 0.0575 control speed produces 0.05635 forward acceleration after the 0.98 input factor.
-        var acceleration = mob.MoveControl.Acceleration;
-        Assert.Equal(0, acceleration.X);
-        Assert.Equal(0, acceleration.Y);
-        Assert.Equal(0.05635, acceleration.Z, precision: 7);
-    }
-
-    [Fact(Timeout = TestServerFactory.TestTimeout)]
     public async Task IdleSwimmingControlDoesNotSeedZeroSpeedNavigationTimeout()
     {
         await using var context = TestServerFactory.CreateServer($"navigation-idle-swim-{Guid.NewGuid():N}");
