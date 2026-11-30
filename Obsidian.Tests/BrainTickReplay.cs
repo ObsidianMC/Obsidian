@@ -60,6 +60,7 @@ public sealed class BrainTickReplay(ITestOutputHelper output)
         VanillaMemories.IsPregnant,
         VanillaMemories.Dancing,
         VanillaMemories.VisibleAdultPiglinCount,
+        VanillaMemories.VisibleAdultHoglinCount,
     ];
 
     // The capture's player: new UUID(0, 1).
@@ -73,8 +74,11 @@ public sealed class BrainTickReplay(ITestOutputHelper output)
         Assert.Equal("26.3", root.GetProperty("version").GetString());
         Assert.Matches("^[0-9A-Fa-f]{64}$", root.GetProperty("jarSha256").GetString()!);
 
+        var scenarios = root.GetProperty("brainScenarios");
+        Assert.True(scenarios.GetArrayLength() > 0, "The fixture has no brain scenarios");
+
         var differing = new List<string>();
-        foreach (var scenario in root.GetProperty("brainScenarios").EnumerateArray())
+        foreach (var scenario in scenarios.EnumerateArray())
         {
             var name = scenario.GetProperty("name").GetString()!;
             var differences = await ReplayAsync(root, scenario);
@@ -323,11 +327,14 @@ public sealed class BrainTickReplay(ITestOutputHelper output)
     // checks it comes back equal: registered keys through their codecs, the other kept as it was loaded.
     private static void CompareRoundTrips(JsonElement input, List<string> differences)
     {
-        foreach (var row in input.GetProperty("observations").EnumerateArray())
+        var observations = input.GetProperty("observations");
+        foreach (var row in observations.EnumerateArray())
         {
             if (!row.TryGetProperty("saved", out var saved))
                 continue;
 
+            var tick = row.GetProperty("tick").GetInt32();
+            var field = $"round trip at tick {tick}";
             var vanilla = ParseSaved(saved.GetString()!);
             var entries = (NbtCompound)vanilla["memories"];
             Assert.True(
@@ -343,7 +350,18 @@ public sealed class BrainTickReplay(ITestOutputHelper output)
             }
 
             store.Load(vanilla);
-            CompareNbt(vanilla, store.Save(), $"round trip at tick {row.GetProperty("tick").GetInt32()}", differences);
+            CompareNbt(vanilla, store.Save(), field, differences);
+
+            // A value whose decoding failed would still save back as kept NBT, so each loaded key's value and time
+            // to live are checked too. The save is its tick's first action, so they're the previous row's memories.
+            Assert.Equal("save", Actions(input, tick).First());
+            var before = observations[tick - 2].GetProperty("memories");
+            foreach (var key in store.Keys)
+            {
+                Assert.True(before.TryGetProperty(key.Identifier, out var expected), $"{key} isn't observed");
+                var actual = JsonSerializer.SerializeToElement(Memory(store, key));
+                Compare(expected, actual, $"{field}.{key.Identifier}", differences);
+            }
         }
     }
 
@@ -447,6 +465,12 @@ public sealed class BrainTickReplay(ITestOutputHelper output)
                 else
                     differences.Add($"{field}.{property.Name}: Obsidian has no such field");
             }
+
+            foreach (var property in actual.EnumerateObject())
+            {
+                if (!expected.TryGetProperty(property.Name, out _))
+                    differences.Add($"{field}.{property.Name}: only Obsidian has it");
+            }
             return;
         }
 
@@ -467,10 +491,19 @@ public sealed class BrainTickReplay(ITestOutputHelper output)
         }
 
         var equal = expected.ValueKind == JsonValueKind.Number
-            ? expected.GetDouble() == actual.GetDouble()
+            ? NumbersEqual(expected, actual)
             : expected.GetRawText() == actual.GetRawText();
         if (!equal)
             differences.Add($"{field}: vanilla={Format(expected)}, Obsidian={Format(actual)}");
+    }
+
+    // Integers, such as game times, compare exactly; other numbers as doubles, so 1 and 1.0 are equal.
+    private static bool NumbersEqual(JsonElement expected, JsonElement actual)
+    {
+        if (expected.TryGetInt64(out var expectedInteger) && actual.TryGetInt64(out var actualInteger))
+            return expectedInteger == actualInteger;
+
+        return expected.GetDouble() == actual.GetDouble();
     }
 
     private static string Format(JsonElement value) => JsonSerializer.Serialize(value);
@@ -557,7 +590,7 @@ public sealed class BrainTickReplay(ITestOutputHelper output)
                     [
                         (1, new TestTimed("idle_wait", [], 10, 30) { KeepsRunning = true }),
                         (2, Switcher()),
-                        (2, new TestTimed("after_switch", [(VanillaMemories.Dancing, MemoryState.Present)], 1, 1)),
+                        (2, AfterSwitch()),
                     ],
                     [],
                     []),
@@ -683,6 +716,23 @@ public sealed class BrainTickReplay(ITestOutputHelper output)
             1)
         {
             OnStart = context => context.Mob.Brain!.SetActivityIfPossible(Rest)
+        };
+
+        // after_switch: starts after switcher in the same pass and writes whether rest was already active then.
+        private static TestTimed AfterSwitch() => new(
+            "after_switch",
+            [
+                (VanillaMemories.Dancing, MemoryState.Present),
+                (VanillaMemories.VisibleAdultHoglinCount, MemoryState.Registered),
+            ],
+            1,
+            1)
+        {
+            OnStart = context =>
+            {
+                var restActive = context.Mob.Brain!.IsActive(Rest) ? 1 : 0;
+                context.Memories.Set(VanillaMemories.VisibleAdultHoglinCount, restActive);
+            }
         };
 
         // A weighted gate's child: writes its index when it starts.

@@ -128,7 +128,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 2,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 1,
           "mobDraws": [
@@ -227,7 +228,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 1,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 2,
           "mobDraws": [
@@ -321,7 +323,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 3,
           "mobDraws": [
@@ -424,7 +427,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 1,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 4,
           "mobDraws": [
@@ -531,7 +535,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 1,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 5,
           "mobDraws": [
@@ -637,7 +642,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 6,
           "mobDraws": [
@@ -762,7 +768,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 7,
           "mobDraws": [
@@ -897,7 +904,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 8,
           "mobDraws": [
@@ -1023,7 +1031,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 1,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 9,
           "mobDraws": [
@@ -1153,7 +1162,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 10,
           "mobDraws": [
@@ -1281,7 +1291,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 11,
           "mobDraws": [
@@ -1418,7 +1429,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 2,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 12,
           "mobDraws": [
@@ -1539,7 +1551,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 2,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 13,
           "mobDraws": [
@@ -1660,7 +1673,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 14,
           "mobDraws": [
@@ -1780,7 +1794,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 1,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 15,
           "mobDraws": [
@@ -1897,7 +1912,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 16,
           "mobDraws": [
@@ -2025,6 +2041,10 @@
             },
             "minecraft:visible_adult_piglin_count": {
               "value": 2,
+              "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
               "ttl": null
             }
           },
@@ -2156,6 +2176,10 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
+              "ttl": null
             }
           },
           "tick": 18,
@@ -2272,6 +2296,10 @@
             "minecraft:dancing": "absent",
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
+              "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
               "ttl": null
             }
           },
@@ -2396,6 +2424,10 @@
             "minecraft:dancing": "absent",
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
+              "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
               "ttl": null
             }
           },
@@ -2532,6 +2564,10 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
+              "ttl": null
             }
           },
           "tick": 21,
@@ -2667,6 +2703,10 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 2,
               "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
+              "ttl": null
             }
           },
           "tick": 22,
@@ -2798,6 +2838,10 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
+              "ttl": null
             }
           },
           "tick": 23,
@@ -2918,6 +2962,10 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
+              "ttl": null
             }
           },
           "tick": 24,
@@ -3033,6 +3081,10 @@
             "minecraft:dancing": "absent",
             "minecraft:visible_adult_piglin_count": {
               "value": 2,
+              "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
               "ttl": null
             }
           },
@@ -3154,6 +3206,10 @@
             "minecraft:dancing": "absent",
             "minecraft:visible_adult_piglin_count": {
               "value": 2,
+              "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
               "ttl": null
             }
           },
@@ -3280,6 +3336,10 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
+              "ttl": null
             }
           },
           "tick": 27,
@@ -3396,6 +3456,10 @@
             "minecraft:dancing": "absent",
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
+              "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
               "ttl": null
             }
           },
@@ -3514,6 +3578,10 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
+              "ttl": null
             }
           },
           "tick": 29,
@@ -3631,6 +3699,10 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 1,
               "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
+              "ttl": null
             }
           },
           "tick": 30,
@@ -3688,7 +3760,7 @@
               "next": 630143695
             }
           },
-          "saved": "CgAACgAIbWVtb3JpZXMKABJtaW5lY3JhZnQ6YW5ncnlfYXQLAAV2YWx1ZQAAAAQAAAAAAAAAAAAAAAAAAAABAAoADm1pbmVjcmFmdDpob21lCgAFdmFsdWULAANwb3MAAAADAAAAAQAAAEAAAAACCAAJZGltZW5zaW9uABNtaW5lY3JhZnQ6b3ZlcndvcmxkAAAKAB1taW5lY3JhZnQ6Z2F6ZV9jb29sZG93bl90aWNrcwMABXZhbHVlAAAAGwAKABRtaW5lY3JhZnQ6bGFzdF9zbGVwdAQABXZhbHVlAAAAAAAAA+kACgAcbWluZWNyYWZ0OmJyZWV6ZV9qdW1wX3RhcmdldAsABXZhbHVlAAAAAwAAAAMAAABA/////AQAA3R0bAAAAAAAAABNAAoAFW1pbmVjcmFmdDppc19pbl93YXRlcgoABXZhbHVlAAAAAA\u003d\u003d"
+          "saved": "CgAACgAIbWVtb3JpZXMKABJtaW5lY3JhZnQ6YW5ncnlfYXQLAAV2YWx1ZQAAAAQAAAAAAAAAAAAAAAAAAAABAAoAHW1pbmVjcmFmdDpnYXplX2Nvb2xkb3duX3RpY2tzAwAFdmFsdWUAAAAbAAoADm1pbmVjcmFmdDpob21lCgAFdmFsdWULAANwb3MAAAADAAAAAQAAAEAAAAACCAAJZGltZW5zaW9uABNtaW5lY3JhZnQ6b3ZlcndvcmxkAAAKABRtaW5lY3JhZnQ6bGFzdF9zbGVwdAQABXZhbHVlAAAAAAAAA+kACgAcbWluZWNyYWZ0OmJyZWV6ZV9qdW1wX3RhcmdldAsABXZhbHVlAAAAAwAAAAMAAABA/////AQAA3R0bAAAAAAAAABNAAoAFW1pbmVjcmFmdDppc19pbl93YXRlcgoABXZhbHVlAAAAAA\u003d\u003d"
         },
         {
           "activity": "idle",
@@ -3745,7 +3817,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 2,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 31,
           "mobDraws": [
@@ -3890,7 +3963,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 1,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 32,
           "mobDraws": [
@@ -4006,7 +4080,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 33,
           "mobDraws": [
@@ -4127,7 +4202,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 1,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 34,
           "mobDraws": [
@@ -4260,7 +4336,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 1,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 35,
           "mobDraws": [
@@ -4392,7 +4469,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 36,
           "mobDraws": [
@@ -4517,7 +4595,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 37,
           "mobDraws": [
@@ -4649,7 +4728,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 38,
           "mobDraws": [
@@ -4777,7 +4857,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 1,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 39,
           "mobDraws": [
@@ -4909,7 +4990,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 40,
           "mobDraws": [
@@ -5037,7 +5119,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 41,
           "mobDraws": [
@@ -5166,7 +5249,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 2,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 42,
           "mobDraws": [
@@ -5291,7 +5375,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 2,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 43,
           "mobDraws": [
@@ -5408,7 +5493,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 44,
           "mobDraws": [
@@ -5524,7 +5610,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 1,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 45,
           "mobDraws": [
@@ -5585,7 +5672,7 @@
               "next": 509155559
             }
           },
-          "saved": "CgAACgAIbWVtb3JpZXMKABJtaW5lY3JhZnQ6YW5ncnlfYXQLAAV2YWx1ZQAAAAQAAAAAAAAAAAAAAAAAAAABAAoADm1pbmVjcmFmdDpob21lCgAFdmFsdWULAANwb3MAAAADAAAAAQAAAEAAAAACCAAJZGltZW5zaW9uABNtaW5lY3JhZnQ6b3ZlcndvcmxkAAAKAB1taW5lY3JhZnQ6Z2F6ZV9jb29sZG93bl90aWNrcwMABXZhbHVlAAAAKQAKABRtaW5lY3JhZnQ6bGFzdF9zbGVwdAQABXZhbHVlAAAAAAAAA+kACgAcbWluZWNyYWZ0OmJyZWV6ZV9qdW1wX3RhcmdldAsABXZhbHVlAAAAAwAAAAMAAABA/////AQAA3R0bAAAAAAAAAA+AAoAFW1pbmVjcmFmdDppc19pbl93YXRlcgoABXZhbHVlAAAAAA\u003d\u003d"
+          "saved": "CgAACgAIbWVtb3JpZXMKABJtaW5lY3JhZnQ6YW5ncnlfYXQLAAV2YWx1ZQAAAAQAAAAAAAAAAAAAAAAAAAABAAoAHW1pbmVjcmFmdDpnYXplX2Nvb2xkb3duX3RpY2tzAwAFdmFsdWUAAAApAAoADm1pbmVjcmFmdDpob21lCgAFdmFsdWULAANwb3MAAAADAAAAAQAAAEAAAAACCAAJZGltZW5zaW9uABNtaW5lY3JhZnQ6b3ZlcndvcmxkAAAKABRtaW5lY3JhZnQ6bGFzdF9zbGVwdAQABXZhbHVlAAAAAAAAA+kACgAcbWluZWNyYWZ0OmJyZWV6ZV9qdW1wX3RhcmdldAsABXZhbHVlAAAAAwAAAAMAAABA/////AQAA3R0bAAAAAAAAAA+AAoAFW1pbmVjcmFmdDppc19pbl93YXRlcgoABXZhbHVlAAAAAA\u003d\u003d"
         },
         {
           "activity": "idle",
@@ -5646,7 +5733,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 46,
           "mobDraws": [
@@ -5775,7 +5863,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 2,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 47,
           "mobDraws": [
@@ -5896,7 +5985,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 48,
           "mobDraws": [
@@ -6011,7 +6101,8 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
-            }
+            },
+            "minecraft:visible_adult_hoglin_count": "absent"
           },
           "tick": 49,
           "mobDraws": [
@@ -6131,6 +6222,10 @@
             },
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
+              "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
               "ttl": null
             }
           },
@@ -6274,6 +6369,10 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
+              "ttl": null
             }
           },
           "tick": 51,
@@ -6391,6 +6490,10 @@
             "minecraft:dancing": "absent",
             "minecraft:visible_adult_piglin_count": {
               "value": 2,
+              "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
               "ttl": null
             }
           },
@@ -6510,6 +6613,10 @@
             "minecraft:dancing": "absent",
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
+              "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
               "ttl": null
             }
           },
@@ -6631,6 +6738,10 @@
             "minecraft:dancing": "absent",
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
+              "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
               "ttl": null
             }
           },
@@ -6765,6 +6876,10 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 2,
               "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
+              "ttl": null
             }
           },
           "tick": 55,
@@ -6885,6 +7000,10 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 2,
               "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
+              "ttl": null
             }
           },
           "tick": 56,
@@ -6999,6 +7118,10 @@
             "minecraft:dancing": "absent",
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
+              "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
               "ttl": null
             }
           },
@@ -7124,6 +7247,10 @@
             "minecraft:dancing": "absent",
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
+              "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
               "ttl": null
             }
           },
@@ -7254,6 +7381,10 @@
             "minecraft:visible_adult_piglin_count": {
               "value": 3,
               "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
+              "value": 1,
+              "ttl": null
             }
           },
           "tick": 59,
@@ -7373,6 +7504,10 @@
             "minecraft:is_pregnant": "absent",
             "minecraft:dancing": "absent",
             "minecraft:visible_adult_piglin_count": {
+              "value": 1,
+              "ttl": null
+            },
+            "minecraft:visible_adult_hoglin_count": {
               "value": 1,
               "ttl": null
             }

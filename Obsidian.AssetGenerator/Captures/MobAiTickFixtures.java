@@ -51,6 +51,10 @@ public final class MobAiTickFixtures {
             if (args.length > 2 && !args[2].isBlank()) {
                 throw new IllegalArgumentException("Whole tick captures must refresh all scenarios");
             }
+            // A fixture names its scenarios under one key or both; a misspelt key must not pass as an empty capture.
+            if (!hasArray(root, "scenarios") && !hasArray(root, "brainScenarios")) {
+                throw new IllegalArgumentException(fixture + " has no scenarios or brainScenarios array");
+            }
             startServer();
             server.submit(() -> {
                 var level = server.overworld();
@@ -402,7 +406,7 @@ public final class MobAiTickFixtures {
                 MemoryModuleType.TEMPTATION_COOLDOWN_TICKS, MemoryModuleType.PLAY_DEAD_TICKS,
                 MemoryModuleType.ATTACK_COOLING_DOWN, MemoryModuleType.UNIVERSAL_ANGER, MemoryModuleType.IS_IN_WATER,
                 MemoryModuleType.BREEZE_JUMP_TARGET, MemoryModuleType.IS_PREGNANT, MemoryModuleType.DANCING,
-                MemoryModuleType.VISIBLE_ADULT_PIGLIN_COUNT);
+                MemoryModuleType.VISIBLE_ADULT_PIGLIN_COUNT, MemoryModuleType.VISIBLE_ADULT_HOGLIN_COUNT);
 
         private final Map<Object, String> names = new java.util.HashMap<>();
         private final java.util.LinkedHashMap<String, GateBehavior<LivingEntity>> gates = new java.util.LinkedHashMap<>();
@@ -580,13 +584,18 @@ public final class MobAiTickFixtures {
                     Pair.of(counted(2), 2),
                     Pair.of(counted(3), 3))), gateSeed + 2);
             var idleWait = name("idle_wait", new TestTimed(Map.of(), 10, 30, true, null, null, null));
-            // Switches to rest as it starts; the next idle behaviour of its priority still tries to start.
+            // Switches to rest as it starts; the next idle behaviour of its priority still tries to start, and records
+            // whether rest was already active then (1) or not (0), so the two behaviours' order shows.
             var switcher = name("switcher", new TestTimed(
                 Map.of(MemoryModuleType.DANCING, MemoryStatus.VALUE_PRESENT), 1, 1, false, null,
                 body -> body.getBrain().setActiveActivityIfPossible(net.minecraft.world.entity.schedule.Activity.REST),
                 null));
             var afterSwitch = name("after_switch", new TestTimed(
-                Map.of(MemoryModuleType.DANCING, MemoryStatus.VALUE_PRESENT), 1, 1, false, null, null, null));
+                Map.of(MemoryModuleType.DANCING, MemoryStatus.VALUE_PRESENT,
+                    MemoryModuleType.VISIBLE_ADULT_HOGLIN_COUNT, MemoryStatus.REGISTERED), 1, 1, false, null,
+                body -> body.getBrain().setMemory(MemoryModuleType.VISIBLE_ADULT_HOGLIN_COUNT,
+                    body.getBrain().isActive(net.minecraft.world.entity.schedule.Activity.REST) ? 1 : 0),
+                null));
             var restWait = name("rest_wait", new TestTimed(Map.of(), 2, 2, true, null, null, null));
             var panicStart = name("panic_start", new TestTimed(
                 Map.of(MemoryModuleType.IS_PANICKING, MemoryStatus.VALUE_PRESENT), 4, 8, false, null,
@@ -789,6 +798,10 @@ public final class MobAiTickFixtures {
                 onTick.accept(body);
             }
         }
+    }
+
+    private static boolean hasArray(JsonObject root, String key) {
+        return root.has(key) && root.get(key).isJsonArray();
     }
 
     private static void startServer() throws Exception {

@@ -129,7 +129,8 @@ public sealed class BrainRegistriesGenerator : IIncrementalGenerator
 
             var codec = saved ? $"MemoryCodecs.{codecs[vanillaType]}" : "null";
             var name = NameHelper.ToPascalCase(id.Substring(id.IndexOf(':') + 1));
-            builder.AppendLine($"    /// <summary>Vanilla's <c>{id}</c> memory ({vanillaType}{(saved ? ", saved" : string.Empty)}).</summary>");
+            var summaryType = EscapeXml(vanillaType) + (saved ? ", saved" : string.Empty);
+            builder.AppendLine($"    /// <summary>Vanilla's <c>{id}</c> memory ({summaryType}).</summary>");
             builder.AppendLine($"    public static readonly MemoryKey<{type}> {name} = MemoryKey.Vanilla<{type}>(\"{id}\", {codec});");
             builder.AppendLine();
         }
@@ -137,6 +138,10 @@ public sealed class BrainRegistriesGenerator : IIncrementalGenerator
         builder.AppendLine("}");
         context.AddSource("VanillaMemories.g.cs", builder.ToString());
     }
+
+    // Vanilla's generic type names, such as List<UUID>, in a doc comment.
+    private static string EscapeXml(string text) =>
+        text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 
     private static string? MapType(string vanillaType)
     {

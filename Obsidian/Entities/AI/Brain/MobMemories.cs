@@ -126,9 +126,12 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
 
         if (value is null || IsEmptyCollection(value))
         {
-            var had = slot.Value is not null;
+            // Erasing also drops an entry kept for the key (one its codec couldn't decode), so a reload can't bring
+            // the erased value back.
+            var had = slot.Value is not null && key.IsSaved;
             slot.Clear();
-            if (had && key.IsSaved)
+            var dropped = this.kept.Remove(key.Identifier);
+            if (had || dropped)
                 this.Publish();
             return;
         }

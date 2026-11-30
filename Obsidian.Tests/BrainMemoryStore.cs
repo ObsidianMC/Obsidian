@@ -16,7 +16,8 @@ namespace Obsidian.Tests;
 
 /// <summary>
 /// What a mob's memory store guarantees that vanilla can't check for us: saving never runs a codec, saved entries
-/// it can't load survive until a codec loads them, and the attack-target memory is the mob's target.
+/// it can't load survive until a codec loads them or the key is erased, and the attack-target memory is the mob's
+/// target.
 /// </summary>
 public sealed class BrainMemoryStore
 {
@@ -66,6 +67,10 @@ public sealed class BrainMemoryStore
         Assert.False(store.Has(broken));
         Assert.Equal(3L, Value(saved, plain.Identifier).Value);
         Assert.Equal(4L, Value(saved, broken.Identifier).Value);
+
+        // Erasing a key drops its kept entry, so a reload can't bring the value back.
+        store.Erase(broken);
+        Assert.False(((NbtCompound)store.Save()["memories"]).HasTag(broken.Identifier));
     }
 
     [Fact]

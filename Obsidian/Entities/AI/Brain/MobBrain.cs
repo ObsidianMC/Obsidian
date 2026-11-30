@@ -116,6 +116,11 @@ internal sealed class MobBrain
             this.UseDefaultActivity();
     }
 
+    /// <summary>
+    /// Whether the brain is running <paramref name="activity"/>, like vanilla's isActive.
+    /// </summary>
+    public bool IsActive(BrainActivity activity) => this.active.Contains(activity);
+
     public void UseDefaultActivity() => this.SetActivity(this.defaultActivity);
 
     // Vanilla's startEachNonRunningBehavior checks whether an activity is active once for each priority it has
