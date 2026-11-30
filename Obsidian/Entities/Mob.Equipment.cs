@@ -1,9 +1,32 @@
 using Obsidian.API.Inventory;
 using Obsidian.API.Inventory.DataComponents;
 using Obsidian.Net.Packets.Play.Clientbound;
+using Obsidian.WorldData;
+using Obsidian.WorldData.Dispensing;
 using System.Text.Json;
 
 namespace Obsidian.Entities;
+
+/// <summary>The inventory state and secondary use supplied by the click, before it joins the level's action queue.</summary>
+internal sealed record MobUse(
+    PlayerBase Player, AbstractLevel Level, InteractionHand Hand, bool SecondaryAction, int Slot,
+    ItemStack? Item, ItemStack? UsedItem)
+{
+    internal static MobUse? TryCapture(
+        PlayerBase player, AbstractLevel level, InteractionHand hand, bool secondaryAction)
+    {
+        if (!player.Inventory.TryLock(out var handLock))
+            return null;
+
+        using (handLock)
+        {
+            var slot = hand == InteractionHand.OffHand ? 45 : player.CurrentHeldItemSlot;
+            var item = player.Inventory.GetItem(slot);
+            var copy = item is { Count: > 0, Holder.Id: ItemIds.Shears } ? new ItemStack(item, item.Count) : null;
+            return new MobUse(player, level, hand, secondaryAction, slot, item, copy);
+        }
+    }
+}
 
 public partial class Mob
 {
@@ -147,9 +170,160 @@ public partial class Mob
             throw new ArgumentOutOfRangeException(nameof(slot));
         var previous = GetEquipment(slot);
         equipment[slot] = item;
+        PlayEquipSound(slot, previous, item);
         if (initialized)
             SynchronizeEquipment();
-        PlayEquipSound(slot, previous, item);
+    }
+
+    private sealed record ShearedEquipment(EquipmentSlot Slot, ItemStack Item, string Sound, VectorD DropPosition);
+
+    // Vanilla's interaction entry can do species-specific work before the shared mob action.
+    internal virtual void BeginPlayerInteraction(IPlayer player)
+    {
+    }
+
+    /// <summary>Apply the packet's secondary use to mobs that handle it.</summary>
+    internal virtual ValueTask<bool> InteractWithSecondaryUseAsync(
+        IPlayer player, InteractionHand hand, bool secondaryAction) => InteractAsync(player, hand);
+
+    /// <summary>Handles a shears click or refuses an expired click before ordinary mob use can run.</summary>
+    internal async ValueTask<bool> TryHandleShearsAsync(MobUse use)
+    {
+        if (use.UsedItem is not { Count: > 0, Holder.Id: ItemIds.Shears })
+            return false;
+
+        var player = use.Player;
+        if (player.GameMode == GameMode.Spectator)
+            return true;
+
+        var level = use.Level;
+        var position = Position;
+        if (!TryCommitMobUse(use, out var removal, out var leads))
+        {
+            await player.SyncInventorySlotAsync(use.Slot);
+            return true;
+        }
+
+        if (removal is null && leads is null)
+            return false;
+
+        if (removal is not null)
+        {
+            if (AiTick != 0)
+                level.EmitGameEvent(MobGameEvent.Unequip, position, this);
+            level.EmitGameEvent(MobGameEvent.Shear, position, player);
+            level.DropItemAt(removal.DropPosition, removal.Item, new VectorD(0, 0.2, 0));
+            await player.FireProgressAsync("player_sheared_equipment", item: removal.Item, entity: this);
+
+            if (!Silent)
+                QueueEquipmentSound(removal.Sound, level.NextSoundSeed());
+
+            if (initialized)
+                SynchronizeEquipment();
+        }
+        else
+        {
+            FinishShearingLeads(level, player, position, leads!);
+        }
+
+        await player.SyncInventorySlotAsync(use.Slot);
+        await player.FireProgressAsync("player_interacted_with_entity", item: use.UsedItem, entity: this);
+        // Vanilla's SUCCESS is predicted by the clicking client and sent to the observers.
+        player.SwingForUse(use.Hand, use.UsedItem, includeSelf: false);
+        return true;
+    }
+
+    private bool TryCommitMobUse(MobUse use, out ShearedEquipment? removal, out List<VectorD>? leads)
+    {
+        removal = null;
+        leads = null;
+        var player = use.Player;
+        var level = use.Level;
+        lock (level.Fluids.TickLock)
+        {
+            if (!player.Connected || !player.Alive || player.Respawning || player.HasPendingTeleport
+                || player.GameMode == GameMode.Spectator || !ReferenceEquals(player.Level, level)
+                || use.Hand == InteractionHand.MainHand && player.CurrentHeldItemSlot != use.Slot
+                || !player.Inventory.TryLock(out var handLock))
+            {
+                return false;
+            }
+
+            using (handLock)
+            using (level.TransferLock.Enter())
+            {
+                var held = player.Inventory.GetItem(use.Slot);
+                if (!IsResidentForUse(level) || !ReferenceEquals(held, use.Item)
+                    || held is not null && (held.Count != use.UsedItem?.Count || !held.Equals(use.UsedItem)))
+                {
+                    return false;
+                }
+
+                if (held is not { Count: > 0, Holder.Id: ItemIds.Shears } shears)
+                    return true;
+
+                leads = CutLeads(level);
+                var creative = player.GameMode == GameMode.Creative;
+                if (leads is null && !use.SecondaryAction && CanShearEquipment(player))
+                {
+                    removal = FindShearableEquipment(creative);
+                    if (removal is not null)
+                        equipment[removal.Slot] = ItemStack.Air;
+                }
+
+                if ((removal is not null || leads is not null) && !creative
+                    && CombatItems.HurtItem(shears, 1) && shears.Count == 0)
+                {
+                    player.Inventory.SetItem(use.Slot, null);
+                }
+
+                return true;
+            }
+        }
+    }
+
+    private bool IsResidentForUse(AbstractLevel level) =>
+        Alive && !IsRemoved && ReferenceEquals(Level, level)
+        && level.GetRegionForLocation(Position)?.Entities.TryGetValue(EntityId, out var resident) == true
+        && ReferenceEquals(resident, this);
+
+    private protected virtual bool CanShearEquipment(IPlayer player) => Passengers.Count == 0;
+
+    // Most native attachments are the rider's seat. Dynamic seats supply their static attachment separately.
+    private protected virtual VectorD ShearedEquipmentOffset
+    {
+        get
+        {
+            var count = MaximumPassengers;
+            var attachment = VectorD.Zero;
+            for (var seat = 0; seat < count; seat++)
+                attachment += PassengerAttachmentPoint(seat, this, count);
+
+            attachment /= count;
+            var yaw = Yaw * (Math.PI / 180);
+            var sin = Math.Sin(yaw);
+            var cos = Math.Cos(yaw);
+            return new VectorD(attachment.X * cos + attachment.Z * sin, attachment.Y,
+                -attachment.X * sin + attachment.Z * cos);
+        }
+    }
+
+    private ShearedEquipment? FindShearableEquipment(bool creative)
+    {
+        // Vanilla's equipment slot order puts nautilus body armor before the saddle.
+        foreach (var (slot, _) in SavedEquipmentSlots)
+        {
+            var item = GetEquipment(slot);
+            if (item.IsAir || Wearable.Of(item)?.ShearingSound is not string sound)
+                continue;
+
+            if (!creative && CombatItems.EnchantmentLevel(item, EnchantmentsRegistry.BindingCurse) > 0)
+                continue;
+
+            return new ShearedEquipment(slot, item, sound, Position + ShearedEquipmentOffset);
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -179,6 +353,10 @@ public partial class Mob
         if (Silent || EquippableSlot(item) != slot || GetEquipSound(slot, item) is not string sound)
             return;
 
+        QueueEquipmentSound(sound, Random.NextInt64());
+    }
+
+    private void QueueEquipmentSound(string sound, long seed) =>
         PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, new SoundPacket
         {
             SoundLocation = sound,
@@ -186,9 +364,8 @@ public partial class Mob
             Category = MobSoundCategory,
             Volume = 1,
             Pitch = 1,
-            Seed = Random.NextInt64()
+            Seed = seed
         });
-    }
 
     // Vanilla's ItemStack.isSameItemSameComponents, with air as the empty stack.
     private static bool SameItem(ItemStack previous, ItemStack next)

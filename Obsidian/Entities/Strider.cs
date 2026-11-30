@@ -92,7 +92,17 @@ public sealed partial class Strider : FarmAnimal, IItemSteerable
         }
     }
 
-    internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand)
+    protected override string? GetEquipSound(EquipmentSlot slot, ItemStack item) =>
+        slot == EquipmentSlot.Saddle ? "minecraft:entity.strider.saddle" : base.GetEquipSound(slot, item);
+
+    internal override ValueTask<bool> InteractWithSecondaryUseAsync(
+        IPlayer player, InteractionHand hand, bool secondaryAction) =>
+        FeedInteractionAsync(player, hand, secondaryAction);
+
+    internal override ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand) =>
+        FeedAsync(player, hand, player.Sneaking);
+
+    internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand, bool secondaryAction)
     {
         if (!Alive
             || IsRemoved
@@ -114,7 +124,7 @@ public sealed partial class Strider : FarmAnimal, IItemSteerable
             SetEquipment(EquipmentSlot.Saddle, new ItemStack(item));
             await ConsumeInteractionItemAsync(player, hand);
         }
-        else if (!player.Sneaking
+        else if (!secondaryAction
             && !GetEquipment(EquipmentSlot.Saddle).IsAir
             && Mount(player))
         {

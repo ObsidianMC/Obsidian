@@ -23,6 +23,10 @@ internal static class ProgressConditions
                 "slots" when trigger == "inventory_changed" => Slots(player, condition.Value),
                 "item" when trigger is "consume_item" or "enchanted_item" or "filled_bucket" =>
                     Item(item, condition.Value),
+                "item" when trigger is "player_sheared_equipment" or "player_interacted_with_entity" =>
+                    Item(item, condition.Value),
+                "entity" when trigger is "player_sheared_equipment" or "player_interacted_with_entity" =>
+                    entity is not null && InteractionEntity(entity, condition.Value),
                 "entity" when trigger is "player_killed_entity" or "entity_killed_player"
                     or "kill_mob_near_sculk_catalyst" =>
                     entity is not null && Entity(entity, condition.Value),
@@ -210,6 +214,32 @@ internal static class ProgressConditions
         }
     }
 
+    private static bool InteractionEntity(IEntity entity, JsonElement condition)
+    {
+        if (condition.ValueKind != JsonValueKind.Object || !condition.TryGetProperty("type", out var type)
+            || type.GetString() != "minecraft:entity_properties")
+        {
+            return Entity(entity, condition);
+        }
+
+        if (!condition.TryGetProperty("entity", out var subject) || subject.GetString() != "this"
+            || !condition.TryGetProperty("predicate", out var predicate) || predicate.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        return predicate.EnumerateObject().All(property => property.Name switch
+        {
+            "minecraft:entity_type" or "type" => MatchesEntityType(entity, property.Value),
+            "location" => Location(entity, property.Value),
+            _ => false
+        });
+    }
+
+    private static bool MatchesEntityType(IEntity entity, JsonElement predicate) =>
+        EntityIdentifier(entity) is string identifier && entity is Entities.Entity concrete
+        && LootTableJson.MatchesRegistrySet(predicate, "entity_type", identifier, concrete.TypeId);
+
     private static bool Entity(IEntity entity, JsonElement predicate)
     {
         if (predicate.ValueKind == JsonValueKind.Array)
@@ -217,9 +247,7 @@ internal static class ProgressConditions
 
         return predicate.EnumerateObject().All(property => property.Name switch
         {
-            "type" => EntityIdentifier(entity) is string identifier
-                && entity is Entities.Entity concrete
-                && LootTableJson.MatchesRegistrySet(property.Value, "entity_type", identifier, concrete.TypeId),
+            "type" => MatchesEntityType(entity, property.Value),
             "location" => Location(entity, property.Value),
             _ => false
         });

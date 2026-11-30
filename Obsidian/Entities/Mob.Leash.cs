@@ -79,6 +79,65 @@ public partial class Mob
             Seed = Random.Shared.NextInt64()
         });
 
+    // Called with the level's ownership lock, so a lead stays in this level until it has been cut.
+    private List<VectorD>? CutLeads(AbstractLevel level)
+    {
+        var bounds = CurrentBox;
+        var center = (bounds.Min + bounds.Max) * 0.5;
+        var margin = new VectorD(16);
+        var min = center - margin;
+        var max = center + margin;
+        var attached = level.Regions.Values.OfType<Region>()
+            .SelectMany(region => region.Entities.Values)
+            .OfType<Mob>()
+            .Where(mob => ReferenceEquals(mob.LeashHolder, this))
+            .Where(mob =>
+            {
+                var box = mob.CurrentBox;
+                return box.Min.X < max.X && box.Max.X > min.X
+                    && box.Min.Y < max.Y && box.Max.Y > min.Y
+                    && box.Min.Z < max.Z && box.Max.Z > min.Z;
+            })
+            .Distinct<Mob>(ReferenceEqualityComparer.Instance)
+            .ToArray();
+
+        List<VectorD>? drops = null;
+        if (LeashHolder is not null)
+        {
+            drops = [Position];
+            DropLeash(dropItem: false);
+        }
+
+        foreach (var mob in attached)
+        {
+            (drops ??= []).Add(mob.Position);
+            mob.DropLeash(dropItem: false);
+        }
+
+        return drops;
+    }
+
+    private void FinishShearingLeads(AbstractLevel level, PlayerBase player, VectorD position, List<VectorD> drops)
+    {
+        foreach (var drop in drops)
+        {
+            var lead = ItemsRegistry.GetSingleItem(ItemsRegistry.Lead);
+            level.DropItemAt(drop, lead, new VectorD(0, 0.2, 0));
+        }
+
+        level.EmitGameEvent(MobGameEvent.Shear, position, player);
+        var center = position.Floor() + new VectorD(0.5);
+        PacketBroadcaster.QueuePacketToLevelInRange(level, center, new SoundPacket
+        {
+            SoundLocation = "minecraft:item.shears.snip",
+            SoundPosition = new SoundPosition(center.X, center.Y, center.Z),
+            Category = SoundCategory.Players,
+            Volume = 1,
+            Pitch = 1,
+            Seed = level.NextSoundSeed()
+        });
+    }
+
     /// <summary>Ties the mob's lead to <paramref name="holder"/> and shows it to players tracking the mob.</summary>
     internal void LeashTo(Entity holder)
     {

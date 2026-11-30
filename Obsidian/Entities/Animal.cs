@@ -27,6 +27,13 @@ public class Animal : AgeableMob
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand) =>
         await FeedAsync(player, hand) || await base.InteractAsync(player, hand);
 
+    private protected async ValueTask<bool> FeedInteractionAsync(
+        IPlayer player, InteractionHand hand, bool secondaryAction) =>
+        await FeedAsync(player, hand, secondaryAction) || await base.InteractAsync(player, hand);
+
+    internal virtual ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand, bool secondaryAction) =>
+        FeedAsync(player, hand);
+
     protected override async ValueTask TickMobAsync()
     {
         await base.TickMobAsync();

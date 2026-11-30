@@ -19,7 +19,11 @@ public class ChestedHorse : AbstractHorse
     }
 
     public bool HasChest { get; set; }
-    internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
+    internal override ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand) =>
+        InteractWithSecondaryUseAsync(player, hand, player.Sneaking);
+
+    internal override async ValueTask<bool> InteractWithSecondaryUseAsync(
+        IPlayer player, InteractionHand hand, bool secondaryAction)
     {
         if (!Alive
             || player.Health <= 0
@@ -41,7 +45,7 @@ public class ChestedHorse : AbstractHorse
             SynchronizeMetadata();
             return true;
         }
-        return await base.InteractAsync(player, hand);
+        return await base.InteractWithSecondaryUseAsync(player, hand, secondaryAction);
     }
     protected override async ValueTask OnDeathAsync(IEntity source)
     {
@@ -132,7 +136,8 @@ public partial class Llama : ChestedHorse
         child.SynchronizeMetadata();
         return child;
     }
-    internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
+    internal override async ValueTask<bool> InteractWithSecondaryUseAsync(
+        IPlayer player, InteractionHand hand, bool secondaryAction)
     {
         if (!Alive
             || player.Health <= 0
@@ -156,7 +161,7 @@ public partial class Llama : ChestedHorse
                 return true;
             }
         }
-        return await base.InteractAsync(player, hand);
+        return await base.InteractWithSecondaryUseAsync(player, hand, secondaryAction);
     }
     protected override void WriteAdditionalSave(Obsidian.Nbt.Interfaces.INbtWriter writer)
     {

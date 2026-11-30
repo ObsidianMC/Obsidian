@@ -32,7 +32,7 @@ public partial class Cow : FarmAnimal
     }
 
     protected bool CanInteract(IPlayer player) => Alive && !IsRemoved && player.Health > 0 && player.Level == Level &&
-        player.GameMode != GameMode.Spectator && IsInRange(player, 4) && CanSee(player);
+        player.GameMode != GameMode.Spectator;
 
     protected override IEntity CreateOffspring(Animal mate)
     {

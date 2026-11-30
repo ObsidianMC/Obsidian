@@ -236,9 +236,10 @@ public partial class PlayerBase
 
     // The shared flags (gliding among them) to the player's watchers and the player itself, as vanilla sends a
     // player's own entity data.
-    private void BroadcastFlags() => this.PacketBroadcaster.QueuePacketToLevel(this.Level, new SetEntityDataPacket
-    {
-        EntityId = this.EntityId,
-        Entity = this
-    });
+    internal void BroadcastFlags() =>
+        this.PacketBroadcaster.QueuePacketToLevel(this.Level, new SetEntityDataPacket
+        {
+            EntityId = this.EntityId,
+            Entity = this
+        });
 }

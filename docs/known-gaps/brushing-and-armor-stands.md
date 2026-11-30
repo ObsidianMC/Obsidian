@@ -40,13 +40,18 @@ by `brushing.json` and `armor_stand_use.json` (see [scenario captures](../scenar
 - **Hitting and breaking stands.** Only using a stand is modelled on `ArmorStand`: hitting it (the wobble, two hits to
   break it, creative breaking), dropping what it wears and holds, and fire and explosions breaking it aren't, and
   haven't been checked against vanilla.
-- **Other entities' interactions.** The `player_interacted_with_entity` trigger and the swing vanilla's
-  `handleInteract` gives a successful use are given for armor stands only. Every other entity's use still emits
-  `entity_interact` at the click, which vanilla doesn't do for armor stands (the replay checks they don't); whether it
-  does for the others hasn't been captured.
+- **Other entities' interactions.** Armor stand use and mob shearing each handle the success swing and
+  `player_interacted_with_entity` trigger. Equipment shearing also awards `player_sheared_equipment`.
+  Ordinary mob use returns whether the mob used the click and emits `entity_interact` on success.
+- **Busy inventory on a mob click.** When the inventory is busy at event-time capture, the click follows ordinary
+  mob use. Only direct dispatch tries to capture the hand at dispatch time.
+- **Outgoing leads at region boundaries.** The scan can miss a leashed mob crossing a region boundary. The lead
+  stays attached and the holder's equipment can be sheared.
+- **Sneak flags in queued packets.** A sneak change from an interaction queues the shared flags at once, and the
+  player's next tick queues them again when the change moves the pose, without the player itself. Vanilla packs
+  the change once per tracker flush. Both packets carry the live state when they're sent, so trackers can get two
+  packets with the same flags and pose, and two opposite changes before the queue drains can do the same.
 - **Equipment packets come sooner.** Vanilla sends a stand's changed equipment from its next tick; Obsidian sends the
   changed slot when the use commits. The packets are the same.
-- **The `scale` attribute.** Vanilla divides the clicked height by the stand's scale times its age scale; Obsidian uses
-  the age scale (half for a small stand) only, so a stand given another `scale` picks its slots as if it had none.
 - **Renaming with a name tag.** A name tag passes the stand's own use, as vanilla's does, and goes to the held item's
   use on a living entity, whose renaming isn't covered by this capture.

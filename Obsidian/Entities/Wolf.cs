@@ -207,6 +207,12 @@ public sealed partial class Wolf : Animal
         return default;
     }
 
+    private protected override bool CanShearEquipment(IPlayer player) => Tamed && Owner == player.Uuid;
+
+    private protected override VectorD ShearedEquipmentOffset => IsBaby
+        ? new VectorD(0, 0.4375 * AttributeScale, 0)
+        : new VectorD(0, 0.81875 * AttributeScale, -0.0625 * AttributeScale);
+
     internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand)
     {
         if (!Alive || IsRemoved || player.Health <= 0 || player.Level != Level || player.GameMode == GameMode.Spectator ||
@@ -254,15 +260,6 @@ public sealed partial class Wolf : Animal
             SetEquipmentDropChance(EquipmentSlot.Body, 2);
             await ConsumeInteractionItemAsync(player, hand);
             PlayMobSound("armor.equip");
-            return true;
-        }
-        if (!armor.IsAir && item is { Count: > 0, Holder.Id: ItemIds.Shears } &&
-            (player.GameMode == GameMode.Creative || CombatItems.EnchantmentLevel(armor, EnchantmentsRegistry.BindingCurse) == 0))
-        {
-            SetEquipment(EquipmentSlot.Body, Obsidian.API.Inventory.ItemStack.Air);
-            DropItem(armor);
-            await DamageInteractionToolAsync(player, hand);
-            PlayMobSound("armor.unequip");
             return true;
         }
         if (OrderedToSit && armor.Is(ItemsRegistry.WolfArmor) && armor.Damage > 0 &&
