@@ -62,10 +62,12 @@ public interface IVanillaGoals
     /// <param name="speed">How fast it runs, as a multiple of its movement speed.</param>
     /// <param name="damageTypeTag">The damage-type tag's identifier, like <c>minecraft:panic_causes</c>.</param>
     /// <exception cref="InvalidOperationException">The mob doesn't pathfind.</exception>
-    /// <exception cref="ArgumentException"><paramref name="damageTypeTag"/> is null, empty or white space.</exception>
+    /// <exception cref="ArgumentException">
+    /// The server's implementation throws this when <paramref name="damageTypeTag"/> is null, empty or white space.
+    /// </exception>
     /// <remarks>
-    /// Implementations predating this overload fall back to <see cref="Panic(float)"/> and ignore the tag. The
-    /// server's implementation uses it.
+    /// Implementations predating this overload fall back to <see cref="Panic(float)"/> and ignore the tag, so they
+    /// neither validate nor use it. The server's implementation uses it.
     /// </remarks>
     public MobGoal Panic(float speed, string damageTypeTag) => Panic(speed);
 
