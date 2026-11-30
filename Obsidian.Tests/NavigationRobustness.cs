@@ -175,6 +175,46 @@ public sealed class NavigationRobustness
         Assert.Equal(target, detour.Nodes[^1]);
     }
 
+    // A flying step's clearance spans both endpoints as they are. Raising the lower endpoint first would skip the
+    // obstacle below the diagonal from (0,65,0) to (1,66,0).
+    [Fact]
+    public async Task PluginFlyingPathsCheckTheWholeDiagonalBetweenNodes()
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-plugin-flight-{Guid.NewGuid():N}");
+        var body = new PluginVolumeBody(context.World, flying: true)
+        {
+            Obstacle = new BoundingBox(new VectorD(1, 65.2, 0.4), new VectorD(1.1, 65.5, 0.6)),
+        };
+        var path = Assert.IsType<MobPath>(new PathFinder(body).FindPath(new VectorD(1.5, 66, 0.5), 0));
+
+        Assert.True(path.ReachedTarget);
+        Assert.Equal(new VectorD(0.5, 65, 0.5), path.Nodes[0]);
+        Assert.Equal(new VectorD(1.5, 66, 0.5), path.Nodes[^1]);
+        for (var index = 1; index < path.Nodes.Count; index++)
+        {
+            var from = body.Dimension.CreateBBFromPosition(path.Nodes[index - 1]);
+            var to = body.Dimension.CreateBBFromPosition(path.Nodes[index]);
+            Assert.True(body.IsFree(new BoundingBox(VectorD.Min(from.Min, to.Min), VectorD.Max(from.Max, to.Max))),
+                $"The step to {path.Nodes[index]} passes the plugin's obstacle.");
+        }
+    }
+
+    // A swimming body's terrain may say a point is not water although its block is. Those points stay off the path.
+    [Fact]
+    public async Task PluginSwimmingPathsStayInThePluginTerrainsWater()
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-plugin-swim-{Guid.NewGuid():N}");
+        var body = new PluginVolumeBody(context.World, flying: false)
+        {
+            Dry = point => point is { X: 2.5, Y: 65, Z: 0.5 },
+        };
+        var path = Assert.IsType<MobPath>(new PathFinder(body).FindPath(new VectorD(4.5, 65, 0.5), 0));
+
+        Assert.True(path.ReachedTarget);
+        Assert.Equal(new VectorD(4.5, 65, 0.5), path.Nodes[^1]);
+        Assert.All(path.Nodes, node => Assert.True(body.IsInFluid(node, water: true), $"{node} is not water."));
+    }
+
     [Fact]
     public async Task PluginTerrainPathsOnlyUseEdgesItsBodyPermits()
     {
@@ -281,12 +321,16 @@ public sealed class NavigationRobustness
         var control = Assert.IsType<VolumeMoveControl>(mob.MoveControl);
         Assert.True(mob.InWater);
 
-        // Establish a positive speed, then stop and tick the waiting swimming control.
-        control.MoveTo(new VectorD(4.5, 65, 2.5), 1);
+        // Establish a positive speed, then stop and tick the waiting swimming control. Vanilla's fish control stores a
+        // speed only while navigation follows a path, so the speed comes from a navigated move.
+        var first = mob.Navigation.MoveToAsync(new VectorD(4.5, 65, 2.5), reach: 0);
+        mob.NavigationBackend.Tick();
+        mob.NavigationBackend.CompleteTick();
         control.Tick();
         Assert.True(control.Speed > 0);
         Assert.True(control.Acceleration.MagnitudeSquared() > 0);
-        control.Stop();
+        mob.Navigation.Stop();
+        Assert.Equal(NavigationStatus.Cancelled, await first);
         control.Tick();
 
         var move = mob.Navigation.MoveToAsync(new VectorD(10.5, 65, 2.5), speed: 0, reach: 0);
@@ -417,5 +461,39 @@ public sealed class NavigationRobustness
         }
 
         public bool IsInFluid(VectorD point, bool water) => false;
+    }
+
+    // A plugin's flier in open air, or swimmer in open water, whose terrain adds an obstacle or dry points of its own.
+#pragma warning disable CS0618 // Exercises terrain supplied through the legacy path-search contract.
+    private sealed class PluginVolumeBody(ILevel level, bool flying) : IPathBody, IPathTerrain
+#pragma warning restore CS0618
+    {
+        internal BoundingBox? Obstacle;
+        internal Func<VectorD, bool> Dry = _ => false;
+        public VectorD Position => new(0.5, 65, 0.5);
+        public EntityDimension Dimension => new() { Width = 0.6f, Height = 1.8f };
+        public ILevel Level => level;
+        public IPathTerrain Terrain => this;
+        public float StepHeight => 0.6f;
+        public int MaxFall => 3;
+        public float FollowRange => 16;
+        public bool CanOpenDoors => false;
+        public bool CanFloat => false;
+        public bool SwimmingNavigation => !flying;
+        public bool FlyingNavigation => flying;
+        public bool InWater => !flying;
+        public float Malus(PathNodeType type) => type == PathNodeType.BLOCKED ? -1 : 0;
+        public float NodeCost(Vector position, IBlock feet, IBlock floor) => 0;
+
+        public IBlock GetBlock(Vector position) =>
+            !flying && position.Y is >= 60 and <= 70 ? BlocksRegistry.Water : BlocksRegistry.Air;
+
+        public bool IsFree(BoundingBox bounds, bool ignoreWoodenDoors = false) =>
+            Obstacle is not BoundingBox obstacle
+            || bounds.Max.X <= obstacle.Min.X || bounds.Min.X >= obstacle.Max.X
+            || bounds.Max.Y <= obstacle.Min.Y || bounds.Min.Y >= obstacle.Max.Y
+            || bounds.Max.Z <= obstacle.Min.Z || bounds.Min.Z >= obstacle.Max.Z;
+
+        public bool IsInFluid(VectorD point, bool water) => !flying && water && !Dry(point);
     }
 }

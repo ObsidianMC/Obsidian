@@ -17,7 +17,13 @@ public sealed partial class Vex : PathfinderMob
     internal Guid OwnerUuid { get; set; }
     public Vector? BoundPosition { get; set; }
     public int? LifeTicks { get; set; }
-    public Vex() => Type = EntityType.Vex;
+    // Vanilla gives the vex a ground navigation, which it never uses: its goals steer its move control directly.
+    public Vex()
+    {
+        Type = EntityType.Vex;
+        NavigationBackend.Kind = AI.NavigationKind.Ground;
+    }
+
     protected override bool UsesAi => true;
     internal override bool Hostile => true;
     internal override bool FlyingNavigation => true;

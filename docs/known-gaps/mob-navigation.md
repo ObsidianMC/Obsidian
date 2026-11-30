@@ -31,6 +31,23 @@ and `getBestH`; `WalkNodeEvaluator.getStart`, `getNeighbors`, `isDiagonalValid`,
 `MeleeAttackGoal.tick` supplies reach 0 and adds 15 ticks after failed movement. The capture format and reproduction
 command are in [scenario captures](../scenario-captures.md).
 
+Flying, swimming and amphibious mobs now search with vanilla's own evaluators, replayed from
+`Assets/volume_navigation_paths.json`: bees and parrots through gaps, over lava, past doors and fences and to
+unreachable targets, with and without floating; an allay, baby and adult happy ghasts; cod, dolphins, squid,
+guardians, elder guardians and tadpoles in open or narrow water, a dolphin breaching and a cod held under the
+surface; and turtles, frogs, axolotls and drowned crossing land and water, through closed, opening and open doors,
+with the axolotl's water malus reset; and a wither starting in water, floating and not. Coordinate requests replay
+each navigation's direct-move check, path updates and cauldron trimming. A dolphin, a cod, a nautilus and a zombie
+nautilus replay stuck timing from the speed their controls store.
+The basis is 26.3 `FlyNodeEvaluator`, `SwimNodeEvaluator`, `AmphibiousNodeEvaluator` and `FrogNodeEvaluator`;
+`FlyingPathNavigation`, `WaterBoundPathNavigation`, `AmphibiousPathNavigation` and `FrogPathNavigation`, including
+`canUpdatePath`, `getTempMobPos`, `canMoveDirectly` and `PathNavigation.trimPath`; each mob's `createNavigation` and
+constructor malus; and `SmoothSwimmingMoveControl` and `FishMoveControl`. Plugin bodies choose the flying or
+swimming evaluator from `FlyingNavigation` and `SwimmingNavigation`. Their terrain must still be free for each
+step: at the higher endpoint's height for a walking step, and across both endpoints for a flying or swimming one.
+A swimming step must also end where the terrain's `IsInFluid` reports water. A move trims its route for cauldrons
+before it takes the navigation's lock, so a plugin's chunk answers that read outside it.
+
 The following boundaries remain:
 
 - The obsolete navigator's `Target`/`TargetLocation` setters still bypass request setup. Use `IMob.Navigation`
@@ -39,13 +56,17 @@ The following boundaries remain:
   clears its current path without scheduling a retry on landing. This follows `PathNavigation.createPath`
   returning null and coordinate `moveTo` clearing the path; callers must submit the request again when no
   recomputation is already pending. The old navigator retried retained coordinate requests automatically.
-- Swimming and flying mobs still use `VolumeMovement`'s six-axis neighbor search, without malus or vanilla's
-  specialized neighbor rules and direct-ray corner skipping. When two fractional surface heights share a cell there,
-  the volume search keeps the first one. Ground nodes are whole cells, as vanilla's are, so this no longer applies to
-  ground searches.
-- Swimming control speed still omits controller-specific factors: vanilla smooth swimming applies an in-water
-  `0.02` factor and `outsideWaterSpeedModifier` out of water, while fish interpolate the stored speed by `0.125`.
-  PR 3's swimming work covers this existing gap.
+- The adult happy ghast navigates with flying navigation and the baby's settings. Vanilla gives the adult a ground
+  navigation its goals never use, and moves it through its own controls; that ridden and leashed movement isn't
+  captured. The ghast and the bat aren't `PathfinderMob`s: vanilla gives them a ground navigation their movement
+  doesn't use, and Obsidian keeps them on ground navigation.
+- Flying and swimming mobs still move through Obsidian's `VolumeMoveControl` rather than `FlyingMoveControl`, and it
+  forgets the wanted position once it has moved, so the controls replay compares speed and progress but not the
+  wanted position. The stored speed follows `SmoothSwimmingMoveControl` and `FishMoveControl`; the frog's ×0.2
+  movement-speed override feeds its smooth-swimming speed. The out-of-water smooth-swimming speed and its turning
+  factor follow the bytecode but aren't captured, nor is the frog's shallow-water penalty below sea level minus 10.
+- `MobGoals`' random positions for flying and swimming mobs still test cells with `VolumeMovement.UsesVolume` and
+  `CanOccupy` rather than vanilla's evaluators. That code belongs to the goal work (PR 4).
 - Ground searches approximate `BlockState.isPathfindable(LAND)` from each block's path type and collision shape,
   rather than from each block's own override, when finding an airborne mob's start. Path types themselves come from
   the generated vanilla table. `GroundPathNavigation.setCanWalkOverFences`, which camels use, isn't modeled: no
