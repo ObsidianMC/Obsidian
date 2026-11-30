@@ -21,6 +21,11 @@ public class Navigator : INavigator, IPathfinder
     private bool requested;
     private bool pathUsesVolume;
     private bool followEntity;
+    private long followSearchTick;
+
+    // The fewest navigation ticks between the legacy entity adapter's automatic searches, as its old 10-19 tick
+    // delay bounded them; fixed so the adapter never draws from the mob's random.
+    private const int FollowSearchInterval = 10;
 
     // A path a goal found this tick (see FindPath), kept until the navigator ticks.
     private PreparedPath? preparedPath;
@@ -54,6 +59,7 @@ public class Navigator : INavigator, IPathfinder
     public void NavigateTo(IEntity to)
     {
         ArgumentNullException.ThrowIfNull(to);
+        followSearchTick = navigationTick;
         MoveTo(to.Position, 1, keepPathOnFailure: true, to, followTarget: true);
     }
 
@@ -249,8 +255,16 @@ public class Navigator : INavigator, IPathfinder
                 Reset();
                 return;
             }
-            if (target.Position != TargetLocation || path is null)
+            // Moving within the path's target cell reuses the path; a new cell or no path searches, at most once
+            // per FollowSearchInterval.
+            var searches = path is null || target.Position.Floor() != TargetLocation.Floor();
+            if ((target.Position != TargetLocation || path is null)
+                && (!searches || navigationTick - followSearchTick >= FollowSearchInterval))
+            {
+                if (searches)
+                    followSearchTick = navigationTick;
                 MoveTo(target.Position, reach, keepPathOnFailure: true, target, followTarget: true);
+            }
         }
         if (delayedRecompute)
             RecomputePath();

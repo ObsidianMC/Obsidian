@@ -28,7 +28,14 @@ public sealed class NavigationRobustness
         adapter.NavigateTo(target);
         Assert.True(navigation.IsNavigating);
 
+        // A target in a new cell is searched for again at most once every 10 navigation ticks.
+        var first = adapter.TargetLocation;
         target.Position = new VectorD(12.5, 65, 0.5);
+        for (var tick = 1; tick < 10; tick++)
+        {
+            navigation.Tick();
+            Assert.Equal(first, adapter.TargetLocation);
+        }
         navigation.Tick();
 
         Assert.Same(target, adapter.Target);
