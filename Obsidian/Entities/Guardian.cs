@@ -130,7 +130,7 @@ internal sealed class GuardianAttackGoal(Guardian guardian) : Goal
         guardian.MoveControl.Stop();
         if (!guardian.CanSee(target))
         {
-            guardian.AttackTarget = null;
+            await guardian.ForgetTargetAsync();
             return;
         }
         if (++chargeTicks == 0)
