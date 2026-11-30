@@ -51,6 +51,29 @@ public sealed class NavigationRobustness
     }
 
     [Fact]
+    public async Task PublicEntityRequestIssuedInTheAirIsRetriedAfterLanding()
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-airborne-{Guid.NewGuid():N}");
+        PrepareGround(context.World);
+        var mob = CreateMob(context.World);
+        var target = CreateMob(context.World, new VectorD(9.5, 65, 0.5));
+        var navigation = Assert.IsType<Navigator>(mob.Navigator);
+        INavigator adapter = navigation;
+
+        mob.MovementFlags = MovementFlags.None;
+        adapter.NavigateTo(target);
+        Assert.False(navigation.IsNavigating);
+        Assert.Same(target, adapter.Target);
+
+        mob.MovementFlags = MovementFlags.OnGround;
+        for (var tick = 0; tick < 10 && !navigation.IsNavigating; tick++)
+            navigation.Tick();
+
+        Assert.True(navigation.IsNavigating);
+        Assert.True(Assert.IsType<MobPath>(navigation.CurrentPath).Nodes[^1].X > 7);
+    }
+
+    [Fact]
     public async Task FailedEntityReplacementRetainsCompletePreviousRequest()
     {
         await using var context = TestServerFactory.CreateServer($"navigation-request-{Guid.NewGuid():N}");

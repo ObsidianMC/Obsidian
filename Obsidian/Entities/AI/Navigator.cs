@@ -60,7 +60,8 @@ public class Navigator : INavigator, IPathfinder
     {
         ArgumentNullException.ThrowIfNull(to);
         followSearchTick = navigationTick;
-        MoveTo(to.Position, 1, keepPathOnFailure: true, to, followTarget: true);
+        // Recorded even when it can't search yet, such as in the air: Tick retries it (see FollowSearchInterval).
+        MoveTo(to.Position, 1, keepPathOnFailure: false, to, followTarget: true);
     }
 
     internal bool MoveTo(IEntity to, int reach = 1)
