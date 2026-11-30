@@ -16,28 +16,31 @@ public partial class Mob : IMob
     internal Random Random { get; init; } = new MobRandom();
     internal MobTerrain Terrain { get; private set; } = null!;
     internal long AiTick { get; private set; }
-    internal bool InWater => this.TouchesFluid(water: true, ref this.waterContact);
-    internal bool InLava => this.TouchesFluid(water: false, ref this.lavaContact);
+    internal bool InWater => this.TouchesFluid(water: true, ref waterContact);
+    internal bool InLava => this.TouchesFluid(water: false, ref lavaContact);
 
     // Whether the mob's box touches water and lava, worked out once per position during the level's tick, as vanilla
     // works it out once a tick: its environment, travel, navigation and goals each ask, and each asked the terrain
-    // again. Asked outside the tick (a packet's handler), it's worked out again. Each is replaced whole, as packet
-    // handlers may ask while the tick does.
-    private FluidContact? waterContact;
-    private FluidContact? lavaContact;
+    // again. Outside a level tick it's worked out again. Each thread keeps its own snapshot keyed by mob, so a
+    // packet handler and a path search cannot read or write each other's cache without the level lock.
+    [ThreadStatic] private static FluidContact? waterContact;
+    [ThreadStatic] private static FluidContact? lavaContact;
 
-    private sealed record FluidContact(VectorD Position, long Tick, bool Touches);
+    private readonly record struct FluidContact(Mob Owner, VectorD Position, long Tick, bool Touches);
 
     private bool TouchesFluid(bool water, ref FluidContact? contact)
     {
         var tick = Level is AbstractLevel level ? level.CurrentTickId : 0;
-        if (tick != 0 && Volatile.Read(ref contact) is FluidContact known && known.Tick == tick && known.Position == Position)
+        if (tick != 0 && contact is FluidContact known && ReferenceEquals(known.Owner, this)
+            && known.Tick == tick && known.Position == Position)
+        {
             return known.Touches;
+        }
 
         var position = Position;
         var touches = Terrain.ContainsFluid(Dimension.CreateBBFromPosition(position), water);
         if (tick != 0)
-            Volatile.Write(ref contact, new FluidContact(position, tick, touches));
+            contact = new FluidContact(this, position, tick, touches);
         return touches;
     }
     internal bool IsRemoved { get; private set; }

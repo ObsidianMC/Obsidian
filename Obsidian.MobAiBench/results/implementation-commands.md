@@ -68,3 +68,16 @@ For `RegionLookup`, `dotnet build Obsidian.MobAiBench -c Release` exited 0
 and search count. Allocation was `573817.4100` → `517561.2700` bytes/tick and
 `130552.2300` → `102935.8900` navigation bytes/tick. Timing was `2.8213` → `2.3315` ms/tick,
 `0.7991` → `0.6752` navigation ms/tick. Outliers remain in the retained data; no timing win is claimed.
+
+The same focused test command after `RegionLookup` exited 0:
+`Passed!  - Failed:     0, Passed:    61, Skipped:     0, Total:    61, Duration: 7 s - Obsidian.Tests.dll (net11.0)`.
+`git diff --check`, `git add Obsidian/WorldData/AbstractLevel.cs Obsidian.MobAiBench/results`, and
+`git commit` exited 0; commit output:
+`[perf/mob-ai-search-allocations d3631b02d] perf(ai): store region lookup cache entries as values`.
+
+For `FluidContact`, `dotnet build Obsidian.MobAiBench -c Release` exited 0
+(`164 Warning(s)`, `0 Error(s)`). `Compare.ps1` with prefix
+`Obsidian.MobAiBench/results/paired-04-fluid` exited 0; all fourteen samples retained the fingerprint
+and search count. Allocation was `517561.2700` → `467385.2700` bytes/tick; navigation allocation
+remained `102935.8900` bytes/tick. Braces were added to the two changed multi-line cache guards to
+follow the repository's style; this does not change their Release behavior.

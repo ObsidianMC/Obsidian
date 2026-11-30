@@ -148,7 +148,9 @@ internal sealed class MobTerrain(ILevel level) : IPathTerrain
         var tick = concrete.CurrentTickId;
         if (tick != 0 && lastChunk is LastChunk last && ReferenceEquals(last.Terrain, this)
             && last.Tick == tick && last.X == chunkX && last.Z == chunkZ)
+        {
             return last.Chunk?.GetBlock(position);
+        }
 
         var chunk = concrete.GetLoadedChunk(chunkX, chunkZ);
         if (tick != 0)
