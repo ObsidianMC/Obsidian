@@ -438,8 +438,9 @@ internal class GroundNodeEvaluator(IPathBody body) : INodeEvaluator
             return below.Y;
 
         var top = double.NegativeInfinity;
-        foreach (var shape in BlockCollisionShapes.Get(body.Level, below, block))
-            top = Math.Max(top, shape.Max.Y);
+        var shapes = BlockCollisionShapes.Get(body.Level, below, block);
+        for (var index = 0; index < shapes.Count; index++)
+            top = Math.Max(top, shapes[index].Max.Y);
 
         return double.IsNegativeInfinity(top) ? below.Y : below.Y + top;
     }

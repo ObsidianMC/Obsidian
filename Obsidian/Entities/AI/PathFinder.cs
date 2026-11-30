@@ -103,8 +103,10 @@ internal sealed class WalkNodeEvaluator(IPathBody body)
                 if (CanOpenDoors && TagsRegistry.Block.WoodenDoors.Entries.Contains(block.RegistryId))
                     continue;
 
-                foreach (var shape in BlockCollisionShapes.Get(body.Level, new Vector(x, y, z), block))
+                var shapes = BlockCollisionShapes.Get(body.Level, new Vector(x, y, z), block);
+                for (var index = 0; index < shapes.Count; index++)
                 {
+                    var shape = shapes[index];
                     if (shape.Min.X <= 0.5f && shape.Max.X >= 0.5f && shape.Min.Z <= 0.5f && shape.Max.Z >= 0.5f)
                         candidates.Add(y + shape.Max.Y);
                 }
