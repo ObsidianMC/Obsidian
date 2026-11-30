@@ -281,12 +281,16 @@ public sealed class NavigationRobustness
         var control = Assert.IsType<VolumeMoveControl>(mob.MoveControl);
         Assert.True(mob.InWater);
 
-        // Establish a positive speed, then stop and tick the waiting swimming control.
-        control.MoveTo(new VectorD(4.5, 65, 2.5), 1);
+        // Establish a positive speed, then stop and tick the waiting swimming control. Vanilla's fish control stores a
+        // speed only while navigation follows a path, so the speed comes from a navigated move.
+        var first = mob.Navigation.MoveToAsync(new VectorD(4.5, 65, 2.5), reach: 0);
+        mob.NavigationBackend.Tick();
+        mob.NavigationBackend.CompleteTick();
         control.Tick();
         Assert.True(control.Speed > 0);
         Assert.True(control.Acceleration.MagnitudeSquared() > 0);
-        control.Stop();
+        mob.Navigation.Stop();
+        Assert.Equal(NavigationStatus.Cancelled, await first);
         control.Tick();
 
         var move = mob.Navigation.MoveToAsync(new VectorD(10.5, 65, 2.5), speed: 0, reach: 0);
