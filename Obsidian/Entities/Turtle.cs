@@ -221,6 +221,9 @@ internal sealed class TurtleGoHomeGoal(Turtle turtle) : NavigationGoal(turtle, 1
     private bool stuck;
     private int closeToHomeTryTicks;
 
+    // Vanilla's goal sets no control flags, so it runs alongside the goals that move the turtle.
+    public override GoalControls Controls => GoalControls.None;
+
     internal bool Stuck => stuck;
 
     /// <summary>Where the last leg headed, or null before the first.</summary>
@@ -284,6 +287,9 @@ internal sealed class TurtleGoHomeGoal(Turtle turtle) : NavigationGoal(turtle, 1
 internal sealed class TurtleTravelGoal(Turtle turtle) : NavigationGoal(turtle, 1)
 {
     private bool stuck;
+
+    // Vanilla's goal sets no control flags, so it runs alongside the goals that move the turtle.
+    public override GoalControls Controls => GoalControls.None;
 
     internal bool Stuck => stuck;
 
@@ -353,9 +359,6 @@ internal sealed class TurtleTravelGoal(Turtle turtle) : NavigationGoal(turtle, 1
     public override bool CanContinue() =>
         Navigation.IsNavigating && !stuck && !turtle.GoingHome && turtle.LoveTicks <= 0 && !turtle.HasEgg;
 
-    public override void Stop()
-    {
-        turtle.TravelPosition = null;
-        base.Stop();
-    }
+    // Vanilla's stop forgets the travel position only: the path is left to whatever goal moves the turtle next.
+    public override void Stop() => turtle.TravelPosition = null;
 }

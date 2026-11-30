@@ -23930,7 +23930,8 @@
       "moveTarget": null,
       "stuck": true,
       "canContinue": false,
-      "nextRandom": -953694584
+      "nextRandom": -953694584,
+      "flags": []
     },
     {
       "name": "go_home_far_second",
@@ -23971,7 +23972,8 @@
       "moveTarget": null,
       "stuck": true,
       "canContinue": false,
-      "nextRandom": 309464882
+      "nextRandom": 309464882,
+      "flags": []
     },
     {
       "name": "go_home_far_third",
@@ -24012,7 +24014,8 @@
       "moveTarget": null,
       "stuck": true,
       "canContinue": false,
-      "nextRandom": -1546966009
+      "nextRandom": -1546966009,
+      "flags": []
     },
     {
       "name": "go_home_near",
@@ -24037,7 +24040,8 @@
           "canUse": false
         }
       ],
-      "nextRandom": -660244333
+      "nextRandom": -660244333,
+      "flags": []
     },
     {
       "name": "go_home_egg",
@@ -24068,7 +24072,8 @@
       "moveTarget": null,
       "stuck": true,
       "canContinue": false,
-      "nextRandom": -2136742235
+      "nextRandom": -2136742235,
+      "flags": []
     },
     {
       "name": "go_home_baby",
@@ -24099,7 +24104,8 @@
           "canUse": false
         }
       ],
-      "nextRandom": -1149713343
+      "nextRandom": -1149713343,
+      "flags": []
     },
     {
       "name": "go_home_water",
@@ -24177,7 +24183,8 @@
       ],
       "stuck": false,
       "canContinue": true,
-      "nextRandom": -2009655586
+      "nextRandom": -2009655586,
+      "flags": []
     },
     {
       "name": "travel_water",
@@ -24210,7 +24217,8 @@
       ],
       "stuck": false,
       "canContinue": true,
-      "nextRandom": -1214149373
+      "nextRandom": -1214149373,
+      "flags": []
     },
     {
       "name": "travel_seed_91",
@@ -24243,7 +24251,8 @@
       ],
       "stuck": false,
       "canContinue": true,
-      "nextRandom": -1004660942
+      "nextRandom": -1004660942,
+      "flags": []
     },
     {
       "name": "travel_going_home",
@@ -24264,7 +24273,8 @@
           "canUse": false
         }
       ],
-      "nextRandom": -1149713343
+      "nextRandom": -1149713343,
+      "flags": []
     }
   ],
   "happyGhast": [
@@ -24389,6 +24399,145 @@
         }
       ],
       "nextRandom": 1277892114
+    },
+    {
+      "name": "move_to_self",
+      "mode": "moveToSelf",
+      "mob": "happy_ghast",
+      "position": [
+        0.5,
+        70,
+        0.5
+      ],
+      "mobSeed": 17,
+      "hasWantedAfterMoveTick": true,
+      "motionAfterMoveTick": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "nextRandom": -876354855
+    },
+    {
+      "name": "tempt_player_12",
+      "mode": "tempt",
+      "player": [
+        12.5,
+        70,
+        0.5
+      ],
+      "item": "snowball",
+      "calls": 1,
+      "mob": "happy_ghast",
+      "position": [
+        0.5,
+        70,
+        0.5
+      ],
+      "mobSeed": 17,
+      "observations": [
+        {
+          "canUse": true
+        }
+      ],
+      "nextRandom": -1149713343
+    },
+    {
+      "name": "tempt_player_17",
+      "mode": "tempt",
+      "player": [
+        17.5,
+        70,
+        0.5
+      ],
+      "item": "snowball",
+      "calls": 1,
+      "mob": "happy_ghast",
+      "position": [
+        0.5,
+        70,
+        0.5
+      ],
+      "mobSeed": 17,
+      "observations": [
+        {
+          "canUse": false
+        }
+      ],
+      "nextRandom": -1149713343
+    },
+    {
+      "name": "tempt_sneaking_12",
+      "mode": "tempt",
+      "player": [
+        12.5,
+        70,
+        0.5
+      ],
+      "item": "snowball",
+      "sneaking": true,
+      "calls": 1,
+      "mob": "happy_ghast",
+      "position": [
+        0.5,
+        70,
+        0.5
+      ],
+      "mobSeed": 17,
+      "observations": [
+        {
+          "canUse": true
+        }
+      ],
+      "nextRandom": -1149713343
+    },
+    {
+      "name": "tempt_sneaking_14",
+      "mode": "tempt",
+      "player": [
+        14.5,
+        70,
+        0.5
+      ],
+      "item": "snowball",
+      "sneaking": true,
+      "calls": 1,
+      "mob": "happy_ghast",
+      "position": [
+        0.5,
+        70,
+        0.5
+      ],
+      "mobSeed": 17,
+      "observations": [
+        {
+          "canUse": false
+        }
+      ],
+      "nextRandom": -1149713343
+    },
+    {
+      "name": "tempt_no_item",
+      "mode": "tempt",
+      "player": [
+        12.5,
+        70,
+        0.5
+      ],
+      "calls": 1,
+      "mob": "happy_ghast",
+      "position": [
+        0.5,
+        70,
+        0.5
+      ],
+      "mobSeed": 17,
+      "observations": [
+        {
+          "canUse": false
+        }
+      ],
+      "nextRandom": -1149713343
     }
   ]
 }

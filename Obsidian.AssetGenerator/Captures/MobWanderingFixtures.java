@@ -423,6 +423,12 @@ public final class MobWanderingFixtures {
             var name = input.get("goal").getAsString().equals("go_home") ? "TurtleGoHomeGoal" : "TurtleTravelGoal";
             var goal = (net.minecraft.world.entity.ai.goal.Goal)construct(turtleClass.getName() + "$" + name,
                 new Class<?>[]{turtleClass, double.class}, turtle, 1.0);
+            // The controls the goal claims in the selector, which decide what it can run alongside.
+            var flags = new JsonArray();
+            for (var flag : goal.getFlags()) {
+                flags.add(flag.name());
+            }
+            input.add("flags", flags);
             if (input.has("eligibleBound")) {
                 // The eligibleSkip-th seed (from zero) whose first bounded draw lets canUse go on.
                 int bound = input.get("eligibleBound").getAsInt();
@@ -472,6 +478,15 @@ public final class MobWanderingFixtures {
         for (var input : group(root, "happyGhast", selected)) {
             prepare(level, input);
             var ghast = mob(level, input);
+            var mode = input.has("mode") ? input.get("mode").getAsString() : "float";
+            if (mode.equals("moveToSelf")) {
+                captureMoveToSelf(ghast, input);
+                continue;
+            }
+            if (mode.equals("tempt")) {
+                captureTempt(level, ghast, input);
+                continue;
+            }
             if (bool(input, "restrict")) {
                 invoke(ghast, ghastClass, "checkRestriction", new Class<?>[0]);
             }
@@ -506,6 +521,46 @@ public final class MobWanderingFixtures {
             input.add("observations", observations);
             input.addProperty("nextRandom", ghast.getRandom().nextInt());
         }
+    }
+
+    // GhastMoveControl.tick wanting the ghast's own position: the travel is zero, which normalizes to zero.
+    private static void captureMoveToSelf(PathfinderMob ghast, JsonObject input) {
+        seed(ghast, input);
+        var control = ghast.getMoveControl();
+        control.setWantedPosition(ghast.getX(), ghast.getY(), ghast.getZ(), 1.0);
+        control.tick();
+        input.addProperty("hasWantedAfterMoveTick", control.hasWanted());
+        input.add("motionAfterMoveTick", vecArray(ghast.getDeltaMovement()));
+        input.addProperty("nextRandom", ghast.getRandom().nextInt());
+    }
+
+    // The adult's registered TemptGoal.ForNonPathfinders: the nearest player within the tempt range attribute, scaled
+    // by the player's visibility, holding a tempting item.
+    private static void captureTempt(ServerLevel level, PathfinderMob ghast, JsonObject input) {
+        var profile = new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "mob-capture");
+        var player = new net.minecraft.server.level.ServerPlayer(server, level, profile,
+            net.minecraft.server.level.ClientInformation.createDefault());
+        var at = input.getAsJsonArray("player");
+        player.setPos(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble());
+        if (input.has("item")) {
+            var item = BuiltInRegistries.ITEM.getValue(Identifier.parse("minecraft:" + input.get("item").getAsString()));
+            player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
+                new net.minecraft.world.item.ItemStack(item));
+        }
+        player.setShiftKeyDown(bool(input, "sneaking"));
+        level.players().add(player);
+        var goal = (net.minecraft.world.entity.ai.goal.Goal)registered(ghast,
+            net.minecraft.world.entity.ai.goal.TemptGoal.class);
+        seed(ghast, input);
+        var observations = new JsonArray();
+        for (int i = 0; i < input.get("calls").getAsInt(); i++) {
+            var observation = new JsonObject();
+            observation.addProperty("canUse", goal.canUse());
+            observations.add(observation);
+        }
+        input.add("observations", observations);
+        input.addProperty("nextRandom", ghast.getRandom().nextInt());
+        level.players().remove(player);
     }
 
     private static java.util.List<JsonObject> group(JsonObject root, String name, Set<String> selected) {

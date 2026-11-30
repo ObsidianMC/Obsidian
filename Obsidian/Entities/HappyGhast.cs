@@ -334,7 +334,14 @@ internal sealed class HappyGhastMoveControl(HappyGhast ghast, MoveControl ghastl
         }
 
         var speed = ghast.GetAttributeValue("minecraft:generic.flying_speed") * 5.0 / 3.0;
-        ghast.Motion += travel / travel.Magnitude * speed;
+        ghast.Motion += Normalize(travel) * speed;
+    }
+
+    // Vec3.normalize: a vector shorter than 1e-5 (as a float) has no direction, so it normalizes to zero.
+    private static VectorD Normalize(VectorD vector)
+    {
+        var length = vector.Magnitude;
+        return length < 1.0E-5F ? VectorD.Zero : vector / length;
     }
 
     // GhastMoveControl.canReach, careful: every block around the box at the destination, and every block the box
@@ -403,9 +410,9 @@ internal sealed class HappyGhastMoveControl(HappyGhast ghast, MoveControl ghastl
 }
 
 /// <summary>
-/// Vanilla's TemptGoal.ForNonPathfinders for an adult: a player within 10 blocks holding an item that tempts it draws
-/// it through its move control, to a random point between it and the player's eyes, until it's within 7 blocks. It
-/// calms down for 50 start attempts after.
+/// Vanilla's TemptGoal.ForNonPathfinders for an adult: a player within its tempt range (16 blocks, less for a sneaking
+/// or invisible player) holding an item that tempts it draws it through its move control, to a random point between it
+/// and the player's eyes, until it's within 7 blocks. It calms down for 50 start attempts after.
 /// </summary>
 internal sealed class HappyGhastTemptGoal(HappyGhast ghast) : Goal
 {
@@ -433,8 +440,11 @@ internal sealed class HappyGhastTemptGoal(HappyGhast ghast) : Goal
             return false;
         }
 
-        player = ghast.Level.GetPlayersInRange(ghast.Position, 10)
+        // TemptGoal's targeting: the tempt range attribute, scaled by how visible the player is, without sight.
+        var range = ghast.GetAttributeValue("minecraft:tempt_range");
+        player = ghast.Level.GetPlayersInRange(ghast.Position, Math.Max(range, 2))
             .Where(target => target.Health > 0 && target.GameMode != GameMode.Spectator
+                && TargetVisibility.InRange(ghast, target, range)
                 && (ghast.Tempts(target.GetHeldItem()) || ghast.Tempts(target.GetOffHandItem())))
             .MinBy(target => (target.Position - ghast.Position).MagnitudeSquared());
         return player is not null;

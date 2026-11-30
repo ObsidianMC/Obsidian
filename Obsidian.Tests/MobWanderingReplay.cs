@@ -8,6 +8,7 @@ using System.Threading;
 using Obsidian.API;
 using Obsidian.API.AI;
 using Obsidian.API.ChunkData;
+using Obsidian.API.Inventory;
 using Obsidian.API.Registries;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
@@ -424,6 +425,8 @@ public sealed class MobWanderingReplay
             turtle.GoingHome = Bool(input, "goingHome");
             var goHome = input.GetProperty("goal").GetString() == "go_home";
             NavigationGoal goal = goHome ? new TurtleGoHomeGoal(turtle) : new TurtleTravelGoal(turtle);
+            // The controls it claims decide which goals it runs alongside: vanilla's claim none.
+            Assert.Equal(Controls(input.GetProperty("flags")), goal.Controls);
             var random = Assert.IsType<MobRandom>(turtle.Random);
             random.SetSeed(input.GetProperty("mobSeed").GetInt64());
 
@@ -468,6 +471,17 @@ public sealed class MobWanderingReplay
         {
             Prepare(context.World, input);
             var ghast = Assert.IsType<HappyGhast>(CreateMob(context, input));
+            var mode = input.TryGetProperty("mode", out var kind) ? kind.GetString() : "float";
+            if (mode == "moveToSelf")
+            {
+                CheckMoveToSelf(ghast, input);
+                return;
+            }
+            if (mode == "tempt")
+            {
+                CheckTempt(context, ghast, input);
+                return;
+            }
             if (Bool(input, "restrict"))
             {
                 ghast.CheckRestriction();
@@ -504,6 +518,51 @@ public sealed class MobWanderingReplay
                 });
             Assert.Equal(input.GetProperty("nextRandom").GetInt32(), random.Next());
         });
+    }
+
+    // The move control wanting the ghast's own position: the zero travel normalizes to no push, never NaN.
+    private static void CheckMoveToSelf(HappyGhast ghast, JsonElement input)
+    {
+        var control = Assert.IsType<HappyGhastMoveControl>(ghast.MoveControl);
+        var random = Assert.IsType<MobRandom>(ghast.Random);
+        random.SetSeed(input.GetProperty("mobSeed").GetInt64());
+
+        control.MoveTo(ghast.Position, 1);
+        control.Tick();
+
+        Assert.Equal(input.GetProperty("hasWantedAfterMoveTick").GetBoolean(), control.Wanted is not null);
+        Assert.Equal(Position(input.GetProperty("motionAfterMoveTick")), ghast.Motion);
+        Assert.Equal(input.GetProperty("nextRandom").GetInt32(), random.Next());
+    }
+
+    // The adult's registered tempt goal against one player, holding the captured item and maybe sneaking.
+    private static void CheckTempt(RealServerContext context, HappyGhast ghast, JsonElement input)
+    {
+        var player = TestServerFactory.CreateConnectedPlayer(context.Server, context.World, "tempting",
+            Position(input.GetProperty("player")));
+        if (input.TryGetProperty("item", out var item))
+        {
+            var held = ItemsRegistry.Get("minecraft:" + item.GetString());
+            player.Inventory.SetItem(player.CurrentHeldItemSlot, new ItemStack(held));
+        }
+        player.Sneaking = Bool(input, "sneaking");
+        Assert.True(context.World.TryAddPlayer(player));
+        try
+        {
+            var goal = RegisteredGoal(ghast, "minecraft:tempt").Goal;
+            var random = Assert.IsType<MobRandom>(ghast.Random);
+            random.SetSeed(input.GetProperty("mobSeed").GetInt64());
+
+            FixtureCases.AssertAll(
+                input.GetProperty("observations").EnumerateArray().Select((value, index) => (value, index)),
+                call => $"call={call.index}",
+                call => Assert.Equal(call.value.GetProperty("canUse").GetBoolean(), goal.CanStart()));
+            Assert.Equal(input.GetProperty("nextRandom").GetInt32(), random.Next());
+        }
+        finally
+        {
+            context.World.TryRemovePlayer(player);
+        }
     }
 
     [Fact]
@@ -747,6 +806,10 @@ public sealed class MobWanderingReplay
             chunk.SetLightLevel(point.X, point.Y, point.Z, LightType.Sky, sample.GetProperty("rawLight").GetInt32());
         }
     }
+
+    private static GoalControls Controls(JsonElement flags) => flags.EnumerateArray()
+        .Select(flag => Enum.Parse<GoalControls>(flag.GetString()!, ignoreCase: true))
+        .Aggregate(GoalControls.None, (all, flag) => all | flag);
 
     private static Vector? OptionalBlock(JsonElement array) =>
         array.ValueKind == JsonValueKind.Null ? null : BlockPosition(array);

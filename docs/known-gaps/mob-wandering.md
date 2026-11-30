@@ -92,6 +92,24 @@ The go-home seeds 923, 1482 and 1845 are the first, second and third seeds whose
   `checkRestriction` homed it at (0, 70, 0) with radius 64. On a still timeout it keeps choosing destinations while
   its move control drops each one and holds it still.
 
+### Ghast tempting, a move to its own position, and turtle goal flags
+
+These cases were added later, captured twice with the same result: SHA-256
+`D10583200BD364FCBE4E0734054027F85E0E8B33251B01A546D4653483BAEA97`. Every turtleGoals case now also records the
+goal's control flags.
+
+| Group | Cases | Mob seed |
+|---|---|---|
+| happyGhast | move_to_self | 17 |
+| happyGhast | tempt_player_12, tempt_player_17, tempt_sneaking_12, tempt_sneaking_14, tempt_no_item | 17 |
+
+- Told to move to its own position, the adult happy ghast keeps the wanted position and gets no push: vanilla
+  normalizes a vector shorter than 1e-5 to zero. It draws the same `nextInt(5)` as any other move.
+- The adult happy ghast is tempted within its `minecraft:tempt_range` (16), scaled the way vanilla scales a
+  target's visibility (0.8 for a sneaking player), and it doesn't need to see the player. A player holding a
+  snowball tempts it at 12.5 blocks but not at 17.5; a sneaking one at 12.5 but not at 14.5. An empty hand doesn't.
+- The turtle's go-home and travel goals claim no flags.
+
 ## What the captured paths match
 
 | Behavior | Vanilla reference |
@@ -221,13 +239,16 @@ the replay checks its removal decision, idle counter and next signed integer tog
 - Brain initialization, sensors, memories and activities remain phase 5 work. Missing constructor/sensor draws
   prevent matching a stream seeded before construction. The controlled seed boundary is after initialization.
 - Homes come from vanilla's sources that Obsidian wires: a leash homes a pathfinder mob on its holder within the
-  elastic distance less one (`whenLeashedTo`) and dropping the lead clears it; the adult happy ghast's
+  elastic distance less one (`whenLeashedTo`) and dropping the lead clears it, so a mob loaded with a lead and home
+  and then let go saves neither; the adult happy ghast's
   `checkRestriction` homes it within 64 blocks, or 32 harnessed or as a baby; the elder guardian homes within 16 of
   its block once it has none. Not wired: the wandering trader spawner's 16-block home, the nautilus, and the
   brain-driven mobs. Obsidian's lead breaks past 10 blocks, where vanilla's snaps past 12. The elder guardian sets
   its home at the start of its tick rather than after its goals run.
 - Turtle's go-home and travel goals are vanilla's goal-driven ones, captured through canUse, start and the first
-  tick. Whole journeys, how the navigator swims each leg, and laying the egg on arrival aren't captured.
+  tick. Like vanilla's, they hold no controls, so they run beside the goal that moves the turtle, and stopping
+  either one leaves that goal's path alone. Whole journeys, how the navigator swims each leg, and laying the egg on
+  arrival aren't captured.
 - Hoglin scoring reads the nearest tagged repellent once per AI tick. Vanilla reads the brain's remembered nearest
   repellent on the sensor's schedule. The distance/value rule is captured; sensor delay and stale memory are not.
 - Sampling now distinguishes ordinary ground, WaterBoundPathNavigation's non-solid destination,

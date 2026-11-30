@@ -512,6 +512,34 @@ internal sealed class WaterAvoidingRandomStrollGoal(PathfinderMob mob, float spe
 /// within 7 blocks. A threat must be alive, not a spectator or creative player, not in peaceful difficulty when it's
 /// a player, within the maximum distance scaled by its visibility, and in the mob's line of sight.
 /// </summary>
+internal static class TargetVisibility
+{
+    // LivingEntity.getVisibilityPercent: sneaking hides a little, invisibility a lot unless armour shows. Targeting
+    // conditions that test it scale their range by it, down to 2 blocks.
+    internal static double Percent(IEntity entity)
+    {
+        var visibility = entity.Sneaking ? 0.8 : 1;
+        if (entity.Invisible)
+        {
+            var armor = entity is IPlayer player
+                ? Enumerable.Range(5, 4).Count(slot => player.Inventory.GetItem(slot) is { Count: > 0 })
+                : 0;
+            visibility *= 0.7 * Math.Max(0.1f, armor / 4f);
+        }
+        return visibility;
+    }
+
+    /// <summary>
+    /// TargetingConditions' range test: whether <paramref name="target"/> is within <paramref name="range"/> of
+    /// <paramref name="from"/>, scaled by how visible it is.
+    /// </summary>
+    internal static bool InRange(IEntity from, IEntity target, double range)
+    {
+        var reach = Math.Max(range * Percent(target), 2.0);
+        return (target.Position - from.Position).MagnitudeSquared() <= reach * reach;
+    }
+}
+
 internal sealed class AvoidEntityGoal : NavigationGoal
 {
     private readonly Func<IEntity, bool> predicate;
@@ -604,24 +632,10 @@ internal sealed class AvoidEntityGoal : NavigationGoal
                 return false;
         }
 
-        var range = Math.Max(maxDistance * Visibility(entity), 2.0);
+        var range = Math.Max(maxDistance * TargetVisibility.Percent(entity), 2.0);
         if ((entity.Position - Mob.Position).MagnitudeSquared() > range * range)
             return false;
         return Mob.CanSee(entity);
-    }
-
-    // LivingEntity.getVisibilityPercent: sneaking hides a little, invisibility a lot unless armour shows.
-    private static double Visibility(IEntity entity)
-    {
-        var visibility = entity.Sneaking ? 0.8 : 1;
-        if (entity.Invisible)
-        {
-            var armor = entity is IPlayer player
-                ? Enumerable.Range(5, 4).Count(slot => player.Inventory.GetItem(slot) is { Count: > 0 })
-                : 0;
-            visibility *= 0.7 * Math.Max(0.1f, armor / 4f);
-        }
-        return visibility;
     }
 
     private static bool Overlaps(BoundingBox first, BoundingBox second) =>
