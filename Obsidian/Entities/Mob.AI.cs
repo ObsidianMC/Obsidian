@@ -18,9 +18,10 @@ public partial class Mob : IMob
     internal Random Random { get; init; } = new MobRandom();
 
     /// <summary>
-    /// What the mob remembers: its brain's memories, and the keys plugins registered on it.
+    /// What the mob remembers: its brain's memories, and the keys plugins registered on it. Tests replace it to
+    /// rebuild a brain as a reload would.
     /// </summary>
-    internal MobMemories MemoryStore { get; } = new();
+    internal MobMemories MemoryStore { get; set; } = new();
 
     /// <summary>
     /// The mob's brain, or null for a mob that runs on goals alone.
@@ -1194,7 +1195,6 @@ public partial class Mob : IMob
     /// <summary>Vanilla's <c>isImmobile</c> for a living mob, which then skips its AI step.</summary>
     private protected virtual bool Immobile => false;
 
-    /// <summary>The look control's step after the move control's, as vanilla's <c>lookControl.tick()</c>.</summary>
     // Vanilla's customServerAiStep, where a brain mob ticks its brain: after navigation, before the controls. A mob
     // without a brain still expires the memories plugins registered on it.
     private void TickBrain()
@@ -1205,6 +1205,7 @@ public partial class Mob : IMob
             MemoryStore.Tick();
     }
 
+    /// <summary>The look control's step after the move control's, as vanilla's <c>lookControl.tick()</c>.</summary>
     private protected virtual void TickLook() => LookControl.Tick();
 
     // LivingEntity.tick turns the head and body after the move; a mob counts as moving past 0.0005 blocks across.

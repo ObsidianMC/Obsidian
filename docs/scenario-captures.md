@@ -1533,3 +1533,47 @@ dotnet test Obsidian.Tests -c Release --filter "FullyQualifiedName~MobAiTickRepl
 Use a TRX logger to retain all differences when the console would be too large. This replay locates the fixture
 beside its compile-time source path, so an artifacts directory outside the checkout works; the source checkout must
 remain available.
+
+## Brain machinery oracle
+
+`brain_ticks.json` records vanilla 26.3's brain machinery (`Brain`, `Behavior`, the one-shots `BehaviorBuilder`
+makes, `GateBehavior` and `Sensor`) running a small test brain, the `BrainTicks` class in `MobAiTickFixtures.java`.
+Its scenarios are under `brainScenarios`, so the same script records it:
+
+```powershell
+./Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -Fixture Obsidian.Tests/Assets/brain_ticks.json
+```
+
+The one scenario, `test_brain`, hosts the brain on a cow (entity ID 3000) for 60 ticks, with game time
+`1000 + tick`. Only the brain ticks, as a brain mob's `customServerAiStep` ticks it; the cow itself doesn't. After
+each brain tick the capture switches to the first valid of panic and idle. The capture seeds three streams before it
+builds the brain: the mob's random (`seed` 12345), which the sensors' first delays and `picky`'s start check draw
+from; the level's random (`levelSeed` 777), which every timed behaviour's run duration draws from; and each shuffled
+gate's own random (`gateSeed` 4242 for `failing_gate`, 4243 for `ordered_gate`). `buildDraws` holds the build's three
+sensor delay draws. The mob's random is replaced after the cow is constructed, so the draws its construction makes,
+such as its UUID, aren't in the trace. Spawn finalization is omitted.
+
+The brain has three sensors, with intervals 20, 40 and 7; the first two write the game time to `heard_bell_time` and
+`last_slept`. Its core activity runs a one-shot cooldown counter, two timed behaviours at the same priority, a timed
+behaviour whose start check draws from the mob, a shuffled run-one gate whose three children never start (so it
+starts and stops each tick, erasing its exit memory) and an ordered try-all gate. Its panic activity is valid while
+`is_panicking` is present and erases `is_panicking` and `play_dead_ticks` when the brain leaves it. The actions set
+memories before a tick's brain tick: times to live of 0, 1, 4, 10 and 100, permanent values, a list set non-empty
+then empty, a write to an unregistered memory, saves at ticks 30 and 45, and a reload at tick 31. A reload packs the
+brain through `Brain.Packed.CODEC` and builds a new brain from it, which draws the sensor delays again and seeds new
+gates the same way.
+
+Every `observations` row has the non-core `activity`, the `running` top-level behaviours in the order the brain
+ticks them, 16 `memories` (null when unregistered, `"absent"` when registered and empty, otherwise the value and its
+`ttl`, null when it never expires), `mobDraws`, `levelDraws` and each gate's `draws` as `[bits, value]` rows, and each
+stream's next signed int, peeked without taking it. A row with an action `save` also has `saved`: the `Brain`
+compound, before that tick's brain tick, as base64 of an unnamed root compound in NBT's binary form.
+
+`BrainTickReplay.ReplaysCapturedVanillaBrainTicks` builds the same brain on Obsidian's `MobBrain`, replacing the
+bit source behind the cow's `MobRandom`, the level's `GrowthRandom` and each gate's random with seeded recording
+streams, and reloads by saving the mob's memories, giving it a new store, building a new brain and loading them. It
+compares the build draws and every field of every tick, and each `saved` compound as parsed NBT (tag types and
+values, compounds in any order, since vanilla writes them in `HashMap` order). It also loads each saved compound into
+a store that registers every key in it except `minecraft:home`, saves it, and checks the result is equal, which
+covers a key kept as raw NBT. It reports every difference and fails once. What the capture leaves unproven is in
+[mob brains](known-gaps/mob-brains.md).
