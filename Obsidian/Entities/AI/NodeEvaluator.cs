@@ -80,10 +80,17 @@ internal static class NodeEvaluators
     /// <summary>
     /// Whether a plugin's body or terrain lets the search step from one node to the next. A mob's own body on its
     /// own terrain is classified by vanilla's block rules alone. Any other body or terrain may impose clearance rules of
-    /// its own, so the step must also find the body's box free at the node and along the move there.
+    /// its own, so the step must also find the body's box free at the node and along the move there. A ground step
+    /// checks the move at the higher endpoint's height, as a mob steps up before it moves across; a volume step
+    /// checks the boxes at both endpoints and between them, where vanilla's flying and swimming evaluators require the
+    /// nodes a diagonal passes to be clear. A swimming step must also end in the terrain's water.
     /// </summary>
 #pragma warning disable CS0618 // Supports the legacy path-search contract.
-    public static bool PluginAllowsEdge(IPathBody body, PathNode from, PathNode to)
+    public static bool PluginAllowsEdge(
+        IPathBody body,
+        PathNode from,
+        PathNode to,
+        EdgeClearance clearance = EdgeClearance.Ground)
 #pragma warning restore CS0618
     {
         if (body is MobPathBody && body.Terrain is MobTerrain)
@@ -93,14 +100,34 @@ internal static class NodeEvaluators
         var dimension = body.Dimension;
         if (!terrain.IsFree(dimension.CreateBBFromPosition(to.Position), body.CanOpenDoors))
             return false;
+        if (clearance == EdgeClearance.Water && !terrain.IsInFluid(to.Position, water: true))
+            return false;
 
-        var raisedFrom = new VectorD(from.Position.X, Math.Max(from.Position.Y, to.Position.Y), from.Position.Z);
-        var raisedTo = new VectorD(to.Position.X, raisedFrom.Y, to.Position.Z);
-        var fromBounds = dimension.CreateBBFromPosition(raisedFrom);
-        var toBounds = dimension.CreateBBFromPosition(raisedTo);
+        var (start, end) = (from.Position, to.Position);
+        if (clearance == EdgeClearance.Ground)
+        {
+            var height = Math.Max(start.Y, end.Y);
+            (start, end) = (new VectorD(start.X, height, start.Z), new VectorD(end.X, height, end.Z));
+        }
+
+        var fromBounds = dimension.CreateBBFromPosition(start);
+        var toBounds = dimension.CreateBBFromPosition(end);
         var passage = new BoundingBox(
             VectorD.Min(fromBounds.Min, toBounds.Min),
             VectorD.Max(fromBounds.Max, toBounds.Max));
         return terrain.IsFree(passage, body.CanOpenDoors);
     }
+}
+
+/// <summary>Which clearance a plugin's body or terrain must allow for a search step.</summary>
+internal enum EdgeClearance
+{
+    /// <summary>A walking step, checked at the higher endpoint's height.</summary>
+    Ground,
+
+    /// <summary>A flying or amphibious vertical step, checked between the endpoints as they are.</summary>
+    Volume,
+
+    /// <summary>A swimming step: a volume step that must also end in water.</summary>
+    Water,
 }

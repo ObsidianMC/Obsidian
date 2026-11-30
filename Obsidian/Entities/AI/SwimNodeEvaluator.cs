@@ -84,7 +84,7 @@ internal sealed class SwimNodeEvaluator(IPathBody body) : INodeEvaluator
 
     // Vanilla isNodeValid: a node the search hasn't closed. A plugin's body or terrain must also allow the step.
     private bool IsOpen(PathNode? node, PathNode current) =>
-        node is { Closed: false } && NodeEvaluators.PluginAllowsEdge(body, current, node);
+        node is { Closed: false } && NodeEvaluators.PluginAllowsEdge(body, current, node, EdgeClearance.Water);
 
     private static bool HasMalus(PathNode? node) => node is { CostMalus: >= 0 };
 

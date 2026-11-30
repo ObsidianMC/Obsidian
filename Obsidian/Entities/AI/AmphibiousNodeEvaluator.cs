@@ -102,7 +102,7 @@ internal sealed class AmphibiousNodeEvaluator(IPathBody body, bool frog)
     private bool IsVerticalNeighborValid(PathNode? node, PathNode current) =>
         IsNeighborValid(node, current)
         && node!.Type == PathType.WATER
-        && NodeEvaluators.PluginAllowsEdge(body, current, node);
+        && NodeEvaluators.PluginAllowsEdge(body, current, node, EdgeClearance.Volume);
 
     // The bounding-box type by the amphibious cell rules, and the malus the search reads for it.
     protected override (PathType Type, float Cost) Evaluate(Vector cell)

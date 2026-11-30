@@ -64,11 +64,13 @@ internal sealed class VolumeMoveControl(Mob mob) : MoveControl(mob)
     }
 
     // Vanilla SmoothSwimmingMoveControl's speed factors in and out of water: the dolphin's, the tadpole's and the
-    // frog's, and the axolotl's. Other swimmers this control moves keep the speed it stores above.
+    // frog's, the axolotl's, and the nautiluses', which stop out of water. Other swimmers this control moves keep the
+    // speed it stores above.
     private (float InWater, float OutOfWater)? SmoothSwimming => mob.Type switch
     {
         EntityType.Dolphin or EntityType.Tadpole or EntityType.Frog => (0.02f, 0.1f),
         EntityType.Axolotl => (0.1f, 0.5f),
+        EntityType.Nautilus or EntityType.ZombieNautilus => (0.011f, 0f),
         _ => null,
     };
 

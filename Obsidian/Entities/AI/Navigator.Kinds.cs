@@ -229,7 +229,8 @@ public partial class Navigator
 
     /// <summary>
     /// Vanilla <c>trimPath</c>: a node inside a cauldron moves up onto it, and so does the next node when it is no
-    /// higher, taking the moved node's type.
+    /// higher, taking the moved node's type. It reads terrain, which a plugin's chunk may answer, so it never runs
+    /// under <c>completionGate</c>.
     /// </summary>
     private MobPath TrimPath(MobPath found)
     {

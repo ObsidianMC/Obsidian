@@ -184,7 +184,7 @@ internal sealed class FlyNodeEvaluator(IPathBody body) : INodeEvaluator, PathTyp
     // Vanilla isOpen: a node the search hasn't closed. A plugin's body or terrain must also allow the step.
     private void AddIfOpen(List<PathNode> output, PathNode current, PathNode? node)
     {
-        if (node is { Closed: false } && NodeEvaluators.PluginAllowsEdge(body, current, node))
+        if (node is { Closed: false } && NodeEvaluators.PluginAllowsEdge(body, current, node, EdgeClearance.Volume))
             output.Add(node);
     }
 

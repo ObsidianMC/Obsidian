@@ -149,7 +149,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         ArgumentOutOfRangeException.ThrowIfNegative(reach);
         var level = owner.Level;
         if (mob is null)
-            return new PathRequest(null, NavigationKind.Ground, level, null, default);
+            return new PathRequest(null, NavigationKind.Ground, level, null, default, null);
 
         // Terrain reads stay outside completionGate: the surface and the mob's water may be a plugin's to answer.
         var cell = NavigationTarget(to);
@@ -161,7 +161,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
             if (cell is not null && targetCell == cell && this.reach == reach
                 && path is not null && nextNode < path.Nodes.Count)
             {
-                return new PathRequest(path, pathKind, level, cell, from);
+                return new PathRequest(path, pathKind, level, cell, from, path);
             }
 
             prepared = preparedPath;
@@ -172,7 +172,9 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         var found = prepared is not null && prepared.From == mob.Position && prepared.Cell == cell
             && prepared.Kind == kind && prepared.Reach == reach && prepared.Tick == mob.AiTick
             ? prepared.Path : SearchCell(cell, reach);
-        return new PathRequest(found, kind, level, cell, from);
+        // Vanilla's moveTo trims the route it accepts. The cauldron check reads terrain a plugin's chunk may answer,
+        // so it runs here too, and acceptance installs the trimmed copy.
+        return new PathRequest(found, kind, level, cell, from, found is null ? null : TrimPath(found));
     }
 
     // Applying a request and attaching its completion are one transition. A concurrent Stop or start sees
@@ -218,17 +220,19 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
             return true;
         }
         // Vanilla's moveTo trims the route it accepts; a recomputed route isn't trimmed.
-        SetPath(request.Path, request.Kind, request.From, trim: true);
+        SetPath(request.Path, request.Kind, request.From, request.Trimmed);
         return IsNavigating;
     }
 
-    // A move's search result, with the surface cell it was searched for and the mob's stuck-check position.
+    // A move's search result, with the surface cell it was searched for, the mob's stuck-check position and the
+    // route trimmed for cauldrons, which acceptance installs.
     private readonly record struct PathRequest(
         MobPath? Path,
         NavigationKind Kind,
         ILevel Level,
         Vector? Cell,
-        VectorD From);
+        VectorD From,
+        MobPath? Trimmed);
 
     /// <summary>
     /// Vanilla <c>GroundPathNavigation.createPath</c>'s target: none while its chunk isn't loaded, otherwise moved
@@ -311,8 +315,9 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     }
 
     // Installs a route. A new move also starts the displacement check from where the mob stands (vanilla's
-    // moveTo); a recomputed route keeps it running.
-    private void SetPath(MobPath? found, NavigationKind kind, VectorD? stuckCheckFrom, bool trim = false)
+    // moveTo); a recomputed route keeps it running. A move installs the trimmed copy of the route it found, which
+    // its preparation made outside completionGate; the untrimmed route decides whether it replaces the current one.
+    private void SetPath(MobPath? found, NavigationKind kind, VectorD? stuckCheckFrom, MobPath? trimmed = null)
     {
         // Reset only when the caller accepts a search result under completionGate. A discarded search must not
         // clear the timeout accumulated by a newer request while its plugin callbacks were running.
@@ -321,7 +326,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
 
         if (path is null || found is null || !path.Nodes.SequenceEqual(found.Nodes))
         {
-            path = trim && found is not null ? TrimPath(found) : found;
+            path = trimmed ?? found;
             nextNode = 0;
         }
         pathKind = kind;

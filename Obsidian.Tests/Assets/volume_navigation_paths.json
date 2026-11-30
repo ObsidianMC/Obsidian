@@ -792,6 +792,114 @@
         "ON_TOP_OF_TRAPDOOR": 0.0,
         "BIG_MOBS_CLOSE_TO_DANGER": 4.0
       }
+    },
+    {
+      "mob": "wither",
+      "kind": "Flying",
+      "canFloat": true,
+      "canOpenDoors": false,
+      "requiredPathLength": 16.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 8.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 8.0,
+        "FIRE": 16.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "mob": "nautilus",
+      "kind": "WaterBound",
+      "canFloat": false,
+      "canOpenDoors": false,
+      "requiredPathLength": 16.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 0.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 16.0,
+        "FIRE": -1.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "mob": "zombie_nautilus",
+      "kind": "WaterBound",
+      "canFloat": false,
+      "canOpenDoors": false,
+      "requiredPathLength": 16.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 0.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 16.0,
+        "FIRE": -1.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
     }
   ],
   "searches": [
@@ -5691,6 +5799,201 @@
       "reached": false,
       "visited": 119,
       "waterMalusAfter": 0.0
+    },
+    {
+      "name": "wither_in_water_floats",
+      "mob": "wither",
+      "start": [
+        0.5,
+        65.2,
+        0.5
+      ],
+      "target": [
+        8,
+        67,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -3,
+            65,
+            -3
+          ],
+          "max": [
+            3,
+            66,
+            3
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "airborne": true,
+      "effectiveCanFloat": true,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          67,
+          0
+        ],
+        [
+          1,
+          68,
+          0
+        ],
+        [
+          2,
+          68,
+          0
+        ],
+        [
+          3,
+          68,
+          0
+        ],
+        [
+          4,
+          68,
+          0
+        ],
+        [
+          5,
+          68,
+          0
+        ],
+        [
+          6,
+          68,
+          0
+        ],
+        [
+          7,
+          67,
+          0
+        ],
+        [
+          8,
+          67,
+          0
+        ]
+      ],
+      "types": [
+        "WATER_BORDER",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN"
+      ],
+      "reached": true,
+      "visited": 9,
+      "waterMalusAfter": 8.0
+    },
+    {
+      "name": "wither_in_water_cannot_float",
+      "mob": "wither",
+      "start": [
+        0.5,
+        65.2,
+        0.5
+      ],
+      "target": [
+        8,
+        67,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -3,
+            65,
+            -3
+          ],
+          "max": [
+            3,
+            66,
+            3
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "airborne": true,
+      "canFloat": false,
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          66,
+          0
+        ],
+        [
+          2,
+          67,
+          0
+        ],
+        [
+          3,
+          68,
+          0
+        ],
+        [
+          4,
+          68,
+          0
+        ],
+        [
+          5,
+          68,
+          0
+        ],
+        [
+          6,
+          68,
+          0
+        ],
+        [
+          7,
+          67,
+          0
+        ],
+        [
+          8,
+          67,
+          0
+        ]
+      ],
+      "types": [
+        "WATER_BORDER",
+        "WATER_BORDER",
+        "WATER_BORDER",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN"
+      ],
+      "reached": true,
+      "visited": 27,
+      "waterMalusAfter": 8.0
     }
   ],
   "requests": [
@@ -9880,6 +10183,1044 @@
             0.5
           ],
           "speed": 0.6999989
+        },
+        {
+          "tick": 101,
+          "nodes": null,
+          "reached": null,
+          "next": null,
+          "done": true,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.0
+        },
+        {
+          "tick": 102,
+          "nodes": null,
+          "reached": null,
+          "next": null,
+          "done": true,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.0
+        },
+        {
+          "tick": 105,
+          "nodes": null,
+          "reached": null,
+          "next": null,
+          "done": true,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.0
+        }
+      ]
+    },
+    {
+      "name": "nautilus_stuck",
+      "mob": "nautilus",
+      "start": [
+        0.5,
+        68,
+        0.5
+      ],
+      "request": [
+        12.5,
+        68,
+        0.5
+      ],
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -6,
+            65,
+            -6
+          ],
+          "max": [
+            20,
+            72,
+            6
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "airborne": true,
+      "ticks": 105,
+      "checkpoints": [
+        1,
+        2,
+        3,
+        50,
+        100,
+        101,
+        102,
+        105
+      ],
+      "observations": [
+        {
+          "tick": 1,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 1,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            1.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.011
+        },
+        {
+          "tick": 2,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 2,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.011
+        },
+        {
+          "tick": 3,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 2,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.011
+        },
+        {
+          "tick": 50,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 2,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.011
+        },
+        {
+          "tick": 100,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 2,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.011
+        },
+        {
+          "tick": 101,
+          "nodes": null,
+          "reached": null,
+          "next": null,
+          "done": true,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.0
+        },
+        {
+          "tick": 102,
+          "nodes": null,
+          "reached": null,
+          "next": null,
+          "done": true,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.0
+        },
+        {
+          "tick": 105,
+          "nodes": null,
+          "reached": null,
+          "next": null,
+          "done": true,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.0
+        }
+      ]
+    },
+    {
+      "name": "zombie_nautilus_stuck",
+      "mob": "zombie_nautilus",
+      "start": [
+        0.5,
+        68,
+        0.5
+      ],
+      "request": [
+        12.5,
+        68,
+        0.5
+      ],
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -6,
+            65,
+            -6
+          ],
+          "max": [
+            20,
+            72,
+            6
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "airborne": true,
+      "ticks": 105,
+      "checkpoints": [
+        1,
+        2,
+        3,
+        50,
+        100,
+        101,
+        102,
+        105
+      ],
+      "observations": [
+        {
+          "tick": 1,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 1,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            1.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.0121
+        },
+        {
+          "tick": 2,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 2,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.0121
+        },
+        {
+          "tick": 3,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 2,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.0121
+        },
+        {
+          "tick": 50,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 2,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.0121
+        },
+        {
+          "tick": 100,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 2,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.0121
         },
         {
           "tick": 101,

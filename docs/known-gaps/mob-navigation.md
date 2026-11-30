@@ -36,14 +36,17 @@ Flying, swimming and amphibious mobs now search with vanilla's own evaluators, r
 unreachable targets, with and without floating; an allay, baby and adult happy ghasts; cod, dolphins, squid,
 guardians, elder guardians and tadpoles in open or narrow water, a dolphin breaching and a cod held under the
 surface; and turtles, frogs, axolotls and drowned crossing land and water, through closed, opening and open doors,
-with the axolotl's water malus reset. Coordinate requests replay each navigation's direct-move check, path
-updates and cauldron trimming, and a dolphin and a cod replay stuck timing from the speed their controls store.
+with the axolotl's water malus reset; and a wither starting in water, floating and not. Coordinate requests replay
+each navigation's direct-move check, path updates and cauldron trimming. A dolphin, a cod, a nautilus and a zombie
+nautilus replay stuck timing from the speed their controls store.
 The basis is 26.3 `FlyNodeEvaluator`, `SwimNodeEvaluator`, `AmphibiousNodeEvaluator` and `FrogNodeEvaluator`;
 `FlyingPathNavigation`, `WaterBoundPathNavigation`, `AmphibiousPathNavigation` and `FrogPathNavigation`, including
 `canUpdatePath`, `getTempMobPos`, `canMoveDirectly` and `PathNavigation.trimPath`; each mob's `createNavigation` and
 constructor malus; and `SmoothSwimmingMoveControl` and `FishMoveControl`. Plugin bodies choose the flying or
-swimming evaluator from `FlyingNavigation` and `SwimmingNavigation`, and their terrain still has to be free for
-each step.
+swimming evaluator from `FlyingNavigation` and `SwimmingNavigation`. Their terrain must still be free for each
+step: at the higher endpoint's height for a walking step, and across both endpoints for a flying or swimming one.
+A swimming step must also end where the terrain's `IsInFluid` reports water. A move trims its route for cauldrons
+before it takes the navigation's lock, so a plugin's chunk answers that read outside it.
 
 The following boundaries remain:
 
@@ -56,8 +59,7 @@ The following boundaries remain:
 - The adult happy ghast navigates with flying navigation and the baby's settings. Vanilla gives the adult a ground
   navigation its goals never use, and moves it through its own controls; that ridden and leashed movement isn't
   captured. The ghast and the bat aren't `PathfinderMob`s: vanilla gives them a ground navigation their movement
-  doesn't use, and Obsidian keeps them on ground navigation. The wither's and the nautilus's navigation aren't
-  captured or checked against their `createNavigation`.
+  doesn't use, and Obsidian keeps them on ground navigation.
 - Flying and swimming mobs still move through Obsidian's `VolumeMoveControl` rather than `FlyingMoveControl`, and it
   forgets the wanted position once it has moved, so the controls replay compares speed and progress but not the
   wanted position. The stored speed follows `SmoothSwimmingMoveControl` and `FishMoveControl`; the frog's ×0.2

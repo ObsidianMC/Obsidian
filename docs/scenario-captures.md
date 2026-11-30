@@ -1346,12 +1346,12 @@ allay's far target; a baby
 happy ghast in a gap; an adult happy ghast at a pillar with an explicit flying evaluator; cod, dolphins and squid in
 open and narrow water, a guardian and a tadpole in open water and an elder guardian in a narrow channel; a dolphin
 breaching, a cod held under the surface and a dolphin whose breach malus is forbidden; turtles, frogs, axolotls and drowned crossing land and
-water, drowned at closed doors with and without opening, a turtle at an open door; and the axolotl's water malus
-after its search. Requests replay each navigation's path updates, direct moves and target cell for bees, a parrot
+water, drowned at closed doors with and without opening, a turtle at an open door; the axolotl's water malus
+after its search; and a wither starting in water, floating as its navigation does and with floating turned off. Requests replay each navigation's path updates, direct moves and target cell for bees, a parrot
 over water, cod in open and narrow water and out of it, a dolphin at the surface, a turtle and a frog, and cauldron
 trimming for a zombie and a parrot. Controls tick navigation, then the move control, once per game tick for 105
-ticks without moving the mob, so a dolphin and a cod become stuck from the speed `SmoothSwimmingMoveControl` and
-`FishMoveControl` store.
+ticks without moving the mob, so a dolphin, a cod, a nautilus and a zombie nautilus become stuck from the speed
+`SmoothSwimmingMoveControl` and `FishMoveControl` store, then store none while idle.
 
 `VanillaVolumeNavigationPaths.ReplayVolumeNavigation` replays every section in one test and aggregates the
 failures. Obsidian's volume control forgets its wanted position once it has moved, so the controls replay compares
