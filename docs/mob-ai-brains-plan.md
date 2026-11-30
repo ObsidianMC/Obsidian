@@ -177,6 +177,8 @@ tickets and village distances), which `AbstractLevel.Villages.cs`'s claim dictio
   goal mobs (`Obsidian.MobAiBench/Scenario.cs:96`) and reaches the server only through its public API. PR 1 has only
   a test brain, so PR 2 adds a workload of tadpoles, the first mob with real sensors, and the villager PRs one with
   villagers.
+  PR 2 measured (7 interleaved runs a build, CPU 30): the goal workload stayed level (median 1.96 ms a tick before,
+  1.84 after), and 448 tadpoles (`--workload tadpoles`) take 2.89 ms a tick, allocating about 2.5 MB a tick.
 - **API.** `MemoryKey<T>`, `IMob.Memories` and `VanillaMemories` are public once PR 1 lands; the behaviour and sensor
   API once PR 2 does.
 
