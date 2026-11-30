@@ -1,0 +1,245 @@
+# Mob AI performance baseline
+
+The phase 4 baseline uses server code at `96deb5138c9a221858cf27d60ba88c4211f87472`
+on `26.3.x`. No server or API code changes are included. Future performance changes must retain the
+workload and demonstrate a measurable improvement against this revision.
+
+## Run it
+
+From the repository root, after `git submodule update --init`:
+
+```powershell
+dotnet run --project Obsidian.MobAiBench -c Release -- --cpu 30
+```
+
+This builds Release and runs seven fresh scenarios, each with 400 warm-up ticks and 2,000 measured
+ticks. Building, terrain construction, mob construction, warm-up, forced collections, result formatting
+and world disposal are outside the measured interval. The process exits nonzero if a mob disappears,
+dies, a required instrumentation member changes, or final replay fingerprints differ between runs.
+The full solution check is `dotnet build Obsidian.slnx -c Release`; no test suites are required for this
+benchmark-only change.
+
+`--cpu` restricts this benchmark process to one logical processor on Windows/Linux. Processor 30 is
+the recorded machine's choice; select an available index on another machine, or omit the option for
+normal scheduling. Never compare timings across different affinity settings. Other options are
+`--runs N`, `--ticks N` and `--warmup N`. The defaults are 7, 2000 and 400 respectively. A short wiring
+check is `--runs 2 --ticks 40 --warmup 20`; its numbers are not a baseline.
+
+## Why a separate harness
+
+`Obsidian.LoadTest` connects real headless players and measures received chunks and bytes, joins,
+spawn-area loading and TPS inferred from time packets. It does not spawn a fixed mob workload,
+measure AI sections, count searches or measure server allocations. Its roam/spread/shuttle modes
+also mix generation, networking and player tracking into the result.
+
+`Obsidian.MobAiBench` references the real server and reuses the existing no-network world fixture's
+source, following `Obsidian.WorldgenBench`'s approach. It does not reference the test assembly or add
+packages. The world, mobs, goal selector, navigator, pathfinder, attributes, terrain reads, movement,
+collision, environment and contact code are the production implementations. Only the route-generating
+goals and infrastructure are synthetic. This is a navigation-heavy regression workload, not a claim
+about the species distribution or complete vanilla goal mix on a player server.
+
+The harness runs `World.DoWorldTickAsync`, which advances clocks and runs the level's real entity
+loop in entity-id order. It does not time repeated `FindPath` calls alone. Its temporary world has
+121 loaded, hand-built chunks, with a ticking ticket of radius 4. There are no players, sockets,
+plugins or generated chunks. Natural spawning, random block ticks, weather changes and eager saves
+are disabled. Disposal writes only the unique temporary world and then removes it.
+
+There are 128 pigs, 128 cows and 128 sheep on three repeating terrace heights, with fences and slabs;
+32 parrots use flying navigation; 32 cod swim in a bounded pool. Every mob is persistent. Entity ids,
+UUIDs and spawn positions are fixed. Production mob random streams are reseeded to `12345 + index`;
+the harness route streams use `System.Random(54321 + index)`. The fixture's world seed is the fixed
+string `test-seed`; terrain is specified directly, independently of generation. Compare with the same
+.NET runtime because the harness's `System.Random` implementation is a runtime dependency.
+
+The normal species goals are replaced through the goal API with a route goal and the server's
+`RandomLookAroundGoal`. Pigs choose bounded seeded wander destinations; cows follow the preceding
+pig's position; sheep traverse repeating waypoints. Parrots and cod use bounded wander/waypoint
+destinations in their movement volume. Requests are staggered across a 20-tick interval. Each accepted
+request stops the previous path and invokes `IMobNavigation.MoveTo` once after the production
+`CanUpdatePath` check. That forces one synchronous search instead of sometimes reusing a path.
+Snapshot following is used, not the legacy adapter's automatic following. The terrain does not change
+during measurement. Search rate is therefore a controlled search-workload rate, not a sampled count
+inferred from allocations. Changing that schedule or introducing other searching goals requires new
+counting instrumentation and a new baseline.
+
+## What the columns mean
+
+- `ms/tick`: elapsed, unpaced, whole-world tick time. There is no artificial 50 ms delay.
+- `mob_phase`: the level's existing per-entity timings, summed for all 448 mobs. It includes AI,
+  living/species ticks, environment, travel, contacts and portal processing. It is an inclusive
+  mob-work share, **not a measurement of pure AI time**.
+- `search_ms/tick`: directly timed `MoveTo` work, including search and request bookkeeping. It is
+  a measured subset of AI work; target selection and navigation following/controls are outside it.
+- `searches/s`: counted requests divided by measured elapsed seconds. At a paced 20 TPS,
+  21.8895 searches/tick would mean 437.79 searches/s instead of the unpaced rate below.
+- `bytes/tick`: `GC.GetTotalAllocatedBytes(precise: true)` delta for the entire process. This
+  includes worker-thread allocation in the level's empty player-tracking pass. Search allocation
+  uses `GC.GetAllocatedBytesForCurrentThread` around the synchronous `MoveTo` call.
+- `gc0/gc1/gc2`: process-wide collection-count deltas during the 2,000 measured ticks. Forced
+  collections before measurement are excluded. These are counts per run, not counts per tick.
+- `reached_pct`: requests whose computed path reaches its destination's reach tolerance. It does
+  not mean that the mob finished travelling there before the next request.
+- `fingerprint`: stable FNV-style mixing of the bit representations of all mob positions and motion.
+  It uses no randomized object hash codes. All seven runs must agree.
+
+The empty player-tracking `Parallel.ForEachAsync` can yield. A small harness synchronization context
+pumps captured continuations on the measuring thread. This deliberately makes the harness serial;
+the real server normally has no synchronization context. Process-wide tick allocation still captures
+the tracking worker. No application source is instrumented or copied into the benchmark. Private
+setup/timing access is bound once through reflection; renamed members fail at startup.
+
+## Machine and baseline
+
+Recorded 2026-11-29 on an AMD Ryzen 9 9950X, 16 cores / 32 logical processors, 61.55 GiB visible
+physical RAM, Windows build 22631, x64. SDK 11.0.100, MSBuild 18.12.2, .NET runtime 11.0.0.
+Workstation GC (`serverGC=False`), normal process priority, logical CPU 30 affinity, no profiler
+attached to the primary timing runs. The project uses the console/worldgen benchmark's tiering
+setting, `System.Runtime.TieredCompilation.CallCountingDelayMs=0`. This was a shared workstation,
+not a reserved performance machine.
+
+Raw primary output: [CPU 30 baseline](../Obsidian.MobAiBench/results/baseline-96deb5138-cpu30.txt).
+Spread is sample standard deviation (`n - 1`), with all seven runs retained.
+
+| Metric | Mean | Sample SD | Min | Max |
+| --- | ---: | ---: | ---: | ---: |
+| Whole tick, ms | 4.0653 | 0.2522 | 3.9089 | 4.5462 |
+| Inclusive mob phase, ms/tick | 3.8701 | 0.2292 | 3.7287 | 4.3114 |
+| Inclusive mob phase, % of tick | 95.2120 | 0.2702 | 94.8013 | 95.3960 |
+| Timed navigation requests, ms/tick | 2.4779 | 0.0659 | 2.4276 | 2.6115 |
+| Unpaced path searches/s | 5401.11 | 313.79 | 4814.94 | 5599.94 |
+| Searches/tick | 21.8895 | 0 | 21.8895 | 21.8895 |
+| Allocated bytes/tick | 1480438.00 | 0.31 | 1480437.88 | 1480438.71 |
+| Navigation-request bytes/tick | 852929.94 | 0 | 852929.94 | 852929.94 |
+| Gen 0 collections/run | 176.2857 | 0.4880 | 176 | 177 |
+| Gen 1 collections/run | 0 | 0 | 0 | 0 |
+| Gen 2 collections/run | 0 | 0 | 0 | 0 |
+
+Each run performed 43,779 measured searches; the path reach rate was 78.95% and the final fingerprint
+was `65dabc6ed0892fd0` in every run. Timed navigation accounts for about 61% of elapsed tick time and
+57.6% of allocation; it is a lower bound on all AI work, not the inclusive mob phase's 95.2%.
+
+For transparency, the same seven-run workload without affinity is retained in the
+[unpinned output](../Obsidian.MobAiBench/results/baseline-96deb5138-unpinned.txt). It averaged
+4.9662 ms/tick, SD 0.3742, range 4.5392–5.5004, with the same fingerprint, search count and search
+allocation. Affinity reduced scheduling variation, but did not remove host noise. A shorter initial
+400-tick measurement also had about 8% timing SD; it was superseded by the longer workload.
+
+Whole-tick SD remains 6.2%, and its observed full range is 15.7% of the mean. Navigation-section SD
+is 2.7%, with a 7.4% full range. A single 1–5% timing win is inconclusive on this machine. For each
+candidate, alternate baseline/candidate builds on the same machine/runtime/affinity, retain at least
+seven runs per revision, and require an improvement beyond observed variation. Roughly 16% in total
+tick time or 8% in the timed navigation section is a conservative screening threshold for these
+recordings; smaller timing claims need quieter or more numerous paired runs. Allocation is much
+more stable, so small allocation reductions can be established separately. Do not compare short
+and long workloads, profiled and unprofiled timings, or different GC/affinity settings.
+
+## Profile
+
+The installed `dotnet-trace` 10.0.745401 supplies sampled managed thread stacks and GC allocation
+ticks. No tool or package was installed. To reproduce the seven-run profile of the same workload:
+
+```powershell
+dotnet build Obsidian.slnx -c Release
+dotnet-trace collect `
+  --profile dotnet-sampled-thread-time,gc-verbose `
+  --providers Obsidian-MobAiBench `
+  --output "$env:TEMP/obsidian-mob-ai-unpinned.nettrace" `
+  --show-child-io -- dotnet Obsidian.MobAiBench/bin/Release/net11.0/Obsidian.MobAiBench.dll `
+  --runs 7 --ticks 2000 --warmup 400
+pwsh -NoProfile -File Obsidian.MobAiBench/ProfileReport.ps1 `
+  -Trace "$env:TEMP/obsidian-mob-ai-unpinned.nettrace"
+```
+
+`ProfileReport.ps1` uses the TraceEvent assembly bundled with the installed tool. For another tool
+location, pass `-TraceEventAssembly <path>`. It writes an `.etlx` beside the trace and filters both
+CPU-stack and allocation events to the benchmark's `MeasureStart`/`MeasureStop` windows and measuring
+thread. Setup, warm-up, disposal, background thread waiting and JIT/startup work outside the windows
+are excluded. The raw trace stays in the temporary directory; the compact report is versioned.
+
+The core-AI sampled share counts stacks containing goal selection, route requests, navigation,
+pathfinding or movement/look controls. It excludes `EntityMovement`/`VolumeMovement.Travel` unless
+called beneath those AI frames. This is a sampled thread-time estimate, not hardware CPU sampling
+or an exact timer around the entire AI step. Inlined methods may be absent. Allocation amounts are
+sample-weighted estimates by the type crossing an allocation interval, not exact object counts.
+
+The profile deliberately omits affinity. Pinning the entire process also pins its in-process
+sampling thread; a diagnostic seven-run capture sampled almost exclusively the harness's waits
+and captured no core-AI stacks. Those CPU samples were rejected, not reported as 0% AI work.
+The report warns if no AI stacks are found. The unpinned profile's share is an estimate for its
+own execution conditions and must not be substituted for the pinned baseline's exact timed
+navigation subset. Use profiles to find candidates and unprofiled runs to accept performance changes.
+
+The [profile report](../Obsidian.MobAiBench/results/profile-96deb5138-unpinned.txt) contains 41,944
+measured-thread samples, including 22,333 core-AI samples, and 181,977 allocation samples. The
+seven-run core-AI sampled share has mean **53.3668%**, sample SD **2.1696 percentage points**, range
+**50.1783–55.6296%**. The sample-weighted aggregate is 53.24%. This is the unpinned profile estimate;
+the pinned baseline's directly timed navigation subset is about 61% under different execution
+conditions. These are deliberately separate measurements.
+
+Top relevant managed methods in the unpinned profile are below. Inclusive columns overlap and must
+not be added; inlining can move work into a caller's frame.
+
+| Method | Inclusive sampled share | Exclusive sampled share |
+| --- | ---: | ---: |
+| `Navigator.PrepareMove` / synchronous search request | 52.03% | 4.01% |
+| `WalkNodeEvaluator.GetNeighbors` iterator `MoveNext` | 28.13% | 4.44% |
+| `PathTypeClassifier.ForNode` | 14.13% | 7.52% |
+| `MobTerrain.IsFree` | 11.16% | 9.21% |
+| `WalkNodeEvaluator.GetCost` | 10.46% | 0.34% |
+| `WalkNodeEvaluator.EvaluateGround` | 7.57% | 2.38% |
+
+Other prominent leaves were `SpanHelpers.ZeroMemoryNative` (11.07%), `Array.Copy` (3.16%),
+`PathTypeClassifier.ComputeStatic` (2.72%), `PathTypeClassifier.Static` (2.69%), volume-neighbour
+iteration (2.20%) and `BlockCollisionShapes.Get` (2.18%). `Array.Clear` had 10.87% inclusive share.
+The largest native/transition leaf bucket was `QueryPerformanceCounter` (40.80%). Thread sampling
+and native-transition/safepoint attribution limit the interpretation of that bucket: a separate
+warmed million-call clock probe measured about 17.2 ns/call on this machine. Do not infer that
+removing clock reads would recover 40.8% of a tick. Keep the profiler's method ranking separate
+from the unprofiled stopwatch acceptance measurements.
+
+Allocation ranking, as percentages of sampled allocation weight:
+
+| Type/source | Sampled allocation share |
+| --- | ---: |
+| `SZGenericArrayEnumerator<BoundingBox>` from collision-shape iteration | 38.53% |
+| `MobTerrain.LastChunk` records | 18.29% |
+| `AbstractLevel.RegionLookup` records | 6.89% |
+| `PathFinder.Node` objects | 6.42% |
+| `Entity[]` arrays from entity-range queries | 6.11% |
+| `Mob.FluidContact` records | 3.54% |
+| Ground-neighbour iterator objects | 3.47% |
+| Volume-neighbour iterator objects | 2.53% |
+
+The first Obsidian frame on allocation stacks was `MobTerrain.IsFree` for 25.83% of allocation
+weight, `PathTypeClassifier.ComputeStatic` for 13.74%, `Navigator.PrepareMove` for 12.42%, and
+`WalkNodeEvaluator.EvaluateGround` for 9.94%. Some allocation sites disappear into inlined callers;
+the allocation type and source inspection identify node and iterator objects more reliably than
+their immediate caller names. Collision-shape enumeration returns `IReadOnlyList<BoundingBox>`
+backed by arrays, explaining the large generic array-enumerator allocation category. Lookup cache
+records are replaced as immutable objects, explaining the `LastChunk` and `RegionLookup` categories.
+
+The [profiled run output](../Obsidian.MobAiBench/results/profile-runs-96deb5138-unpinned.txt)
+retains all seven fingerprints and request/allocation counters. Profiled whole-process allocation
+was about 6.4% lower than the unprofiled baseline, despite identical fingerprints, search counts
+and search allocation. That reinforces why sampled allocation shares are diagnostic estimates,
+and why performance/allocation acceptance must use the unprofiled command, not the trace's totals.
+
+## Phase 4 decisions
+
+| Candidate | Evidence and decision for later implementation |
+| --- | --- |
+| Neighbour search without iterator allocation | Supported: ground neighbours are 28.13% of sampled thread stacks and their iterators are 3.47% of allocation weight. Volume iterators add 2.53%; measure them separately if changed. |
+| Struct or pooled path nodes | Supported for allocation: `Node` is 6.42% of sampled allocation. Node allocation plus ground iterators is about 9.9% of allocation weight, so this is measurable, but does not promise the same percentage of CPU savings. |
+| Integer ground-cache key | Weak direct evidence: visible tuple-hash frames occupied 0.13% of samples. Hashing/comparison can be inlined. No allocation reduction follows merely from replacing this value-type key. Keep only if a separate comparison clears the measured noise. |
+| Typed/cached movement speed, step height and follow range | Not identified as a leading hotspot: visible attribute-read frames occupied 0.05% of samples. Inlining and the narrow synthetic goal mix prevent ruling out a small benefit. Require direct before/after evidence; the profile does not justify expecting a large tick-time win. |
+| `IBlock` state id instead of `GetHashCode()` | Visible block-hash frames occupied 0.26% of samples. Classification itself is hot, but that does not establish that obtaining the id is its bottleneck. Deprioritize as a performance change unless measurement proves it. |
+
+The largest allocation category is collision-shape array enumeration, followed by immutable lookup
+cache records; both exceed the individual listed node/iterator candidates. These are useful leads
+for a separately scoped investigation, not changes made by this benchmark. The workload does not
+exercise `MeleeAttackGoal`'s fallback `new PathFinder`, so it cannot assess or rule out that site.
+
+No candidate is implemented here. Constructor parameter renaming is maintenance only and has no
+performance claim. The full workload, profile filtering and measurement boundaries should remain
+unchanged while comparing phase 4 candidates.

@@ -1,0 +1,23 @@
+Microsoft Windows 10.0.22631; .NET 11.0.0; X64; CPUs=32; serverGC=False; affinity_cpu=30
+448 mobs: 128 pigs, 128 cows, 128 sheep, 32 parrots, 32 cod; seed=12345; warmup=400; ticks=2000; runs=7
+mob_phase is the level's inclusive mob entity phase (AI, travel, environment, contacts), not pure AI CPU time. search is timed MoveTo; searches/s uses elapsed compute time (unpaced).
+run,ms/tick,mob_phase_ms/tick,mob_phase_pct,search_ms/tick,searches/s,searches/tick,bytes/tick,search_bytes/tick,gc0,gc1,gc2,reached_pct,fingerprint
+1,4.2892,4.0662,94.80,2.5181,5103.38,21.8895,1480437.92,852929.94,177,0,0,78.95,65dabc6ed0892fd0
+2,3.9320,3.7482,95.33,2.4569,5567.02,21.8895,1480437.88,852929.94,176,0,0,78.95,65dabc6ed0892fd0
+3,3.9105,3.7305,95.40,2.4474,5597.60,21.8895,1480437.88,852929.94,176,0,0,78.95,65dabc6ed0892fd0
+4,3.9496,3.7660,95.35,2.4500,5542.23,21.8895,1480437.88,852929.94,176,0,0,78.95,65dabc6ed0892fd0
+5,4.5462,4.3114,94.84,2.6115,4814.94,21.8895,1480438.71,852929.94,177,0,0,78.95,65dabc6ed0892fd0
+6,3.9210,3.7399,95.38,2.4338,5582.63,21.8895,1480437.88,852929.94,176,0,0,78.95,65dabc6ed0892fd0
+7,3.9089,3.7287,95.39,2.4276,5599.94,21.8895,1480437.88,852929.94,176,0,0,78.95,65dabc6ed0892fd0
+metric,mean,sample_sd,min,max
+ms/tick,4.0653,0.2522,3.9089,4.5462
+mob_phase_ms/tick,3.8701,0.2292,3.7287,4.3114
+mob_phase_pct,95.2120,0.2702,94.8013,95.3960
+search_ms/tick,2.4779,0.0659,2.4276,2.6115
+searches/s,5401.1068,313.7867,4814.9410,5599.9444
+searches/tick,21.8895,0.0000,21.8895,21.8895
+bytes/tick,1480438.0034,0.3110,1480437.8800,1480438.7080
+search_bytes/tick,852929.9440,0.0000,852929.9440,852929.9440
+gc0/run,176.2857,0.4880,176.0000,177.0000
+gc1/run,0.0000,0.0000,0.0000,0.0000
+gc2/run,0.0000,0.0000,0.0000,0.0000
