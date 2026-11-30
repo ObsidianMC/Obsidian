@@ -8,6 +8,7 @@
   <Project Path="Obsidian.AssetGenerator/Obsidian.AssetGenerator.csproj" />
   <Project Path="Obsidian.ConsoleApp/Obsidian.ConsoleApp.csproj" />
   <Project Path="Obsidian.LoadTest/Obsidian.LoadTest.csproj" />
+  <Project Path="Obsidian.MobAiBench/Obsidian.MobAiBench.csproj" />
   <Project Path="Obsidian.Nbt/Nbt/Obsidian.Nbt.csproj" />
   <Project Path="Obsidian.Porting/Obsidian.Porting.csproj" />
   <Project Path="Obsidian.SourceGenerators/Obsidian.SourceGenerators.csproj" />

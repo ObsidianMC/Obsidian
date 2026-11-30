@@ -27,6 +27,7 @@ internal sealed class SwimNodeEvaluator(IPathBody body) : INodeEvaluator
     private static readonly int[] horizontal = [2, 5, 3, 4];
 
     private readonly Dictionary<Vector, PathNode> nodes = [];
+    private readonly PathNodePool nodePool = new();
     private readonly Dictionary<Vector, PathType> types = [];
     private readonly PathNode?[] around = new PathNode?[6];
     private int sizeX;
@@ -36,6 +37,7 @@ internal sealed class SwimNodeEvaluator(IPathBody body) : INodeEvaluator
     public void Prepare()
     {
         nodes.Clear();
+        nodePool.Reset();
         types.Clear();
         sizeX = (int)MathF.Floor(body.Dimension.Width + 1);
         sizeY = (int)MathF.Floor(body.Dimension.Height + 1);
@@ -114,7 +116,7 @@ internal sealed class SwimNodeEvaluator(IPathBody body) : INodeEvaluator
     {
         if (!nodes.TryGetValue(cell, out var node))
         {
-            node = new PathNode(cell, new VectorD(cell.X + 0.5, cell.Y, cell.Z + 0.5));
+            node = nodePool.Take(cell);
             nodes.Add(cell, node);
         }
 
