@@ -72,7 +72,8 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
     /// <summary>
     /// Drops the keys of the plugin whose code is in <paramref name="context"/>, which is unloading, with their values.
     /// A saved value is kept as it was encoded and written back, as a key nothing registered is, so it loads again
-    /// when the plugin registers its key again; nothing kept holds the plugin's code.
+    /// when the plugin registers its key again; nothing kept holds the plugin's code. A value isn't kept when the
+    /// identifier's live key is registered here, so it can't come back once the live key's value expires.
     /// </summary>
     public void Forget(AssemblyLoadContext context)
     {
@@ -80,11 +81,23 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
         if (forgotten.Count == 0)
             return;
 
-        foreach (var key in forgotten)
+        this.Unregister(forgotten);
+    }
+
+    /// <summary>
+    /// Drops <paramref name="keys"/> with their values, keeping each saved value as <see cref="Forget"/> does.
+    /// </summary>
+    public void Unregister(IReadOnlyCollection<MemoryKey> keys)
+    {
+        if (keys.Count == 0)
+            return;
+
+        foreach (var key in keys)
         {
-            var slot = this.slots[key];
-            this.slots.Remove(key);
-            if (slot.Value is null || slot.Encoded is null)
+            if (!this.slots.Remove(key, out var slot) || slot.Value is null || slot.Encoded is null)
+                continue;
+
+            if (!IsLive(key) && MemoryKey.TryGet(key.Identifier, out var live) && this.slots.ContainsKey(live))
                 continue;
 
             var entry = new NbtCompound(key.Identifier);

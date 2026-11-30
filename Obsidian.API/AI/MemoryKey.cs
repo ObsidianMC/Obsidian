@@ -85,7 +85,7 @@ public abstract class MemoryKey
     internal bool BelongsTo(AssemblyLoadContext context) =>
         this.Owner == context || IsFrom(this.ValueType, context) || this.CodecIsFrom(context);
 
-    // Whether the codec's encode or decode delegate is the plugin's: its method's declaring type or its target is.
+    // Whether the codec's encode or decode delegate is the plugin's: any of its methods' declaring types or targets is.
     private protected abstract bool CodecIsFrom(AssemblyLoadContext context);
 
     private protected static bool IsFrom(Delegate? method, AssemblyLoadContext context)
@@ -93,11 +93,17 @@ public abstract class MemoryKey
         if (method is null)
             return false;
 
-        var declaring = method.Method.DeclaringType;
-        if (declaring is not null && IsFrom(declaring, context))
-            return true;
+        foreach (var single in method.GetInvocationList())
+        {
+            var declaring = single.Method.DeclaringType;
+            if (declaring is not null && IsFrom(declaring, context))
+                return true;
 
-        return method.Target is not null && IsFrom(method.Target.GetType(), context);
+            if (single.Target is not null && IsFrom(single.Target.GetType(), context))
+                return true;
+        }
+
+        return false;
     }
 
     // Whether the type, its element type or any of its generic arguments, at any depth, is in the context.
@@ -121,6 +127,54 @@ public abstract class MemoryKey
         return false;
     }
 
+    // The load context, other than the default one, that a key of these values and codec belongs to as BelongsTo
+    // infers it, for a key made outside any plugin's call; null when it's none.
+    private static AssemblyLoadContext? InferOwner(Type valueType, params Delegate?[] codec)
+    {
+        var owner = ContextOf(valueType);
+        foreach (var method in codec)
+        {
+            if (method is null)
+                continue;
+
+            foreach (var single in method.GetInvocationList())
+            {
+                var declaring = single.Method.DeclaringType;
+                if (declaring is not null)
+                    owner ??= ContextOf(declaring);
+
+                if (single.Target is not null)
+                    owner ??= ContextOf(single.Target.GetType());
+            }
+        }
+
+        return owner;
+    }
+
+    // The first context other than the default one that holds the type, its element type or any of its generic
+    // arguments, at any depth.
+    private static AssemblyLoadContext? ContextOf(Type type)
+    {
+        var context = AssemblyLoadContext.GetLoadContext(type.Assembly);
+        if (context is not null && context != AssemblyLoadContext.Default)
+            return context;
+
+        if (type.HasElementType)
+            return ContextOf(type.GetElementType()!);
+
+        if (!type.IsGenericType)
+            return null;
+
+        foreach (var argument in type.GetGenericArguments())
+        {
+            var found = ContextOf(argument);
+            if (found is not null)
+                return found;
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// Forgets the keys of the plugin whose code is in <paramref name="context"/>, which is unloading, so that they're
     /// no longer found; another key can then be made under their identifiers.
@@ -140,8 +194,9 @@ public abstract class MemoryKey
     internal abstract object Decode(INbtTag tag);
 
     /// <summary>
-    /// Makes a memory key, or returns the one made before under the same identifier. A key made in a plugin's call is
-    /// the plugin's, and only that plugin's calls get it again: identifiers are each plugin's own.
+    /// Makes a memory key, or returns the one made before under the same identifier. A key made in a plugin's call, or
+    /// outside any plugin's call with values or a codec of a plugin's, is the plugin's, and only that plugin gets it
+    /// again: identifiers are each plugin's own.
     /// </summary>
     /// <param name="identifier">The key's identifier, in the plugin's namespace, like <c>myplugin:last_fed</c>.</param>
     /// <param name="codec">Saves the key's values with the mob, or <see langword="null"/> to not save them.</param>
@@ -154,7 +209,10 @@ public abstract class MemoryKey
         if (identifier.StartsWith("minecraft:", StringComparison.Ordinal))
             throw new ArgumentException("Vanilla's memories are in VanillaMemories.", nameof(identifier));
 
-        return GetOrAdd(identifier, codec, ResolveOwner?.Invoke());
+        // A key made outside any plugin's call is still the plugin's whose types or codec it holds, so the identifier
+        // is that plugin's too.
+        var owner = ResolveOwner?.Invoke() ?? InferOwner(typeof(T), codec?.Encode, codec?.Decode);
+        return GetOrAdd(identifier, codec, owner);
     }
 
     /// <summary>

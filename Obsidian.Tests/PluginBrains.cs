@@ -99,8 +99,10 @@ public sealed class PluginBrains : IDisposable
         await UnloadAllAsync(manager);
         await context.World.DoWorldTickAsync();
 
-        // Nor does one the plugin's code makes once its mobs dropped its parts, outside any call into it.
+        // Nor does one the plugin's code makes once its mobs dropped its parts, outside any call into it: it's refused
+        // before it's queued.
         addLate.Invoke(null, [tadpole, new Entities.AI.AiBuilder(tadpole)]);
+        Assert.False(tadpole.Brain.HasPendingAdds);
         await tadpole.TickAsync();
 
         // Nothing of the plugin is left on the mob or queued for it, and nothing of it runs; its saved value is kept as
@@ -135,10 +137,18 @@ public sealed class PluginBrains : IDisposable
         Assert.Equal(1, gate.Scans);
 
         var ticking = Task.Run(() => tadpole.TickAsync());
-        Assert.True(gate.Scanning.Wait(TimeSpan.FromSeconds(10)));
-        await Task.Run(() => brain.AddBehavior("minecraft:core", 9, added));
-        gate.Release.Set();
-        await ticking;
+        try
+        {
+            Assert.True(gate.Scanning.Wait(TimeSpan.FromSeconds(10)));
+            await Task.Run(() => brain.AddBehavior("minecraft:core", 9, added));
+        }
+        finally
+        {
+            gate.Release.Set();
+            await ticking;
+        }
+
+        Assert.True(gate.Released);
         Assert.Equal(0, added.Starts);
         Assert.True(brain.HasPendingAdds);
 
@@ -398,6 +408,9 @@ internal sealed class GateSensor() : MobSensor(1), IDisposable
 
     public ManualResetEventSlim Release { get; } = new();
 
+    // Whether the held scan was released, rather than timing out.
+    public bool Released { get; private set; }
+
     public override void Scan()
     {
         this.Scans++;
@@ -405,7 +418,7 @@ internal sealed class GateSensor() : MobSensor(1), IDisposable
             return;
 
         this.Scanning.Set();
-        this.Release.Wait(TimeSpan.FromSeconds(10));
+        this.Released = this.Release.Wait(TimeSpan.FromSeconds(10));
     }
 
     public void Dispose()

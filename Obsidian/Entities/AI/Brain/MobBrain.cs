@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Obsidian.API.AI;
 using Obsidian.WorldData;
 using System.Collections.Concurrent;
@@ -13,9 +14,10 @@ namespace Obsidian.Entities.AI.Brain;
 /// Building one draws each sensor's first delay from the mob's random, in the order the sensors are given, as
 /// vanilla's constructor does; a mob builds its brain again, and draws again, when it loads. Plugins add behaviours
 /// and sensors through <see cref="IMobBrain"/>, after the brain's own, from any thread: each addition is queued and
-/// joins the brain, its memories registered, at the start of the brain's next tick on the level's thread.
+/// joins the brain, its memories registered, at the start of the brain's next tick on the level's thread. An addition
+/// whose plugin is unloading is refused, and one whose registration throws is logged and dropped.
 /// </remarks>
-internal sealed class MobBrain : IMobBrain
+internal sealed partial class MobBrain : IMobBrain
 {
     private readonly List<BrainSensor> sensors;
 
@@ -160,6 +162,9 @@ internal sealed class MobBrain : IMobBrain
 
         // The owner is found here, on the caller's flow; the rest waits for the level's thread.
         var added = new PluginBehavior(behavior);
+        if (added.Owner.IsClosing)
+            return;
+
         this.pendingAdds.Enqueue(new PendingAdd(added.Owner, added, target, priority, null));
     }
 
@@ -168,6 +173,9 @@ internal sealed class MobBrain : IMobBrain
         ArgumentNullException.ThrowIfNull(sensor);
 
         var added = new PluginSensor(sensor);
+        if (added.Owner.IsClosing)
+            return;
+
         this.pendingAdds.Enqueue(new PendingAdd(added.Owner, null, null, 0, added));
     }
 
@@ -178,8 +186,13 @@ internal sealed class MobBrain : IMobBrain
     /// </summary>
     public void ReleasePluginParts(AssemblyLoadContext context)
     {
-        // The unloading plugin's queued additions go now; the others join as they would have.
-        this.ApplyPendingAdds();
+        // The unloading plugin's queued additions go now, unapplied; the others stay queued.
+        var queued = this.pendingAdds.Count;
+        while (queued-- > 0 && this.pendingAdds.TryDequeue(out var add))
+        {
+            if (add.Owner.Context != context)
+                this.pendingAdds.Enqueue(add);
+        }
 
         this.sensors.RemoveAll(sensor => sensor is PluginSensor plugin && plugin.Owner.Context == context);
 
@@ -339,25 +352,53 @@ internal sealed class MobBrain : IMobBrain
         }
     }
 
-    // Adds the queued additions, on the level's thread between ticks, registering their memories. Those of a plugin
-    // that's unloading are dropped, so that none joins after its mobs dropped its parts or keeps it loaded.
+    // Adds the additions queued when it starts, on the level's thread between ticks; those queued meanwhile wait for
+    // the next tick.
     private void ApplyPendingAdds()
     {
-        while (this.pendingAdds.TryDequeue(out var add))
+        var queued = this.pendingAdds.Count;
+        while (queued-- > 0 && this.pendingAdds.TryDequeue(out var add))
         {
-            if (add.Owner.IsClosing)
-                continue;
+            this.TryApply(add);
+        }
+    }
+
+    // Adds one queued addition in a call into its plugin, registering its memories. One whose plugin is unloading is
+    // dropped, so that none joins after its mobs dropped its parts or keeps it loaded. Registering can run a plugin
+    // codec's decoder: if anything throws, it's logged and the addition is dropped with the memories it registered.
+    private void TryApply(PendingAdd add)
+    {
+        if (add.Owner.IsClosing)
+            return;
+
+        using var call = add.Owner.Enter(out var allowed);
+        if (!allowed)
+            return;
+
+        var memories = this.Mob.MemoryStore;
+        var registered = new List<MemoryKey>();
+        try
+        {
+            var keys = add.Behavior is not null ? add.Behavior.Memories : add.Sensor!.Memories;
+            foreach (var key in keys)
+            {
+                if (memories.IsRegistered(key))
+                    continue;
+
+                registered.Add(key);
+                memories.Register(key);
+            }
 
             if (add.Behavior is not null)
-            {
-                this.RegisterMemories(add.Behavior.Memories);
                 this.AddBehavior(add.Activity!, add.Priority, add.Behavior);
-            }
             else
-            {
-                this.RegisterMemories(add.Sensor!.Memories);
-                this.sensors.Add(add.Sensor);
-            }
+                this.sensors.Add(add.Sensor!);
+        }
+        catch (Exception exception)
+        {
+            memories.Unregister(registered);
+            var kind = add.Behavior is not null ? "behaviour" : "sensor";
+            AddFailed(((AbstractLevel)this.Mob.Level).Logger, exception, kind);
         }
     }
 
@@ -415,6 +456,9 @@ internal sealed class MobBrain : IMobBrain
     }
 
     private static int Bucket(int hash, int capacity) => (hash ^ (int)((uint)hash >> 16)) & (capacity - 1);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Adding a plugin's brain {Kind} failed; it was dropped")]
+    private static partial void AddFailed(ILogger logger, Exception exception, string kind);
 }
 
 /// <summary>

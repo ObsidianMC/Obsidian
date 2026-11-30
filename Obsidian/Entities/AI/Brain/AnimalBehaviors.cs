@@ -23,9 +23,14 @@ internal static class AnimalBehaviors
     };
 
     /// <summary>
-    /// The block a target is in, vanilla's <c>currentBlockPosition</c>.
+    /// The block a target is in, vanilla's <c>currentBlockPosition</c>: an entity's is the block at its feet, even when
+    /// it's tracked at its eyes, as vanilla's <c>EntityTracker</c> gives it.
     /// </summary>
-    public static Vector CellOf(PositionTarget target) => (Vector)PositionOf(target).Floor();
+    public static Vector CellOf(PositionTarget target)
+    {
+        var position = target is PositionTarget.Entity entity ? entity.Target.Position : PositionOf(target);
+        return (Vector)position.Floor();
+    }
 
     /// <summary>
     /// A walk target at a position's block, as vanilla's <c>WalkTarget(Vec3, …)</c> makes one.

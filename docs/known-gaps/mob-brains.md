@@ -10,11 +10,15 @@ from a mob random seeded before the mob exists. What's left:
   draw their first delays. Obsidian draws neither from the mob's random, so `TadpoleBrainReplay` takes those five
   draws itself before it builds the brain, and the sensor delays then line up with vanilla's. A mob Obsidian makes on
   its own starts its random five draws behind vanilla's.
-- **A plugin key is the plugin's only if it was made in the plugin's call or holds the plugin's types.**
+- **A plugin key is the plugin's only if it was made in the plugin's call or holds the plugin's types or codec.**
   `MemoryKey.Create` takes its owner from the plugin call it runs in, which covers registration, event handlers,
-  goals, behaviours and sensors, and work a plugin's call started. A key made outside any plugin call, of a value
-  type that isn't the plugin's, such as a `MemoryKey<int>`, is never forgotten. A key two plugins make under one
+  goals, behaviours and sensors, and work a plugin's call started, or else from the value type and codec. A key made
+  outside any plugin call, of a value type that isn't the plugin's and without a codec of the plugin's, such as a
+  `MemoryKey<int>` without a codec, is never forgotten. A key two plugins make under one
   identifier is the first's, and goes when that one unloads.
+- **Unloading a plugin can reorder other plugins' queued additions.** A mob drops the unloading plugin's queued
+  additions by taking the queue's entries off and queueing the others again, so an addition another thread queues
+  meanwhile can join ahead of ones queued before it.
 - **Plugins can't add activities or switch them.** `IMobBrain.AddBehavior` takes only the activities the mob's brain
   has (`IMobBrain.Activities`), and only the species code picks the active one. Plugin behaviours can't join the
   brain's gates either.
