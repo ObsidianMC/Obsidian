@@ -155,7 +155,14 @@ public class AbstractHorse : Animal, IRideable
             or ItemIds.GoldenCarrot
             or ItemIds.GoldenApple;
 
-    internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand)
+    internal override ValueTask<bool> InteractWithSecondaryUseAsync(
+        IPlayer player, InteractionHand hand, bool secondaryAction) =>
+        FeedInteractionAsync(player, hand, secondaryAction);
+
+    internal override ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand) =>
+        FeedAsync(player, hand, player.Sneaking);
+
+    internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand, bool secondaryAction)
     {
         if (!HasAi || !Alive || IsRemoved || player.Health <= 0 || player.Level != Level ||
             player.GameMode == GameMode.Spectator || !IsInRange(player, 4) || !CanSee(player))
@@ -166,6 +173,9 @@ public class AbstractHorse : Animal, IRideable
         var slot = hand == InteractionHand.OffHand ? 45 : player.CurrentHeldItemSlot;
         var item = player.Inventory.GetItem(slot);
         var tamed = HorseMask.HasFlag(HorseMask.Tamed);
+        if (tamed && !IsBaby && Passengers.Count == 0 && secondaryAction)
+            return true;
+
         if (CanEat(item))
         {
             var food = item!.Holder;
@@ -214,7 +224,7 @@ public class AbstractHorse : Animal, IRideable
             return true;
 
         // Like vanilla's, the horse's goals keep running while it's ridden; a rider steering it replaces its travel.
-        return !player.Sneaking && Mount(player);
+        return !secondaryAction && Mount(player);
     }
 
     private static async ValueTask ConsumeItemAsync(IPlayer player, int slot)

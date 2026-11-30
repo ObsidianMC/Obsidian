@@ -49,13 +49,7 @@ public partial class Camel : AbstractHorse, IRideableJumping
     {
         var poseChangeTick = this.LastPoseChangeTick;
         var sitting = poseChangeTick < 0;
-        var poseHeight = (baby, sitting) switch
-        {
-            (true, true) => 0.425f,
-            (true, false) => 1.4f,
-            (false, true) => 2.375f - 1.43f,
-            (false, false) => 2.375f
-        };
+        var poseHeight = PoseHeight(baby, sitting);
         var baseline = poseHeight * attributeScale - (baby ? 0.09375 : 0.375);
         var elapsed = Math.Max(0, this.Level.LevelData.GameTime + (sitting ? poseChangeTick : -poseChangeTick));
         var duration = sitting ? 40 : 52;
@@ -120,7 +114,19 @@ public partial class Camel : AbstractHorse, IRideableJumping
         SynchronizeMetadata();
     }
 
-    internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand)
+    // The raw attachment stays at the top of the posed dimensions. Riding applies its own seat animation.
+    private protected override VectorD ShearedEquipmentOffset =>
+        new(0, PoseHeight(IsBaby, IsSitting) * AttributeScale, 0);
+
+    private static float PoseHeight(bool baby, bool sitting) => (baby, sitting) switch
+    {
+        (true, true) => 0.425f,
+        (true, false) => 1.4f,
+        (false, true) => 2.375f - 1.43f,
+        (false, false) => 2.375f
+    };
+
+    internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand, bool secondaryAction)
     {
         if (!Alive || IsRemoved || player.Health <= 0 || player.Level != Level || player.GameMode == GameMode.Spectator ||
             !IsInRange(player, 4) || !CanSee(player))
@@ -129,6 +135,14 @@ public partial class Camel : AbstractHorse, IRideableJumping
         }
 
         var item = hand == InteractionHand.OffHand ? player.GetOffHandItem() : player.GetHeldItem();
+        // An adult's secondary click takes the inventory branch before its held item is used.
+        if (secondaryAction && !IsBaby)
+        {
+            if (item == null || item.IsAir)
+                SetSitting(!IsSitting);
+            return true;
+        }
+
         if (CanEat(item))
         {
             if (Health >= GetAttributeValue("minecraft:generic.max_health") && !IsBaby && (Age != 0 || LoveTicks > 0))
@@ -153,14 +167,6 @@ public partial class Camel : AbstractHorse, IRideableJumping
         {
             HasSaddle = true;
             await ConsumeInteractionItemAsync(player, hand);
-            return true;
-        }
-
-        // An adult camel takes a sneaking player's interaction, as vanilla's does to open its inventory.
-        if (player.Sneaking)
-        {
-            if (item == null || item.IsAir)
-                SetSitting(!IsSitting);
             return true;
         }
 

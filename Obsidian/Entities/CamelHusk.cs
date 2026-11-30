@@ -28,13 +28,16 @@ public sealed partial class CamelHusk : Camel
         ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
         ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
     }
-    internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand)
+    internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand, bool secondaryAction)
     {
         if (!Alive || IsRemoved || player.Health <= 0 || player.Level != Level || player.GameMode == GameMode.Spectator ||
             !IsInRange(player, 4) || !CanSee(player))
         {
             return false;
         }
+
+        if (secondaryAction && !IsBaby)
+            return await base.FeedAsync(player, hand, secondaryAction);
 
         SetSitting(false);
         var item = hand == InteractionHand.OffHand ? player.GetOffHandItem() : player.GetHeldItem();
@@ -47,7 +50,7 @@ public sealed partial class CamelHusk : Camel
             SynchronizeMetadata();
             return true;
         }
-        return await base.FeedAsync(player, hand);
+        return await base.FeedAsync(player, hand, secondaryAction);
     }
     protected override async ValueTask OnDeathAsync(IEntity source)
     {

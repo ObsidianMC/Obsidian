@@ -40,10 +40,9 @@ by `brushing.json` and `armor_stand_use.json` (see [scenario captures](../scenar
 - **Hitting and breaking stands.** Only using a stand is modelled on `ArmorStand`: hitting it (the wobble, two hits to
   break it, creative breaking), dropping what it wears and holds, and fire and explosions breaking it aren't, and
   haven't been checked against vanilla.
-- **Other entities' interactions.** The armor stand use handles the packet's success swing and
-  `player_interacted_with_entity` trigger. The generic mob-use path returns whether the mob used the click and emits
-  `entity_interact` on success. Saddle shearing takes a separate path. The `mount_interactions.json` replay
-  compares its `unequip` and `shear` events and removal sound.
+- **Other entities' interactions.** Armor stand use and mob shearing each handle the success swing and
+  `player_interacted_with_entity` trigger. Equipment shearing also awards `player_sheared_equipment`.
+  Ordinary mob use returns whether the mob used the click and emits `entity_interact` on success.
 - **Equipment packets come sooner.** Vanilla sends a stand's changed equipment from its next tick; Obsidian sends the
   changed slot when the use commits. The packets are the same.
 - **Renaming with a name tag.** A name tag passes the stand's own use, as vanilla's does, and goes to the held item's

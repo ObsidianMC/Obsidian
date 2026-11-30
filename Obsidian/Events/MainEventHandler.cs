@@ -79,10 +79,13 @@ public sealed partial class MainEventHandler : MinecraftEventHandler
         var standUse = e.Entity is ArmorStand && e.Player is PlayerBase user
             ? await ArmorStandUse.CaptureAsync(user, hand, e.TargetPosition)
             : null;
+        var mobUse = e.Entity is Mob { HasAi: true, Level: AbstractLevel mobLevel } && e.Player is PlayerBase actor
+            ? await MobUse.CaptureAsync(actor, mobLevel, hand, e.Sneaking)
+            : null;
 
         // The entity's interaction and the item's use run on the entity's level tick, like the entity's own tick.
-        ValueTask Interact() => InteractWithEntityAsync(e.Player, e.Entity, hand, standUse, e.Sneaking);
-        if (e.Entity.Level is Obsidian.WorldData.AbstractLevel level)
+        ValueTask Interact() => InteractWithEntityAsync(e.Player, e.Entity, hand, standUse, mobUse);
+        if ((mobUse?.Level ?? e.Entity.Level) is AbstractLevel level)
             level.EnqueueEntityAction(Interact);
         else
             await Interact();
@@ -92,14 +95,11 @@ public sealed partial class MainEventHandler : MinecraftEventHandler
     /// A player's use of an entity (right-clicking it) with the item in <paramref name="hand"/>.
     /// </summary>
     internal static async ValueTask InteractWithEntityAsync(IPlayer player, IEntity entity, InteractionHand hand,
-        ArmorStandUse? standUse = null, bool secondaryAction = false)
+        ArmorStandUse? standUse = null, MobUse? mobUse = null)
     {
         // Vanilla's equipment shearing consumes the click before the mob's own interaction and its game event.
-        if (entity is Mob { HasAi: true } mount && player is PlayerBase shearer
-            && await mount.TryShearMountEquipmentAsync(shearer, hand, secondaryAction))
-        {
+        if (entity is Mob mobWithShears && mobUse is not null && await mobWithShears.TryHandleShearsAsync(mobUse))
             return;
-        }
 
         // Like vanilla's Player.interactOn, the entity's own interaction goes first, and the held item is used on a
         // living entity only when the entity didn't use the interaction. A plugin's projectile or object does what
@@ -111,7 +111,9 @@ public sealed partial class MainEventHandler : MinecraftEventHandler
             IPlayerInteractable interactable when player is PlayerBase user => await interactable.InteractAsync(user, hand),
             // Like vanilla's Mob.interact, leads come before the mob's own interaction.
             Mob { HasAi: true } mob => player is PlayerBase leader && await mob.UseLeashAsync(leader, hand)
-                || await mob.InteractAsync(player, hand)
+                || (mobUse is null
+                    ? await mob.InteractAsync(player, hand)
+                    : await mob.InteractWithSecondaryUseAsync(player, hand, mobUse.SecondaryAction))
                 || await AgeLocks.TryToggleAsync(mob, player, hand),
             _ => false
         };

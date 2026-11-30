@@ -29,6 +29,7 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
 {
     private static readonly VectorD target = new(8.5, 64, 8.5);
     private static readonly JsonSerializerOptions json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private const string WolfAdvancement = "minecraft:husbandry/remove_wolf_armor";
 
     [Fact]
     public async Task ReplayVanillaMountInteractions()
@@ -41,8 +42,12 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
         var world = context.World;
         var chunk = WorldBlockEntities.AddEmptyChunk(world);
         var user = TestServerFactory.CreateConnectedPlayer(context.Server, world, "CaptureUser", target);
+        var observerPosition = target + new VectorD(0, 0, 3);
+        var observer = TestServerFactory.CreateConnectedPlayer(context.Server, world, "Observer", observerPosition);
         world.Players.TryAdd(user.Uuid, user);
+        world.Players.TryAdd(observer.Uuid, observer);
         user.LoadedChunks.Add(0);
+        observer.LoadedChunks.Add(0);
 
         var cases = root.GetProperty("cases");
         var entitySeed = root.GetProperty("entitySeed").GetInt64();
@@ -50,7 +55,7 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
         await FixtureCases.AssertAllAsync(cases.EnumerateArray(), input => input.GetProperty("name").GetString()!,
             async input =>
             {
-                var actual = await ReplayAsync(world, chunk, user, input, entitySeed, soundSeed);
+                var actual = await ReplayAsync(world, chunk, user, observer, input, entitySeed, soundSeed);
                 var expected = input.GetProperty("observed");
                 var observed = JsonSerializer.SerializeToElement(actual, json);
                 var differences = new List<string>();
@@ -60,8 +65,15 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
                     if (property.Name == "dashZ" && Math.Abs(property.Value.GetDouble() - value.GetDouble()) < 1e-6)
                         continue;
 
+                    if (property.Name == "drops" && DropsMatch(property.Value, value))
+                        continue;
+
                     if (!JsonElement.DeepEquals(property.Value, value))
-                        differences.Add($"{property.Name}: expected {property.Value.GetRawText()}, got {value.GetRawText()}");
+                    {
+                        var expectedText = property.Value.GetRawText();
+                        var actualText = value.GetRawText();
+                        differences.Add($"{property.Name}: expected {expectedText}, got {actualText}");
+                    }
                 }
 
                 Assert.True(differences.Count == 0, string.Join("\n", differences));
@@ -71,7 +83,8 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
     }
 
     private static async Task<object> ReplayAsync(
-        WorldData.World world, Chunk chunk, ServerPlayer user, JsonElement input, long entitySeed, long soundSeed)
+        WorldData.World world, Chunk chunk, ServerPlayer user, ServerPlayer observer, JsonElement input,
+        long entitySeed, long soundSeed)
     {
         var kind = input.GetProperty("kind").GetString();
         var water = Flag(input, "water");
@@ -80,6 +93,12 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
 
         var entity = CreateEntity(world, input, entitySeed);
         Assert.True(world.TryAddEntity(entity));
+        if (entity is Wolf wolf)
+            wolf.Owner = Flag(input, "owner") ? user.Uuid : observer.Uuid;
+
+        if (entity is Nautilus nautilus && kind == "equip_click")
+            typeof(Nautilus).GetProperty(nameof(Nautilus.Owner))!.SetValue(nautilus, user.Uuid);
+
         if (water && entity is Mob mob)
         {
             // Advance the water state before seeding the action. AI and gravity cannot move the test mount.
@@ -103,8 +122,10 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
         {
             return kind switch
             {
-                "equip" or "clear" or "shear" => await SaddleAsync(world, user, (Mob)entity, input, kind, random),
+                "equip" or "equip_click" or "clear" or "shear" =>
+                    await SaddleAsync(world, user, observer, (Mob)entity, input, kind, random),
                 "charge" => Charge(user, (Camel)entity),
+                "spear_goal" => await SpearGoalAsync(world, chunk, (Camel)entity, input),
                 "stand_take" or "stand_equip" => await StandAsync(world, user, (ArmorStand)entity, input, kind),
                 "milk" => await MilkAsync(world, user, (Cow)entity),
                 _ => throw new InvalidDataException($"Unknown case kind {kind}")
@@ -113,7 +134,7 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
         finally
         {
             user.LeaveVehicle();
-            foreach (var resident in world.GetNonPlayerEntitiesInRange(target, 4).ToArray())
+            foreach (var resident in world.GetNonPlayerEntitiesInRange(target, 6).ToArray())
                 await world.DestroyEntityAsync(resident);
 
             if (water)
@@ -129,6 +150,11 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
             "camel" => new Camel { Level = world, Random = random },
             "camel_husk" => new CamelHusk { Level = world, Random = random },
             "strider" => new Strider { Level = world, Random = random },
+            "pig" => new Pig { Level = world, Random = random },
+            "horse" => new Horse { Level = world, Random = random },
+            "llama" => new Llama { Level = world, Random = random },
+            "wolf" => new Wolf { Level = world, Random = random },
+            "happy_ghast" => new HappyGhast { Level = world, Random = random },
             "nautilus" => new Nautilus { Level = world, Random = random },
             "zombie_nautilus" => new ZombieNautilus { Level = world, Random = random },
             "cow" => new Cow { Level = world, Random = random },
@@ -138,6 +164,12 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
         entity.EntityId = Server.GetNextEntityId();
         entity.Position = target;
         entity.Silent = Flag(input, "silent");
+        if (entity is Camel camel && Flag(input, "sitting"))
+            camel.LastPoseChangeTick = -1;
+
+        if (entity is AgeableMob animal && Flag(input, "baby"))
+            animal.IsBaby = true;
+
         if (entity is Mob mob)
         {
             // The native fixture marks the mob as having ticked and seeds it after its setup.
@@ -150,48 +182,220 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
         return entity;
     }
 
-    private static async Task<object> SaddleAsync(WorldData.World world, ServerPlayer user, Mob mount,
-        JsonElement input, string kind, LegacyRandomSource soundRandom)
+    private static async Task<object> SaddleAsync(WorldData.World world, ServerPlayer user, ServerPlayer observer,
+        Mob mount, JsonElement input, string kind, LegacyRandomSource soundRandom)
     {
-        if (kind != "equip")
+        if (kind is "shear" or "clear")
         {
-            mount.SetEquipment(EquipmentSlot.Saddle, new ItemStack(ItemsRegistry.Saddle));
+            if (mount is not (Wolf or HappyGhast or Llama))
+                mount.SetEquipment(EquipmentSlot.Saddle, new ItemStack(ItemsRegistry.Saddle));
+
             if (Flag(input, "bodyArmor"))
                 mount.SetEquipment(EquipmentSlot.Body, new ItemStack(ItemsRegistry.IronNautilusArmor));
+            else if (mount is Wolf)
+                mount.SetEquipment(EquipmentSlot.Body, new ItemStack(ItemsRegistry.WolfArmor));
+            else if (mount is HappyGhast)
+                mount.SetEquipment(EquipmentSlot.Body, new ItemStack(ItemsRegistry.WhiteHarness));
+            else if (mount is Llama)
+                mount.SetEquipment(EquipmentSlot.Body, new ItemStack(ItemsRegistry.WhiteCarpet));
 
             ((MobRandom)mount.Random).SetSeed(input.GetProperty("resetSeed").GetInt64());
         }
 
-        var client = (TestClient)user.Client;
-        client.ClearPackets();
-        world.TakeGameEvents();
-        switch (kind)
+        var leadFollower = PrepareLeash(world, observer, mount, input);
+        var original = AdvancementsRegistry.Current.Values.ToArray();
+        var id = $"probe:{input.GetProperty("name").GetString()}";
+        var observeAdvancements = Flag(input, "successEffects");
+        if (observeAdvancements)
         {
-            case "equip":
-                mount.SetEquipment(EquipmentSlot.Saddle, new ItemStack(ItemsRegistry.Saddle));
-                break;
-            case "clear":
-                mount.SetEquipment(EquipmentSlot.Saddle, ItemStack.Air);
-                break;
-            case "shear":
-                user.Inventory.SetItem(user.CurrentHeldItemSlot, new ItemStack(ItemsRegistry.Shears));
-                await ClickAsync(world, user, mount, 1, Flag(input, "secondaryAction"));
-                break;
+            using var definition = JsonDocument.Parse("""
+                {"criteria":{"click":{"trigger":"minecraft:player_interacted_with_entity",
+                  "conditions":{"item":{"items":"minecraft:shears"}}}}}
+                """);
+            AdvancementsRegistry.Apply(original.Append(AdvancementsRegistry.Parse(id, definition.RootElement)));
+        }
+
+        var client = (TestClient)user.Client;
+        var observerClient = (TestClient)observer.Client;
+        client.ClearPackets();
+        observerClient.ClearPackets();
+        world.TakeGameEvents();
+        world.LevelData.GameTime += 20;
+        try
+        {
+            switch (kind)
+            {
+                case "equip":
+                    mount.SetEquipment(EquipmentSlot.Saddle, new ItemStack(ItemsRegistry.Saddle));
+                    break;
+                case "equip_click":
+                    user.Inventory.SetItem(user.CurrentHeldItemSlot, new ItemStack(ItemsRegistry.Saddle));
+                    await ClickAsync(world, user, mount, 1);
+                    break;
+                case "clear":
+                    mount.SetEquipment(EquipmentSlot.Saddle, ItemStack.Air);
+                    break;
+                case "shear":
+                    await ShearsClickAsync(world, user, mount, input);
+                    break;
+            }
+        }
+        finally
+        {
+            if (observeAdvancements)
+                AdvancementsRegistry.Apply(original);
         }
 
         var saddle = ItemName(mount.GetEquipment(EquipmentSlot.Saddle));
         var sounds = Sounds(client);
         var nextEntityInt = mount.Random.Next();
         var nextSoundInt = soundRandom.NextInt();
+        var rider = ReferenceEquals(user.Vehicle, mount);
+        if (kind == "equip_click")
+            return new { saddle, sounds, nextEntityInt, nextSoundInt, hand = ItemName(user.GetHeldItem()), rider };
+
         if (kind != "shear")
             return new { saddle, sounds, nextEntityInt, nextSoundInt };
 
         var body = ItemName(mount.GetEquipment(EquipmentSlot.Body));
         var toolDamage = user.GetHeldItem()?.Damage ?? 0;
-        var dropped = world.GetNonPlayerEntitiesInRange(target, 3).OfType<ItemEntity>()
-            .Where(entity => entity.Item.Is(ItemsRegistry.Saddle)).Sum(entity => entity.Item.Count);
+        var drops = world.GetNonPlayerEntitiesInRange(target, 5).OfType<ItemEntity>()
+            .OrderBy(entity => ItemName(entity.Item), StringComparer.Ordinal)
+            .ThenBy(entity => entity.Position.X).ThenBy(entity => entity.Position.Y).ThenBy(entity => entity.Position.Z)
+            .Select(entity => new
+            {
+                id = ItemName(entity.Item),
+                count = entity.Item.Count,
+                entity.Position.X,
+                entity.Position.Y,
+                entity.Position.Z
+            }).ToArray();
         var events = world.TakeGameEvents().Select(gameEvent => gameEvent.Kind.Identifier()).ToArray();
-        return new { saddle, body, sounds, nextEntityInt, nextSoundInt, toolDamage, dropped, events };
+        return new
+        {
+            saddle, body, sounds, nextEntityInt, nextSoundInt, toolDamage, drops, events, rider,
+            persistent = mount.PersistenceRequired,
+            leashed = mount.LeashHolder is not null || leadFollower?.LeashHolder is not null,
+            interacted = user.Advancements.HasCriterion(id, "click"),
+            wolfAdvancement = user.Advancements.HasCriterion(WolfAdvancement, "remove_wolf_armor"),
+            observerSwing = observerClient.SentPackets.OfType<SwingAnimationPacket>().Any(),
+            selfSwing = client.SentPackets.OfType<SwingAnimationPacket>().Any()
+        };
+    }
+
+    private static Cow? PrepareLeash(WorldData.World world, ServerPlayer observer, Mob mount, JsonElement input)
+    {
+        if (!input.TryGetProperty("leash", out var leash))
+            return null;
+
+        if (leash.GetString() == "incoming")
+        {
+            mount.LeashTo(observer);
+            return null;
+        }
+
+        var cow = new Cow
+        {
+            Level = world,
+            EntityId = Server.GetNextEntityId(),
+            Position = target + new VectorD(1, 0, 0)
+        };
+        Assert.True(world.TryAddEntity(cow));
+        cow.LeashTo(mount);
+        return cow;
+    }
+
+    private static async Task ShearsClickAsync(WorldData.World world, ServerPlayer user, Mob mount, JsonElement input)
+    {
+        var guard = input.TryGetProperty("queueGuard", out var queued) ? queued.GetString() : null;
+        var shears = new ItemStack(ItemsRegistry.Shears);
+        var slot = user.CurrentHeldItemSlot;
+        if (guard != "changed")
+            user.Inventory.SetItem(slot, shears);
+
+        await SendClickAsync(user, mount, 1, Flag(input, "secondaryAction"));
+
+        // Inject changes between the click and the queue, an Obsidian-only boundary.
+        user.Sneaking = false;
+        if (guard == "changed")
+            user.Inventory.SetItem(slot, shears);
+        if (guard == "removed")
+            await world.DestroyEntityAsync(mount);
+
+        if (guard == "busy")
+        {
+            using (await user.Inventory.LockAsync())
+                await world.RunQueuedEntityActionsAsync();
+        }
+        else
+        {
+            await world.RunQueuedEntityActionsAsync();
+        }
+    }
+
+    private static bool DropsMatch(JsonElement expected, JsonElement actual)
+    {
+        if (expected.GetArrayLength() != actual.GetArrayLength())
+            return false;
+
+        for (var index = 0; index < expected.GetArrayLength(); index++)
+        {
+            var wanted = expected[index];
+            var found = actual[index];
+            if (wanted.GetProperty("id").GetString() != found.GetProperty("id").GetString()
+                || wanted.GetProperty("count").GetInt32() != found.GetProperty("count").GetInt32()
+                || Math.Abs(wanted.GetProperty("x").GetDouble() - found.GetProperty("x").GetDouble()) > 1e-6
+                || Math.Abs(wanted.GetProperty("y").GetDouble() - found.GetProperty("y").GetDouble()) > 1e-6
+                || Math.Abs(wanted.GetProperty("z").GetDouble() - found.GetProperty("z").GetDouble()) > 1e-6)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static async Task<object> SpearGoalAsync(WorldData.World world, Chunk chunk, Camel mount, JsonElement input)
+    {
+        for (var x = 6; x <= 14; x++)
+        {
+            for (var z = 6; z <= 10; z++)
+                chunk.SetBlock(x, 63, z, BlocksRegistry.Stone);
+        }
+
+        var rider = new Husk { Level = world, EntityId = Server.GetNextEntityId(), Position = target };
+        var victim = new Cow
+        {
+            Level = world,
+            EntityId = Server.GetNextEntityId(),
+            Position = target + new VectorD(4, 0, 0)
+        };
+        try
+        {
+            rider.InitializeAi(finalizeSpawn: false);
+            rider.MovementFlags = MovementFlags.OnGround;
+            mount.MovementFlags = MovementFlags.OnGround;
+            Assert.True(rider.Ride(mount, force: true));
+            rider.AttackTarget = victim;
+            rider.SetEquipment(EquipmentSlot.MainHand, new ItemStack(ItemsRegistry.IronSpear));
+
+            var chargeSpeed = input.GetProperty("chargeSpeed").GetDouble();
+            var goal = new SpearUseGoal(rider, chargeSpeed, 1, 6, 2);
+            await goal.StartAsync();
+            await goal.TickAsync();
+            var navigation = Assert.IsType<Navigator>(rider.Navigator);
+            Assert.True(navigation.IsNavigating);
+            return new { navigationSpeed = navigation.Speed };
+        }
+        finally
+        {
+            rider.LeaveVehicle();
+            for (var x = 6; x <= 14; x++)
+            {
+                for (var z = 6; z <= 10; z++)
+                    chunk.SetBlock(x, 63, z, BlocksRegistry.Air);
+            }
+        }
     }
 
     private static object Charge(ServerPlayer user, Camel mount)
@@ -248,20 +452,25 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
     private static async Task ClickAsync(WorldData.World world, ServerPlayer user, Entity entity, float height,
         bool secondaryAction = false)
     {
+        await SendClickAsync(user, entity, height, secondaryAction);
+        await world.RunQueuedEntityActionsAsync();
+    }
+
+    private static async Task SendClickAsync(ServerPlayer user, Entity entity, float height, bool secondaryAction)
+    {
         var packet = new InteractPacket();
         Set(packet, nameof(InteractPacket.EntityId), entity.EntityId);
         Set(packet, nameof(InteractPacket.Hand), InteractionHand.MainHand);
         Set(packet, nameof(InteractPacket.Location), new VectorF(0, height, 0));
         Set(packet, nameof(InteractPacket.Sneaking), secondaryAction);
         await packet.HandleAsync(user.Server, user);
-        await world.RunQueuedEntityActionsAsync();
     }
 
     private static object[] Sounds(TestClient client) => client.SentPackets.OfType<SoundPacket>().Select(sound =>
         (object)new
         {
             id = sound.SoundLocation,
-            source = sound.Category.ToString().ToLowerInvariant(),
+            source = sound.Category == SoundCategory.Players ? "player" : sound.Category.ToString().ToLowerInvariant(),
             x = sound.SoundPosition.X,
             y = sound.SoundPosition.Y,
             z = sound.SoundPosition.Z,

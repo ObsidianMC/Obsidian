@@ -96,7 +96,14 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
             Rider.AddPotionEffect((int)PotionEffect.BreathOfTheNautilus - 1, 200, 0, EntityEffectFlags.ShowIcon);
     }
 
-    internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand)
+    internal override ValueTask<bool> InteractWithSecondaryUseAsync(
+        IPlayer player, InteractionHand hand, bool secondaryAction) =>
+        FeedInteractionAsync(player, hand, secondaryAction);
+
+    internal override ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand) =>
+        FeedAsync(player, hand, player.Sneaking);
+
+    internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand, bool secondaryAction)
     {
         if (!Alive
             || IsRemoved
@@ -107,6 +114,9 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
         {
             return false;
         }
+
+        if (Owner != Guid.Empty && !IsBaby && secondaryAction)
+            return true;
 
         var held = hand == InteractionHand.OffHand ? player.GetOffHandItem() : player.GetHeldItem();
         if (CanEat(held))
@@ -161,7 +171,7 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
             SetEquipment(EquipmentSlot.Body, new ItemStack(held));
             await ConsumeInteractionItemAsync(player, hand);
         }
-        else if (!player.Sneaking
+        else if (!secondaryAction
             && !GetEquipment(EquipmentSlot.Saddle).IsAir
             && Mount(player))
         {

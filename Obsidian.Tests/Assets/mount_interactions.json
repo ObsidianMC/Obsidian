@@ -3,6 +3,619 @@
   "soundSeed": 59224,
   "cases": [
     {
+      "name": "happy_ghast_harness_sheared",
+      "kind": "shear",
+      "entity": "happy_ghast",
+      "resetSeed": 9139,
+      "observed": {
+        "saddle": "minecraft:air",
+        "sounds": [
+          {
+            "id": "minecraft:entity.happy_ghast.unequip",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": 8749938194005881574
+          }
+        ],
+        "nextEntityInt": -67399363,
+        "nextSoundInt": 454020905,
+        "body": "minecraft:air",
+        "toolDamage": 1,
+        "rider": false,
+        "persistent": false,
+        "drops": [
+          {
+            "id": "minecraft:white_harness",
+            "count": 1,
+            "x": 8.5,
+            "y": 68.0,
+            "z": 8.5
+          }
+        ],
+        "events": [
+          "minecraft:unequip",
+          "minecraft:shear"
+        ]
+      }
+    },
+    {
+      "name": "llama_carpet_sheared",
+      "kind": "shear",
+      "entity": "llama",
+      "resetSeed": 9139,
+      "observed": {
+        "saddle": "minecraft:air",
+        "sounds": [
+          {
+            "id": "minecraft:item.llama_carpet.unequip",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": 8749938194005881574
+          }
+        ],
+        "nextEntityInt": -67399363,
+        "nextSoundInt": 454020905,
+        "body": "minecraft:air",
+        "toolDamage": 1,
+        "rider": false,
+        "persistent": false,
+        "drops": [
+          {
+            "id": "minecraft:white_carpet",
+            "count": 1,
+            "x": 8.5,
+            "y": 65.37,
+            "z": 8.2
+          }
+        ],
+        "events": [
+          "minecraft:unequip",
+          "minecraft:shear"
+        ]
+      }
+    },
+    {
+      "name": "camel_saddled_by_click",
+      "kind": "equip_click",
+      "entity": "camel",
+      "observed": {
+        "saddle": "minecraft:saddle",
+        "sounds": [
+          {
+            "id": "minecraft:entity.camel.saddle",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": -289478058932924859
+          }
+        ],
+        "nextEntityInt": 1688263136,
+        "nextSoundInt": 2037253742,
+        "hand": "minecraft:air",
+        "rider": false
+      }
+    },
+    {
+      "name": "strider_saddled_by_click",
+      "kind": "equip_click",
+      "entity": "strider",
+      "observed": {
+        "saddle": "minecraft:saddle",
+        "sounds": [
+          {
+            "id": "minecraft:entity.strider.saddle",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": -289478058932924859
+          }
+        ],
+        "nextEntityInt": 1688263136,
+        "nextSoundInt": 2037253742,
+        "hand": "minecraft:air",
+        "rider": false
+      }
+    },
+    {
+      "name": "nautilus_saddled_by_click",
+      "kind": "equip_click",
+      "entity": "nautilus",
+      "observed": {
+        "saddle": "minecraft:saddle",
+        "sounds": [
+          {
+            "id": "minecraft:item.nautilus_saddle_equip",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": -289478058932924859
+          }
+        ],
+        "nextEntityInt": 1688263136,
+        "nextSoundInt": 2037253742,
+        "hand": "minecraft:air",
+        "rider": false
+      }
+    },
+    {
+      "name": "camel_incoming_lead_first",
+      "kind": "shear",
+      "entity": "camel",
+      "leash": "incoming",
+      "resetSeed": 9139,
+      "observed": {
+        "saddle": "minecraft:saddle",
+        "sounds": [
+          {
+            "id": "minecraft:item.shears.snip",
+            "source": "player",
+            "x": 68,
+            "y": 516,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": 8749938194005881574
+          }
+        ],
+        "nextEntityInt": -67399363,
+        "nextSoundInt": 454020905,
+        "body": "minecraft:air",
+        "toolDamage": 1,
+        "rider": false,
+        "persistent": false,
+        "drops": [
+          {
+            "id": "minecraft:lead",
+            "count": 1,
+            "x": 8.5,
+            "y": 64.0,
+            "z": 8.5
+          }
+        ],
+        "events": [
+          "minecraft:shear"
+        ],
+        "leashed": false
+      }
+    },
+    {
+      "name": "camel_outgoing_lead_first",
+      "kind": "shear",
+      "entity": "camel",
+      "leash": "outgoing",
+      "resetSeed": 9139,
+      "observed": {
+        "saddle": "minecraft:saddle",
+        "sounds": [
+          {
+            "id": "minecraft:item.shears.snip",
+            "source": "player",
+            "x": 68,
+            "y": 516,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": 8749938194005881574
+          }
+        ],
+        "nextEntityInt": -67399363,
+        "nextSoundInt": 454020905,
+        "body": "minecraft:air",
+        "toolDamage": 1,
+        "rider": false,
+        "persistent": false,
+        "drops": [
+          {
+            "id": "minecraft:lead",
+            "count": 1,
+            "x": 9.5,
+            "y": 64.0,
+            "z": 8.5
+          }
+        ],
+        "events": [
+          "minecraft:shear"
+        ],
+        "leashed": false
+      }
+    },
+    {
+      "name": "camel_hand_changed_before_action",
+      "kind": "shear",
+      "entity": "camel",
+      "queueGuard": "changed",
+      "resetSeed": 9139,
+      "observed": {
+        "saddle": "minecraft:saddle",
+        "sounds": [],
+        "nextEntityInt": -67399363,
+        "nextSoundInt": 2037253742,
+        "body": "minecraft:air",
+        "toolDamage": 0,
+        "rider": false,
+        "persistent": false,
+        "drops": [],
+        "events": []
+      }
+    },
+    {
+      "name": "camel_inventory_busy_at_action",
+      "kind": "shear",
+      "entity": "camel",
+      "queueGuard": "busy",
+      "resetSeed": 9139,
+      "observed": {
+        "saddle": "minecraft:saddle",
+        "sounds": [],
+        "nextEntityInt": -67399363,
+        "nextSoundInt": 2037253742,
+        "body": "minecraft:air",
+        "toolDamage": 0,
+        "rider": false,
+        "persistent": false,
+        "drops": [],
+        "events": []
+      }
+    },
+    {
+      "name": "camel_removed_before_action",
+      "kind": "shear",
+      "entity": "camel",
+      "queueGuard": "removed",
+      "resetSeed": 9139,
+      "observed": {
+        "saddle": "minecraft:saddle",
+        "sounds": [],
+        "nextEntityInt": -67399363,
+        "nextSoundInt": 2037253742,
+        "body": "minecraft:air",
+        "toolDamage": 0,
+        "rider": false,
+        "persistent": false,
+        "drops": [],
+        "events": []
+      }
+    },
+    {
+      "name": "pig_sheared",
+      "kind": "shear",
+      "entity": "pig",
+      "resetSeed": 9139,
+      "observed": {
+        "saddle": "minecraft:air",
+        "sounds": [
+          {
+            "id": "minecraft:item.saddle.unequip",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": 8749938194005881574
+          }
+        ],
+        "nextEntityInt": -67399363,
+        "nextSoundInt": 454020905,
+        "body": "minecraft:air",
+        "toolDamage": 1,
+        "rider": false,
+        "persistent": false,
+        "drops": [
+          {
+            "id": "minecraft:saddle",
+            "count": 1,
+            "x": 8.5,
+            "y": 64.86874997615814,
+            "z": 8.5
+          }
+        ],
+        "events": [
+          "minecraft:unequip",
+          "minecraft:shear"
+        ]
+      }
+    },
+    {
+      "name": "horse_sheared",
+      "kind": "shear",
+      "entity": "horse",
+      "resetSeed": 9139,
+      "observed": {
+        "saddle": "minecraft:air",
+        "sounds": [
+          {
+            "id": "minecraft:item.saddle.unequip",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": 8749938194005881574
+          }
+        ],
+        "nextEntityInt": -67399363,
+        "nextSoundInt": 454020905,
+        "body": "minecraft:air",
+        "toolDamage": 1,
+        "rider": false,
+        "persistent": false,
+        "drops": [
+          {
+            "id": "minecraft:saddle",
+            "count": 1,
+            "x": 8.5,
+            "y": 65.44375002384186,
+            "z": 8.5
+          }
+        ],
+        "events": [
+          "minecraft:unequip",
+          "minecraft:shear"
+        ]
+      }
+    },
+    {
+      "name": "wolf_shears_by_non_owner",
+      "kind": "shear",
+      "entity": "wolf",
+      "owner": false,
+      "successEffects": true,
+      "resetSeed": 9139,
+      "observed": {
+        "saddle": "minecraft:air",
+        "sounds": [],
+        "nextEntityInt": -67399363,
+        "nextSoundInt": 2037253742,
+        "body": "minecraft:wolf_armor",
+        "toolDamage": 0,
+        "rider": false,
+        "persistent": false,
+        "drops": [],
+        "events": [],
+        "interacted": false,
+        "wolfAdvancement": false,
+        "observerSwing": false,
+        "selfSwing": false
+      }
+    },
+    {
+      "name": "wolf_sheared_by_owner",
+      "kind": "shear",
+      "entity": "wolf",
+      "owner": true,
+      "successEffects": true,
+      "resetSeed": 9139,
+      "observed": {
+        "saddle": "minecraft:air",
+        "sounds": [
+          {
+            "id": "minecraft:item.armor.unequip_wolf",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": 8749938194005881574
+          }
+        ],
+        "nextEntityInt": -67399363,
+        "nextSoundInt": 454020905,
+        "body": "minecraft:air",
+        "toolDamage": 1,
+        "rider": false,
+        "persistent": false,
+        "drops": [
+          {
+            "id": "minecraft:wolf_armor",
+            "count": 1,
+            "x": 8.5,
+            "y": 64.81875,
+            "z": 8.4375
+          }
+        ],
+        "events": [
+          "minecraft:unequip",
+          "minecraft:shear"
+        ],
+        "interacted": true,
+        "wolfAdvancement": true,
+        "observerSwing": true,
+        "selfSwing": false
+      }
+    },
+    {
+      "name": "sitting_camel_sheared",
+      "kind": "shear",
+      "entity": "camel",
+      "sitting": true,
+      "resetSeed": 9139,
+      "observed": {
+        "saddle": "minecraft:air",
+        "sounds": [
+          {
+            "id": "minecraft:item.saddle.unequip",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": 8749938194005881574
+          }
+        ],
+        "nextEntityInt": -67399363,
+        "nextSoundInt": 454020905,
+        "body": "minecraft:air",
+        "toolDamage": 1,
+        "rider": false,
+        "persistent": false,
+        "drops": [
+          {
+            "id": "minecraft:saddle",
+            "count": 1,
+            "x": 8.5,
+            "y": 64.94500005245209,
+            "z": 8.5
+          }
+        ],
+        "events": [
+          "minecraft:unequip",
+          "minecraft:shear"
+        ]
+      }
+    },
+    {
+      "name": "wolf_pup_sheared_by_owner",
+      "kind": "shear",
+      "entity": "wolf",
+      "owner": true,
+      "baby": true,
+      "resetSeed": 9139,
+      "observed": {
+        "saddle": "minecraft:air",
+        "sounds": [
+          {
+            "id": "minecraft:item.armor.unequip_wolf",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": 8749938194005881574
+          }
+        ],
+        "nextEntityInt": -67399363,
+        "nextSoundInt": 454020905,
+        "body": "minecraft:air",
+        "toolDamage": 1,
+        "rider": false,
+        "persistent": false,
+        "drops": [
+          {
+            "id": "minecraft:wolf_armor",
+            "count": 1,
+            "x": 8.5,
+            "y": 64.4375,
+            "z": 8.5
+          }
+        ],
+        "events": [
+          "minecraft:unequip",
+          "minecraft:shear"
+        ]
+      }
+    },
+    {
+      "name": "wild_zombie_nautilus_sheared",
+      "kind": "shear",
+      "entity": "zombie_nautilus",
+      "resetSeed": 9139,
+      "observed": {
+        "saddle": "minecraft:air",
+        "sounds": [
+          {
+            "id": "minecraft:item.saddle.unequip",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": 8749938194005881574
+          }
+        ],
+        "nextEntityInt": -67399363,
+        "nextSoundInt": 454020905,
+        "body": "minecraft:air",
+        "toolDamage": 1,
+        "rider": false,
+        "persistent": true,
+        "drops": [
+          {
+            "id": "minecraft:saddle",
+            "count": 1,
+            "x": 8.5,
+            "y": 65.13750004768372,
+            "z": 8.5
+          }
+        ],
+        "events": [
+          "minecraft:unequip",
+          "minecraft:shear"
+        ]
+      }
+    },
+    {
+      "name": "camel_husk_sheared",
+      "kind": "shear",
+      "entity": "camel_husk",
+      "resetSeed": 9139,
+      "observed": {
+        "saddle": "minecraft:air",
+        "sounds": [
+          {
+            "id": "minecraft:item.saddle.unequip",
+            "source": "neutral",
+            "x": 68,
+            "y": 512,
+            "z": 68,
+            "volume": 1.0,
+            "pitch": 1.0,
+            "seed": 8749938194005881574
+          }
+        ],
+        "nextEntityInt": -67399363,
+        "nextSoundInt": 454020905,
+        "body": "minecraft:air",
+        "toolDamage": 1,
+        "rider": false,
+        "persistent": true,
+        "drops": [
+          {
+            "id": "minecraft:saddle",
+            "count": 1,
+            "x": 8.5,
+            "y": 66.375,
+            "z": 8.5
+          }
+        ],
+        "events": [
+          "minecraft:unequip",
+          "minecraft:shear"
+        ]
+      }
+    },
+    {
+      "name": "camel_husk_mounted_spear_goal",
+      "kind": "spear_goal",
+      "entity": "camel_husk",
+      "chargeSpeed": 1.25,
+      "observed": {
+        "navigationSpeed": 5.0
+      }
+    },
+    {
       "name": "camel_saddle",
       "kind": "equip",
       "entity": "camel",
@@ -229,7 +842,17 @@
         "nextSoundInt": 454020905,
         "body": "minecraft:air",
         "toolDamage": 1,
-        "dropped": 1,
+        "rider": false,
+        "persistent": false,
+        "drops": [
+          {
+            "id": "minecraft:saddle",
+            "count": 1,
+            "x": 8.5,
+            "y": 65.70000004768372,
+            "z": 8.5
+          }
+        ],
         "events": [
           "minecraft:unequip",
           "minecraft:shear"
@@ -259,7 +882,17 @@
         "nextSoundInt": 454020905,
         "body": "minecraft:air",
         "toolDamage": 1,
-        "dropped": 1,
+        "rider": false,
+        "persistent": true,
+        "drops": [
+          {
+            "id": "minecraft:saddle",
+            "count": 1,
+            "x": 8.5,
+            "y": 65.13750004768372,
+            "z": 8.5
+          }
+        ],
         "events": [
           "minecraft:unequip",
           "minecraft:shear"
@@ -290,7 +923,17 @@
         "nextSoundInt": 454020905,
         "body": "minecraft:air",
         "toolDamage": 1,
-        "dropped": 0,
+        "rider": false,
+        "persistent": true,
+        "drops": [
+          {
+            "id": "minecraft:iron_nautilus_armor",
+            "count": 1,
+            "x": 8.5,
+            "y": 65.13750004768372,
+            "z": 8.5
+          }
+        ],
         "events": [
           "minecraft:unequip",
           "minecraft:shear"
@@ -320,7 +963,17 @@
         "nextSoundInt": 454020905,
         "body": "minecraft:air",
         "toolDamage": 1,
-        "dropped": 1,
+        "rider": false,
+        "persistent": false,
+        "drops": [
+          {
+            "id": "minecraft:saddle",
+            "count": 1,
+            "x": 8.5,
+            "y": 66.375,
+            "z": 8.5
+          }
+        ],
         "events": [
           "minecraft:unequip",
           "minecraft:shear"
@@ -340,7 +993,9 @@
         "nextSoundInt": 2037253742,
         "body": "minecraft:air",
         "toolDamage": 0,
-        "dropped": 0,
+        "rider": false,
+        "persistent": false,
+        "drops": [],
         "events": [
           "minecraft:entity_interact"
         ]
