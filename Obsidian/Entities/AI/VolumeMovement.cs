@@ -63,15 +63,15 @@ internal sealed class VolumeMoveControl(Mob mob) : MoveControl(mob)
             Acceleration = new VectorD(Acceleration.X, delta.Y / delta.Magnitude * mob.MovementSpeed * (float)speed * 0.1f, Acceleration.Z);
     }
 
-    // Vanilla's FishMoveControl, which fish use; the tadpole is a fish with a smooth swimming control instead.
-    private bool UsesFishControl => mob is Fish && SmoothSwimming is null;
+    // Vanilla's FishMoveControl, which fish other than the tadpole use.
+    private bool UsesFishControl => mob is Fish;
 
-    // Vanilla SmoothSwimmingMoveControl's speed factors in and out of water: the dolphin's, the tadpole's and the
-    // frog's, the axolotl's, and the nautiluses', which stop out of water. Other swimmers this control moves keep the
-    // speed it stores above.
+    // Vanilla SmoothSwimmingMoveControl's speed factors in and out of water: the dolphin's and the frog's, the
+    // axolotl's, and the nautiluses', which stop out of water. Other swimmers this control moves keep the speed it
+    // stores above. The tadpole has the whole control (see SmoothSwimmingMoveControl).
     private (float InWater, float OutOfWater)? SmoothSwimming => mob.Type switch
     {
-        EntityType.Dolphin or EntityType.Tadpole or EntityType.Frog => (0.02f, 0.1f),
+        EntityType.Dolphin or EntityType.Frog => (0.02f, 0.1f),
         EntityType.Axolotl => (0.1f, 0.5f),
         EntityType.Nautilus or EntityType.ZombieNautilus => (0.011f, 0f),
         _ => null,

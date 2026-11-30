@@ -60,9 +60,11 @@ public class MoveControl(Mob mob)
     private float strafeForwards;
     private float strafeRight;
 
-    // The mob's movement input, vanilla's zza and xxa: kept between ticks, as vanilla's are.
-    private float forward;
-    private float sideways;
+    // The mob's movement input, vanilla's zza, xxa and yya: kept between ticks, as vanilla's are. Only a swimming
+    // control sets the vertical input.
+    private protected float forward;
+    private protected float sideways;
+    private protected float vertical;
 
     internal VectorD Acceleration { get; set; }
     internal bool IsStrafing => operation == Operation.Strafe;
@@ -111,6 +113,7 @@ public class MoveControl(Mob mob)
         operation = Operation.Wait;
         forward = 0;
         sideways = 0;
+        vertical = 0;
         Acceleration = VectorD.Zero;
     }
 
@@ -137,10 +140,7 @@ public class MoveControl(Mob mob)
 
     internal virtual void Tick()
     {
-        // LivingEntity.applyInput, before the mob's AI: the kept inputs fade, so a strafe's sideways input outlasts
-        // it.
-        forward *= 0.98F;
-        sideways *= 0.98F;
+        FadeInput();
         switch (operation)
         {
             case Operation.Strafe:
@@ -161,6 +161,15 @@ public class MoveControl(Mob mob)
         }
 
         Acceleration = InputAcceleration();
+    }
+
+    /// <summary>
+    /// LivingEntity.applyInput, before the mob's AI: the kept inputs fade, so a strafe's sideways input outlasts it.
+    /// </summary>
+    private protected void FadeInput()
+    {
+        forward *= 0.98F;
+        sideways *= 0.98F;
     }
 
     private void TickStrafe()
@@ -236,26 +245,34 @@ public class MoveControl(Mob mob)
     }
 
     // Vanilla's Mob.setSpeed sets the forward input to the speed too.
-    private void SetSpeed(float speed)
+    private protected void SetSpeed(float speed)
     {
         Speed = speed;
         forward = speed;
     }
 
-    // LivingEntity.moveRelative with getFrictionInfluencedSpeed: the input, at most one long, scaled by the speed
-    // the ground allows and turned to the mob's yaw with vanilla's sine table.
-    private VectorD InputAcceleration()
+    // LivingEntity.moveRelative with getFrictionInfluencedSpeed: the input scaled by the speed the ground allows.
+    private protected VectorD InputAcceleration()
     {
-        var input = new VectorD(sideways, 0, forward);
-        var lengthSquared = input.MagnitudeSquared();
-        if (lengthSquared < 1.0E-7)
-            return VectorD.Zero;
-
         var grounded = mob.MovementFlags.HasFlag(MovementFlags.OnGround);
         var friction = mob.Terrain.GetFriction(mob.Position);
         var speed = mob.InWater || mob.InLava || !grounded
             ? 0.02f
             : Speed * (0.21600002F / (friction * friction * friction));
+        return RelativeInput(speed);
+    }
+
+    /// <summary>
+    /// Vanilla's <c>Entity.getInputVector</c>: the mob's input, at most one long, scaled by
+    /// <paramref name="speed"/> and turned to the mob's yaw with vanilla's sine table.
+    /// </summary>
+    internal VectorD RelativeInput(float speed)
+    {
+        var input = new VectorD(sideways, vertical, forward);
+        var lengthSquared = input.MagnitudeSquared();
+        if (lengthSquared < 1.0E-7)
+            return VectorD.Zero;
+
         var scaled = (lengthSquared > 1 ? input / Math.Sqrt(lengthSquared) : input) * speed;
         var sin = Mth.Sin(mob.Yaw * (MathF.PI / 180));
         var cos = Mth.Cos(mob.Yaw * (MathF.PI / 180));
@@ -263,7 +280,7 @@ public class MoveControl(Mob mob)
     }
 
     // Vanilla's MoveControl.rotlerp: at most maximumChange toward the target, wrapped into [0, 360].
-    private static float TurnTowards(float current, float target, float maximumChange)
+    private protected static float TurnTowards(float current, float target, float maximumChange)
     {
         var change = Math.Clamp(LookControl.WrapDegrees(target - current), -maximumChange, maximumChange);
         var result = current + change;

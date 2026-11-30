@@ -46,12 +46,16 @@ public sealed partial class Tadpole : Fish, IAgeLockable
     protected override int GetExperienceReward() => 0;
 
     // Vanilla's tadpole keeps the fish's goals (panic, avoiding players, swimming about) and runs its brain beside
-    // them in the same tick.
+    // them in the same tick. It swims with vanilla's smooth swimming control: pitches of up to 85 degrees, turns of up
+    // to 10, and a fiftieth of its speed stored in water, a tenth out of it.
     protected override void ConfigureAi(IAiBuilder ai)
     {
+        MoveControl = new SmoothSwimmingMoveControl(this, 85, 10, 0.02f, 0.1f, buoyant: true);
         base.ConfigureAi(ai);
         Brain = TadpoleAi.CreateBrain(this);
     }
+
+    protected override VectorD Travel() => InWater ? SwimInWater() : base.Travel();
 
     private protected override void UpdateBrainActivity(MobBrain brain) => TadpoleAi.UpdateActivity(brain);
 
