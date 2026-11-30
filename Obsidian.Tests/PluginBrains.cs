@@ -79,6 +79,7 @@ public sealed class PluginBrains : IDisposable
         // An addition still queued when the plugin unloads never joins.
         CallProbe(container, nameof(PluginBrainProbe.AddLate), tadpole, new Entities.AI.AiBuilder(tadpole));
         Assert.True(tadpole.Brain.HasPendingAdds);
+        var addLate = ProbeMethod(container, nameof(PluginBrainProbe.AddLate));
 
         // Mobs drop what the plugin gave them on their level's next tick; its keys are no longer found from the unload.
         await UnloadAllAsync(manager);
@@ -98,10 +99,15 @@ public sealed class PluginBrains : IDisposable
         await UnloadAllAsync(manager);
         await context.World.DoWorldTickAsync();
 
+        // Nor does one the plugin's code makes once its mobs dropped its parts, outside any call into it.
+        addLate.Invoke(null, [tadpole, new Entities.AI.AiBuilder(tadpole)]);
+        await tadpole.TickAsync();
+
         // Nothing of the plugin is left on the mob or queued for it, and nothing of it runs; its saved value is kept as
         // saved.
         Assert.DoesNotContain(tadpole.MemoryStore.Keys, key => key.Identifier.StartsWith("probe:"));
-        Assert.DoesNotContain(tadpole.Brain.Running, behavior => behavior is Entities.AI.Brain.PluginBehavior);
+        Assert.DoesNotContain(tadpole.Brain.Behaviors(), behavior => behavior is Entities.AI.Brain.PluginBehavior);
+        Assert.DoesNotContain(tadpole.Brain.Sensors, sensor => sensor is Entities.AI.Brain.PluginSensor);
         Assert.False(tadpole.Brain.HasPendingAdds);
         Assert.Equal(42, SavedSeen(tadpole));
         PluginBrainProbe.ClearCounts();
@@ -173,6 +179,13 @@ public sealed class PluginBrains : IDisposable
 
         using var call = container.TryEnter();
         return probe.GetMethod(method)!.Invoke(null, arguments);
+    }
+
+    // One of PluginBrainProbe's methods in the plugin's copy of the test assembly, to call outside any call into it.
+    private static System.Reflection.MethodInfo ProbeMethod(PluginContainer container, string method)
+    {
+        var assembly = container.Plugin!.GetType().Assembly;
+        return assembly.GetType(typeof(PluginBrainProbe).FullName!)!.GetMethod(method)!;
     }
 
     // The probe's seen memory as the mob saves it.

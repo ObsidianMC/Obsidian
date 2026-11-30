@@ -375,7 +375,15 @@ internal sealed class MobBrain : IMobBrain
         }
     }
 
-    private IEnumerable<BrainBehavior> Behaviors() => this.Entries().Select(entry => entry.Behavior);
+    /// <summary>
+    /// Every behaviour the brain holds, running or not, in the order <see cref="Running"/> gives them.
+    /// </summary>
+    internal IEnumerable<BrainBehavior> Behaviors() => this.Entries().Select(entry => entry.Behavior);
+
+    /// <summary>
+    /// The brain's sensors, in the order they tick.
+    /// </summary>
+    internal IReadOnlyList<BrainSensor> Sensors => this.sensors;
 
     // A behaviour or a sensor a plugin added, waiting for the brain's next tick.
     private readonly record struct PendingAdd(
