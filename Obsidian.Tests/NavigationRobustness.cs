@@ -250,6 +250,63 @@ public sealed class NavigationRobustness
     }
 
     [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task ForwardStrafeUsesRawInputAfterQuarterSpeedAcceleration()
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-strafe-input-{Guid.NewGuid():N}");
+        PrepareGround(context.World);
+        var mob = CreateMob(context.World);
+        mob.Yaw = 0;
+
+        mob.Controls.Strafe(1, 0);
+        mob.MoveControl.Tick();
+
+        // Vanilla restores raw STRAFE inputs after setSpeed: on ordinary ground an adult zombie's
+        // 0.0575 control speed produces 0.05635 forward acceleration after the 0.98 input factor.
+        var acceleration = mob.MoveControl.Acceleration;
+        Assert.Equal(0, acceleration.X);
+        Assert.Equal(0, acceleration.Y);
+        Assert.Equal(0.05635, acceleration.Z, precision: 7);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task IdleSwimmingControlDoesNotSeedZeroSpeedNavigationTimeout()
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-idle-swim-{Guid.NewGuid():N}");
+        PrepareGround(context.World);
+        var chunk = context.World.GetLoadedChunk(0, 0)!;
+        for (var x = 0; x <= 12; x++)
+            chunk.SetBlock(x, 65, 2, BlocksRegistry.Water);
+        var mob = new Cod { Level = context.World, Position = new VectorD(2.5, 65, 2.5) };
+        mob.InitializeAi(false);
+        var control = Assert.IsType<VolumeMoveControl>(mob.MoveControl);
+        Assert.True(mob.InWater);
+
+        // Establish a positive speed, then stop and tick the waiting swimming control.
+        control.MoveTo(new VectorD(4.5, 65, 2.5), 1);
+        control.Tick();
+        Assert.True(control.Speed > 0);
+        Assert.True(control.Acceleration.MagnitudeSquared() > 0);
+        control.Stop();
+        control.Tick();
+
+        var move = mob.Navigation.MoveToAsync(new VectorD(10.5, 65, 2.5), speed: 0, reach: 0);
+        mob.NavigationBackend.Tick();
+        mob.NavigationBackend.CompleteTick();
+        Assert.False(move.IsCompleted);
+        control.Tick();
+        // A stale positive speed would have cached a node timeout on the first navigation tick. Advance
+        // game time without reaching the separate 100-navigation-tick displacement check.
+        context.World.LevelData.GameTime = 1000;
+        mob.NavigationBackend.Tick();
+        mob.NavigationBackend.CompleteTick();
+        Assert.False(move.IsCompleted);
+        Assert.Equal(NavigationStatus.Moving, mob.Navigation.Status);
+
+        mob.Navigation.Stop();
+        Assert.Equal(NavigationStatus.Cancelled, await move);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
     public async Task NavigationAfterStrafeCachesQuarterSpeedNodeTimeout()
     {
         await using var context = TestServerFactory.CreateServer($"navigation-strafe-timeout-{Guid.NewGuid():N}");
