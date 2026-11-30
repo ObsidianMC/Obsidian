@@ -52,11 +52,20 @@ The following boundaries remain:
 - Goals other than navigation's own callers (`MobGoals`, cats, parrots, breezes, skeletons and villagers) still use the
   older Obsidian `WalkNodeEvaluator` for ground and neighbor checks. The door-opener capture replays the search with
   `canOpenDoors`; the brain behavior that opens and closes the door is outside this work.
-- Block writes are coalesced until an unlocked entity-action drain or the pre-entity phase. The replay covers a
-  drain after each complete wall change; it does not claim vanilla's intermediate searches between several writes
-  in the same locked update chain. Changes during an entity tick are observed by the next drain. Block-entity
-  collision is read from its currently published shape; a removed/replaced entity's previous dynamic shape cannot
-  be recovered here. Dynamic shape changes without a committed block-state change are not subscribed to.
+- Block writes remain coalesced until an unlocked entity-action drain or the pre-entity phase. The native
+  `collision_notification.json` case `ordered_block_clear` records air -> stone -> air at `(4,65,0)`, game time 100:
+  vanilla retains the intermediate step-up path through tick 120 and searches flat terrain at 121; Obsidian searches
+  final air at the drain. Matching those intermediate searches requires unlocking the write chain between writes.
+  The dynamic replacement/removal cases now replay vanilla: replacing an open shulker with stone leaves the path
+  unchanged, while removal to air recomputes. Vanilla also queries the old state's fallback shape after removal,
+  losing the expanded lid. Published plugin collision changes, including unloading to saved data and rebinding,
+  queue navigation work outside locks; equivalent occupied volumes do not trigger a search.
+  Resident `/data` loads queue shape/client snapshots for the next block-entity update phase. The `Load` callback
+  itself still runs on the caller's thread and can race the level tick; that pre-existing boundary is unchanged.
+- A deferred NBT collision notification is lost when a plugin entity on a beacon publishes empty collision,
+  `/data` changes it to full, and stone replaces the block before the next tick, because both states' fallbacks match.
+- A staged NBT load can publish shapes directly after becoming resident when its `GetUpdateData` or `GetShapes`
+  callback inserts the entity through `SetBlockEntityAt` during the load.
 - Melee's failure delay is matched to the native method, but the new fixture does not replay random goal timing
   or attacks. Phase 3 owns the Java-compatible mob random source and wandering/panic captures.
 
