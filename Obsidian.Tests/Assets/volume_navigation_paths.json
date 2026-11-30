@@ -1,0 +1,9943 @@
+{
+  "setup": [
+    {
+      "mob": "zombie",
+      "kind": "Ground",
+      "canFloat": false,
+      "canOpenDoors": false,
+      "requiredPathLength": 16.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 8.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 8.0,
+        "FIRE": 16.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "mob": "bee",
+      "kind": "Flying",
+      "canFloat": false,
+      "canOpenDoors": false,
+      "requiredPathLength": 48.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": -1.0,
+        "WATER_BORDER": 16.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 16.0,
+        "FIRE": -1.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": -1.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "mob": "parrot",
+      "kind": "Flying",
+      "canFloat": true,
+      "canOpenDoors": false,
+      "requiredPathLength": 16.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 8.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": -1.0,
+        "FIRE": -1.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": -1.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "mob": "allay",
+      "kind": "Flying",
+      "canFloat": true,
+      "canOpenDoors": false,
+      "requiredPathLength": 48.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 8.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 8.0,
+        "FIRE": 16.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "mob": "happy_ghast",
+      "baby": true,
+      "kind": "Flying",
+      "canFloat": true,
+      "canOpenDoors": false,
+      "requiredPathLength": 48.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 8.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 16.0,
+        "FIRE": -1.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "mob": "vex",
+      "kind": "Ground",
+      "canFloat": false,
+      "canOpenDoors": false,
+      "requiredPathLength": 16.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 8.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 8.0,
+        "FIRE": 16.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "mob": "phantom",
+      "kind": "Ground",
+      "canFloat": false,
+      "canOpenDoors": false,
+      "requiredPathLength": 16.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 8.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 8.0,
+        "FIRE": 16.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "mob": "blaze",
+      "kind": "Ground",
+      "canFloat": false,
+      "canOpenDoors": false,
+      "requiredPathLength": 16.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": 8.0,
+        "WATER": -1.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 0.0,
+        "FIRE": 0.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "mob": "squid",
+      "kind": "Ground",
+      "canFloat": false,
+      "canOpenDoors": false,
+      "requiredPathLength": 16.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 0.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 8.0,
+        "FIRE": 16.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "mob": "glow_squid",
+      "kind": "Ground",
+      "canFloat": false,
+      "canOpenDoors": false,
+      "requiredPathLength": 16.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 0.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 8.0,
+        "FIRE": 16.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "mob": "cod",
+      "kind": "WaterBound",
+      "canFloat": false,
+      "canOpenDoors": false,
+      "requiredPathLength": 16.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 0.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 8.0,
+        "FIRE": 16.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "mob": "salmon",
+      "kind": "WaterBound",
+      "canFloat": false,
+      "canOpenDoors": false,
+      "requiredPathLength": 16.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 0.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 8.0,
+        "FIRE": 16.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "mob": "tropical_fish",
+      "kind": "WaterBound",
+      "canFloat": false,
+      "canOpenDoors": false,
+      "requiredPathLength": 16.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 0.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 8.0,
+        "FIRE": 16.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "mob": "pufferfish",
+      "kind": "WaterBound",
+      "canFloat": false,
+      "canOpenDoors": false,
+      "requiredPathLength": 16.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 0.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 8.0,
+        "FIRE": 16.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "mob": "dolphin",
+      "kind": "WaterBound",
+      "canFloat": false,
+      "canOpenDoors": false,
+      "requiredPathLength": 16.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 0.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 8.0,
+        "FIRE": 16.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "mob": "guardian",
+      "kind": "WaterBound",
+      "canFloat": false,
+      "canOpenDoors": false,
+      "requiredPathLength": 16.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 0.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 8.0,
+        "FIRE": 16.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "mob": "elder_guardian",
+      "kind": "WaterBound",
+      "canFloat": false,
+      "canOpenDoors": false,
+      "requiredPathLength": 16.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 0.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 8.0,
+        "FIRE": 16.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "mob": "tadpole",
+      "kind": "WaterBound",
+      "canFloat": false,
+      "canOpenDoors": false,
+      "requiredPathLength": 16.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 0.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 8.0,
+        "FIRE": 16.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "mob": "turtle",
+      "kind": "Amphibious",
+      "canFloat": false,
+      "canOpenDoors": false,
+      "requiredPathLength": 16.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 0.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 16.0,
+        "FIRE": -1.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": -1.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "mob": "frog",
+      "kind": "Frog",
+      "canFloat": false,
+      "canOpenDoors": false,
+      "requiredPathLength": 16.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": -1.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 4.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 16.0,
+        "FIRE": -1.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "mob": "axolotl",
+      "kind": "Amphibious",
+      "canFloat": false,
+      "canOpenDoors": false,
+      "requiredPathLength": 16.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 0.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 16.0,
+        "FIRE": -1.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "mob": "drowned",
+      "kind": "Amphibious",
+      "canFloat": false,
+      "canOpenDoors": false,
+      "requiredPathLength": 16.0,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 0.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 8.0,
+        "FIRE": 16.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    }
+  ],
+  "searches": [
+    {
+      "name": "bee_open",
+      "mob": "bee",
+      "start": [
+        0.5,
+        66,
+        0.5
+      ],
+      "target": [
+        12,
+        67,
+        3
+      ],
+      "followRange": 16,
+      "requiredLength": 48,
+      "reach": 0,
+      "fills": [],
+      "airborne": true,
+      "effectiveCanFloat": true,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          66,
+          0
+        ],
+        [
+          1,
+          66,
+          0
+        ],
+        [
+          2,
+          66,
+          0
+        ],
+        [
+          3,
+          66,
+          0
+        ],
+        [
+          4,
+          66,
+          1
+        ],
+        [
+          5,
+          66,
+          1
+        ],
+        [
+          6,
+          66,
+          1
+        ],
+        [
+          7,
+          66,
+          2
+        ],
+        [
+          8,
+          66,
+          2
+        ],
+        [
+          9,
+          66,
+          2
+        ],
+        [
+          10,
+          66,
+          2
+        ],
+        [
+          11,
+          67,
+          3
+        ],
+        [
+          12,
+          67,
+          3
+        ]
+      ],
+      "types": [
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN"
+      ],
+      "reached": true,
+      "visited": 13,
+      "waterMalusAfter": -1.0
+    },
+    {
+      "name": "bee_gap",
+      "mob": "bee",
+      "start": [
+        0.5,
+        67,
+        0.5
+      ],
+      "target": [
+        8,
+        67,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 48,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            4,
+            65,
+            -6
+          ],
+          "max": [
+            4,
+            72,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            4,
+            67,
+            0
+          ],
+          "max": [
+            4,
+            67,
+            0
+          ],
+          "block": "air"
+        }
+      ],
+      "airborne": true,
+      "effectiveCanFloat": true,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          67,
+          0
+        ],
+        [
+          1,
+          67,
+          0
+        ],
+        [
+          2,
+          67,
+          0
+        ],
+        [
+          3,
+          67,
+          0
+        ],
+        [
+          4,
+          67,
+          0
+        ],
+        [
+          5,
+          67,
+          0
+        ],
+        [
+          6,
+          67,
+          0
+        ],
+        [
+          7,
+          67,
+          0
+        ],
+        [
+          8,
+          67,
+          0
+        ]
+      ],
+      "types": [
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "WALKABLE",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN"
+      ],
+      "reached": true,
+      "visited": 9,
+      "waterMalusAfter": -1.0
+    },
+    {
+      "name": "parrot_gap",
+      "mob": "parrot",
+      "start": [
+        0.5,
+        67,
+        0.5
+      ],
+      "target": [
+        8,
+        67,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            4,
+            65,
+            -6
+          ],
+          "max": [
+            4,
+            72,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            4,
+            67,
+            0
+          ],
+          "max": [
+            4,
+            67,
+            0
+          ],
+          "block": "air"
+        }
+      ],
+      "airborne": true,
+      "effectiveCanFloat": true,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          67,
+          0
+        ],
+        [
+          1,
+          67,
+          0
+        ],
+        [
+          2,
+          67,
+          0
+        ],
+        [
+          3,
+          67,
+          0
+        ],
+        [
+          4,
+          67,
+          0
+        ],
+        [
+          5,
+          67,
+          0
+        ],
+        [
+          6,
+          67,
+          0
+        ],
+        [
+          7,
+          67,
+          0
+        ],
+        [
+          8,
+          67,
+          0
+        ]
+      ],
+      "types": [
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "WALKABLE",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN"
+      ],
+      "reached": true,
+      "visited": 9,
+      "waterMalusAfter": 8.0
+    },
+    {
+      "name": "bee_over_lava",
+      "mob": "bee",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        10,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 48,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            2,
+            64,
+            -3
+          ],
+          "max": [
+            8,
+            64,
+            3
+          ],
+          "block": "lava"
+        }
+      ],
+      "effectiveCanFloat": true,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          66,
+          0
+        ],
+        [
+          2,
+          66,
+          0
+        ],
+        [
+          3,
+          66,
+          0
+        ],
+        [
+          4,
+          66,
+          0
+        ],
+        [
+          5,
+          66,
+          0
+        ],
+        [
+          6,
+          66,
+          0
+        ],
+        [
+          7,
+          66,
+          0
+        ],
+        [
+          8,
+          66,
+          0
+        ],
+        [
+          9,
+          66,
+          0
+        ],
+        [
+          10,
+          65,
+          0
+        ]
+      ],
+      "types": [
+        "WALKABLE",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "WALKABLE"
+      ],
+      "reached": true,
+      "visited": 11,
+      "waterMalusAfter": -1.0
+    },
+    {
+      "name": "parrot_over_lava",
+      "mob": "parrot",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        10,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            2,
+            64,
+            -3
+          ],
+          "max": [
+            8,
+            64,
+            3
+          ],
+          "block": "lava"
+        }
+      ],
+      "effectiveCanFloat": true,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          0,
+          66,
+          0
+        ],
+        [
+          1,
+          66,
+          0
+        ],
+        [
+          2,
+          66,
+          0
+        ],
+        [
+          3,
+          66,
+          0
+        ],
+        [
+          4,
+          66,
+          0
+        ],
+        [
+          5,
+          66,
+          0
+        ],
+        [
+          6,
+          66,
+          0
+        ],
+        [
+          7,
+          66,
+          0
+        ],
+        [
+          8,
+          66,
+          0
+        ],
+        [
+          9,
+          66,
+          0
+        ],
+        [
+          10,
+          66,
+          0
+        ],
+        [
+          10,
+          65,
+          0
+        ]
+      ],
+      "types": [
+        "WALKABLE",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "WALKABLE"
+      ],
+      "reached": true,
+      "visited": 26,
+      "waterMalusAfter": 8.0
+    },
+    {
+      "name": "bee_unreachable",
+      "mob": "bee",
+      "start": [
+        0.5,
+        66,
+        0.5
+      ],
+      "target": [
+        12,
+        67,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 48,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            10,
+            65,
+            -2
+          ],
+          "max": [
+            14,
+            69,
+            2
+          ],
+          "block": "glass"
+        },
+        {
+          "min": [
+            11,
+            66,
+            -1
+          ],
+          "max": [
+            13,
+            68,
+            1
+          ],
+          "block": "air"
+        }
+      ],
+      "airborne": true,
+      "effectiveCanFloat": true,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          66,
+          0
+        ],
+        [
+          1,
+          66,
+          0
+        ],
+        [
+          2,
+          66,
+          0
+        ],
+        [
+          3,
+          66,
+          0
+        ],
+        [
+          4,
+          66,
+          0
+        ],
+        [
+          5,
+          66,
+          0
+        ],
+        [
+          6,
+          66,
+          0
+        ],
+        [
+          7,
+          66,
+          0
+        ],
+        [
+          8,
+          66,
+          0
+        ],
+        [
+          9,
+          67,
+          0
+        ]
+      ],
+      "types": [
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN"
+      ],
+      "reached": false,
+      "visited": 767,
+      "waterMalusAfter": -1.0
+    },
+    {
+      "name": "parrot_unreachable",
+      "mob": "parrot",
+      "start": [
+        0.5,
+        66,
+        0.5
+      ],
+      "target": [
+        12,
+        67,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            10,
+            65,
+            -2
+          ],
+          "max": [
+            14,
+            69,
+            2
+          ],
+          "block": "glass"
+        },
+        {
+          "min": [
+            11,
+            66,
+            -1
+          ],
+          "max": [
+            13,
+            68,
+            1
+          ],
+          "block": "air"
+        }
+      ],
+      "airborne": true,
+      "effectiveCanFloat": true,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          66,
+          0
+        ],
+        [
+          1,
+          66,
+          0
+        ],
+        [
+          2,
+          66,
+          0
+        ],
+        [
+          3,
+          66,
+          0
+        ],
+        [
+          4,
+          66,
+          0
+        ],
+        [
+          5,
+          66,
+          0
+        ],
+        [
+          6,
+          66,
+          0
+        ],
+        [
+          7,
+          66,
+          0
+        ],
+        [
+          8,
+          66,
+          0
+        ],
+        [
+          9,
+          67,
+          0
+        ]
+      ],
+      "types": [
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN"
+      ],
+      "reached": false,
+      "visited": 122,
+      "waterMalusAfter": 8.0
+    },
+    {
+      "name": "bee_in_water_no_float",
+      "mob": "bee",
+      "start": [
+        0.5,
+        65.2,
+        0.5
+      ],
+      "target": [
+        8,
+        67,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 48,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -3,
+            65,
+            -3
+          ],
+          "max": [
+            3,
+            66,
+            3
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "seed": 1234,
+      "airborne": true,
+      "effectiveCanFloat": true,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          67,
+          0
+        ],
+        [
+          1,
+          68,
+          0
+        ],
+        [
+          2,
+          68,
+          0
+        ],
+        [
+          3,
+          68,
+          0
+        ],
+        [
+          4,
+          68,
+          0
+        ],
+        [
+          5,
+          68,
+          0
+        ],
+        [
+          6,
+          68,
+          0
+        ],
+        [
+          7,
+          67,
+          0
+        ],
+        [
+          8,
+          67,
+          0
+        ]
+      ],
+      "types": [
+        "WATER_BORDER",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN"
+      ],
+      "reached": true,
+      "visited": 9,
+      "waterMalusAfter": -1.0
+    },
+    {
+      "name": "parrot_in_water_floats",
+      "mob": "parrot",
+      "start": [
+        0.5,
+        65.2,
+        0.5
+      ],
+      "target": [
+        8,
+        67,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -3,
+            65,
+            -3
+          ],
+          "max": [
+            3,
+            66,
+            3
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "airborne": true,
+      "effectiveCanFloat": true,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          67,
+          0
+        ],
+        [
+          1,
+          68,
+          0
+        ],
+        [
+          2,
+          68,
+          0
+        ],
+        [
+          3,
+          68,
+          0
+        ],
+        [
+          4,
+          68,
+          0
+        ],
+        [
+          5,
+          68,
+          0
+        ],
+        [
+          6,
+          68,
+          0
+        ],
+        [
+          7,
+          67,
+          0
+        ],
+        [
+          8,
+          67,
+          0
+        ]
+      ],
+      "types": [
+        "WATER_BORDER",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN"
+      ],
+      "reached": true,
+      "visited": 9,
+      "waterMalusAfter": 8.0
+    },
+    {
+      "name": "parrot_in_water_cannot_float",
+      "mob": "parrot",
+      "start": [
+        0.5,
+        65.2,
+        0.5
+      ],
+      "target": [
+        8,
+        67,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -3,
+            65,
+            -3
+          ],
+          "max": [
+            3,
+            66,
+            3
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "canFloat": false,
+      "seed": 99,
+      "airborne": true,
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          66,
+          0
+        ],
+        [
+          2,
+          67,
+          0
+        ],
+        [
+          3,
+          68,
+          0
+        ],
+        [
+          4,
+          68,
+          0
+        ],
+        [
+          5,
+          68,
+          0
+        ],
+        [
+          6,
+          68,
+          0
+        ],
+        [
+          7,
+          67,
+          0
+        ],
+        [
+          8,
+          67,
+          0
+        ]
+      ],
+      "types": [
+        "WATER",
+        "WATER",
+        "WATER_BORDER",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN"
+      ],
+      "reached": true,
+      "visited": 27,
+      "waterMalusAfter": 8.0
+    },
+    {
+      "name": "parrot_closed_door",
+      "mob": "parrot",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        8,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            4,
+            65,
+            -6
+          ],
+          "max": [
+            4,
+            72,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            4,
+            65,
+            0
+          ],
+          "max": [
+            4,
+            65,
+            0
+          ],
+          "block": "oak_door[half\u003dlower,facing\u003deast]"
+        },
+        {
+          "min": [
+            4,
+            66,
+            0
+          ],
+          "max": [
+            4,
+            66,
+            0
+          ],
+          "block": "oak_door[half\u003dupper,facing\u003deast]"
+        }
+      ],
+      "effectiveCanFloat": true,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          66,
+          0
+        ],
+        [
+          2,
+          66,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ]
+      ],
+      "types": [
+        "WALKABLE",
+        "OPEN",
+        "OPEN",
+        "WALKABLE"
+      ],
+      "reached": false,
+      "visited": 93,
+      "waterMalusAfter": 8.0
+    },
+    {
+      "name": "parrot_opens_door",
+      "mob": "parrot",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        8,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            4,
+            65,
+            -6
+          ],
+          "max": [
+            4,
+            72,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            4,
+            65,
+            0
+          ],
+          "max": [
+            4,
+            65,
+            0
+          ],
+          "block": "oak_door[half\u003dlower,facing\u003deast]"
+        },
+        {
+          "min": [
+            4,
+            66,
+            0
+          ],
+          "max": [
+            4,
+            66,
+            0
+          ],
+          "block": "oak_door[half\u003dupper,facing\u003deast]"
+        }
+      ],
+      "canOpenDoors": true,
+      "effectiveCanFloat": true,
+      "effectiveCanOpenDoors": true,
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          66,
+          0
+        ],
+        [
+          2,
+          66,
+          0
+        ],
+        [
+          3,
+          66,
+          0
+        ],
+        [
+          4,
+          66,
+          0
+        ],
+        [
+          5,
+          66,
+          0
+        ],
+        [
+          6,
+          66,
+          0
+        ],
+        [
+          7,
+          66,
+          0
+        ],
+        [
+          8,
+          65,
+          0
+        ]
+      ],
+      "types": [
+        "WALKABLE",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "WALKABLE_DOOR",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "WALKABLE"
+      ],
+      "reached": true,
+      "visited": 9,
+      "waterMalusAfter": 8.0
+    },
+    {
+      "name": "bee_fence",
+      "mob": "bee",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        8,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 48,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            4,
+            65,
+            -6
+          ],
+          "max": [
+            4,
+            65,
+            6
+          ],
+          "block": "oak_fence"
+        }
+      ],
+      "effectiveCanFloat": true,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          66,
+          0
+        ],
+        [
+          2,
+          66,
+          0
+        ],
+        [
+          3,
+          67,
+          0
+        ],
+        [
+          4,
+          67,
+          0
+        ],
+        [
+          5,
+          67,
+          0
+        ],
+        [
+          6,
+          66,
+          0
+        ],
+        [
+          7,
+          66,
+          0
+        ],
+        [
+          8,
+          65,
+          0
+        ]
+      ],
+      "types": [
+        "WALKABLE",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "WALKABLE"
+      ],
+      "reached": true,
+      "visited": 12,
+      "waterMalusAfter": -1.0
+    },
+    {
+      "name": "parrot_walkable_forbidden",
+      "mob": "parrot",
+      "start": [
+        0.5,
+        66,
+        0.5
+      ],
+      "target": [
+        8,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [],
+      "malus": {
+        "WALKABLE": -1
+      },
+      "airborne": true,
+      "effectiveCanFloat": true,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          66,
+          0
+        ],
+        [
+          1,
+          66,
+          0
+        ],
+        [
+          2,
+          66,
+          0
+        ],
+        [
+          3,
+          66,
+          0
+        ],
+        [
+          4,
+          66,
+          0
+        ],
+        [
+          5,
+          66,
+          0
+        ],
+        [
+          6,
+          66,
+          0
+        ],
+        [
+          7,
+          66,
+          0
+        ],
+        [
+          8,
+          66,
+          0
+        ]
+      ],
+      "types": [
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN"
+      ],
+      "reached": false,
+      "visited": 115,
+      "waterMalusAfter": 8.0
+    },
+    {
+      "name": "allay_far",
+      "mob": "allay",
+      "start": [
+        0.5,
+        66,
+        0.5
+      ],
+      "target": [
+        40,
+        70,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 48,
+      "reach": 0,
+      "fills": [],
+      "airborne": true,
+      "effectiveCanFloat": true,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          66,
+          0
+        ],
+        [
+          1,
+          66,
+          0
+        ],
+        [
+          2,
+          66,
+          0
+        ],
+        [
+          3,
+          66,
+          0
+        ],
+        [
+          4,
+          66,
+          0
+        ],
+        [
+          5,
+          66,
+          0
+        ],
+        [
+          6,
+          66,
+          0
+        ],
+        [
+          7,
+          66,
+          0
+        ],
+        [
+          8,
+          66,
+          0
+        ],
+        [
+          9,
+          66,
+          0
+        ],
+        [
+          10,
+          66,
+          0
+        ],
+        [
+          11,
+          66,
+          0
+        ],
+        [
+          12,
+          66,
+          0
+        ],
+        [
+          13,
+          66,
+          0
+        ],
+        [
+          14,
+          66,
+          0
+        ],
+        [
+          15,
+          66,
+          0
+        ],
+        [
+          16,
+          66,
+          0
+        ],
+        [
+          17,
+          66,
+          0
+        ],
+        [
+          18,
+          66,
+          0
+        ],
+        [
+          19,
+          66,
+          0
+        ],
+        [
+          20,
+          66,
+          0
+        ],
+        [
+          21,
+          66,
+          0
+        ],
+        [
+          22,
+          66,
+          0
+        ],
+        [
+          23,
+          66,
+          0
+        ],
+        [
+          24,
+          66,
+          0
+        ],
+        [
+          25,
+          66,
+          0
+        ],
+        [
+          26,
+          66,
+          0
+        ],
+        [
+          27,
+          66,
+          0
+        ],
+        [
+          28,
+          67,
+          0
+        ],
+        [
+          29,
+          67,
+          0
+        ],
+        [
+          30,
+          67,
+          0
+        ],
+        [
+          31,
+          67,
+          0
+        ],
+        [
+          32,
+          68,
+          0
+        ],
+        [
+          33,
+          68,
+          0
+        ],
+        [
+          34,
+          68,
+          0
+        ],
+        [
+          35,
+          69,
+          0
+        ],
+        [
+          36,
+          69,
+          0
+        ],
+        [
+          37,
+          69,
+          0
+        ],
+        [
+          38,
+          69,
+          0
+        ],
+        [
+          39,
+          70,
+          0
+        ],
+        [
+          40,
+          70,
+          0
+        ]
+      ],
+      "types": [
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN"
+      ],
+      "reached": true,
+      "visited": 41,
+      "waterMalusAfter": 8.0
+    },
+    {
+      "name": "happy_ghast_baby_gap",
+      "mob": "happy_ghast",
+      "start": [
+        0.5,
+        67,
+        0.5
+      ],
+      "target": [
+        12,
+        67,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 48,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            6,
+            65,
+            -6
+          ],
+          "max": [
+            6,
+            74,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            6,
+            67,
+            0
+          ],
+          "max": [
+            6,
+            68,
+            1
+          ],
+          "block": "air"
+        }
+      ],
+      "baby": true,
+      "airborne": true,
+      "effectiveCanFloat": true,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          67,
+          0
+        ],
+        [
+          1,
+          67,
+          0
+        ],
+        [
+          2,
+          67,
+          0
+        ],
+        [
+          3,
+          67,
+          0
+        ],
+        [
+          4,
+          67,
+          0
+        ],
+        [
+          5,
+          67,
+          0
+        ],
+        [
+          6,
+          68,
+          0
+        ],
+        [
+          7,
+          68,
+          0
+        ],
+        [
+          8,
+          68,
+          0
+        ],
+        [
+          9,
+          68,
+          0
+        ],
+        [
+          10,
+          68,
+          0
+        ],
+        [
+          11,
+          67,
+          0
+        ],
+        [
+          12,
+          67,
+          0
+        ]
+      ],
+      "types": [
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN"
+      ],
+      "reached": true,
+      "visited": 13,
+      "waterMalusAfter": 8.0
+    },
+    {
+      "name": "happy_ghast_adult_pillar",
+      "mob": "happy_ghast",
+      "start": [
+        0.5,
+        66,
+        0.5
+      ],
+      "target": [
+        16,
+        66,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            8,
+            65,
+            -1
+          ],
+          "max": [
+            9,
+            76,
+            1
+          ],
+          "block": "stone"
+        }
+      ],
+      "evaluator": "fly",
+      "airborne": true,
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          66,
+          0
+        ],
+        [
+          1,
+          66,
+          0
+        ],
+        [
+          2,
+          66,
+          1
+        ],
+        [
+          3,
+          66,
+          2
+        ],
+        [
+          4,
+          66,
+          2
+        ],
+        [
+          5,
+          66,
+          2
+        ],
+        [
+          6,
+          66,
+          2
+        ],
+        [
+          7,
+          66,
+          2
+        ],
+        [
+          8,
+          66,
+          2
+        ],
+        [
+          9,
+          66,
+          2
+        ]
+      ],
+      "types": [
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN",
+        "OPEN"
+      ],
+      "reached": false,
+      "visited": 144,
+      "waterMalusAfter": 8.0
+    },
+    {
+      "name": "cod_open",
+      "mob": "cod",
+      "start": [
+        0.5,
+        68,
+        0.5
+      ],
+      "target": [
+        14,
+        70,
+        3
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -6,
+            65,
+            -6
+          ],
+          "max": [
+            20,
+            72,
+            6
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "airborne": true,
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          68,
+          0
+        ],
+        [
+          1,
+          68,
+          0
+        ],
+        [
+          2,
+          68,
+          0
+        ],
+        [
+          3,
+          68,
+          0
+        ],
+        [
+          4,
+          68,
+          0
+        ],
+        [
+          5,
+          68,
+          0
+        ],
+        [
+          6,
+          68,
+          1
+        ],
+        [
+          7,
+          68,
+          1
+        ],
+        [
+          8,
+          68,
+          1
+        ],
+        [
+          9,
+          68,
+          1
+        ],
+        [
+          10,
+          68,
+          2
+        ],
+        [
+          11,
+          68,
+          2
+        ],
+        [
+          12,
+          68,
+          2
+        ],
+        [
+          12,
+          69,
+          2
+        ],
+        [
+          13,
+          69,
+          3
+        ]
+      ],
+      "types": [
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER"
+      ],
+      "reached": false,
+      "visited": 215,
+      "waterMalusAfter": 0.0
+    },
+    {
+      "name": "cod_narrow",
+      "mob": "cod",
+      "start": [
+        0.5,
+        68,
+        0.5
+      ],
+      "target": [
+        12,
+        68,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -6,
+            65,
+            -6
+          ],
+          "max": [
+            20,
+            72,
+            6
+          ],
+          "block": "water"
+        },
+        {
+          "min": [
+            6,
+            65,
+            -6
+          ],
+          "max": [
+            6,
+            72,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            6,
+            68,
+            0
+          ],
+          "max": [
+            6,
+            68,
+            0
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "airborne": true,
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          68,
+          0
+        ],
+        [
+          1,
+          68,
+          0
+        ],
+        [
+          2,
+          68,
+          0
+        ],
+        [
+          3,
+          68,
+          0
+        ],
+        [
+          4,
+          68,
+          0
+        ],
+        [
+          5,
+          68,
+          0
+        ],
+        [
+          6,
+          68,
+          0
+        ],
+        [
+          7,
+          68,
+          0
+        ],
+        [
+          8,
+          68,
+          0
+        ],
+        [
+          9,
+          68,
+          0
+        ],
+        [
+          10,
+          68,
+          0
+        ],
+        [
+          11,
+          68,
+          0
+        ],
+        [
+          12,
+          68,
+          0
+        ]
+      ],
+      "types": [
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER"
+      ],
+      "reached": true,
+      "visited": 13,
+      "waterMalusAfter": 0.0
+    },
+    {
+      "name": "dolphin_open",
+      "mob": "dolphin",
+      "start": [
+        0.5,
+        68,
+        0.5
+      ],
+      "target": [
+        14,
+        70,
+        3
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -6,
+            65,
+            -6
+          ],
+          "max": [
+            20,
+            72,
+            6
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "airborne": true,
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          68,
+          0
+        ],
+        [
+          1,
+          68,
+          0
+        ],
+        [
+          2,
+          68,
+          0
+        ],
+        [
+          3,
+          68,
+          0
+        ],
+        [
+          4,
+          68,
+          0
+        ],
+        [
+          5,
+          68,
+          0
+        ],
+        [
+          6,
+          68,
+          1
+        ],
+        [
+          7,
+          68,
+          1
+        ],
+        [
+          8,
+          68,
+          1
+        ],
+        [
+          9,
+          68,
+          1
+        ],
+        [
+          10,
+          68,
+          2
+        ],
+        [
+          11,
+          68,
+          2
+        ],
+        [
+          12,
+          68,
+          2
+        ],
+        [
+          12,
+          69,
+          2
+        ],
+        [
+          13,
+          69,
+          3
+        ]
+      ],
+      "types": [
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER"
+      ],
+      "reached": false,
+      "visited": 215,
+      "waterMalusAfter": 0.0
+    },
+    {
+      "name": "dolphin_narrow",
+      "mob": "dolphin",
+      "start": [
+        0.5,
+        68,
+        0.5
+      ],
+      "target": [
+        12,
+        68,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -6,
+            65,
+            -6
+          ],
+          "max": [
+            20,
+            72,
+            6
+          ],
+          "block": "water"
+        },
+        {
+          "min": [
+            6,
+            65,
+            -6
+          ],
+          "max": [
+            6,
+            72,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            6,
+            68,
+            0
+          ],
+          "max": [
+            6,
+            68,
+            0
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "airborne": true,
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          68,
+          0
+        ],
+        [
+          1,
+          68,
+          0
+        ],
+        [
+          2,
+          68,
+          0
+        ],
+        [
+          3,
+          68,
+          0
+        ],
+        [
+          4,
+          68,
+          0
+        ],
+        [
+          5,
+          68,
+          0
+        ],
+        [
+          6,
+          68,
+          0
+        ],
+        [
+          7,
+          68,
+          0
+        ],
+        [
+          8,
+          68,
+          0
+        ],
+        [
+          9,
+          68,
+          0
+        ],
+        [
+          10,
+          68,
+          0
+        ],
+        [
+          11,
+          68,
+          0
+        ],
+        [
+          12,
+          68,
+          0
+        ]
+      ],
+      "types": [
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER"
+      ],
+      "reached": true,
+      "visited": 13,
+      "waterMalusAfter": 0.0
+    },
+    {
+      "name": "squid_open",
+      "mob": "squid",
+      "start": [
+        0.5,
+        68,
+        0.5
+      ],
+      "target": [
+        14,
+        70,
+        3
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -6,
+            65,
+            -6
+          ],
+          "max": [
+            20,
+            72,
+            6
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "airborne": true,
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          0
+        ],
+        [
+          5,
+          65,
+          0
+        ],
+        [
+          6,
+          65,
+          0
+        ],
+        [
+          7,
+          65,
+          1
+        ],
+        [
+          8,
+          65,
+          1
+        ],
+        [
+          9,
+          65,
+          1
+        ],
+        [
+          10,
+          65,
+          1
+        ],
+        [
+          11,
+          65,
+          1
+        ],
+        [
+          12,
+          65,
+          2
+        ]
+      ],
+      "types": [
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER"
+      ],
+      "reached": false,
+      "visited": 68,
+      "waterMalusAfter": 0.0
+    },
+    {
+      "name": "squid_narrow",
+      "mob": "squid",
+      "start": [
+        0.5,
+        68,
+        0.5
+      ],
+      "target": [
+        12,
+        68,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -6,
+            65,
+            -6
+          ],
+          "max": [
+            20,
+            72,
+            6
+          ],
+          "block": "water"
+        },
+        {
+          "min": [
+            6,
+            65,
+            -6
+          ],
+          "max": [
+            6,
+            72,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            6,
+            68,
+            0
+          ],
+          "max": [
+            6,
+            68,
+            0
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "airborne": true,
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          0
+        ],
+        [
+          5,
+          65,
+          0
+        ]
+      ],
+      "types": [
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER"
+      ],
+      "reached": false,
+      "visited": 71,
+      "waterMalusAfter": 0.0
+    },
+    {
+      "name": "guardian_open",
+      "mob": "guardian",
+      "start": [
+        0.5,
+        68,
+        0.5
+      ],
+      "target": [
+        14,
+        70,
+        3
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -6,
+            65,
+            -6
+          ],
+          "max": [
+            20,
+            72,
+            6
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "airborne": true,
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          68,
+          0
+        ],
+        [
+          1,
+          68,
+          0
+        ],
+        [
+          2,
+          68,
+          0
+        ],
+        [
+          3,
+          68,
+          0
+        ],
+        [
+          4,
+          68,
+          0
+        ],
+        [
+          5,
+          68,
+          0
+        ],
+        [
+          6,
+          68,
+          1
+        ],
+        [
+          7,
+          68,
+          1
+        ],
+        [
+          8,
+          68,
+          1
+        ],
+        [
+          9,
+          68,
+          1
+        ],
+        [
+          10,
+          68,
+          2
+        ],
+        [
+          11,
+          68,
+          2
+        ],
+        [
+          12,
+          68,
+          2
+        ],
+        [
+          12,
+          69,
+          2
+        ],
+        [
+          13,
+          69,
+          3
+        ]
+      ],
+      "types": [
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER"
+      ],
+      "reached": false,
+      "visited": 215,
+      "waterMalusAfter": 0.0
+    },
+    {
+      "name": "elder_guardian_narrow",
+      "mob": "elder_guardian",
+      "start": [
+        0.5,
+        68,
+        0.5
+      ],
+      "target": [
+        12,
+        68,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -6,
+            65,
+            -6
+          ],
+          "max": [
+            20,
+            72,
+            6
+          ],
+          "block": "water"
+        },
+        {
+          "min": [
+            6,
+            65,
+            -6
+          ],
+          "max": [
+            6,
+            72,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            6,
+            68,
+            0
+          ],
+          "max": [
+            6,
+            68,
+            0
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "airborne": true,
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          -1,
+          68,
+          -1
+        ],
+        [
+          0,
+          68,
+          -1
+        ],
+        [
+          1,
+          68,
+          -1
+        ],
+        [
+          2,
+          68,
+          -1
+        ],
+        [
+          3,
+          68,
+          -1
+        ],
+        [
+          4,
+          68,
+          0
+        ]
+      ],
+      "types": [
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER"
+      ],
+      "reached": false,
+      "visited": 255,
+      "waterMalusAfter": 0.0
+    },
+    {
+      "name": "tadpole_open",
+      "mob": "tadpole",
+      "start": [
+        0.5,
+        68,
+        0.5
+      ],
+      "target": [
+        14,
+        70,
+        3
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -6,
+            65,
+            -6
+          ],
+          "max": [
+            20,
+            72,
+            6
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "airborne": true,
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          68,
+          0
+        ],
+        [
+          1,
+          68,
+          0
+        ],
+        [
+          2,
+          68,
+          0
+        ],
+        [
+          3,
+          68,
+          0
+        ],
+        [
+          4,
+          68,
+          0
+        ],
+        [
+          5,
+          68,
+          0
+        ],
+        [
+          6,
+          68,
+          1
+        ],
+        [
+          7,
+          68,
+          1
+        ],
+        [
+          8,
+          68,
+          1
+        ],
+        [
+          9,
+          68,
+          1
+        ],
+        [
+          10,
+          68,
+          2
+        ],
+        [
+          11,
+          68,
+          2
+        ],
+        [
+          12,
+          68,
+          2
+        ],
+        [
+          12,
+          69,
+          2
+        ],
+        [
+          13,
+          69,
+          3
+        ]
+      ],
+      "types": [
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER"
+      ],
+      "reached": false,
+      "visited": 215,
+      "waterMalusAfter": 0.0
+    },
+    {
+      "name": "dolphin_breach",
+      "mob": "dolphin",
+      "start": [
+        0.5,
+        67,
+        0.5
+      ],
+      "target": [
+        10,
+        69,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -6,
+            65,
+            -6
+          ],
+          "max": [
+            20,
+            68,
+            6
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "airborne": true,
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          67,
+          0
+        ],
+        [
+          1,
+          67,
+          0
+        ],
+        [
+          2,
+          67,
+          0
+        ],
+        [
+          3,
+          67,
+          0
+        ],
+        [
+          4,
+          67,
+          0
+        ],
+        [
+          5,
+          67,
+          0
+        ],
+        [
+          6,
+          67,
+          0
+        ],
+        [
+          7,
+          67,
+          0
+        ],
+        [
+          8,
+          67,
+          0
+        ],
+        [
+          8,
+          68,
+          0
+        ],
+        [
+          9,
+          68,
+          0
+        ],
+        [
+          10,
+          68,
+          0
+        ],
+        [
+          10,
+          69,
+          0
+        ]
+      ],
+      "types": [
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "BREACH"
+      ],
+      "reached": true,
+      "visited": 213,
+      "waterMalusAfter": 0.0
+    },
+    {
+      "name": "cod_surface",
+      "mob": "cod",
+      "start": [
+        0.5,
+        67,
+        0.5
+      ],
+      "target": [
+        10,
+        69,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -6,
+            65,
+            -6
+          ],
+          "max": [
+            20,
+            68,
+            6
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "airborne": true,
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          67,
+          0
+        ],
+        [
+          1,
+          67,
+          0
+        ],
+        [
+          2,
+          67,
+          0
+        ],
+        [
+          3,
+          67,
+          0
+        ],
+        [
+          4,
+          67,
+          0
+        ],
+        [
+          5,
+          67,
+          0
+        ],
+        [
+          6,
+          67,
+          0
+        ],
+        [
+          7,
+          67,
+          0
+        ],
+        [
+          8,
+          67,
+          0
+        ],
+        [
+          8,
+          68,
+          0
+        ],
+        [
+          9,
+          68,
+          0
+        ],
+        [
+          10,
+          68,
+          0
+        ]
+      ],
+      "types": [
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER"
+      ],
+      "reached": false,
+      "visited": 212,
+      "waterMalusAfter": 0.0
+    },
+    {
+      "name": "dolphin_breach_forbidden",
+      "mob": "dolphin",
+      "start": [
+        0.5,
+        67,
+        0.5
+      ],
+      "target": [
+        10,
+        69,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -6,
+            65,
+            -6
+          ],
+          "max": [
+            20,
+            68,
+            6
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "malus": {
+        "BREACH": -1
+      },
+      "airborne": true,
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          67,
+          0
+        ],
+        [
+          1,
+          67,
+          0
+        ],
+        [
+          2,
+          67,
+          0
+        ],
+        [
+          3,
+          67,
+          0
+        ],
+        [
+          4,
+          67,
+          0
+        ],
+        [
+          5,
+          67,
+          0
+        ],
+        [
+          6,
+          67,
+          0
+        ],
+        [
+          7,
+          67,
+          0
+        ],
+        [
+          8,
+          67,
+          0
+        ],
+        [
+          8,
+          68,
+          0
+        ],
+        [
+          9,
+          68,
+          0
+        ],
+        [
+          10,
+          68,
+          0
+        ]
+      ],
+      "types": [
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER"
+      ],
+      "reached": false,
+      "visited": 212,
+      "waterMalusAfter": 0.0
+    },
+    {
+      "name": "turtle_across",
+      "mob": "turtle",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        16,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            4,
+            60,
+            -6
+          ],
+          "max": [
+            12,
+            61,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            4,
+            62,
+            -6
+          ],
+          "max": [
+            12,
+            64,
+            6
+          ],
+          "block": "water"
+        }
+      ],
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          64,
+          0
+        ],
+        [
+          5,
+          64,
+          0
+        ],
+        [
+          6,
+          64,
+          0
+        ],
+        [
+          7,
+          64,
+          0
+        ],
+        [
+          8,
+          64,
+          0
+        ],
+        [
+          9,
+          64,
+          0
+        ],
+        [
+          10,
+          64,
+          0
+        ],
+        [
+          11,
+          64,
+          0
+        ],
+        [
+          12,
+          65,
+          0
+        ],
+        [
+          13,
+          65,
+          0
+        ],
+        [
+          14,
+          65,
+          0
+        ],
+        [
+          15,
+          65,
+          0
+        ]
+      ],
+      "types": [
+        "WALKABLE",
+        "WALKABLE",
+        "WALKABLE",
+        "WATER_BORDER",
+        "WATER_BORDER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER_BORDER",
+        "WATER_BORDER",
+        "BIG_MOBS_CLOSE_TO_DANGER",
+        "WALKABLE",
+        "WALKABLE"
+      ],
+      "reached": false,
+      "visited": 255,
+      "waterMalusAfter": 0.0
+    },
+    {
+      "name": "turtle_from_water",
+      "mob": "turtle",
+      "start": [
+        8.5,
+        62.5,
+        0.5
+      ],
+      "target": [
+        16,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            4,
+            60,
+            -6
+          ],
+          "max": [
+            12,
+            61,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            4,
+            62,
+            -6
+          ],
+          "max": [
+            12,
+            64,
+            6
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          7,
+          63,
+          -1
+        ],
+        [
+          8,
+          63,
+          -1
+        ],
+        [
+          9,
+          63,
+          -1
+        ],
+        [
+          10,
+          63,
+          0
+        ],
+        [
+          10,
+          64,
+          0
+        ],
+        [
+          11,
+          64,
+          0
+        ],
+        [
+          12,
+          65,
+          0
+        ],
+        [
+          13,
+          65,
+          0
+        ],
+        [
+          14,
+          65,
+          0
+        ],
+        [
+          15,
+          65,
+          0
+        ],
+        [
+          16,
+          65,
+          0
+        ]
+      ],
+      "types": [
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER_BORDER",
+        "WATER_BORDER",
+        "BIG_MOBS_CLOSE_TO_DANGER",
+        "WALKABLE",
+        "WALKABLE",
+        "WALKABLE"
+      ],
+      "reached": true,
+      "visited": 182,
+      "waterMalusAfter": 0.0
+    },
+    {
+      "name": "frog_across",
+      "mob": "frog",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        16,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            4,
+            60,
+            -6
+          ],
+          "max": [
+            12,
+            61,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            4,
+            62,
+            -6
+          ],
+          "max": [
+            12,
+            64,
+            6
+          ],
+          "block": "water"
+        },
+        {
+          "min": [
+            8,
+            65,
+            2
+          ],
+          "max": [
+            8,
+            65,
+            2
+          ],
+          "block": "lily_pad"
+        }
+      ],
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          64,
+          0
+        ],
+        [
+          5,
+          64,
+          0
+        ],
+        [
+          6,
+          64,
+          0
+        ],
+        [
+          7,
+          64,
+          0
+        ],
+        [
+          8,
+          64,
+          0
+        ],
+        [
+          9,
+          64,
+          0
+        ],
+        [
+          10,
+          64,
+          0
+        ],
+        [
+          11,
+          64,
+          0
+        ]
+      ],
+      "types": [
+        "WALKABLE",
+        "WALKABLE",
+        "WALKABLE",
+        "WATER_BORDER",
+        "WATER_BORDER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER"
+      ],
+      "reached": false,
+      "visited": 119,
+      "waterMalusAfter": 0.0
+    },
+    {
+      "name": "axolotl_across",
+      "mob": "axolotl",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        16,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            4,
+            60,
+            -6
+          ],
+          "max": [
+            12,
+            61,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            4,
+            62,
+            -6
+          ],
+          "max": [
+            12,
+            64,
+            6
+          ],
+          "block": "water"
+        }
+      ],
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          64,
+          0
+        ],
+        [
+          5,
+          64,
+          0
+        ],
+        [
+          6,
+          64,
+          0
+        ],
+        [
+          7,
+          64,
+          0
+        ],
+        [
+          8,
+          64,
+          0
+        ],
+        [
+          9,
+          64,
+          0
+        ],
+        [
+          10,
+          64,
+          0
+        ],
+        [
+          11,
+          64,
+          0
+        ]
+      ],
+      "types": [
+        "WALKABLE",
+        "WALKABLE",
+        "WALKABLE",
+        "WATER_BORDER",
+        "WATER_BORDER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER"
+      ],
+      "reached": false,
+      "visited": 119,
+      "waterMalusAfter": 0.0
+    },
+    {
+      "name": "drowned_across",
+      "mob": "drowned",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        16,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            4,
+            60,
+            -6
+          ],
+          "max": [
+            12,
+            61,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            4,
+            62,
+            -6
+          ],
+          "max": [
+            12,
+            64,
+            6
+          ],
+          "block": "water"
+        }
+      ],
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          64,
+          0
+        ],
+        [
+          5,
+          64,
+          0
+        ],
+        [
+          6,
+          64,
+          0
+        ],
+        [
+          7,
+          64,
+          0
+        ],
+        [
+          8,
+          64,
+          0
+        ],
+        [
+          9,
+          64,
+          0
+        ],
+        [
+          10,
+          64,
+          0
+        ],
+        [
+          11,
+          64,
+          0
+        ]
+      ],
+      "types": [
+        "WALKABLE",
+        "WALKABLE",
+        "WALKABLE",
+        "WATER_BORDER",
+        "WATER_BORDER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER"
+      ],
+      "reached": false,
+      "visited": 118,
+      "waterMalusAfter": 0.0
+    },
+    {
+      "name": "drowned_from_water",
+      "mob": "drowned",
+      "start": [
+        8.5,
+        62.5,
+        0.5
+      ],
+      "target": [
+        16,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            4,
+            60,
+            -6
+          ],
+          "max": [
+            12,
+            61,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            4,
+            62,
+            -6
+          ],
+          "max": [
+            12,
+            64,
+            6
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          8,
+          63,
+          0
+        ],
+        [
+          9,
+          63,
+          0
+        ],
+        [
+          10,
+          63,
+          0
+        ],
+        [
+          11,
+          63,
+          0
+        ],
+        [
+          11,
+          64,
+          0
+        ],
+        [
+          12,
+          64,
+          0
+        ],
+        [
+          13,
+          65,
+          0
+        ],
+        [
+          14,
+          65,
+          0
+        ],
+        [
+          15,
+          65,
+          0
+        ],
+        [
+          16,
+          65,
+          0
+        ]
+      ],
+      "types": [
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER_BORDER",
+        "WATER_BORDER",
+        "WALKABLE",
+        "WALKABLE",
+        "WALKABLE"
+      ],
+      "reached": true,
+      "visited": 198,
+      "waterMalusAfter": 0.0
+    },
+    {
+      "name": "drowned_closed_door",
+      "mob": "drowned",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        18,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            4,
+            60,
+            -6
+          ],
+          "max": [
+            12,
+            61,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            4,
+            62,
+            -6
+          ],
+          "max": [
+            12,
+            64,
+            6
+          ],
+          "block": "water"
+        },
+        {
+          "min": [
+            14,
+            65,
+            -6
+          ],
+          "max": [
+            14,
+            67,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            14,
+            65,
+            0
+          ],
+          "max": [
+            14,
+            65,
+            0
+          ],
+          "block": "oak_door[half\u003dlower,facing\u003deast]"
+        },
+        {
+          "min": [
+            14,
+            66,
+            0
+          ],
+          "max": [
+            14,
+            66,
+            0
+          ],
+          "block": "oak_door[half\u003dupper,facing\u003deast]"
+        }
+      ],
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          64,
+          0
+        ],
+        [
+          5,
+          64,
+          0
+        ],
+        [
+          6,
+          64,
+          0
+        ],
+        [
+          7,
+          64,
+          0
+        ],
+        [
+          8,
+          64,
+          0
+        ],
+        [
+          9,
+          64,
+          0
+        ],
+        [
+          10,
+          64,
+          0
+        ],
+        [
+          11,
+          64,
+          0
+        ]
+      ],
+      "types": [
+        "WALKABLE",
+        "WALKABLE",
+        "WALKABLE",
+        "WATER_BORDER",
+        "WATER_BORDER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER"
+      ],
+      "reached": false,
+      "visited": 118,
+      "waterMalusAfter": 0.0
+    },
+    {
+      "name": "drowned_opens_door",
+      "mob": "drowned",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        18,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            4,
+            60,
+            -6
+          ],
+          "max": [
+            12,
+            61,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            4,
+            62,
+            -6
+          ],
+          "max": [
+            12,
+            64,
+            6
+          ],
+          "block": "water"
+        },
+        {
+          "min": [
+            14,
+            65,
+            -6
+          ],
+          "max": [
+            14,
+            67,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            14,
+            65,
+            0
+          ],
+          "max": [
+            14,
+            65,
+            0
+          ],
+          "block": "oak_door[half\u003dlower,facing\u003deast]"
+        },
+        {
+          "min": [
+            14,
+            66,
+            0
+          ],
+          "max": [
+            14,
+            66,
+            0
+          ],
+          "block": "oak_door[half\u003dupper,facing\u003deast]"
+        }
+      ],
+      "canOpenDoors": true,
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": true,
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          64,
+          0
+        ],
+        [
+          5,
+          64,
+          0
+        ],
+        [
+          6,
+          64,
+          0
+        ],
+        [
+          7,
+          64,
+          0
+        ],
+        [
+          8,
+          64,
+          0
+        ],
+        [
+          9,
+          64,
+          0
+        ],
+        [
+          10,
+          64,
+          0
+        ],
+        [
+          11,
+          64,
+          0
+        ]
+      ],
+      "types": [
+        "WALKABLE",
+        "WALKABLE",
+        "WALKABLE",
+        "WATER_BORDER",
+        "WATER_BORDER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER"
+      ],
+      "reached": false,
+      "visited": 118,
+      "waterMalusAfter": 0.0
+    },
+    {
+      "name": "turtle_open_door",
+      "mob": "turtle",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        18,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            4,
+            60,
+            -6
+          ],
+          "max": [
+            12,
+            61,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            4,
+            62,
+            -6
+          ],
+          "max": [
+            12,
+            64,
+            6
+          ],
+          "block": "water"
+        },
+        {
+          "min": [
+            14,
+            65,
+            -6
+          ],
+          "max": [
+            14,
+            67,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            14,
+            65,
+            0
+          ],
+          "max": [
+            14,
+            65,
+            0
+          ],
+          "block": "oak_door[half\u003dlower,facing\u003deast,open\u003dtrue]"
+        },
+        {
+          "min": [
+            14,
+            66,
+            0
+          ],
+          "max": [
+            14,
+            66,
+            0
+          ],
+          "block": "oak_door[half\u003dupper,facing\u003deast,open\u003dtrue]"
+        }
+      ],
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          64,
+          0
+        ],
+        [
+          5,
+          64,
+          0
+        ],
+        [
+          6,
+          64,
+          0
+        ],
+        [
+          7,
+          64,
+          0
+        ],
+        [
+          8,
+          64,
+          0
+        ],
+        [
+          9,
+          64,
+          0
+        ],
+        [
+          10,
+          64,
+          0
+        ],
+        [
+          11,
+          64,
+          0
+        ],
+        [
+          12,
+          65,
+          0
+        ]
+      ],
+      "types": [
+        "WALKABLE",
+        "WALKABLE",
+        "WALKABLE",
+        "WATER_BORDER",
+        "WATER_BORDER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER_BORDER",
+        "WATER_BORDER"
+      ],
+      "reached": false,
+      "visited": 255,
+      "waterMalusAfter": 0.0
+    },
+    {
+      "name": "axolotl_water_malus_reset",
+      "mob": "axolotl",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        16,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            4,
+            60,
+            -6
+          ],
+          "max": [
+            12,
+            61,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            4,
+            62,
+            -6
+          ],
+          "max": [
+            12,
+            64,
+            6
+          ],
+          "block": "water"
+        }
+      ],
+      "malus": {
+        "WATER": 8
+      },
+      "effectiveCanFloat": false,
+      "effectiveCanOpenDoors": false,
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          64,
+          0
+        ],
+        [
+          5,
+          64,
+          0
+        ],
+        [
+          6,
+          64,
+          0
+        ],
+        [
+          7,
+          64,
+          0
+        ],
+        [
+          8,
+          64,
+          0
+        ],
+        [
+          9,
+          64,
+          0
+        ],
+        [
+          10,
+          64,
+          0
+        ],
+        [
+          11,
+          64,
+          0
+        ]
+      ],
+      "types": [
+        "WALKABLE",
+        "WALKABLE",
+        "WALKABLE",
+        "WATER_BORDER",
+        "WATER_BORDER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER",
+        "WATER"
+      ],
+      "reached": false,
+      "visited": 119,
+      "waterMalusAfter": 0.0
+    }
+  ],
+  "requests": [
+    {
+      "name": "bee_follow",
+      "mob": "bee",
+      "start": [
+        0.5,
+        66,
+        0.5
+      ],
+      "request": [
+        8.5,
+        66,
+        0.5
+      ],
+      "reach": 0,
+      "fills": [],
+      "steps": [
+        {
+          "name": "first",
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              66,
+              0
+            ],
+            [
+              1,
+              66,
+              0
+            ],
+            [
+              2,
+              66,
+              0
+            ],
+            [
+              3,
+              66,
+              0
+            ],
+            [
+              4,
+              66,
+              0
+            ],
+            [
+              5,
+              66,
+              0
+            ],
+            [
+              6,
+              66,
+              0
+            ],
+            [
+              7,
+              66,
+              0
+            ],
+            [
+              8,
+              66,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 1,
+          "done": false,
+          "target": [
+            8,
+            66,
+            0
+          ],
+          "wanted": [
+            1.5,
+            66.0,
+            0.5
+          ]
+        },
+        {
+          "name": "near_next",
+          "position": [
+            1.6,
+            66,
+            0.5
+          ],
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              66,
+              0
+            ],
+            [
+              1,
+              66,
+              0
+            ],
+            [
+              2,
+              66,
+              0
+            ],
+            [
+              3,
+              66,
+              0
+            ],
+            [
+              4,
+              66,
+              0
+            ],
+            [
+              5,
+              66,
+              0
+            ],
+            [
+              6,
+              66,
+              0
+            ],
+            [
+              7,
+              66,
+              0
+            ],
+            [
+              8,
+              66,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 2,
+          "done": false,
+          "target": [
+            8,
+            66,
+            0
+          ],
+          "wanted": [
+            2.5,
+            66.0,
+            0.5
+          ]
+        },
+        {
+          "name": "midway",
+          "position": [
+            4.4,
+            66.2,
+            0.5
+          ],
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              66,
+              0
+            ],
+            [
+              1,
+              66,
+              0
+            ],
+            [
+              2,
+              66,
+              0
+            ],
+            [
+              3,
+              66,
+              0
+            ],
+            [
+              4,
+              66,
+              0
+            ],
+            [
+              5,
+              66,
+              0
+            ],
+            [
+              6,
+              66,
+              0
+            ],
+            [
+              7,
+              66,
+              0
+            ],
+            [
+              8,
+              66,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 3,
+          "done": false,
+          "target": [
+            8,
+            66,
+            0
+          ],
+          "wanted": [
+            3.5,
+            66.0,
+            0.5
+          ]
+        },
+        {
+          "name": "past_middle",
+          "position": [
+            5.2,
+            66,
+            0.5
+          ],
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              66,
+              0
+            ],
+            [
+              1,
+              66,
+              0
+            ],
+            [
+              2,
+              66,
+              0
+            ],
+            [
+              3,
+              66,
+              0
+            ],
+            [
+              4,
+              66,
+              0
+            ],
+            [
+              5,
+              66,
+              0
+            ],
+            [
+              6,
+              66,
+              0
+            ],
+            [
+              7,
+              66,
+              0
+            ],
+            [
+              8,
+              66,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 4,
+          "done": false,
+          "target": [
+            8,
+            66,
+            0
+          ],
+          "wanted": [
+            4.5,
+            66.0,
+            0.5
+          ]
+        }
+      ],
+      "airborne": true,
+      "nodes": [
+        [
+          0,
+          66,
+          0
+        ],
+        [
+          1,
+          66,
+          0
+        ],
+        [
+          2,
+          66,
+          0
+        ],
+        [
+          3,
+          66,
+          0
+        ],
+        [
+          4,
+          66,
+          0
+        ],
+        [
+          5,
+          66,
+          0
+        ],
+        [
+          6,
+          66,
+          0
+        ],
+        [
+          7,
+          66,
+          0
+        ],
+        [
+          8,
+          66,
+          0
+        ]
+      ],
+      "reached": true,
+      "next": 0,
+      "done": false,
+      "target": [
+        8,
+        66,
+        0
+      ],
+      "wanted": null
+    },
+    {
+      "name": "bee_follow_gap",
+      "mob": "bee",
+      "start": [
+        0.5,
+        67,
+        0.5
+      ],
+      "request": [
+        8.5,
+        67,
+        0.5
+      ],
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            4,
+            65,
+            -6
+          ],
+          "max": [
+            4,
+            72,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            4,
+            67,
+            0
+          ],
+          "max": [
+            4,
+            67,
+            0
+          ],
+          "block": "air"
+        }
+      ],
+      "steps": [
+        {
+          "name": "first",
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              67,
+              0
+            ],
+            [
+              1,
+              67,
+              0
+            ],
+            [
+              2,
+              67,
+              0
+            ],
+            [
+              3,
+              67,
+              0
+            ],
+            [
+              4,
+              67,
+              0
+            ],
+            [
+              5,
+              67,
+              0
+            ],
+            [
+              6,
+              67,
+              0
+            ],
+            [
+              7,
+              67,
+              0
+            ],
+            [
+              8,
+              67,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 1,
+          "done": false,
+          "target": [
+            8,
+            67,
+            0
+          ],
+          "wanted": [
+            1.5,
+            67.0,
+            0.5
+          ]
+        },
+        {
+          "name": "behind_wall",
+          "position": [
+            2.4,
+            67,
+            2.5
+          ],
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              67,
+              0
+            ],
+            [
+              1,
+              67,
+              0
+            ],
+            [
+              2,
+              67,
+              0
+            ],
+            [
+              3,
+              67,
+              0
+            ],
+            [
+              4,
+              67,
+              0
+            ],
+            [
+              5,
+              67,
+              0
+            ],
+            [
+              6,
+              67,
+              0
+            ],
+            [
+              7,
+              67,
+              0
+            ],
+            [
+              8,
+              67,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 1,
+          "done": false,
+          "target": [
+            8,
+            67,
+            0
+          ],
+          "wanted": [
+            1.5,
+            67.0,
+            0.5
+          ]
+        },
+        {
+          "name": "at_gap",
+          "position": [
+            3.6,
+            67,
+            0.5
+          ],
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              67,
+              0
+            ],
+            [
+              1,
+              67,
+              0
+            ],
+            [
+              2,
+              67,
+              0
+            ],
+            [
+              3,
+              67,
+              0
+            ],
+            [
+              4,
+              67,
+              0
+            ],
+            [
+              5,
+              67,
+              0
+            ],
+            [
+              6,
+              67,
+              0
+            ],
+            [
+              7,
+              67,
+              0
+            ],
+            [
+              8,
+              67,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 1,
+          "done": false,
+          "target": [
+            8,
+            67,
+            0
+          ],
+          "wanted": [
+            1.5,
+            67.0,
+            0.5
+          ]
+        },
+        {
+          "name": "through",
+          "position": [
+            4.6,
+            67.1,
+            0.5
+          ],
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              67,
+              0
+            ],
+            [
+              1,
+              67,
+              0
+            ],
+            [
+              2,
+              67,
+              0
+            ],
+            [
+              3,
+              67,
+              0
+            ],
+            [
+              4,
+              67,
+              0
+            ],
+            [
+              5,
+              67,
+              0
+            ],
+            [
+              6,
+              67,
+              0
+            ],
+            [
+              7,
+              67,
+              0
+            ],
+            [
+              8,
+              67,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 1,
+          "done": false,
+          "target": [
+            8,
+            67,
+            0
+          ],
+          "wanted": [
+            1.5,
+            67.0,
+            0.5
+          ]
+        }
+      ],
+      "airborne": true,
+      "nodes": [
+        [
+          0,
+          67,
+          0
+        ],
+        [
+          1,
+          67,
+          0
+        ],
+        [
+          2,
+          67,
+          0
+        ],
+        [
+          3,
+          67,
+          0
+        ],
+        [
+          4,
+          67,
+          0
+        ],
+        [
+          5,
+          67,
+          0
+        ],
+        [
+          6,
+          67,
+          0
+        ],
+        [
+          7,
+          67,
+          0
+        ],
+        [
+          8,
+          67,
+          0
+        ]
+      ],
+      "reached": true,
+      "next": 0,
+      "done": false,
+      "target": [
+        8,
+        67,
+        0
+      ],
+      "wanted": null
+    },
+    {
+      "name": "parrot_follow_over_water",
+      "mob": "parrot",
+      "start": [
+        0.5,
+        67.2,
+        0.5
+      ],
+      "request": [
+        8.5,
+        67,
+        0.5
+      ],
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -3,
+            65,
+            -3
+          ],
+          "max": [
+            3,
+            66,
+            3
+          ],
+          "block": "water"
+        }
+      ],
+      "steps": [
+        {
+          "name": "first",
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              67,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              67,
+              0
+            ],
+            [
+              8,
+              67,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 1,
+          "done": false,
+          "target": [
+            8,
+            67,
+            0
+          ],
+          "wanted": [
+            1.5,
+            68.0,
+            0.5
+          ]
+        },
+        {
+          "name": "skimming",
+          "position": [
+            1.4,
+            67.3,
+            0.5
+          ],
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              67,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              67,
+              0
+            ],
+            [
+              8,
+              67,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 2,
+          "done": false,
+          "target": [
+            8,
+            67,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ]
+        }
+      ],
+      "airborne": true,
+      "nodes": [
+        [
+          0,
+          67,
+          0
+        ],
+        [
+          1,
+          68,
+          0
+        ],
+        [
+          2,
+          68,
+          0
+        ],
+        [
+          3,
+          68,
+          0
+        ],
+        [
+          4,
+          68,
+          0
+        ],
+        [
+          5,
+          68,
+          0
+        ],
+        [
+          6,
+          68,
+          0
+        ],
+        [
+          7,
+          67,
+          0
+        ],
+        [
+          8,
+          67,
+          0
+        ]
+      ],
+      "reached": true,
+      "next": 0,
+      "done": false,
+      "target": [
+        8,
+        67,
+        0
+      ],
+      "wanted": null
+    },
+    {
+      "name": "cod_follow",
+      "mob": "cod",
+      "start": [
+        0.5,
+        68,
+        0.5
+      ],
+      "request": [
+        10.5,
+        70,
+        0.5
+      ],
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -6,
+            65,
+            -6
+          ],
+          "max": [
+            20,
+            72,
+            6
+          ],
+          "block": "water"
+        }
+      ],
+      "steps": [
+        {
+          "name": "first",
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              8,
+              69,
+              0
+            ],
+            [
+              9,
+              69,
+              0
+            ],
+            [
+              9,
+              70,
+              0
+            ],
+            [
+              10,
+              70,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 1,
+          "done": false,
+          "target": [
+            10,
+            70,
+            0
+          ],
+          "wanted": [
+            1.5,
+            68.0,
+            0.5
+          ]
+        },
+        {
+          "name": "vertical_near",
+          "position": [
+            1.5,
+            68.6,
+            0.5
+          ],
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              8,
+              69,
+              0
+            ],
+            [
+              9,
+              69,
+              0
+            ],
+            [
+              9,
+              70,
+              0
+            ],
+            [
+              10,
+              70,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 2,
+          "done": false,
+          "target": [
+            10,
+            70,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ]
+        },
+        {
+          "name": "vertical_close",
+          "position": [
+            1.5,
+            68.3,
+            0.5
+          ],
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              8,
+              69,
+              0
+            ],
+            [
+              9,
+              69,
+              0
+            ],
+            [
+              9,
+              70,
+              0
+            ],
+            [
+              10,
+              70,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 3,
+          "done": false,
+          "target": [
+            10,
+            70,
+            0
+          ],
+          "wanted": [
+            3.5,
+            68.0,
+            0.5
+          ]
+        },
+        {
+          "name": "cutting",
+          "position": [
+            2.7,
+            68.8,
+            0.5
+          ],
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              8,
+              69,
+              0
+            ],
+            [
+              9,
+              69,
+              0
+            ],
+            [
+              9,
+              70,
+              0
+            ],
+            [
+              10,
+              70,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 4,
+          "done": false,
+          "target": [
+            10,
+            70,
+            0
+          ],
+          "wanted": [
+            4.5,
+            68.0,
+            0.5
+          ]
+        }
+      ],
+      "inWater": true,
+      "airborne": true,
+      "nodes": [
+        [
+          0,
+          68,
+          0
+        ],
+        [
+          1,
+          68,
+          0
+        ],
+        [
+          2,
+          68,
+          0
+        ],
+        [
+          3,
+          68,
+          0
+        ],
+        [
+          4,
+          68,
+          0
+        ],
+        [
+          5,
+          68,
+          0
+        ],
+        [
+          6,
+          68,
+          0
+        ],
+        [
+          7,
+          68,
+          0
+        ],
+        [
+          8,
+          68,
+          0
+        ],
+        [
+          8,
+          69,
+          0
+        ],
+        [
+          9,
+          69,
+          0
+        ],
+        [
+          9,
+          70,
+          0
+        ],
+        [
+          10,
+          70,
+          0
+        ]
+      ],
+      "reached": true,
+      "next": 0,
+      "done": false,
+      "target": [
+        10,
+        70,
+        0
+      ],
+      "wanted": null
+    },
+    {
+      "name": "cod_follow_narrow",
+      "mob": "cod",
+      "start": [
+        0.5,
+        68,
+        0.5
+      ],
+      "request": [
+        12.5,
+        68,
+        0.5
+      ],
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -6,
+            65,
+            -6
+          ],
+          "max": [
+            20,
+            72,
+            6
+          ],
+          "block": "water"
+        },
+        {
+          "min": [
+            6,
+            65,
+            -6
+          ],
+          "max": [
+            6,
+            72,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            6,
+            68,
+            0
+          ],
+          "max": [
+            6,
+            68,
+            0
+          ],
+          "block": "water"
+        }
+      ],
+      "steps": [
+        {
+          "name": "first",
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 1,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            1.5,
+            68.0,
+            0.5
+          ]
+        },
+        {
+          "name": "off_line",
+          "position": [
+            3.5,
+            67.5,
+            3.5
+          ],
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 1,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            1.5,
+            68.0,
+            0.5
+          ]
+        },
+        {
+          "name": "before_hole",
+          "position": [
+            5.4,
+            68,
+            0.5
+          ],
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 1,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            1.5,
+            68.0,
+            0.5
+          ]
+        }
+      ],
+      "inWater": true,
+      "airborne": true,
+      "nodes": [
+        [
+          0,
+          68,
+          0
+        ],
+        [
+          1,
+          68,
+          0
+        ],
+        [
+          2,
+          68,
+          0
+        ],
+        [
+          3,
+          68,
+          0
+        ],
+        [
+          4,
+          68,
+          0
+        ],
+        [
+          5,
+          68,
+          0
+        ],
+        [
+          6,
+          68,
+          0
+        ],
+        [
+          7,
+          68,
+          0
+        ],
+        [
+          8,
+          68,
+          0
+        ],
+        [
+          9,
+          68,
+          0
+        ],
+        [
+          10,
+          68,
+          0
+        ],
+        [
+          11,
+          68,
+          0
+        ],
+        [
+          12,
+          68,
+          0
+        ]
+      ],
+      "reached": true,
+      "next": 0,
+      "done": false,
+      "target": [
+        12,
+        68,
+        0
+      ],
+      "wanted": null
+    },
+    {
+      "name": "cod_out_of_water",
+      "mob": "cod",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "request": [
+        6.5,
+        65,
+        0.5
+      ],
+      "reach": 0,
+      "fills": [],
+      "steps": [
+        {
+          "name": "first",
+          "ticks": 1,
+          "nodes": null,
+          "reached": null,
+          "next": null,
+          "done": true,
+          "target": null,
+          "wanted": null
+        }
+      ],
+      "nodes": null,
+      "reached": null,
+      "next": null,
+      "done": true,
+      "target": null,
+      "wanted": null
+    },
+    {
+      "name": "dolphin_follow_surface",
+      "mob": "dolphin",
+      "start": [
+        0.5,
+        67,
+        0.5
+      ],
+      "request": [
+        10.5,
+        69,
+        0.5
+      ],
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -6,
+            65,
+            -6
+          ],
+          "max": [
+            20,
+            68,
+            6
+          ],
+          "block": "water"
+        }
+      ],
+      "steps": [
+        {
+          "name": "first",
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              67,
+              0
+            ],
+            [
+              1,
+              67,
+              0
+            ],
+            [
+              2,
+              67,
+              0
+            ],
+            [
+              3,
+              67,
+              0
+            ],
+            [
+              4,
+              67,
+              0
+            ],
+            [
+              5,
+              67,
+              0
+            ],
+            [
+              6,
+              67,
+              0
+            ],
+            [
+              7,
+              67,
+              0
+            ],
+            [
+              8,
+              67,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              10,
+              69,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 1,
+          "done": false,
+          "target": [
+            10,
+            69,
+            0
+          ],
+          "wanted": [
+            1.5,
+            67.0,
+            0.5
+          ]
+        },
+        {
+          "name": "rising",
+          "position": [
+            2.5,
+            68.2,
+            0.5
+          ],
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              67,
+              0
+            ],
+            [
+              1,
+              67,
+              0
+            ],
+            [
+              2,
+              67,
+              0
+            ],
+            [
+              3,
+              67,
+              0
+            ],
+            [
+              4,
+              67,
+              0
+            ],
+            [
+              5,
+              67,
+              0
+            ],
+            [
+              6,
+              67,
+              0
+            ],
+            [
+              7,
+              67,
+              0
+            ],
+            [
+              8,
+              67,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              10,
+              69,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 2,
+          "done": false,
+          "target": [
+            10,
+            69,
+            0
+          ],
+          "wanted": [
+            2.5,
+            67.0,
+            0.5
+          ]
+        }
+      ],
+      "inWater": true,
+      "airborne": true,
+      "nodes": [
+        [
+          0,
+          67,
+          0
+        ],
+        [
+          1,
+          67,
+          0
+        ],
+        [
+          2,
+          67,
+          0
+        ],
+        [
+          3,
+          67,
+          0
+        ],
+        [
+          4,
+          67,
+          0
+        ],
+        [
+          5,
+          67,
+          0
+        ],
+        [
+          6,
+          67,
+          0
+        ],
+        [
+          7,
+          67,
+          0
+        ],
+        [
+          8,
+          67,
+          0
+        ],
+        [
+          8,
+          68,
+          0
+        ],
+        [
+          9,
+          68,
+          0
+        ],
+        [
+          10,
+          68,
+          0
+        ],
+        [
+          10,
+          69,
+          0
+        ]
+      ],
+      "reached": true,
+      "next": 0,
+      "done": false,
+      "target": [
+        10,
+        69,
+        0
+      ],
+      "wanted": null
+    },
+    {
+      "name": "turtle_follow",
+      "mob": "turtle",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "request": [
+        16.5,
+        65,
+        0.5
+      ],
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            4,
+            60,
+            -6
+          ],
+          "max": [
+            12,
+            61,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            4,
+            62,
+            -6
+          ],
+          "max": [
+            12,
+            64,
+            6
+          ],
+          "block": "water"
+        }
+      ],
+      "steps": [
+        {
+          "name": "first",
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              65,
+              0
+            ],
+            [
+              1,
+              65,
+              0
+            ],
+            [
+              2,
+              65,
+              0
+            ],
+            [
+              3,
+              65,
+              0
+            ],
+            [
+              4,
+              64,
+              0
+            ],
+            [
+              5,
+              64,
+              0
+            ],
+            [
+              6,
+              64,
+              0
+            ],
+            [
+              7,
+              64,
+              0
+            ],
+            [
+              8,
+              64,
+              0
+            ],
+            [
+              9,
+              64,
+              0
+            ],
+            [
+              10,
+              64,
+              0
+            ],
+            [
+              11,
+              64,
+              0
+            ],
+            [
+              12,
+              65,
+              0
+            ],
+            [
+              13,
+              65,
+              0
+            ],
+            [
+              14,
+              65,
+              0
+            ],
+            [
+              15,
+              65,
+              0
+            ]
+          ],
+          "reached": false,
+          "next": 1,
+          "done": false,
+          "target": [
+            16,
+            65,
+            0
+          ],
+          "wanted": [
+            2.0,
+            65.0,
+            1.0
+          ]
+        },
+        {
+          "name": "shore",
+          "position": [
+            3.5,
+            65,
+            0.5
+          ],
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              65,
+              0
+            ],
+            [
+              1,
+              65,
+              0
+            ],
+            [
+              2,
+              65,
+              0
+            ],
+            [
+              3,
+              65,
+              0
+            ],
+            [
+              4,
+              64,
+              0
+            ],
+            [
+              5,
+              64,
+              0
+            ],
+            [
+              6,
+              64,
+              0
+            ],
+            [
+              7,
+              64,
+              0
+            ],
+            [
+              8,
+              64,
+              0
+            ],
+            [
+              9,
+              64,
+              0
+            ],
+            [
+              10,
+              64,
+              0
+            ],
+            [
+              11,
+              64,
+              0
+            ],
+            [
+              12,
+              65,
+              0
+            ],
+            [
+              13,
+              65,
+              0
+            ],
+            [
+              14,
+              65,
+              0
+            ],
+            [
+              15,
+              65,
+              0
+            ]
+          ],
+          "reached": false,
+          "next": 1,
+          "done": false,
+          "target": [
+            16,
+            65,
+            0
+          ],
+          "wanted": [
+            2.0,
+            65.0,
+            1.0
+          ]
+        },
+        {
+          "name": "swimming",
+          "position": [
+            6.5,
+            63.2,
+            0.5
+          ],
+          "onGround": false,
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              65,
+              0
+            ],
+            [
+              1,
+              65,
+              0
+            ],
+            [
+              2,
+              65,
+              0
+            ],
+            [
+              3,
+              65,
+              0
+            ],
+            [
+              4,
+              64,
+              0
+            ],
+            [
+              5,
+              64,
+              0
+            ],
+            [
+              6,
+              64,
+              0
+            ],
+            [
+              7,
+              64,
+              0
+            ],
+            [
+              8,
+              64,
+              0
+            ],
+            [
+              9,
+              64,
+              0
+            ],
+            [
+              10,
+              64,
+              0
+            ],
+            [
+              11,
+              64,
+              0
+            ],
+            [
+              12,
+              65,
+              0
+            ],
+            [
+              13,
+              65,
+              0
+            ],
+            [
+              14,
+              65,
+              0
+            ],
+            [
+              15,
+              65,
+              0
+            ]
+          ],
+          "reached": false,
+          "next": 1,
+          "done": false,
+          "target": [
+            16,
+            65,
+            0
+          ],
+          "wanted": [
+            2.0,
+            65.0,
+            1.0
+          ]
+        }
+      ],
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          64,
+          0
+        ],
+        [
+          5,
+          64,
+          0
+        ],
+        [
+          6,
+          64,
+          0
+        ],
+        [
+          7,
+          64,
+          0
+        ],
+        [
+          8,
+          64,
+          0
+        ],
+        [
+          9,
+          64,
+          0
+        ],
+        [
+          10,
+          64,
+          0
+        ],
+        [
+          11,
+          64,
+          0
+        ],
+        [
+          12,
+          65,
+          0
+        ],
+        [
+          13,
+          65,
+          0
+        ],
+        [
+          14,
+          65,
+          0
+        ],
+        [
+          15,
+          65,
+          0
+        ]
+      ],
+      "reached": false,
+      "next": 0,
+      "done": false,
+      "target": [
+        16,
+        65,
+        0
+      ],
+      "wanted": null
+    },
+    {
+      "name": "frog_follow",
+      "mob": "frog",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "request": [
+        16.5,
+        65,
+        0.5
+      ],
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            4,
+            60,
+            -6
+          ],
+          "max": [
+            12,
+            61,
+            6
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            4,
+            62,
+            -6
+          ],
+          "max": [
+            12,
+            64,
+            6
+          ],
+          "block": "water"
+        },
+        {
+          "min": [
+            8,
+            65,
+            2
+          ],
+          "max": [
+            8,
+            65,
+            2
+          ],
+          "block": "lily_pad"
+        }
+      ],
+      "steps": [
+        {
+          "name": "first",
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              65,
+              0
+            ],
+            [
+              1,
+              65,
+              0
+            ],
+            [
+              2,
+              65,
+              0
+            ],
+            [
+              3,
+              65,
+              0
+            ],
+            [
+              4,
+              64,
+              0
+            ],
+            [
+              5,
+              64,
+              0
+            ],
+            [
+              6,
+              64,
+              0
+            ],
+            [
+              7,
+              64,
+              0
+            ],
+            [
+              8,
+              64,
+              0
+            ],
+            [
+              9,
+              64,
+              0
+            ],
+            [
+              10,
+              64,
+              0
+            ],
+            [
+              11,
+              64,
+              0
+            ]
+          ],
+          "reached": false,
+          "next": 1,
+          "done": false,
+          "target": [
+            16,
+            65,
+            0
+          ],
+          "wanted": [
+            1.5,
+            65.0,
+            0.5
+          ]
+        },
+        {
+          "name": "shore",
+          "position": [
+            3.5,
+            65,
+            0.5
+          ],
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              65,
+              0
+            ],
+            [
+              1,
+              65,
+              0
+            ],
+            [
+              2,
+              65,
+              0
+            ],
+            [
+              3,
+              65,
+              0
+            ],
+            [
+              4,
+              64,
+              0
+            ],
+            [
+              5,
+              64,
+              0
+            ],
+            [
+              6,
+              64,
+              0
+            ],
+            [
+              7,
+              64,
+              0
+            ],
+            [
+              8,
+              64,
+              0
+            ],
+            [
+              9,
+              64,
+              0
+            ],
+            [
+              10,
+              64,
+              0
+            ],
+            [
+              11,
+              64,
+              0
+            ]
+          ],
+          "reached": false,
+          "next": 1,
+          "done": false,
+          "target": [
+            16,
+            65,
+            0
+          ],
+          "wanted": [
+            1.5,
+            65.0,
+            0.5
+          ]
+        }
+      ],
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          64,
+          0
+        ],
+        [
+          5,
+          64,
+          0
+        ],
+        [
+          6,
+          64,
+          0
+        ],
+        [
+          7,
+          64,
+          0
+        ],
+        [
+          8,
+          64,
+          0
+        ],
+        [
+          9,
+          64,
+          0
+        ],
+        [
+          10,
+          64,
+          0
+        ],
+        [
+          11,
+          64,
+          0
+        ]
+      ],
+      "reached": false,
+      "next": 0,
+      "done": false,
+      "target": [
+        16,
+        65,
+        0
+      ],
+      "wanted": null
+    },
+    {
+      "name": "zombie_cauldron",
+      "mob": "zombie",
+      "start": [
+        0.5,
+        65.3125,
+        0.5
+      ],
+      "request": [
+        6.5,
+        65,
+        0.5
+      ],
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            0,
+            65,
+            0
+          ],
+          "max": [
+            0,
+            65,
+            0
+          ],
+          "block": "cauldron"
+        }
+      ],
+      "steps": [
+        {
+          "name": "first",
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              66,
+              0
+            ],
+            [
+              1,
+              66,
+              0
+            ],
+            [
+              2,
+              65,
+              0
+            ],
+            [
+              3,
+              65,
+              0
+            ],
+            [
+              4,
+              65,
+              0
+            ],
+            [
+              5,
+              65,
+              0
+            ],
+            [
+              6,
+              65,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 1,
+          "done": false,
+          "target": [
+            6,
+            65,
+            0
+          ],
+          "wanted": [
+            1.5,
+            66.0,
+            0.5
+          ]
+        }
+      ],
+      "nodes": [
+        [
+          0,
+          66,
+          0
+        ],
+        [
+          1,
+          66,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          0
+        ],
+        [
+          5,
+          65,
+          0
+        ],
+        [
+          6,
+          65,
+          0
+        ]
+      ],
+      "reached": true,
+      "next": 0,
+      "done": false,
+      "target": [
+        6,
+        65,
+        0
+      ],
+      "wanted": null
+    },
+    {
+      "name": "parrot_cauldron",
+      "mob": "parrot",
+      "start": [
+        0.5,
+        65.3125,
+        0.5
+      ],
+      "request": [
+        6.5,
+        66,
+        0.5
+      ],
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            0,
+            65,
+            0
+          ],
+          "max": [
+            0,
+            65,
+            0
+          ],
+          "block": "cauldron"
+        }
+      ],
+      "steps": [
+        {
+          "name": "first",
+          "ticks": 1,
+          "nodes": [
+            [
+              0,
+              66,
+              -1
+            ],
+            [
+              1,
+              66,
+              -1
+            ],
+            [
+              2,
+              66,
+              -1
+            ],
+            [
+              3,
+              66,
+              -1
+            ],
+            [
+              4,
+              66,
+              -1
+            ],
+            [
+              5,
+              66,
+              0
+            ],
+            [
+              6,
+              66,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 0,
+          "done": false,
+          "target": [
+            6,
+            66,
+            0
+          ],
+          "wanted": [
+            0.5,
+            66.0,
+            -0.5
+          ]
+        }
+      ],
+      "seed": 7,
+      "nodes": [
+        [
+          0,
+          66,
+          -1
+        ],
+        [
+          1,
+          66,
+          -1
+        ],
+        [
+          2,
+          66,
+          -1
+        ],
+        [
+          3,
+          66,
+          -1
+        ],
+        [
+          4,
+          66,
+          -1
+        ],
+        [
+          5,
+          66,
+          0
+        ],
+        [
+          6,
+          66,
+          0
+        ]
+      ],
+      "reached": true,
+      "next": 0,
+      "done": false,
+      "target": [
+        6,
+        66,
+        0
+      ],
+      "wanted": null
+    }
+  ],
+  "controls": [
+    {
+      "name": "dolphin_stuck",
+      "mob": "dolphin",
+      "start": [
+        0.5,
+        68,
+        0.5
+      ],
+      "request": [
+        12.5,
+        68,
+        0.5
+      ],
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -6,
+            65,
+            -6
+          ],
+          "max": [
+            20,
+            72,
+            6
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "airborne": true,
+      "ticks": 105,
+      "checkpoints": [
+        1,
+        2,
+        3,
+        50,
+        100,
+        101,
+        102,
+        105
+      ],
+      "observations": [
+        {
+          "tick": 1,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 1,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            1.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.024
+        },
+        {
+          "tick": 2,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 2,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.024
+        },
+        {
+          "tick": 3,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 2,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.024
+        },
+        {
+          "tick": 50,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 2,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.024
+        },
+        {
+          "tick": 100,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 2,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.024
+        },
+        {
+          "tick": 101,
+          "nodes": null,
+          "reached": null,
+          "next": null,
+          "done": true,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.0
+        },
+        {
+          "tick": 102,
+          "nodes": null,
+          "reached": null,
+          "next": null,
+          "done": true,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.0
+        },
+        {
+          "tick": 105,
+          "nodes": null,
+          "reached": null,
+          "next": null,
+          "done": true,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.0
+        }
+      ]
+    },
+    {
+      "name": "cod_stuck",
+      "mob": "cod",
+      "start": [
+        0.5,
+        68,
+        0.5
+      ],
+      "request": [
+        12.5,
+        68,
+        0.5
+      ],
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -6,
+            65,
+            -6
+          ],
+          "max": [
+            20,
+            72,
+            6
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "airborne": true,
+      "ticks": 105,
+      "checkpoints": [
+        1,
+        2,
+        3,
+        8,
+        50,
+        100,
+        101,
+        102,
+        105
+      ],
+      "observations": [
+        {
+          "tick": 1,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 1,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            1.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.0875
+        },
+        {
+          "tick": 2,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 2,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.1640625
+        },
+        {
+          "tick": 3,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 2,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.2310547
+        },
+        {
+          "tick": 8,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 2,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.45947376
+        },
+        {
+          "tick": 50,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 2,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.69911796
+        },
+        {
+          "tick": 100,
+          "nodes": [
+            [
+              0,
+              68,
+              0
+            ],
+            [
+              1,
+              68,
+              0
+            ],
+            [
+              2,
+              68,
+              0
+            ],
+            [
+              3,
+              68,
+              0
+            ],
+            [
+              4,
+              68,
+              0
+            ],
+            [
+              5,
+              68,
+              0
+            ],
+            [
+              6,
+              68,
+              0
+            ],
+            [
+              7,
+              68,
+              0
+            ],
+            [
+              8,
+              68,
+              0
+            ],
+            [
+              9,
+              68,
+              0
+            ],
+            [
+              10,
+              68,
+              0
+            ],
+            [
+              11,
+              68,
+              0
+            ],
+            [
+              12,
+              68,
+              0
+            ]
+          ],
+          "reached": true,
+          "next": 2,
+          "done": false,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.6999989
+        },
+        {
+          "tick": 101,
+          "nodes": null,
+          "reached": null,
+          "next": null,
+          "done": true,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.0
+        },
+        {
+          "tick": 102,
+          "nodes": null,
+          "reached": null,
+          "next": null,
+          "done": true,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.0
+        },
+        {
+          "tick": 105,
+          "nodes": null,
+          "reached": null,
+          "next": null,
+          "done": true,
+          "target": [
+            12,
+            68,
+            0
+          ],
+          "wanted": [
+            2.5,
+            68.0,
+            0.5
+          ],
+          "speed": 0.0
+        }
+      ]
+    }
+  ],
+  "version": "26.3",
+  "serverSha256": "a362163eec5d1612d520772bc16e5b39c09e3b234fdc045f56bf544284ee8ae6"
+}

@@ -47,7 +47,7 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
 
     internal override bool FlyingNavigation => true;
     protected override bool TakesFallDamage => false;
-    protected override float DimensionScale => IsBaby ? 0.3f : 1;
+    protected override float DimensionScale => IsBaby ? 0.2375f : 1;
     internal override bool CanBreed => false;
     protected override string? SoundName => "happy_ghast";
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0 } && TagsRegistry.Item.HappyGhastFood.Entries.Contains(item.Holder.Id);

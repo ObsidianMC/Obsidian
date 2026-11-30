@@ -49,6 +49,9 @@ public class MoveControl(Mob mob)
     internal VectorD Acceleration { get; set; }
     internal bool IsStrafing => strafe != null;
 
+    /// <summary>The position the control was last asked to move toward, as vanilla's <c>getWantedX/Y/Z</c>.</summary>
+    internal VectorD? WantedPosition => wantedPosition;
+
     /// <summary>
     /// The speed the mob last moved at under this control, as vanilla's <c>LivingEntity.getSpeed()</c>: set whenever
     /// it walks toward a position, strafes or is ridden, and kept while it waits. Navigation's stuck detection reads
