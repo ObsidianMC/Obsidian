@@ -177,18 +177,20 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
         if (PlayerAbove())
             SetStillTimeout(10);
 
-        if (Rider == null)
+        // Vanilla's getControllingPassenger, read after the timeout updates: only a harnessed rider off the still
+        // timeout steers.
+        if (SteeringPlayer is not IPlayer rider)
             return;
         if (MobBitMask.HasFlag(MobBitmask.NoAi))
             return;
-        Yaw = Rider.Yaw;
+        Yaw = rider.Yaw;
         LookControl.SnapHeadYaw(Yaw);
-        Pitch = Rider.Pitch;
-        var forward = (Rider.Input.HasFlag(PlayerInput.Forward) ? 1f : 0) - (Rider.Input.HasFlag(PlayerInput.Backward) ? 0.5f : 0);
-        var sideways = (Rider.Input.HasFlag(PlayerInput.Left) ? 1f : 0) - (Rider.Input.HasFlag(PlayerInput.Right) ? 1f : 0);
+        Pitch = rider.Pitch;
+        var forward = (rider.Input.HasFlag(PlayerInput.Forward) ? 1f : 0) - (rider.Input.HasFlag(PlayerInput.Backward) ? 0.5f : 0);
+        var sideways = (rider.Input.HasFlag(PlayerInput.Left) ? 1f : 0) - (rider.Input.HasFlag(PlayerInput.Right) ? 1f : 0);
         var yaw = Yaw * MathF.PI / 180;
-        var input = (VectorD)Rider.GetLookDirection() * forward + new VectorD(MathF.Cos(yaw) * sideways,
-            Rider.Input.HasFlag(PlayerInput.Jump) ? 0.5f : 0, MathF.Sin(yaw) * sideways);
+        var input = (VectorD)rider.GetLookDirection() * forward + new VectorD(MathF.Cos(yaw) * sideways,
+            rider.Input.HasFlag(PlayerInput.Jump) ? 0.5f : 0, MathF.Sin(yaw) * sideways);
         if (input.MagnitudeSquared() > 1)
             input /= input.Magnitude;
         MoveControl.Acceleration = input * (GetAttributeValue("minecraft:generic.flying_speed") * 0.78f);
@@ -346,6 +348,11 @@ internal sealed class HappyGhastMoveControl(HappyGhast ghast, MoveControl ghastl
             wanted = null;
             return;
         }
+
+        // A player steering moves the ghast on their own client in vanilla, where the server's push never applies.
+        // The goals still choose, and the control still draws and checks, as the server's do.
+        if (ghast.ControllingPassenger is IPlayer)
+            return;
 
         var speed = ghast.GetAttributeValue("minecraft:generic.flying_speed") * 5.0 / 3.0;
         ghast.Motion += Normalize(travel) * speed;
