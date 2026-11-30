@@ -1,29 +1,63 @@
 # Mob AI plan: one goal system for vanilla and plugin mobs
 
 A plan for reworking how mobs think: the goal selector, navigation and path search, and the plugin API over them.
-Today vanilla mobs run on a capable server-side goal system that plugins can barely reach, and plugin mobs start with
-no AI at all. The plan gives both one system, exposed through an API shaped like the rest of Obsidian's plugin API,
-then fixes the navigation and wandering parity gaps the review below found.
+When it was written, vanilla mobs ran on a capable server-side goal system that plugins could barely reach, and
+plugin mobs started with no AI at all. The plan gives both one system, exposed through an API shaped like the rest of
+Obsidian's plugin API, then fixes the navigation and wandering parity gaps the review below found.
 
 Written 2026-11-15 against `26.3.x` at `7d840bc4d`. Line numbers are as of that commit. Nothing was run; the review
 read the code. The parity items were then checked against a decompile of the named 26.3 server jar
 (`server-26.3.jar`, SHA-256 `A362163E…8AE6`) and corrected; class and method names below are vanilla's.
+
+Updated 2026-11-30 against `26.3.x` at `96deb5138`: phases 1, 1b, 2 and 3 are done (#778, #781, #779, #780). "Where
+it stands" and "Next" describe the code today. The problems and the plan text after them are kept as the record of
+what was found and planned; their line numbers are still as of `7d840bc4d`.
 
 Related: [mob parity](mob-parity.md) (per-species gaps), [mob parity follow-up](mob-parity-follow-up.md),
 [plugin entities](known-gaps/plugin-entities.md), [plugin content](plugin-content.md#entities).
 
 ## Where it stands
 
-- `GoalSelector` (`Obsidian/Entities/AI/Goal.cs`) follows vanilla's model: priorities, Move/Look/Jump/Target flags,
-  interruption, and goal selection every other tick with `RequiresUpdateEveryTick` goals ticked in between.
-- 67 mob classes fill an action selector and a target selector in `RegisterGoals(actions, targets)`. There are 48
-  goal classes, 83 `CanUse` overrides and 61 `Start` overrides.
-- `Navigator` follows a path with vanilla's stuck checks; `PathFinder` is an A* search over a vanilla-style
-  `WalkNodeEvaluator`, with `VolumeMovement` for flying and swimming mobs.
-- Plugins see `IEntity.GoalController` (`IGoal.Run()`), `IEntity.Navigator` (`INavigator`), and
-  `IPathfinder`/`IPathBody` for path searches of their own.
+How plugins use it is in the [plugin guide](plugin-content.md#ai).
+
+- Every mob is an `IMob` (`Obsidian.API/_Interfaces/IMob.cs`): `Goals` and `TargetGoals`, its two goal selectors as
+  `IGoalSet`s; `Target` and `SetTargetAsync`, which raises a cancellable `MobTargetEventArgs`; `AiEnabled`, vanilla's
+  NoAI; `Navigation`; and `Controls`.
+- Goals derive from `MobGoal`, and so does the server's `Goal` (`Obsidian/Entities/AI/Goal.cs`). `GoalSelector`
+  implements `IGoalSet`: goals under ids, changes made during its tick queued until it ends, and `Disable`/`Enable`
+  as vanilla's disabled controls. Riding sets those controls every 5 ticks, as vanilla's `updateControlFlags` does.
+- The server's mobs add their goals in 68 `ConfigureAi(IAiBuilder)` overrides, under `minecraft:` ids, through the
+  same builder plugins get. A plugin mob gets its goals from its behaviour's `IEntityBehavior.ConfigureAi`, and
+  `MobAiConfiguringEventArgs` fires for every mob, spawned or loaded, before its first AI tick. `IAiBuilder.Vanilla`
+  builds eight of the server's goals. Goals a plugin adds are removed when it unloads.
+- NoAI skips goals, navigation, controls and, unless a player steers the mob, its own travel. Goals running when it
+  turns on are stopped.
+- `IMob.Navigation` is the built-in `Navigator` as an `IMobNavigation`: `MoveTo` with a speed and a Manhattan reach
+  in nodes, `MoveToAsync`, `Stop`, `FindPath`, `Path`, `Status` and `Rules`. `PathRules` apply to ground searches
+  only. `IMob.Controls` gives the raw look, jump, move and strafe controls.
+- Ground path search replays vanilla captures (`Obsidian.Tests/Assets/navigation_paths.json`): node order, reached
+  state and visited count. Following uses vanilla's waypoint tolerances and corner skipping, and a collision change
+  near the remaining path makes the mob search again, at most once per 20 ticks.
+- `Mob.Random` is a `MobRandom` over a Java-compatible `LegacyRandomSource`. Strolls, water-avoiding strolls, panic
+  and walk target values replay vanilla captures from fixed seeds (`Obsidian.Tests/Assets/mob_wandering.json`).
+- The old API stays as `[Obsolete]` adapters over the new one: `IGoal` (run every tick at the last priority, holding
+  Move, Look and Jump), `IGoalController`, `IEntity.GoalController`, `INavigator`, `IPathfinder`, `IPathBody` and
+  `IEntity.Navigator`.
+- Brain-driven mobs (phase 5's list) still run approximate goals.
+
+What's left of phases 1 to 3 is in the known gaps: [mob AI API](known-gaps/mob-ai-api.md),
+[mob navigation](known-gaps/mob-navigation.md) and [mob wandering](known-gaps/mob-wandering.md).
+
+## Next
+
+1. Fix the leftovers in those three known-gaps files.
+2. Phase 4, performance and tidying.
+3. Write the separate phase 5 plan, for brains.
 
 ## Problems
+
+The review's findings as of 2026-11-15, kept as the record. Phases 1 to 3 worked on problems 1 to 19; what's still
+open is in the known gaps. Problems 20 to 23 are phase 4's.
 
 ### Plugin API
 
@@ -138,6 +172,11 @@ Related: [mob parity](mob-parity.md) (per-species gaps), [mob parity follow-up](
     `NearestAttackableTargetGoal(PathfinderMob zombie, …)`).
 
 ## The API
+
+The API as planned, kept as the record. What shipped differs in places: `NavigationStatus` also has `Cancelled`,
+`IVanillaGoals.HurtByTarget()` takes no `alertSameType` (it always alerts), `IEntity.Navigator` and
+`IEntity.GoalController` stayed on `IEntity` as obsolete members rather than moving to `IMob`, and `IPathfinder` and
+`IPathBody` became obsolete too. The API's XML docs describe what's there.
 
 The rest of the plugin API registers content with a properties record, hangs optional hooks on a behaviour interface
 with default methods, names things with string identifiers and dispatches cancellable `…EventArgs`. AI follows the
@@ -322,17 +361,21 @@ sealed class GolemBehavior : IEntityBehavior
 `IEntity.Navigator` and `IEntity.GoalController` move to `IMob`. The plugin unload sweep keeps working: goals are
 still plain classes whose assembly decides their plugin (`GoalSelector.RemoveGoalsFrom`, the `PluginGoal` wrapper).
 
+Decided since (open question 4): the adapters stay until the 26.3 port ships, not for one release.
+
 ## Phases
 
-Each phase is one PR against `26.3.x`. Phases 2 to 4 can run in parallel once phase 1 lands; phase 5 is separate.
-Phase 1 was split: its navigation half (phase 1b) follows phase 2, which reworks `Navigator`.
+Each phase was planned as one PR against `26.3.x`, phases 2 to 4 able to run in parallel once phase 1 landed, and
+phase 5 separate. Phase 1 was split: its navigation half (phase 1b) followed phase 2, which reworked `Navigator`.
+Phases 1, 1b, 2 and 3 are done; under each, "what landed" is the outcome and the rest is the plan as written.
 
-### Phase 1: the API and one goal system (done, without navigation)
+### Phase 1: the API and one goal system (done, #778)
 
 What landed: `IGoalSet` on the goal selector (ids, queued changes, `Disable`/`Enable`), `IMob` without `Navigation`
 and `Controls`, `ConfigureAi(IAiBuilder)` with `Goals`, `TargetGoals` and `Vanilla`, the configure event for spawned
 and loaded mobs, riding's disabled controls, NoAI as vanilla's, and the `[Obsolete]` `IGoal`/`IGoalController`
-adapters. What's left is in [known gaps](known-gaps/mob-ai-api.md). The plan as written for phase 1 follows.
+adapters. Navigation followed in phase 1b. What's left is in [known gaps](known-gaps/mob-ai-api.md). The plan as
+written for phase 1 follows.
 
 Server:
 
@@ -351,10 +394,6 @@ Server:
 - Delete `AStarPath.cs`, `Goal.Run()`, the public `Navigator()` constructor and the public `IsNavigating` setter.
 - Wrap `IGoal`, `IGoalController` and `INavigator` as `[Obsolete]` adapters.
 
-Completed in phase 1b, after phase 2: `Navigator` implementing `IMobNavigation`, `IMob.Navigation`, `IMob.Controls`,
-`IAiBuilder.Navigation`/`PathRules`, the `INavigator` adapter, and deleting the `Navigator()` constructor and the
-public `IsNavigating` setter.
-
 Docs: the AI section of [plugin content](plugin-content.md#entities); a known-gaps entry for what's left.
 
 Tests (Obsidian-only risk, per AGENTS.md):
@@ -367,9 +406,29 @@ Tests (Obsidian-only risk, per AGENTS.md):
 No hand-written gameplay tests. The existing non-worldgen suite must stay green, since this phase changes no
 behaviour beyond the plugin surface and `Disable`.
 
-### Phase 2: navigation parity
+### Phase 1b: the navigation API (done, #781)
 
-Problems 11 to 13, the navigation parts of 19, and `MoveToAsync`.
+What landed, after phase 2: `Navigator` implements `IMobNavigation`, and `IMob.Navigation`, `IMob.Controls`
+(`IMobControls`), `IAiBuilder.Navigation` and `PathRules` are public. `MoveToAsync` completes with the move's
+status, or with `Cancelled` when another move or `Stop` replaces it, its token is cancelled, the mob is removed or
+changes level, or the plugin that started it unloads. The usual await-then-move sequence reuses one completion
+source; overlapping moves use a fallback source, so both ValueTasks stay valid. `INavigator`, `IPathfinder` and
+`IPathBody` became `[Obsolete]` adapters, and the public `Navigator()` constructor and `IsNavigating` setter are
+gone. `PathRules` has no separate `CanPassDoors`, since the evaluator always passes open doors. What's left is in
+[known gaps](known-gaps/mob-ai-api.md).
+
+### Phase 2: navigation parity (done, #779)
+
+What landed: ground searches replay vanilla captures in `navigation_paths.json` (node order, reached state and
+visited count). An entity move paths to where the target was, and goals ask again; the 0.5-block stop is gone.
+Reach is a node Manhattan distance, 1 by default and 0 for melee. Following uses vanilla's width and vertical
+tolerances and skips ahead at corners. The visit budget reads the current follow range and required length on each
+search. A committed collision change near the remaining path makes the mob search again, at most once per 20 ticks.
+`MeleeAttackGoal` adds vanilla's 15 ticks after a failed move. What's left (wide mobs, doors, fences, swimming and
+flying evaluators, target surface adjustment, stuck timing, mounted malus) is in
+[mob navigation](known-gaps/mob-navigation.md). The plan as written for phase 2 follows.
+
+Problems 11 to 13, the navigation parts of 19, and `MoveToAsync` (which landed in phase 1b).
 
 - Entity targets get a path to where the target was; goals decide when to search again (most already do, as
   `MeleeAttackGoal` does). Drop the 0.5-block stop. Add reach as a node Manhattan distance, 1 by default.
@@ -380,17 +439,24 @@ Problems 11 to 13, the navigation parts of 19, and `MoveToAsync`.
   Find where block changes are published per level (`AbstractLevel.BlockUpdates.cs`).
 - Report search failure to goals, so `MeleeAttackGoal` can add vanilla's 15-tick delay; corner skipping in path
   following.
-- **Done:** `MoveToAsync` with the completion rules above, including cancellation on unload and removal. The common
-  consume-then-move sequence reuses its completion source; overlapping unconsumed requests use a fallback source so
-  both ValueTasks remain valid. `PathRules` omits an independent `CanPassDoors` setting because the evaluator always
-  permits open doors; see [known gaps](known-gaps/mob-ai-api.md).
+- `MoveToAsync` with the completion rules above (moved to phase 1b).
 
 Parity evidence: capture navigation scenarios from vanilla with the scenario tooling
 ([scenario captures](scenario-captures.md)): a mob following a moving target, a path blocked mid-walk, and a long
 path at the visit cap. These need phase 3's random source to replay exactly; until then compare paths for
 deterministic setups only (no random draws on the way).
 
-### Phase 3: wandering and randomness
+### Phase 3: wandering and randomness (done, #780)
+
+What landed: `Mob.Random` is a `MobRandom`, which keeps the `System.Random` call sites but draws from a
+Java-compatible `LegacyRandomSource`; captures set the seed after the mob is built. Strolls sample positions as
+vanilla's `DefaultRandomPos` and `LandRandomPos` do, with home restriction and bias, and score them with
+`getWalkTargetValue` per class. A stroll refuses with a controlling passenger and once the mob has idled long
+enough, not for an attack target. Panic follows recent damage in `minecraft:panic_causes`, with vanilla's water search
+and `(5, 4)` fallback. `mob_wandering.json` replays these from fixed seeds, along with the despawn draw order. What's
+left (goal decisions are captured at a fixed position, not whole mobs; brain draws; species home state; the old
+`RandomPosition` overload's other callers) is in [mob wandering](known-gaps/mob-wandering.md). The plan as written
+for phase 3 follows.
 
 Problems 14, 15, 17 and the stroll part of 19.
 
@@ -405,7 +471,7 @@ Problems 14, 15, 17 and the stroll part of 19.
   separate burning or freezing check; vanilla's water search and `(5, 4)` fallback.
 - One scenario replay for wandering (a stroll from a fixed seed) and one for panic.
 
-### Phase 4: performance and tidying
+### Phase 4: performance and tidying (next, after the leftovers)
 
 Problems 20 to 23. Benchmark first with the load test (`Obsidian.LoadTest`) and a mob-heavy level, so each change is
 kept only if it shows.
@@ -424,7 +490,7 @@ Obsidian runs them on approximate goals, so their timing and random draws can't 
 ([mob parity](mob-parity.md#ai-movement-and-targeting)). Parity needs a brain layer: typed memories
 (`MemoryKey<T>`, shaped like data components and saved to vanilla's `Brain` NBT), sensors on vanilla's intervals,
 and activities. `IMob.Memories` would also give plugins state shared across goals. This is large enough to need its
-own plan after phases 1 to 3.
+own plan, to be written after phase 4.
 
 ## Open questions
 
@@ -435,4 +501,6 @@ own plan after phases 1 to 3.
    enforce, only stalls, which `MobGoal`'s remarks warn about.
 3. Should `MobAiConfiguringEventArgs` fire for mobs loaded from saves as well as new spawns? **Answered:** yes, for
    every mob, before its first AI tick.
-4. How long do the `[Obsolete]` adapters stay: one release, or until the 26.3 port ships?
+4. How long do the `[Obsolete]` adapters stay: one release, or until the 26.3 port ships? **Answered:** until the
+   26.3 port ships. That covers `IGoal`, `IGoalController`, `IEntity.GoalController`, `INavigator`, `IPathfinder`,
+   `IPathBody` and `IEntity.Navigator`.

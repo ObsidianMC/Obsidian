@@ -41,7 +41,7 @@
 - A handler that calls `SetTargetAsync` on the same mob during that mob's own target event is overridden: the
   outer change, if not cancelled, sets its target when the event returns.
 - The obsolete `IGoal`, `IGoalController`, `IEntity.GoalController`, `INavigator`, `IPathfinder`, `IPathBody` and
-  `IEntity.Navigator` stay until the plan's open question 4 is settled.
+  `IEntity.Navigator` stay, and keep working, until the 26.3 port ships (the plan's open question 4).
 - Movement and navigation speeds must be finite and not negative, but have no upper bound, as vanilla's speed
   modifiers have none. A huge speed, such as `1e30f`, overflows the mob's acceleration.
 - A plugin unloading while the mob's navigation tick runs cancels its pending `MoveToAsync` at once, but the await
