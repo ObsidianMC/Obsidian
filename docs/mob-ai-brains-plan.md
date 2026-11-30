@@ -179,6 +179,16 @@ tickets and village distances), which `AbstractLevel.Villages.cs`'s claim dictio
   villagers.
   PR 2 measured (7 interleaved runs a build, CPU 30): the goal workload stayed level (median 1.96 ms a tick before,
   1.84 after), and 448 tadpoles (`--workload tadpoles`) take 2.89 ms a tick, allocating about 2.5 MB a tick.
+
+  The allocation fix was measured with 3 interleaved runs a build (`--workload tadpoles --cpu 30`, warmup 400, 2000
+  ticks, the bench's defaults), before at `ce5896454` and after at `f7739e258`. Every run replays the same fingerprint.
+
+  | Tadpoles | ms/tick median | ms/tick mean | bytes/tick median |
+  |---|---|---|---|
+  | Before the allocation fix | 2.9336 | 2.9191 | 2,538,767 |
+  | After | 2.6216 | 2.5946 | 1,954,794 |
+
+  The bench reports process-wide allocation, so the remaining per-source share is unmeasured.
 - **API.** `MemoryKey<T>`, `IMob.Memories` and `VanillaMemories` are public once PR 1 lands; the behaviour and sensor
   API once PR 2 does.
 

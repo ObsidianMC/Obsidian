@@ -30,6 +30,12 @@ from a mob random seeded before the mob exists. What's left:
 - **Loading can run a plugin's codec.** A saved value of a plugin key the mob already registered is decoded when the
   mob loads, wherever the load runs. Plugin keys are registered by plugins after a mob loads, so this needs a plugin
   that registers keys on a mob before it loads; saving never runs a codec.
+- **Loading a saved mob draws four sensor delays too few.** A saved mob's brain is built once, in the constructor the
+  load goes through, and that draws the four sensor delays from the mob's random. Vanilla's constructor first builds an
+  empty brain and then the loaded one (`LivingEntity.java:294`, `:296`, `:828`), so vanilla draws eight, and Obsidian's
+  mob random runs four draws behind vanilla after a load. `TadpoleBrainReplay`'s reload rows rebuild the brain on the
+  same mob, so they don't catch it. Fixing it needs a whole-mob reload capture (save, discard, construct afresh, load),
+  which a later brains PR will add.
 
 **Where to start:** draw a new mob's UUID and starting yaw from its random, in vanilla's order, and drop
 `TakeUuidAndYawDraws` from `TadpoleBrainReplay`; attack-target writes go in with the shared combat behaviours (PR 5).
