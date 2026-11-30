@@ -102,9 +102,9 @@ public sealed class MobNavigationApi
         // Pause the first thread inside a path-cost callback. The second must be able to stop and start:
         // no plugin callback runs under the transition lock, and the later commit cancels its predecessor.
         var starting = Task.Run(() => mob.Navigation.MoveToAsync(destination));
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
         try
         {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
             await Task.Run(mob.Navigation.Stop).WaitAsync(TimeSpan.FromSeconds(10));
             var second = mob.Navigation.MoveToAsync(destination + new VectorD(0, 0, 3));
             Assert.False(second.IsCompleted);
@@ -147,9 +147,9 @@ public sealed class MobNavigationApi
 
         // A successful or failed automatic search must leave a newer explicit request and its completion intact.
         var following = Task.Run(() => Tick(navigation));
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
         try
         {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
             var move = mob.Navigation.MoveToAsync(destination);
             var explicitPath = navigation.CurrentPath;
             Assert.False(move.IsCompleted);
@@ -227,9 +227,9 @@ public sealed class MobNavigationApi
         mob.BlockNextSearch();
 
         var following = Task.Run(() => legacy.NavigateTo(target));
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
         try
         {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
             Assert.False(move.IsCompleted);
             resume.Set();
             await following;
@@ -425,6 +425,59 @@ public sealed class MobNavigationApi
     }
 
     [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task InvalidTurnLimitsDoNotReplaceAQueuedLookAndZeroHoldsBothAxes()
+    {
+        await using var context = TestServerFactory.CreateServer($"controls-look-input-{Guid.NewGuid():N}");
+        var mob = CreateMob(context.World);
+        mob.Controls.LookAt(destination);
+        float[] invalid = [-1, float.NaN, float.PositiveInfinity, float.NegativeInfinity];
+
+        foreach (var limit in invalid)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => mob.Controls.LookAt(mob.Position, maxYawChange: limit));
+            Assert.Throws<ArgumentOutOfRangeException>(() => mob.Controls.LookAt(mob.Position, maxPitchChange: limit));
+        }
+        mob.LookControl.Tick();
+        Assert.NotEqual(0, mob.LookControl.HeadYaw);
+        Assert.True(float.IsFinite(mob.Pitch));
+
+        mob.LookControl.SnapHeadYaw(0);
+        mob.Pitch = 0;
+        mob.Controls.LookAt(destination, maxYawChange: 0, maxPitchChange: 0);
+        mob.LookControl.Tick();
+        Assert.Equal(0, mob.LookControl.HeadYaw);
+        Assert.Equal(0, mob.Pitch);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task InvalidDirectMovementInputsDoNotReplaceAQueuedMove()
+    {
+        await using var context = TestServerFactory.CreateServer($"controls-move-input-{Guid.NewGuid():N}");
+        var mob = CreateMob(context.World);
+        mob.Controls.MoveTo(destination);
+        float[] invalidSpeeds = [-1, float.NaN, float.PositiveInfinity, float.NegativeInfinity];
+        foreach (var speed in invalidSpeeds)
+            Assert.Throws<ArgumentOutOfRangeException>(() => mob.Controls.MoveTo(destination, speed));
+
+        double[] invalidComponents = [double.NaN, double.PositiveInfinity, double.NegativeInfinity];
+        foreach (var value in invalidComponents)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => mob.Controls.MoveTo(new VectorD(value, 65, 2.5)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => mob.Controls.MoveTo(new VectorD(10.5, value, 2.5)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => mob.Controls.MoveTo(new VectorD(10.5, 65, value)));
+        }
+
+        mob.MoveControl.Tick();
+        var acceleration = mob.MoveControl.Acceleration;
+        Assert.True(double.IsFinite(acceleration.X) && double.IsFinite(acceleration.Z));
+        Assert.True(acceleration.MagnitudeSquared() > 0);
+
+        mob.Controls.MoveTo(destination, speed: 0);
+        mob.MoveControl.Tick();
+        Assert.Equal(VectorD.Zero, mob.MoveControl.Acceleration);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
     public async Task LegacyNavigatorStillDrivesTheMobAndControlsForwardRequests()
     {
         await using var context = TestServerFactory.CreateServer($"navigation-legacy-{Guid.NewGuid():N}");
@@ -442,6 +495,8 @@ public sealed class MobNavigationApi
         Assert.True(mob.MoveControl.IsStrafing);
         mob.Controls.Jump();
         Assert.True(mob.JumpControl.Consume());
+        mob.MoveControl.Tick();
+        Assert.False(mob.MoveControl.IsStrafing);
         mob.Controls.MoveTo(destination);
         mob.MoveControl.Tick();
         Assert.True(mob.MoveControl.Acceleration.MagnitudeSquared() > 0);
