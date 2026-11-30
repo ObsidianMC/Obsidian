@@ -37,3 +37,21 @@ Exit 0. Both outputs contain seven samples, each `21.8405` searches/tick,
 Whole-tick means: `3.1501` before, `2.5410` after. Navigation means: `0.7702` before,
 `0.7034` after. Allocation: `797108.9086` → `710842.5329` bytes/tick,
 `217519.2800` → `216210.6100` navigation bytes/tick.
+
+Focused validation uses the requested xUnit/VSTest filter (no test wiring changes):
+
+```powershell
+dotnet test Obsidian.Tests --filter "FullyQualifiedName~VanillaNavigationPaths|FullyQualifiedName~VanillaVolumeNavigationPaths|FullyQualifiedName~MobNavigation|FullyQualifiedName~NavigationRobustness|FullyQualifiedName~PathTypePluginBlocks|FullyQualifiedName~PathFind|FullyQualifiedName~MobAi" --artifacts-path C:/Users/LostT/.t3/worktrees/Obsidian/t3-f237e4c6-061d85503d8119da/.artifacts
+```
+
+Collision validation exited 0:
+`Passed!  - Failed:     0, Passed:    61, Skipped:     0, Total:    61, Duration: 7 s - Obsidian.Tests.dll (net11.0)`.
+`git diff --check` exited 0 before staging. `git add` of the three AI files and `Obsidian.MobAiBench`
+exited 0; the collision commit exited 0:
+`[perf/mob-ai-search-allocations df3e35de5] perf(ai): index collision shapes without enumerator allocation`.
+
+For `LastChunk`, `dotnet build Obsidian.MobAiBench -c Release` exited 0 (`163 Warning(s)`, `0 Error(s)`).
+`Compare.ps1` with output prefix `Obsidian.MobAiBench/results/paired-02-last-chunk` exited 0;
+all fourteen samples retained the fingerprint and search count. Allocation was
+`710842.5300` → `573817.4100` bytes/tick, `216210.6100` → `130552.2300` navigation bytes/tick.
+Timing was `1.9668` → `1.9626` ms/tick, `0.5961` → `0.6322` navigation ms/tick.
