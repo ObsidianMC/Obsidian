@@ -163,7 +163,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         var usesVolume = VolumeMovement.UsesVolume(mob);
         var found = prepared is not null && prepared.From == mob.Position && prepared.Cell == cell
             && prepared.UsesVolume == usesVolume && prepared.Reach == reach && prepared.Tick == mob.AiTick
-            ? prepared.Path : SearchCell(cell, reach, resetsTimeout: true);
+            ? prepared.Path : SearchCell(cell, reach);
         return new PathRequest(found, usesVolume, level, cell, from);
     }
 
@@ -276,10 +276,9 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
             position.Y < minimumY || position.Y > maximumY ? null : mob.Terrain.GetBlock(position);
     }
 
-    private MobPath? Search(VectorD to, int reach, bool resetsTimeout) =>
-        SearchCell(NavigationTarget(to), reach, resetsTimeout);
+    private MobPath? Search(VectorD to, int reach) => SearchCell(NavigationTarget(to), reach);
 
-    private MobPath? SearchCell(Vector? cell, int reach, bool resetsTimeout)
+    private MobPath? SearchCell(Vector? cell, int reach)
     {
         if (cell is not Vector target || mob is null)
             return null;
@@ -292,14 +291,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         {
             finder.RequiredPathLength = RequiredPathLength;
             finder.MaxVisitedNodesMultiplier = MaxVisitedNodesMultiplier;
-            var found = finder.FindPath((VectorD)target, reach);
-            // Vanilla's createPath starts the node timeout over whenever it finds a path for navigation.
-            if (found is not null && resetsTimeout)
-            {
-                lock (completionGate)
-                    ResetStuckTimeoutLocked();
-            }
-            return found;
+            return finder.FindPath((VectorD)target, reach);
         }
         finally
         {
@@ -312,6 +304,11 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     // moveTo); a recomputed route keeps it running.
     private void SetPath(MobPath? found, bool usesVolume, VectorD? stuckCheckFrom)
     {
+        // Reset only when the caller accepts a search result under completionGate. A discarded search must not
+        // clear the timeout accumulated by a newer request while its plugin callbacks were running.
+        if (found is not null)
+            ResetStuckTimeoutLocked();
+
         if (path is null || found is null || !path.Nodes.SequenceEqual(found.Nodes))
         {
             path = found;
@@ -409,7 +406,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
 
         var usesVolume = VolumeMovement.UsesVolume(mob);
         var cell = NavigationTarget((VectorD)destination);
-        var found = SearchCell(cell, targetReach, resetsTimeout: true);
+        var found = SearchCell(cell, targetReach);
         lock (completionGate)
         {
             if (version != requestVersion || !ReferenceEquals(level, mob.Level))
@@ -506,7 +503,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         if (!double.IsFinite(to.X) || !double.IsFinite(to.Y) || !double.IsFinite(to.Z))
             throw new ArgumentOutOfRangeException(nameof(to));
         ArgumentOutOfRangeException.ThrowIfNegative(reach);
-        return Snapshot(Search(to, reach, resetsTimeout: false), 0);
+        return Snapshot(Search(to, reach), 0);
     }
 
     /// <summary>
@@ -522,7 +519,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
             return false;
 
         var cell = NavigationTarget(to);
-        found = SearchCell(cell, reach, resetsTimeout: true);
+        found = SearchCell(cell, reach);
         preparedPath = new PreparedPath(found, mob.Position, cell, VolumeMovement.UsesVolume(mob), reach, mob.AiTick);
         return true;
     }
@@ -638,11 +635,15 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         var usesVolume = VolumeMovement.UsesVolume(mob);
         if (current is not null && routeUsesVolume != usesVolume)
         {
-            var found = Search(destination, targetReach, resetsTimeout: true);
+            var level = mob.Level;
+            var found = Search(destination, targetReach);
             lock (completionGate)
             {
-                if (version != requestVersion || !ReferenceEquals(current, path))
+                if (version != requestVersion || !ReferenceEquals(current, path)
+                    || !ReferenceEquals(level, mob.Level))
+                {
                     return null;
+                }
                 SetPath(found, usesVolume, mob.Position);
                 current = path;
                 node = nextNode;

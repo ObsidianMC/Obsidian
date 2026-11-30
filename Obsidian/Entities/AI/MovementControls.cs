@@ -98,8 +98,8 @@ public class MoveControl(Mob mob)
             var next = mob.Position + movement;
             if (!mob.Terrain.IsFree(mob.Dimension.CreateBBFromPosition(next)))
                 movement = new VectorD(-MathF.Sin(strafeYaw), 0, MathF.Cos(strafeYaw));
-            // Like walking, vanilla scales the strafe input by the speed and then by the ground acceleration.
-            var strafeSpeed = mob.MovementSpeed;
+            // Vanilla MoveControl.strafe uses a quarter-speed modifier before storing the control speed.
+            var strafeSpeed = mob.MovementSpeed * 0.25f;
             Speed = strafeSpeed;
             var strafeFriction = mob.Terrain.GetFriction(mob.Position);
             var strafeAcceleration = mob.InWater || mob.InLava ? 0.02f : mob.MovementFlags.HasFlag(MovementFlags.OnGround) ? strafeSpeed * 0.21600002f / (strafeFriction * strafeFriction * strafeFriction) : 0.02f;

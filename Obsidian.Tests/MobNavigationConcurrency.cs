@@ -147,6 +147,55 @@ public sealed class MobNavigationConcurrency
         Assert.Equal(NavigationStatus.Reached, await replacement);
     }
 
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task DiscardedRecomputePreservesNewerMovesAccumulatedTimeout()
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-timeout-race-{Guid.NewGuid():N}");
+        var mob = CreateMob(context.World);
+        var original = mob.Navigation.MoveToAsync(destination);
+        context.World.LevelData.GameTime = 100;
+        using var callback = new PausedCallback();
+        mob.PathCostAction = callback.Invoke;
+        var searching = Task.Run(mob.NavigationBackend.RecomputePath);
+        ValueTask<NavigationStatus> replacement = default;
+        NavigationPath expected = null;
+        long expiresAt = 0;
+        try
+        {
+            await callback.Entered;
+            replacement = mob.Navigation.MoveToAsync(destination + new VectorD(0, 0, 3), reach: 0);
+            // Isolate the timeout from control updates and physics. Only game time advances below.
+            mob.MoveControl.Speed = 1;
+            Tick(mob.NavigationBackend);
+            expected = Assert.IsType<NavigationPath>(mob.Navigation.Path);
+            var next = expected.Nodes[expected.NextNodeIndex];
+            var distance = (next - mob.Position).Magnitude;
+            Assert.InRange(distance, 1, 1.5);
+            var timeoutTicks = (long)Math.Floor(distance * 20 * 3) + 1;
+            expiresAt = 100 + timeoutTicks;
+
+            context.World.LevelData.GameTime = 100 + timeoutTicks / 2;
+            Tick(mob.NavigationBackend);
+            Assert.False(replacement.IsCompleted);
+        }
+        finally
+        {
+            callback.Resume();
+            await searching;
+        }
+
+        Assert.Equal(NavigationStatus.Cancelled, await original);
+        var actual = Assert.IsType<NavigationPath>(mob.Navigation.Path);
+        Assert.Equal(expected.Nodes, actual.Nodes);
+        Assert.Equal(expected.NextNodeIndex, actual.NextNodeIndex);
+        Assert.False(replacement.IsCompleted);
+
+        context.World.LevelData.GameTime = expiresAt;
+        Tick(mob.NavigationBackend);
+        Assert.True(replacement.IsCompleted);
+        Assert.Equal(NavigationStatus.Stuck, await replacement);
+    }
+
     [Theory(Timeout = TestServerFactory.TestTimeout)]
     [InlineData(false)]
     [InlineData(true)]
@@ -258,8 +307,9 @@ public sealed class MobNavigationConcurrency
 
         // The terrain throws immediately on an out-of-height read, so a regression fails without a long scan. With
         // nothing to stand on, vanilla's search ends at its start node, a partial path.
-        var path = search.FindPath(destination);
-        Assert.True(path is null || path.Nodes.Count == 1 && !path.ReachedTarget);
+        var path = Assert.IsType<NavigationPath>(search.FindPath(destination));
+        Assert.Equal(new VectorD(0.5, 65, 0.5), Assert.Single(path.Nodes));
+        Assert.False(path.ReachedTarget);
     }
 
     private static CallbackZombie CreateMob(Obsidian.WorldData.World world)

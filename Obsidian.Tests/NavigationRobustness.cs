@@ -9,7 +9,6 @@ using Obsidian.Registries;
 using Obsidian.Tests.Fakes;
 using Obsidian.WorldData;
 using System;
-using System.Collections.Generic;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -185,18 +184,97 @@ public sealed class NavigationRobustness
         var path = Assert.IsType<MobPath>(finder.FindPath(new VectorD(4.5, 65, 1.5), 0));
         Assert.True(path.ReachedTarget);
 
-        // Vanilla's nodes are whole cells, so a fractional surface can't move one. Each emitted edge must still be
-        // one the plugin's terrain and body actually permitted.
-        var evaluator = new GroundNodeEvaluator(body);
-        evaluator.Prepare();
-        var node = evaluator.Start();
-        Assert.Equal(path.Nodes[0], node.Position);
-        var neighbors = new List<PathNode>();
+        Assert.Equal(body.Position, path.Nodes[0]);
         for (var index = 1; index < path.Nodes.Count; index++)
         {
-            evaluator.GetNeighbors(node, neighbors);
-            node = Assert.Single(neighbors, neighbor => neighbor.Position == path.Nodes[index]);
+            var previous = path.Nodes[index - 1];
+            var next = path.Nodes[index];
+            Assert.True(body.Terrain.IsFree(body.Dimension.CreateBBFromPosition(next), body.CanOpenDoors));
+
+            // Ask the plugin directly, independently of the evaluator that produced the route.
+            var raisedFrom = new VectorD(previous.X, Math.Max(previous.Y, next.Y), previous.Z);
+            var raisedTo = new VectorD(next.X, raisedFrom.Y, next.Z);
+            var fromBounds = body.Dimension.CreateBBFromPosition(raisedFrom);
+            var toBounds = body.Dimension.CreateBBFromPosition(raisedTo);
+            var passage = new BoundingBox(
+                VectorD.Min(fromBounds.Min, toBounds.Min),
+                VectorD.Max(fromBounds.Max, toBounds.Max));
+            Assert.True(body.Terrain.IsFree(passage, body.CanOpenDoors), $"Forbidden edge: {previous} -> {next}");
         }
+    }
+
+    [Theory(Timeout = TestServerFactory.TestTimeout)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ImmobilisedVolumeMoveCompletesStuck(bool swimming)
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-volume-stuck-{Guid.NewGuid():N}");
+        PrepareGround(context.World);
+        if (swimming)
+        {
+            var chunk = context.World.GetLoadedChunk(0, 0)!;
+            for (var x = 0; x < 16; x++)
+            {
+                for (var z = 0; z < 16; z++)
+                {
+                    for (var y = 65; y <= 68; y++)
+                        chunk.SetBlock(x, y, z, BlocksRegistry.Water);
+                }
+            }
+        }
+
+        PathfinderMob mob = swimming
+            ? new Cod { Level = context.World }
+            : new Parrot { Level = context.World };
+        mob.Position = new VectorD(2.5, 65, 2.5);
+        mob.InitializeAi(false);
+        var control = Assert.IsType<VolumeMoveControl>(mob.MoveControl);
+        Assert.Equal(swimming, mob.InWater);
+        var start = mob.Position;
+        var move = mob.Navigation.MoveToAsync(new VectorD(10.5, 65, 2.5), reach: 0);
+        Assert.False(move.IsCompleted);
+
+        // Run navigation and controls, holding the entity in place as an immobilising plugin would.
+        for (var tick = 0; tick < 102 && !move.IsCompleted; tick++)
+        {
+            context.World.LevelData.GameTime++;
+            mob.NavigationBackend.Tick();
+            mob.NavigationBackend.CompleteTick();
+            control.Tick();
+        }
+
+        Assert.Equal(start, mob.Position);
+        Assert.True(move.IsCompleted);
+        Assert.Equal(NavigationStatus.Stuck, await move);
+        Assert.False(mob.NavigationBackend.IsNavigating);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task NavigationAfterStrafeCachesQuarterSpeedNodeTimeout()
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-strafe-timeout-{Guid.NewGuid():N}");
+        PrepareGround(context.World);
+        var mob = CreateMob(context.World);
+        mob.Controls.Strafe(1, 0);
+        mob.MoveControl.Tick();
+
+        var move = mob.Navigation.MoveToAsync(new VectorD(9.5, 65, 0.5), reach: 0);
+        mob.NavigationBackend.Tick();
+        mob.NavigationBackend.CompleteTick();
+        // Vanilla MoveControl.strafe sets a 0.25 modifier. PathNavigation caches distance / speed * 20,
+        // then allows three times that limit. The first pending node is one block away.
+        var timeout = 3 * 20 / (mob.MovementSpeed * 0.25f);
+        mob.MoveControl.Tick();
+        context.World.LevelData.GameTime = (long)Math.Floor(timeout);
+        mob.NavigationBackend.Tick();
+        mob.NavigationBackend.CompleteTick();
+        Assert.False(move.IsCompleted);
+
+        context.World.LevelData.GameTime++;
+        mob.NavigationBackend.Tick();
+        mob.NavigationBackend.CompleteTick();
+        Assert.True(move.IsCompleted);
+        Assert.Equal(NavigationStatus.Stuck, await move);
     }
 
     private static Zombie CreateMob(World world, VectorD? position = null)
