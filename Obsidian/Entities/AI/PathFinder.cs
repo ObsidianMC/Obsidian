@@ -248,6 +248,9 @@ internal sealed class PathFinder(IPathBody body)
 
     public MobPath? FindPath(VectorD target, int reach = 1)
     {
+        // Terrain can be a plugin's: read it before taking anything, so a throwing getter leaves nothing held.
+        using var pathTypes = PathTypeClassifier.CacheDuringSearch(body.Terrain);
+
         // Detach cached storage for the lifetime of this call, so nested searches cannot borrow or clear it.
         var open = searchOpen ?? new();
         var nodes = searchNodes ?? [];
@@ -255,7 +258,6 @@ internal sealed class PathFinder(IPathBody body)
         searchNodes = null;
         var retained = Interlocked.CompareExchange(ref searching, 1, 0) == 0;
         var activeEvaluator = retained ? evaluator : new WalkNodeEvaluator(body);
-        using var pathTypes = PathTypeClassifier.CacheDuringSearch(body.Terrain);
         try
         {
             var found = Search(target.Floor(), reach, open, nodes, activeEvaluator, out var visited);
