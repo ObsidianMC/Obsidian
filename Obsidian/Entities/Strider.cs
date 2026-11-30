@@ -18,7 +18,21 @@ public sealed partial class Strider : FarmAnimal, IItemSteerable
     private bool cold;
     private int boostTicks;
     private int boostDuration;
-    public Strider() => Type = EntityType.Strider;
+    // Vanilla Strider's constructor: it walks lava and fire freely and never enters water.
+    public Strider()
+    {
+        Type = EntityType.Strider;
+        SetPathfindingMalus(PathType.WATER, -1f);
+        SetPathfindingMalus(PathType.LAVA, 0f);
+        SetPathfindingMalus(PathType.FIRE_IN_NEIGHBOR, 0f);
+        SetPathfindingMalus(PathType.FIRE, 0f);
+    }
+
+    // Vanilla's Strider.shouldPassengersInheritMalus: a mob riding and steering a strider paths with its malus.
+    private protected override bool PassengersInheritMalus => true;
+
+    // Vanilla's Strider.canStandOnFluid: lava.
+    internal override bool CanStandOnLava => true;
     protected override bool UsesFloatGoal => false;
     protected override bool WaterSensitive => true;
     protected override string? SoundName => "strider";

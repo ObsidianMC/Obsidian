@@ -21,7 +21,27 @@ public class PathfinderMob : Mob
     // Vanilla Mob's per-type malus, starting from the generated PathType defaults; species constructors override entries.
     private readonly float[] pathfindingMalus = CreateDefaultMalus();
 
-    internal float GetPathfindingMalus(PathType type) => this.pathfindingMalus[(int)type];
+    /// <summary>
+    /// Vanilla <c>Mob.getPathfindingMalus</c>: the mob's own malus, or that of the vehicle it controls when that
+    /// vehicle passes its malus on to its passengers.
+    /// </summary>
+    internal float GetPathfindingMalus(PathType type)
+    {
+        var source = Vehicle is PathfinderMob vehicle
+            && vehicle.PassengersInheritMalus
+            && ReferenceEquals(vehicle.ControllingPassenger, this)
+                ? vehicle
+                : this;
+        return source.pathfindingMalus[(int)type];
+    }
+
+    /// <summary>
+    /// Vanilla <c>shouldPassengersInheritMalus</c>: whether a mob steering this one paths with its malus.
+    /// </summary>
+    private protected virtual bool PassengersInheritMalus => false;
+
+    /// <summary>Vanilla <c>canStandOnFluid</c> for lava: a path starting in lava starts on its surface.</summary>
+    internal virtual bool CanStandOnLava => false;
 
     internal void SetPathfindingMalus(PathType type, float malus) => this.pathfindingMalus[(int)type] = malus;
 
@@ -34,19 +54,15 @@ public class PathfinderMob : Mob
         return malus;
     }
 
-    // Negative costs reject a node; positive costs make the pathfinder prefer safer terrain. Classification follows
-    // vanilla's WalkNodeEvaluator: the node's bounding-box path type supplies the malus, and a floor whose own type
-    // has a negative malus (lava, cactus, fences, powder snow) rejects the node.
     // The search's view of this mob, created once: a path cost reads it for every cell it checks.
     private MobPathBody? pathBody;
     internal MobPathBody PathBody => pathBody ??= new MobPathBody(this);
 
-    protected internal virtual float GetPathCost(Vector feetPosition, IBlock feet, IBlock floor)
-    {
-        // Solid ground is BLOCKED (a negative malus for the mob's own cell), so only hazard floors reject.
-        var floorType = PathTypeClassifier.Base(floor.GetHashCode());
-        if (floorType != PathType.BLOCKED && GetPathfindingMalus(floorType) < 0)
-            return -1;
-        return GetPathfindingMalus(PathTypeClassifier.ForNode(PathBody, feetPosition));
-    }
+    /// <summary>
+    /// The cost of a node in the cell at <paramref name="feetPosition"/>: as vanilla's <c>WalkNodeEvaluator</c>
+    /// reads it, the malus of the path type the mob's bounding box has there. Negative costs reject a node; positive
+    /// costs make the search prefer safer terrain. Species override it for cells they treat specially.
+    /// </summary>
+    protected internal virtual float GetPathCost(Vector feetPosition, IBlock feet, IBlock floor) =>
+        GetPathfindingMalus(PathTypeClassifier.ForNode(PathBody, feetPosition));
 }

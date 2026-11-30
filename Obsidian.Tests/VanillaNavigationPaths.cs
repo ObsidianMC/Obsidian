@@ -2,11 +2,13 @@ using Obsidian.API;
 using Obsidian.API.ChunkData;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
+using Obsidian.Entities.Factories;
 using Obsidian.Registries;
 using Obsidian.Tests.Fakes;
 using Obsidian.Tests.Utilities;
 using Obsidian.WorldData;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -93,30 +95,38 @@ public sealed class VanillaNavigationPaths(ITestOutputHelper output)
             }
         }
 
+        // Every captured reference replays and reports together: raw searches, navigation checkpoints, navigation
+        // requests, stuck detection and mounted malus.
         var cases = root.GetProperty("cases").EnumerateArray().ToArray();
-        FixtureCases.AssertAll(cases, row => row.GetProperty("name").GetString()!, row => Replay(world, row));
-        await ReplayUpdates(world, root.GetProperty("updates"));
-        await ReplayStops(world, root.GetProperty("stops"));
-        output.WriteLine($"Replayed {cases.Length} native path searches (nodes, reached flag and visited count).");
+        var requests = root.GetProperty("navigation").EnumerateArray().ToArray();
+        var mounts = root.GetProperty("mounts").EnumerateArray().ToArray();
+        var checks = new List<(string Name, Func<Task> Check)>();
+        checks.AddRange(cases.Select(row => Check($"search {Name(row)}", () => Replay(world, row))));
+        checks.Add(("updates", () => ReplayUpdates(world, root.GetProperty("updates"))));
+        checks.Add(("stops", () => ReplayStops(world, root.GetProperty("stops"))));
+        checks.AddRange(requests.Select(row =>
+            ($"request {Name(row)}", (Func<Task>)(() => ReplayRequest(world, row)))));
+        checks.Add(("stuck", () => ReplayStuck(world, root.GetProperty("stuck"))));
+        checks.AddRange(mounts.Select(row => ($"mount {Name(row)}", (Func<Task>)(() => ReplayMount(world, row)))));
+
+        await FixtureCases.AssertAllAsync(checks, check => check.Name, check => check.Check());
+        output.WriteLine($"Replayed {cases.Length} native path searches, {requests.Length} navigation requests, "
+            + $"stuck detection and {mounts.Length} mounts.");
     }
+
+    private static (string, Func<Task>) Check(string name, Action check) => (name, () =>
+    {
+        check();
+        return Task.CompletedTask;
+    });
+
+    private static string Name(JsonElement row) => row.GetProperty("name").GetString()!;
 
     private static void Replay(World world, JsonElement row)
     {
         // Reset the same small terrain between cases; no generation, AI ticking or spawn randomness participates.
-        Fill(world, new Vector(-24, 63, -24), new Vector(80, 71, 24), BlocksRegistry.Air);
-        Fill(world, new Vector(-24, 64, -24), new Vector(80, 64, 24), BlocksRegistry.Stone);
-        foreach (var fill in row.GetProperty("fills").EnumerateArray())
-        {
-            var block = fill.GetProperty("block").GetString() == "water" ? BlocksRegistry.Water : BlocksRegistry.Stone;
-            Fill(world, Position(fill.GetProperty("min")), Position(fill.GetProperty("max")), block);
-        }
-        var start = row.GetProperty("start");
-        var mob = new Zombie
-        {
-            Level = world,
-            Position = new VectorD(start[0].GetDouble(), start[1].GetDouble(), start[2].GetDouble())
-        };
-        mob.InitializeAi(false);
+        PrepareTerrain(world, row);
+        var mob = CreateMob(world, row);
         Assert.True(mob.TryUpdateAttribute("minecraft:generic.follow_range", 16));
         var finder = new PathFinder(mob.PathBody);
         var target = (VectorD)Position(row.GetProperty("target"));
@@ -139,6 +149,149 @@ public sealed class VanillaNavigationPaths(ITestOutputHelper output)
     }
 
     private static Vector Position(JsonElement row) => new(row[0].GetInt32(), row[1].GetInt32(), row[2].GetInt32());
+
+    private static VectorD Point(JsonElement row) => new(row[0].GetDouble(), row[1].GetDouble(), row[2].GetDouble());
+
+    // The base terrain, then the case's ordered fills and block states, as the probe places them.
+    private static void PrepareTerrain(World world, JsonElement row)
+    {
+        Fill(world, new Vector(-24, 63, -24), new Vector(80, 71, 24), BlocksRegistry.Air);
+        Fill(world, new Vector(-24, 64, -24), new Vector(80, 64, 24), BlocksRegistry.Stone);
+        foreach (var fill in row.GetProperty("fills").EnumerateArray())
+        {
+            var block = State(fill.GetProperty("block").GetString()!);
+            Fill(world, Position(fill.GetProperty("min")), Position(fill.GetProperty("max")), block);
+        }
+        if (!row.TryGetProperty("blocks", out var blocks))
+            return;
+
+        foreach (var placement in blocks.EnumerateArray())
+        {
+            var position = Position(placement.GetProperty("pos"));
+            Fill(world, position, position, State(placement.GetProperty("state").GetString()!));
+        }
+    }
+
+    private static IBlock State(string text) => BlockProbes.ParseState(text.Contains(':') ? text : $"minecraft:{text}");
+
+    // The case's mob (an adult zombie unless named) with the case's door and floating rules, grounded unless airborne.
+    private static PathfinderMob CreateMob(World world, JsonElement row)
+    {
+        var name = row.TryGetProperty("mob", out var mobName) ? mobName.GetString()! : "zombie";
+        var type = Enum.Parse<EntityType>(name.Replace("_", ""), true);
+        var mob = Assert.IsAssignableFrom<PathfinderMob>(EntitySpawner.CreateMob(world, type));
+        mob.Position = Point(row.GetProperty("start"));
+        mob.InitializeAi(false);
+        ApplyRules(mob, row);
+        Assert.Equal(Flag(row, "inWater"), mob.InWater);
+        return mob;
+    }
+
+    private static void ApplyRules(PathfinderMob mob, JsonElement row)
+    {
+        mob.MovementFlags = Flag(row, "airborne") ? MovementFlags.None : MovementFlags.OnGround;
+        mob.NavigationBackend.CanOpenDoors = Flag(row, "canOpenDoors");
+        mob.NavigationBackend.CanFloat = Flag(row, "canFloat");
+    }
+
+    private static bool Flag(JsonElement row, string name) =>
+        row.TryGetProperty(name, out var value) && value.GetBoolean();
+
+    // A navigation request through the mob's own navigator, which moves the target onto the terrain surface.
+    private static async Task ReplayRequest(World world, JsonElement row)
+    {
+        PrepareTerrain(world, row);
+        var mob = await SpawnNavigatingMob(world, row);
+        var navigation = mob.NavigationBackend;
+        var reach = row.GetProperty("reach").GetInt32();
+
+        if (row.TryGetProperty("targetEntity", out var entityPosition))
+        {
+            var target = new Zombie { Level = world, Position = Point(entityPosition) };
+            navigation.MoveTo(target, reach);
+        }
+        else
+        {
+            navigation.MoveTo(Point(row.GetProperty("request")), reach);
+        }
+
+        AssertCheckpoint(navigation, row);
+        await world.DestroyEntityAsync(mob);
+    }
+
+    private static async Task<PathfinderMob> SpawnNavigatingMob(World world, JsonElement row)
+    {
+        var mob = CreateMob(world, row);
+        mob.EntityId = Obsidian.Server.GetNextEntityId();
+        Assert.True(mob.TryUpdateAttribute("minecraft:generic.follow_range", 16));
+        Assert.True(world.TrySpawnEntity(mob, hostOwned: true));
+        // Spawning initializes the mob's goals again, which can change its path rules.
+        ApplyRules(mob, row);
+        await world.RunQueuedEntityActionsAsync();
+        return mob;
+    }
+
+    // Stuck detection's steps: game time, position and the move control's speed are set between navigation ticks.
+    private static async Task ReplayStuck(World world, JsonElement scenario)
+    {
+        PrepareTerrain(world, scenario);
+        var mob = await SpawnNavigatingMob(world, scenario);
+        var navigation = mob.NavigationBackend;
+
+        await FixtureCases.AssertAllAsync(scenario.GetProperty("steps").EnumerateArray().ToArray(), Name, step =>
+        {
+            if (step.TryGetProperty("time", out var time))
+                world.LevelData.GameTime = time.GetInt64();
+            if (step.TryGetProperty("position", out var position))
+                mob.Position = Point(position);
+            if (step.TryGetProperty("speed", out var speed))
+                mob.MoveControl.Speed = speed.GetSingle();
+            if (step.TryGetProperty("moveTo", out var destination))
+                navigation.MoveTo(Point(destination), 1);
+
+            var ticks = step.TryGetProperty("ticks", out var count) ? count.GetInt32() : 0;
+            for (var tick = 0; tick < ticks; tick++)
+                navigation.Tick();
+
+            AssertCheckpoint(navigation, step);
+            return Task.CompletedTask;
+        });
+        await world.DestroyEntityAsync(mob);
+    }
+
+    // The malus a passenger reads for each path type while riding the case's vehicle.
+    private static async Task ReplayMount(World world, JsonElement row)
+    {
+        var vehicle = Spawn(world, row.GetProperty("vehicle").GetString()!, new VectorD(0.5, 65, 0.5));
+        vehicle.AiEnabled = !Flag(row, "vehicleNoAi");
+        var passenger = Spawn(world, row.GetProperty("passenger").GetString()!, new VectorD(0.5, 66, 0.5));
+        await world.RunQueuedEntityActionsAsync();
+        Assert.True(passenger.StartRiding(vehicle));
+
+        var controlled = ReferenceEquals(vehicle.ControllingPassenger, passenger);
+        Assert.Equal(row.GetProperty("controlled").GetBoolean(), controlled);
+        var differences = row.GetProperty("malus").EnumerateObject()
+            .Where(entry => entry.Value.GetSingle() != passenger.GetPathfindingMalus(Enum.Parse<PathType>(entry.Name)))
+            .Select(entry => $"{entry.Name}: vanilla {entry.Value.GetSingle()}, Obsidian "
+                + passenger.GetPathfindingMalus(Enum.Parse<PathType>(entry.Name)))
+            .ToArray();
+        Assert.True(differences.Length == 0, string.Join("; ", differences));
+
+        passenger.StopRiding();
+        await world.DestroyEntityAsync(passenger);
+        await world.DestroyEntityAsync(vehicle);
+    }
+
+    private static PathfinderMob Spawn(World world, string name, VectorD position)
+    {
+        var type = Enum.Parse<EntityType>(name.Replace("_", ""), true);
+        var mob = Assert.IsAssignableFrom<PathfinderMob>(EntitySpawner.CreateMob(world, type));
+        mob.EntityId = Obsidian.Server.GetNextEntityId();
+        mob.Position = position;
+        mob.InitializeAi(false);
+        Assert.True(world.TrySpawnEntity(mob, hostOwned: true));
+        return mob;
+    }
 
     private static async Task ReplayUpdates(World world, JsonElement observations)
     {
@@ -272,6 +425,7 @@ public sealed class VanillaNavigationPaths(ITestOutputHelper output)
 
                 AssertCheckpoint(navigation, row);
             });
+        await world.DestroyEntityAsync(mob);
     }
 
     private static void AssertCheckpoint(Navigator navigation, JsonElement row)
@@ -289,7 +443,8 @@ public sealed class VanillaNavigationPaths(ITestOutputHelper output)
             Assert.Equal(row.GetProperty("next").GetInt32(), navigation.NextNodeIndex);
         }
         Assert.Equal(!row.GetProperty("done").GetBoolean(), navigation.IsNavigating);
-        Assert.Equal(Position(row.GetProperty("target")), (Vector)navigation.TargetLocation.Floor());
+        var target = row.GetProperty("target");
+        Assert.Equal(target.ValueKind == JsonValueKind.Null ? null : Position(target), navigation.TargetCell);
     }
 
     private static async Task ChangeBarrier(World world, IBlock block)
