@@ -10,6 +10,32 @@ public partial class Mob
 
     /// <summary>Vanilla's <c>getSoundSource</c>: the category of the sounds the mob makes.</summary>
     internal SoundCategory SoundSource => MobSoundCategory;
+
+    /// <summary>
+    /// Vanilla's <c>getAmbientSoundInterval</c>: how long the mob waits, at least, after an ambient sound before it
+    /// may make another.
+    /// </summary>
+    protected internal virtual int AmbientSoundInterval => this switch
+    {
+        Ocelot => 900,
+        Turtle => 200,
+        Guardian => 160,
+        Animal or Squid or Dolphin or Fish or Tadpole or IronGolem or SnowGolem or CopperGolem or Shulker => 120,
+        _ => 80
+    };
+
+    /// <summary>
+    /// Vanilla's <c>getSoundVolume</c>: the volume of the mob's voice, its ambient, hurt and death sounds.
+    /// </summary>
+    protected internal virtual float SoundVolume => this switch
+    {
+        Bat => 0.1f,
+        Cow or Squid or Wolf or Bee or Allay => 0.4f,
+        CubeMob cube => 0.4f * cube.Size,
+        Ghast or EnderDragon => 5,
+        Warden => 4,
+        _ => 1
+    };
     protected internal float EffectiveDifficulty
     {
         get
@@ -46,13 +72,18 @@ public partial class Mob
         return true;
     }
 
+    // Vanilla's Mob.baseTick: a living mob makes its ambient sound at a chance that grows each tick it doesn't.
+    private void TickAmbientSound()
+    {
+        if (!Alive || Random.Next(1000) >= ambientSoundTime++)
+            return;
+
+        ambientSoundTime = -AmbientSoundInterval;
+        PlayMobSound("ambient");
+    }
+
     private async ValueTask TickEnvironmentAsync()
     {
-        if (Random.Next(1000) < ambientSoundTime++)
-        {
-            ambientSoundTime = -120;
-            PlayMobSound("ambient");
-        }
         if (jumpDelay > 0)
             jumpDelay--;
         if (!IsFireImmune && InLava)
@@ -102,8 +133,15 @@ public partial class Mob
         }
     }
 
+    /// <summary>Vanilla's <c>getVoicePitch</c>: drawn from the mob's random, higher for a baby.</summary>
+    protected internal virtual float VoicePitch =>
+        (Random.NextSingle() - Random.NextSingle()) * 0.2f + (this is IAgeable { IsBaby: true } ? 1.5f : 1);
+
     protected internal virtual void PlayMobSound(string kind)
     {
+        // Vanilla's Mob.playHurtSound puts the ambient sound off for its interval, even for a silent mob.
+        if (kind == "hurt")
+            ambientSoundTime = -AmbientSoundInterval;
         if (Silent || SoundName == null || kind == "ambient" && this is Creeper or Slime)
             return;
         var baby = this is IAgeable { IsBaby: true };
@@ -118,10 +156,21 @@ public partial class Mob
             return;
         }
 
+        var name = this is Wolf && kind == "shake" ? "wolf" : SoundName;
+        var small = this is Slime { Size: 1 } && (this is not MagmaCube || kind != "jump") ? "_small" : "";
+        // Vanilla's makeSound and playHurtSound play the voice at the mob's own volume; its other sounds at full.
+        var voice = kind is "ambient" or "hurt" or "death";
+        var voicePitch = VoicePitch;
+        // Vanilla's Level.playSound seeds the packet from the level's sound seed generator, not the mob's random.
+        var seed = Level is AbstractLevel level ? level.NextSoundSeed() : Random.NextInt64();
         PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, new Obsidian.Net.Packets.Play.Clientbound.SoundEntityPacket
         {
-            EntityId = EntityId, SoundLocation = $"minecraft:entity.{(this is Wolf && kind == "shake" ? "wolf" : SoundName)}.{kind}{(this is Slime { Size: 1 } && (this is not MagmaCube || kind != "jump") ? "_small" : "")}", Category = MobSoundCategory,
-            Volume = 1, Pitch = (Random.NextSingle() - Random.NextSingle()) * 0.2f + (baby ? 1.5f : 1), Seed = Random.NextInt64()
+            EntityId = EntityId,
+            SoundLocation = $"minecraft:entity.{name}.{kind}{small}",
+            Category = MobSoundCategory,
+            Volume = voice ? SoundVolume : 1,
+            Pitch = voicePitch,
+            Seed = seed
         }, EntityId);
     }
 }

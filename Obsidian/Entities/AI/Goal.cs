@@ -18,6 +18,13 @@ public sealed class GoalSelector : IGoalSet, IGoalController
     private readonly List<WrappedGoal> goals = [];
     private readonly List<WrappedGoal> conflicts = [];
 
+    // Vanilla's GoalSelector.lockedFlags: the goal that last took each control. A goal stopped during selection keeps
+    // its controls until the next selection clears them, so a lower goal can't start in its place in the same tick.
+    private readonly Dictionary<GoalControls, WrappedGoal> locks = [];
+
+    private static readonly GoalControls[] LockableControls =
+        [GoalControls.Move, GoalControls.Look, GoalControls.Jump, GoalControls.Target];
+
     // Every change to the goals, applied in order once no goal code runs: the selector's tick and the goals' Stop
     // callbacks iterate the goals, and a callback may change them. Visible to the duplicate checks until applied.
     private readonly List<Change> pending = [];
@@ -282,6 +289,7 @@ public sealed class GoalSelector : IGoalSet, IGoalController
         goals.Clear();
         pending.Clear();
         conflicts.Clear();
+        locks.Clear();
     }
 
     internal void ForgetEvictedEntities(HashSet<IEntity> removed)
@@ -359,6 +367,12 @@ public sealed class GoalSelector : IGoalSet, IGoalController
                 Stop(entry);
         }
 
+        foreach (var control in LockableControls)
+        {
+            if (locks.TryGetValue(control, out var holder) && (!holder.Running || !goals.Contains(holder)))
+                locks.Remove(control);
+        }
+
         foreach (var entry in goals)
         {
             if (entry.Running || (entry.Goal.Controls & disabledControls) != 0)
@@ -366,13 +380,13 @@ public sealed class GoalSelector : IGoalSet, IGoalController
 
             conflicts.Clear();
             var blocked = false;
-            foreach (var other in goals)
+            foreach (var control in LockableControls)
             {
-                if (!other.Running || (other.Goal.Controls & entry.Goal.Controls) == 0)
+                if ((entry.Goal.Controls & control) == 0 || !locks.TryGetValue(control, out var holder))
                     continue;
 
-                conflicts.Add(other);
-                if (other.Priority <= entry.Priority || !other.Goal.Interruptible)
+                conflicts.Add(holder);
+                if (holder.Priority <= entry.Priority || !holder.Goal.Interruptible)
                     blocked = true;
             }
 
@@ -383,6 +397,12 @@ public sealed class GoalSelector : IGoalSet, IGoalController
             {
                 foreach (var conflict in conflicts)
                     Stop(conflict);
+
+                foreach (var control in LockableControls)
+                {
+                    if ((entry.Goal.Controls & control) != 0)
+                        locks[control] = entry;
+                }
 
                 entry.Running = true;
                 await entry.Goal.StartAsync();

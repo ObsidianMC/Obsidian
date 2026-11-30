@@ -4,6 +4,7 @@ using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData;
+using System.Collections.Frozen;
 using System.Runtime.Loader;
 using System.Threading;
 
@@ -43,8 +44,95 @@ public partial class Mob : IMob
     internal bool IsRemoved { get; private set; }
     internal IEntity? LastAttacker { get; private set; }
     internal long LastHurtTick { get; private set; } = -100;
-    internal virtual float EyeHeight => Dimension.Height * 0.85f;
+    /// <summary>
+    /// The height of the mob's eyes above its feet: the eye height vanilla's entity type gives an adult, scaled with
+    /// it, or else vanilla's default of 85% of its height.
+    /// </summary>
+    internal virtual float EyeHeight =>
+        this is not IAgeable { IsBaby: true } && Type is EntityType type && AdultEyeHeights.TryGetValue(type, out var eyes)
+            ? eyes * this.AttributeScale
+            : Dimension.Height * 0.85f;
+
+    // The eye heights vanilla's EntityTypes set apart from the default, which looking and line of sight start from.
+    private static readonly FrozenDictionary<EntityType, float> AdultEyeHeights = new Dictionary<EntityType, float>
+    {
+        [EntityType.Allay] = 0.36f,
+        [EntityType.Armadillo] = 0.26f,
+        [EntityType.Axolotl] = 0.2751f,
+        [EntityType.Bat] = 0.45f,
+        [EntityType.Bee] = 0.3f,
+        [EntityType.Bogged] = 1.74f,
+        [EntityType.Breeze] = 1.3452f,
+        [EntityType.Camel] = 2.275f,
+        [EntityType.CamelHusk] = 2.275f,
+        [EntityType.Cat] = 0.35f,
+        [EntityType.CaveSpider] = 0.45f,
+        [EntityType.Chicken] = 0.644f,
+        [EntityType.Cod] = 0.195f,
+        [EntityType.Cow] = 1.3f,
+        [EntityType.Creaking] = 2.3f,
+        [EntityType.Dolphin] = 0.3f,
+        [EntityType.Donkey] = 1.425f,
+        [EntityType.Drowned] = 1.74f,
+        [EntityType.ElderGuardian] = 0.99875f,
+        [EntityType.Enderman] = 2.55f,
+        [EntityType.Endermite] = 0.13f,
+        [EntityType.Fox] = 0.4f,
+        [EntityType.Ghast] = 2.6f,
+        [EntityType.HappyGhast] = 2.6f,
+        [EntityType.Giant] = 10.44f,
+        [EntityType.GlowSquid] = 0.4f,
+        [EntityType.Guardian] = 0.425f,
+        [EntityType.Horse] = 1.52f,
+        [EntityType.Husk] = 1.74f,
+        [EntityType.Llama] = 1.7765f,
+        [EntityType.MagmaCube] = 0.325f,
+        [EntityType.Mooshroom] = 1.3f,
+        [EntityType.Mule] = 1.52f,
+        [EntityType.Nautilus] = 0.2751f,
+        [EntityType.Parched] = 1.74f,
+        [EntityType.Parrot] = 0.54f,
+        [EntityType.Phantom] = 0.175f,
+        [EntityType.Piglin] = 1.79f,
+        [EntityType.PiglinBrute] = 1.79f,
+        [EntityType.Pufferfish] = 0.455f,
+        [EntityType.Rabbit] = 0.59f,
+        [EntityType.Salmon] = 0.26f,
+        [EntityType.Sheep] = 1.235f,
+        [EntityType.Shulker] = 0.5f,
+        [EntityType.Silverfish] = 0.13f,
+        [EntityType.Skeleton] = 1.74f,
+        [EntityType.SkeletonHorse] = 1.52f,
+        [EntityType.Slime] = 0.325f,
+        [EntityType.Sniffer] = 1.05f,
+        [EntityType.Spider] = 0.65f,
+        [EntityType.Squid] = 0.4f,
+        [EntityType.Stray] = 1.74f,
+        [EntityType.SulfurCube] = 0.175f,
+        [EntityType.Tadpole] = 0.19500001f,
+        [EntityType.TraderLlama] = 1.7765f,
+        [EntityType.TropicalFish] = 0.26f,
+        [EntityType.Vex] = 0.51875f,
+        [EntityType.WanderingTrader] = 1.62f,
+        [EntityType.Witch] = 1.62f,
+        [EntityType.WitherSkeleton] = 2.1f,
+        [EntityType.Wolf] = 0.68f,
+        [EntityType.Zombie] = 1.74f,
+        [EntityType.ZombieHorse] = 1.52f,
+        [EntityType.ZombieNautilus] = 0.2751f,
+        [EntityType.ZombieVillager] = 1.74f,
+        [EntityType.ZombifiedPiglin] = 1.79f,
+    }.ToFrozenDictionary();
     internal VectorD EyePosition => Position + new VectorD(0, EyeHeight, 0);
+
+    /// <summary>How far the head turns a tick toward a position looked at, as vanilla's <c>getHeadRotSpeed</c>.</summary>
+    internal virtual int HeadRotationSpeed => 10;
+
+    /// <summary>How far the head pitches toward a position looked at, as vanilla's <c>getMaxHeadXRot</c>.</summary>
+    internal virtual int MaxHeadPitch => 40;
+
+    /// <summary>How far the head turns from the body, as vanilla's <c>getMaxHeadYRot</c>.</summary>
+    internal virtual int MaxHeadYawOffset => 75;
     internal virtual float MovementSpeed
     {
         get
@@ -829,6 +917,8 @@ public partial class Mob : IMob
 
     public override async ValueTask TickAsync()
     {
+        // Where the mob was as its tick began, vanilla's previous position, which turning the body compares with.
+        var tickStart = Position;
         await base.TickAsync();
         if (IsRemoved)
             return;
@@ -887,6 +977,7 @@ public partial class Mob : IMob
             Motion = VectorD.Zero;
             return;
         }
+        TickAmbientSound();
         UpdateWanderIdleness();
         await TickMobAsync();
         if (IsRemoved)
@@ -895,6 +986,7 @@ public partial class Mob : IMob
         if (!Alive)
             return;
         await PickupEquipmentAsync();
+        SettleSlowMotion();
 
         // Like vanilla's Mob.isEffectiveAi, NoAI skips the whole AI step: goals, navigation and controls, and the
         // mob's own travel below. Vanilla's setNoAi stops nothing; Obsidian stops the goals that ran, a replacement
@@ -982,8 +1074,26 @@ public partial class Mob : IMob
         }
 
         PositionPassengers();
+        TickBodyRotation(tickStart);
         if (Level is AbstractLevel events) await events.EmitMovementGameEventsAsync(this, oldPosition, oldMovementFlags);
         SynchronizeMovement(oldPosition);
+    }
+
+    // LivingEntity.aiStep, before the mob thinks: what's left of a move slower than 0.003 a tick on an axis stops.
+    private void SettleSlowMotion()
+    {
+        var x = Math.Abs(Motion.X) < 0.003 ? 0 : Motion.X;
+        var y = Math.Abs(Motion.Y) < 0.003 ? 0 : Motion.Y;
+        var z = Math.Abs(Motion.Z) < 0.003 ? 0 : Motion.Z;
+        Motion = new VectorD(x, y, z);
+    }
+
+    // LivingEntity.tick turns the head and body after the move; a mob counts as moving past 0.0005 blocks across.
+    private void TickBodyRotation(VectorD tickStart)
+    {
+        var x = Position.X - tickStart.X;
+        var z = Position.Z - tickStart.Z;
+        LookControl.TickBody(x * x + z * z > 2.5000003E-7F);
     }
 
     private void SynchronizeMovement(VectorD oldPosition)

@@ -132,7 +132,10 @@ public final class MobAiTickFixtures {
                     act(level, mob, player, action.get("kind").getAsString());
                 }
             }
-            mob.tickCount = tick;
+            // ServerLevel's entity loop: the despawn check, then tickNonPassenger's commonTick (the previous
+            // position and rotation, invulnerability countdown and tick count) and the tick itself.
+            mob.checkDespawn();
+            mob.commonTick();
             mob.tick();
             for (var passenger : mob.getPassengers()) {
                 mob.positionRider(passenger);

@@ -27,28 +27,55 @@ using Xunit.Abstractions;
 namespace Obsidian.Tests;
 
 /// <summary>
-/// Oracle work in progress: every observed difference is output, without asserting known parity gaps.
-/// Setup, fixture integrity and execution errors still fail. Each scenario can become strict independently.
+/// Replays every captured vanilla mob tick and compares the whole observed state. One test runs every scenario,
+/// collects each differing field and fails once naming them all. The only differences it leaves out are the named
+/// <see cref="Exclusions"/>, each pointing at its known-gaps entry.
 /// </summary>
 public sealed class MobAiTickReplay(ITestOutputHelper output)
 {
-    public static IEnumerable<object[]> Scenarios()
-    {
-        using var fixture = ReadFixture();
-        return fixture.RootElement.GetProperty("scenarios").EnumerateArray()
-            .Select(row => new object[] { row.GetProperty("name").GetString()! }).ToArray();
-    }
+    /// <summary>A known gap the comparison leaves out, with the entry that describes it.</summary>
+    private sealed record Exclusion(string Name, string Gap);
 
-    [Theory]
-    [MemberData(nameof(Scenarios))]
-    public async Task ReportCompleteTickDifferences(string scenario)
+    // Vanilla's Entity.move plays a step sound per block walked (playStepSound and each mob's override), which
+    // Obsidian doesn't play. The replay drops those sounds and their sound seed draws from vanilla's row, and draws
+    // the same seeds from Obsidian's sound stream, so the seeds of the sounds after them stay comparable.
+    private static readonly Exclusion StepSounds = new("step sounds", "docs/known-gaps/mob-step-sounds.md");
+
+    private static readonly Exclusion[] Exclusions = [StepSounds];
+
+    [Fact]
+    public async Task ReplaysCapturedVanillaTicks()
     {
         using var fixture = ReadFixture();
         var root = fixture.RootElement;
         Assert.Equal("26.3", root.GetProperty("version").GetString());
         Assert.Matches("^[0-9A-Fa-f]{64}$", root.GetProperty("jarSha256").GetString()!);
-        var input = root.GetProperty("scenarios").EnumerateArray()
-            .Single(row => row.GetProperty("name").GetString() == scenario);
+
+        var differing = new List<string>();
+        foreach (var scenario in root.GetProperty("scenarios").EnumerateArray())
+        {
+            var name = scenario.GetProperty("name").GetString()!;
+            var differences = await ReplayAsync(root, scenario);
+            if (differences.Count == 0)
+            {
+                output.WriteLine($"MATCH: {name}");
+                continue;
+            }
+
+            output.WriteLine($"DIFF: {name}; {differences.Count} differences. First: {differences[0]}");
+            foreach (var difference in differences)
+            {
+                output.WriteLine(difference);
+            }
+            differing.Add($"{name} ({differences.Count}, first {differences[0]})");
+        }
+
+        output.WriteLine($"Excluded: {string.Join("; ", Exclusions.Select(exclusion => $"{exclusion.Name} ({exclusion.Gap})"))}");
+        Assert.True(differing.Count == 0, $"Scenarios differing from vanilla: {string.Join("; ", differing)}");
+    }
+
+    private static async Task<List<string>> ReplayAsync(JsonElement root, JsonElement input)
+    {
         var ticks = input.GetProperty("ticks").GetInt32();
         var observations = input.GetProperty("observations");
         Assert.InRange(ticks, 100, 300);
@@ -73,6 +100,9 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
             mob.SetEquipment(EquipmentSlot.MainHand, ItemsRegistry.GetSingleItem(ItemsRegistry.Bow));
         }
 
+        // Obsidian lands a hit only on a mob among its level's entities. The level itself never ticks it here.
+        Assert.True(context.World.TryAddEntity(mob));
+
         var player = TestServerFactory.CreateConnectedPlayer(
             context.Server, context.World, "tick-player", new VectorD(6.5, 64, 0.5), new Guid(1, 0, 0, new byte[8]));
         player.EntityId = root.GetProperty("playerId").GetInt32();
@@ -86,10 +116,16 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
         var random = Assert.IsType<MobRandom>(mob.Random);
         var trace = new TickRandom(input.GetProperty("seed").GetInt64());
         Field(typeof(MobRandom), "source").SetValue(random, trace);
+
+        // Vanilla's Level.soundSeedGenerator, which the capture seeds the same way after setup.
+        var soundTrace = new TickRandom(root.GetProperty("soundSeed").GetInt64());
+        context.World.SoundSeedRandom = soundTrace;
+
         var differences = new List<string>();
         for (var tick = 1; tick <= ticks; tick++)
         {
             trace.Draws.Clear();
+            soundTrace.Draws.Clear();
             Assert.IsType<TestClient>(player.Client).ClearPackets();
             context.World.LevelData.GameTime = root.GetProperty("startGameTime").GetInt64() + tick;
             foreach (var action in input.GetProperty("actions").EnumerateArray())
@@ -102,26 +138,53 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
 
             await mob.TickAsync();
 
-            var expected = observations[tick - 1];
-            Assert.Equal(tick, expected.GetProperty("tick").GetInt32());
-            var actual = Observe(mob, player, trace, tick);
-            Compare(expected, JsonSerializer.SerializeToElement(actual), $"tick {tick}", differences);
-        }
+            var expected = JsonNode.Parse(observations[tick - 1].GetRawText())!.AsObject();
+            Assert.Equal(tick, expected["tick"]!.GetValue<int>());
+            var actual = Observe(mob, player, trace, soundTrace, tick);
+            var skippedSteps = DropStepSounds(expected);
+            Compare(
+                JsonSerializer.SerializeToElement(expected),
+                JsonSerializer.SerializeToElement(actual),
+                $"tick {tick}",
+                differences);
 
-        if (differences.Count == 0)
-        {
-            output.WriteLine($"MATCH: {scenario}; all {ticks} ticks and fields agree.");
-            Assert.Empty(differences);
-        }
-        else
-        {
-            output.WriteLine($"DIFF: {scenario}; {differences.Count} differences. First: {differences[0]}");
-            foreach (var difference in differences)
+            for (var step = 0; step < skippedSteps; step++)
             {
-                output.WriteLine(difference);
+                soundTrace.NextLong();
             }
         }
+        return differences;
     }
+
+    // The step sounds exclusion: removes vanilla's step sounds from the row, with the two sound seed draws each made,
+    // and returns how many it removed.
+    private static int DropStepSounds(JsonObject expected)
+    {
+        var sounds = expected["sounds"]!.AsArray();
+        var draws = expected["soundRandomDraws"]!.AsArray();
+        var steps = sounds
+            .Select((sound, index) => (Id: sound!["id"]!.GetValue<string>(), Index: index))
+            .Where(sound => IsStepSound(sound.Id))
+            .Select(sound => sound.Index)
+            .Reverse()
+            .ToArray();
+        if (steps.Length == 0)
+            return 0;
+
+        Assert.True(draws.Count == sounds.Count * 2, $"Sound seed draws don't pair with sounds: {expected.ToJsonString()}");
+        foreach (var index in steps)
+        {
+            sounds.RemoveAt(index);
+            draws.RemoveAt(index * 2 + 1);
+            draws.RemoveAt(index * 2);
+        }
+        return steps.Length;
+    }
+
+    private static bool IsStepSound(string id) =>
+        id.EndsWith(".step", StringComparison.Ordinal)
+        || id.EndsWith(".step_wood", StringComparison.Ordinal)
+        || id.EndsWith(".gallop", StringComparison.Ordinal);
 
     private static void Prepare(World world)
     {
@@ -222,11 +285,16 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
             .SetValue(player, player.Dimension.CreateBBFromPosition(player.Position));
     }
 
-    private static JsonObject Observe(Mob mob, Obsidian.Entities.Player player, TickRandom random, int tick)
+    private static JsonObject Observe(
+        Mob mob,
+        Obsidian.Entities.Player player,
+        TickRandom random,
+        TickRandom soundRandom,
+        int tick)
     {
         var path = mob.NavigationBackend.CurrentPath;
-        var wantedMove = Get<VectorD?>(mob.MoveControl, "wantedPosition");
-        var wantedLook = Get<VectorD?>(mob.LookControl, "wantedPosition");
+        var wantedMove = mob.MoveControl.WantedPosition;
+        var wantedLook = mob.LookControl.WantedPosition;
         var melee = mob.ActionGoals.Entries.Select(entry => entry.Goal).OfType<MeleeAttackGoal>().FirstOrDefault();
         return new JsonObject
         {
@@ -240,14 +308,15 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
                 ["next"] = path is null ? null : mob.NavigationBackend.NextNodeIndex,
                 ["reached"] = path?.ReachedTarget,
                 ["done"] = !mob.NavigationBackend.IsNavigating,
-                ["target"] = Get<bool>(mob.NavigationBackend, "requested")
-                    ? Vector(mob.NavigationBackend.TargetLocation.Floor()) : null
+                // Vanilla's getTargetPos: the cell of the last move it found a path for, kept when a search fails.
+                ["target"] = Get<Vector?>(mob.NavigationBackend, "targetCell") is Vector cell
+                    ? Vector((VectorD)cell) : null
             },
             ["move"] = new JsonObject
             {
                 ["operation"] = wantedMove is not null ? "MOVE_TO" : "WAIT",
                 ["wanted"] = wantedMove is VectorD move ? Vector(move) : null,
-                ["speed"] = Get<float>(mob.MoveControl, "speedModifier")
+                ["speed"] = mob.MoveControl.SpeedModifier
             },
             ["look"] = new JsonObject
             {
@@ -262,8 +331,7 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
             ["motion"] = Vector(mob.Motion),
             ["rotation"] = new JsonArray((double)(float)mob.Yaw, (double)(float)mob.Pitch,
                 (double)mob.LookControl.HeadYaw),
-            // Obsidian has one body yaw, rather than a separate body-rotation control.
-            ["bodyYaw"] = (float)mob.Yaw,
+            ["bodyYaw"] = mob.LookControl.BodyYaw,
             ["onGround"] = mob.MovementFlags.HasFlag(MovementFlags.OnGround),
             ["ai"] = mob.AiEnabled,
             ["controller"] = mob.ControllingPassenger?.EntityId,
@@ -277,9 +345,7 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
             ["stillTimeout"] = mob is HappyGhast ? Get<int>(mob, "stillTimeout") : null,
             ["tick"] = tick,
             ["randomDraws"] = JsonSerializer.SerializeToNode(random.Draws),
-            // Sound seeds currently come from MobRandom in Obsidian, so their draws are in randomDraws.
-            // Vanilla uses a separate level stream, recorded alongside its emitted sound packets.
-            ["soundRandomDraws"] = new JsonArray(),
+            ["soundRandomDraws"] = JsonSerializer.SerializeToNode(soundRandom.Draws),
             ["sounds"] = Sounds(Assert.IsType<TestClient>(player.Client)),
             ["nextRandom"] = random.Peek()
         };

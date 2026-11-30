@@ -713,32 +713,44 @@ public sealed class LookAtPlayerGoal(Mob mob, float range) : Goal
 
 public sealed class RandomLookAroundGoal(Mob mob) : Goal
 {
-    private VectorD direction;
-    private long endTick;
-    public override GoalControls Controls => GoalControls.Look;
+    private double relativeX;
+    private double relativeZ;
+    private int lookTime;
+
+    // Vanilla's RandomLookAroundGoal holds the move control too, so it doesn't run alongside a stroll.
+    public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
+    public override bool TickEveryTick => true;
     public override bool CanStart() => mob.Random.NextSingle() < 0.02f;
 
     public override ValueTask StartAsync()
     {
-        var angle = mob.Random.NextSingle() * MathF.Tau;
-        direction = new VectorD(MathF.Cos(angle), 0, MathF.Sin(angle));
-        endTick = mob.AiTick + 20 + mob.Random.Next(20);
+        // Vanilla draws the direction as a double and the duration after it.
+        var angle = Math.PI * 2 * mob.Random.NextDouble();
+        relativeX = Math.Cos(angle);
+        relativeZ = Math.Sin(angle);
+        lookTime = 20 + mob.Random.Next(20);
         return default;
     }
 
-    public override bool CanContinue() => mob.AiTick < endTick;
+    public override bool CanContinue() => lookTime >= 0;
 
     public override ValueTask TickAsync()
     {
-        mob.LookControl.LookAt(mob.EyePosition + direction);
+        lookTime--;
+        var target = new VectorD(mob.Position.X + relativeX, mob.EyePosition.Y, mob.Position.Z + relativeZ);
+        mob.LookControl.LookAt(target);
         return default;
     }
 }
 
 public sealed class TemptGoal(Animal pig, Func<Obsidian.API.Inventory.ItemStack?, bool> food, float speed = 1.2f) : NavigationGoal(pig, speed)
 {
+    // Vanilla's TemptGoal: the default tempt range attribute and the distance it stops short of the player at.
+    private const float Range = 10;
+    private const double StopDistance = 2.5;
+
     private IPlayer? player;
-    private long cooldownEnd;
+    private int calmDown;
 
     internal override bool ForgetEvictedEntities(HashSet<IEntity> removed)
     {
@@ -751,25 +763,31 @@ public sealed class TemptGoal(Animal pig, Func<Obsidian.API.Inventory.ItemStack?
 
     public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
 
+    // Vanilla counts the calm down off in the checks that would start the goal, not in ticks.
     public override bool CanStart()
     {
-        if (pig.AiTick < cooldownEnd)
+        if (calmDown > 0)
+        {
+            calmDown--;
             return false;
-        player = pig.Level.GetPlayersInRange(pig.Position, 10)
-            .Where(IsTempting).MinBy(target => (target.Position - pig.Position).MagnitudeSquared());
+        }
+
+        player = pig.Level.GetPlayersInRange(pig.Position, Range)
+            .Where(IsTempting)
+            .MinBy(target => (target.Position - pig.Position).MagnitudeSquared());
         return player != null;
     }
 
     private bool IsTempting(IPlayer target) => target.Health > 0 && target.GameMode != GameMode.Spectator &&
         (food(target.GetHeldItem()) || food(target.GetOffHandItem()));
 
-    public override bool CanContinue() => player != null && player.Level == pig.Level && IsTempting(player) &&
-        (player.Position - pig.Position).MagnitudeSquared() <= 100;
+    // Vanilla's goal goes on only as long as it could start again: the nearest tempting player may change.
+    public override bool CanContinue() => CanStart();
 
     public override ValueTask TickAsync()
     {
-        pig.LookControl.LookAt(player!);
-        if ((player!.Position - pig.Position).MagnitudeSquared() < 6.25f)
+        pig.LookControl.LookAt(player!, pig.MaxHeadYawOffset + 20, pig.MaxHeadPitch);
+        if ((player!.Position - pig.Position).MagnitudeSquared() < StopDistance * StopDistance)
             Navigation.Stop();
         else
             MoveTo(player);
@@ -780,7 +798,8 @@ public sealed class TemptGoal(Animal pig, Func<Obsidian.API.Inventory.ItemStack?
     {
         base.Stop();
         player = null;
-        cooldownEnd = pig.AiTick + 100;
+        // Vanilla's reducedTickDelay(100): checks come every other tick.
+        calmDown = 50;
     }
 }
 

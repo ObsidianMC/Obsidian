@@ -1,4 +1,5 @@
 using Obsidian.API.AI;
+using Obsidian.API.World.Generator.RandomSources;
 
 namespace Obsidian.Entities.AI;
 
@@ -43,14 +44,34 @@ internal sealed class MobControls(Mob mob) : IMobControls
 
 public class MoveControl(Mob mob)
 {
-    private VectorD? wantedPosition;
-    private float speedModifier;
-    private VectorD? strafe;
-    internal VectorD Acceleration { get; set; }
-    internal bool IsStrafing => strafe != null;
+    // Vanilla's MoveControl.Operation. A move request is consumed by the next tick; a jump it starts holds the
+    // speed until the mob lands.
+    private enum Operation
+    {
+        Wait,
+        MoveTo,
+        Strafe,
+        Jumping
+    }
 
-    /// <summary>The position the control was last asked to move toward, as vanilla's <c>getWantedX/Y/Z</c>.</summary>
-    internal VectorD? WantedPosition => wantedPosition;
+    private Operation operation;
+    private VectorD wantedPosition;
+    private double speedModifier;
+    private float strafeForwards;
+    private float strafeRight;
+
+    // The mob's movement input, vanilla's zza and xxa: kept between ticks, as vanilla's are.
+    private float forward;
+    private float sideways;
+
+    internal VectorD Acceleration { get; set; }
+    internal bool IsStrafing => operation == Operation.Strafe;
+
+    /// <summary>The position a move request waits to walk toward, as vanilla's <c>hasWanted</c> and wanted position.</summary>
+    internal VectorD? WantedPosition => operation == Operation.MoveTo ? wantedPosition : null;
+
+    /// <summary>The speed modifier of the last move or strafe request, as vanilla's <c>getSpeedModifier</c>.</summary>
+    internal double SpeedModifier => speedModifier;
 
     /// <summary>
     /// The speed the mob last moved at under this control, as vanilla's <c>LivingEntity.getSpeed()</c>: set whenever
@@ -63,22 +84,31 @@ public class MoveControl(Mob mob)
     {
         wantedPosition = position;
         speedModifier = speed;
+        if (operation != Operation.Jumping)
+            operation = Operation.MoveTo;
     }
 
     public virtual void Stop() => this.ClearForUnload();
 
     internal void ClearForUnload()
     {
-        wantedPosition = null;
-        strafe = null;
+        operation = Operation.Wait;
+        forward = 0;
+        sideways = 0;
         Acceleration = VectorD.Zero;
     }
 
-    internal void Strafe(float forward, float sideways) => strafe = new VectorD(sideways, 0, forward);
+    internal void Strafe(float forwards, float right)
+    {
+        operation = Operation.Strafe;
+        strafeForwards = forwards;
+        strafeRight = right;
+        speedModifier = 0.25;
+    }
 
     internal void Ride(float speed, float forward = 1, float sideways = 0)
     {
-        wantedPosition = null;
+        operation = Operation.Wait;
         var yaw = mob.Yaw * MathF.PI / 180;
         var input = new VectorD(sideways * MathF.Cos(yaw) - forward * MathF.Sin(yaw), 0,
             forward * MathF.Cos(yaw) + sideways * MathF.Sin(yaw));
@@ -91,44 +121,130 @@ public class MoveControl(Mob mob)
 
     internal virtual void Tick()
     {
-        Acceleration = VectorD.Zero;
-        if (strafe is VectorD input)
+        switch (operation)
         {
-            strafe = null;
-            var strafeYaw = mob.Yaw * MathF.PI / 180;
-            var movement = new VectorD(input.X * MathF.Cos(strafeYaw) - input.Z * MathF.Sin(strafeYaw), 0,
-                input.Z * MathF.Cos(strafeYaw) + input.X * MathF.Sin(strafeYaw));
-            var next = mob.Position + movement;
-            if (!mob.Terrain.IsFree(mob.Dimension.CreateBBFromPosition(next)))
-                movement = new VectorD(-MathF.Sin(strafeYaw), 0, MathF.Cos(strafeYaw));
-            // Vanilla MoveControl.strafe uses a quarter-speed modifier before storing the control speed.
-            var strafeSpeed = mob.MovementSpeed * 0.25f;
-            Speed = strafeSpeed;
-            var strafeFriction = mob.Terrain.GetFriction(mob.Position);
-            var strafeAcceleration = mob.InWater || mob.InLava ? 0.02f : mob.MovementFlags.HasFlag(MovementFlags.OnGround) ? strafeSpeed * 0.21600002f / (strafeFriction * strafeFriction * strafeFriction) : 0.02f;
-            Acceleration = movement * (strafeAcceleration * 0.98f);
+            case Operation.Strafe:
+                TickStrafe();
+                break;
+            case Operation.MoveTo:
+                TickMoveTo();
+                break;
+            case Operation.Jumping:
+                SetSpeed((float)(speedModifier * mob.MovementSpeed));
+                var landed = mob.MovementFlags.HasFlag(MovementFlags.OnGround) || mob.InWater || mob.InLava;
+                if (landed)
+                    operation = Operation.Wait;
+                break;
+            default:
+                forward = 0;
+                break;
+        }
+
+        Acceleration = InputAcceleration();
+    }
+
+    private void TickStrafe()
+    {
+        var speed = (float)speedModifier * mob.MovementSpeed;
+        var length = MathF.Max(1, MathF.Sqrt(strafeForwards * strafeForwards + strafeRight * strafeRight));
+        var scale = speed / length;
+        var ahead = strafeForwards * scale;
+        var right = strafeRight * scale;
+        var sin = Mth.Sin(mob.Yaw * (MathF.PI / 180));
+        var cos = Mth.Cos(mob.Yaw * (MathF.PI / 180));
+        var step = new VectorD(ahead * cos - right * sin, 0, right * cos + ahead * sin);
+        if (!mob.Terrain.IsFree(mob.Dimension.CreateBBFromPosition(mob.Position + step)))
+        {
+            strafeForwards = 1;
+            strafeRight = 0;
+        }
+
+        SetSpeed(speed);
+        forward = strafeForwards;
+        sideways = strafeRight;
+        operation = Operation.Wait;
+    }
+
+    private void TickMoveTo()
+    {
+        operation = Operation.Wait;
+        var delta = wantedPosition - mob.Position;
+        var distanceSquared = delta.X * delta.X + delta.Y * delta.Y + delta.Z * delta.Z;
+        if (distanceSquared < 2.5000003E-7F)
+        {
+            forward = 0;
             return;
         }
-        if (wantedPosition is not VectorD target)
-            return;
-        wantedPosition = null;
 
-        var delta = target - mob.Position;
-        var horizontalDistance = Math.Sqrt(delta.X * delta.X + delta.Z * delta.Z);
-        if (horizontalDistance < 0.05f)
-            return;
+        // Vanilla's MoveControl turns with Mth.atan2 and keeps the yaw within [0, 360].
+        var wantedYaw = (float)(JavaMath.Atan2(delta.Z, delta.X) * LookControl.DegreesPerRadian) - 90.0F;
+        mob.Yaw = TurnTowards(mob.Yaw, wantedYaw, 90);
+        SetSpeed((float)(speedModifier * mob.MovementSpeed));
 
-        var wantedYaw = (float)(Math.Atan2(delta.Z, delta.X) * 180 / Math.PI - 90);
-        mob.Yaw = LookControl.RotateTowards(mob.Yaw, wantedYaw, 90);
-        var speed = mob.MovementSpeed * speedModifier;
-        Speed = speed;
-        var friction = mob.Terrain.GetFriction(mob.Position);
-        // Vanilla's Mob.setSpeed also sets zza to the speed, and travel scales that input by the speed again.
-        var acceleration = mob.InWater || mob.InLava ? 0.02f : mob.MovementFlags.HasFlag(MovementFlags.OnGround) ? speed * 0.21600002f / (friction * friction * friction) : 0.02f;
-        var yaw = mob.Yaw * MathF.PI / 180;
-        Acceleration = new VectorD(-MathF.Sin(yaw), 0, MathF.Cos(yaw)) * (acceleration * speed * 0.98f);
-        if (delta.Y > mob.GetAttributeValue("minecraft:generic.step_height") && horizontalDistance < MathF.Max(1, mob.Dimension.Width))
+        var horizontalSquared = delta.X * delta.X + delta.Z * delta.Z;
+        var stepUp = delta.Y > mob.GetAttributeValue("minecraft:generic.step_height")
+            && horizontalSquared < MathF.Max(1, mob.Dimension.Width);
+        if (stepUp || InsideBlockCollision())
+        {
             mob.JumpControl.Jump();
+            operation = Operation.Jumping;
+        }
+    }
+
+    // A mob standing inside a block's collision shape, other than a door's or a fence's, jumps out of it.
+    private bool InsideBlockCollision()
+    {
+        var position = (Vector)mob.Position.Floor();
+        if (mob.Terrain.GetBlock(position) is not IBlock block)
+            return false;
+
+        var shapes = BlockCollisionShapes.Get(mob.Level, position, block);
+        if (shapes.Count == 0)
+            return false;
+
+        var top = shapes.Max(shape => shape.Max.Y) + position.Y;
+        return mob.Position.Y < top
+            && !TagsRegistry.Block.Doors.Entries.Contains(block.RegistryId)
+            && !TagsRegistry.Block.Fences.Entries.Contains(block.RegistryId);
+    }
+
+    // Vanilla's Mob.setSpeed sets the forward input to the speed too.
+    private void SetSpeed(float speed)
+    {
+        Speed = speed;
+        forward = speed;
+    }
+
+    // LivingEntity.moveRelative with getFrictionInfluencedSpeed: the input, at most one long, scaled by the speed
+    // the ground allows and turned to the mob's yaw with vanilla's sine table.
+    private VectorD InputAcceleration()
+    {
+        var input = new VectorD(sideways, 0, forward);
+        var lengthSquared = input.MagnitudeSquared();
+        if (lengthSquared < 1.0E-7)
+            return VectorD.Zero;
+
+        var grounded = mob.MovementFlags.HasFlag(MovementFlags.OnGround);
+        var friction = mob.Terrain.GetFriction(mob.Position);
+        var speed = mob.InWater || mob.InLava || !grounded
+            ? 0.02f
+            : Speed * (0.21600002F / (friction * friction * friction));
+        var scaled = (lengthSquared > 1 ? input / Math.Sqrt(lengthSquared) : input) * speed;
+        var sin = Mth.Sin(mob.Yaw * (MathF.PI / 180));
+        var cos = Mth.Cos(mob.Yaw * (MathF.PI / 180));
+        return new VectorD(scaled.X * cos - scaled.Z * sin, scaled.Y, scaled.Z * cos + scaled.X * sin);
+    }
+
+    // Vanilla's MoveControl.rotlerp: at most maximumChange toward the target, wrapped into [0, 360].
+    private static float TurnTowards(float current, float target, float maximumChange)
+    {
+        var change = Math.Clamp(LookControl.WrapDegrees(target - current), -maximumChange, maximumChange);
+        var result = current + change;
+        if (result < 0)
+            result += 360;
+        else if (result > 360)
+            result -= 360;
+        return result;
     }
 }
 
@@ -145,61 +261,163 @@ public sealed class JumpControl
     }
 }
 
+/// <summary>
+/// Vanilla's LookControl: a look request turns the head toward its position for the next two ticks, at the speeds it
+/// asked for; otherwise the head returns toward the body. Pitch starts from level each tick. It also keeps the body's
+/// yaw, as vanilla's BodyRotationControl does, which only the head follows: the mob's <see cref="Entity.Yaw"/> is
+/// what it walks and is seen facing.
+/// </summary>
 public sealed class LookControl(Mob mob)
 {
-    private VectorD? wantedPosition;
-    private float yawSpeed = 10;
-    private float pitchSpeed = 40;
+    private VectorD wantedPosition;
+    private int lookAtCooldown;
+    private float yawSpeed;
+    private float pitchSpeed;
+    private int headStableTime;
+    private float lastStableHeadYaw;
     internal float HeadYaw { get; private set; }
 
-    /// <summary>Turns the head to <paramref name="yaw"/> at once, as vanilla does for a mob it creates.</summary>
-    internal void SnapHeadYaw(float yaw) => HeadYaw = yaw;
+    /// <summary>The body's yaw, vanilla's <c>yBodyRot</c>: the head turns back to it and stays within reach of it.</summary>
+    internal float BodyYaw { get; private set; }
 
-    public void LookAt(VectorD position, float maxYawChange = 10, float maxPitchChange = 40)
+    /// <summary>The position the head is turning toward, as vanilla's <c>isLookingAtTarget</c> and wanted position.</summary>
+    internal VectorD? WantedPosition => lookAtCooldown > 0 ? wantedPosition : null;
+
+    /// <summary>
+    /// Turns the head and body to <paramref name="yaw"/> at once, as vanilla does for a mob it creates and one a
+    /// player steers.
+    /// </summary>
+    internal void SnapHeadYaw(float yaw)
+    {
+        HeadYaw = yaw;
+        BodyYaw = yaw;
+    }
+
+    /// <summary>Looks toward a position at the mob's own head speeds, as vanilla's <c>setLookAt(x, y, z)</c>.</summary>
+    public void LookAt(VectorD position) => LookAt(position, mob.HeadRotationSpeed, mob.MaxHeadPitch);
+
+    public void LookAt(VectorD position, float maxYawChange, float maxPitchChange)
     {
         wantedPosition = position;
         yawSpeed = maxYawChange;
         pitchSpeed = maxPitchChange;
+        lookAtCooldown = 2;
     }
 
-    public void LookAt(IEntity entity) => LookAt(entity.Position + new VectorD(0,
-        entity is Mob other ? other.EyeHeight : entity.Dimension.Height * 0.85f, 0));
+    /// <summary>Looks toward an entity's eyes, as vanilla's <c>setLookAt(Entity)</c>.</summary>
+    public void LookAt(IEntity entity) => LookAt(EyePosition(entity));
+
+    public void LookAt(IEntity entity, float maxYawChange, float maxPitchChange) =>
+        LookAt(EyePosition(entity), maxYawChange, maxPitchChange);
+
+    internal static VectorD EyePosition(IEntity entity) => entity switch
+    {
+        Mob other => other.EyePosition,
+        IPlayer player => PlayerBase.EyePosition(player),
+        _ => entity.Position + new VectorD(0, entity.Dimension.Height * 0.85f, 0)
+    };
 
     internal void Tick()
     {
-        if (wantedPosition is VectorD target)
+        mob.Pitch = 0;
+        if (lookAtCooldown > 0)
         {
-            var difference = target - mob.EyePosition;
-            if (difference.MagnitudeSquared() > 0.000001f)
-            {
-                var yaw = (float)(Math.Atan2(difference.Z, difference.X) * 180 / Math.PI - 90);
-                var pitch = (float)(-Math.Atan2(difference.Y, Math.Sqrt(difference.X * difference.X + difference.Z * difference.Z)) * 180 / Math.PI);
+            lookAtCooldown--;
+            if (WantedYaw() is float yaw)
                 HeadYaw = RotateTowards(HeadYaw, yaw, yawSpeed);
-                mob.Pitch = RotateTowards(WrapDegrees(mob.Pitch), Math.Clamp(pitch, -40, 40), pitchSpeed);
-            }
-            wantedPosition = null;
+            if (WantedPitch() is float pitch)
+                mob.Pitch = RotateTowards(mob.Pitch, pitch, pitchSpeed);
         }
         else
         {
-            HeadYaw = RotateTowards(HeadYaw, mob.Yaw, 10);
-            mob.Pitch = RotateTowards(mob.Pitch, 0, 10);
+            HeadYaw = RotateTowards(HeadYaw, BodyYaw, 10);
         }
 
-        // Keep the head within the body's range while allowing idle head movement.
-        var offset = WrapDegrees(HeadYaw - mob.Yaw);
-        if (MathF.Abs(offset) > 75)
-        {
-            if (mob.Navigator is Navigator { IsNavigating: true })
-                HeadYaw = mob.Yaw + MathF.CopySign(75, offset);
-            else
-                mob.Yaw = RotateTowards(mob.Yaw, HeadYaw - MathF.CopySign(75, offset), 10);
-        }
+        if (mob.Navigator is Navigator { IsNavigating: true })
+            HeadYaw = RotateIfNecessary(HeadYaw, BodyYaw, mob.MaxHeadYawOffset);
         if (mob.FlyingNavigation)
             mob.Pitch = 0;
     }
 
+    /// <summary>
+    /// Turns the body after the mob's move, as vanilla's BodyRotationControl does: a mob that moved faces its yaw,
+    /// with the head kept within reach; a still one turns its body after its head once the head has turned far, or
+    /// has held still for ten ticks.
+    /// </summary>
+    /// <param name="moved">Whether the mob moved across this tick, by more than vanilla's minimum.</param>
+    internal void TickBody(bool moved)
+    {
+        var maximum = mob.MaxHeadYawOffset;
+        if (moved)
+        {
+            BodyYaw = mob.Yaw;
+            HeadYaw = RotateIfNecessary(HeadYaw, BodyYaw, maximum);
+            lastStableHeadYaw = HeadYaw;
+            headStableTime = 0;
+            return;
+        }
+
+        if (mob.Passengers.FirstOrDefault() is Mob)
+            return;
+
+        if (MathF.Abs(HeadYaw - lastStableHeadYaw) > 15)
+        {
+            headStableTime = 0;
+            lastStableHeadYaw = HeadYaw;
+            BodyYaw = RotateIfNecessary(BodyYaw, HeadYaw, maximum);
+            return;
+        }
+
+        headStableTime++;
+        if (headStableTime <= 10)
+            return;
+
+        // Over the next ten ticks, the body comes round to face where the head does.
+        var facing = Math.Clamp((headStableTime - 10) / 10.0F, 0, 1);
+        BodyYaw = RotateIfNecessary(BodyYaw, HeadYaw, maximum * (1 - facing));
+    }
+
+    // Vanilla's LookControl angles, from Mth.atan2, and only for a position not straight above or below the eyes.
+    private float? WantedYaw()
+    {
+        var x = wantedPosition.X - mob.Position.X;
+        var z = wantedPosition.Z - mob.Position.Z;
+        if (Math.Abs(z) <= 1.0E-5F && Math.Abs(x) <= 1.0E-5F)
+            return null;
+
+        return (float)(JavaMath.Atan2(z, x) * DegreesPerRadian) - 90.0F;
+    }
+
+    private float? WantedPitch()
+    {
+        var x = wantedPosition.X - mob.Position.X;
+        var y = wantedPosition.Y - mob.EyePosition.Y;
+        var z = wantedPosition.Z - mob.Position.Z;
+        var horizontal = Math.Sqrt(x * x + z * z);
+        if (Math.Abs(y) <= 1.0E-5F && Math.Abs(horizontal) <= 1.0E-5F)
+            return null;
+
+        return (float)-(JavaMath.Atan2(y, horizontal) * DegreesPerRadian);
+    }
+
+    /// <summary>Vanilla's degrees per radian, 180 / pi worked out as floats, which its controls turn by.</summary>
+    internal const double DegreesPerRadian = 57.2957763671875;
+
     internal static float RotateTowards(float current, float target, float maximumChange) =>
         current + Math.Clamp(WrapDegrees(target - current), -maximumChange, maximumChange);
 
-    internal static float WrapDegrees(float degrees) => (degrees % 360 + 540) % 360 - 180;
+    // Mth.rotateIfNecessary: the angle moved just far enough to be within maximumOffset of the base.
+    internal static float RotateIfNecessary(float angle, float baseAngle, float maximumOffset) =>
+        baseAngle - Math.Clamp(WrapDegrees(baseAngle - angle), -maximumOffset, maximumOffset);
+
+    // Mth.wrapDegrees, in vanilla's float steps.
+    internal static float WrapDegrees(float degrees)
+    {
+        var wrapped = degrees % 360;
+        if (wrapped >= 180)
+            wrapped -= 360;
+        if (wrapped < -180)
+            wrapped += 360;
+        return wrapped;
+    }
 }

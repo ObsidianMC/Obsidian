@@ -55,6 +55,14 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
     protected override float DimensionScale => IsBaby ? 0.2375f : 1;
     internal override bool CanBreed => false;
     protected override string? SoundName => "happy_ghast";
+
+    // Vanilla's HappyGhast: an animal's interval, six times as long while it carries anyone, a loud adult voice and
+    // a fixed pitch, which draws nothing.
+    protected internal override int AmbientSoundInterval => Passengers.Count > 0 ? 120 * 6 : 120;
+
+    protected internal override float SoundVolume => IsBaby ? 1 : 4;
+
+    protected internal override float VoicePitch => 1;
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0 } && TagsRegistry.Item.HappyGhastFood.Entries.Contains(item.Holder.Id);
     protected override VectorD Travel() => VolumeMovement.Travel(this, true);
 
