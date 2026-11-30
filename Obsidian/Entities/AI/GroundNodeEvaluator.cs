@@ -4,9 +4,9 @@ using Obsidian.WorldData.Fluids;
 namespace Obsidian.Entities.AI;
 
 /// <summary>
-/// A path search node. A ground node is a whole block cell standing at its bottom centre; a volume node keeps the
-/// exact point its movement produced. The search fields are vanilla <c>Node</c>'s, which the evaluator and the
-/// search share: a cell evaluated twice in one search is the same node.
+/// A path search node: a whole block cell, whose point is its bottom centre, as every vanilla evaluator's nodes are.
+/// The search fields are vanilla <c>Node</c>'s, which the evaluator and the search share: a cell evaluated twice in
+/// one search is the same node.
 /// </summary>
 internal sealed class PathNode(Vector cell, VectorD position)
 {
@@ -37,9 +37,10 @@ internal sealed class PathNode(Vector cell, VectorD position)
 /// (<c>tryFindFirstGroundNodeBelow</c>), sinking through water and the diagonal rules. The search depends on these
 /// rules and on the order nodes are reached, so they follow vanilla's closely, including where an already evaluated
 /// node's cost is only ever raised. One instance serves one search at a time; <see cref="Prepare"/> starts a search.
+/// <see cref="AmphibiousNodeEvaluator"/> extends these rules for mobs that swim as well as walk.
 /// </summary>
 #pragma warning disable CS0618 // Supports the legacy path-search contract.
-internal sealed class GroundNodeEvaluator(IPathBody body)
+internal class GroundNodeEvaluator(IPathBody body) : INodeEvaluator
 #pragma warning restore CS0618
 {
     private readonly Dictionary<Vector, PathNode> nodes = [];
@@ -58,8 +59,17 @@ internal sealed class GroundNodeEvaluator(IPathBody body)
     private int maximumY;
     private bool canFloat;
 
+    /// <summary>
+    /// Vanilla <c>isAmphibious</c>: water is a node in its own right, never sunk through, and a mob stands at the
+    /// middle of a water cell whether or not it can float.
+    /// </summary>
+    protected virtual bool Amphibious => false;
+
+    /// <summary>The lowest cell of the level.</summary>
+    protected int MinimumY => minimumY;
+
     /// <summary>Starts a search: forgets every node and cell, and reads the body's size and abilities once.</summary>
-    public void Prepare()
+    public virtual void Prepare()
     {
         nodes.Clear();
         cells.Clear();
@@ -90,7 +100,7 @@ internal sealed class GroundNodeEvaluator(IPathBody body)
     /// half a block up for a grounded one, or above the first solid block below an airborne one. When that cell
     /// can't be started from, a corner of the mob's box that can is used instead.
     /// </summary>
-    public PathNode Start()
+    public virtual PathNode Start()
     {
         var position = body.Position;
         var x = (int)Math.Floor(position.X);
@@ -155,7 +165,8 @@ internal sealed class GroundNodeEvaluator(IPathBody body)
         return startY;
     }
 
-    private PathNode StartNode(Vector cell)
+    /// <summary>Vanilla <c>getStartNode</c>: the cell's node, with the cell's type and cost.</summary>
+    protected PathNode StartNode(Vector cell)
     {
         var node = GetNode(cell);
         var (type, cost) = Classify(cell);
@@ -173,27 +184,21 @@ internal sealed class GroundNodeEvaluator(IPathBody body)
     /// <summary>
     /// Vanilla <c>getNeighbors</c>: the four cardinal nodes in turn, then each diagonal whose two sides allow it.
     /// </summary>
-    public void GetNeighbors(PathNode current, List<PathNode> output)
+    public virtual void GetNeighbors(PathNode current, List<PathNode> output)
     {
         output.Clear();
         var cell = current.Cell;
-        var above = Classify(cell + Vector.Up);
+        var jumpSize = JumpSize(cell);
         var here = Classify(cell);
-        var jumpSize = above.Cost >= 0 && here.Type != PathType.STICKY_HONEY
-            ? (int)MathF.Floor(MathF.Max(1, stepHeight))
-            : 0;
         var height = FloorLevel(cell);
 
         for (var index = 0; index < directions.Length; index++)
         {
             var (dx, dz) = directions[index];
-            var node = FindAcceptedNode(cell.X + dx, cell.Y, cell.Z + dz, jumpSize, height, index, here.Type);
+            var node = FindAcceptedNode(cell.X + dx, cell.Y, cell.Z + dz, jumpSize, height, (dx, dz), here.Type);
             cardinals[index] = node;
-            if (node is not null && !node.Closed && (node.CostMalus >= 0 || current.CostMalus < 0)
-                && PluginAllowsEdge(current.Position, node.Position))
-            {
-                output.Add(node);
-            }
+            if (IsNeighborValid(node, current) && NodeEvaluators.PluginAllowsEdge(body, current, node!))
+                output.Add(node!);
         }
 
         for (var index = 0; index < directions.Length; index++)
@@ -204,36 +209,34 @@ internal sealed class GroundNodeEvaluator(IPathBody body)
 
             var x = cell.X + directions[index].X + directions[clockwise].X;
             var z = cell.Z + directions[index].Z + directions[clockwise].Z;
-            var diagonal = FindAcceptedNode(x, cell.Y, z, jumpSize, height, index, here.Type);
+            var diagonal = FindAcceptedNode(x, cell.Y, z, jumpSize, height, directions[index], here.Type);
             if (diagonal is { Closed: false, CostMalus: >= 0 } && diagonal.Type != PathType.WALKABLE_DOOR
-                && PluginAllowsEdge(current.Position, diagonal.Position))
+                && NodeEvaluators.PluginAllowsEdge(body, current, diagonal))
             {
                 output.Add(diagonal);
             }
         }
     }
 
-    // Native bodies use vanilla's block classification and selective collision checks. A plugin body or terrain
-    // can impose additional clearance rules, so every emitted edge must also pass its occupancy and swept box.
-    private bool PluginAllowsEdge(VectorD from, VectorD to)
+    /// <summary>
+    /// How far up the mob may step from a cell (vanilla's jump size): its step height, at least a block, unless the
+    /// cell above rejects it or it stands in honey.
+    /// </summary>
+    protected int JumpSize(Vector cell)
     {
-        if (body is MobPathBody && body.Terrain is MobTerrain)
-            return true;
-
-        var terrain = body.Terrain;
-        var dimension = body.Dimension;
-        if (!terrain.IsFree(dimension.CreateBBFromPosition(to), body.CanOpenDoors))
-            return false;
-
-        var raisedFrom = new VectorD(from.X, Math.Max(from.Y, to.Y), from.Z);
-        var raisedTo = new VectorD(to.X, raisedFrom.Y, to.Z);
-        var fromBounds = dimension.CreateBBFromPosition(raisedFrom);
-        var toBounds = dimension.CreateBBFromPosition(raisedTo);
-        var passage = new BoundingBox(
-            VectorD.Min(fromBounds.Min, toBounds.Min),
-            VectorD.Max(fromBounds.Max, toBounds.Max));
-        return terrain.IsFree(passage, body.CanOpenDoors);
+        var above = Classify(cell + Vector.Up);
+        var here = Classify(cell);
+        return above.Cost >= 0 && here.Type != PathType.STICKY_HONEY
+            ? (int)MathF.Floor(MathF.Max(1, stepHeight))
+            : 0;
     }
+
+    /// <summary>
+    /// Vanilla <c>isNeighborValid</c>: a node the search may still expand, which a hazardous node only is from another
+    /// hazardous one.
+    /// </summary>
+    protected static bool IsNeighborValid(PathNode? node, PathNode current) =>
+        node is not null && !node.Closed && (node.CostMalus >= 0 || current.CostMalus < 0);
 
     // Vanilla isDiagonalValid(node, side, side): both sides exist and are no higher, neither is a walkable door, a
     // mob wider than a block avoids any costly side, and a level side needs a non-negative malus unless both sides are
@@ -255,10 +258,13 @@ internal sealed class GroundNodeEvaluator(IPathBody body)
         return secondAllowed && firstAllowed;
     }
 
-    // Vanilla findAcceptedNode: the cell itself when its cost allows it, a step up onto the cell above, a fall to the
-    // first ground below an open cell, the bottom of water for a mob that sinks, or a closed node for a fence or
-    // closed door, which records the obstacle without letting the search expand it.
-    private PathNode? FindAcceptedNode(int x, int y, int z, int jumpSize, double nodeHeight, int direction,
+    /// <summary>
+    /// Vanilla <c>findAcceptedNode</c>: the cell itself when its cost allows it, a step up onto the cell above, a fall
+    /// to the first ground below an open cell, the bottom of water for a mob that sinks, or a closed node for a fence or
+    /// closed door, which records the obstacle without letting the search expand it. <paramref name="direction"/> is the
+    /// horizontal step taken to reach the cell, zero for a vertical one.
+    /// </summary>
+    protected PathNode? FindAcceptedNode(int x, int y, int z, int jumpSize, double nodeHeight, (int X, int Z) direction,
         PathType currentType)
     {
         var cell = new Vector(x, y, z);
@@ -273,7 +279,8 @@ internal sealed class GroundNodeEvaluator(IPathBody body)
         if (HasPartialCollision(currentType) && best is { CostMalus: >= 0 } && !CanReachWithoutCollision(best))
             best = null;
 
-        if (type == PathType.WALKABLE)
+        // An amphibious mob takes water as it is, as it takes walkable ground.
+        if (type == PathType.WALKABLE || Amphibious && type == PathType.WATER)
             return best;
 
         var mayJump = type != PathType.FENCE
@@ -282,7 +289,7 @@ internal sealed class GroundNodeEvaluator(IPathBody body)
             && type != PathType.POWDER_SNOW;
         if ((best is null || best.CostMalus < 0) && jumpSize > 0 && mayJump)
             return TryJumpOn(cell, jumpSize, nodeHeight, direction, currentType);
-        if (type == PathType.WATER && !canFloat)
+        if (!Amphibious && type == PathType.WATER && !canFloat)
             return FirstNonWaterBelow(cell, best);
         if (type == PathType.OPEN)
             return FirstGroundBelow(cell);
@@ -299,7 +306,8 @@ internal sealed class GroundNodeEvaluator(IPathBody body)
 
     // Vanilla tryJumpOn: the node a block up, which a mob narrower than a block takes only when its box clears the
     // cells between the cell it leaves (along the first direction of a diagonal) and the node it reaches.
-    private PathNode? TryJumpOn(Vector cell, int jumpSize, double nodeHeight, int direction, PathType currentType)
+    private PathNode? TryJumpOn(Vector cell, int jumpSize, double nodeHeight, (int X, int Z) direction,
+        PathType currentType)
     {
         var above = FindAcceptedNode(cell.X, cell.Y + 1, cell.Z, jumpSize - 1, nodeHeight, direction, currentType);
         if (above is null || width >= 1)
@@ -307,7 +315,7 @@ internal sealed class GroundNodeEvaluator(IPathBody body)
         if (above.Type != PathType.OPEN && above.Type != PathType.WALKABLE)
             return above;
 
-        var (dx, dz) = directions[direction];
+        var (dx, dz) = direction;
         var centerX = cell.X - dx + 0.5;
         var centerZ = cell.Z - dz + 0.5;
         var halfWidth = width / 2.0;
@@ -410,11 +418,11 @@ internal sealed class GroundNodeEvaluator(IPathBody body)
 
     /// <summary>
     /// Vanilla <c>getFloorLevel</c>: where a mob in this cell stands, the top of the collision of the block below,
-    /// or the middle of the cell when a floating mob is in water there.
+    /// or the middle of the cell when a floating or amphibious mob is in water there.
     /// </summary>
-    private double FloorLevel(Vector cell)
+    protected double FloorLevel(Vector cell)
     {
-        if (canFloat && IsWater(cell))
+        if ((canFloat || Amphibious) && IsWater(cell))
             return cell.Y + 0.5;
 
         return StaticFloorLevel(body, cell);
@@ -436,23 +444,35 @@ internal sealed class GroundNodeEvaluator(IPathBody body)
         return double.IsNegativeInfinity(top) ? below.Y : below.Y + top;
     }
 
-    // The cell's bounding-box path type and the body's cost for standing there, each worked out once a search.
-    private (PathType Type, float Cost) Classify(Vector cell)
+    /// <summary>
+    /// The cell's bounding-box path type and the cost of a node there (vanilla's <c>getCachedPathType</c> and the
+    /// malus it reads), each worked out once a search.
+    /// </summary>
+    protected (PathType Type, float Cost) Classify(Vector cell)
     {
         if (cells.TryGetValue(cell, out var known))
             return known;
 
-        var type = PathTypeClassifier.ForNode(body, cell);
-        var feet = Block(cell) ?? BlocksRegistry.Air;
-        var floor = Block(cell + Vector.Down) ?? BlocksRegistry.Air;
-        var cost = body.NodeCost(cell, feet, floor);
-        known = (type, cost);
+        known = Evaluate(cell);
         // A plugin's cost can search again; the terrain is the same, so is its answer.
         cells.TryAdd(cell, known);
         return known;
     }
 
-    private IBlock? Block(Vector cell) =>
+    /// <summary>
+    /// Classifies a cell for <see cref="Classify"/>: on the ground, the bounding-box type and the body's cost of
+    /// standing there, which a mob or a plugin's body may refine.
+    /// </summary>
+    protected virtual (PathType Type, float Cost) Evaluate(Vector cell)
+    {
+        var type = PathTypeClassifier.ForNode(body, cell);
+        var feet = Block(cell) ?? BlocksRegistry.Air;
+        var floor = Block(cell + Vector.Down) ?? BlocksRegistry.Air;
+        return (type, body.NodeCost(cell, feet, floor));
+    }
+
+    /// <summary>The block in a cell, or none outside the level's height.</summary>
+    protected IBlock? Block(Vector cell) =>
         cell.Y < minimumY || cell.Y > maximumY ? null : body.Terrain.GetBlock(cell);
 
     private bool IsWater(Vector cell) => Block(cell) is { } block && FluidState.Of(block).IsWater;

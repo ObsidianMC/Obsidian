@@ -31,6 +31,12 @@ public sealed partial class Turtle : FarmAnimal
     {
         Type = EntityType.Turtle;
         SetPathfindingMalus(AI.PathType.WATER, 0);
+        SetPathfindingMalus(AI.PathType.DOOR_IRON_CLOSED, -1);
+        SetPathfindingMalus(AI.PathType.DOOR_WOOD_CLOSED, -1);
+        SetPathfindingMalus(AI.PathType.DOOR_OPEN, -1);
+
+        // Vanilla's TurtlePathNavigation: amphibious navigation.
+        NavigationBackend.Kind = AI.NavigationKind.Amphibious;
     }
     internal void SetHome(Vector point) => Home = point;
     internal override bool SwimmingNavigation => true;

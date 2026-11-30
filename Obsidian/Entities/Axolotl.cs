@@ -16,6 +16,7 @@ public sealed partial class Axolotl : FarmAnimal
     {
         Type = EntityType.Axolotl;
         SetPathfindingMalus(AI.PathType.WATER, 0);
+        NavigationBackend.Kind = AI.NavigationKind.Amphibious;
     }
     public int Variant { get; internal set; }
     public bool FromBucket { get; internal set; }

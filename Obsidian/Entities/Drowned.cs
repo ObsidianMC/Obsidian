@@ -13,6 +13,7 @@ public sealed partial class Drowned : Zombie
     {
         Type = EntityType.Drowned;
         SetPathfindingMalus(AI.PathType.WATER, 0);
+        NavigationBackend.Kind = AI.NavigationKind.Amphibious;
     }
 
     // Vanilla's Drowned.finalizeSpawn from the level's random isn't ported: a bare drowned sets itself up from its own.

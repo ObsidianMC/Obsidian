@@ -12,7 +12,15 @@ public sealed partial class Blaze : PathfinderMob
     internal bool Charged { get; set; }
     private int heightOffsetTicks;
     private float heightOffset;
-    public Blaze() => Type = EntityType.Blaze;
+    public Blaze()
+    {
+        Type = EntityType.Blaze;
+        SetPathfindingMalus(AI.PathType.WATER, -1);
+        SetPathfindingMalus(AI.PathType.LAVA, 8);
+        SetPathfindingMalus(AI.PathType.FIRE_IN_NEIGHBOR, 0);
+        SetPathfindingMalus(AI.PathType.FIRE, 0);
+    }
+
     protected override bool UsesAi => true;
     internal override bool Hostile => true;
     protected override bool TakesFallDamage => false;

@@ -31,7 +31,22 @@ public sealed partial class Bee : FarmAnimal
     }
 
     internal int CropsGrownSincePollination { get; private set; }
-    public Bee() => Type = EntityType.Bee;
+    public Bee()
+    {
+        Type = EntityType.Bee;
+        SetPathfindingMalus(AI.PathType.FIRE, -1);
+        SetPathfindingMalus(AI.PathType.WATER, -1);
+        SetPathfindingMalus(AI.PathType.WATER_BORDER, 16);
+        SetPathfindingMalus(AI.PathType.COCOA, -1);
+        SetPathfindingMalus(AI.PathType.FENCE, -1);
+
+        // Vanilla's createNavigation: a flier that doesn't open doors or float, searching up to 48 blocks.
+        var navigation = NavigationBackend;
+        navigation.Kind = AI.NavigationKind.Flying;
+        navigation.CanOpenDoors = false;
+        navigation.CanFloat = false;
+        navigation.RequiredPathLength = 48;
+    }
 
     public bool HasNectar
     {

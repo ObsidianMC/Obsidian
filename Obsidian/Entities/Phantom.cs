@@ -11,7 +11,12 @@ public sealed partial class Phantom : PathfinderMob
 {
     private int size;
     internal Vector Anchor { get; set; }
-    public Phantom() => Type = EntityType.Phantom;
+    // Vanilla gives the phantom a ground navigation, which it never uses: its goals steer its move control directly.
+    public Phantom()
+    {
+        Type = EntityType.Phantom;
+        NavigationBackend.Kind = AI.NavigationKind.Ground;
+    }
 
     public int Size
     {

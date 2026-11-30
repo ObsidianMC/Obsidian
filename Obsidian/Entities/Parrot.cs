@@ -56,7 +56,20 @@ public sealed partial class Parrot : Animal
         [EntityType.ZombieVillager] = "zombie_villager"
     };
 
-    public Parrot() => Type = EntityType.Parrot;
+    public Parrot()
+    {
+        Type = EntityType.Parrot;
+        SetPathfindingMalus(AI.PathType.FIRE_IN_NEIGHBOR, -1);
+        SetPathfindingMalus(AI.PathType.FIRE, -1);
+        SetPathfindingMalus(AI.PathType.COCOA, -1);
+
+        // Vanilla's createNavigation: a flier that doesn't open doors but floats.
+        var navigation = NavigationBackend;
+        navigation.Kind = AI.NavigationKind.Flying;
+        navigation.CanOpenDoors = false;
+        navigation.CanFloat = true;
+    }
+
     public int Variant { get; internal set; }
     public Guid Owner { get; internal set; }
     public bool OrderedToSit { get; internal set; }
