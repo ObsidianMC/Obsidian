@@ -8,6 +8,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:creeper")]
 public sealed partial class Creeper : PathfinderMob
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        -WalkLightValue(position);
+
     public Creeper() => Type = EntityType.Creeper;
     public bool Powered { get; set; }
     public bool Ignited { get; set; }
@@ -29,7 +32,7 @@ public sealed partial class Creeper : PathfinderMob
             "minecraft:avoid_entity",
             new AvoidEntityGoal(this, entity => entity.Type is EntityType.Cat or EntityType.Ocelot, 6, 1.2f));
         ai.Goals.Add(4, "minecraft:melee_attack", new MeleeAttackGoal(this));
-        ai.Goals.Add(5, "minecraft:random_stroll", new RandomStrollGoal(this, 0.8f));
+        ai.Goals.Add(5, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 0.8f));
         ai.Goals.Add(6, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
         ai.Goals.Add(6, "minecraft:random_look_around", new RandomLookAroundGoal(this));
         ai.TargetGoals.Add(

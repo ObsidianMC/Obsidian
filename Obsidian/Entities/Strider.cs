@@ -8,6 +8,13 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:strider")]
 public sealed partial class Strider : FarmAnimal, IItemSteerable
 {
+    internal override float GetWalkTargetValue(Vector position)
+    {
+        if (Terrain.GetBlock(position) is IBlock block && WorldData.Fluids.FluidState.Of(block).IsLava)
+            return 10;
+        return InLava ? float.NegativeInfinity : 0;
+    }
+
     private bool cold;
     private int boostTicks;
     private int boostDuration;

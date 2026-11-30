@@ -9,7 +9,11 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:drowned")]
 public sealed partial class Drowned : Zombie
 {
-    public Drowned() => Type = EntityType.Drowned;
+    public Drowned()
+    {
+        Type = EntityType.Drowned;
+        SetPathfindingMalus(AI.PathType.WATER, 0);
+    }
 
     // Vanilla's Drowned.finalizeSpawn from the level's random isn't ported: a bare drowned sets itself up from its own.
     internal override SpawnCompanions FinalizeBareSpawn(AbstractLevel level, IRandomSource random)

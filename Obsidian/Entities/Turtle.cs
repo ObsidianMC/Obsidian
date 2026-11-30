@@ -9,6 +9,17 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:turtle")]
 public sealed partial class Turtle : FarmAnimal
 {
+    internal bool GoingHome { get; set; }
+    internal Vector? TravelPosition { get; set; }
+
+    internal override float GetWalkTargetValue(Vector position)
+    {
+        if (!GoingHome && AI.RandomPosition.IsWater(this, position))
+            return 10;
+        var sand = Terrain.GetBlock(position - Vector.Up)?.RegistryId is BlockIds.Sand or BlockIds.RedSand;
+        return sand ? 10 : WalkLightValue(position);
+    }
+
     // Vanilla's Turtle.thunderHit: lightning kills it outright, without setting it on fire.
     internal override ValueTask ThunderHitAsync(LightningBolt bolt) =>
         DamageCombatAsync(this, float.MaxValue, CombatDamageKind.Lightning);
@@ -16,7 +27,11 @@ public sealed partial class Turtle : FarmAnimal
     internal Vector Home { get; private set; }
     internal bool HasEgg { get; private set; }
     internal bool Laying { get; set; }
-    public Turtle() => Type = EntityType.Turtle;
+    public Turtle()
+    {
+        Type = EntityType.Turtle;
+        SetPathfindingMalus(AI.PathType.WATER, 0);
+    }
     internal void SetHome(Vector point) => Home = point;
     internal override bool SwimmingNavigation => true;
     protected override bool UsesFloatGoal => false;
@@ -166,4 +181,9 @@ internal sealed class TurtleLayEggGoal(Turtle turtle) : NavigationGoal(turtle, 1
         turtle.Laying = false;
         turtle.SynchronizeMetadata();
     }
+}
+
+internal sealed class TurtleRandomStrollGoal(Turtle turtle) : RandomStrollGoal(turtle, 1, 100)
+{
+    public override bool CanStart() => !turtle.InWater && !turtle.GoingHome && !turtle.HasEgg && base.CanStart();
 }

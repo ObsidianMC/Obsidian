@@ -280,7 +280,7 @@ public sealed class MobGoalApi
 
         // The loaded pig was configured once its own goals were added.
         var (mob, goals) = Assert.Single(configured, entry => ReferenceEquals(entry.Mob, loaded));
-        Assert.Contains("minecraft:random_stroll", goals);
+        Assert.Contains("minecraft:water_avoiding_random_stroll", goals);
     }
 
     private static bool Running(GoalSelector selector) => Assert.Single(selector.Entries).Running;
