@@ -257,6 +257,10 @@ the replay checks its removal decision, idle counter and next signed integer tog
   its block once it has none. Not wired: the wandering trader spawner's 16-block home, the nautilus, and the
   brain-driven mobs. Obsidian's lead breaks past 10 blocks, where vanilla's snaps past 12. The elder guardian sets
   its home at the start of its tick rather than after its goals run.
+- A mob loaded with a lead to a fence that's gone drops the lead at once and keeps its saved home. Vanilla's
+  `restoreLeashFromSave` ties it to a new knot anyway. The knot first checks its fence on its 101st tick, and only
+  then breaks, dropping the lead and clearing the home. A fence put back before that keeps both. Matching it needs a
+  fenceless knot that survives until its check, captured from vanilla.
 - An adult happy ghast saved before it kept vanilla's `home_pos` and `home_radius` had its home as `ObsidianHome`,
   which isn't read any more. Such a ghast has no home when it loads, so `checkRestriction` homes it where it is. The
   old home had no saved radius, and the old code steered the ghast back within 32 or 64 blocks of it, so the home
