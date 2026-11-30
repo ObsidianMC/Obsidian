@@ -47,8 +47,10 @@ by `brushing.json` and `armor_stand_use.json` (see [scenario captures](../scenar
   mob use. Only direct dispatch tries to capture the hand at dispatch time.
 - **Outgoing leads at region boundaries.** The scan can miss a leashed mob crossing a region boundary. The lead
   stays attached and the holder's equipment can be sheared.
-- **Sneak flags in queued packets.** Two opposite sneak changes before the broadcast queue drains can send two
-  packets carrying the same final flags.
+- **Sneak flags in queued packets.** A sneak change from an interaction queues the shared flags at once, and the
+  player's next tick queues them again when the change moves the pose, without the player itself. Vanilla packs
+  the change once per tracker flush. Both packets carry the live state when they're sent, so trackers can get two
+  packets with the same flags and pose, and two opposite changes before the queue drains can do the same.
 - **Equipment packets come sooner.** Vanilla sends a stand's changed equipment from its next tick; Obsidian sends the
   changed slot when the use commits. The packets are the same.
 - **Renaming with a name tag.** A name tag passes the stand's own use, as vanilla's does, and goes to the held item's
