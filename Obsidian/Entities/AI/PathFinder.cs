@@ -333,7 +333,10 @@ internal sealed class PathFinder(IPathBody body)
         first.Estimate = Distance(first.Position, targetCenter);
         search.Open.Add(first);
         var best = new Best(first, first.Estimate);
-        var budget = VisitBudget;
+        // The built-in body's range was just read for this search; custom bodies retain their separate getter call.
+        var budget = body is MobPathBody
+            ? (int)(MathF.Floor(range * 16) * MaxVisitedNodesMultiplier)
+            : VisitBudget;
 
         // PathFinder.findPath counts before removing a node: a budget of N processes at most N - 1 nodes.
         while (search.Open.Count > 0 && visited + 1 < budget)
