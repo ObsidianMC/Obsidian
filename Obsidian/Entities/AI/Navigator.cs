@@ -306,6 +306,10 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
 
     private void StopLocked()
     {
+        // Unlike an ordinary Stop, a cancelled or unloaded move must not come back through a deferred recompute,
+        // including when a Stop applies its cancellation before the tick does.
+        if (tokenCancelled != 0)
+            delayedRecompute = false;
         requestVersion++;
         followEntity = false;
         IsNavigating = false;
@@ -398,11 +402,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
             navigationTick++;
             preparedPath = null;
             if (tokenCancelled != 0)
-            {
-                // Unlike an ordinary Stop, a cancelled or unloaded move must not come back through a deferred recompute.
-                delayedRecompute = false;
                 StopLocked();
-            }
         }
 
         try

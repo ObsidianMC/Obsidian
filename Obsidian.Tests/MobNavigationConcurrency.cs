@@ -195,8 +195,10 @@ public sealed class MobNavigationConcurrency
         Assert.Equal(expected.ReachedTarget, actual.ReachedTarget);
     }
 
-    [Fact(Timeout = TestServerFactory.TestTimeout)]
-    public async Task TokenCancelledMoveIsNotRestoredByADeferredRecompute()
+    [Theory(Timeout = TestServerFactory.TestTimeout)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TokenCancelledMoveIsNotRestoredByADeferredRecompute(bool stopBeforeTick)
     {
         await using var context = TestServerFactory.CreateServer($"navigation-cancel-recompute-{Guid.NewGuid():N}");
         var mob = CreateMob(context.World);
@@ -208,6 +210,8 @@ public sealed class MobNavigationConcurrency
 
         cancellation.Cancel();
         Assert.Equal(NavigationStatus.Cancelled, await move);
+        if (stopBeforeTick)
+            mob.Navigation.Stop();
         context.World.LevelData.GameTime = 100;
         Tick(mob.NavigationBackend);
         Tick(mob.NavigationBackend);
