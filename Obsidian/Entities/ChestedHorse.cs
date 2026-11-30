@@ -84,11 +84,11 @@ public partial class Llama : ChestedHorse
     {
         ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
         ai.Goals.Add(3, "minecraft:llama_spit", new LlamaSpitGoal(this));
-        ai.Goals.Add(3, "minecraft:panic", new PanicGoal(this, 1.2f));
+        ai.Goals.Add(3, "minecraft:panic", new PanicGoal(this, 1.2));
         ai.Goals.Add(4, "minecraft:breed", new BreedGoal(this));
-        ai.Goals.Add(5, "minecraft:tempt", new TemptGoal(this, IsTemptItem, 1.25f));
+        ai.Goals.Add(5, "minecraft:tempt", new TemptGoal(this, IsTemptItem, 1.25));
         ai.Goals.Add(6, "minecraft:follow_parent", new FollowParentGoal(this));
-        ai.Goals.Add(7, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 0.7f));
+        ai.Goals.Add(7, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 0.7));
         ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
         ai.Goals.Add(9, "minecraft:random_look_around", new RandomLookAroundGoal(this));
         // Vanilla's Llama.registerGoals: LlamaHurtByTargetGoal, alerting no one.
@@ -206,7 +206,7 @@ public sealed partial class Donkey : ChestedHorse
     }
 }
 
-internal sealed class LlamaSpitGoal(Llama llama) : AI.NavigationGoal(llama, 1.2f)
+internal sealed class LlamaSpitGoal(Llama llama) : AI.NavigationGoal(llama, 1.2)
 {
     private long nextSpit;
     public override bool TickEveryTick => true;

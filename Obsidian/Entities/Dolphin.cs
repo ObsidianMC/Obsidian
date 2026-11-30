@@ -28,7 +28,7 @@ public sealed partial class Dolphin : AgeableMob
         ai.Goals.Add(0, "minecraft:dolphin_breathe", new DolphinBreatheGoal(this));
         ai.Goals.Add(1, "minecraft:seek_water", new SeekWaterGoal(this));
         ai.Goals.Add(2, "minecraft:dolphin_swim", new DolphinSwimGoal(this));
-        ai.Goals.Add(3, "minecraft:melee_attack", new AI.MeleeAttackGoal(this, 1.2f));
+        ai.Goals.Add(3, "minecraft:melee_attack", new AI.MeleeAttackGoal(this, 1.2));
         ai.Goals.Add(6, "minecraft:random_stroll", new AI.RandomStrollGoal(this, 1));
         ai.Goals.Add(7, "minecraft:look_at_player", new AI.LookAtPlayerGoal(this, 6));
         // Vanilla's Dolphin.registerGoals: HurtByTargetGoal(Guardian.class) with setAlertOthers(); the elder guardian
@@ -151,7 +151,7 @@ public sealed partial class Dolphin : AgeableMob
     }
 }
 
-internal sealed class DolphinBreatheGoal(Dolphin dolphin) : AI.NavigationGoal(dolphin, 1.5f)
+internal sealed class DolphinBreatheGoal(Dolphin dolphin) : AI.NavigationGoal(dolphin, 1.5)
 {
     public override bool TickEveryTick => true;
     public override bool CanStart() => dolphin.InWater && dolphin.Air < 140;
@@ -174,7 +174,7 @@ internal sealed class DolphinBreatheGoal(Dolphin dolphin) : AI.NavigationGoal(do
     }
 }
 
-internal sealed class DolphinSwimGoal(Dolphin dolphin) : AI.NavigationGoal(dolphin, 1.5f)
+internal sealed class DolphinSwimGoal(Dolphin dolphin) : AI.NavigationGoal(dolphin, 1.5)
 {
     private IPlayer? swimmer;
     public override bool TickEveryTick => true;

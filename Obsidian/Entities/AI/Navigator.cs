@@ -43,7 +43,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     // A path a goal found this tick (see FindPath), kept until the navigator ticks.
     private PreparedPath? preparedPath;
 
-    public float SpeedModifier { get; set; } = 1;
+    public double SpeedModifier { get; set; } = 1;
     public bool CanOpenDoors { get; set; }
 
     // Vanilla's canFloat: set by FloatGoal (and a few mobs' constructors). A ground path may start from a water
@@ -185,14 +185,14 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         int reach,
         bool keepPathOnFailure,
         IEntity? entity = null,
-        float? speed = null,
+        double? speed = null,
         bool followTarget = false)
     {
         if (request.Path is null && keepPathOnFailure)
             return false;
 
         requestVersion++;
-        if (speed is float modifier)
+        if (speed is double modifier)
             SpeedModifier = modifier;
         if (mob is null)
         {
@@ -675,7 +675,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         // Vanilla's stuck detection reads the speed the move control last moved the mob at, and game time.
         var speed = mob.MoveControl.Speed;
         var now = mob.Level.LevelData.GameTime;
-        float modifier;
+        double modifier;
         lock (completionGate)
         {
             if (version != requestVersion || !ReferenceEquals(current, path) || nextNode != node)

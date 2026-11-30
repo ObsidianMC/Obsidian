@@ -355,7 +355,7 @@ internal sealed class HappyGhastMoveControl(HappyGhast ghast, MoveControl ghastl
     // Vanilla's MoveControl state, kept by the base: the wanted position while it moves, and its speed modifier.
     internal VectorD? Wanted => ghast.IsBaby ? null : WantedPosition;
 
-    public override void MoveTo(VectorD position, float speed)
+    public override void MoveTo(VectorD position, double speed)
     {
         if (ghast.IsBaby)
         {

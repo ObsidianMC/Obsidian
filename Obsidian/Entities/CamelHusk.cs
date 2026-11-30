@@ -17,8 +17,8 @@ public sealed partial class CamelHusk : Camel
     protected override void ConfigureAi(IAiBuilder ai)
     {
         ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
-        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.2f));
-        ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, CanEat, 1.25f));
+        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.2));
+        ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, CanEat, 1.25));
         ai.Goals.Add(5, "minecraft:camel_sit", new CamelSitGoal(this));
         ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
         ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));

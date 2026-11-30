@@ -26,7 +26,7 @@ public sealed partial class Vindicator : PathfinderMob
         ((Navigator)Navigator!).CanOpenDoors = true;
         ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
         ai.Goals.Add(4, "minecraft:melee_attack", new MeleeAttackGoal(this));
-        ai.Goals.Add(8, "minecraft:random_stroll", new RandomStrollGoal(this, 0.6f));
+        ai.Goals.Add(8, "minecraft:random_stroll", new RandomStrollGoal(this, 0.6));
         ai.Goals.Add(9, "minecraft:look_at_player", new LookAtPlayerGoal(this, 3));
         ai.Goals.Add(10, "minecraft:random_look_around", new RandomLookAroundGoal(this));
         // Vanilla's Vindicator.registerGoals: HurtByTargetGoal(Raider.class) with setAlertOthers().

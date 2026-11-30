@@ -80,7 +80,7 @@ public class MoveControl(Mob mob)
     /// </summary>
     internal float Speed { get; set; }
 
-    public virtual void MoveTo(VectorD position, float speed)
+    public virtual void MoveTo(VectorD position, double speed)
     {
         wantedPosition = position;
         speedModifier = speed;

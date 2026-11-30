@@ -119,7 +119,7 @@ public sealed partial class SkeletonHorse : AbstractHorse
     }
 }
 
-internal sealed class SkeletonHorseRiderGoal(SkeletonHorse horse) : AI.NavigationGoal(horse, 1.2f)
+internal sealed class SkeletonHorseRiderGoal(SkeletonHorse horse) : AI.NavigationGoal(horse, 1.2)
 {
     public override bool TickEveryTick => true;
     public override bool CanStart() => horse.RiderTarget is { Health: > 0 } target && target.Level == horse.Level;

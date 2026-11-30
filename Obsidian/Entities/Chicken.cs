@@ -23,8 +23,11 @@ public sealed partial class Chicken : FarmAnimal
     }
 
     protected override string? SoundName => "chicken";
-    protected override float PanicSpeed => 1.4f;
-    protected override float TemptSpeed => 1;
+    protected override double PanicSpeed => 1.4;
+    protected override double TemptSpeed => 1;
+
+    // Vanilla's Chicken strolls at 5 and looks at 6 and 7, as the cow does.
+    protected override int StrollPriority => 5;
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0 } &&
         item.Holder.Id is ItemIds.WheatSeeds
             or ItemIds.MelonSeeds

@@ -7,8 +7,8 @@ namespace Obsidian.Entities;
 public abstract class FarmAnimal : Animal
 {
     protected override bool UsesAi => true;
-    protected virtual float PanicSpeed => 1.25f;
-    protected virtual float TemptSpeed => 1.25f;
+    protected virtual double PanicSpeed => 1.25;
+    protected virtual double TemptSpeed => 1.25;
     protected virtual bool UsesFloatGoal => true;
 
     /// <summary>

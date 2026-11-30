@@ -36,8 +36,8 @@ public sealed partial class Rabbit : FarmAnimal
 
     internal override float JumpPower => MoveControl is RabbitMoveControl { Climbing: true } ? 0.5f : 0.3f;
     protected override string? SoundName => "rabbit";
-    protected override float PanicSpeed => 2.2f;
-    protected override float TemptSpeed => 1;
+    protected override double PanicSpeed => 2.2;
+    protected override double TemptSpeed => 1;
 
     protected override bool CanEat(ItemStack? item) =>
         item is { Count: > 0, Holder.Id: ItemIds.Carrot or ItemIds.GoldenCarrot or ItemIds.Dandelion };
@@ -69,7 +69,7 @@ public sealed partial class Rabbit : FarmAnimal
         ai.Goals.Add(
             4,
             "minecraft:avoid_entity",
-            new AvoidEntityGoal(this, entity => Variant != 99 && entity is IPlayer, 8, 2.2f));
+            new AvoidEntityGoal(this, entity => Variant != 99 && entity is IPlayer, 8, 2.2));
         ai.Goals.Add(
             4,
             "minecraft:avoid_entity_predator",
@@ -112,7 +112,7 @@ public sealed partial class Rabbit : FarmAnimal
     }
 }
 
-internal sealed class RabbitRaidGardenGoal(Rabbit rabbit) : NavigationGoal(rabbit, 0.7f)
+internal sealed class RabbitRaidGardenGoal(Rabbit rabbit) : NavigationGoal(rabbit, 0.7)
 {
     private Vector carrot;
     private long nextSearch;
@@ -187,7 +187,7 @@ internal sealed class RabbitRaidGardenGoal(Rabbit rabbit) : NavigationGoal(rabbi
     }
 }
 
-internal sealed class RabbitMeleeGoal(Rabbit rabbit) : MeleeAttackGoal(rabbit, 1.4f)
+internal sealed class RabbitMeleeGoal(Rabbit rabbit) : MeleeAttackGoal(rabbit, 1.4)
 {
     public override bool CanStart() => rabbit.Variant == 99 && base.CanStart();
     public override bool CanContinue() => rabbit.Variant == 99 && base.CanContinue();
@@ -198,7 +198,7 @@ internal sealed class RabbitMoveControl(Rabbit rabbit) : MoveControl(rabbit)
     private int jumpDelay;
     internal bool Climbing { get; private set; }
 
-    public override void MoveTo(VectorD position, float speed)
+    public override void MoveTo(VectorD position, double speed)
     {
         Climbing = position.Y > rabbit.Position.Y + 0.5;
         base.MoveTo(position, speed);

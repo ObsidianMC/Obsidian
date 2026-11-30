@@ -315,7 +315,7 @@ public sealed partial class Warden : PathfinderMob
         else
         {
             if (Navigator is Navigator navigation)
-                navigation.SpeedModifier = 1.2f;
+                navigation.SpeedModifier = 1.2;
 
             Navigator?.NavigateTo(target);
         }
@@ -522,7 +522,7 @@ public sealed partial class Warden : PathfinderMob
         tag.TryGetNumber<int>(name, out var value) ? Math.Clamp(value, 0, maximum) : defaultValue;
 }
 
-internal sealed class WardenStrollGoal(Warden warden) : NavigationGoal(warden, 0.5f)
+internal sealed class WardenStrollGoal(Warden warden) : NavigationGoal(warden, 0.5)
 {
     private VectorD destination;
 

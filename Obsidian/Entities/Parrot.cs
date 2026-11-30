@@ -85,7 +85,7 @@ public sealed partial class Parrot : Animal
     protected override void ConfigureAi(IAiBuilder ai)
     {
         // Vanilla's TamableAnimalPanicGoal(1.25) comes first, at 0 with the float goal.
-        ai.Goals.Add(0, "minecraft:panic", new PanicGoal(this, 1.25f));
+        ai.Goals.Add(0, "minecraft:panic", new PanicGoal(this, 1.25));
         ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
         ai.Goals.Add(1, "minecraft:parrot_sit", new ParrotSitGoal(this));
         ai.Goals.Add(3, "minecraft:parrot_follow", new ParrotFollowGoal(this));

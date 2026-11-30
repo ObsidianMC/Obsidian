@@ -85,7 +85,7 @@ public class AbstractHorse : Animal, IRideable
     {
         ai.Goals.Add(2, "minecraft:breed", new BreedGoal(this));
         ai.Goals.Add(4, "minecraft:follow_parent", new FollowParentGoal(this));
-        ai.Goals.Add(6, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 0.7f));
+        ai.Goals.Add(6, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 0.7));
         ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
         ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
         if (CanPerformRearing)
@@ -99,8 +99,8 @@ public class AbstractHorse : Animal, IRideable
     protected virtual void AddBehaviourGoals(IAiBuilder ai)
     {
         ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
-        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.2f));
-        ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, IsTemptItem, 1.25f));
+        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.2));
+        ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, IsTemptItem, 1.25));
     }
 
     private static bool IsTemptItem(ItemStack? item) =>

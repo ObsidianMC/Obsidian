@@ -42,7 +42,7 @@ public partial class Skeleton : PathfinderMob
         ai.Goals.Add(
             3,
             "minecraft:avoid_entity",
-            new AvoidEntityGoal(this, entity => entity.Type == EntityType.Wolf, 6, 1.2f));
+            new AvoidEntityGoal(this, entity => entity.Type == EntityType.Wolf, 6, 1.2));
         ai.Goals.Add(5, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 1));
         ai.Goals.Add(6, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
         ai.Goals.Add(6, "minecraft:random_look_around", new RandomLookAroundGoal(this));
@@ -221,7 +221,7 @@ public partial class Skeleton : PathfinderMob
     }
 }
 
-internal sealed class SkeletonMeleeGoal(Skeleton skeleton) : MeleeAttackGoal(skeleton, 1.2f)
+internal sealed class SkeletonMeleeGoal(Skeleton skeleton) : MeleeAttackGoal(skeleton, 1.2)
 {
     public override bool CanStart() => !skeleton.HoldsBow && base.CanStart();
     public override bool CanContinue() => !skeleton.HoldsBow && base.CanContinue();

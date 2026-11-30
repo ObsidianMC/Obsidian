@@ -47,7 +47,7 @@ public sealed partial class Frog : FarmAnimal
     protected override void ConfigureAi(IAiBuilder ai)
     {
         base.ConfigureAi(ai);
-        ai.Goals.Add(1, "minecraft:melee_attack", new MeleeAttackGoal(this, 1.2f));
+        ai.Goals.Add(1, "minecraft:melee_attack", new MeleeAttackGoal(this, 1.2));
         ai.Goals.Add(5, "minecraft:seek_water", new SeekWaterGoal(this));
         ai.TargetGoals.Add(
             1,

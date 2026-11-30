@@ -4,9 +4,9 @@ namespace Obsidian.Entities.AI;
 internal sealed class VolumeMoveControl(Mob mob) : MoveControl(mob)
 {
     private VectorD? destination;
-    private float speed;
+    private double speed;
 
-    public override void MoveTo(VectorD position, float modifier)
+    public override void MoveTo(VectorD position, double modifier)
     {
         destination = position;
         speed = modifier;
@@ -58,9 +58,9 @@ internal sealed class VolumeMoveControl(Mob mob) : MoveControl(mob)
             : mob.ControlSpeed;
         Speed = (float)(speed * controlSpeed);
         mob.Yaw = LookControl.RotateTowards(mob.Yaw, (float)(Math.Atan2(-delta.X, delta.Z) * 180 / Math.PI), 30);
-        Acceleration = delta / delta.Magnitude * (mob.MovementSpeed * speed * (mob.InWater ? 0.02f : 0.05f));
+        Acceleration = delta / delta.Magnitude * (mob.MovementSpeed * (float)speed * (mob.InWater ? 0.02f : 0.05f));
         if (mob.InWater && mob is Fish)
-            Acceleration = new VectorD(Acceleration.X, delta.Y / delta.Magnitude * mob.MovementSpeed * speed * 0.1f, Acceleration.Z);
+            Acceleration = new VectorD(Acceleration.X, delta.Y / delta.Magnitude * mob.MovementSpeed * (float)speed * 0.1f, Acceleration.Z);
     }
 
     // Vanilla SmoothSwimmingMoveControl's speed factors in and out of water: the dolphin's, the tadpole's and the
@@ -80,7 +80,7 @@ internal sealed class VolumeMoveControl(Mob mob) : MoveControl(mob)
     /// eases its speed an eighth of the way to its target each tick. A smooth swimmer turns at most 10 degrees a tick
     /// and swims at a fraction of its speed, out of water a smaller one that falls off while it still has to turn.
     /// </summary>
-    private void StoreSwimmingSpeed(VectorD? wanted, float modifier, float yaw, float stored)
+    private void StoreSwimmingSpeed(VectorD? wanted, double modifier, float yaw, float stored)
     {
         var fish = mob is Fish;
         var smooth = SmoothSwimming;

@@ -361,11 +361,11 @@ public sealed class FloatGoal : Goal
     }
 }
 
-public abstract class NavigationGoal(PathfinderMob mob, float speed) : Goal
+public abstract class NavigationGoal(PathfinderMob mob, double speed) : Goal
 {
     protected PathfinderMob Mob { get; } = mob;
     protected Navigator Navigation => (Navigator)Mob.Navigator!;
-    protected float Speed { get; } = speed;
+    protected double Speed { get; } = speed;
     public override GoalControls Controls => GoalControls.Move;
     public override void Stop() => Navigation.Stop();
 
@@ -394,16 +394,16 @@ public sealed class PanicGoal : NavigationGoal
 
     private readonly Func<string> damageTag;
 
-    public PanicGoal(PathfinderMob mob, float speed) : this(mob, speed, PanicCauses)
+    public PanicGoal(PathfinderMob mob, double speed) : this(mob, speed, PanicCauses)
     {
     }
 
-    internal PanicGoal(PathfinderMob mob, float speed, string damageTag) : this(mob, speed, () => damageTag)
+    internal PanicGoal(PathfinderMob mob, double speed, string damageTag) : this(mob, speed, () => damageTag)
     {
     }
 
     /// <summary>A goal whose damage-type tag the mob's state picks, as a polar bear's age does.</summary>
-    internal PanicGoal(PathfinderMob mob, float speed, Func<string> damageTag) : base(mob, speed)
+    internal PanicGoal(PathfinderMob mob, double speed, Func<string> damageTag) : base(mob, speed)
     {
         this.damageTag = damageTag;
     }
@@ -411,7 +411,7 @@ public sealed class PanicGoal : NavigationGoal
     internal VectorD Destination { get; private set; }
 
     /// <summary>The goal's navigation speed modifier.</summary>
-    internal float PanicSpeed => Speed;
+    internal double PanicSpeed => Speed;
 
     /// <summary>The damage-type tag the last hit must be in.</summary>
     internal string DamageTag => damageTag();
@@ -499,9 +499,9 @@ public class RandomStrollGoal : NavigationGoal
     private readonly int interval;
     private volatile bool forceTrigger;
 
-    public RandomStrollGoal(PathfinderMob mob, float speed) : this(mob, speed, 120) { }
+    public RandomStrollGoal(PathfinderMob mob, double speed) : this(mob, speed, 120) { }
 
-    internal RandomStrollGoal(PathfinderMob mob, float speed, int interval) : base(mob, speed)
+    internal RandomStrollGoal(PathfinderMob mob, double speed, int interval) : base(mob, speed)
     {
         this.interval = interval;
     }
@@ -512,7 +512,7 @@ public class RandomStrollGoal : NavigationGoal
     {
         Strider => new RandomStrollGoal(mob, 1, 60),
         Turtle turtle => new TurtleRandomStrollGoal(turtle),
-        Rabbit => new WaterAvoidingRandomStrollGoal(mob, 0.6f),
+        Rabbit => new WaterAvoidingRandomStrollGoal(mob, 0.6),
         _ => new WaterAvoidingRandomStrollGoal(mob, 1)
     };
 
@@ -553,7 +553,7 @@ public class RandomStrollGoal : NavigationGoal
     public override bool CanContinue() => Navigation.IsNavigating && Mob.ControllingPassenger is null;
 }
 
-internal sealed class WaterAvoidingRandomStrollGoal(PathfinderMob mob, float speed, float probability = 0.001f)
+internal sealed class WaterAvoidingRandomStrollGoal(PathfinderMob mob, double speed, float probability = 0.001f)
     : RandomStrollGoal(mob, speed)
 {
     private protected override VectorD? GetPosition()
@@ -607,18 +607,18 @@ internal sealed class AvoidEntityGoal : NavigationGoal
 {
     private readonly Func<IEntity, bool> predicate;
     private readonly float maxDistance;
-    private readonly float walkSpeed;
-    private readonly float sprintSpeed;
+    private readonly double walkSpeed;
+    private readonly double sprintSpeed;
     private IEntity? threat;
 
     /// <summary>A goal that walks and sprints at the same <paramref name="speed"/>.</summary>
-    public AvoidEntityGoal(PathfinderMob mob, Func<IEntity, bool> predicate, float range, float speed)
+    public AvoidEntityGoal(PathfinderMob mob, Func<IEntity, bool> predicate, float range, double speed)
         : this(mob, predicate, range, speed, speed)
     {
     }
 
     public AvoidEntityGoal(
-        PathfinderMob mob, Func<IEntity, bool> predicate, float maxDistance, float walkSpeed, float sprintSpeed)
+        PathfinderMob mob, Func<IEntity, bool> predicate, float maxDistance, double walkSpeed, double sprintSpeed)
         : base(mob, walkSpeed)
     {
         this.predicate = predicate;
@@ -814,7 +814,7 @@ public sealed class RandomLookAroundGoal(Mob mob) : Goal
     }
 }
 
-public sealed class TemptGoal(Animal pig, Func<Obsidian.API.Inventory.ItemStack?, bool> food, float speed = 1.2f) : NavigationGoal(pig, speed)
+public sealed class TemptGoal(Animal pig, Func<Obsidian.API.Inventory.ItemStack?, bool> food, double speed = 1.2) : NavigationGoal(pig, speed)
 {
     // Vanilla's TemptGoal: the default tempt range attribute and the distance it stops short of the player at.
     private const float Range = 10;
@@ -874,7 +874,7 @@ public sealed class TemptGoal(Animal pig, Func<Obsidian.API.Inventory.ItemStack?
     }
 }
 
-public sealed class FollowParentGoal(Animal pig) : NavigationGoal(pig, 1.1f)
+public sealed class FollowParentGoal(Animal pig) : NavigationGoal(pig, 1.1)
 {
     private Animal? parent;
     private long nextPathTick;
@@ -1155,7 +1155,7 @@ public sealed class HurtByTargetGoal(PathfinderMob mob) : Goal
     public override void Stop() => mob.ClearTarget();
 }
 
-public class MeleeAttackGoal(PathfinderMob mob, float speed = 1) : NavigationGoal(mob, speed)
+public class MeleeAttackGoal(PathfinderMob mob, double speed = 1) : NavigationGoal(mob, speed)
 {
     private long lastUseTick = -20;
     private long nextAttackTick;

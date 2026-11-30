@@ -80,7 +80,7 @@ public sealed partial class Strider : FarmAnimal, IItemSteerable
         {
             var player = Level.GetPlayersInRange(Position, 10).FirstOrDefault(player => CanEat(player.GetHeldItem()) || CanEat(player.GetOffHandItem()));
             if (player != null)
-                MoveControl.MoveTo(player.Position, 1.4f);
+                MoveControl.MoveTo(player.Position, 1.4);
         }
     }
 

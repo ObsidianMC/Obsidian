@@ -18,7 +18,7 @@ public sealed partial class ZombieHorse : AbstractHorse
     protected override void AddBehaviourGoals(IAiBuilder ai)
     {
         ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
-        ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, IsFood, 1.25f));
+        ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, IsFood, 1.25));
     }
 
     private static bool IsFood(ItemStack? item) =>

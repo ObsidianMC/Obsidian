@@ -44,15 +44,15 @@ public sealed partial class WanderingTrader : AgeableMob
         AddAvoid(ai, "minecraft:avoid_entity_pillager", entity => entity.Type is EntityType.Pillager, 15);
         AddAvoid(ai, "minecraft:avoid_entity_illusioner", entity => entity.Type is EntityType.Illusioner, 12);
         AddAvoid(ai, "minecraft:avoid_entity_zoglin", entity => entity.Type is EntityType.Zoglin, 10);
-        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 0.5f));
+        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 0.5));
         ai.Goals.Add(2, "minecraft:trader_wander", new TraderWanderGoal(this));
-        ai.Goals.Add(7, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 0.35f));
+        ai.Goals.Add(7, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 0.35));
         ai.Goals.Add(9, "minecraft:look_at_player", new LookAtPlayerGoal(this, 3));
         ai.Goals.Add(10, "minecraft:random_look_around", new RandomLookAroundGoal(this));
     }
 
     private void AddAvoid(IAiBuilder ai, string id, Func<IEntity, bool> threat, float distance) =>
-        ai.Goals.Add(1, id, new AvoidEntityGoal(this, threat, distance, 0.5f, 0.5f));
+        ai.Goals.Add(1, id, new AvoidEntityGoal(this, threat, distance, 0.5, 0.5));
 
     protected override async ValueTask TickMobAsync()
     {
@@ -108,7 +108,7 @@ public sealed partial class WanderingTrader : AgeableMob
     }
 }
 
-internal sealed class TraderWanderGoal(WanderingTrader trader) : NavigationGoal(trader, 0.35f)
+internal sealed class TraderWanderGoal(WanderingTrader trader) : NavigationGoal(trader, 0.35)
 {
     public override bool CanStart() =>
         trader.WanderTarget is { } target && (trader.Position - (VectorD)target).MagnitudeSquared() > 4;

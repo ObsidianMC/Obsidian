@@ -11,13 +11,14 @@ namespace Obsidian.Entities.AI;
 /// compares.
 /// </summary>
 /// <remarks>
-/// Only the goal is here: Obsidian doesn't yet give a mob's lowered spear its kinetic hits (see
-/// docs/known-gaps/mob-spear-hits.md).
+/// Obsidian doesn't yet give a mob's lowered spear its kinetic hits, so the goal never starts and a spear-holding
+/// mob keeps fighting with its melee goal (see docs/known-gaps/mob-spear-hits.md). Its checks draw nothing from the
+/// mob's random, so leaving it idle changes no other goal's draws.
 /// </remarks>
 internal sealed class SpearUseGoal(
     PathfinderMob mob,
-    float chargeSpeed,
-    float repositionSpeed,
+    double chargeSpeed,
+    double repositionSpeed,
     float approachDistance,
     float targetInRangeRadius) : Goal
 {
@@ -34,7 +35,10 @@ internal sealed class SpearUseGoal(
 
     private bool UsingSpear => mob.LivingBitMask.HasFlag(LivingBitMask.HandActive);
 
-    public override bool CanStart() => AbleToAttack() && !UsingSpear;
+    /// <summary>Whether a mob's lowered spear hits anything yet; until it does, the goal leaves fighting to melee.</summary>
+    internal static bool SpearHitsImplemented => false;
+
+    public override bool CanStart() => SpearHitsImplemented && AbleToAttack() && !UsingSpear;
 
     public override bool CanContinue() => charge is { Done: false } && AbleToAttack();
 
@@ -147,13 +151,13 @@ internal sealed class SpearUseGoal(
         return kinetic.ValueKind == JsonValueKind.Object ? kinetic : null;
     }
 
-    private void MoveTo(IEntity target, float speed)
+    private void MoveTo(IEntity target, double speed)
     {
         Navigation.SpeedModifier = speed;
         Navigation.MoveTo(target);
     }
 
-    private void MoveTo(VectorD position, float speed)
+    private void MoveTo(VectorD position, double speed)
     {
         Navigation.SpeedModifier = speed;
         Navigation.NavigateTo(position);

@@ -75,7 +75,7 @@ public sealed partial class Pig : Animal, IItemSteerable
     protected override void ConfigureAi(IAiBuilder ai)
     {
         ai.Goals.Add(0, "minecraft:float", new AI.FloatGoal(this));
-        ai.Goals.Add(1, "minecraft:panic", new AI.PanicGoal(this, 1.25f));
+        ai.Goals.Add(1, "minecraft:panic", new AI.PanicGoal(this, 1.25));
         ai.Goals.Add(3, "minecraft:breed", new AI.BreedGoal(this));
         ai.Goals.Add(
             4, "minecraft:tempt",
