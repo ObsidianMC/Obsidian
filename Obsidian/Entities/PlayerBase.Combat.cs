@@ -419,11 +419,77 @@ public partial class PlayerBase
     public ValueTask<bool> InteractAsync(IEntity target, InteractionHand hand = InteractionHand.MainHand,
         bool sneaking = false) => InteractAsync(target, hand, null, sneaking);
 
+    // Resolve the packet's entity or dragon part by id. InteractAsync checks reach against its actual hitbox.
+    internal IEntity? FindInteractionTarget(int entityId)
+    {
+        if (entityId == EntityId)
+            return null;
+
+        var level = Level;
+        if (level is AbstractLevel host && this is Player viewer
+            && viewer.TrackedEntities.TryGetValue(entityId, out var uuid))
+        {
+            // Removal updates regional membership and the UUID index under the transfer lock.
+            using var ownership = host.TransferLock.Enter();
+            if (ReferenceEquals(Level, host) && host.FindEntity(uuid) is IEntity tracked
+                && tracked.EntityId == entityId && ReferenceEquals(tracked.Level, host))
+            {
+                return tracked;
+            }
+        }
+
+        UpdateEquipmentAttributes();
+        var reach = BufferedInteractionRange();
+        var eye = EyePosition(this);
+        // A player scaled to 16 has a horizontal hitbox diagonal of under 14 blocks.
+        var player = level.GetPlayersInRange(eye, (float)(reach + 7))
+            .FirstOrDefault(candidate => candidate.EntityId == entityId);
+        if (player is not null)
+            return player;
+
+        // Even a size-127 slime at the maximum scale has a half-width under 136. This also covers
+        // the offset from a dragon's registered position to any of its parts.
+        var radius = reach + 136;
+        if (level is not AbstractLevel concrete)
+            return level.GetEntitiesInRange(eye, (float)radius).FirstOrDefault(entity => entity.EntityId == entityId);
+
+        // Probe only regions whose entity centers could reach this click. Their dictionaries also hold plugin IEntities.
+        var margin = new VectorD(radius, 0, radius);
+        var (minX, minZ) = Region.ChunkOf(eye - margin);
+        var (maxX, maxZ) = Region.ChunkOf(eye + margin);
+        for (var x = minX >> Region.CubicRegionSizeShift; x <= maxX >> Region.CubicRegionSizeShift; x++)
+        {
+            for (var z = minZ >> Region.CubicRegionSizeShift; z <= maxZ >> Region.CubicRegionSizeShift; z++)
+            {
+                var region = concrete.GetRegionForChunk(x << Region.CubicRegionSizeShift, z << Region.CubicRegionSizeShift);
+                if (region is null)
+                    continue;
+                if (region.Entities.TryGetValue(entityId, out var entity))
+                    return entity;
+
+                // Dragon parts occupy the eight IDs after their parent.
+                for (var offset = 1; offset <= 8; offset++)
+                {
+                    if (region.Entities.TryGetValue(entityId - offset, out var parent) && parent is EnderDragon dragon)
+                        return dragon.Parts.FirstOrDefault(part => part.EntityId == entityId);
+                }
+            }
+        }
+
+        return null;
+    }
+
     /// <param name="location">Where on <paramref name="target"/> the client clicked, relative to its position.</param>
     internal async ValueTask<bool> InteractAsync(IEntity target, InteractionHand hand, VectorF? location, bool sneaking)
     {
-        if (!Alive || Respawning || target.Level != Level || !target.IsInRange(this, GameMode == GameMode.Creative ? 8 : 6))
+        if (!Alive || Respawning || target.Level != Level)
             return false;
+
+        UpdateEquipmentAttributes();
+        var bounds = target is Entity entity ? entity.CurrentBox : target.BoundingBox;
+        if (!CanPick(bounds, BufferedInteractionRange()))
+            return false;
+
         // Vanilla's ArmorStand.interact emits only its equip and unequip events (armor_stand_use.json), and a mob's
         // interaction emits its event once it used the click (see MainEventHandler.InteractWithEntityAsync).
         if (Level is AbstractLevel events && target is not ArmorStand and not Mob { HasAi: true })
@@ -433,6 +499,15 @@ public partial class PlayerBase
             : new EntityInteractEventArgs(this, target, Server, hand, sneaking);
         await Server.EventDispatcher.ExecuteEventAsync(interaction);
         return !interaction.IsCancelled;
+    }
+
+    private double BufferedInteractionRange()
+    {
+        // Creative adds to the attribute before any multiplying modifiers are applied.
+        var reach = GameMode == GameMode.Creative
+            ? GetInteractionRange("minecraft:entity_interaction_range", 2, 3)
+            : GetAttributeValueDouble("minecraft:entity_interaction_range");
+        return reach + 3;
     }
 
     internal async ValueTask ResolveAttackAsync(PlayerAttackEntityEventArgs attack)

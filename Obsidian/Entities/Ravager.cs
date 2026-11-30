@@ -73,7 +73,7 @@ public sealed partial class Ravager : PathfinderMob
                 if (target.Type is not (EntityType.Pillager or EntityType.Vindicator or EntityType.Evoker or EntityType.Illusioner))
                     await target.DamageAsync(this, 6);
                 if (target is not IPlayer)
-                    PushAway(target, 4);
+                    PushWithRoar(target);
             }
         }
         if (AiTick % 5 != 0 || Motion.MagnitudeSquared() < 0.0001)
@@ -107,18 +107,25 @@ public sealed partial class Ravager : PathfinderMob
         PlayMobSound("attack");
         var health = target.Health;
         await base.PerformMeleeAttackAsync(target);
-        if (target.Health < health && target is Entity entity)
-            PushAway(entity, GetAttributeValue("minecraft:generic.attack_knockback"));
+        if (target.Health < health && target is Living living)
+        {
+            var strength = (float)GetAttributeValueDouble("minecraft:attack_knockback") / 2f;
+            if (strength <= 0)
+                return;
+
+            var angle = Yaw * Math.PI / 180;
+            var forward = new VectorD(-Math.Sin(angle), 0, Math.Cos(angle));
+            CombatEffects.Knockback(living, forward, strength);
+            Motion = new VectorD(Motion.X * 0.6, Motion.Y, Motion.Z * 0.6);
+        }
     }
 
-    private void PushAway(Entity target, double strength)
+    private void PushWithRoar(Living target)
     {
         var delta = target.Position - Position;
-        var distance = Math.Sqrt(delta.X * delta.X + delta.Z * delta.Z);
-        strength *= 1 - Math.Clamp(target.GetAttributeValueDouble("minecraft:generic.knockback_resistance"), 0, 1);
-        if (distance < 0.0001 || strength <= 0)
-            return;
-        target.Motion += new VectorD(delta.X / distance * strength, 0.2, delta.Z / distance * strength);
+        // The roar's horizontal impulse falls off with distance and caps its denominator near the center.
+        var distanceSquared = Math.Max(delta.X * delta.X + delta.Z * delta.Z, 0.001);
+        target.Motion += new VectorD(delta.X / distanceSquared * 4, 0.2, delta.Z / distanceSquared * 4);
     }
 
     protected override ValueTask OnDeathAsync(IEntity source)

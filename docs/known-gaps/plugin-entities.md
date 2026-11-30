@@ -23,6 +23,9 @@
 - `IEntityBehavior` has no hook for a player getting on or off. A behaviour that reacts to mounting takes the
   interaction itself and seats the player with `IPlayer.StartRiding`, as ObsidianMod's moth does to count its
   rides; dismounting, by sneaking or otherwise, can't be observed.
+- An untracked plugin `IEntity` can be missed by a client interaction if its hitbox reaches the player from a
+  registered position beyond the fallback lookup's margin for built-in hitboxes. Vanilla resolves the entity or
+  dragon part by ID before checking its hitbox (`ServerLevel.java:1504`).
 
 **Where to start:** `ClientVehicleControl` checks moves for any mob; giving vanilla's mounts the same client control
 needs their server steering to match the client's `VehicleControl`, as `MountSteering` does for plugin mobs.

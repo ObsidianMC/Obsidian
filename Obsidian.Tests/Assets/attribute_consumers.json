@@ -1,0 +1,426 @@
+{
+  "cases": [
+    {
+      "name": "breeze_ignores_regular_resistance",
+      "kind": "breeze",
+      "resistance": 1,
+      "explosionResistance": 0,
+      "observed": {
+        "unresistedMotionX": 0.5080923124166451,
+        "motionX": 0.5080923124166451
+      }
+    },
+    {
+      "name": "breeze_partially_resisted",
+      "kind": "breeze",
+      "resistance": 0,
+      "explosionResistance": 0.625,
+      "observed": {
+        "unresistedMotionX": 0.5080923124166451,
+        "motionX": 0.1905346171562419
+      }
+    },
+    {
+      "name": "breeze_fully_resisted",
+      "kind": "breeze",
+      "resistance": 0,
+      "explosionResistance": 1,
+      "observed": {
+        "unresistedMotionX": 0.5080923124166451,
+        "motionX": 0.0
+      }
+    },
+    {
+      "name": "water_gravity",
+      "kind": "water",
+      "y": 64.5,
+      "gravity": 0.234375,
+      "motionY": -0.125,
+      "observed": {
+        "motionX": 0.0,
+        "motionY": -0.11464843899011612,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "water_sprinting",
+      "kind": "water",
+      "y": 64.5,
+      "gravity": 0.234375,
+      "motionX": 0.25,
+      "motionY": -0.125,
+      "sprinting": true,
+      "observed": {
+        "motionX": 0.22499999403953552,
+        "motionY": -0.10000000149011612,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "water_slow_falling",
+      "kind": "water",
+      "y": 64.5,
+      "gravity": 0.234375,
+      "motionY": -0.125,
+      "slowFalling": true,
+      "observed": {
+        "motionX": 0.0,
+        "motionY": -0.10062500149011612,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "water_slow_falling_while_rising",
+      "kind": "water",
+      "y": 64.5,
+      "gravity": 0.234375,
+      "motionY": 0.125,
+      "slowFalling": true,
+      "observed": {
+        "motionX": 0.0,
+        "motionY": 0.08535156399011612,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "water_slow_falling_before_upward_input",
+      "kind": "water",
+      "y": 64.5,
+      "gravity": 0.234375,
+      "motionY": -0.0078125,
+      "inputY": 1,
+      "slowFalling": true,
+      "observed": {
+        "motionX": 0.0,
+        "motionY": 0.009124999787658447,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "water_slow_falling_restitution_after_downward_input",
+      "kind": "water",
+      "y": 64.0078125,
+      "gravity": 0.234375,
+      "motionY": 0.00390625,
+      "inputY": -1,
+      "slowFalling": true,
+      "slimeFloor": true,
+      "observed": {
+        "motionX": 0.0,
+        "motionY": 0.0019473539598778324,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "water_no_gravity",
+      "kind": "water",
+      "y": 64.5,
+      "gravity": 0.234375,
+      "motionY": -0.125,
+      "noGravity": true,
+      "observed": {
+        "motionX": 0.0,
+        "motionY": -0.10000000149011612,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "shallow_lava_gravity",
+      "kind": "lava",
+      "y": 66.625,
+      "gravity": 0.234375,
+      "motionY": -0.125,
+      "observed": {
+        "motionX": 0.0,
+        "motionY": -0.17324218899011612,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "deep_lava_gravity",
+      "kind": "lava",
+      "y": 64.5,
+      "gravity": 0.234375,
+      "motionY": -0.125,
+      "observed": {
+        "motionX": 0.0,
+        "motionY": -0.12109375,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "deep_lava_slow_falling",
+      "kind": "lava",
+      "y": 64.5,
+      "gravity": 0.234375,
+      "motionY": -0.125,
+      "slowFalling": true,
+      "observed": {
+        "motionX": 0.0,
+        "motionY": -0.065,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "shallow_lava_ghast_drag",
+      "kind": "lava",
+      "mob": "ghast",
+      "y": 66.625,
+      "gravity": 0.234375,
+      "noGravity": true,
+      "motionX": 0.25,
+      "motionY": -0.125,
+      "observed": {
+        "motionX": 0.125,
+        "motionY": -0.0625,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "shallow_lava_happy_ghast_drag",
+      "kind": "lava",
+      "mob": "happy_ghast",
+      "y": 66.625,
+      "gravity": 0.234375,
+      "motionX": 0.25,
+      "motionY": -0.125,
+      "observed": {
+        "motionX": 0.125,
+        "motionY": -0.0625,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "squid_dry_gravity",
+      "kind": "squid",
+      "gravity": 0.234375,
+      "motionY": -0.125,
+      "observed": {
+        "motionX": 0.0,
+        "motionY": -0.2009000039100647,
+        "motionZ": 0.0,
+        "y": 63.875
+      }
+    },
+    {
+      "name": "squid_dry_weightless",
+      "kind": "squid",
+      "gravity": 0.234375,
+      "motionY": -0.125,
+      "noGravity": true,
+      "observed": {
+        "motionX": 0.0,
+        "motionY": -0.12250000238418579,
+        "motionZ": 0.0,
+        "y": 63.875
+      }
+    },
+    {
+      "name": "squid_dry_slow_falling_keeps_fixed_gravity",
+      "kind": "squid",
+      "gravity": 0.234375,
+      "motionY": -0.125,
+      "slowFalling": true,
+      "observed": {
+        "motionX": 0.0,
+        "motionY": -0.2009000039100647,
+        "motionZ": 0.0,
+        "y": 63.875
+      }
+    },
+    {
+      "name": "squid_lava_keeps_fixed_gravity",
+      "kind": "squid",
+      "gravity": 0.234375,
+      "motionX": 0.125,
+      "motionY": -0.125,
+      "lava": true,
+      "slowFalling": true,
+      "observed": {
+        "motionX": 0.0,
+        "motionY": -0.2009000039100647,
+        "motionZ": 0.0,
+        "y": 64.375
+      }
+    },
+    {
+      "name": "ravager_roar_ignores_resistance",
+      "kind": "roar",
+      "resistance": 1,
+      "observed": {
+        "motionX": 4.0,
+        "motionY": 0.2,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "ravager_roar_at_two_blocks",
+      "kind": "roar",
+      "resistance": 1,
+      "distance": 2,
+      "observed": {
+        "motionX": 2.0,
+        "motionY": 0.2,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "ravager_melee_negative_resistance",
+      "kind": "ravager_melee",
+      "resistance": -1.25,
+      "motionX": 0.5,
+      "motionY": -0.125,
+      "motionZ": -0.25,
+      "observed": {
+        "extraMotionZ": 1.6875,
+        "ravagerMotion": {
+          "motionX": 0.3,
+          "motionY": -0.125,
+          "motionZ": -0.15
+        }
+      }
+    },
+    {
+      "name": "ravager_melee_full_resistance",
+      "kind": "ravager_melee",
+      "resistance": 1,
+      "motionX": 0.5,
+      "motionY": -0.125,
+      "motionZ": -0.25,
+      "observed": {
+        "extraMotionZ": 0.0,
+        "ravagerMotion": {
+          "motionX": 0.3,
+          "motionY": -0.125,
+          "motionZ": -0.15
+        }
+      }
+    },
+    {
+      "name": "ordinary_negative_resistance",
+      "kind": "ordinary",
+      "resistance": -1.25,
+      "observed": {
+        "motionX": 1.125,
+        "motionY": 0.4,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "ordinary_armor_resistance_clamped_at_minimum",
+      "kind": "ordinary",
+      "resistance": -2,
+      "bootResistance": -1,
+      "observed": {
+        "motionX": 1.5,
+        "motionY": 0.4,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "ordinary_full_resistance",
+      "kind": "ordinary",
+      "resistance": 1,
+      "observed": {
+        "motionX": 0.0,
+        "motionY": 0.0,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "sonic_negative_resistance",
+      "kind": "sonic",
+      "resistance": -1.25,
+      "observed": {
+        "unresistedMotionX": 2.892998277356935,
+        "motionX": 6.509246124053104
+      }
+    },
+    {
+      "name": "sonic_full_resistance",
+      "kind": "sonic",
+      "resistance": 1,
+      "observed": {
+        "unresistedMotionX": 2.892998277356935,
+        "motionX": 0.0
+      }
+    },
+    {
+      "name": "interaction_below_reduced_limit",
+      "kind": "interact",
+      "reach": 1,
+      "gap": 3.9990234375,
+      "observed": {
+        "accepted": true
+      }
+    },
+    {
+      "name": "interaction_at_reduced_limit",
+      "kind": "interact",
+      "reach": 1,
+      "gap": 4,
+      "observed": {
+        "accepted": false
+      }
+    },
+    {
+      "name": "interaction_above_reduced_limit",
+      "kind": "interact",
+      "reach": 1,
+      "gap": 4.0009765625,
+      "observed": {
+        "accepted": false
+      }
+    },
+    {
+      "name": "interaction_at_extended_reach",
+      "kind": "interact",
+      "reach": 9,
+      "gap": 11.75,
+      "observed": {
+        "accepted": true
+      }
+    },
+    {
+      "name": "interaction_across_region_boundary",
+      "kind": "interact",
+      "reach": 9,
+      "gap": 11.75,
+      "crossRegion": true,
+      "observed": {
+        "accepted": true
+      }
+    },
+    {
+      "name": "interaction_at_hitbox_within_reach",
+      "kind": "interact",
+      "reach": 3,
+      "gap": 5.875,
+      "observed": {
+        "accepted": true
+      }
+    },
+    {
+      "name": "creative_interaction_with_multiplier",
+      "kind": "interact",
+      "reach": 3,
+      "gap": 5.625,
+      "creative": true,
+      "reachMultiplier": -0.5,
+      "observed": {
+        "accepted": false
+      }
+    },
+    {
+      "name": "interaction_double_precision",
+      "kind": "interact",
+      "reach": 1.0000000298023224,
+      "gap": 4,
+      "observed": {
+        "accepted": true
+      }
+    }
+  ],
+  "version": "26.3",
+  "jarSha256": "A362163EEC5D1612D520772BC16E5B39C09E3B234FDC045F56BF544284EE8AE6"
+}
