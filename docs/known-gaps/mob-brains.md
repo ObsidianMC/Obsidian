@@ -1,18 +1,15 @@
 # Mob brains
 
-**Status:** open. PR 1 of the [brains plan](../mob-ai-brains-plan.md) adds the brain core; no mob runs on a brain
-yet, so these stay open until the mob PRs that follow it.
+**Status:** open. PR 1 of the [brains plan](../mob-ai-brains-plan.md) adds the brain core and PR 2 moves the tadpole
+onto it. `TadpoleBrainReplay` replays whole vanilla tadpoles (`tadpole_ticks.json`), which proves the brain step's
+place in the mob tick, after navigation and before the move and look controls, and the brain's construction draws
+from a mob random seeded before the mob exists. What's left:
 
-- **The brain step's place in the mob tick is unproven.** `brain_ticks.json` ticks only the brain, as
-  `customServerAiStep` would, and `BrainTickReplay` calls `MobBrain.Tick` directly. `Mob.AI.cs` runs the brain after
-  navigation and before the move and look controls, where vanilla's `customServerAiStep` does, but no capture checks
-  that yet: every mob's `Brain` is null. The first mob that moves onto a brain (PR 2) proves it with a whole-mob tick
-  capture.
-- **Construction draws aren't modelled.** Vanilla builds a mob's brain in its constructor, after the constructor has
-  drawn from the mob's random (its UUID among them), so a brain's sensor delays come from a stream that has already
-  moved. The capture and the replay both seed the mob's random after the mob exists and then build the brain, which
-  lines up the sensor draws but leaves out what came before them. A species capture has to seed before construction
-  and replay those draws, as the plan's captures section says.
+- **A mob's UUID and starting yaw don't come from its random.** Vanilla's constructor draws the UUID (four 32-bit
+  draws) and the starting yaw (one 24-bit float) from the mob's random before it builds the brain, whose sensors then
+  draw their first delays. Obsidian draws neither from the mob's random, so `TadpoleBrainReplay` takes those five
+  draws itself before it builds the brain, and the sensor delays then line up with vanilla's. A mob Obsidian makes on
+  its own starts its random five draws behind vanilla's.
 - **Plugin memory keys outlive their plugin.** `MemoryKey.Create` keeps a key for the life of the process, and a
   mob's memory store keeps any key registered on it, with its value, until the mob goes. Nothing removes a plugin's
   keys or values when the plugin unloads; PR 2 does this together with plugin behaviours and sensors.
@@ -29,6 +26,6 @@ yet, so these stay open until the mob PRs that follow it.
   mob loads, wherever the load runs. Plugin keys are registered by plugins after a mob loads, so this needs a plugin
   that registers keys on a mob before it loads; saving never runs a codec.
 
-**Where to start:** the first brain mob's capture (the tadpole, PR 2) seeds its random before construction and
-records whole-mob ticks, which covers the first two; plugin unload cleanup goes in with the `IAiBuilder` brain API,
-and attack-target writes with the shared combat behaviours (PR 5).
+**Where to start:** draw a new mob's UUID and starting yaw from its random, in vanilla's order, and drop
+`TakeUuidAndYawDraws` from `TadpoleBrainReplay`; plugin unload cleanup goes in with the `IAiBuilder` brain API, and
+attack-target writes with the shared combat behaviours (PR 5).

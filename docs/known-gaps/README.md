@@ -70,6 +70,7 @@ and where to start.
 - [Plugin entities](plugin-entities.md)
 - [Saved passenger trees and leads](saved-passenger-trees-and-leads.md)
 - [Sleeping and spawn points](sleeping-and-spawn-points.md)
+- [Tadpoles](tadpoles.md)
 - [Zombie village goal](zombie-village-goal.md)
 
 ## Server, commands and networking
