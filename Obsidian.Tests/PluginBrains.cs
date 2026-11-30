@@ -87,11 +87,16 @@ public sealed class PluginBrains : IDisposable
         Assert.False(MemoryKey.TryGet(PluginBrainProbe.CodecKey, out _));
         Assert.False(MemoryKey.TryGet(PluginBrainProbe.GenericKey, out _));
 
-        // Loaded again before the level dropped the old key, the plugin makes the identifier again and sets it: the
-        // mob saves the new key's value alone, before and after the level drops the old one.
+        // Loaded again before the level dropped the old key, the plugin makes the identifier again and registers it:
+        // with no value of its own yet, the old key's saved value stays saved when the level drops the old key.
         var reloaded = await LoadAsync(manager, path);
         var seen = Assert.IsType<MemoryKey<int>>(CallProbe(reloaded, nameof(PluginBrainProbe.MakeSeen)));
         tadpole.MemoryStore.Register(seen);
+        var savedBefore = SavedSeen(tadpole);
+        await context.World.DoWorldTickAsync();
+        Assert.Equal(savedBefore, SavedSeen(tadpole));
+
+        // Once the new key is set, the mob saves its value alone.
         tadpole.MemoryStore.Set(seen, 42);
         Assert.Equal(42, SavedSeen(tadpole));
         await context.World.DoWorldTickAsync();

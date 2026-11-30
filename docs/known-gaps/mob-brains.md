@@ -15,7 +15,14 @@ from a mob random seeded before the mob exists. What's left:
   goals, behaviours and sensors, and work a plugin's call started, or else from the value type and codec. A key made
   outside any plugin call, of a value type that isn't the plugin's and without a codec of the plugin's, such as a
   `MemoryKey<int>` without a codec, is never forgotten. A key two plugins make under one
-  identifier is the first's, and goes when that one unloads.
+  identifier is the first's, and goes when that one unloads. A codec whose delegates come from several plugins makes
+  the key belong to each of them, so any one of them unloading forgets it.
+- **A plugin using another plugin's key can run that plugin's code after it unloads.** Plugin A may set a key plugin B
+  made. Once B unloads the mob forgets the key, but A's saved value can still reach B's decoder on a load, under A's
+  error guard rather than B's.
+- **A plugin unloading while a mob queues its addition can keep the plugin referenced for a tick.** An addition
+  queued between the unload's closing check and its drain stays in the mob's queue until the mob's next brain tick,
+  which drops it.
 - **Unloading a plugin can reorder other plugins' queued additions.** A mob drops the unloading plugin's queued
   additions by taking the queue's entries off and queueing the others again, so an addition another thread queues
   meanwhile can join ahead of ones queued before it.

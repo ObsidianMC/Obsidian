@@ -73,7 +73,8 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
     /// Drops the keys of the plugin whose code is in <paramref name="context"/>, which is unloading, with their values.
     /// A saved value is kept as it was encoded and written back, as a key nothing registered is, so it loads again
     /// when the plugin registers its key again; nothing kept holds the plugin's code. A value isn't kept when the
-    /// identifier's live key is registered here, so it can't come back once the live key's value expires.
+    /// identifier's live key holds a value here, so it can't come back once that value expires; a live key that's
+    /// only registered leaves it kept until the live key gets a value.
     /// </summary>
     public void Forget(AssemblyLoadContext context)
     {
@@ -97,8 +98,13 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
             if (!this.slots.Remove(key, out var slot) || slot.Value is null || slot.Encoded is null)
                 continue;
 
-            if (!IsLive(key) && MemoryKey.TryGet(key.Identifier, out var live) && this.slots.ContainsKey(live))
+            // A value the identifier's live key holds replaces this one; a live key only registered doesn't, so the
+            // saved value stays until the live key gets one (setting it drops the kept entry).
+            if (!IsLive(key) && MemoryKey.TryGet(key.Identifier, out var live)
+                && this.slots.TryGetValue(live, out var liveSlot) && liveSlot.Value is not null)
+            {
                 continue;
+            }
 
             var entry = new NbtCompound(key.Identifier);
             entry.Add("value", slot.Encoded);
