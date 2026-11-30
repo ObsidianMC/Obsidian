@@ -50,15 +50,14 @@ What's left of phases 1 to 3 is in the known gaps: [mob AI API](known-gaps/mob-a
 
 ## Next
 
-1. Fix the leftovers in those three known-gaps files. The mob AI API one still says the obsolete adapters wait on
-   open question 4, which is now answered.
+1. Fix the leftovers in those three known-gaps files.
 2. Phase 4, performance and tidying.
 3. Write the separate phase 5 plan, for brains.
 
 ## Problems
 
-The review's findings as of 2026-11-15, kept as the record. Problems 1 to 19 are fixed by phases 1 to 3, apart from
-what the known gaps list; 20 to 23 are phase 4's.
+The review's findings as of 2026-11-15, kept as the record. Phases 1 to 3 worked on problems 1 to 19; what's still
+open is in the known gaps. Problems 20 to 23 are phase 4's.
 
 ### Plugin API
 
