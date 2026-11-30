@@ -51,4 +51,10 @@ public interface IMob : ILiving
     /// travel, so it stays where it is; goals running when it was turned off are stopped on its next tick.
     /// </summary>
     public bool AiEnabled { get; set; }
+
+    /// <summary>
+    /// Gets what the mob remembers, like vanilla's brain memories. A brain mob's sensors and behaviours read and
+    /// write the same memories; other mobs hold only the keys registered on them.
+    /// </summary>
+    public IMobMemories Memories { get; }
 }

@@ -1,0 +1,5738 @@
+{
+  "entityId": 3000,
+  "playerId": 3001,
+  "startGameTime": 1000,
+  "brainScenarios": [
+    {
+      "name": "test_brain",
+      "mob": "cow",
+      "seed": 12345,
+      "levelSeed": 777,
+      "gateSeed": 4242,
+      "ticks": 60,
+      "actions": [
+        {
+          "tick": 3,
+          "kind": "panic_long"
+        },
+        {
+          "tick": 5,
+          "kind": "ttl0"
+        },
+        {
+          "tick": 6,
+          "kind": "ttl1"
+        },
+        {
+          "tick": 7,
+          "kind": "permanent"
+        },
+        {
+          "tick": 8,
+          "kind": "cooldown"
+        },
+        {
+          "tick": 9,
+          "kind": "players"
+        },
+        {
+          "tick": 11,
+          "kind": "players_empty"
+        },
+        {
+          "tick": 12,
+          "kind": "unregistered"
+        },
+        {
+          "tick": 14,
+          "kind": "cooling"
+        },
+        {
+          "tick": 20,
+          "kind": "panic_short"
+        },
+        {
+          "tick": 22,
+          "kind": "cooldown"
+        },
+        {
+          "tick": 30,
+          "kind": "save"
+        },
+        {
+          "tick": 31,
+          "kind": "reload"
+        },
+        {
+          "tick": 33,
+          "kind": "panic_long"
+        },
+        {
+          "tick": 45,
+          "kind": "save"
+        }
+      ],
+      "buildDraws": [
+        [
+          31,
+          776966251
+        ],
+        [
+          31,
+          1102109080
+        ],
+        [
+          31,
+          2003588241
+        ]
+      ],
+      "observations": [
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "idle_wait"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": "absent",
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": "absent",
+            "minecraft:home": "absent",
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 1,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": "absent",
+            "minecraft:breeze_jump_target": "absent",
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 1,
+          "mobDraws": [
+            [
+              31,
+              1969488828
+            ]
+          ],
+          "nextMob": -716867186,
+          "levelDraws": [
+            [
+              31,
+              1518762130
+            ],
+            [
+              31,
+              268389606
+            ]
+          ],
+          "nextLevel": 729291605,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  1861797
+                ],
+                [
+                  24,
+                  10012208
+                ],
+                [
+                  24,
+                  557127
+                ]
+              ],
+              "next": 1559637501
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "idle_wait"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": "absent",
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": "absent",
+            "minecraft:home": "absent",
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 2,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": "absent",
+            "minecraft:breeze_jump_target": "absent",
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 2,
+          "mobDraws": [
+            [
+              31,
+              1789050055
+            ]
+          ],
+          "nextMob": 161804169,
+          "levelDraws": [],
+          "nextLevel": 729291605,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  6092333
+                ],
+                [
+                  24,
+                  7310764
+                ],
+                [
+                  24,
+                  9916434
+                ]
+              ],
+              "next": 509012045
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "timed_a",
+            "idle_wait"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": "absent",
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 9
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": "absent",
+            "minecraft:home": "absent",
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 3,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": "absent",
+            "minecraft:breeze_jump_target": "absent",
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 3,
+          "mobDraws": [
+            [
+              31,
+              80902084
+            ]
+          ],
+          "nextMob": 1402202751,
+          "levelDraws": [
+            [
+              31,
+              364645802
+            ]
+          ],
+          "nextLevel": -444918832,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  1988328
+                ],
+                [
+                  24,
+                  9130306
+                ],
+                [
+                  24,
+                  2752828
+                ]
+              ],
+              "next": 403419521
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "panic_start",
+            "timed_a",
+            "idle_wait",
+            "panic_hold"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": "absent",
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 8
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": "absent",
+            "minecraft:home": "absent",
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 4,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": "absent",
+            "minecraft:breeze_jump_target": "absent",
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 4,
+          "mobDraws": [
+            [
+              31,
+              701101375
+            ]
+          ],
+          "nextMob": 535445604,
+          "levelDraws": [
+            [
+              31,
+              1925024232
+            ],
+            [
+              31,
+              1645475255
+            ]
+          ],
+          "nextLevel": 55948539,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  1575857
+                ],
+                [
+                  24,
+                  15041920
+                ],
+                [
+                  24,
+                  10441101
+                ]
+              ],
+              "next": 1382593666
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "panic_start",
+            "timed_a",
+            "idle_wait",
+            "panic_hold"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": "absent",
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 7
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": "absent",
+            "minecraft:home": "absent",
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 5,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": "absent",
+            "minecraft:breeze_jump_target": "absent",
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 5,
+          "mobDraws": [
+            [
+              31,
+              267722802
+            ]
+          ],
+          "nextMob": 1011567003,
+          "levelDraws": [
+            [
+              31,
+              27974269
+            ]
+          ],
+          "nextLevel": -624285416,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  5400756
+                ],
+                [
+                  24,
+                  3030078
+                ],
+                [
+                  24,
+                  12979584
+                ]
+              ],
+              "next": -1166257754
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "panic_start",
+            "timed_a",
+            "idle_wait",
+            "panic_hold"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": "absent",
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 6
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": {
+              "value": true,
+              "ttl": 0
+            },
+            "minecraft:angry_at": "absent",
+            "minecraft:home": "absent",
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 6,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": "absent",
+            "minecraft:breeze_jump_target": "absent",
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 6,
+          "mobDraws": [
+            [
+              31,
+              505783501
+            ]
+          ],
+          "nextMob": 151766778,
+          "levelDraws": [
+            [
+              31,
+              1835340940
+            ]
+          ],
+          "nextLevel": -1245223151,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  12221521
+                ],
+                [
+                  24,
+                  6217612
+                ],
+                [
+                  24,
+                  11480822
+                ]
+              ],
+              "next": -1641442680
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "panic_start",
+            "timed_a",
+            "idle_wait",
+            "panic_hold",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": "absent",
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 5
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 7,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 99
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 7,
+          "mobDraws": [
+            [
+              31,
+              75883389
+            ]
+          ],
+          "nextMob": 1499439034,
+          "levelDraws": [
+            [
+              31,
+              1524872072
+            ],
+            [
+              31,
+              1510455061
+            ],
+            [
+              31,
+              44795222
+            ]
+          ],
+          "nextLevel": -1497239835,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  10365330
+                ],
+                [
+                  24,
+                  7464601
+                ],
+                [
+                  24,
+                  13693067
+                ]
+              ],
+              "next": -1044461336
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "panic_start",
+            "timed_a",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": "absent",
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 4
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 8,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": {
+              "value": 2,
+              "ttl": null
+            },
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 98
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 8,
+          "mobDraws": [
+            [
+              31,
+              749719517
+            ]
+          ],
+          "nextMob": -51321412,
+          "levelDraws": [],
+          "nextLevel": -1497239835,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  12697288
+                ],
+                [
+                  24,
+                  12399731
+                ],
+                [
+                  24,
+                  6757452
+                ]
+              ],
+              "next": -1542448212
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "panic_start",
+            "timed_a",
+            "idle_wait",
+            "panic_hold",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": "absent",
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 3
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": {
+              "value": 1,
+              "ttl": null
+            },
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 9,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": {
+              "value": 1,
+              "ttl": null
+            },
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 97
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 9,
+          "mobDraws": [
+            [
+              31,
+              2121822942
+            ]
+          ],
+          "nextMob": 1924478780,
+          "levelDraws": [
+            [
+              31,
+              1398863730
+            ]
+          ],
+          "nextLevel": -1107313285,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  10752027
+                ],
+                [
+                  24,
+                  12543395
+                ],
+                [
+                  24,
+                  1608200
+                ]
+              ],
+              "next": -723003951
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "panic_start",
+            "timed_a",
+            "idle_wait",
+            "panic_hold",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": "absent",
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 2
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": {
+              "value": 1,
+              "ttl": null
+            },
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 10,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": {
+              "value": 0,
+              "ttl": null
+            },
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 96
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 10,
+          "mobDraws": [
+            [
+              31,
+              962239390
+            ]
+          ],
+          "nextMob": -370025683,
+          "levelDraws": [],
+          "nextLevel": -1107313285,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  13952981
+                ],
+                [
+                  24,
+                  14837528
+                ],
+                [
+                  24,
+                  10092809
+                ]
+              ],
+              "next": -1269119995
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "timed_b",
+            "idle_wait",
+            "panic_hold"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1011,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 1
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 10,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 95
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 11,
+          "mobDraws": [
+            [
+              31,
+              1962470806
+            ]
+          ],
+          "nextMob": -1554121271,
+          "levelDraws": [
+            [
+              31,
+              1593827005
+            ]
+          ],
+          "nextLevel": -1323581494,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  11819716
+                ],
+                [
+                  24,
+                  142340
+                ],
+                [
+                  24,
+                  1494978
+                ]
+              ],
+              "next": -1917535541
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "panic_start",
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "panic_hold",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1011,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 0
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 11,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 94
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 12,
+          "mobDraws": [
+            [
+              31,
+              1370423012
+            ]
+          ],
+          "nextMob": 496460768,
+          "levelDraws": [
+            [
+              31,
+              1485692901
+            ],
+            [
+              31,
+              959377114
+            ],
+            [
+              31,
+              142084884
+            ],
+            [
+              31,
+              783424417
+            ]
+          ],
+          "nextLevel": -418899046,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  9286842
+                ],
+                [
+                  24,
+                  9659790
+                ],
+                [
+                  24,
+                  1173808
+                ]
+              ],
+              "next": -1394820414
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1011,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 12,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 93
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 13,
+          "mobDraws": [
+            [
+              31,
+              248230384
+            ]
+          ],
+          "nextMob": 679749574,
+          "levelDraws": [
+            [
+              31,
+              1938034125
+            ]
+          ],
+          "nextLevel": 1324015913,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  11328698
+                ],
+                [
+                  24,
+                  7450499
+                ],
+                [
+                  24,
+                  330950
+                ]
+              ],
+              "next": 1268891168
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1011,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 13,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 92
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 14,
+          "mobDraws": [
+            [
+              31,
+              339874787
+            ]
+          ],
+          "nextMob": -301730690,
+          "levelDraws": [
+            [
+              31,
+              662007956
+            ]
+          ],
+          "nextLevel": -700147198,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  4956606
+                ],
+                [
+                  24,
+                  11197472
+                ],
+                [
+                  24,
+                  5915529
+                ]
+              ],
+              "next": -1921051906
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1011,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 14,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 91
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 15,
+          "mobDraws": [
+            [
+              31,
+              1996618303
+            ]
+          ],
+          "nextMob": -992618231,
+          "levelDraws": [],
+          "nextLevel": -700147198,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  9273106
+                ],
+                [
+                  24,
+                  16376201
+                ],
+                [
+                  24,
+                  16533319
+                ]
+              ],
+              "next": -469454553
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1011,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 15,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 90
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 16,
+          "mobDraws": [
+            [
+              31,
+              1651174532
+            ]
+          ],
+          "nextMob": 1128070351,
+          "levelDraws": [
+            [
+              31,
+              1797410049
+            ],
+            [
+              31,
+              1332038433
+            ]
+          ],
+          "nextLevel": -1445899067,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  14943409
+                ],
+                [
+                  24,
+                  10482954
+                ],
+                [
+                  24,
+                  5304034
+                ]
+              ],
+              "next": -818833143
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1011,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 16,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 89
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 17,
+          "mobDraws": [
+            [
+              31,
+              564035175
+            ]
+          ],
+          "nextMob": -235907694,
+          "levelDraws": [],
+          "nextLevel": -1445899067,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  13578649
+                ],
+                [
+                  24,
+                  11515099
+                ],
+                [
+                  24,
+                  15962365
+                ]
+              ],
+              "next": 1558383870
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1011,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 17,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 88
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 18,
+          "mobDraws": [
+            [
+              31,
+              2029529801
+            ]
+          ],
+          "nextMob": 621908703,
+          "levelDraws": [],
+          "nextLevel": -1445899067,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  6087436
+                ],
+                [
+                  24,
+                  4935566
+                ],
+                [
+                  24,
+                  11202344
+                ]
+              ],
+              "next": -528590750
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1011,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 18,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 87
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 19,
+          "mobDraws": [
+            [
+              31,
+              310954351
+            ]
+          ],
+          "nextMob": 281685584,
+          "levelDraws": [
+            [
+              31,
+              1424534114
+            ]
+          ],
+          "nextLevel": -1782132157,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  14712408
+                ],
+                [
+                  24,
+                  14144387
+                ],
+                [
+                  24,
+                  4151526
+                ]
+              ],
+              "next": 1728086124
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1011,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 3
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 19,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 86
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 20,
+          "mobDraws": [
+            [
+              31,
+              140842792
+            ]
+          ],
+          "nextMob": -1811800664,
+          "levelDraws": [
+            [
+              31,
+              1256417569
+            ],
+            [
+              31,
+              136221359
+            ],
+            [
+              31,
+              170467912
+            ]
+          ],
+          "nextLevel": 954676350,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  6750336
+                ],
+                [
+                  24,
+                  3195505
+                ],
+                [
+                  24,
+                  9278559
+                ]
+              ],
+              "next": -937986852
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "panic_start",
+            "timed_a",
+            "timed_b",
+            "panic_hold",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1011,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 2
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 20,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 85
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 21,
+          "mobDraws": [
+            [
+              31,
+              1241583316
+            ]
+          ],
+          "nextMob": -815050439,
+          "levelDraws": [
+            [
+              31,
+              477338175
+            ],
+            [
+              31,
+              1330456132
+            ]
+          ],
+          "nextLevel": 357744198,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  13113204
+                ],
+                [
+                  24,
+                  3632386
+                ],
+                [
+                  24,
+                  7276732
+                ]
+              ],
+              "next": -567300675
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "panic_start",
+            "timed_b",
+            "panic_hold",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1011,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 1
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 20,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": {
+              "value": 2,
+              "ttl": null
+            },
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 84
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 22,
+          "mobDraws": [
+            [
+              31,
+              1739958428
+            ]
+          ],
+          "nextMob": 1458317563,
+          "levelDraws": [],
+          "nextLevel": 357744198,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  14561197
+                ],
+                [
+                  24,
+                  9283129
+                ],
+                [
+                  24,
+                  3245861
+                ]
+              ],
+              "next": -1982814815
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "panic_start",
+            "timed_a",
+            "timed_b",
+            "panic_hold",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1011,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 0
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 21,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": {
+              "value": 1,
+              "ttl": null
+            },
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 83
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 23,
+          "mobDraws": [
+            [
+              31,
+              729158781
+            ]
+          ],
+          "nextMob": 2052630850,
+          "levelDraws": [
+            [
+              31,
+              178872099
+            ]
+          ],
+          "nextLevel": -1217151189,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  9031845
+                ],
+                [
+                  24,
+                  3781781
+                ],
+                [
+                  24,
+                  359067
+                ]
+              ],
+              "next": -1753833289
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "panic_hold",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1011,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 22,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": {
+              "value": 0,
+              "ttl": null
+            },
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 82
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 24,
+          "mobDraws": [
+            [
+              31,
+              1026315425
+            ]
+          ],
+          "nextMob": -1121515410,
+          "levelDraws": [],
+          "nextLevel": -1217151189,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  9926304
+                ],
+                [
+                  24,
+                  11207589
+                ],
+                [
+                  24,
+                  8567947
+                ]
+              ],
+              "next": 1561062162
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1011,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 23,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 81
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 25,
+          "mobDraws": [
+            [
+              31,
+              1586725943
+            ]
+          ],
+          "nextMob": 1428447742,
+          "levelDraws": [
+            [
+              31,
+              1538908053
+            ]
+          ],
+          "nextLevel": 1683556214,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  6097899
+                ],
+                [
+                  24,
+                  3693176
+                ],
+                [
+                  24,
+                  4152899
+                ]
+              ],
+              "next": 3408885
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1011,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 24,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 80
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 26,
+          "mobDraws": [
+            [
+              31,
+              714223871
+            ]
+          ],
+          "nextMob": 1214014878,
+          "levelDraws": [
+            [
+              31,
+              841778107
+            ],
+            [
+              31,
+              1005985302
+            ]
+          ],
+          "nextLevel": -1857662349,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  13315
+                ],
+                [
+                  24,
+                  14125977
+                ],
+                [
+                  24,
+                  15602357
+                ]
+              ],
+              "next": 780079285
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1011,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 25,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 79
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 27,
+          "mobDraws": [
+            [
+              31,
+              607007439
+            ]
+          ],
+          "nextMob": -1320567837,
+          "levelDraws": [],
+          "nextLevel": -1857662349,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  3047184
+                ],
+                [
+                  24,
+                  8247127
+                ],
+                [
+                  24,
+                  11756217
+                ]
+              ],
+              "next": -2064407986
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1011,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 26,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 78
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 28,
+          "mobDraws": [
+            [
+              31,
+              1487199729
+            ]
+          ],
+          "nextMob": -1509632501,
+          "levelDraws": [],
+          "nextLevel": -1857662349,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  8713122
+                ],
+                [
+                  24,
+                  5249761
+                ],
+                [
+                  24,
+                  16034770
+                ]
+              ],
+              "next": 810533548
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1011,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 27,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 77
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 29,
+          "mobDraws": [
+            [
+              31,
+              1392667397
+            ]
+          ],
+          "nextMob": -359794293,
+          "levelDraws": [],
+          "nextLevel": -1857662349,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  3166146
+                ],
+                [
+                  24,
+                  16477606
+                ],
+                [
+                  24,
+                  14484932
+                ]
+              ],
+              "next": 1288182809
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1011,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 28,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 76
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 30,
+          "mobDraws": [
+            [
+              31,
+              1967586501
+            ]
+          ],
+          "nextMob": 1859661651,
+          "levelDraws": [],
+          "nextLevel": -1857662349,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  5031964
+                ],
+                [
+                  24,
+                  4671902
+                ],
+                [
+                  24,
+                  7655944
+                ]
+              ],
+              "next": 1471447665
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          },
+          "saved": "CgAACgAIbWVtb3JpZXMKABJtaW5lY3JhZnQ6YW5ncnlfYXQLAAV2YWx1ZQAAAAQAAAAAAAAAAAAAAAAAAAABAAoAHW1pbmVjcmFmdDpnYXplX2Nvb2xkb3duX3RpY2tzAwAFdmFsdWUAAAAbAAoADm1pbmVjcmFmdDpob21lCgAFdmFsdWULAANwb3MAAAADAAAAAQAAAEAAAAACCAAJZGltZW5zaW9uABNtaW5lY3JhZnQ6b3ZlcndvcmxkAAAKABRtaW5lY3JhZnQ6bGFzdF9zbGVwdAQABXZhbHVlAAAAAAAAA+kACgAcbWluZWNyYWZ0OmJyZWV6ZV9qdW1wX3RhcmdldAsABXZhbHVlAAAAAwAAAAMAAABA/////AQAA3R0bAAAAAAAAABNAAoAFW1pbmVjcmFmdDppc19pbl93YXRlcgoABXZhbHVlAAAAAA\u003d\u003d"
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": "absent",
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 29,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 75
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 31,
+          "mobDraws": [
+            [
+              31,
+              929830825
+            ],
+            [
+              31,
+              753470903
+            ],
+            [
+              31,
+              2005076555
+            ],
+            [
+              31,
+              193795952
+            ]
+          ],
+          "nextMob": -466995634,
+          "levelDraws": [
+            [
+              31,
+              1218652473
+            ],
+            [
+              31,
+              2083173512
+            ],
+            [
+              31,
+              614238025
+            ],
+            [
+              31,
+              961890651
+            ],
+            [
+              31,
+              1072200849
+            ]
+          ],
+          "nextLevel": 1567361656,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  1861797
+                ],
+                [
+                  24,
+                  10012208
+                ],
+                [
+                  24,
+                  557127
+                ]
+              ],
+              "next": 1559637501
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": "absent",
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 30,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 74
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 32,
+          "mobDraws": [
+            [
+              31,
+              1913985831
+            ]
+          ],
+          "nextMob": -1909541276,
+          "levelDraws": [],
+          "nextLevel": 1567361656,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  6092333
+                ],
+                [
+                  24,
+                  7310764
+                ],
+                [
+                  24,
+                  9916434
+                ]
+              ],
+              "next": 509012045
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "timed_a",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": "absent",
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 9
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 31,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 73
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 33,
+          "mobDraws": [
+            [
+              31,
+              1192713010
+            ]
+          ],
+          "nextMob": 1922336217,
+          "levelDraws": [],
+          "nextLevel": 1567361656,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  1988328
+                ],
+                [
+                  24,
+                  9130306
+                ],
+                [
+                  24,
+                  2752828
+                ]
+              ],
+              "next": 403419521
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "panic_start",
+            "timed_a",
+            "idle_wait",
+            "panic_hold"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": "absent",
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 8
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 32,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 72
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 34,
+          "mobDraws": [
+            [
+              31,
+              961168108
+            ]
+          ],
+          "nextMob": 441414792,
+          "levelDraws": [
+            [
+              31,
+              783680828
+            ],
+            [
+              31,
+              1660740465
+            ]
+          ],
+          "nextLevel": 1769415135,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  1575857
+                ],
+                [
+                  24,
+                  15041920
+                ],
+                [
+                  24,
+                  10441101
+                ]
+              ],
+              "next": 1382593666
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "panic_start",
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "panic_hold",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1035,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 7
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 33,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 71
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 35,
+          "mobDraws": [
+            [
+              31,
+              220707396
+            ]
+          ],
+          "nextMob": -756662132,
+          "levelDraws": [
+            [
+              31,
+              884707567
+            ],
+            [
+              31,
+              194707222
+            ],
+            [
+              31,
+              335986734
+            ],
+            [
+              31,
+              1310826087
+            ]
+          ],
+          "nextLevel": -1658011458,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  5400756
+                ],
+                [
+                  24,
+                  3030078
+                ],
+                [
+                  24,
+                  12979584
+                ]
+              ],
+              "next": -1166257754
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "panic_start",
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "panic_hold",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1035,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 6
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 34,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 70
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 36,
+          "mobDraws": [
+            [
+              31,
+              1769152582
+            ]
+          ],
+          "nextMob": -238979097,
+          "levelDraws": [],
+          "nextLevel": -1658011458,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  12221521
+                ],
+                [
+                  24,
+                  6217612
+                ],
+                [
+                  24,
+                  11480822
+                ]
+              ],
+              "next": -1641442680
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "panic_start",
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "panic_hold",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1035,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 5
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 35,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 69
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 37,
+          "mobDraws": [
+            [
+              31,
+              2027994099
+            ]
+          ],
+          "nextMob": 692437517,
+          "levelDraws": [],
+          "nextLevel": -1658011458,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  10365330
+                ],
+                [
+                  24,
+                  7464601
+                ],
+                [
+                  24,
+                  13693067
+                ]
+              ],
+              "next": -1044461336
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "panic_start",
+            "timed_a",
+            "timed_b",
+            "idle_wait"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1035,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 4
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 36,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 68
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 38,
+          "mobDraws": [
+            [
+              31,
+              346218758
+            ]
+          ],
+          "nextMob": 834010637,
+          "levelDraws": [
+            [
+              31,
+              1318477919
+            ]
+          ],
+          "nextLevel": -1048442279,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  12697288
+                ],
+                [
+                  24,
+                  12399731
+                ],
+                [
+                  24,
+                  6757452
+                ]
+              ],
+              "next": -1542448212
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "panic_start",
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "panic_hold",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1035,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 3
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 37,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 67
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 39,
+          "mobDraws": [
+            [
+              31,
+              417005318
+            ]
+          ],
+          "nextMob": -1533832136,
+          "levelDraws": [
+            [
+              31,
+              1623262508
+            ],
+            [
+              31,
+              469774363
+            ],
+            [
+              31,
+              695660357
+            ],
+            [
+              31,
+              1884786580
+            ]
+          ],
+          "nextLevel": 337902827,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  10752027
+                ],
+                [
+                  24,
+                  12543395
+                ],
+                [
+                  24,
+                  1608200
+                ]
+              ],
+              "next": -723003951
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "panic_start",
+            "timed_b",
+            "idle_wait",
+            "panic_hold",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1035,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 2
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 37,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 66
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 40,
+          "mobDraws": [
+            [
+              31,
+              1380567580
+            ]
+          ],
+          "nextMob": 1088842824,
+          "levelDraws": [],
+          "nextLevel": 337902827,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  13952981
+                ],
+                [
+                  24,
+                  14837528
+                ],
+                [
+                  24,
+                  10092809
+                ]
+              ],
+              "next": -1269119995
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "panic_start",
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "panic_hold",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1035,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 1
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 38,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 65
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 41,
+          "mobDraws": [
+            [
+              31,
+              544421412
+            ]
+          ],
+          "nextMob": -152517913,
+          "levelDraws": [
+            [
+              31,
+              168951413
+            ]
+          ],
+          "nextLevel": -1216637936,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  11819716
+                ],
+                [
+                  24,
+                  142340
+                ],
+                [
+                  24,
+                  1494978
+                ]
+              ],
+              "next": -1917535541
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "panic",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "panic_hold",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1035,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": {
+              "value": true,
+              "ttl": 0
+            },
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 39,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 64
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 42,
+          "mobDraws": [
+            [
+              31,
+              2071224691
+            ]
+          ],
+          "nextMob": -1305376595,
+          "levelDraws": [],
+          "nextLevel": -1216637936,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  9286842
+                ],
+                [
+                  24,
+                  9659790
+                ],
+                [
+                  24,
+                  1173808
+                ]
+              ],
+              "next": -1394820414
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1035,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 40,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 63
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 43,
+          "mobDraws": [
+            [
+              31,
+              1494795350
+            ]
+          ],
+          "nextMob": -1792465840,
+          "levelDraws": [],
+          "nextLevel": -1216637936,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  11328698
+                ],
+                [
+                  24,
+                  7450499
+                ],
+                [
+                  24,
+                  330950
+                ]
+              ],
+              "next": 1268891168
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1035,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 41,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 62
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 44,
+          "mobDraws": [
+            [
+              31,
+              1251250728
+            ]
+          ],
+          "nextMob": 203299549,
+          "levelDraws": [],
+          "nextLevel": -1216637936,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  4956606
+                ],
+                [
+                  24,
+                  11197472
+                ],
+                [
+                  24,
+                  5915529
+                ]
+              ],
+              "next": -1921051906
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1035,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 42,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 61
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 45,
+          "mobDraws": [
+            [
+              31,
+              101649774
+            ]
+          ],
+          "nextMob": 263363288,
+          "levelDraws": [
+            [
+              31,
+              1539164680
+            ],
+            [
+              31,
+              836354282
+            ],
+            [
+              31,
+              959247785
+            ]
+          ],
+          "nextLevel": 725699202,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  9273106
+                ],
+                [
+                  24,
+                  16376201
+                ],
+                [
+                  24,
+                  16533319
+                ]
+              ],
+              "next": -469454553
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          },
+          "saved": "CgAACgAIbWVtb3JpZXMKABJtaW5lY3JhZnQ6YW5ncnlfYXQLAAV2YWx1ZQAAAAQAAAAAAAAAAAAAAAAAAAABAAoAHW1pbmVjcmFmdDpnYXplX2Nvb2xkb3duX3RpY2tzAwAFdmFsdWUAAAApAAoADm1pbmVjcmFmdDpob21lCgAFdmFsdWULAANwb3MAAAADAAAAAQAAAEAAAAACCAAJZGltZW5zaW9uABNtaW5lY3JhZnQ6b3ZlcndvcmxkAAAKABRtaW5lY3JhZnQ6bGFzdF9zbGVwdAQABXZhbHVlAAAAAAAAA+kACgAcbWluZWNyYWZ0OmJyZWV6ZV9qdW1wX3RhcmdldAsABXZhbHVlAAAAAwAAAAMAAABA/////AQAA3R0bAAAAAAAAAA+AAoAFW1pbmVjcmFmdDppc19pbl93YXRlcgoABXZhbHVlAAAAAA\u003d\u003d"
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1035,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 43,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 60
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 46,
+          "mobDraws": [
+            [
+              31,
+              131681644
+            ]
+          ],
+          "nextMob": 862092109,
+          "levelDraws": [
+            [
+              31,
+              362849601
+            ]
+          ],
+          "nextLevel": 246756023,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  14943409
+                ],
+                [
+                  24,
+                  10482954
+                ],
+                [
+                  24,
+                  5304034
+                ]
+              ],
+              "next": -818833143
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1035,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 44,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 59
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 47,
+          "mobDraws": [
+            [
+              31,
+              431046054
+            ]
+          ],
+          "nextMob": 2064475016,
+          "levelDraws": [
+            [
+              31,
+              123378011
+            ]
+          ],
+          "nextLevel": -1677815587,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  13578649
+                ],
+                [
+                  24,
+                  11515099
+                ],
+                [
+                  24,
+                  15962365
+                ]
+              ],
+              "next": 1558383870
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1035,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 45,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 58
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 48,
+          "mobDraws": [
+            [
+              31,
+              1032237508
+            ]
+          ],
+          "nextMob": -643618536,
+          "levelDraws": [],
+          "nextLevel": -1677815587,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  6087436
+                ],
+                [
+                  24,
+                  4935566
+                ],
+                [
+                  24,
+                  11202344
+                ]
+              ],
+              "next": -528590750
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1035,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 46,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 57
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 49,
+          "mobDraws": [
+            [
+              31,
+              1825674380
+            ]
+          ],
+          "nextMob": 1676205199,
+          "levelDraws": [],
+          "nextLevel": -1677815587,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  14712408
+                ],
+                [
+                  24,
+                  14144387
+                ],
+                [
+                  24,
+                  4151526
+                ]
+              ],
+              "next": 1728086124
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1035,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 47,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 56
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 50,
+          "mobDraws": [
+            [
+              31,
+              838102599
+            ]
+          ],
+          "nextMob": 1709478317,
+          "levelDraws": [],
+          "nextLevel": -1677815587,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  6750336
+                ],
+                [
+                  24,
+                  3195505
+                ],
+                [
+                  24,
+                  9278559
+                ]
+              ],
+              "next": -937986852
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1035,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 48,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 55
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 51,
+          "mobDraws": [
+            [
+              31,
+              854739158
+            ]
+          ],
+          "nextMob": 965075310,
+          "levelDraws": [
+            [
+              31,
+              1308575854
+            ],
+            [
+              31,
+              801445598
+            ]
+          ],
+          "nextLevel": -504302304,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  13113204
+                ],
+                [
+                  24,
+                  3632386
+                ],
+                [
+                  24,
+                  7276732
+                ]
+              ],
+              "next": -567300675
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_b",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1035,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1001,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 48,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 54
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 52,
+          "mobDraws": [
+            [
+              31,
+              482537655
+            ]
+          ],
+          "nextMob": 995007188,
+          "levelDraws": [
+            [
+              31,
+              1895332496
+            ]
+          ],
+          "nextLevel": -632285106,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  14561197
+                ],
+                [
+                  24,
+                  9283129
+                ],
+                [
+                  24,
+                  3245861
+                ]
+              ],
+              "next": -1982814815
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1035,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1053,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 49,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 53
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 53,
+          "mobDraws": [
+            [
+              31,
+              497503594
+            ]
+          ],
+          "nextMob": 692876994,
+          "levelDraws": [
+            [
+              31,
+              1831341095
+            ],
+            [
+              31,
+              1227180353
+            ]
+          ],
+          "nextLevel": -519635123,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  9031845
+                ],
+                [
+                  24,
+                  3781781
+                ],
+                [
+                  24,
+                  359067
+                ]
+              ],
+              "next": -1753833289
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1035,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1053,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 50,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 52
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 54,
+          "mobDraws": [
+            [
+              31,
+              346438497
+            ]
+          ],
+          "nextMob": 670074588,
+          "levelDraws": [
+            [
+              31,
+              1887666086
+            ]
+          ],
+          "nextLevel": 1604678025,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  9926304
+                ],
+                [
+                  24,
+                  11207589
+                ],
+                [
+                  24,
+                  8567947
+                ]
+              ],
+              "next": 1561062162
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1055,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1053,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 51,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 51
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 55,
+          "mobDraws": [
+            [
+              31,
+              335037294
+            ]
+          ],
+          "nextMob": -2086595122,
+          "levelDraws": [
+            [
+              31,
+              802339012
+            ]
+          ],
+          "nextLevel": -2031353077,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  6097899
+                ],
+                [
+                  24,
+                  3693176
+                ],
+                [
+                  24,
+                  4152899
+                ]
+              ],
+              "next": 3408885
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1055,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1053,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 52,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 50
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 56,
+          "mobDraws": [
+            [
+              31,
+              1104186087
+            ]
+          ],
+          "nextMob": 286213106,
+          "levelDraws": [
+            [
+              31,
+              1131807109
+            ],
+            [
+              31,
+              1820606687
+            ]
+          ],
+          "nextLevel": 1673330103,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  13315
+                ],
+                [
+                  24,
+                  14125977
+                ],
+                [
+                  24,
+                  15602357
+                ]
+              ],
+              "next": 780079285
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1055,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1053,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 53,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 49
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 57,
+          "mobDraws": [
+            [
+              31,
+              143106553
+            ]
+          ],
+          "nextMob": -2073032659,
+          "levelDraws": [
+            [
+              31,
+              836665051
+            ],
+            [
+              31,
+              526354152
+            ],
+            [
+              31,
+              386538525
+            ]
+          ],
+          "nextLevel": 271362148,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  3047184
+                ],
+                [
+                  24,
+                  8247127
+                ],
+                [
+                  24,
+                  11756217
+                ]
+              ],
+              "next": -2064407986
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1055,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1053,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 54,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 48
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 58,
+          "mobDraws": [
+            [
+              31,
+              1110967318
+            ]
+          ],
+          "nextMob": 441021166,
+          "levelDraws": [],
+          "nextLevel": 271362148,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  8713122
+                ],
+                [
+                  24,
+                  5249761
+                ],
+                [
+                  24,
+                  16034770
+                ]
+              ],
+              "next": 810533548
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait",
+            "ordered_gate"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1055,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1053,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 55,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 47
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 59,
+          "mobDraws": [
+            [
+              31,
+              220510583
+            ]
+          ],
+          "nextMob": 23526999,
+          "levelDraws": [
+            [
+              31,
+              135681074
+            ]
+          ],
+          "nextLevel": 714220068,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  3166146
+                ],
+                [
+                  24,
+                  16477606
+                ],
+                [
+                  24,
+                  14484932
+                ]
+              ],
+              "next": 1288182809
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        },
+        {
+          "activity": "idle",
+          "running": [
+            "timed_a",
+            "timed_b",
+            "idle_wait"
+          ],
+          "memories": {
+            "minecraft:heard_bell_time": {
+              "value": 1055,
+              "ttl": null
+            },
+            "minecraft:last_slept": {
+              "value": 1053,
+              "ttl": null
+            },
+            "minecraft:is_panicking": "absent",
+            "minecraft:has_hunting_cooldown": "absent",
+            "minecraft:hunted_recently": "absent",
+            "minecraft:angry_at": {
+              "value": "00000000-0000-0000-0000-000000000001",
+              "ttl": null
+            },
+            "minecraft:home": {
+              "value": [
+                1.0,
+                64.0,
+                2.0,
+                "minecraft:overworld"
+              ],
+              "ttl": null
+            },
+            "minecraft:nearest_players": "absent",
+            "minecraft:gaze_cooldown_ticks": {
+              "value": 56,
+              "ttl": null
+            },
+            "minecraft:temptation_cooldown_ticks": "absent",
+            "minecraft:play_dead_ticks": null,
+            "minecraft:attack_cooling_down": "absent",
+            "minecraft:universal_anger": null,
+            "minecraft:is_in_water": {
+              "value": "unit",
+              "ttl": null
+            },
+            "minecraft:breeze_jump_target": {
+              "value": [
+                3.0,
+                64.0,
+                -4.0
+              ],
+              "ttl": 46
+            },
+            "minecraft:is_pregnant": "absent"
+          },
+          "tick": 60,
+          "mobDraws": [
+            [
+              31,
+              11763499
+            ]
+          ],
+          "nextMob": -1754382556,
+          "levelDraws": [
+            [
+              31,
+              357110034
+            ]
+          ],
+          "nextLevel": -574247634,
+          "gates": {
+            "failing_gate": {
+              "draws": [
+                [
+                  24,
+                  5031964
+                ],
+                [
+                  24,
+                  4671902
+                ],
+                [
+                  24,
+                  7655944
+                ]
+              ],
+              "next": 1471447665
+            },
+            "ordered_gate": {
+              "draws": [],
+              "next": 476235509
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "version": "26.3",
+  "jarSha256": "A362163EEC5D1612D520772BC16E5B39C09E3B234FDC045F56BF544284EE8AE6"
+}

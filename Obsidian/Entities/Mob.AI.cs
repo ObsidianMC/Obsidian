@@ -2,6 +2,7 @@ using Obsidian.API.AI;
 using Obsidian.API.Events;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
+using Obsidian.Entities.AI.Brain;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData;
 using System.Collections.Frozen;
@@ -15,6 +16,19 @@ public partial class Mob : IMob
     protected virtual bool UsesAi => false;
     internal bool HasAi => UsesAi;
     internal Random Random { get; init; } = new MobRandom();
+
+    /// <summary>
+    /// What the mob remembers: its brain's memories, and the keys plugins registered on it.
+    /// </summary>
+    internal MobMemories MemoryStore { get; } = new();
+
+    /// <summary>
+    /// The mob's brain, or null for a mob that runs on goals alone.
+    /// </summary>
+    internal MobBrain? Brain { get; set; }
+
+    /// <inheritdoc />
+    public IMobMemories Memories => MemoryStore;
     internal MobTerrain Terrain { get; private set; } = null!;
     internal long AiTick { get; private set; }
     internal bool InWater => this.TouchesFluid(water: true, ref this.waterContact);
@@ -1114,6 +1128,7 @@ public partial class Mob : IMob
             {
                 navigator.CompleteTick();
             }
+            TickBrain();
             MoveControl.Tick();
             TickLook();
         }
@@ -1180,6 +1195,16 @@ public partial class Mob : IMob
     private protected virtual bool Immobile => false;
 
     /// <summary>The look control's step after the move control's, as vanilla's <c>lookControl.tick()</c>.</summary>
+    // Vanilla's customServerAiStep, where a brain mob ticks its brain: after navigation, before the controls. A mob
+    // without a brain still expires the memories plugins registered on it.
+    private void TickBrain()
+    {
+        if (Brain is MobBrain brain)
+            brain.Tick(Level.LevelData.GameTime);
+        else if (!MemoryStore.IsEmpty)
+            MemoryStore.Tick();
+    }
+
     private protected virtual void TickLook() => LookControl.Tick();
 
     // LivingEntity.tick turns the head and body after the move; a mob counts as moving past 0.0005 blocks across.

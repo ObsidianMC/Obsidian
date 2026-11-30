@@ -1,4 +1,15 @@
 import com.google.gson.GsonBuilder;
+import com.mojang.datafixers.util.Pair;
+import com.google.common.collect.ImmutableList;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.ActivityData;
+import net.minecraft.world.entity.ai.Brain;
+import net.minecraft.world.entity.ai.behavior.Behavior;
+import net.minecraft.world.entity.ai.behavior.GateBehavior;
+import net.minecraft.world.entity.ai.behavior.declarative.BehaviorBuilder;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.memory.MemoryStatus;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
@@ -50,8 +61,15 @@ public final class MobAiTickFixtures {
                 }
                 server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set midnight");
                 level.updateSkyBrightness();
-                for (var entry : root.getAsJsonArray("scenarios")) {
-                    capture(level, root, entry.getAsJsonObject());
+                if (root.has("scenarios")) {
+                    for (var entry : root.getAsJsonArray("scenarios")) {
+                        capture(level, root, entry.getAsJsonObject());
+                    }
+                }
+                if (root.has("brainScenarios")) {
+                    for (var entry : root.getAsJsonArray("brainScenarios")) {
+                        BrainTicks.capture(level, root, entry.getAsJsonObject());
+                    }
                 }
             }).join();
             root.addProperty("version", server.getServerVersion());
@@ -367,6 +385,380 @@ public final class MobAiTickFixtures {
             row.addProperty("pitch", pitch);
             row.addProperty("seed", seed);
             sounds.add(row);
+        }
+    }
+
+    /**
+     * Native brain ticks of a test brain: vanilla's Brain, Behavior, OneShot (BehaviorBuilder), GateBehavior and
+     * Sensor machinery with small test behaviours and sensors, hosted by a cow whose own brain it replaces. Only the
+     * brain ticks, as a brain mob's customServerAiStep ticks it; the cow itself doesn't.
+     */
+    private static final class BrainTicks {
+        private static final java.util.List<net.minecraft.world.entity.ai.memory.MemoryModuleType<?>> OBSERVED =
+            java.util.List.of(
+                MemoryModuleType.HEARD_BELL_TIME, MemoryModuleType.LAST_SLEPT, MemoryModuleType.IS_PANICKING,
+                MemoryModuleType.HAS_HUNTING_COOLDOWN, MemoryModuleType.HUNTED_RECENTLY, MemoryModuleType.ANGRY_AT,
+                MemoryModuleType.HOME, MemoryModuleType.NEAREST_PLAYERS, MemoryModuleType.GAZE_COOLDOWN_TICKS,
+                MemoryModuleType.TEMPTATION_COOLDOWN_TICKS, MemoryModuleType.PLAY_DEAD_TICKS,
+                MemoryModuleType.ATTACK_COOLING_DOWN, MemoryModuleType.UNIVERSAL_ANGER, MemoryModuleType.IS_IN_WATER,
+                MemoryModuleType.BREEZE_JUMP_TARGET, MemoryModuleType.IS_PREGNANT);
+
+        private final Map<Object, String> names = new java.util.HashMap<>();
+        private final java.util.LinkedHashMap<String, GateBehavior<LivingEntity>> gates = new java.util.LinkedHashMap<>();
+
+        static void capture(ServerLevel level, JsonObject root, JsonObject input) {
+            System.out.println("Capturing brain ticks: " + input.get("name").getAsString());
+            var type = BuiltInRegistries.ENTITY_TYPE.getValue(
+                Identifier.parse("minecraft:" + input.get("mob").getAsString()));
+            var mob = (Mob)type.create(level, EntitySpawnReason.COMMAND);
+            mob.setId(root.get("entityId").getAsInt());
+            mob.setPos(0.5, 64, 0.5);
+            var profile = new com.mojang.authlib.GameProfile(new UUID(0, 1), "tick-player");
+            var player = new ServerPlayer(server, level, profile,
+                net.minecraft.server.level.ClientInformation.createDefault());
+            player.setId(root.get("playerId").getAsInt());
+            player.setPos(6.5, 64, 0.5);
+
+            // The three streams: the mob's (sensor delays and the behaviours' own checks), the level's (run times)
+            // and each shuffled gate's own.
+            var random = new TickRandom(input.get("seed").getAsLong());
+            set(mob, "random", random);
+            var levelRandom = new TickRandom(input.get("levelSeed").getAsLong());
+            var originalLevelRandom = get(level, "random");
+            set(level, "random", levelRandom);
+            var gateSeed = input.get("gateSeed").getAsLong();
+
+            random.draws = new JsonArray();
+            var test = new BrainTicks();
+            var brain = test.build(mob, Brain.Packed.EMPTY, gateSeed);
+            var buildDraws = random.draws;
+            var observations = new JsonArray();
+            for (int tick = 1; tick <= input.get("ticks").getAsInt(); tick++) {
+                random.draws = new JsonArray();
+                levelRandom.draws = new JsonArray();
+                for (var gate : test.gates.values()) {
+                    ((TickRandom)gateRandom(gate)).draws = new JsonArray();
+                }
+                setTime(level, root.get("startGameTime").getAsLong() + tick);
+                String saved = null;
+                for (var entry : input.getAsJsonArray("actions")) {
+                    var action = entry.getAsJsonObject();
+                    if (action.get("tick").getAsInt() != tick) {
+                        continue;
+                    }
+                    var kind = action.get("kind").getAsString();
+                    if (kind.equals("save")) {
+                        saved = save(brain);
+                    } else if (kind.equals("reload")) {
+                        var packed = Brain.Packed.CODEC.parse(NbtOps.INSTANCE, pack(brain)).getOrThrow();
+                        var gateDraws = new java.util.LinkedHashMap<String, JsonArray>();
+                        test.gates.forEach((name, gate) -> gateDraws.put(name, ((TickRandom)gateRandom(gate)).draws));
+                        test = new BrainTicks();
+                        brain = test.build(mob, packed, gateSeed);
+                        for (var gate : test.gates.entrySet()) {
+                            ((TickRandom)gateRandom(gate.getValue())).draws = gateDraws.get(gate.getKey());
+                        }
+                    } else {
+                        act(brain, player, kind);
+                    }
+                }
+
+                brain.tick(level, mob);
+                brain.setActiveActivityToFirstValid(java.util.List.of(
+                    net.minecraft.world.entity.schedule.Activity.PANIC,
+                    net.minecraft.world.entity.schedule.Activity.IDLE));
+
+                var row = test.observe(brain);
+                row.addProperty("tick", tick);
+                row.add("mobDraws", random.draws);
+                row.addProperty("nextMob", random.peek());
+                row.add("levelDraws", levelRandom.draws);
+                row.addProperty("nextLevel", levelRandom.peek());
+                var gateDraws = new JsonObject();
+                for (var gate : test.gates.entrySet()) {
+                    var gateRandom = (TickRandom)gateRandom(gate.getValue());
+                    var draws = new JsonObject();
+                    draws.add("draws", gateRandom.draws);
+                    draws.addProperty("next", gateRandom.peek());
+                    gateDraws.add(gate.getKey(), draws);
+                }
+                row.add("gates", gateDraws);
+                if (saved != null) {
+                    row.addProperty("saved", saved);
+                }
+                observations.add(row);
+            }
+            input.add("buildDraws", buildDraws);
+            input.add("observations", observations);
+            set(level, "random", originalLevelRandom);
+            mob.discard();
+        }
+
+        private static void act(Brain<?> brain, ServerPlayer player, String kind) {
+            switch (kind) {
+                case "panic_long" -> brain.setMemoryWithExpiry(MemoryModuleType.IS_PANICKING, true, 10);
+                case "panic_short" -> brain.setMemoryWithExpiry(MemoryModuleType.IS_PANICKING, true, 4);
+                case "ttl0" -> brain.setMemoryWithExpiry(MemoryModuleType.HAS_HUNTING_COOLDOWN, true, 0);
+                case "ttl1" -> brain.setMemoryWithExpiry(MemoryModuleType.HUNTED_RECENTLY, true, 1);
+                case "permanent" -> {
+                    brain.setMemory(MemoryModuleType.ANGRY_AT, player.getUUID());
+                    brain.setMemory(MemoryModuleType.HOME, net.minecraft.core.GlobalPos.of(
+                        net.minecraft.world.level.Level.OVERWORLD, new BlockPos(1, 64, 2)));
+                    brain.setMemory(MemoryModuleType.IS_IN_WATER, net.minecraft.util.Unit.INSTANCE);
+                    brain.setMemoryWithExpiry(MemoryModuleType.BREEZE_JUMP_TARGET, new BlockPos(3, 64, -4), 100);
+                }
+                case "cooldown" -> brain.setMemory(MemoryModuleType.TEMPTATION_COOLDOWN_TICKS, 3);
+                case "players" -> brain.setMemory(
+                    MemoryModuleType.NEAREST_PLAYERS, java.util.List.<net.minecraft.world.entity.player.Player>of(player));
+                case "players_empty" -> brain.setMemory(
+                    MemoryModuleType.NEAREST_PLAYERS, java.util.List.<net.minecraft.world.entity.player.Player>of());
+                case "unregistered" -> brain.setMemory(MemoryModuleType.UNIVERSAL_ANGER, true);
+                case "cooling" -> brain.setMemory(MemoryModuleType.ATTACK_COOLING_DOWN, true);
+                default -> throw new IllegalArgumentException("Unknown brain action " + kind);
+            }
+        }
+
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        private Brain<LivingEntity> build(Mob mob, Brain.Packed packed, long gateSeed) {
+            var sensors = java.util.List.of(
+                sensorType(() -> new TestSensor(20, java.util.Set.of(MemoryModuleType.HEARD_BELL_TIME,
+                    MemoryModuleType.NEAREST_PLAYERS, MemoryModuleType.HAS_HUNTING_COOLDOWN,
+                    MemoryModuleType.HUNTED_RECENTLY, MemoryModuleType.ANGRY_AT, MemoryModuleType.BREEZE_JUMP_TARGET),
+                    MemoryModuleType.HEARD_BELL_TIME)),
+                sensorType(() -> new TestSensor(40, java.util.Set.of(MemoryModuleType.LAST_SLEPT),
+                    MemoryModuleType.LAST_SLEPT)),
+                sensorType(() -> new TestSensor(7, java.util.Set.of(MemoryModuleType.IS_PANICKING, MemoryModuleType.HOME),
+                    null)));
+
+            var countDown = name("count_down", BehaviorBuilder.<LivingEntity>create(i -> i.group(
+                    i.present(MemoryModuleType.TEMPTATION_COOLDOWN_TICKS),
+                    i.absent(MemoryModuleType.ATTACK_COOLING_DOWN),
+                    i.registered(MemoryModuleType.IS_IN_WATER))
+                .apply(i, (cooldown, cooling, water) -> (level, body, time) -> {
+                    int left = i.get(cooldown);
+                    if (left <= 0) {
+                        cooldown.erase();
+                    } else {
+                        cooldown.set(left - 1);
+                    }
+                    return true;
+                })));
+            var count = name("timed_a", new TestTimed(
+                Map.of(MemoryModuleType.LAST_SLEPT, MemoryStatus.VALUE_PRESENT,
+                    MemoryModuleType.GAZE_COOLDOWN_TICKS, MemoryStatus.REGISTERED),
+                5, 10, true, null, null, body -> {
+                    var brain = body.getBrain();
+                    var ticks = brain.getMemory(MemoryModuleType.GAZE_COOLDOWN_TICKS).orElse(0);
+                    brain.setMemory(MemoryModuleType.GAZE_COOLDOWN_TICKS, ticks + 1);
+                }));
+            var hold = name("timed_b", new TestTimed(
+                Map.of(MemoryModuleType.HEARD_BELL_TIME, MemoryStatus.VALUE_PRESENT), 20, 20, true, null, null, null));
+            var picky = name("picky", new TestTimed(
+                Map.of(), 3, 3, false, body -> body.getRandom().nextInt(4) == 0, null, null));
+            var failing = gate("failing_gate", new GateBehavior<LivingEntity>(
+                Map.of(), java.util.Set.of(MemoryModuleType.ATTACK_COOLING_DOWN),
+                GateBehavior.OrderPolicy.SHUFFLED, GateBehavior.RunningPolicy.RUN_ONE,
+                java.util.List.of(
+                    Pair.of(pregnant(), 1),
+                    Pair.of(pregnant(), 2),
+                    Pair.of(pregnant(), 3))), gateSeed);
+            var ordered = gate("ordered_gate", new GateBehavior<LivingEntity>(
+                Map.of(MemoryModuleType.HOME, MemoryStatus.VALUE_PRESENT), java.util.Set.of(),
+                GateBehavior.OrderPolicy.ORDERED, GateBehavior.RunningPolicy.TRY_ALL,
+                java.util.List.of(
+                    Pair.of(new TestTimed(Map.of(), 2, 4, true, null, null, null), 1),
+                    Pair.of(new TestTimed(Map.of(), 1, 1, false, null, null, null), 1))), gateSeed + 1);
+            var idleWait = name("idle_wait", new TestTimed(Map.of(), 10, 30, true, null, null, null));
+            var panicStart = name("panic_start", new TestTimed(
+                Map.of(MemoryModuleType.IS_PANICKING, MemoryStatus.VALUE_PRESENT), 4, 8, false, null,
+                body -> body.getBrain().setMemory(MemoryModuleType.PLAY_DEAD_TICKS, 7), null) {
+                @Override
+                protected boolean canStillUse(ServerLevel level, LivingEntity body, long timestamp) {
+                    return body.getBrain().hasMemoryValue(MemoryModuleType.IS_PANICKING);
+                }
+            });
+            var panicHold = name("panic_hold", new TestTimed(Map.of(), 3, 3, true, null, null, null));
+
+            var activities = java.util.List.of(
+                new ActivityData<LivingEntity>(net.minecraft.world.entity.schedule.Activity.CORE,
+                    ImmutableList.of(Pair.of(0, countDown), Pair.of(1, count), Pair.of(1, hold), Pair.of(2, picky),
+                        Pair.of(3, failing), Pair.of(4, ordered)),
+                    java.util.Set.of(), java.util.Set.of()),
+                new ActivityData<LivingEntity>(net.minecraft.world.entity.schedule.Activity.IDLE,
+                    ImmutableList.of(Pair.of(1, idleWait)), java.util.Set.of(), java.util.Set.of()),
+                new ActivityData<LivingEntity>(net.minecraft.world.entity.schedule.Activity.PANIC,
+                    ImmutableList.of(Pair.of(0, panicStart), Pair.of(1, panicHold)),
+                    java.util.Set.of(Pair.of(MemoryModuleType.IS_PANICKING, MemoryStatus.VALUE_PRESENT)),
+                    java.util.Set.of(MemoryModuleType.IS_PANICKING, MemoryModuleType.PLAY_DEAD_TICKS)));
+            var provider = Brain.provider(java.util.List.of(), (java.util.List)sensors,
+                (Brain.ActivitySupplier)body -> activities);
+            var brain = (Brain<LivingEntity>)provider.makeBrain(mob, packed);
+            set(mob, "brain", brain);
+            return brain;
+        }
+
+        private static TestTimed pregnant() {
+            return new TestTimed(Map.of(MemoryModuleType.IS_PREGNANT, MemoryStatus.VALUE_PRESENT), 1, 1, false,
+                null, null, null);
+        }
+
+        private <T> T name(String name, T behavior) {
+            names.put(behavior, name);
+            return behavior;
+        }
+
+        private GateBehavior<LivingEntity> gate(String name, GateBehavior<LivingEntity> gate, long seed) {
+            set(get(gate, "behaviors"), "random", new TickRandom(seed));
+            gates.put(name, gate);
+            return name(name, gate);
+        }
+
+        private static Object gateRandom(GateBehavior<?> gate) {
+            return get(get(gate, "behaviors"), "random");
+        }
+
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        private static net.minecraft.world.entity.ai.sensing.SensorType<?> sensorType(
+            java.util.function.Supplier<TestSensor> factory) {
+            try {
+                var constructor = net.minecraft.world.entity.ai.sensing.SensorType.class
+                    .getDeclaredConstructor(java.util.function.Supplier.class);
+                constructor.setAccessible(true);
+                return constructor.newInstance(factory);
+            } catch (ReflectiveOperationException error) {
+                throw new RuntimeException(error);
+            }
+        }
+
+        private static net.minecraft.nbt.Tag pack(Brain<?> brain) {
+            return Brain.Packed.CODEC.encodeStart(NbtOps.INSTANCE, brain.pack()).getOrThrow();
+        }
+
+        // The Brain compound as base64 of an unnamed root compound in NBT's binary form.
+        private static String save(Brain<?> brain) {
+            try {
+                var bytes = new java.io.ByteArrayOutputStream();
+                net.minecraft.nbt.NbtIo.write((net.minecraft.nbt.CompoundTag)pack(brain),
+                    new java.io.DataOutputStream(bytes));
+                return java.util.Base64.getEncoder().encodeToString(bytes.toByteArray());
+            } catch (java.io.IOException error) {
+                throw new RuntimeException(error);
+            }
+        }
+
+        private JsonObject observe(Brain<?> brain) {
+            var row = new JsonObject();
+            var activity = brain.getActiveNonCoreActivity();
+            row.addProperty("activity", activity.map(net.minecraft.world.entity.schedule.Activity::getName).orElse(null));
+            var running = new JsonArray();
+            for (var behavior : brain.getRunningBehaviors()) {
+                running.add(names.get(behavior));
+            }
+            row.add("running", running);
+            var memories = new JsonObject();
+            for (var type : OBSERVED) {
+                memories.add(BuiltInRegistries.MEMORY_MODULE_TYPE.getKey(type).toString(), memory(brain, type));
+            }
+            row.add("memories", memories);
+            return row;
+        }
+
+        private static com.google.gson.JsonElement memory(Brain<?> brain, MemoryModuleType<?> type) {
+            if (!brain.checkMemory(type, MemoryStatus.REGISTERED)) {
+                return JsonNull.INSTANCE;
+            }
+            var value = brain.getMemory(type);
+            if (value.isEmpty()) {
+                return new com.google.gson.JsonPrimitive("absent");
+            }
+            var result = new JsonObject();
+            result.add("value", value(value.get()));
+            var ttl = brain.getTimeUntilExpiry(type);
+            result.add("ttl", ttl == Long.MAX_VALUE ? JsonNull.INSTANCE : new com.google.gson.JsonPrimitive(ttl));
+            return result;
+        }
+
+        private static com.google.gson.JsonElement value(Object value) {
+            return switch (value) {
+                case Boolean flag -> new com.google.gson.JsonPrimitive(flag);
+                case Number number -> new com.google.gson.JsonPrimitive(number);
+                case UUID uuid -> new com.google.gson.JsonPrimitive(uuid.toString());
+                case net.minecraft.util.Unit unit -> new com.google.gson.JsonPrimitive("unit");
+                case java.util.Collection<?> collection -> new com.google.gson.JsonPrimitive(collection.size());
+                case BlockPos pos -> vector(pos.getX(), pos.getY(), pos.getZ());
+                case net.minecraft.core.GlobalPos global -> {
+                    var array = vector(global.pos().getX(), global.pos().getY(), global.pos().getZ());
+                    array.add(global.dimension().identifier().toString());
+                    yield array;
+                }
+                default -> throw new IllegalArgumentException("Unobserved memory value " + value);
+            };
+        }
+    }
+
+    /** A test sensor: scans every interval ticks, writing the game time to its memory if it has one. */
+    private static final class TestSensor extends net.minecraft.world.entity.ai.sensing.Sensor<LivingEntity> {
+        private final java.util.Set<MemoryModuleType<?>> memories;
+        private final MemoryModuleType<Long> clock;
+
+        TestSensor(int interval, java.util.Set<MemoryModuleType<?>> memories, MemoryModuleType<Long> clock) {
+            super(interval);
+            this.memories = memories;
+            this.clock = clock;
+        }
+
+        @Override
+        protected void doTick(ServerLevel level, LivingEntity body) {
+            if (clock != null) {
+                body.getBrain().setMemory(clock, level.getGameTime());
+            }
+        }
+
+        @Override
+        public java.util.Set<MemoryModuleType<?>> requires() {
+            return memories;
+        }
+    }
+
+    /** A test timed behaviour: optional extra start check, start and tick actions, and whether it keeps running. */
+    private static class TestTimed extends Behavior<LivingEntity> {
+        private final boolean keepsRunning;
+        private final java.util.function.Predicate<LivingEntity> check;
+        private final java.util.function.Consumer<LivingEntity> onStart;
+        private final java.util.function.Consumer<LivingEntity> onTick;
+
+        TestTimed(Map<MemoryModuleType<?>, MemoryStatus> conditions, int min, int max, boolean keepsRunning,
+            java.util.function.Predicate<LivingEntity> check, java.util.function.Consumer<LivingEntity> onStart,
+            java.util.function.Consumer<LivingEntity> onTick) {
+            super(conditions, min, max);
+            this.keepsRunning = keepsRunning;
+            this.check = check;
+            this.onStart = onStart;
+            this.onTick = onTick;
+        }
+
+        @Override
+        protected boolean checkExtraStartConditions(ServerLevel level, LivingEntity body) {
+            return check == null || check.test(body);
+        }
+
+        @Override
+        protected void start(ServerLevel level, LivingEntity body, long timestamp) {
+            if (onStart != null) {
+                onStart.accept(body);
+            }
+        }
+
+        @Override
+        protected boolean canStillUse(ServerLevel level, LivingEntity body, long timestamp) {
+            return keepsRunning;
+        }
+
+        @Override
+        protected void tick(ServerLevel level, LivingEntity body, long timestamp) {
+            if (onTick != null) {
+                onTick.accept(body);
+            }
         }
     }
 
