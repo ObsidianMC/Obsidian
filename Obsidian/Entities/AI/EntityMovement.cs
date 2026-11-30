@@ -45,21 +45,41 @@ internal static class EntityMovement
                 velocity.Y = Math.Max(JumpPower(jumpingMob, terrain), velocity.Y);
         }
 
-        var bounds = mob.Dimension.CreateBBFromPosition(mob.Position);
-        var next = Displace(mob, terrain, velocity, inWater || inLava ? 0.02 : gravity);
+        var isFalling = velocity.Y <= 0;
+        var next = Displace(mob, terrain, velocity, gravity);
         velocity = mob.Motion;
         var displacement = next - mob.Position;
         var horizontalCollision = mob.MovementFlags.HasFlag(MovementFlags.HorizontalCollision);
 
-        if (!mob.NoGravity)
-            velocity.Y -= inWater || inLava ? 0.02f : gravity;
+        var effectiveGravity = mob.NoGravity ? 0 : gravity;
+        if (inWater || inLava)
+        {
+            // Water and shallow lava apply a sixteenth of gravity after drag. Lava also applies a quarter.
+            var eyeHeight = cached?.EyeHeight ?? mob.Dimension.Height * 0.85f;
+            var shallowLava = !inWater && terrain.FluidHeight(fluidBounds, water: false) <= (eyeHeight < 0.4 ? 0 : 0.4);
+            velocity.Y *= inWater || shallowLava ? 0.8f : 0.5;
+            if ((inWater || shallowLava) && effectiveGravity != 0 && !mob.Sprinting)
+            {
+                var fluidGravity = effectiveGravity / 16;
+                // Vanilla snaps small falling motion near the surface to prevent bobbing.
+                velocity.Y = isFalling && Math.Abs(velocity.Y - 0.005) >= 0.003
+                    && Math.Abs(velocity.Y - fluidGravity) < 0.003
+                    ? -0.003 : velocity.Y - fluidGravity;
+            }
+            if (!inWater)
+                velocity.Y -= effectiveGravity / 4;
+        }
+        else
+        {
+            velocity.Y = (velocity.Y - effectiveGravity) * 0.98f;
+        }
 
         var friction = inWater ? 0.8f : inLava ? 0.5f : grounded ? terrain.GetFriction(mob.Position) * airFriction : airFriction;
-        mob.Motion = new VectorD(velocity.X * friction, velocity.Y * (inWater ? 0.8f : inLava ? 0.5f : 0.98f), velocity.Z * friction);
+        mob.Motion = new VectorD(velocity.X * friction, velocity.Y, velocity.Z * friction);
         if (mob is Mob && (inWater || inLava) && horizontalCollision)
         {
             // Vanilla's fluid collision boost allows mobs to climb onto a bank.
-            var exit = bounds.OffsetBy(displacement + new VectorD(mob.Motion.X,
+            var exit = fluidBounds.OffsetBy(displacement + new VectorD(mob.Motion.X,
                 mob.Motion.Y + 0.6f - displacement.Y, mob.Motion.Z));
             if (terrain.IsFree(exit) && terrain.IsFreeOfFluid(exit))
                 mob.Motion = new VectorD(mob.Motion.X, 0.3f, mob.Motion.Z);

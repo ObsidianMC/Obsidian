@@ -419,11 +419,44 @@ public partial class PlayerBase
     public ValueTask<bool> InteractAsync(IEntity target, InteractionHand hand = InteractionHand.MainHand,
         bool sneaking = false) => InteractAsync(target, hand, null, sneaking);
 
+    // Resolve the packet's entity or dragon part by id. InteractAsync checks reach against its actual hitbox.
+    internal IEntity? FindInteractionTarget(int entityId)
+    {
+        if (entityId == EntityId)
+            return null;
+
+        if (Level is not AbstractLevel level)
+            return GetEntitiesNear(float.MaxValue).FirstOrDefault(entity => entity.EntityId == entityId);
+
+        var player = level.Players.Values.FirstOrDefault(candidate => candidate.EntityId == entityId);
+        if (player is not null)
+            return player;
+
+        // A plugin can register an IEntity that does not inherit the host's Entity class.
+        foreach (var region in level.Regions.Values)
+        {
+            if (region.Entities.TryGetValue(entityId, out var entity))
+                return entity;
+        }
+
+        return FindPickedEntity(level, entityId);
+    }
+
     /// <param name="location">Where on <paramref name="target"/> the client clicked, relative to its position.</param>
     internal async ValueTask<bool> InteractAsync(IEntity target, InteractionHand hand, VectorF? location, bool sneaking)
     {
-        if (!Alive || Respawning || target.Level != Level || !target.IsInRange(this, GameMode == GameMode.Creative ? 8 : 6))
+        if (!Alive || Respawning || target.Level != Level)
             return false;
+
+        UpdateEquipmentAttributes();
+        // Creative adds to the attribute before any multiplying modifiers are applied.
+        var reach = GameMode == GameMode.Creative
+            ? GetInteractionRange("minecraft:entity_interaction_range", 2, 3)
+            : GetAttributeValueDouble("minecraft:entity_interaction_range");
+        var bounds = target is Entity entity ? entity.CurrentBox : target.BoundingBox;
+        if (!CanPick(bounds, reach + 3))
+            return false;
+
         // Vanilla's ArmorStand.interact emits only its equip and unequip events (armor_stand_use.json), and a mob's
         // interaction emits its event once it used the click (see MainEventHandler.InteractWithEntityAsync).
         if (Level is AbstractLevel events && target is not ArmorStand and not Mob { HasAi: true })

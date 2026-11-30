@@ -47,11 +47,12 @@ public partial class Squid : AgeableMob
     }
     protected override VectorD Travel()
     {
-        // Water travel has no sinking acceleration; outside water ordinary gravity applies.
-        var gravity = NoGravity;
+        // Vanilla squid override gravity with a fixed 0.08, even when their gravity attribute changes.
+        // Water travel has no sinking acceleration.
+        var noGravity = NoGravity;
         NoGravity |= InWater;
-        var position = EntityMovement.Move(this, Terrain, VectorD.Zero);
-        NoGravity = gravity;
+        var position = EntityMovement.Move(this, Terrain, VectorD.Zero, gravity: 0.08);
+        NoGravity = noGravity;
         return position;
     }
     protected override async ValueTask TickAirSupplyAsync()

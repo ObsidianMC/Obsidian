@@ -30,7 +30,7 @@ public partial class InteractPacket
 
     public async override ValueTask HandleAsync(IServer server, IClientPlayer player)
     {
-        if (FindTarget(player, this.EntityId) is not { } entity || player is not PlayerBase user)
+        if (player is not PlayerBase user || user.FindInteractionTarget(this.EntityId) is not { } entity)
             return;
 
         await user.InteractAsync(entity, this.Hand, this.Location, this.Sneaking);

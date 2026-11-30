@@ -108,14 +108,16 @@ public sealed partial class Ravager : PathfinderMob
         var health = target.Health;
         await base.PerformMeleeAttackAsync(target);
         if (target.Health < health && target is Entity entity)
-            PushAway(entity, GetAttributeValue("minecraft:generic.attack_knockback"));
+        {
+            var resistance = Math.Clamp(entity.GetAttributeValueDouble("minecraft:knockback_resistance"), 0, 1);
+            PushAway(entity, GetAttributeValueDouble("minecraft:attack_knockback") * (1 - resistance));
+        }
     }
 
     private void PushAway(Entity target, double strength)
     {
         var delta = target.Position - Position;
         var distance = Math.Sqrt(delta.X * delta.X + delta.Z * delta.Z);
-        strength *= 1 - Math.Clamp(target.GetAttributeValueDouble("minecraft:generic.knockback_resistance"), 0, 1);
         if (distance < 0.0001 || strength <= 0)
             return;
         target.Motion += new VectorD(delta.X / distance * strength, 0.2, delta.Z / distance * strength);

@@ -1,0 +1,322 @@
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Obsidian.API;
+using Obsidian.API.ChunkData;
+using Obsidian.API.Inventory;
+using Obsidian.API.Registries;
+using Obsidian.Entities;
+using Obsidian.Entities.AI;
+using Obsidian.Entities.Factories;
+using Obsidian.Net.Packets.Play.Serverbound;
+using Obsidian.Registries;
+using Obsidian.Tests.Fakes;
+using Obsidian.WorldData;
+using Xunit;
+using Xunit.Abstractions;
+using ServerPlayer = Obsidian.Entities.Player;
+
+namespace Obsidian.Tests;
+
+public sealed class AttributeConsumerReplay(ITestOutputHelper output)
+{
+    private const string Resistance = "minecraft:knockback_resistance";
+    private const string ExplosionResistance = "minecraft:explosion_knockback_resistance";
+    private const string Gravity = "minecraft:gravity";
+    private const string InteractionRange = "minecraft:entity_interaction_range";
+
+    private static readonly VectorD Origin = new(8.5, 64, 8.5);
+
+    // Re-record with Obsidian.AssetGenerator/Captures/CaptureAttributeConsumers.ps1.
+    [Fact]
+    public async Task ReplaysCapturedAttributeConsumers()
+    {
+        using var fixture = ReadFixture();
+        var root = fixture.RootElement;
+        Assert.Equal("26.3", root.GetProperty("version").GetString());
+        Assert.Matches("^[0-9A-Fa-f]{64}$", root.GetProperty("jarSha256").GetString()!);
+
+        await using var context = TestServerFactory.CreateServer($"attribute-consumers-{Guid.NewGuid():N}");
+        var chunk = WorldBlockEntities.AddEmptyChunk(context.World);
+        var player = TestServerFactory.CreateConnectedPlayer(context.Server, context.World, "capture-player",
+            Origin - new VectorD(6, 0, 0));
+        Assert.True(context.Server.AddPlayer(player));
+        Assert.True(context.World.TryAddPlayer(player));
+
+        var failures = new List<string>();
+        foreach (var scenario in root.GetProperty("cases").EnumerateArray())
+        {
+            var name = scenario.GetProperty("name").GetString()!;
+            var differences = await ReplayAsync(context, chunk, player, scenario);
+            if (differences.Count == 0)
+            {
+                output.WriteLine($"MATCH: {name}");
+                continue;
+            }
+
+            var message = $"{name}: {string.Join(", ", differences)}";
+            output.WriteLine($"DIFF: {message}");
+            failures.Add(message);
+        }
+
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+    }
+
+    private static async Task<List<string>> ReplayAsync(RealServerContext context, Chunk chunk, ServerPlayer player,
+        JsonElement scenario)
+    {
+        var world = context.World;
+        var observed = scenario.GetProperty("observed");
+        var differences = new List<string>();
+        var kind = scenario.GetProperty("kind").GetString();
+        switch (kind)
+        {
+            case "breeze":
+                var unresistedBreeze = await BreezeAsync(world, 0, 0);
+                var breeze = await BreezeAsync(world, Number(scenario, "resistance"),
+                    Number(scenario, "explosionResistance"));
+                CompareKnockbackScale(observed, unresistedBreeze, breeze, differences);
+                break;
+            case "sonic":
+                var unresistedSonic = await SonicAsync(world, 0);
+                var sonic = await SonicAsync(world, Number(scenario, "resistance"));
+                CompareKnockbackScale(observed, unresistedSonic, sonic, differences);
+                break;
+            case "roar":
+                var roar = await RoarAsync(world, Number(scenario, "resistance"));
+                CompareMotion(observed, roar, differences);
+                break;
+            case "ordinary":
+                var ordinary = Ordinary(world, Number(scenario, "resistance"));
+                CompareMotion(observed, ordinary, differences);
+                break;
+            case "water":
+            case "lava":
+                var fluidMotion = FluidMotion(world, chunk, scenario, kind == "lava");
+                CompareMotion(observed, fluidMotion, differences);
+                break;
+            case "squid":
+                var (position, motion) = SquidMotion(world, scenario);
+                Compare("y", Number(observed, "y"), position.Y, differences);
+                CompareMotion(observed, motion, differences);
+                break;
+            case "interact":
+                var expected = observed.GetProperty("accepted").GetBoolean();
+                var actual = await InteractAsync(context, player, scenario);
+                if (expected != actual)
+                    differences.Add($"accepted expected {expected}, got {actual}");
+                break;
+            default:
+                throw new InvalidDataException($"Unknown scenario kind {kind}");
+        }
+
+        return differences;
+    }
+
+    private static async Task<double> BreezeAsync(World world, double resistance, double explosionResistance)
+    {
+        var charge = new BreezeWindCharge(world) { Position = Origin };
+        var target = CreateMob<Cow>(world, EntityType.Cow, Origin + new VectorD(1, 0, 0));
+        SetAttribute(target, Resistance, resistance);
+        SetAttribute(target, ExplosionResistance, explosionResistance);
+        Assert.True(world.TryAddEntity(target));
+        try
+        {
+            await (ValueTask)Method<BreezeWindCharge>("BurstAsync").Invoke(charge, [new MobTerrain(world), Origin])!;
+            return target.Motion.X;
+        }
+        finally
+        {
+            await world.DestroyEntityAsync(target);
+        }
+    }
+
+    private static async Task<double> SonicAsync(World world, double resistance)
+    {
+        var warden = CreateMob<Warden>(world, EntityType.Warden, Origin);
+        var cow = CreateMob<Cow>(world, EntityType.Cow, Origin + new VectorD(4, 0, 0));
+        SetAttribute(cow, Resistance, resistance);
+        Assert.True(world.TryAddEntity(cow));
+        try
+        {
+            await (ValueTask)Method<Warden>("FireSonicBoomAsync").Invoke(warden, [cow])!;
+            return cow.Motion.X;
+        }
+        finally
+        {
+            await world.DestroyEntityAsync(cow);
+        }
+    }
+
+    private static async Task<VectorD> RoarAsync(World world, double resistance)
+    {
+        var ravager = CreateMob<Ravager>(world, EntityType.Ravager, Origin);
+        var pillager = CreateMob<Mob>(world, EntityType.Pillager, Origin + new VectorD(1, 0, 0));
+        SetAttribute(pillager, Resistance, resistance);
+        Assert.True(world.TryAddEntity(pillager));
+        try
+        {
+            // Enter the native roar tick without simulating the preceding stun and unrelated AI.
+            typeof(Ravager).GetField("roarTicks", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(ravager, 11);
+            await (ValueTask)Method<Ravager>("TickMobAsync").Invoke(ravager, null)!;
+            return pillager.Motion;
+        }
+        finally
+        {
+            await world.DestroyEntityAsync(pillager);
+        }
+    }
+
+    private static VectorD Ordinary(World world, double resistance)
+    {
+        var cow = CreateMob<Cow>(world, EntityType.Cow, Origin);
+        cow.MovementFlags = MovementFlags.OnGround;
+        SetAttribute(cow, Resistance, resistance);
+        CombatEffects.Knockback(cow, new VectorD(1, 0, 0), 0.5);
+        return cow.Motion;
+    }
+
+    private static VectorD FluidMotion(World world, Chunk chunk, JsonElement scenario, bool lava)
+    {
+        FillPool(chunk, lava ? BlocksRegistry.Lava : BlocksRegistry.Water);
+        try
+        {
+            var position = new VectorD(Origin.X, Number(scenario, "y"), Origin.Z);
+            var cow = CreateMob<Cow>(world, EntityType.Cow, position);
+            SetAttribute(cow, Gravity, Number(scenario, "gravity"));
+            cow.Motion = new VectorD(0, Number(scenario, "motionY"), 0);
+            cow.NoGravity = Flag(scenario, "noGravity");
+            cow.Sprinting = Flag(scenario, "sprinting");
+            Assert.True(lava ? cow.InLava : cow.InWater);
+
+            EntityMovement.Move(cow);
+            return cow.Motion;
+        }
+        finally
+        {
+            FillPool(chunk, BlocksRegistry.Air);
+        }
+    }
+
+    private static (VectorD Position, VectorD Motion) SquidMotion(World world, JsonElement scenario)
+    {
+        var squid = CreateMob<Squid>(world, EntityType.Squid, Origin);
+        SetAttribute(squid, Gravity, Number(scenario, "gravity"));
+        squid.NoGravity = Flag(scenario, "noGravity");
+        squid.Motion = new VectorD(0, Number(scenario, "motionY"), 0);
+        var position = (VectorD)Method<Squid>("Travel").Invoke(squid, null)!;
+        return (position, squid.Motion);
+    }
+
+    private static async Task<bool> InteractAsync(RealServerContext context, ServerPlayer player, JsonElement scenario)
+    {
+        player.GameMode = Flag(scenario, "creative") ? GameMode.Creative : GameMode.Survival;
+        player.Inventory.SetItem(player.CurrentHeldItemSlot, new ItemStack(ItemsRegistry.IronHelmet));
+        player.RemoveAttributeModifier(InteractionRange, "capture:base");
+        player.RemoveAttributeModifier(InteractionRange, "capture:reach");
+        SetAttribute(player, InteractionRange, Number(scenario, "reach"));
+        if (scenario.TryGetProperty("reachMultiplier", out var multiplier))
+        {
+            Assert.True(player.SetAttributeModifier(InteractionRange, "capture:reach",
+                multiplier.GetDouble(), AttributeOperation.MulTotal));
+        }
+
+        var stand = new ArmorStand { Level = context.World, EntityId = Server.GetNextEntityId() };
+        var offset = Number(scenario, "gap") + stand.Dimension.Width / 2.0;
+        stand.Position = player.Position + new VectorD(offset, 0, 0);
+        Assert.True(context.World.TryAddEntity(stand));
+        try
+        {
+            await SendInteractionAsync(context, player, stand.EntityId);
+            return stand.GetEquipment(EquipmentSlot.Helmet).Is(ItemsRegistry.IronHelmet);
+        }
+        finally
+        {
+            await context.World.DestroyEntityAsync(stand);
+        }
+    }
+
+    private static async Task SendInteractionAsync(RealServerContext context, ServerPlayer player, int entityId)
+    {
+        var packet = new InteractPacket();
+        typeof(InteractPacket).GetProperty(nameof(InteractPacket.EntityId))!.SetValue(packet, entityId);
+        typeof(InteractPacket).GetProperty(nameof(InteractPacket.Hand))!.SetValue(packet, InteractionHand.MainHand);
+        typeof(InteractPacket).GetProperty(nameof(InteractPacket.Location))!.SetValue(packet, new VectorF(0, 1, 0));
+        await packet.HandleAsync(context.Server, player);
+        await context.World.RunQueuedEntityActionsAsync();
+    }
+
+    private static T CreateMob<T>(World world, EntityType type, VectorD position) where T : Mob
+    {
+        var mob = Assert.IsAssignableFrom<T>(EntitySpawner.CreateMob(world, type));
+        mob.EntityId = Server.GetNextEntityId();
+        mob.Position = position;
+        mob.InitializeAi(false);
+        return mob;
+    }
+
+    private static void SetAttribute(Entity entity, string attribute, double value)
+    {
+        var amount = value - entity.GetAttributeValueDouble(attribute);
+        Assert.True(entity.SetAttributeModifier(attribute, "capture:base", amount, AttributeOperation.Add));
+    }
+
+    private static void FillPool(Chunk chunk, IBlock block)
+    {
+        for (var x = 7; x <= 9; x++)
+        {
+            for (var y = 64; y <= 66; y++)
+            {
+                for (var z = 7; z <= 9; z++)
+                {
+                    chunk.SetBlock(x, y, z, block);
+                }
+            }
+        }
+    }
+
+    private static void CompareKnockbackScale(JsonElement observed, double baseline, double actual,
+        List<string> differences)
+    {
+        // Burst exposure and sonic aim affect absolute motion. The paired hits isolate the resistance multiplier.
+        if (baseline <= 0)
+        {
+            differences.Add($"unresisted motion X must be positive, got {baseline:R}");
+            return;
+        }
+
+        var expected = Number(observed, "motionX") / Number(observed, "unresistedMotionX");
+        Compare("knockback scale", expected, actual / baseline, differences);
+    }
+
+    private static void CompareMotion(JsonElement observed, VectorD actual, List<string> differences)
+    {
+        Compare("motion X", Number(observed, "motionX"), actual.X, differences);
+        Compare("motion Y", Number(observed, "motionY"), actual.Y, differences);
+        Compare("motion Z", Number(observed, "motionZ"), actual.Z, differences);
+    }
+
+    private static void Compare(string field, double expected, double actual, List<string> differences)
+    {
+        if (!double.IsFinite(actual) || Math.Abs(expected - actual) > 1e-12)
+            differences.Add($"{field} expected {expected:R}, got {actual:R}");
+    }
+
+    private static MethodInfo Method<T>(string name) =>
+        typeof(T).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+    private static double Number(JsonElement row, string key) => row.GetProperty(key).GetDouble();
+
+    private static bool Flag(JsonElement row, string key) =>
+        row.TryGetProperty(key, out var value) && value.GetBoolean();
+
+    private static JsonDocument ReadFixture([CallerFilePath] string source = "") =>
+        JsonDocument.Parse(File.ReadAllText(
+            Path.Combine(Path.GetDirectoryName(source)!, "Assets", "attribute_consumers.json")));
+}

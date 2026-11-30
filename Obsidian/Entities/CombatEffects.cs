@@ -145,7 +145,7 @@ internal static class CombatEffects
             ? target.GetAttributeValueDouble("minecraft:knockback_resistance")
             : target.GetAttributeValueDouble("minecraft:knockback_resistance")
                 + Armor(target).Sum(entry => CombatItems.Attribute(entry.Item, "knockback_resistance", entry.Slot));
-        strength *= 1 - Math.Clamp(resistance, 0, 1);
+        strength *= 1 - resistance;
         var horizontal = Math.Sqrt(direction.X * direction.X + direction.Z * direction.Z);
         if (strength <= 0 || horizontal < 0.00001) return;
         target.Motion = new VectorD(target.Motion.X / 2 + direction.X / horizontal * strength,
