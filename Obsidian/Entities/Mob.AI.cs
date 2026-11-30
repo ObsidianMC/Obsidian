@@ -145,6 +145,22 @@ public partial class Mob : IMob
             return speed;
         }
     }
+
+    /// <summary>
+    /// The movement speed vanilla's move controls multiply by their speed modifier before narrowing to a float: the
+    /// attribute's exact value, unless powder snow, an effect or the species changes the speed, which Obsidian works
+    /// out in float.
+    /// </summary>
+    internal double ControlSpeed
+    {
+        get
+        {
+            var speed = MovementSpeed;
+            var exact = GetAttributeValueDouble("minecraft:generic.movement_speed");
+            return speed == (float)exact ? exact : speed;
+        }
+    }
+
     internal virtual float JumpPower => 0.42f;
     protected virtual bool TakesFallDamage => !TagsRegistry.EntityType.FallDamageImmune.Entries.Contains(TypeId);
     protected virtual float SafeFallDistance => 3;
@@ -156,7 +172,10 @@ public partial class Mob : IMob
     internal virtual bool SwimmingNavigation => false;
     internal virtual bool PanicsWhenHurt => true;
     protected virtual VectorD Travel() => EntityMovement.Move(this);
-    internal float FollowRange => GetAttributeValue("minecraft:generic.follow_range");
+    internal float FollowRange => (float)FollowDistance;
+
+    /// <summary>The follow range attribute's exact value, which vanilla's target goals compare distances with.</summary>
+    internal double FollowDistance => GetAttributeValueDouble("minecraft:generic.follow_range");
     internal IEntity? AttackTarget
     {
         get => attackTarget;
@@ -1365,7 +1384,8 @@ public partial class Mob : IMob
         var toughness = 0f;
         if (applyArmor && !absorbedByEquipment)
         {
-            armor = GetAttributeValue("minecraft:generic.armor") + EquipmentArmor;
+            // Vanilla's getArmorValue floors the armour attribute, worn armour included.
+            armor = (float)Math.Floor(GetAttributeValueDouble("minecraft:generic.armor") + EquipmentArmor);
             toughness = GetAttributeValue("minecraft:generic.armor_toughness") + EquipmentToughness;
             foreach (var slot in armorSlots)
                 DamageEquipment(slot, Math.Max(1, (int)(incoming / 4)));
@@ -1457,7 +1477,8 @@ public partial class Mob : IMob
     {
         var direction = Position - attacker.Position;
         var horizontal = Math.Sqrt(direction.X * direction.X + direction.Z * direction.Z);
-        var strength = 0.4f * (1 - Math.Clamp(GetAttributeValue("minecraft:generic.knockback_resistance"), 0, 1));
+        var resistance = GetAttributeValueDouble("minecraft:generic.knockback_resistance");
+        var strength = 0.4f * (1 - Math.Clamp(resistance, 0, 1));
         var knocked = horizontal > 0.0001f && strength > 0;
         if (!knocked)
             return null;

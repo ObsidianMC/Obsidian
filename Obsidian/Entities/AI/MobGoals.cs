@@ -1011,7 +1011,7 @@ public sealed class NearestAttackableTargetGoal(PathfinderMob zombie, Func<IEnti
     {
         var target = zombie.AttackTarget;
         if (target == null || !zombie.IsValidTarget(target) ||
-            (target.Position - zombie.Position).MagnitudeSquared() > zombie.FollowRange * zombie.FollowRange)
+            (target.Position - zombie.Position).MagnitudeSquared() > zombie.FollowDistance * zombie.FollowDistance)
         {
             return false;
         }
@@ -1117,7 +1117,7 @@ public sealed class HurtByTargetGoal(PathfinderMob mob) : Goal
     // by its follow range across and 10 up and down, that have no target, each targeting the attacker.
     private async ValueTask AlertOthersAsync(IEntity attacker)
     {
-        var range = mob.FollowRange;
+        var range = mob.FollowDistance;
         var corner = mob.Position;
         var area = new BoundingBox(
             corner - new VectorD(range, 10, range),
@@ -1150,7 +1150,7 @@ public sealed class HurtByTargetGoal(PathfinderMob mob) : Goal
         && first.Min.Z < second.Max.Z && first.Max.Z > second.Min.Z;
 
     public override bool CanContinue() => mob.AttackTarget is IEntity target && mob.IsValidTarget(target) &&
-        (target.Position - mob.Position).MagnitudeSquared() <= mob.FollowRange * mob.FollowRange;
+        (target.Position - mob.Position).MagnitudeSquared() <= mob.FollowDistance * mob.FollowDistance;
 
     public override void Stop() => mob.ClearTarget();
 }

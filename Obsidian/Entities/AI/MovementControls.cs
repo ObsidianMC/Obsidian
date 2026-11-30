@@ -147,7 +147,7 @@ public class MoveControl(Mob mob)
                 TickMoveTo();
                 break;
             case Operation.Jumping:
-                SetSpeed((float)(speedModifier * mob.MovementSpeed));
+                SetSpeed((float)(speedModifier * mob.ControlSpeed));
                 var landed = mob.MovementFlags.HasFlag(MovementFlags.OnGround) || mob.InWater || mob.InLava;
                 if (landed)
                     operation = Operation.Wait;
@@ -196,7 +196,7 @@ public class MoveControl(Mob mob)
         // Vanilla's MoveControl turns with Mth.atan2 and keeps the yaw within [0, 360].
         var wantedYaw = (float)(JavaMath.Atan2(delta.Z, delta.X) * LookControl.DegreesPerRadian) - 90.0F;
         mob.Yaw = TurnTowards(mob.Yaw, wantedYaw, 90);
-        SetSpeed((float)(speedModifier * mob.MovementSpeed));
+        SetSpeed((float)(speedModifier * mob.ControlSpeed));
 
         var horizontalSquared = delta.X * delta.X + delta.Z * delta.Z;
         var stepUp = delta.Y > mob.GetAttributeValue("minecraft:generic.step_height")

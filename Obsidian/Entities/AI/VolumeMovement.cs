@@ -54,9 +54,9 @@ internal sealed class VolumeMoveControl(Mob mob) : MoveControl(mob)
         // FlyingMoveControl stores flying speed off the ground; swimming controls store their movement speed.
         // Navigation reads this stored value even when collisions or plugins prevent displacement.
         var controlSpeed = mob.FlyingNavigation && !mob.MovementFlags.HasFlag(MovementFlags.OnGround)
-            ? mob.GetAttributeValue("minecraft:flying_speed")
-            : mob.MovementSpeed;
-        Speed = controlSpeed * speed;
+            ? mob.GetAttributeValueDouble("minecraft:flying_speed")
+            : mob.ControlSpeed;
+        Speed = (float)(speed * controlSpeed);
         mob.Yaw = LookControl.RotateTowards(mob.Yaw, (float)(Math.Atan2(-delta.X, delta.Z) * 180 / Math.PI), 30);
         Acceleration = delta / delta.Magnitude * (mob.MovementSpeed * speed * (mob.InWater ? 0.02f : 0.05f));
         if (mob.InWater && mob is Fish)
@@ -97,7 +97,7 @@ internal sealed class VolumeMoveControl(Mob mob) : MoveControl(mob)
             return;
         }
 
-        var targetSpeed = (float)(modifier * (double)mob.MovementSpeed);
+        var targetSpeed = (float)(modifier * mob.ControlSpeed);
         var delta = target - mob.Position;
         var targetYaw = (float)(Math.Atan2(delta.Z, delta.X) * 180 / MathF.PI) - 90;
         if (fish)

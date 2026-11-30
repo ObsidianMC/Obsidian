@@ -247,7 +247,7 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
             rider.Input.HasFlag(PlayerInput.Jump) ? 0.5f : 0, MathF.Sin(yaw) * sideways);
         if (input.MagnitudeSquared() > 1)
             input /= input.Magnitude;
-        MoveControl.Acceleration = input * (GetAttributeValue("minecraft:generic.flying_speed") * 0.78f);
+        MoveControl.Acceleration = input * (GetAttributeValueDouble("minecraft:generic.flying_speed") * 0.78f);
         Motion *= 0.8;
     }
 
@@ -407,7 +407,8 @@ internal sealed class HappyGhastMoveControl(HappyGhast ghast, MoveControl ghastl
         if (ghast.ControllingPassenger is IPlayer)
             return;
 
-        var speed = ghast.GetAttributeValue("minecraft:generic.flying_speed") * 5.0 / 3.0;
+        // Vanilla's GhastMoveControl scales the push by the attribute's double, unlike the float travel speed.
+        var speed = ghast.GetAttributeValueDouble("minecraft:generic.flying_speed") * 5.0 / 3.0;
         ghast.Motion += Normalize(travel) * speed;
     }
 
@@ -516,9 +517,9 @@ internal sealed class HappyGhastTemptGoal(HappyGhast ghast) : Goal
 
         // TemptGoal's targeting: the tempt range attribute, scaled by how visible the player is, without sight. A
         // range of 0 or less sets no distance limit, as TargetingConditions tests distance only for a positive range.
-        var range = ghast.GetAttributeValue("minecraft:tempt_range");
+        var range = ghast.GetAttributeValueDouble("minecraft:tempt_range");
         var candidates = range > 0
-            ? ghast.Level.GetPlayersInRange(ghast.Position, Math.Max(range, 2))
+            ? ghast.Level.GetPlayersInRange(ghast.Position, (float)Math.Max(range, 2))
             : ghast.Level.Players.Values;
         player = candidates
             .Where(target => target.Health > 0 && target.GameMode != GameMode.Spectator
