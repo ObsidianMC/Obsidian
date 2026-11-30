@@ -127,12 +127,13 @@ public partial class PlayerBase
                 Message = message
             });
 
-            // Vanilla also sends the death event to the victim, whose client plays the death sound from it.
-            this.PacketBroadcaster.QueuePacketToLevel(death.Level, new EntityEventPacket
-            {
-                EntityId = this.EntityId,
-                Event = 3
-            });
+            // Vanilla's death event 3, whose client plays the death sound. The victim gets it on its own connection,
+            // as ServerPlayer.die sends it, so a fast respawn into another level can't lose it.
+            await this.QueuePacketAsync(new EntityEventPacket { EntityId = this.EntityId, Event = 3 });
+            this.PacketBroadcaster.QueuePacketToLevel(
+                death.Level,
+                new EntityEventPacket { EntityId = this.EntityId, Event = 3 },
+                this.EntityId);
 
             foreach (var observer in death.Level.GetPlayersInRange(death.Position, float.MaxValue))
                 observer.ForgetVisiblePlayer(this);

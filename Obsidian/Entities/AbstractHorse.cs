@@ -50,11 +50,14 @@ public class AbstractHorse : Animal, IRideable
         passenger.Pitch = Math.Clamp(PreviousPitch, -90, 90) % 360;
     }
 
-    // Vanilla's horse seat moves up and back with the previous tick's rearing progress.
+    // Vanilla's horse seat moves up and back with the previous tick's rearing progress, scaled with the horse.
     protected override VectorD PassengerOffset(int index, Entity passenger, int passengerCount)
     {
         var seat = base.PassengerOffset(index, passenger, passengerCount);
-        return seat + RotatePassengerAttachment(0.15 * seatRearingProgress, -0.7 * seatRearingProgress);
+        var scale = this.AttributeScale;
+        return seat + RotatePassengerAttachment(
+            0.15 * seatRearingProgress * scale,
+            -0.7 * seatRearingProgress * scale);
     }
 
     // Vanilla's AbstractHorse.getEquipSound: every horse-like mob saddles with the horse's sound.
