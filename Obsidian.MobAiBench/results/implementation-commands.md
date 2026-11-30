@@ -106,3 +106,92 @@ Final required commands, run sequentially after the node candidate:
 
 The required filters include both captured vanilla navigation fixture replays and the navigation concurrency and
 robustness tests. No captures or tests were modified.
+
+`git diff --check`, staging the four evaluator files plus results, and committing exited 0:
+`[perf/mob-ai-search-allocations e75fcc0ae] perf(ai): reuse path nodes within each evaluator`.
+The production source measured by the final benchmark is `e75fcc0aebf98cf4156260997c23b405ce026f04`.
+
+The final default command `dotnet run --project Obsidian.MobAiBench -c Release -- --cpu 30` exited 0:
+
+```text
+ms/tick,1.9973,0.0456,1.9472,2.0930
+search_ms/tick,0.6555,0.0098,0.6406,0.6727
+bytes/tick,385572.2006,0.3140,385572.0760,385572.9120
+search_bytes/tick,21122.7320,0.0000,21122.7320,21122.7320
+```
+
+A PowerShell assertion of all seven final rows exited 0: seven fingerprints `c89537d451dd1c7f` and
+seven `21.8405` searches/tick. Overall allocation falls 51.63%; navigation allocation falls 90.29%.
+The contiguous navigation timing is 9.7% above the early baseline, which triggered an additional alternating
+original-baseline/combined-final check rather than dismissing the discrepancy as noise.
+
+For that additional check, `git diff 691f229f6 --output=.artifacts/all-allocation-changes.patch -- <the eight
+owned production files>` and `git restore --source=691f229f6 -- <the same files>` exited 0. The original source
+was rebuilt into `before`; `git apply .artifacts/all-allocation-changes.patch` restored the exact final source
+before any further work. `after` is the preserved accepted node-candidate Release output. No branch or checkout
+was created for this check.
+
+The original-baseline build exited 0 (`144 Warning(s)`, `0 Error(s)`). `Compare.ps1` with prefix
+`Obsidian.MobAiBench/results/paired-06-combined` exited 0; all fourteen samples retained the recorded
+fingerprint and search count. Original → combined means (sample SD):
+
+```text
+ms/tick: 1.9763 (0.0707) -> 2.0157 (0.2273)
+search_ms/tick: 0.5837 (0.0126) -> 0.6285 (0.0331)
+bytes/tick: 797108.7900 (0) -> 385572.1100 (0)
+search_bytes/tick: 217519.2800 (0) -> 21122.7300 (0)
+```
+
+Whole-tick timing is +2.0%, navigation is +7.7%: below the 16%/8% screens, with navigation close to the
+limit. No timing win is claimed. `git diff HEAD --name-only -- Obsidian` then exited 0 with no output,
+confirming the production source was restored exactly.
+
+
+The restored final source was rebuilt with `dotnet build Obsidian.slnx -c Release`, exit 0:
+`567 Warning(s)`; `0 Error(s)`; `Time Elapsed 00:00:13.43`. Build output now contains the final code again.
+The untracked `.artifacts` directory contains local build/test logs and binary snapshots, not source changes.
+
+
+## Files changed relative to origin/26.3.x
+
+| Path | Change |
+| --- | --- |
+| `Obsidian.MobAiBench/BenchAccess.cs` | Merged unchanged reflection instrumentation. |
+| `Obsidian.MobAiBench/BenchEvents.cs` | Merged unchanged measurement-window events. |
+| `Obsidian.MobAiBench/Compare.ps1` | Alternate before/after binaries and validate seven samples per revision. |
+| `Obsidian.MobAiBench/Obsidian.MobAiBench.csproj` | Merged unchanged Release benchmark project. |
+| `Obsidian.MobAiBench/ProfileReport.ps1` | Merged unchanged historical trace report tool. |
+| `Obsidian.MobAiBench/Program.cs` | Merged unchanged workload measurement and summary entry point. |
+| `Obsidian.MobAiBench/Scenario.cs` | Merged unchanged fixed terrain, mob workload, schedule and fingerprint. |
+| `Obsidian.MobAiBench/TickContext.cs` | Merged unchanged synchronous measurement continuation pump. |
+| `Obsidian.MobAiBench/results/baseline-691f229f6-cpu30.txt` | New merged-base seven-run baseline. |
+| `Obsidian.MobAiBench/results/baseline-96deb5138-cpu30.txt` | Merged historical baseline/profile evidence, unchanged. |
+| `Obsidian.MobAiBench/results/baseline-96deb5138-unpinned.txt` | Merged historical baseline/profile evidence, unchanged. |
+| `Obsidian.MobAiBench/results/build-96deb5138.txt` | Merged historical baseline/profile evidence, unchanged. |
+| `Obsidian.MobAiBench/results/candidate-01-collision-cpu30.txt` | Retained initial contiguous collision diagnostic. |
+| `Obsidian.MobAiBench/results/final-cpu30.txt` | Final default seven-run output with the recorded replay fingerprint. |
+| `Obsidian.MobAiBench/results/implementation-commands.md` | Record commands, exits, copied summaries and complete file inventory. |
+| `Obsidian.MobAiBench/results/paired-01-collision-after.txt` | Seven after samples and statistics for the named comparison. |
+| `Obsidian.MobAiBench/results/paired-01-collision-before.txt` | Seven before samples and statistics for the named comparison. |
+| `Obsidian.MobAiBench/results/paired-02-last-chunk-after.txt` | Seven after samples and statistics for the named comparison. |
+| `Obsidian.MobAiBench/results/paired-02-last-chunk-before.txt` | Seven before samples and statistics for the named comparison. |
+| `Obsidian.MobAiBench/results/paired-03-region-after.txt` | Seven after samples and statistics for the named comparison. |
+| `Obsidian.MobAiBench/results/paired-03-region-before.txt` | Seven before samples and statistics for the named comparison. |
+| `Obsidian.MobAiBench/results/paired-04-fluid-after.txt` | Seven after samples and statistics for the named comparison. |
+| `Obsidian.MobAiBench/results/paired-04-fluid-before.txt` | Seven before samples and statistics for the named comparison. |
+| `Obsidian.MobAiBench/results/paired-05-nodes-after.txt` | Seven after samples and statistics for the named comparison. |
+| `Obsidian.MobAiBench/results/paired-05-nodes-before.txt` | Seven before samples and statistics for the named comparison. |
+| `Obsidian.MobAiBench/results/paired-06-combined-after.txt` | Seven after samples and statistics for the named comparison. |
+| `Obsidian.MobAiBench/results/paired-06-combined-before.txt` | Seven before samples and statistics for the named comparison. |
+| `Obsidian.MobAiBench/results/profile-96deb5138-unpinned.txt` | Merged historical baseline/profile evidence, unchanged. |
+| `Obsidian.MobAiBench/results/profile-runs-96deb5138-unpinned.txt` | Merged historical baseline/profile evidence, unchanged. |
+| `Obsidian.slnx` | Merged benchmark project entry. |
+| `Obsidian/Entities/AI/FlyNodeEvaluator.cs` | Reuse nodes from an evaluator-owned pool. |
+| `Obsidian/Entities/AI/GroundNodeEvaluator.cs` | Reset/reuse path nodes and index floor collision shapes. |
+| `Obsidian/Entities/AI/MobTerrain.cs` | Index collision shapes and store owner-keyed chunk snapshots per thread. |
+| `Obsidian/Entities/AI/NodeEvaluator.cs` | Bounded node pool shared by evaluator implementations through ownership, not shared instances. |
+| `Obsidian/Entities/AI/PathFinder.cs` | Index collision shapes in the legacy surface evaluator. |
+| `Obsidian/Entities/AI/SwimNodeEvaluator.cs` | Reuse nodes from an evaluator-owned pool. |
+| `Obsidian/Entities/Mob.AI.cs` | Keep owner-keyed water/lava value snapshots per thread. |
+| `Obsidian/WorldData/AbstractLevel.cs` | Use a readonly value record in the existing thread-local region cache. |
+| `docs/mob-ai-performance.md` | Record current baseline, candidate and cumulative results, concurrency argument and validation. |

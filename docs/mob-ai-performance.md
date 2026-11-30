@@ -1,8 +1,135 @@
-# Mob AI performance baseline
+# Mob AI performance
 
-The phase 4 baseline uses server code at `96deb5138c9a221858cf27d60ba88c4211f87472`
-on `26.3.x`. No server or API code changes are included. Future performance changes must retain the
-workload and demonstrate a measurable improvement against this revision.
+The current phase 4 comparison uses the navigation code at `cdde23257` on `26.3.x`, merged with
+the benchmark branch `990801874` at `691f229f67379b4f3c24cb5049bbd2035178bd06`. The older
+`96deb5138c9a221858cf27d60ba88c4211f87472` baseline and profile are retained below as historical evidence.
+Their allocation ranking guided the candidates; their numbers are not the acceptance baseline for the new code.
+
+## Current navigation baseline
+
+The existing reflection bindings still resolve after the navigation rewrite. No change to the harness workload,
+seeds, mob counts, request schedule, warm-up, measurement boundaries or instrumentation was necessary.
+On the same Windows/.NET 11 machine and CPU 30, the default seven-run command produced the following
+[baseline output](../Obsidian.MobAiBench/results/baseline-691f229f6-cpu30.txt):
+
+| Metric | Mean | Sample SD |
+| --- | ---: | ---: |
+| Whole tick, ms | 2.0139 | 0.0681 |
+| Timed navigation requests, ms/tick | 0.5973 | 0.0162 |
+| Allocated bytes/tick | 797108.7571 | 0.0136 |
+| Navigation-request bytes/tick | 217519.2840 | 0 |
+| Searches/tick | 21.8405 | 0 |
+
+All seven runs performed 43,681 measured searches, reached 87.51% of requested destinations, and produced
+fingerprint **`c89537d451dd1c7f`**. Every later candidate must reproduce this fingerprint and search count.
+
+## Allocation candidates
+
+Each row below compares one candidate with the preceding accepted source. Release output was copied into two
+local build-artifact directories. [Compare.ps1](../Obsidian.MobAiBench/Compare.ps1) alternated the before and after
+binaries seven times, always before then after, on CPU 30. Each process ran one complete unchanged scenario
+(400 warm-up ticks, 2,000 measured ticks); there are seven samples per revision. Each sample is checked against
+the recorded fingerprint and 21.8405 searches/tick. This separates adjacent measurements from the host drift
+seen in the initial contiguous seven-run collision diagnostic, which is also retained.
+
+Each cell is **before → after**, with sample SD shown after ±. Navigation allocation is deterministic in every
+comparison; whole-process allocation has less than one byte/tick of background variation. Timings of these
+fresh-process pairs should be compared within their row, separately from the default seven-scenario process.
+
+| Candidate | Bytes/tick | Navigation bytes/tick | Whole tick ms, mean ± SD | Navigation ms/tick, mean ± SD | Decision |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Collision-shape indexing | 797108.91 ± 0.31 → 710842.53 ± 0.01 | 217519.28 ± 0 → 216210.61 ± 0 | 3.1501 ± 0.8712 → 2.5410 ± 0.3652 | 0.7702 ± 0.1458 → 0.7034 ± 0.0561 | Keep |
+| Thread-local `LastChunk` value | 710842.53 ± 0 → 573817.41 ± 0 | 216210.61 ± 0 → 130552.23 ± 0 | 1.9668 ± 0.1464 → 1.9626 ± 0.0466 | 0.5961 ± 0.0331 → 0.6322 ± 0.0144 | Keep |
+| `RegionLookup` value | 573817.41 ± 0 → 517561.27 ± 0 | 130552.23 ± 0 → 102935.89 ± 0 | 2.8213 ± 0.8457 → 2.3315 ± 0.1690 | 0.7991 ± 0.1972 → 0.6752 ± 0.0228 | Keep |
+| Thread-local `FluidContact` values | 517561.27 ± 0 → 467385.27 ± 0 | 102935.89 ± 0 → 102935.89 ± 0 | 1.9855 ± 0.0749 → 1.9457 ± 0.0528 | 0.6224 ± 0.0118 → 0.6233 ± 0.0091 | Keep |
+| Evaluator-owned node pool | 467385.27 ± 0 → 385572.11 ± 0 | 102935.89 ± 0 → 21122.73 ± 0 | 1.9341 ± 0.0617 → 1.9070 ± 0.0481 | 0.6181 ± 0.0151 → 0.6132 ± 0.0146 | Keep |
+
+All five candidates reduce allocation and preserve all fourteen paired fingerprints and search counts. None
+exceeds the documented timing-regression screen (about 16% whole tick, 8% navigation). `LastChunk`'s navigation
+mean is 6.1% higher, within that screen, while its whole-tick mean is unchanged. Collision and region comparisons
+include large host-noise outliers; all samples are retained. **No timing improvement is claimed.** Fluid-contact
+caching has no navigation-request allocation reduction in this workload; its reduction is in the whole tick.
+
+Raw before/after evidence:
+
+- Collision: [before](../Obsidian.MobAiBench/results/paired-01-collision-before.txt),
+  [after](../Obsidian.MobAiBench/results/paired-01-collision-after.txt),
+  [contiguous diagnostic](../Obsidian.MobAiBench/results/candidate-01-collision-cpu30.txt).
+- `LastChunk`: [before](../Obsidian.MobAiBench/results/paired-02-last-chunk-before.txt),
+  [after](../Obsidian.MobAiBench/results/paired-02-last-chunk-after.txt).
+- `RegionLookup`: [before](../Obsidian.MobAiBench/results/paired-03-region-before.txt),
+  [after](../Obsidian.MobAiBench/results/paired-03-region-after.txt).
+- `FluidContact`: [before](../Obsidian.MobAiBench/results/paired-04-fluid-before.txt),
+  [after](../Obsidian.MobAiBench/results/paired-04-fluid-after.txt).
+- Nodes: [before](../Obsidian.MobAiBench/results/paired-05-nodes-before.txt),
+  [after](../Obsidian.MobAiBench/results/paired-05-nodes-after.txt).
+
+### Final seven-run check and cumulative timing screen
+
+The final production source is `e75fcc0aebf98cf4156260997c23b405ce026f04`. The unchanged default
+seven-run command produced [this final output](../Obsidian.MobAiBench/results/final-cpu30.txt):
+
+| Metric | Merged baseline mean ± SD | Final mean ± SD |
+| --- | ---: | ---: |
+| Whole tick, ms | 2.0139 ± 0.0681 | 1.9973 ± 0.0456 |
+| Navigation requests, ms/tick | 0.5973 ± 0.0162 | 0.6555 ± 0.0098 |
+| Allocated bytes/tick | 797108.7571 ± 0.0136 | 385572.2006 ± 0.3140 |
+| Navigation-request bytes/tick | 217519.2840 ± 0 | 21122.7320 ± 0 |
+| Searches/tick | 21.8405 ± 0 | 21.8405 ± 0 |
+| Gen 0 collections/run | 95 ± 0 | 46 ± 0 |
+| Gen 1 collections/run | 91 ± 0 | 3 ± 0 |
+| Gen 2 collections/run | 0 ± 0 | 0 ± 0 |
+
+Allocation falls **51.63% overall** and **90.29% inside navigation requests**. All seven final runs have the
+recorded `c89537d451dd1c7f` fingerprint, 43,681 searches and 87.51% reach rate. No workload or capture changed.
+
+The final contiguous navigation timing was 9.7% above the early contiguous baseline, exceeding the 8% screen.
+That triggered an additional seven alternating pairs between the original merged baseline and the combined
+final binary, rather than attributing the discrepancy to noise without a check. All samples and the outlier
+in the final binary's fifth run are retained:
+[original baseline](../Obsidian.MobAiBench/results/paired-06-combined-before.txt),
+[combined final](../Obsidian.MobAiBench/results/paired-06-combined-after.txt).
+
+| Cumulative paired metric | Original baseline mean ± SD | Combined final mean ± SD | Change |
+| --- | ---: | ---: | ---: |
+| Whole tick, ms | 1.9763 ± 0.0707 | 2.0157 ± 0.2273 | +2.0% |
+| Navigation requests, ms/tick | 0.5837 ± 0.0126 | 0.6285 ± 0.0331 | +7.7% |
+| Allocated bytes/tick | 797108.79 ± 0 | 385572.11 ± 0 | -51.63% |
+| Navigation-request bytes/tick | 217519.28 ± 0 | 21122.73 ± 0 | -90.29% |
+
+The cumulative paired result remains within the 16%/8% screens, with navigation close to its limit.
+These changes are accepted for allocation, with no timing-win claim.
+
+The Release solution build passed with 0 errors. The exact requested navigation filter passed 61 tests with
+0 failures using the worktree `.artifacts` path; `MobWanderingReplay` passed all 9 tests with default paths.
+The filters include captured vanilla ground/volume paths and concurrency/robustness coverage. A full
+[command record](../Obsidian.MobAiBench/results/implementation-commands.md) preserves exit codes and key output.
+
+### Concurrency and retention
+
+Shape indexing keeps a local reference to the same immutable list, reads it in the same order, and adds no
+shared state. `LastChunk` uses a thread-static value keyed by terrain owner, tick and chunk coordinates.
+`FluidContact` uses separate thread-static water/lava values keyed by mob, tick and position. Both retain the
+tick-zero bypass and compute a cache miss through the original terrain calls. A reader never accesses another
+thread's mutable cache storage; reentrant calls can replace only the current thread's slot, and owner checks
+prevent cross-mob hits. `RegionLookup` was already thread-static: only its record representation changes, with
+level identity, region key and the volatile region-version check intact.
+
+Each node pool belongs to one evaluator. `PathFinder`'s existing `searching` guard grants the retained evaluator
+to one search; parallel and nested calls get their own evaluator. `Prepare` clears the cell-to-node map and
+restarts the pool; taking a reused node resets every search field. Returned `MobPath` data copies positions and
+types, so it cannot observe later node resets. At most 1,024 nodes are pooled per evaluator. Larger searches
+remain allowed and allocate overflow nodes; retained parent links are cleared at the next `Prepare` so they do
+not preserve overflow chains. Existing dictionaries still hold the last search until their next clear.
+
+### Candidates requiring no code change
+
+Ground, flying, swimming and amphibious search neighbours already fill reusable lists after the navigation
+rewrite. The remaining legacy ground-neighbour iterator is not used by `PathFinder.Run`; the flying start-cell
+iterator is not a neighbour iterator. Neither was changed without evidence from this workload. No entity-range
+query occurs in the current search path; entity-range snapshots used by other mob work remain unchanged.
+No optional new profile was taken. Integer keys, attribute handles, state-id API work and goal constructor
+parameter names remain outside this allocation change. There were no rejected code candidates to revert.
 
 ## Run it
 
@@ -16,8 +143,8 @@ This builds Release and runs seven fresh scenarios, each with 400 warm-up ticks 
 ticks. Building, terrain construction, mob construction, warm-up, forced collections, result formatting
 and world disposal are outside the measured interval. The process exits nonzero if a mob disappears,
 dies, a required instrumentation member changes, or final replay fingerprints differ between runs.
-The full solution check is `dotnet build Obsidian.slnx -c Release`; no test suites are required for this
-benchmark-only change.
+The full solution check is `dotnet build Obsidian.slnx -c Release`; production allocation changes also run the
+focused navigation and wandering replay checks recorded with the implementation results.
 
 `--cpu` restricts this benchmark process to one logical processor on Windows/Linux. Processor 30 is
 the recorded machine's choice; select an available index on another machine, or omit the option for
@@ -89,7 +216,7 @@ the real server normally has no synchronization context. Process-wide tick alloc
 the tracking worker. No application source is instrumented or copied into the benchmark. Private
 setup/timing access is bound once through reflection; renamed members fail at startup.
 
-## Machine and baseline
+## Original machine and baseline
 
 Recorded 2026-11-29 on an AMD Ryzen 9 9950X, 16 cores / 32 logical processors, 61.55 GiB visible
 physical RAM, Windows build 22631, x64. SDK 11.0.100, MSBuild 18.12.2, .NET runtime 11.0.0.
@@ -225,7 +352,7 @@ was about 6.4% lower than the unprofiled baseline, despite identical fingerprint
 and search allocation. That reinforces why sampled allocation shares are diagnostic estimates,
 and why performance/allocation acceptance must use the unprofiled command, not the trace's totals.
 
-## Phase 4 decisions
+## Original phase 4 decisions
 
 | Candidate | Evidence and decision for later implementation |
 | --- | --- |
@@ -240,6 +367,6 @@ cache records; both exceed the individual listed node/iterator candidates. These
 for a separately scoped investigation, not changes made by this benchmark. The workload does not
 exercise `MeleeAttackGoal`'s fallback `new PathFinder`, so it cannot assess or rule out that site.
 
-No candidate is implemented here. Constructor parameter renaming is maintenance only and has no
-performance claim. The full workload, profile filtering and measurement boundaries should remain
-unchanged while comparing phase 4 candidates.
+Those were the original baseline's decisions. The measured allocation changes are recorded above.
+Constructor parameter renaming remains maintenance only and has no performance claim. The full workload,
+profile filtering and measurement boundaries remain unchanged.
