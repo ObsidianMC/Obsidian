@@ -39,6 +39,7 @@ public sealed partial class Creeper : PathfinderMob
             1,
             "minecraft:nearest_attackable_target",
             new NearestAttackableTargetGoal(this, entity => entity is IPlayer));
+        // Vanilla's Creeper.registerGoals: HurtByTargetGoal, alerting no one.
         ai.TargetGoals.Add(2, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
     }
 

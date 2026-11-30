@@ -160,10 +160,11 @@ internal sealed class GuardianAttackGoal(Guardian guardian) : Goal
         guardian.AttackTarget = null;
     }
 
+    // Vanilla's GuardianAttackGoal.stop clears the target: through the event, once the goals have ticked.
     public override void Stop()
     {
         guardian.BeamTarget = 0;
-        guardian.AttackTarget = null;
+        guardian.ClearTarget();
         guardian.SynchronizeMetadata();
     }
 }

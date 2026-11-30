@@ -35,9 +35,7 @@ internal sealed partial class MobSpawner
                 phantom.InitializeAi();
                 if (random.NextSingle() * 3 > phantom.EffectiveDifficulty) break;
 
-                // Set without MobTargetEventArgs: the spawner's tick is synchronous, and the phantom isn't in the
-                // level yet.
-                phantom.AttackTarget = player;
+                // Like vanilla's PhantomSpawner, the phantom joins the level with no target: its target goal picks one.
                 level.SpawnEntity(phantom);
             }
         }

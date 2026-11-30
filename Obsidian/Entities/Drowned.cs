@@ -40,7 +40,16 @@ public sealed partial class Drowned : Zombie
         ai.Goals.Add(7, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
         ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
         ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
-        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        // Vanilla's Drowned.registerGoals: HurtByTargetGoal(Drowned.class) with setAlertOthers(ZombifiedPiglin.class),
+        // which alerts only drowned, as Drowned has no subclass.
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:hurt_by_target",
+            new HurtByTargetGoal(this)
+            {
+                AlertsOthers = true,
+                IgnoresDamageFrom = new HashSet<EntityType> { EntityType.Drowned }
+            });
         ai.TargetGoals.Add(
             2,
             "minecraft:nearest_attackable_target",

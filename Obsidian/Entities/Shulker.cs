@@ -49,7 +49,15 @@ public sealed partial class Shulker : PathfinderMob
     {
         ai.Goals.Add(1, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
         ai.Goals.Add(2, "minecraft:random_look_around", new RandomLookAroundGoal(this));
-        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        // Vanilla's Shulker.registerGoals: HurtByTargetGoal(getClass()) with setAlertOthers().
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:hurt_by_target",
+            new HurtByTargetGoal(this)
+            {
+                AlertsOthers = true,
+                IgnoresDamageFrom = new HashSet<EntityType> { EntityType.Shulker }
+            });
         ai.TargetGoals.Add(
             2,
             "minecraft:nearest_attackable_target",

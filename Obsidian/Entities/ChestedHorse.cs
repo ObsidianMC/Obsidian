@@ -78,6 +78,7 @@ public partial class Llama : ChestedHorse
     {
         base.ConfigureAi(ai);
         ai.Goals.Add(2, "minecraft:llama_spit", new LlamaSpitGoal(this));
+        // Vanilla's Llama.registerGoals: LlamaHurtByTargetGoal, alerting no one.
         ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new AI.HurtByTargetGoal(this));
         ai.TargetGoals.Add(
             2,

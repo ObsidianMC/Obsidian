@@ -4,6 +4,7 @@ using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
 using Obsidian.WorldData;
+using System.Threading;
 
 namespace Obsidian.Entities;
 
@@ -17,18 +18,27 @@ public sealed partial class Bee : FarmAnimal
     private int stingTicks;
     private int searchCooldown;
     private bool hasNectar;
-    private bool harvestTargetPending;
 
-    // Set without MobTargetEventArgs: a hive harvest calls this from its block use's synchronous effects
-    // (BlockUseEffects.After), which have no async path to await the event on.
+    // The player a hive harvest angered the bee at, until the bee's next tick targets them (see TargetHarvester).
+    private IEntity? harvester;
+
+    /// <summary>
+    /// A hive harvest angers the bee at <paramref name="player"/>, as vanilla's <c>BeehiveBlock</c> sets its target.
+    /// The harvest calls this from its block use's synchronous effects, so the bee targets them on its next tick,
+    /// before its goals, through <see cref="API.Events.MobTargetEventArgs"/> as <see cref="TargetReason.Provoked"/>.
+    /// Until then the bee counts as targeted (see <see cref="HasHarvestTarget"/>), and a later harvest's target
+    /// doesn't replace the first.
+    /// </summary>
     internal void TargetHarvester(IEntity player)
     {
         if (HasStung)
             return;
 
-        AttackTarget = player;
-        harvestTargetPending = true;
+        Interlocked.CompareExchange(ref harvester, player, null);
     }
+
+    /// <summary>Whether a hive harvest angered the bee at a player it's yet to target.</summary>
+    internal bool HasHarvestTarget => Volatile.Read(ref harvester) is not null;
 
     internal int CropsGrownSincePollination { get; private set; }
     public Bee() => Type = EntityType.Bee;
@@ -63,7 +73,12 @@ public sealed partial class Bee : FarmAnimal
         ai.Goals.Add(7, "minecraft:bee_grow_crop", new BeeGrowCropGoal(this));
         ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
         ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
-        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        // Vanilla's Bee.registerGoals: BeeHurtByOtherGoal with setAlertOthers(), whose alertOther alerts a bee only
+        // while the hurt bee sees the attacker.
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:hurt_by_target",
+            new HurtByTargetGoal(this) { AlertsOthers = true, Alerts = (_, attacker) => CanSee(attacker) });
     }
 
     protected override async ValueTask TickMobAsync()
@@ -71,9 +86,11 @@ public sealed partial class Bee : FarmAnimal
         await base.TickMobAsync();
         if (MobBitMask.HasFlag(MobBitmask.NoAi))
             return;
-        if (harvestTargetPending)
+        // Cancelled, the bee keeps its target and doesn't get angry.
+        if (Interlocked.Exchange(ref harvester, null) is IEntity player
+            && IsValidTarget(player)
+            && await ChangeTargetAsync(player, TargetReason.Provoked))
         {
-            harvestTargetPending = false;
             AngerTicks = Random.Next(400, 801);
             SynchronizeMetadata();
         }

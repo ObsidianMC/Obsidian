@@ -158,6 +158,7 @@ internal static class FoodHarvest
             (VectorD)use.Position + new VectorD(9, 7, 9));
         var nearby = level.Regions.Values.SelectMany(region => region.Entities.Values).OfType<Bee>()
             .Where(bee => bee.AttackTarget is null
+                && !bee.HasHarvestTarget
                 && Intersects(box, bee.Dimension.CreateBBFromPosition(bee.Position)))
             .OrderBy(bee => bee.EntityId)
             .ToArray();

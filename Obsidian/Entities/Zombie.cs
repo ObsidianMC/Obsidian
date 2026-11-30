@@ -39,6 +39,12 @@ public partial class Zombie : PathfinderMob, IAgeable
     internal override float EyeHeight => (IsBaby ? 0.93f : 1.74f) * this.AttributeScale;
     internal override float MovementSpeed => base.MovementSpeed * (IsBaby ? 1.5f : 1);
 
+    // The types a zombie-family mob's hurt-by goal alerts (see ConfigureAi): vanilla's Zombie class and its
+    // subclasses but zombified piglins for a zombie; null, its own type, for a husk or zombie villager.
+    private static IReadOnlySet<EntityType>? AlertedByHurt(EntityType? type) => type == EntityType.Zombie
+        ? new HashSet<EntityType> { EntityType.Zombie, EntityType.Husk, EntityType.ZombieVillager, EntityType.Drowned }
+        : null;
+
     protected override void ConfigureAi(IAiBuilder ai)
     {
         ((Navigator)Navigator!).CanOpenDoors = CanBreakDoors;
@@ -47,7 +53,13 @@ public partial class Zombie : PathfinderMob, IAgeable
         ai.Goals.Add(7, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 1));
         ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
         ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
-        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        // Vanilla's Zombie.registerGoals: HurtByTargetGoal with setAlertOthers(ZombifiedPiglin.class), which alerts
+        // the mob's class and its subclasses: a zombie alerts husks, zombie villagers and drowned too, but a husk or
+        // zombie villager, whose classes have no subclass, alerts only its own type.
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:hurt_by_target",
+            new HurtByTargetGoal(this) { AlertsOthers = true, AlertedTypes = AlertedByHurt(Type) });
         ai.TargetGoals.Add(
             2,
             "minecraft:nearest_attackable_target",

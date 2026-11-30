@@ -54,11 +54,36 @@ public interface IVanillaGoals
     public MobGoal Panic(float speed = 1.25f);
 
     /// <summary>
-    /// Vanilla's <c>HurtByTargetGoal</c>, for <see cref="IAiBuilder.TargetGoals"/>: the mob targets what hurt it, and
-    /// alerts the mobs of its type nearby, which target it too.
+    /// Vanilla's <c>HurtByTargetGoal</c> with <c>setAlertOthers</c>, for <see cref="IAiBuilder.TargetGoals"/>: the mob
+    /// targets what hurt it, and alerts the mobs of its type nearby, which target it too. The same as
+    /// <see cref="HurtByTarget(bool, IEnumerable{EntityType}?, IEnumerable{EntityType}?)"/> with alerts on.
     /// </summary>
     /// <exception cref="InvalidOperationException">The mob doesn't pathfind.</exception>
     public MobGoal HurtByTarget();
+
+    /// <summary>
+    /// Vanilla's <c>HurtByTargetGoal</c>, for <see cref="IAiBuilder.TargetGoals"/>: the mob targets what hurt it,
+    /// unless it's of a type in <paramref name="ignoreDamageFrom"/>, and, with <paramref name="alertOthers"/>, alerts
+    /// the mobs nearby of the <paramref name="alerted"/> types that have no target, which target it too. Mobs are
+    /// alerted within the mob's follow range across and 10 blocks up and down, as vanilla's are.
+    /// </summary>
+    /// <param name="alertOthers">
+    /// Whether the mob alerts others when it's hurt, as vanilla's <c>setAlertOthers</c> does.
+    /// </param>
+    /// <param name="ignoreDamageFrom">
+    /// Attackers the mob doesn't turn on, vanilla's <c>ignoreDamageFromTheseTypes</c>, like an illager ignoring other
+    /// raiders. Null or empty ignores none.
+    /// </param>
+    /// <param name="alerted">
+    /// The types it alerts. Null alerts the mob's own type. Vanilla's <c>setAlertOthers</c> alerts the mob's class and
+    /// its subclasses except the types it names, so a zombie alerts husks, zombie villagers and drowned but not
+    /// zombified piglins: list the types to alert instead.
+    /// </param>
+    /// <exception cref="InvalidOperationException">The mob doesn't pathfind.</exception>
+    public MobGoal HurtByTarget(
+        bool alertOthers,
+        IEnumerable<EntityType>? ignoreDamageFrom = null,
+        IEnumerable<EntityType>? alerted = null);
 
     /// <summary>
     /// Vanilla's <c>NearestAttackableTargetGoal</c>, for <see cref="IAiBuilder.TargetGoals"/>: now and then the mob
