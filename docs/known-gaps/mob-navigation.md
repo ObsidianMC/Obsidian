@@ -43,6 +43,9 @@ The following boundaries remain:
   specialized neighbor rules and direct-ray corner skipping. When two fractional surface heights share a cell there,
   the volume search keeps the first one. Ground nodes are whole cells, as vanilla's are, so this no longer applies to
   ground searches.
+- Swimming control speed still omits controller-specific factors: vanilla smooth swimming applies an in-water
+  `0.02` factor and `outsideWaterSpeedModifier` out of water, while fish interpolate the stored speed by `0.125`.
+  PR 3's swimming work covers this existing gap.
 - Ground searches approximate `BlockState.isPathfindable(LAND)` from each block's path type and collision shape,
   rather than from each block's own override, when finding an airborne mob's start. Path types themselves come from
   the generated vanilla table. `GroundPathNavigation.setCanWalkOverFences`, which camels use, isn't modeled: no

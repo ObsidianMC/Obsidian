@@ -103,7 +103,7 @@ public class MoveControl(Mob mob)
             Speed = strafeSpeed;
             var strafeFriction = mob.Terrain.GetFriction(mob.Position);
             var strafeAcceleration = mob.InWater || mob.InLava ? 0.02f : mob.MovementFlags.HasFlag(MovementFlags.OnGround) ? strafeSpeed * 0.21600002f / (strafeFriction * strafeFriction * strafeFriction) : 0.02f;
-            Acceleration = movement * (strafeSpeed * strafeAcceleration * 0.98f);
+            Acceleration = movement * (strafeAcceleration * 0.98f);
             return;
         }
         if (wantedPosition is not VectorD target)

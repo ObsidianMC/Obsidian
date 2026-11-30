@@ -30,7 +30,12 @@ internal sealed class VolumeMoveControl(Mob mob) : MoveControl(mob)
         Acceleration = VectorD.Zero;
         base.Stop();
         if (destination is not VectorD target)
+        {
+            // Swimming controls clear their stored speed while waiting; flying controls retain it.
+            if (!mob.FlyingNavigation)
+                Speed = 0;
             return;
+        }
         destination = null;
         var delta = target - mob.Position;
         if (delta.Magnitude < 0.05f)
