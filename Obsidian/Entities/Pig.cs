@@ -20,8 +20,8 @@ public sealed partial class Pig : Animal, IItemSteerable
 
     protected override int GetExperienceReward() => IsBaby ? 0 : Random.Next(1, 4);
     // Vanilla's passenger attachments: 0.86875 up on an adult pig, 0.5 on a baby.
-    private protected override VectorD PassengerAttachmentPoint(int index) =>
-        new(0, (IsBaby ? 0.5f : 0.86875f) * this.AttributeScale, 0);
+    private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount) =>
+        new(0, (IsBaby ? 0.5f : 0.86875f) * (double)this.AttributeScale, 0);
 
     // Vanilla gives a baby pig its own eye height and an adult the default, 85% of its 0.9 height.
     internal override float EyeHeight => (IsBaby ? 0.40625f : 0.9f * 0.85f) * this.AttributeScale;

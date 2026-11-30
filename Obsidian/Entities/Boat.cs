@@ -120,10 +120,13 @@ public partial class Boat : VehicleEntity
 
     // Vanilla's getPassengerAttachmentPoint: two passengers sit front and back, animals a little further forward, at
     // a third of the boat's height (most of a raft's).
-    protected override VectorD PassengerAttachment(int index, Entity passenger)
+    protected override VectorD PassengerAttachment(int index, Entity passenger) =>
+        this.PassengerAttachment(index, passenger, this.Passengers.Count);
+
+    private protected override VectorD PassengerAttachment(int index, Entity passenger, int passengerCount)
     {
         var forward = this.SinglePassengerOffset;
-        if (this.Passengers.Count > 1)
+        if (passengerCount > 1)
         {
             forward = index == 0 ? 0.2f : -0.6f;
             if (passenger is Animal)
@@ -131,7 +134,7 @@ public partial class Boat : VehicleEntity
         }
 
         var height = this.IsRaft ? this.Dimension.Height * 0.8888889f : this.Dimension.Height / 3;
-        return this.Rotated(height, forward);
+        return this.RotatePassengerAttachment(height, forward);
     }
 
     // Vanilla's canAddPassenger: room, and its eyes not under water.

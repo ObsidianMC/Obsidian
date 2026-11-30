@@ -11,6 +11,13 @@ public partial class Horse : AbstractHorse
     protected override bool CanBreedHorse => true;
     public int Variant { get; set; }
 
+    // Vanilla sets the foal's attachment before shrinking its dimensions to 70%.
+    private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount)
+    {
+        var height = this.IsBaby ? (1.6f - 0.125f) * (double)0.7f : 1.44375f;
+        return new VectorD(0, height * this.AttributeScale, 0);
+    }
+
     protected override void FinalizeSpawn() => Variant = Random.Next(7) | Random.Next(5) << 8;
 
     protected override IEntity CreateOffspring(Animal mate)

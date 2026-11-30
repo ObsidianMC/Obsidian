@@ -149,30 +149,16 @@ public abstract class VehicleEntity : Entity, IPlayerInteractable
     /// </summary>
     protected abstract VectorD PassengerAttachment(int index, Entity passenger);
 
+    private protected virtual VectorD PassengerAttachment(int index, Entity passenger, int passengerCount) =>
+        this.PassengerAttachment(index, passenger);
+
     /// <summary>
     /// Whether a source breaks it outright, whatever its damage (vanilla's <c>shouldSourceDestroy</c>).
     /// </summary>
     private protected virtual bool ShouldSourceDestroy(VehicleDamage source) => false;
 
-    // Vanilla's getPassengerRidingPosition less the passenger's vehicle attachment point: a player sits 0.6 blocks
-    // (scaled) below its seat.
-    protected sealed override VectorD PassengerOffset(int index)
-    {
-        var passenger = this.Passengers[index];
-        var seat = this.PassengerAttachment(index, passenger);
-        var scale = passenger.HasAttribute("minecraft:scale")
-            ? Math.Clamp(passenger.GetAttributeValue("minecraft:scale"), 0.0625f, 16f)
-            : 1f;
-
-        return seat - new VectorD(0, passenger is IPlayer ? 0.6 * scale : 0, 0);
-    }
-
-    // Vanilla's Vec3.yRot(-yaw in radians) of an attachment along the vehicle's length.
-    private protected VectorD Rotated(double up, double forward)
-    {
-        var yaw = this.Yaw * Math.PI / 180;
-        return new VectorD(-Math.Sin(yaw) * forward, up, Math.Cos(yaw) * forward);
-    }
+    private protected sealed override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount) =>
+        this.PassengerAttachment(index, passenger, passengerCount);
 
     /// <summary>
     /// Vanilla's <c>hurtServer</c>: the vehicle shakes and takes the damage, breaking once it took enough, or at once

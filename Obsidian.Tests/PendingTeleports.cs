@@ -541,7 +541,7 @@ public sealed partial class PendingTeleports
     {
         internal required Action ReadSeat { get; init; }
 
-        protected override VectorD PassengerOffset(int index)
+        protected override VectorD PassengerOffset(int index, Entity passenger, int passengerCount)
         {
             this.ReadSeat();
             return new VectorD(0, 1, 0);
