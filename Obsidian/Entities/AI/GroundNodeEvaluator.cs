@@ -189,8 +189,11 @@ internal sealed class GroundNodeEvaluator(IPathBody body)
             var (dx, dz) = directions[index];
             var node = FindAcceptedNode(cell.X + dx, cell.Y, cell.Z + dz, jumpSize, height, index, here.Type);
             cardinals[index] = node;
-            if (node is not null && !node.Closed && (node.CostMalus >= 0 || current.CostMalus < 0))
+            if (node is not null && !node.Closed && (node.CostMalus >= 0 || current.CostMalus < 0)
+                && PluginAllowsEdge(current.Position, node.Position))
+            {
                 output.Add(node);
+            }
         }
 
         for (var index = 0; index < directions.Length; index++)
@@ -202,9 +205,34 @@ internal sealed class GroundNodeEvaluator(IPathBody body)
             var x = cell.X + directions[index].X + directions[clockwise].X;
             var z = cell.Z + directions[index].Z + directions[clockwise].Z;
             var diagonal = FindAcceptedNode(x, cell.Y, z, jumpSize, height, index, here.Type);
-            if (diagonal is { Closed: false, CostMalus: >= 0 } && diagonal.Type != PathType.WALKABLE_DOOR)
+            if (diagonal is { Closed: false, CostMalus: >= 0 } && diagonal.Type != PathType.WALKABLE_DOOR
+                && PluginAllowsEdge(current.Position, diagonal.Position))
+            {
                 output.Add(diagonal);
+            }
         }
+    }
+
+    // Native bodies use vanilla's block classification and selective collision checks. A plugin body or terrain
+    // can impose additional clearance rules, so every emitted edge must also pass its occupancy and swept box.
+    private bool PluginAllowsEdge(VectorD from, VectorD to)
+    {
+        if (body is MobPathBody && body.Terrain is MobTerrain)
+            return true;
+
+        var terrain = body.Terrain;
+        var dimension = body.Dimension;
+        if (!terrain.IsFree(dimension.CreateBBFromPosition(to), body.CanOpenDoors))
+            return false;
+
+        var raisedFrom = new VectorD(from.X, Math.Max(from.Y, to.Y), from.Z);
+        var raisedTo = new VectorD(to.X, raisedFrom.Y, to.Z);
+        var fromBounds = dimension.CreateBBFromPosition(raisedFrom);
+        var toBounds = dimension.CreateBBFromPosition(raisedTo);
+        var passage = new BoundingBox(
+            VectorD.Min(fromBounds.Min, toBounds.Min),
+            VectorD.Max(fromBounds.Max, toBounds.Max));
+        return terrain.IsFree(passage, body.CanOpenDoors);
     }
 
     // Vanilla isDiagonalValid(node, side, side): both sides exist and are no higher, neither is a walkable door, a
