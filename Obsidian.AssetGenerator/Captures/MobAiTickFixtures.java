@@ -401,7 +401,8 @@ public final class MobAiTickFixtures {
                 MemoryModuleType.HOME, MemoryModuleType.NEAREST_PLAYERS, MemoryModuleType.GAZE_COOLDOWN_TICKS,
                 MemoryModuleType.TEMPTATION_COOLDOWN_TICKS, MemoryModuleType.PLAY_DEAD_TICKS,
                 MemoryModuleType.ATTACK_COOLING_DOWN, MemoryModuleType.UNIVERSAL_ANGER, MemoryModuleType.IS_IN_WATER,
-                MemoryModuleType.BREEZE_JUMP_TARGET, MemoryModuleType.IS_PREGNANT);
+                MemoryModuleType.BREEZE_JUMP_TARGET, MemoryModuleType.IS_PREGNANT, MemoryModuleType.DANCING,
+                MemoryModuleType.VISIBLE_ADULT_PIGLIN_COUNT);
 
         private final Map<Object, String> names = new java.util.HashMap<>();
         private final java.util.LinkedHashMap<String, GateBehavior<LivingEntity>> gates = new java.util.LinkedHashMap<>();
@@ -514,6 +515,7 @@ public final class MobAiTickFixtures {
                     MemoryModuleType.NEAREST_PLAYERS, java.util.List.<net.minecraft.world.entity.player.Player>of());
                 case "unregistered" -> brain.setMemory(MemoryModuleType.UNIVERSAL_ANGER, true);
                 case "cooling" -> brain.setMemory(MemoryModuleType.ATTACK_COOLING_DOWN, true);
+                case "switch" -> brain.setMemoryWithExpiry(MemoryModuleType.DANCING, true, 1);
                 default -> throw new IllegalArgumentException("Unknown brain action " + kind);
             }
         }
@@ -568,7 +570,24 @@ public final class MobAiTickFixtures {
                 java.util.List.of(
                     Pair.of(new TestTimed(Map.of(), 2, 4, true, null, null, null), 1),
                     Pair.of(new TestTimed(Map.of(), 1, 1, false, null, null, null), 1))), gateSeed + 1);
+            // Shuffled run-one, every child able to start: the weighted order alone picks which one does, and it
+            // writes its index.
+            var weighted = gate("weighted_gate", new GateBehavior<LivingEntity>(
+                Map.of(), java.util.Set.of(),
+                GateBehavior.OrderPolicy.SHUFFLED, GateBehavior.RunningPolicy.RUN_ONE,
+                java.util.List.of(
+                    Pair.of(counted(1), 1),
+                    Pair.of(counted(2), 2),
+                    Pair.of(counted(3), 3))), gateSeed + 2);
             var idleWait = name("idle_wait", new TestTimed(Map.of(), 10, 30, true, null, null, null));
+            // Switches to rest as it starts; the next idle behaviour of its priority still tries to start.
+            var switcher = name("switcher", new TestTimed(
+                Map.of(MemoryModuleType.DANCING, MemoryStatus.VALUE_PRESENT), 1, 1, false, null,
+                body -> body.getBrain().setActiveActivityIfPossible(net.minecraft.world.entity.schedule.Activity.REST),
+                null));
+            var afterSwitch = name("after_switch", new TestTimed(
+                Map.of(MemoryModuleType.DANCING, MemoryStatus.VALUE_PRESENT), 1, 1, false, null, null, null));
+            var restWait = name("rest_wait", new TestTimed(Map.of(), 2, 2, true, null, null, null));
             var panicStart = name("panic_start", new TestTimed(
                 Map.of(MemoryModuleType.IS_PANICKING, MemoryStatus.VALUE_PRESENT), 4, 8, false, null,
                 body -> body.getBrain().setMemory(MemoryModuleType.PLAY_DEAD_TICKS, 7), null) {
@@ -577,15 +596,20 @@ public final class MobAiTickFixtures {
                     return body.getBrain().hasMemoryValue(MemoryModuleType.IS_PANICKING);
                 }
             });
-            var panicHold = name("panic_hold", new TestTimed(Map.of(), 3, 3, true, null, null, null));
+            // Registers play_dead_ticks, so leaving panic erases a present exit memory.
+            var panicHold = name("panic_hold", new TestTimed(
+                Map.of(MemoryModuleType.PLAY_DEAD_TICKS, MemoryStatus.REGISTERED), 3, 3, true, null, null, null));
 
             var activities = java.util.List.of(
                 new ActivityData<LivingEntity>(net.minecraft.world.entity.schedule.Activity.CORE,
                     ImmutableList.of(Pair.of(0, countDown), Pair.of(1, count), Pair.of(1, hold), Pair.of(2, picky),
-                        Pair.of(3, failing), Pair.of(4, ordered)),
+                        Pair.of(3, failing), Pair.of(4, ordered), Pair.of(5, weighted)),
                     java.util.Set.of(), java.util.Set.of()),
                 new ActivityData<LivingEntity>(net.minecraft.world.entity.schedule.Activity.IDLE,
-                    ImmutableList.of(Pair.of(1, idleWait)), java.util.Set.of(), java.util.Set.of()),
+                    ImmutableList.of(Pair.of(1, idleWait), Pair.of(2, switcher), Pair.of(2, afterSwitch)),
+                    java.util.Set.of(), java.util.Set.of()),
+                new ActivityData<LivingEntity>(net.minecraft.world.entity.schedule.Activity.REST,
+                    ImmutableList.of(Pair.of(3, restWait)), java.util.Set.of(), java.util.Set.of()),
                 new ActivityData<LivingEntity>(net.minecraft.world.entity.schedule.Activity.PANIC,
                     ImmutableList.of(Pair.of(0, panicStart), Pair.of(1, panicHold)),
                     java.util.Set.of(Pair.of(MemoryModuleType.IS_PANICKING, MemoryStatus.VALUE_PRESENT)),
@@ -600,6 +624,11 @@ public final class MobAiTickFixtures {
         private static TestTimed pregnant() {
             return new TestTimed(Map.of(MemoryModuleType.IS_PREGNANT, MemoryStatus.VALUE_PRESENT), 1, 1, false,
                 null, null, null);
+        }
+
+        private static TestTimed counted(int index) {
+            return new TestTimed(Map.of(MemoryModuleType.VISIBLE_ADULT_PIGLIN_COUNT, MemoryStatus.REGISTERED), 1, 1,
+                false, null, body -> body.getBrain().setMemory(MemoryModuleType.VISIBLE_ADULT_PIGLIN_COUNT, index), null);
         }
 
         private <T> T name(String name, T behavior) {

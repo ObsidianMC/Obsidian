@@ -1549,22 +1549,29 @@ The one scenario, `test_brain`, hosts the brain on a cow (entity ID 3000) for 60
 each brain tick the capture switches to the first valid of panic and idle. The capture seeds three streams before it
 builds the brain: the mob's random (`seed` 12345), which the sensors' first delays and `picky`'s start check draw
 from; the level's random (`levelSeed` 777), which every timed behaviour's run duration draws from; and each shuffled
-gate's own random (`gateSeed` 4242 for `failing_gate`, 4243 for `ordered_gate`). `buildDraws` holds the build's three
+gate's own random (`gateSeed` 4242 for `failing_gate`, 4243 for `ordered_gate`, 4244 for `weighted_gate`).
+`buildDraws` holds the build's three
 sensor delay draws. The mob's random is replaced after the cow is constructed, so the draws its construction makes,
 such as its UUID, aren't in the trace. Spawn finalization is omitted.
 
 The brain has three sensors, with intervals 20, 40 and 7; the first two write the game time to `heard_bell_time` and
 `last_slept`. Its core activity runs a one-shot cooldown counter, two timed behaviours at the same priority, a timed
 behaviour whose start check draws from the mob, a shuffled run-one gate whose three children never start (so it
-starts and stops each tick, erasing its exit memory) and an ordered try-all gate. Its panic activity is valid while
-`is_panicking` is present and erases `is_panicking` and `play_dead_ticks` when the brain leaves it. The actions set
-memories before a tick's brain tick: times to live of 0, 1, 4, 10 and 100, permanent values, a list set non-empty
-then empty, a write to an unregistered memory, saves at ticks 30 and 45, and a reload at tick 31. A reload packs the
+starts and stops each tick, erasing its exit memory), an ordered try-all gate, and a shuffled run-one gate whose three
+children, weighted 1, 2 and 3, can all start, so the weighted shuffle alone picks the one that does; it writes its
+index to `visible_adult_piglin_count`. Its idle activity has, at one priority, a behaviour that switches the brain to
+rest as it starts, then another that still tries to start in the same pass, as vanilla checks an activity once per
+priority; rest runs a two-tick behaviour. Its panic activity is valid while `is_panicking` is present and erases
+`is_panicking` and `play_dead_ticks` when the brain leaves it; `panic_hold` registers `play_dead_ticks` and
+`panic_start` sets it, so leaving panic erases a present value. The actions set memories before a tick's brain tick:
+times to live of 0, 1, 4, 10 and 100, permanent values, a list set non-empty then empty, a write to an unregistered
+memory, `dancing` for one tick at ticks 17 and 50 (the activity switch), saves at ticks 30 and 45, and a reload at
+tick 31. A reload packs the
 brain through `Brain.Packed.CODEC` and builds a new brain from it, which draws the sensor delays again and seeds new
 gates the same way.
 
 Every `observations` row has the non-core `activity`, the `running` top-level behaviours in the order the brain
-ticks them, 16 `memories` (null when unregistered, `"absent"` when registered and empty, otherwise the value and its
+ticks them, 18 `memories` (null when unregistered, `"absent"` when registered and empty, otherwise the value and its
 `ttl`, null when it never expires), `mobDraws`, `levelDraws` and each gate's `draws` as `[bits, value]` rows, and each
 stream's next signed int, peeked without taking it. A row with an action `save` also has `saved`: the `Brain`
 compound, before that tick's brain tick, as base64 of an unnamed root compound in NBT's binary form.
@@ -1575,5 +1582,6 @@ streams, and reloads by saving the mob's memories, giving it a new store, buildi
 compares the build draws and every field of every tick, and each `saved` compound as parsed NBT (tag types and
 values, compounds in any order, since vanilla writes them in `HashMap` order). It also loads each saved compound into
 a store that registers every key in it except `minecraft:home`, saves it, and checks the result is equal, which
-covers a key kept as raw NBT. It reports every difference and fails once. What the capture leaves unproven is in
+covers a key kept as raw NBT. It reports every difference and fails once. Two runs of the capture produced
+byte-identical fixtures. What the capture leaves unproven is in
 [mob brains](known-gaps/mob-brains.md).

@@ -21,7 +21,11 @@ public partial class Mob : IMob
     /// What the mob remembers: its brain's memories, and the keys plugins registered on it. Tests replace it to
     /// rebuild a brain as a reload would.
     /// </summary>
-    internal MobMemories MemoryStore { get; set; } = new();
+    internal MobMemories MemoryStore
+    {
+        get => field ??= new MobMemories(this);
+        set;
+    }
 
     /// <summary>
     /// The mob's brain, or null for a mob that runs on goals alone.

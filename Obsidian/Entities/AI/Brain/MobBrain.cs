@@ -16,7 +16,8 @@ internal sealed class MobBrain
     private readonly List<BrainSensor> sensors;
 
     // Vanilla's TreeMap of priorities, each a HashMap of activities to their behaviours in insertion order.
-    private readonly SortedDictionary<int, List<(BrainActivity Activity, List<BrainBehavior> Behaviors)>> byPriority = [];
+    private readonly SortedDictionary<int, List<(BrainActivity Activity, List<BrainBehavior> Behaviors)>> byPriority =
+        [];
 
     private readonly Dictionary<BrainActivity, IReadOnlyList<(MemoryKey Key, MemoryState State)>> requirements = [];
     private readonly Dictionary<BrainActivity, IReadOnlyList<MemoryKey>> exitErased = [];
@@ -79,11 +80,7 @@ internal sealed class MobBrain
             sensor.Tick(context);
         }
 
-        foreach (var (activity, behavior) in this.Entries())
-        {
-            if (this.active.Contains(activity) && !behavior.IsRunning)
-                behavior.TryStart(context);
-        }
+        this.StartStopped(context);
 
         // Vanilla collects the running behaviours before ticking any of them.
         foreach (var behavior in this.Running.ToList())
@@ -107,7 +104,40 @@ internal sealed class MobBrain
         }
     }
 
+    /// <summary>
+    /// Switches to <paramref name="activity"/> when its memory conditions hold, or to the default activity when they
+    /// don't, like vanilla's setActiveActivityIfPossible. A behaviour may call it while the brain starts behaviours.
+    /// </summary>
+    public void SetActivityIfPossible(BrainActivity activity)
+    {
+        if (this.RequirementsMet(activity))
+            this.SetActivity(activity);
+        else
+            this.UseDefaultActivity();
+    }
+
     public void UseDefaultActivity() => this.SetActivity(this.defaultActivity);
+
+    // Vanilla's startEachNonRunningBehavior checks whether an activity is active once for each priority it has
+    // behaviours at, then tries every stopped one of them, so a behaviour that switches activity as it starts doesn't
+    // stop the rest of its priority's behaviours from trying.
+    private void StartStopped(in BrainContext context)
+    {
+        foreach (var activities in this.byPriority.Values)
+        {
+            foreach (var (activity, behaviors) in activities)
+            {
+                if (!this.active.Contains(activity))
+                    continue;
+
+                foreach (var behavior in behaviors)
+                {
+                    if (!behavior.IsRunning)
+                        behavior.TryStart(context);
+                }
+            }
+        }
+    }
 
     // Leaving an activity erases its exit memories; its running behaviours stop through their own checks.
     private void SetActivity(BrainActivity activity)

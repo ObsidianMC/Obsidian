@@ -35,6 +35,8 @@ public sealed class BrainTickReplay(ITestOutputHelper output)
 {
     private static readonly BrainActivity Panic = new("panic");
 
+    private static readonly BrainActivity Rest = new("rest");
+
     private static readonly BrainActivity[] ActivityOrder = [Panic, BrainActivity.Idle];
 
     // The memories each row records, in the capture's order.
@@ -56,6 +58,8 @@ public sealed class BrainTickReplay(ITestOutputHelper output)
         VanillaMemories.IsInWater,
         VanillaMemories.BreezeJumpTarget,
         VanillaMemories.IsPregnant,
+        VanillaMemories.Dancing,
+        VanillaMemories.VisibleAdultPiglinCount,
     ];
 
     // The capture's player: new UUID(0, 1).
@@ -204,6 +208,9 @@ public sealed class BrainTickReplay(ITestOutputHelper output)
             case "cooling":
                 memories.Set(VanillaMemories.AttackCoolingDown, true);
                 break;
+            case "switch":
+                memories.Set(VanillaMemories.Dancing, true, 1);
+                break;
             default:
                 throw new InvalidDataException($"Unknown brain action {kind}");
         }
@@ -215,7 +222,7 @@ public sealed class BrainTickReplay(ITestOutputHelper output)
     private static TestBrain Reload(Mob mob, TestBrain previous, long gateSeed)
     {
         var saved = mob.MemoryStore.Save();
-        mob.MemoryStore = new MobMemories();
+        mob.MemoryStore = new MobMemories(mob);
         var rebuilt = new TestBrain(mob, gateSeed);
         mob.MemoryStore.Load(saved);
         rebuilt.TakeGateDraws(previous);
@@ -478,7 +485,8 @@ public sealed class BrainTickReplay(ITestOutputHelper output)
 
     /// <summary>
     /// The capture's test brain (BrainTicks.build): three sensors, a core activity with a one-shot, timed
-    /// behaviours and two gates, an idle activity and a panic activity entered while the mob panics.
+    /// behaviours and three gates, an idle activity with a behaviour that switches to rest as it starts, a rest
+    /// activity, and a panic activity entered while the mob panics.
     /// </summary>
     private sealed class TestBrain
     {
@@ -522,6 +530,15 @@ public sealed class BrainTickReplay(ITestOutputHelper output)
                 ]),
                 gateSeed + 1);
 
+            // Every child can start, so the weighted shuffle alone picks the one that does.
+            var weighted = this.Gate("weighted_gate", new GateBehavior(
+                "weighted_gate",
+                [],
+                [],
+                shuffled: true,
+                runOne: true,
+                [(Counted(1), 1), (Counted(2), 2), (Counted(3), 3)]), gateSeed + 2);
+
             ActivityGraph[] activities =
             [
                 new(BrainActivity.Core,
@@ -532,20 +549,30 @@ public sealed class BrainTickReplay(ITestOutputHelper output)
                         (2, new TestTimed("picky", [], 3, 3) { Check = context => context.Mob.Random.Next(4) == 0 }),
                         (3, failing),
                         (4, ordered),
+                        (5, weighted),
                     ],
                     [],
                     []),
                 new(BrainActivity.Idle,
-                    [(1, new TestTimed("idle_wait", [], 10, 30) { KeepsRunning = true })],
+                    [
+                        (1, new TestTimed("idle_wait", [], 10, 30) { KeepsRunning = true }),
+                        (2, Switcher()),
+                        (2, new TestTimed("after_switch", [(VanillaMemories.Dancing, MemoryState.Present)], 1, 1)),
+                    ],
+                    [],
+                    []),
+                new(Rest,
+                    [(3, new TestTimed("rest_wait", [], 2, 2) { KeepsRunning = true })],
                     [],
                     []),
                 new(Panic,
-                    [(0, PanicStart()), (1, new TestTimed("panic_hold", [], 3, 3) { KeepsRunning = true })],
+                    [(0, PanicStart()), (1, PanicHold())],
                     [(VanillaMemories.IsPanicking, MemoryState.Present)],
                     [VanillaMemories.IsPanicking, VanillaMemories.PlayDeadTicks]),
             ];
 
             this.Brain = new MobBrain(mob, sensors, activities);
+            mob.Brain = this.Brain;
         }
 
         public MobBrain Brain { get; }
@@ -636,6 +663,36 @@ public sealed class BrainTickReplay(ITestOutputHelper output)
         {
             OnStart = context => context.Memories.Set(VanillaMemories.PlayDeadTicks, 7),
             Continues = context => context.Memories.Has(VanillaMemories.IsPanicking)
+        };
+
+        // panic_hold: registers play_dead_ticks, so leaving panic erases a present exit memory.
+        private static TestTimed PanicHold() => new(
+            "panic_hold",
+            [(VanillaMemories.PlayDeadTicks, MemoryState.Registered)],
+            3,
+            3)
+        {
+            KeepsRunning = true
+        };
+
+        // switcher: switches to rest as it starts, while the brain is still starting idle's behaviours.
+        private static TestTimed Switcher() => new(
+            "switcher",
+            [(VanillaMemories.Dancing, MemoryState.Present)],
+            1,
+            1)
+        {
+            OnStart = context => context.Mob.Brain!.SetActivityIfPossible(Rest)
+        };
+
+        // A weighted gate's child: writes its index when it starts.
+        private static TestTimed Counted(int index) => new(
+            $"counted_{index}",
+            [(VanillaMemories.VisibleAdultPiglinCount, MemoryState.Registered)],
+            1,
+            1)
+        {
+            OnStart = context => context.Memories.Set(VanillaMemories.VisibleAdultPiglinCount, index)
         };
 
         private static TestTimed Pregnant(int index) =>

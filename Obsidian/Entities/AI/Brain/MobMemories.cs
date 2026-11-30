@@ -6,18 +6,33 @@ using System.Diagnostics.CodeAnalysis;
 namespace Obsidian.Entities.AI.Brain;
 
 /// <summary>
-/// A mob's memories: each registered key's value and time to live, and the saved entries of keys it hasn't
-/// registered, kept as they were loaded. It reads and writes vanilla's <c>Brain</c> compound.
+/// A mob's memories: each registered key's value and time to live, and the saved entries of keys it can't load,
+/// kept as they were loaded. It reads and writes vanilla's <c>Brain</c> compound.
 /// </summary>
-internal sealed class MobMemories : IMobMemories
+/// <remarks>
+/// <para>
+/// A saved key's value is encoded when it's set, and the compound <see cref="Save"/> returns is rebuilt whenever a
+/// saved value, its time to live or a kept entry changes. Saving only reads that compound, so a save never runs a
+/// codec (a plugin's among them) and never walks the store, whatever locks the saving thread holds.
+/// </para>
+/// <para>
+/// <see cref="VanillaMemories.AttackTarget"/> is the owning mob's <see cref="IMob.Target"/>: reading it reads the
+/// target, and writing it throws, since a target changes only through the mob's cancellable target path.
+/// </para>
+/// </remarks>
+internal sealed class MobMemories(Mob? owner = null) : IMobMemories
 {
     // Vanilla's MemorySlot keeps Long.MAX_VALUE for a value that never expires.
     private const long Permanent = long.MaxValue;
 
     private readonly Dictionary<MemoryKey, Slot> slots = [];
 
-    // Saved entries ({ value, ttl }) of keys not registered here, by identifier, written back as they were.
-    private readonly Dictionary<string, NbtCompound> unknown = new(StringComparer.Ordinal);
+    // Saved entries ({ value, ttl }) not loaded into a slot, by identifier, written back as they were: those of keys
+    // not registered here, registered without a codec, or whose codec couldn't decode them.
+    private readonly Dictionary<string, NbtCompound> kept = new(StringComparer.Ordinal);
+
+    // The Brain compound Save returns, replaced whole on each change and never changed after it's published.
+    private volatile NbtCompound saved = Empty();
 
     /// <summary>
     /// Whether any key is registered.
@@ -29,6 +44,11 @@ internal sealed class MobMemories : IMobMemories
     /// </summary>
     public IEnumerable<MemoryKey> Keys => this.slots.Keys;
 
+    /// <summary>
+    /// Registers <paramref name="key"/>. A kept saved entry of it loads now when the key has a codec that decodes
+    /// it; otherwise the entry stays kept, and is saved back, until one does.
+    /// </summary>
+    /// <exception cref="Exception">The key's codec failed to decode its kept entry, which stays kept.</exception>
     public void Register(MemoryKey key)
     {
         if (this.slots.ContainsKey(key))
@@ -36,21 +56,24 @@ internal sealed class MobMemories : IMobMemories
 
         var slot = new Slot();
         this.slots.Add(key, slot);
-        if (!this.unknown.Remove(key.Identifier, out var saved) || !key.IsSaved)
+        if (!key.IsSaved || !this.kept.TryGetValue(key.Identifier, out var entry))
             return;
 
-        // A value saved before the key was registered loads now.
-        this.Load(key, slot, saved);
+        // A value saved before the key was registered loads now. A codec that throws leaves the entry kept.
+        this.LoadEntry(key, slot, entry);
+        this.kept.Remove(key.Identifier);
+        this.Publish();
     }
 
     public bool IsRegistered(MemoryKey key) => this.slots.ContainsKey(key);
 
-    public bool Has(MemoryKey key) => this.slots.TryGetValue(key, out var slot) && slot.Value is not null;
+    public bool Has(MemoryKey key) => this.Peek(key) is not null;
 
     public bool TryGet<T>(MemoryKey<T> key, [MaybeNullWhen(false)] out T value)
     {
         var slot = this.GetSlot(key);
-        if (slot.Value is T typed)
+        var current = IsAttackTarget(key) ? owner?.Target : slot.Value;
+        if (current is T typed)
         {
             value = typed;
             return true;
@@ -63,7 +86,13 @@ internal sealed class MobMemories : IMobMemories
     /// <summary>
     /// Gets the value of <paramref name="key"/>, or null when it holds none or isn't registered.
     /// </summary>
-    public object? Peek(MemoryKey key) => this.slots.TryGetValue(key, out var slot) ? slot.Value : null;
+    public object? Peek(MemoryKey key)
+    {
+        if (!this.slots.TryGetValue(key, out var slot))
+            return null;
+
+        return IsAttackTarget(key) ? owner?.Target : slot.Value;
+    }
 
     public long? GetTimeToLive(MemoryKey key)
     {
@@ -75,29 +104,50 @@ internal sealed class MobMemories : IMobMemories
 
     public void Set<T>(MemoryKey<T> key, T? value, long timeToLive) => this.SetValue(key, value, timeToLive);
 
-    public void Erase(MemoryKey key)
-    {
-        if (this.slots.TryGetValue(key, out var slot))
-            slot.Clear();
-    }
+    public void Erase(MemoryKey key) => this.SetValue(key, null, Permanent);
 
     /// <summary>
     /// Sets a value of any registered key, or erases it with null or an empty collection, like vanilla's
-    /// Brain.setMemoryInternal. Does nothing when the key isn't registered.
+    /// Brain.setMemoryInternal. Does nothing when the key isn't registered. A saved key's value is encoded here, and
+    /// a codec that throws leaves the old value.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The key is the attack target.</exception>
     public void SetValue(MemoryKey key, object? value, long timeToLive)
     {
+        if (IsAttackTarget(key))
+        {
+            throw new InvalidOperationException(
+                "The attack target memory is the mob's target: set it with IMob.SetTargetAsync.");
+        }
+
         if (!this.slots.TryGetValue(key, out var slot))
             return;
 
         if (value is null || IsEmptyCollection(value))
         {
+            var had = slot.Value is not null;
             slot.Clear();
+            if (had && key.IsSaved)
+                this.Publish();
             return;
+        }
+
+        INbtTag? encoded = null;
+        if (key.IsSaved)
+        {
+            encoded = key.Encode(value);
+            encoded.Name = "value";
         }
 
         slot.Value = value;
         slot.TimeToLive = timeToLive;
+        slot.Encoded = encoded;
+        if (!key.IsSaved)
+            return;
+
+        // The value replaces any entry kept for the key.
+        this.kept.Remove(key.Identifier);
+        this.Publish();
     }
 
     /// <summary>
@@ -106,7 +156,8 @@ internal sealed class MobMemories : IMobMemories
     /// </summary>
     public void Tick()
     {
-        foreach (var slot in this.slots.Values)
+        var savedChanged = false;
+        foreach (var (key, slot) in this.slots)
         {
             if (slot.Value is null || slot.TimeToLive == Permanent)
                 continue;
@@ -115,69 +166,111 @@ internal sealed class MobMemories : IMobMemories
                 slot.Clear();
             else
                 slot.TimeToLive--;
+
+            savedChanged |= key.IsSaved;
         }
+
+        if (savedChanged)
+            this.Publish();
     }
 
     /// <summary>
-    /// Writes vanilla's <c>Brain</c> compound: <c>memories</c> holds each saved key's present value, with its time
-    /// to live when it expires, and the entries of unregistered keys as they were loaded.
+    /// Gets vanilla's <c>Brain</c> compound: <c>memories</c> holds each saved key's present value, with its time to
+    /// live when it expires, and the kept entries. It's shared until the memories next change; don't modify it.
     /// </summary>
-    public NbtCompound Save()
+    public NbtCompound Save() => this.saved;
+
+    /// <summary>
+    /// Loads a saved <c>Brain</c> compound into the registered keys with codecs, replacing their values, and keeps
+    /// every other entry, and any a codec can't decode, to write back. Like vanilla's, a missing <c>ttl</c> never
+    /// expires.
+    /// </summary>
+    public void Load(NbtCompound brain)
+    {
+        this.kept.Clear();
+        if (brain.TryGetTag<NbtCompound>("memories", out var memories))
+        {
+            foreach (var (identifier, tag) in memories)
+            {
+                if (tag is not NbtCompound entry)
+                    continue;
+
+                if (!this.TryLoad(identifier, entry))
+                    this.kept[identifier] = entry;
+            }
+        }
+        this.Publish();
+    }
+
+    private bool TryLoad(string identifier, NbtCompound entry)
+    {
+        if (!MemoryKey.TryGet(identifier, out var key) || !key.IsSaved || !this.slots.TryGetValue(key, out var slot))
+            return false;
+
+        try
+        {
+            this.LoadEntry(key, slot, entry);
+            return true;
+        }
+        catch (Exception)
+        {
+            // Vanilla logs and drops a value its codec can't read; this keeps it as saved instead.
+            return false;
+        }
+    }
+
+    private void LoadEntry(MemoryKey key, Slot slot, NbtCompound entry)
+    {
+        var value = key.Decode(entry["value"]);
+        var timeToLive = entry.TryGetTag<NbtTag<long>>("ttl", out var ttl) ? ttl.Value : Permanent;
+        if (value is null || IsEmptyCollection(value))
+        {
+            slot.Clear();
+            return;
+        }
+
+        // The decoded entry's value is what a save writes back, so the codec doesn't run again.
+        var encoded = entry["value"];
+        slot.Value = value;
+        slot.TimeToLive = timeToLive;
+        slot.Encoded = encoded;
+    }
+
+    // Builds the compound Save returns from the encoded values and the kept entries, then publishes it.
+    private void Publish()
     {
         var memories = new NbtCompound("memories");
         foreach (var (key, slot) in this.slots)
         {
-            if (slot.Value is null || !key.IsSaved)
+            if (slot.Value is null || slot.Encoded is null)
                 continue;
 
             var entry = new NbtCompound(key.Identifier);
-            var value = key.Encode(slot.Value);
-            value.Name = "value";
-            entry.Add("value", value);
+            entry.Add("value", slot.Encoded);
             if (slot.TimeToLive != Permanent)
                 entry.Add("ttl", new NbtTag<long>("ttl", slot.TimeToLive));
 
             memories.Add(key.Identifier, entry);
         }
 
-        foreach (var (identifier, entry) in this.unknown)
+        foreach (var (identifier, entry) in this.kept)
         {
             memories.Add(identifier, entry);
         }
 
         var brain = new NbtCompound("Brain");
         brain.Add("memories", memories);
+        this.saved = brain;
+    }
+
+    private static NbtCompound Empty()
+    {
+        var brain = new NbtCompound("Brain");
+        brain.Add("memories", new NbtCompound("memories"));
         return brain;
     }
 
-    /// <summary>
-    /// Loads a saved <c>Brain</c> compound into the registered keys, replacing their values, and keeps the entries
-    /// of the others for when they're registered. Like vanilla's, a missing <c>ttl</c> never expires.
-    /// </summary>
-    public void Load(NbtCompound brain)
-    {
-        this.unknown.Clear();
-        if (!brain.TryGetTag<NbtCompound>("memories", out var memories))
-            return;
-
-        foreach (var (identifier, tag) in memories)
-        {
-            if (tag is not NbtCompound entry)
-                continue;
-
-            if (MemoryKey.TryGet(identifier, out var key) && this.slots.TryGetValue(key, out var slot) && key.IsSaved)
-                this.Load(key, slot, entry);
-            else
-                this.unknown[identifier] = entry;
-        }
-    }
-
-    private void Load(MemoryKey key, Slot slot, NbtCompound entry)
-    {
-        var value = key.Decode(entry["value"]);
-        var timeToLive = entry.TryGetTag<NbtTag<long>>("ttl", out var ttl) ? ttl.Value : Permanent;
-        this.SetValue(key, value, timeToLive);
-    }
+    private static bool IsAttackTarget(MemoryKey key) => ReferenceEquals(key, VanillaMemories.AttackTarget);
 
     private Slot GetSlot(MemoryKey key) =>
         this.slots.TryGetValue(key, out var slot)
@@ -210,10 +303,14 @@ internal sealed class MobMemories : IMobMemories
 
         public long TimeToLive { get; set; } = Permanent;
 
+        // The value as its key's codec encoded it, or null for a key without one.
+        public INbtTag? Encoded { get; set; }
+
         public void Clear()
         {
             this.Value = null;
             this.TimeToLive = Permanent;
+            this.Encoded = null;
         }
     }
 }

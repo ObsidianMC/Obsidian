@@ -18,7 +18,9 @@ public sealed class BrainRegistriesGenerator : IIncrementalGenerator
     private const string MemoriesFile = "memory_module_types.json";
     private const string SensorsFile = "sensor_types.json";
 
-    // Vanilla's value types and the API types the keys hold instead.
+    // Vanilla's value types and the API types the keys hold instead: the narrowest the API has. Hoglin,
+    // AbstractPiglin, AgeableMob and ItemEntity have no API type of their own, so their keys take any IMob or IEntity
+    // (docs/known-gaps/mob-brains.md).
     private static readonly Dictionary<string, string> types = new()
     {
         ["Void"] = "MemoryFlag",
@@ -31,8 +33,8 @@ public sealed class BrainRegistriesGenerator : IIncrementalGenerator
         ["Vec3"] = "VectorD",
         ["GlobalPos"] = "GlobalPos",
         ["LivingEntity"] = "ILiving",
-        ["Hoglin"] = "ILiving",
-        ["AbstractPiglin"] = "ILiving",
+        ["Hoglin"] = "IMob",
+        ["AbstractPiglin"] = "IMob",
         ["Player"] = "IPlayer",
         ["Entity"] = "IEntity",
         ["ItemEntity"] = "IEntity",

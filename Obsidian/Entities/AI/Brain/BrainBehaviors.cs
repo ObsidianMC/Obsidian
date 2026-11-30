@@ -159,7 +159,9 @@ internal sealed class GateBehavior : BrainBehavior
     public IEnumerable<BrainBehavior> Children => this.children.Select(child => child.Behavior);
 
     public override IEnumerable<MemoryKey> Memories =>
-        this.conditions.Select(condition => condition.Key).Concat(this.children.SelectMany(child => child.Behavior.Memories));
+        this.conditions
+            .Select(condition => condition.Key)
+            .Concat(this.children.SelectMany(child => child.Behavior.Memories));
 
     public override bool TryStart(in BrainContext context)
     {
