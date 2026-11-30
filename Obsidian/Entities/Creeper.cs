@@ -33,7 +33,7 @@ public sealed partial class Creeper : PathfinderMob
             new AvoidEntityGoal(this, entity => entity.Type is EntityType.Ocelot, 6, 1, 1.2f));
         ai.Goals.Add(
             3,
-            "minecraft:avoid_entity/cat",
+            "minecraft:avoid_entity_cat",
             new AvoidEntityGoal(this, entity => entity.Type is EntityType.Cat, 6, 1, 1.2f));
         ai.Goals.Add(4, "minecraft:melee_attack", new MeleeAttackGoal(this));
         ai.Goals.Add(5, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 0.8f));

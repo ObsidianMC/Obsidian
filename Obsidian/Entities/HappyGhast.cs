@@ -183,7 +183,7 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
 
     // Vanilla's checkRestriction: an unleashed, unridden ghast keeps a home where it is, 64 blocks across for an adult
     // without a harness and 32 otherwise, moving it once the ghast strays 16 blocks past it.
-    private void CheckRestriction()
+    internal void CheckRestriction()
     {
         if (LeashHolder is not null || Passengers.Count > 0)
             return;
@@ -224,7 +224,7 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
         return false;
     }
 
-    private void SetStillTimeout(int ticks)
+    internal void SetStillTimeout(int ticks)
     {
         var was = OnStillTimeout;
         stillTimeout = ticks;
@@ -369,9 +369,13 @@ internal sealed class HappyGhastMoveControl(HappyGhast ghast, MoveControl ghastl
         var minimum = (Vector)box.Min.Floor();
         var maximum = (Vector)box.Max.Floor();
         for (var x = minimum.X; x <= maximum.X; x++)
+        {
             for (var y = minimum.Y; y <= maximum.Y; y++)
+            {
                 for (var z = minimum.Z; z <= maximum.Z; z++)
                     yield return new Vector(x, y, z);
+            }
+        }
     }
 
     private static bool Inside(BoundingBox box, Vector position) =>

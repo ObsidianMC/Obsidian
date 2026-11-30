@@ -174,8 +174,10 @@ open is in the known gaps. Problems 20 to 23 are phase 4's.
 ## The API
 
 The API as planned, kept as the record. What shipped differs in places: `NavigationStatus` also has `Cancelled`,
-`IVanillaGoals.HurtByTarget()` takes no `alertSameType` (it always alerts), `IEntity.Navigator` and
-`IEntity.GoalController` stayed on `IEntity` as obsolete members rather than moving to `IMob`, and `IPathfinder` and
+`IVanillaGoals.HurtByTarget()` takes no `alertSameType` and alerts the mob's own type, while the overload
+`HurtByTarget(alertOthers, ignoreDamageFrom, alerted)` can turn alerts off, ignore damage from given types and name
+the types to alert, `IEntity.Navigator` and `IEntity.GoalController` stayed on `IEntity` as obsolete members rather
+than moving to `IMob`, and `IPathfinder` and
 `IPathBody` became obsolete too. The API's XML docs describe what's there.
 
 The rest of the plugin API registers content with a properties record, hangs optional hooks on a behaviour interface

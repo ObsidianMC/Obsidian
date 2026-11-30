@@ -9367,7 +9367,7 @@
                 59,
                 -1
               ],
-              "rawLight": 11
+              "rawLight": 7
             },
             {
               "position": [
@@ -9375,7 +9375,7 @@
                 66,
                 10
               ],
-              "rawLight": 15
+              "rawLight": 0
             },
             {
               "position": [
@@ -9383,7 +9383,7 @@
                 70,
                 7
               ],
-              "rawLight": 15
+              "rawLight": 4
             },
             {
               "position": [
@@ -9391,7 +9391,7 @@
                 65,
                 1
               ],
-              "rawLight": 14
+              "rawLight": 0
             },
             {
               "position": [
@@ -9399,7 +9399,7 @@
                 70,
                 -8
               ],
-              "rawLight": 9
+              "rawLight": 8
             },
             {
               "position": [
@@ -9407,7 +9407,7 @@
                 67,
                 -4
               ],
-              "rawLight": 15
+              "rawLight": 2
             },
             {
               "position": [
@@ -9415,7 +9415,7 @@
                 61,
                 -2
               ],
-              "rawLight": 15
+              "rawLight": 0
             },
             {
               "position": [
@@ -9423,7 +9423,7 @@
                 66,
                 5
               ],
-              "rawLight": 15
+              "rawLight": 0
             },
             {
               "position": [
@@ -9431,7 +9431,7 @@
                 59,
                 5
               ],
-              "rawLight": 15
+              "rawLight": 0
             },
             {
               "position": [
@@ -9439,14 +9439,14 @@
                 59,
                 -6
               ],
-              "rawLight": 15
+              "rawLight": 4
             }
           ],
           "canUse": true,
           "target": [
-            -0.5,
-            66.0,
-            10.5
+            -9.5,
+            70.0,
+            -7.5
           ]
         },
         {
@@ -9974,7 +9974,7 @@
                 70,
                 -4
               ],
-              "rawLight": 15
+              "rawLight": 4
             },
             {
               "position": [
@@ -9982,7 +9982,7 @@
                 61,
                 -3
               ],
-              "rawLight": 15
+              "rawLight": 2
             },
             {
               "position": [
@@ -9990,7 +9990,7 @@
                 59,
                 9
               ],
-              "rawLight": 14
+              "rawLight": 0
             },
             {
               "position": [
@@ -10006,7 +10006,7 @@
                 59,
                 -8
               ],
-              "rawLight": 10
+              "rawLight": 7
             },
             {
               "position": [
@@ -10014,7 +10014,7 @@
                 64,
                 -4
               ],
-              "rawLight": 15
+              "rawLight": 2
             },
             {
               "position": [
@@ -10022,7 +10022,7 @@
                 68,
                 -6
               ],
-              "rawLight": 15
+              "rawLight": 4
             },
             {
               "position": [
@@ -10030,7 +10030,7 @@
                 69,
                 -7
               ],
-              "rawLight": 15
+              "rawLight": 5
             },
             {
               "position": [
@@ -10038,7 +10038,7 @@
                 66,
                 -3
               ],
-              "rawLight": 15
+              "rawLight": 1
             },
             {
               "position": [
@@ -10046,14 +10046,14 @@
                 65,
                 5
               ],
-              "rawLight": 13
+              "rawLight": 1
             }
           ],
           "canUse": true,
           "target": [
-            4.5,
-            70.0,
-            -3.5
+            -9.5,
+            68.0,
+            7.5
           ]
         },
         {
@@ -10341,7 +10341,7 @@
                 68,
                 0
               ],
-              "rawLight": 14
+              "rawLight": 2
             },
             {
               "position": [
@@ -10349,7 +10349,7 @@
                 60,
                 -7
               ],
-              "rawLight": 15
+              "rawLight": 5
             },
             {
               "position": [
@@ -10357,7 +10357,7 @@
                 64,
                 7
               ],
-              "rawLight": 15
+              "rawLight": 0
             },
             {
               "position": [
@@ -10365,7 +10365,7 @@
                 71,
                 6
               ],
-              "rawLight": 15
+              "rawLight": 5
             },
             {
               "position": [
@@ -10373,7 +10373,7 @@
                 65,
                 -6
               ],
-              "rawLight": 11
+              "rawLight": 6
             },
             {
               "position": [
@@ -10389,7 +10389,7 @@
                 64,
                 6
               ],
-              "rawLight": 15
+              "rawLight": 0
             },
             {
               "position": [
@@ -10397,7 +10397,7 @@
                 57,
                 8
               ],
-              "rawLight": 7
+              "rawLight": 6
             },
             {
               "position": [
@@ -10405,7 +10405,7 @@
                 71,
                 8
               ],
-              "rawLight": 15
+              "rawLight": 5
             },
             {
               "position": [
@@ -10413,14 +10413,14 @@
                 63,
                 2
               ],
-              "rawLight": 15
+              "rawLight": 0
             }
           ],
           "canUse": true,
           "target": [
-            0.5,
-            60.0,
-            -6.5
+            -8.5,
+            71.0,
+            3.5
           ]
         },
         {
@@ -10438,7 +10438,7 @@
                 65,
                 7
               ],
-              "rawLight": 8
+              "rawLight": 5
             },
             {
               "position": [
@@ -10446,7 +10446,7 @@
                 64,
                 5
               ],
-              "rawLight": 15
+              "rawLight": 0
             },
             {
               "position": [
@@ -10454,7 +10454,7 @@
                 66,
                 2
               ],
-              "rawLight": 15
+              "rawLight": 0
             },
             {
               "position": [
@@ -10462,7 +10462,7 @@
                 58,
                 -3
               ],
-              "rawLight": 15
+              "rawLight": 2
             },
             {
               "position": [
@@ -10470,7 +10470,7 @@
                 71,
                 -10
               ],
-              "rawLight": 15
+              "rawLight": 8
             },
             {
               "position": [
@@ -10478,7 +10478,7 @@
                 59,
                 9
               ],
-              "rawLight": 15
+              "rawLight": 0
             },
             {
               "position": [
@@ -10486,7 +10486,7 @@
                 67,
                 -5
               ],
-              "rawLight": 13
+              "rawLight": 4
             },
             {
               "position": [
@@ -10494,7 +10494,7 @@
                 60,
                 -10
               ],
-              "rawLight": 15
+              "rawLight": 8
             },
             {
               "position": [
@@ -10502,7 +10502,7 @@
                 57,
                 1
               ],
-              "rawLight": 15
+              "rawLight": 0
             },
             {
               "position": [
@@ -10510,14 +10510,14 @@
                 71,
                 0
               ],
-              "rawLight": 15
+              "rawLight": 5
             }
           ],
           "canUse": true,
           "target": [
-            5.5,
-            64.0,
-            5.5
+            9.5,
+            71.0,
+            -9.5
           ]
         }
       ],
@@ -10788,6 +10788,14 @@
                 -8
               ],
               "rawLight": 15
+            },
+            {
+              "position": [
+                4,
+                64,
+                3
+              ],
+              "rawLight": 15
             }
           ],
           "canUse": true,
@@ -10932,7 +10940,7 @@
                 64,
                 1
               ],
-              "rawLight": 11
+              "rawLight": 15
             },
             {
               "position": [
@@ -10941,21 +10949,13 @@
                 -9
               ],
               "rawLight": 15
-            },
-            {
-              "position": [
-                -4,
-                61,
-                -3
-              ],
-              "rawLight": 0
             }
           ],
           "canUse": true,
           "target": [
-            1.5,
+            -5.5,
             64.0,
-            -8.5
+            1.5
           ]
         },
         {
@@ -18394,6 +18394,14 @@
             },
             {
               "position": [
+                8,
+                61,
+                -1
+              ],
+              "rawLight": 0
+            },
+            {
+              "position": [
                 -3,
                 60,
                 -3
@@ -20973,9 +20981,9 @@
           "tick": 0,
           "canUse": true,
           "target": [
-            -0.5,
-            64.0,
-            -2.5
+            5.5,
+            61.0,
+            0.5
           ]
         }
       ],
@@ -21942,8 +21950,8 @@
         }
       ],
       "mobSeed": 1,
-      "rawLight": 15,
-      "value": "10.5"
+      "rawLight": 14,
+      "value": "10.277778"
     },
     {
       "name": "turtle_fluid",
@@ -21969,7 +21977,7 @@
         }
       ],
       "mobSeed": 1,
-      "rawLight": 15,
+      "rawLight": 14,
       "value": "10.0"
     },
     {
@@ -22032,8 +22040,8 @@
       ],
       "mobSeed": 1,
       "goingHome": true,
-      "rawLight": 15,
-      "value": "0.5"
+      "rawLight": 14,
+      "value": "0.27777773"
     },
     {
       "name": "strider_leaving_lava",
@@ -22146,7 +22154,7 @@
         }
       ],
       "mobSeed": 1,
-      "rawLight": 15,
+      "rawLight": 0,
       "value": "0.0"
     },
     {
@@ -22173,7 +22181,7 @@
         }
       ],
       "mobSeed": 1,
-      "rawLight": 15,
+      "rawLight": 0,
       "value": "0.0"
     },
     {
@@ -23140,8 +23148,12 @@
           "target": null
         },
         {
-          "canUse": false,
-          "target": null
+          "canUse": true,
+          "target": [
+            -2,
+            64,
+            9
+          ]
         },
         {
           "canUse": false,
@@ -23376,8 +23388,12 @@
           "target": null
         },
         {
-          "canUse": false,
-          "target": null
+          "canUse": true,
+          "target": [
+            -2,
+            64,
+            9
+          ]
         },
         {
           "canUse": false,
@@ -23406,8 +23422,12 @@
       "calls": 12,
       "observations": [
         {
-          "canUse": false,
-          "target": null
+          "canUse": true,
+          "target": [
+            -6,
+            64,
+            10
+          ]
         },
         {
           "canUse": false,
@@ -23587,7 +23607,11 @@
           11.5
         ],
         null,
-        null,
+        [
+          -1.5,
+          64.0,
+          9.5
+        ],
         null
       ],
       "nextRandom": -1989995076
@@ -23975,11 +23999,20 @@
       ],
       "goingHomeAfterStart": true,
       "travelPosAfterStart": null,
-      "tickLight": [],
+      "tickLight": [
+        {
+          "position": [
+            6,
+            64,
+            7
+          ],
+          "rawLight": 15
+        }
+      ],
       "moveTarget": null,
       "stuck": true,
       "canContinue": false,
-      "nextRandom": 1518986779
+      "nextRandom": -1546966009
     },
     {
       "name": "go_home_near",

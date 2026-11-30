@@ -746,7 +746,21 @@ public final class MobWanderingFixtures {
                 }
             }
         }
+        forgetPathTypes(level);
         settleLight(level);
+    }
+
+    // The level caches each block's path type, and only a block update in a block-ticking chunk forgets it. The
+    // prepared chunks aren't ticking, so without this a case would read the path types an earlier case left.
+    private static void forgetPathTypes(ServerLevel level) {
+        var cache = level.getPathTypeCache();
+        for (int x = -16; x <= 24; x++) {
+            for (int z = -16; z <= 24; z++) {
+                for (int y = 56; y <= 80; y++) {
+                    cache.invalidate(new BlockPos(x, y, z));
+                }
+            }
+        }
     }
 
     // The server light engine applies block changes on its own executor. Waiting for every queued task around the

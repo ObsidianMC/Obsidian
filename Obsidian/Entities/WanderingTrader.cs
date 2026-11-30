@@ -38,12 +38,12 @@ public sealed partial class WanderingTrader : AgeableMob
         // Vanilla's WanderingTrader.registerGoals: an avoid goal for each threat class, all ahead of panic at the same
         // priority, so the first that can start takes the move control.
         AddAvoid(ai, "minecraft:avoid_entity", entity => entity is Zombie, 8);
-        AddAvoid(ai, "minecraft:avoid_entity/evoker", entity => entity.Type is EntityType.Evoker, 12);
-        AddAvoid(ai, "minecraft:avoid_entity/vindicator", entity => entity.Type is EntityType.Vindicator, 8);
-        AddAvoid(ai, "minecraft:avoid_entity/vex", entity => entity.Type is EntityType.Vex, 8);
-        AddAvoid(ai, "minecraft:avoid_entity/pillager", entity => entity.Type is EntityType.Pillager, 15);
-        AddAvoid(ai, "minecraft:avoid_entity/illusioner", entity => entity.Type is EntityType.Illusioner, 12);
-        AddAvoid(ai, "minecraft:avoid_entity/zoglin", entity => entity.Type is EntityType.Zoglin, 10);
+        AddAvoid(ai, "minecraft:avoid_entity_evoker", entity => entity.Type is EntityType.Evoker, 12);
+        AddAvoid(ai, "minecraft:avoid_entity_vindicator", entity => entity.Type is EntityType.Vindicator, 8);
+        AddAvoid(ai, "minecraft:avoid_entity_vex", entity => entity.Type is EntityType.Vex, 8);
+        AddAvoid(ai, "minecraft:avoid_entity_pillager", entity => entity.Type is EntityType.Pillager, 15);
+        AddAvoid(ai, "minecraft:avoid_entity_illusioner", entity => entity.Type is EntityType.Illusioner, 12);
+        AddAvoid(ai, "minecraft:avoid_entity_zoglin", entity => entity.Type is EntityType.Zoglin, 10);
         ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 0.5f));
         ai.Goals.Add(2, "minecraft:trader_wander", new TraderWanderGoal(this));
         ai.Goals.Add(7, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 0.35f));
