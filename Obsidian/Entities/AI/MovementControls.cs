@@ -1,4 +1,45 @@
+using Obsidian.API.AI;
+
 namespace Obsidian.Entities.AI;
+
+internal sealed class MobControls(Mob mob) : IMobControls
+{
+    public void LookAt(VectorD position, float maxYawChange = 10, float maxPitchChange = 40)
+    {
+        if (!double.IsFinite(position.X) || !double.IsFinite(position.Y) || !double.IsFinite(position.Z))
+            throw new ArgumentOutOfRangeException(nameof(position));
+        if (!float.IsFinite(maxYawChange) || maxYawChange < 0)
+            throw new ArgumentOutOfRangeException(nameof(maxYawChange));
+        if (!float.IsFinite(maxPitchChange) || maxPitchChange < 0)
+            throw new ArgumentOutOfRangeException(nameof(maxPitchChange));
+
+        mob.LookControl.LookAt(position, maxYawChange, maxPitchChange);
+    }
+
+    public void LookAt(IEntity entity) => mob.LookControl.LookAt(entity);
+
+    public void Jump() => mob.JumpControl.Jump();
+
+    public void MoveTo(VectorD position, float speed = 1)
+    {
+        if (!double.IsFinite(position.X) || !double.IsFinite(position.Y) || !double.IsFinite(position.Z))
+            throw new ArgumentOutOfRangeException(nameof(position));
+        if (!float.IsFinite(speed) || speed < 0)
+            throw new ArgumentOutOfRangeException(nameof(speed));
+
+        mob.MoveControl.MoveTo(position, speed);
+    }
+
+    public void Strafe(float forward, float sideways)
+    {
+        if (!float.IsFinite(forward))
+            throw new ArgumentOutOfRangeException(nameof(forward));
+        if (!float.IsFinite(sideways))
+            throw new ArgumentOutOfRangeException(nameof(sideways));
+
+        mob.MoveControl.Strafe(forward, sideways);
+    }
+}
 
 public class MoveControl(Mob mob)
 {

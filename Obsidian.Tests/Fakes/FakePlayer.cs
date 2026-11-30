@@ -98,7 +98,9 @@ public sealed class FakePlayer : IPlayer
 
     public ILevel Level => throw new NotImplementedException();
 
+#pragma warning disable CS0618 // Supports the legacy path-search contract.
     public INavigator Navigator { get => throw new NotImplementedException(); set => throw new NotImplementedException(); }
+#pragma warning restore CS0618
 #pragma warning disable CS0618 // Implements the obsolete IEntity.GoalController.
     public IGoalController GoalController { get => throw new NotImplementedException(); set => throw new NotImplementedException(); }
 #pragma warning restore CS0618

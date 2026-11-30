@@ -1,12 +1,20 @@
 # Mob AI API
 
-**Status:** phase 1 of the [mob AI plan](../mob-ai-api-plan.md) is done without its navigation half; the rest waits
-on the plan's later phases.
+**Status:** phase 1, its navigation API half and phase 2 navigation parity of the
+[mob AI plan](../mob-ai-api-plan.md) are done; the remaining items below wait on later work.
 
-- Plugins have no navigation API of their own: `IMobNavigation`, `IMob.Navigation`, `IMob.Controls`,
-  `IAiBuilder.Navigation` and `PathRules` come after the plan's phase 2, which reworks `Navigator`. Until then
-  `IEntity.Navigator` (`INavigator`) is what plugins have, with its public `Navigator()` constructor and
-  `IsNavigating` setter.
+- `IMobNavigation`, `IMob.Navigation`, `IMob.Controls`, `IAiBuilder.Navigation` and `PathRules` are available,
+  including `MoveToAsync` cancellation on replacement, stop, token cancellation, removal, level change and plugin
+  unload. The detached public `Navigator()` constructor and public `IsNavigating` setter are gone.
+- `PathRules` has no independent `CanPassDoors` flag. Obsidian always passes open doors, matching vanilla's
+  default; its evaluator cannot disable that separately. `CanOpenDoors` controls closed wooden doors. Mobs without
+  a pathfinding body expose navigation but return no path; they cannot set a path-node malus.
+- `PathRules` applies to ground searches only. Flying and underwater swimming volume searches ignore node malus
+  (including -1), door settings, floating and fall limits; they use collision and fluid clearance. Honouring those
+  settings needs separate volume-search work and parity validation.
+- Navigation ownership is the plugin call active when `MoveToAsync` starts, independent of how its ValueTask is
+  awaited or bridged with `AsTask`. A move started without a known plugin call is cancelled on every plugin unload.
+  Cancellation runs before active plugin calls drain, so an unloading command awaiting a paused move can finish.
 - `MobTargetEventArgs` fires for `IMob.SetTargetAsync`, the target goals, and the targeting species do on their own
   (see [the plugin guide](../plugin-content.md#ai)). These target changes still bypass it:
   - A bee that a hive harvest angers: the harvest sets the target from its block use's synchronous effects.
@@ -32,5 +40,10 @@ on the plan's later phases.
   goal picks one again.
 - A handler that calls `SetTargetAsync` on the same mob during that mob's own target event is overridden: the
   outer change, if not cancelled, sets its target when the event returns.
-- The obsolete `IGoal`, `IGoalController` and `IEntity.GoalController` stay until the plan's open question 4 is
-  settled.
+- The obsolete `IGoal`, `IGoalController`, `IEntity.GoalController`, `INavigator`, `IPathfinder`, `IPathBody` and
+  `IEntity.Navigator` stay until the plan's open question 4 is settled.
+- Movement and navigation speeds must be finite and not negative, but have no upper bound, as vanilla's speed
+  modifiers have none. A huge speed, such as `1e30f`, overflows the mob's acceleration.
+- A plugin unloading while the mob's navigation tick runs cancels its pending `MoveToAsync` at once, but the await
+  resumes only when that tick returns. A plugin callback that blocks inside the tick delays it, as it delays the
+  level's tick.

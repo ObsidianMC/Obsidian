@@ -10,6 +10,9 @@ namespace Obsidian.API.AI;
 /// </remarks>
 public interface IAiBuilder
 {
+    /// <summary>Gets the mob's path rules, also available through IMob.Navigation.Rules.</summary>
+    public PathRules Navigation { get; }
+
     /// <summary>
     /// Gets the goals that move and act for the mob (see <see cref="IMob.Goals"/>).
     /// </summary>

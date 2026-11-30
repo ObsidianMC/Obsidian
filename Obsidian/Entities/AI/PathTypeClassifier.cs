@@ -26,7 +26,8 @@ internal static class PathTypeClassifier
         if (!cache.TryGetValue(cell, out var type))
         {
             type = ComputeStatic(terrain, x, y, z);
-            cache.Add(cell, type);
+            // A plugin's block read can search again and classify this cell first; the terrain is the same, so is its type.
+            cache.TryAdd(cell, type);
         }
 
         return type;
@@ -135,7 +136,9 @@ internal static class PathTypeClassifier
     }
 
     /// <summary>The body's malus for a server path type.</summary>
+#pragma warning disable CS0618 // Supports the legacy path-search contract.
     private static float Malus(IPathBody body, PathType type) => body.Malus(PathNodeMapping.ToPublic(type));
+#pragma warning restore CS0618
 
     /// <summary>
     /// Vanilla <c>getPathTypeOfMob</c>: classifies a node from every cell of the mob's bounding box at that position,
@@ -143,7 +146,9 @@ internal static class PathTypeClassifier
     /// a mob wider than one block treats a node whose own cell is less costly than its box as
     /// <see cref="PathType.BIG_MOBS_CLOSE_TO_DANGER"/>.
     /// </summary>
+#pragma warning disable CS0618 // Supports the legacy path-search contract.
     public static PathType ForNode(IPathBody body, Vector node)
+#pragma warning restore CS0618
     {
         var canOpenDoors = body.CanOpenDoors;
         var sizeX = (int)MathF.Floor(body.Dimension.Width + 1);
@@ -226,7 +231,9 @@ internal static class PathTypeClassifier
     private static readonly int PathTypeCount = Enum.GetValues<PathType>().Length;
 
     // Vanilla checks the mob's own block and the block below for rails.
+#pragma warning disable CS0618 // Supports the legacy path-search contract.
     private static bool IsRailAtMob(IPathBody body)
+#pragma warning restore CS0618
     {
         var x = (int)Math.Floor(body.Position.X);
         var y = (int)Math.Floor(body.Position.Y);

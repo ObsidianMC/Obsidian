@@ -89,6 +89,11 @@ public partial class Mob : IMob
     public MoveControl MoveControl { get; protected set; }
     public LookControl LookControl { get; }
     public JumpControl JumpControl { get; } = new();
+    private Navigator? navigation;
+    private IMobControls? controls;
+    internal Navigator NavigationBackend => navigation ??= Navigator as Navigator ?? new Navigator(this);
+    public IMobNavigation Navigation => NavigationBackend;
+    public IMobControls Controls => controls ??= new MobControls(this);
     private readonly GoalSelector goals = new();
     private bool initialized;
 
@@ -196,7 +201,7 @@ public partial class Mob : IMob
                 Terrain = new MobTerrain(Level);
                 goals.Cancel();
                 TargetGoals.Cancel();
-                (Navigator as Navigator)?.Reset();
+                NavigationBackend.Reset();
                 hasSentPosition = false;
             }
             return;
@@ -208,7 +213,7 @@ public partial class Mob : IMob
         BoundingBox = Dimension.CreateBBFromPosition(Position);
         GoalController ??= goals;
         if (this is PathfinderMob pathfinder)
-            Navigator ??= new Navigator(pathfinder);
+            Navigator ??= NavigationBackend;
         if (FlyingNavigation || SwimmingNavigation)
             MoveControl = new VolumeMoveControl(this);
         initialized = true;
@@ -228,6 +233,7 @@ public partial class Mob : IMob
     /// </summary>
     internal override void ReleasePluginObjects(AssemblyLoadContext context)
     {
+        navigation?.ReleasePendingMove(context);
         goals.RemoveGoalsFrom(context);
         TargetGoals.RemoveGoalsFrom(context);
 
@@ -238,11 +244,13 @@ public partial class Mob : IMob
 
         if (IsFrom(Navigator, context))
         {
-            // The built-in goals set canFloat on the navigator they were built for; keep that setting on the replacement.
-            var canFloat = (Navigator as Navigator)?.CanFloat ?? false;
-            Navigator = this is PathfinderMob pathfinder ? new Navigator(pathfinder) { CanFloat = canFloat } : null;
+            // Restore the same backend that the new API and tick use, including its existing path rules.
+            Navigator = this is PathfinderMob ? NavigationBackend : null;
         }
     }
+
+    // May run before plugin calls drain and outside the tick. Only completion ownership is changed here.
+    internal void ReleasePendingNavigation(AssemblyLoadContext context) => navigation?.ReleasePendingMove(context);
 
     /// <summary>
     /// Adds the mob's own goals, once, as its AI starts: to <see cref="IAiBuilder.Goals"/> (vanilla's goal selector)
@@ -658,7 +666,7 @@ public partial class Mob : IMob
             goals.Cancel();
             TargetGoals.Cancel();
             ActionGoals.Cancel();
-            (Navigator as Navigator)?.Stop();
+            NavigationBackend.Stop();
             MoveControl.Stop();
         }
         else
@@ -673,7 +681,15 @@ public partial class Mob : IMob
 
             if (GoalController is GoalSelector selector)
                 await selector.TickAsync(updateSelection);
-            (Navigator as Navigator)?.Tick();
+            var navigator = NavigationBackend;
+            try
+            {
+                navigator.Tick();
+            }
+            finally
+            {
+                navigator.CompleteTick();
+            }
             MoveControl.Tick();
             LookControl.Tick();
         }
@@ -713,7 +729,7 @@ public partial class Mob : IMob
             if (Level is AbstractLevel level && !level.TryMoveEntity(this, oldPosition, position))
             {
                 Motion = VectorD.Zero;
-                (Navigator as Navigator)?.Stop();
+                NavigationBackend.Stop();
                 return;
             }
 
@@ -805,7 +821,7 @@ public partial class Mob : IMob
         Motion = VectorD.Zero;
         fallDistance = 0;
         MovementFlags = MovementFlags.OnGround;
-        (Navigator as Navigator)?.Stop();
+        NavigationBackend.Stop();
         SynchronizeTeleport();
     }
 
@@ -1054,7 +1070,7 @@ public partial class Mob : IMob
         IsRemoved = true;
         goals.Cancel();
         TargetGoals.Cancel();
-        (Navigator as Navigator)?.Reset();
+        NavigationBackend.Reset();
         await base.RemoveAsync();
     }
 
@@ -1105,7 +1121,7 @@ public partial class Mob : IMob
         }
         goals.Cancel();
         TargetGoals.Cancel();
-        (Navigator as Navigator)?.Reset();
+        NavigationBackend.Reset();
         SendEntityEvent(3);
         PlayMobSound("death");
         if (Level is AbstractLevel raids) raids.NotifyRaiderKilled(this, source);
