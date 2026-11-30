@@ -13,8 +13,14 @@ public sealed partial class Pig : Animal, IItemSteerable
 
     protected override bool UsesAi => true;
     protected override string? SoundName => "pig";
+
+    // Vanilla's Pig.getEquipSound: a saddle goes on with the pig's own sound.
+    protected override string? GetEquipSound(EquipmentSlot slot, ItemStack item) =>
+        slot == EquipmentSlot.Saddle ? "minecraft:entity.pig.saddle" : base.GetEquipSound(slot, item);
+
     protected override int GetExperienceReward() => IsBaby ? 0 : Random.Next(1, 4);
-    internal override float EyeHeight => (IsBaby ? 0.425f : 0.85f) * this.AttributeScale;
+    // Vanilla gives a baby pig its own eye height and an adult the default, 85% of its 0.9 height.
+    internal override float EyeHeight => (IsBaby ? 0.40625f : 0.9f * 0.85f) * this.AttributeScale;
     public int Variant { get; set; } = 1;
 
     protected override void FinalizeSpawn()

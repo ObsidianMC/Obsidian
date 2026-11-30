@@ -10,6 +10,12 @@ public abstract class FarmAnimal : Animal
     protected virtual float PanicSpeed => 1.25f;
     protected virtual float TemptSpeed => 1.25f;
     protected virtual bool UsesFloatGoal => true;
+
+    /// <summary>
+    /// The priority of the stroll goal. Looking at players and looking around take the two priorities after it, as
+    /// each species' registerGoals in vanilla lays them out.
+    /// </summary>
+    protected virtual int StrollPriority => 6;
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0, Holder.Id: ItemIds.Wheat };
     protected override int GetExperienceReward() => IsBaby ? 0 : Random.Next(1, 4);
 
@@ -27,9 +33,9 @@ public abstract class FarmAnimal : Animal
             TurtleRandomStrollGoal => "minecraft:turtle_random_stroll",
             _ => "minecraft:random_stroll"
         };
-        ai.Goals.Add(6, strollId, stroll);
-        ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
-        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        ai.Goals.Add(StrollPriority, strollId, stroll);
+        ai.Goals.Add(StrollPriority + 1, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
+        ai.Goals.Add(StrollPriority + 2, "minecraft:random_look_around", new RandomLookAroundGoal(this));
     }
 
     protected ValueTask GiveInteractionItemAsync(IPlayer player, InteractionHand hand, Item result) =>

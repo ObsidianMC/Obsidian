@@ -12,6 +12,9 @@ public partial class Cow : FarmAnimal
     // Vanilla's AbstractCow panics at 2.0, which cows and mooshrooms share.
     protected override float PanicSpeed => 2;
 
+    // Vanilla's AbstractCow strolls at 5, with nothing between following its parent and strolling.
+    protected override int StrollPriority => 5;
+
     protected override void FinalizeSpawn() => Variant = GetFarmVariant();
 
     internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand)

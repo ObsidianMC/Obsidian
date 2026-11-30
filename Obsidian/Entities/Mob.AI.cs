@@ -881,6 +881,41 @@ public partial class Mob : IMob
         SynchronizeMetadata();
     }
 
+    /// <summary>
+    /// Vanilla's <c>startUsingItem</c> and <c>stopUsingItem</c> as clients see them: the hand-active flag, which
+    /// draws a bow or lowers a spear.
+    /// </summary>
+    internal void SetHandActive(bool active)
+    {
+        if (LivingBitMask.HasFlag(LivingBitMask.HandActive) == active)
+            return;
+
+        LivingBitMask = active ? LivingBitMask | LivingBitMask.HandActive : LivingBitMask & ~LivingBitMask.HandActive;
+        SynchronizeMetadata();
+    }
+
+    /// <summary>
+    /// Vanilla's <c>Mob.chargeSpeedModifier</c>: how much faster than its rider's own pace the mob carries a rider
+    /// charging with a spear.
+    /// </summary>
+    internal virtual float ChargeSpeedModifier => 1;
+
+    /// <summary>
+    /// Vanilla's <c>Mob.lookAt(entity, yMax, xMax)</c>: turns the mob itself, not its look control, toward the
+    /// target's eyes by at most <paramref name="maxYaw"/> and <paramref name="maxPitch"/> degrees.
+    /// </summary>
+    internal void TurnTowards(IEntity target, float maxYaw, float maxPitch)
+    {
+        var dx = target.Position.X - Position.X;
+        var dz = target.Position.Z - Position.Z;
+        var dy = LookControl.EyePosition(target).Y - EyePosition.Y;
+        var horizontal = Math.Sqrt(dx * dx + dz * dz);
+        var wantedYaw = (float)(AI.JavaMath.Atan2(dz, dx) * LookControl.DegreesPerRadian) - 90.0f;
+        var wantedPitch = (float)-(AI.JavaMath.Atan2(dy, horizontal) * LookControl.DegreesPerRadian);
+        Pitch = LookControl.RotateTowards(Pitch, wantedPitch, maxPitch);
+        Yaw = LookControl.RotateTowards(Yaw, wantedYaw, maxYaw);
+    }
+
     internal bool IsWithinMeleeRange(IEntity target)
     {
         var bounds = Dimension.CreateBBFromPosition(Position);
@@ -1006,8 +1041,10 @@ public partial class Mob : IMob
             MoveControl.ClearInput();
             JumpControl.Consume();
         }
-        else
+        else if (ControllingPassenger is not IPlayer)
         {
+            // Vanilla's isEffectiveAi is false while a player steers the mob, whose client then moves it: the server
+            // runs none of the AI step, and goals that were running stay so until it runs again.
             // Mob.serverAiStep increments even persistent mobs, immediately before sensing and goals.
             NoActionTime++;
             var updateSelection = AiTick <= 1 || (AiTick + EntityId) % 2 == 0;

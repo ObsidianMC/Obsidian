@@ -26,12 +26,7 @@ internal static class RandomPosition
             var candidate = sampled;
             if (land)
             {
-                while (mob.Terrain.GetBlock(candidate)?.IsSolid() == true)
-                {
-                    candidate += Vector.Up;
-                    if (mob.Level is AbstractLevel bounds && bounds.IsOutsideBuildHeight(candidate.Y - 1))
-                        break;
-                }
+                candidate = RiseOutOfSolid(mob, sampled);
                 if (IsWater(mob, candidate))
                     continue;
             }
@@ -63,6 +58,58 @@ internal static class RandomPosition
     {
         var direction = mob.Position - from;
         return FindWithinRadians(mob, horizontal, vertical, direction.X, direction.Z, (float)(Math.PI / 2));
+    }
+
+    /// <summary>
+    /// LandRandomPos.getPosAway with a distance range: ten blocks on land within a quarter turn of away from
+    /// <paramref name="from"/>, between <paramref name="minHorizontal"/> and <paramref name="maxHorizontal"/> away
+    /// (times the square root of two, as vanilla scales it). A mob standing on <paramref name="from"/> draws a random
+    /// direction first. Each attempt draws as <see cref="FindTowards"/>'s do; a block in a solid rises out of it.
+    /// </summary>
+    internal static VectorD? FindAwayOnLand(
+        PathfinderMob mob,
+        double minHorizontal,
+        double maxHorizontal,
+        int vertical,
+        VectorD from)
+    {
+        var direction = mob.Position - from;
+        if (direction.Magnitude == 0)
+            direction = new VectorD(mob.Random.NextDouble() - 0.5, 0, mob.Random.NextDouble() - 0.5);
+
+        VectorD? best = null;
+        var score = double.NegativeInfinity;
+        var restrict = Restricted(mob, maxHorizontal);
+        var center = JavaMath.Atan2(direction.Z, direction.X) - (float)(Math.PI / 2);
+        var radians = (double)(float)(Math.PI / 2);
+
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            var yaw = center + (2.0f * mob.Random.NextSingle() - 1.0f) * radians;
+            var spread = Math.Sqrt(mob.Random.NextDouble());
+            var distance = (minHorizontal + spread * (maxHorizontal - minHorizontal)) * JavaMath.SqrtOfTwo;
+            var x = -distance * Math.Sin(yaw);
+            var z = distance * Math.Cos(yaw);
+            if (Math.Abs(x) > maxHorizontal || Math.Abs(z) > maxHorizontal)
+                continue;
+
+            var y = mob.Random.Next(2 * vertical + 1) - vertical;
+            var sampled = TowardDirection(mob, maxHorizontal, Math.Floor(x), y, Math.Floor(z));
+            if (!Valid(mob, restrict, sampled))
+                continue;
+
+            var landed = RiseOutOfSolid(mob, sampled);
+            if (IsWater(mob, landed) || HasMalus(mob, landed))
+                continue;
+
+            var weight = mob.GetWalkTargetValue(landed);
+            if (!(weight > score))
+                continue;
+
+            score = weight;
+            best = new VectorD(landed.X + 0.5, landed.Y, landed.Z + 0.5);
+        }
+        return best;
     }
 
     /// <summary>
@@ -110,7 +157,7 @@ internal static class RandomPosition
     }
 
     // GoalUtils.mobRestricted: the home limits sampling only while the mob is near enough to it to reach.
-    private static bool Restricted(PathfinderMob mob, int horizontal)
+    private static bool Restricted(PathfinderMob mob, double horizontal)
     {
         if (!mob.HasHome)
             return false;
@@ -123,7 +170,7 @@ internal static class RandomPosition
 
     // RandomPos.generateRandomPosTowardDirection: the offset leans half the range toward the home, then lands on the
     // block holding the mob's position plus the offset.
-    private static Vector TowardDirection(PathfinderMob mob, int horizontal, double x, int y, double z)
+    private static Vector TowardDirection(PathfinderMob mob, double horizontal, double x, int y, double z)
     {
         if (mob.HasHome && horizontal > 1)
         {
@@ -132,6 +179,19 @@ internal static class RandomPosition
             z += (mob.Position.Z > home.Z ? -1 : 1) * mob.Random.NextDouble() * horizontal / 2.0;
         }
         return (Vector)(mob.Position + new VectorD(x, y, z)).Floor();
+    }
+
+    // RandomPos.moveUpOutOfSolid: the first block above a solid one, stopping at the top of the world.
+    private static Vector RiseOutOfSolid(PathfinderMob mob, Vector position)
+    {
+        var candidate = position;
+        while (mob.Terrain.GetBlock(candidate)?.IsSolid() == true)
+        {
+            candidate += Vector.Up;
+            if (mob.Level is AbstractLevel bounds && bounds.IsOutsideBuildHeight(candidate.Y - 1))
+                break;
+        }
+        return candidate;
     }
 
     // GoalUtils.isOutsideLimits, isRestricted and isNotStable, in vanilla's order.
@@ -687,9 +747,20 @@ public sealed class LookAtPlayerGoal(Mob mob, float range) : Goal
         if (mob.Random.NextSingle() >= 0.02f)
             return false;
         player = mob.Level.GetPlayersInRange(mob.Position, range)
-            .Where(target => target.Health > 0 && target.GameMode != GameMode.Spectator)
+            .Where(target => target.Health > 0 && target.GameMode != GameMode.Spectator && !Rides(target))
             .MinBy(target => (target.Position - mob.Position).MagnitudeSquared());
         return player != null;
+    }
+
+    // Vanilla's EntitySelector.notRiding: the mob doesn't look at a player riding it, directly or higher up a stack.
+    private bool Rides(IEntity entity)
+    {
+        for (var vehicle = entity.Vehicle; vehicle is not null; vehicle = vehicle.Vehicle)
+        {
+            if (ReferenceEquals(vehicle, mob))
+                return true;
+        }
+        return false;
     }
 
     public override ValueTask StartAsync()
@@ -1158,6 +1229,10 @@ public class MeleeAttackGoal(PathfinderMob mob, float speed = 1) : NavigationGoa
 public sealed class ZombieAttackGoal(Zombie zombie) : MeleeAttackGoal(zombie)
 {
     private int raiseArmTicks;
+
+    // Vanilla's zombie doesn't follow a target it can't see (MeleeAttackGoal's followingTargetEvenIfNotSeen is
+    // false), so it keeps attacking only while its path lasts, however close the target is.
+    public override bool CanContinue() => zombie.AttackTarget is IEntity { Health: > 0 } && Navigation.IsNavigating;
 
     public override async ValueTask StartAsync()
     {

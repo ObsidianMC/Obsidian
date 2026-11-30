@@ -166,14 +166,45 @@ internal static class VolumeMovement
             body.Terrain.IsInFluid(point, water: true));
 #pragma warning restore CS0618
 
+    /// <summary>
+    /// Moves <paramref name="mob"/> for this tick. A weightless mob out of fluids flies (see <see cref="Fly"/>); any
+    /// other moves as <see cref="EntityMovement.Move(Mob)"/> does, without gravity while it's weightless.
+    /// </summary>
     internal static VectorD Travel(Mob mob, bool weightless)
     {
         var gravity = mob.NoGravity;
         mob.NoGravity |= weightless;
-        if (weightless && !mob.InWater && !mob.InLava)
-            mob.Motion = new VectorD(mob.Motion.X, mob.Motion.Y * (0.91f / 0.98f), mob.Motion.Z);
-        var next = EntityMovement.Move(mob);
+        var next = weightless && !mob.InWater && !mob.InLava ? Fly(mob) : EntityMovement.Move(mob);
         mob.NoGravity = gravity;
+        return next;
+    }
+
+    /// <summary>
+    /// Vanilla's <c>travelFlying</c> in the air: the move takes the whole velocity, and only then does it slow by
+    /// 0.91, vertically as well. Seeds and client positions follow the exact values, so the order has to match.
+    /// Ground friction, jumps and levitation work as in <see cref="EntityMovement.Move(Mob)"/>.
+    /// </summary>
+    private static VectorD Fly(Mob mob)
+    {
+        const float airFriction = 0.91f;
+
+        var velocity = mob.Motion + mob.MoveControl.Acceleration;
+        if (mob.ActivePotionEffects.TryGetValue((int)PotionEffect.Levitation - 1, out var levitation))
+        {
+            velocity.Y += (0.05f * (levitation.EffectData.Amplifier + 1) - velocity.Y) * 0.2f;
+        }
+
+        var grounded = mob.MovementFlags.HasFlag(MovementFlags.OnGround);
+        if (mob.JumpControl.Consume() && grounded && mob.TryJump())
+        {
+            velocity.Y = Math.Max(EntityMovement.JumpPower(mob, mob.Terrain), velocity.Y);
+        }
+
+        var next = EntityMovement.Displace(mob, mob.Terrain, velocity, 0);
+
+        var friction = grounded ? mob.Terrain.GetFriction(mob.Position) * airFriction : airFriction;
+        var moved = mob.Motion;
+        mob.Motion = new VectorD(moved.X * friction, moved.Y * airFriction, moved.Z * friction);
         return next;
     }
 }

@@ -11,6 +11,9 @@ public sealed partial class ZombieHorse : AbstractHorse
     public ZombieHorse() => Type = EntityType.ZombieHorse;
     protected override bool UsesAi => true;
 
+    // Vanilla's ZombieHorse.chargeSpeedModifier: a spear-wielding rider charges at 1.4 times its pace.
+    internal override float ChargeSpeedModifier => 1.4f;
+
     // Vanilla's ZombieHorse.addBehaviourGoals: it floats and follows its food, and never panics.
     protected override void AddBehaviourGoals(IAiBuilder ai)
     {

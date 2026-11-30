@@ -58,10 +58,7 @@ internal static partial class DispenseBehaviors
         mob.GuaranteeDrop(slot);
         mob.PersistenceRequired = true;
 
-        // Vanilla's LivingEntity.onEquipItem: the equip sound, unless the mob is silent, and the game event.
-        if (!mob.Silent)
-            PlayEquipSound(mob, wearable.EquipSound);
-
+        // Vanilla's LivingEntity.onEquipItem: SetEquipment plays the equip sound, and the game event follows.
         level.EmitGameEvent(MobGameEvent.Equip, mob.Position, mob);
         return true;
     }
@@ -89,17 +86,6 @@ internal static partial class DispenseBehaviors
 
         return mob.CanPickUpLoot;
     }
-
-    private static void PlayEquipSound(Mob mob, string sound) =>
-        mob.Level.PacketBroadcaster.BroadcastToLevelInRange(mob.Level, (Vector)mob.Position.Floor(), new SoundPacket
-        {
-            SoundLocation = sound,
-            SoundPosition = new SoundPosition(mob.Position.X, mob.Position.Y, mob.Position.Z),
-            Category = mob.SoundSource,
-            Volume = 1,
-            Pitch = 1,
-            Seed = Globals.Random.NextInt64()
-        });
 
     private sealed class EquipmentBehavior : IDispenseBehavior
     {

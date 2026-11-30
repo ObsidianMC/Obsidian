@@ -33,14 +33,13 @@ public sealed partial class Drowned : Zombie
     internal bool CanAttackNow(IEntity target) => Level.DayTime is < 0 or >= 12000 ||
         Terrain.GetBlock((Vector)(target.Position + new VectorD(0, 0.1f, 0)).Floor())?.RegistryId == BlockIds.Water;
 
-    protected override void ConfigureAi(IAiBuilder ai)
+    // Vanilla's Drowned.addBehaviourGoals, after the turtle egg and look goals of every zombie (Zombie.ConfigureAi).
+    private protected override void AddBehaviourGoals(IAiBuilder ai)
     {
         ai.Goals.Add(1, "minecraft:seek_water", new SeekWaterGoal(this, onlyDuringDay: true));
         ai.Goals.Add(2, "minecraft:drowned_trident", new DrownedTridentGoal(this));
         ai.Goals.Add(2, "minecraft:drowned_melee", new DrownedMeleeGoal(this));
         ai.Goals.Add(7, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
-        ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
-        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
         // Vanilla's Drowned.registerGoals: HurtByTargetGoal(Drowned.class) with setAlertOthers(ZombifiedPiglin.class),
         // which alerts only drowned, as Drowned has no subclass.
         ai.TargetGoals.Add(

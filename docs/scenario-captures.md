@@ -1516,6 +1516,9 @@ The comparison leaves out only what its named exclusions list, each pointing at 
 
 - `step sounds` ([mob step sounds](known-gaps/mob-step-sounds.md)): every `.step`, `.step_wood` and `.gallop` sound
   and the two sound-seed draws each one takes.
+- `player-steered mounts` ([player-steered mounts](known-gaps/player-steered-mounts.md)): `position`, `motion`
+  and `onGround` on ticks where the player is the controlling passenger; the replay then moves Obsidian's mount to
+  vanilla's values, as the client's vehicle move would.
 
 Run the focused replay with an external artifacts directory, for example:
 

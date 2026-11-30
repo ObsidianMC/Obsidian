@@ -42,6 +42,10 @@ public class AbstractHorse : Animal, IRideable
 
     protected override string? SoundName => Type == EntityType.ZombieHorse ? "zombie_horse" : "horse";
 
+    // Vanilla's AbstractHorse.getEquipSound: every horse-like mob saddles with the horse's sound.
+    protected override string? GetEquipSound(EquipmentSlot slot, ItemStack item) =>
+        slot == EquipmentSlot.Saddle ? "minecraft:entity.horse.saddle" : base.GetEquipSound(slot, item);
+
     // Vanilla's AbstractHorse.getAmbientSoundInterval and getSoundVolume.
     protected internal override int AmbientSoundInterval => 400;
 

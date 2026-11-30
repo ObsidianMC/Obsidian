@@ -19,12 +19,13 @@ public sealed partial class ZombifiedPiglin : Zombie
     protected override string? SoundName => "zombified_piglin";
     internal override float MovementSpeed => base.MovementSpeed + (AngerTicks > 0 && !IsBaby ? 0.05f : 0);
 
-    protected override void ConfigureAi(IAiBuilder ai)
+    // Vanilla's ZombifiedPiglin.addBehaviourGoals, after the turtle egg and look goals of every zombie
+    // (Zombie.ConfigureAi). Vanilla's spear goal at 1 is left out until a mob's lowered spear hits (see
+    // docs/known-gaps/mob-spear-hits.md): one in twenty of these piglins holds a spear and would stop attacking.
+    private protected override void AddBehaviourGoals(IAiBuilder ai)
     {
         ai.Goals.Add(2, "minecraft:melee_attack", new MeleeAttackGoal(this));
         ai.Goals.Add(7, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 1));
-        ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
-        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
         ai.TargetGoals.Add(
             1,
             "minecraft:nearest_attackable_target",

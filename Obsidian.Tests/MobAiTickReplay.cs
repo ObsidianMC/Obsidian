@@ -41,7 +41,17 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
     // the same seeds from Obsidian's sound stream, so the seeds of the sounds after them stay comparable.
     private static readonly Exclusion StepSounds = new("step sounds", "docs/known-gaps/mob-step-sounds.md");
 
-    private static readonly Exclusion[] Exclusions = [StepSounds];
+    // Vanilla's server doesn't move a mob a player steers: that player's client does and sends where it went and
+    // whether it's on the ground, and LivingEntity.travelRidden zeroes the server's motion. Obsidian moves a steered
+    // mob on the server. On the ticks a player steers the mob in vanilla's row, the replay leaves out the mob's
+    // position, motion and ground state, then gives Obsidian's mob vanilla's, as the client's vehicle move would, so
+    // the ticks after it compare.
+    private static readonly Exclusion SteeredMounts =
+        new("player-steered mounts", "docs/known-gaps/player-steered-mounts.md");
+
+    private static readonly string[] SteeredFields = ["position", "motion", "onGround"];
+
+    private static readonly Exclusion[] Exclusions = [StepSounds, SteeredMounts];
 
     [Fact]
     public async Task ReplaysCapturedVanillaTicks()
@@ -142,6 +152,7 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
             Assert.Equal(tick, expected["tick"]!.GetValue<int>());
             var actual = Observe(mob, player, trace, soundTrace, tick);
             var skippedSteps = DropStepSounds(expected);
+            var steered = DropSteeredMovement(expected, actual, player.EntityId);
             Compare(
                 JsonSerializer.SerializeToElement(expected),
                 JsonSerializer.SerializeToElement(actual),
@@ -151,6 +162,11 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
             for (var step = 0; step < skippedSteps; step++)
             {
                 soundTrace.NextLong();
+            }
+
+            if (steered is SteeredMove move)
+            {
+                MoveLikeTheClient(mob, move);
             }
         }
         return differences;
@@ -179,6 +195,48 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
             draws.RemoveAt(index * 2);
         }
         return steps.Length;
+    }
+
+    // Where the client of the player steering the mob left it: vanilla's position, motion and ground state.
+    private sealed record SteeredMove(VectorD Position, VectorD Motion, bool OnGround);
+
+    // The player-steered mounts exclusion: on a tick a player steers the mob in vanilla's row, removes the mob's
+    // position, motion and ground state from both rows and returns vanilla's.
+    private static SteeredMove? DropSteeredMovement(
+        JsonObject expected,
+        JsonObject actual,
+        int playerId)
+    {
+        if (expected["controller"]?.GetValue<int>() != playerId)
+            return null;
+
+        var move = new SteeredMove(
+            ReadVector(expected["position"]!),
+            ReadVector(expected["motion"]!),
+            expected["onGround"]!.GetValue<bool>());
+        foreach (var field in SteeredFields)
+        {
+            expected.Remove(field);
+            actual.Remove(field);
+        }
+        return move;
+    }
+
+    private static VectorD ReadVector(JsonNode node)
+    {
+        var values = node.AsArray();
+        return new VectorD(values[0]!.GetValue<double>(), values[1]!.GetValue<double>(), values[2]!.GetValue<double>());
+    }
+
+    private static void MoveLikeTheClient(Mob mob, SteeredMove move)
+    {
+        mob.Position = move.Position;
+        mob.Motion = move.Motion;
+        mob.MovementFlags = move.OnGround
+            ? mob.MovementFlags | MovementFlags.OnGround
+            : mob.MovementFlags & ~MovementFlags.OnGround;
+        typeof(Entity).GetProperty(nameof(Entity.BoundingBox))!
+            .SetValue(mob, mob.Dimension.CreateBBFromPosition(mob.Position));
     }
 
     private static bool IsStepSound(string id) =>

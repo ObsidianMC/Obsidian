@@ -62,11 +62,14 @@ and where to start.
 - [Lightning](lightning.md)
 - [Mob ambient sounds](mob-ambient-sounds.md)
 - [Mob AI API](mob-ai-api.md)
+- [Mob spear hits](mob-spear-hits.md)
 - [Mob step sounds](mob-step-sounds.md)
 - [Movement and swing details](movement-and-swing-details.md)
+- [Player-steered mounts](player-steered-mounts.md)
 - [Plugin entities](plugin-entities.md)
 - [Saved passenger trees and leads](saved-passenger-trees-and-leads.md)
 - [Sleeping and spawn points](sleeping-and-spawn-points.md)
+- [Zombie village goal](zombie-village-goal.md)
 
 ## Server, commands and networking
 

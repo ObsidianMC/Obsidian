@@ -9,6 +9,12 @@ public abstract class Goal : MobGoal
 {
     // Host goals can drop cached targets without Stop callbacks; external plugin goals cannot override this.
     internal virtual bool ForgetEvictedEntities(HashSet<IEntity> removed) => false;
+
+    /// <summary>
+    /// Vanilla's <c>Goal.reducedTickDelay</c>: a delay of <paramref name="ticks"/> counted in selection checks, which
+    /// come every other tick, rounded up.
+    /// </summary>
+    private protected static int ReducedTickDelay(int ticks) => (ticks + 1) / 2;
 }
 
 #pragma warning disable CS0618 // The obsolete IGoalController and IGoal stay as adapters over IGoalSet.

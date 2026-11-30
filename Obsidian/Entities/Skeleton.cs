@@ -305,7 +305,7 @@ internal sealed class BowAttackGoal(Skeleton skeleton) : NavigationGoal(skeleton
             var forward = strafingBackwards ? -0.5f : 0.5f;
             var sideways = strafingClockwise ? 0.5f : -0.5f;
             skeleton.MoveControl.Strafe(forward, sideways);
-            TurnBodyTowards(target);
+            skeleton.TurnTowards(target, 30, 30);
         }
         else
         {
@@ -343,32 +343,14 @@ internal sealed class BowAttackGoal(Skeleton skeleton) : NavigationGoal(skeleton
         attackTime = skeleton.AttackInterval;
     }
 
-    // Vanilla's Mob.lookAt(target, 30, 30): turns the mob itself, not its look control, toward the target's eyes.
-    private void TurnBodyTowards(IEntity target)
-    {
-        var dx = target.Position.X - skeleton.Position.X;
-        var dz = target.Position.Z - skeleton.Position.Z;
-        var dy = LookControl.EyePosition(target).Y - skeleton.EyePosition.Y;
-        var horizontal = Math.Sqrt(dx * dx + dz * dz);
-        var wantedYaw = (float)(AI.JavaMath.Atan2(dz, dx) * LookControl.DegreesPerRadian) - 90.0f;
-        var wantedPitch = (float)-(AI.JavaMath.Atan2(dy, horizontal) * LookControl.DegreesPerRadian);
-        skeleton.Pitch = LookControl.RotateTowards(skeleton.Pitch, wantedPitch, 30);
-        skeleton.Yaw = LookControl.RotateTowards(skeleton.Yaw, wantedYaw, 30);
-    }
-
     // Vanilla's startUsingItem and stopUsingItem, shown to clients as the living entity's hand-active flag.
     private void SetUsingItem(bool use)
     {
-        var was = usingItem;
         usingItem = use;
         ticksUsingItem = 0;
-        if (use)
-            skeleton.LivingBitMask |= LivingBitMask.HandActive;
-        else
-            skeleton.LivingBitMask &= ~LivingBitMask.HandActive;
+
         // Lower the bow on clients too, or it stays drawn after the skeleton gives up its target.
-        if (was != use)
-            skeleton.SynchronizeMetadata();
+        skeleton.SetHandActive(use);
     }
 }
 
