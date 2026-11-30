@@ -1,5 +1,6 @@
 using Obsidian.API.AI;
 using Obsidian.WorldData;
+using System.Threading;
 using Obsidian.WorldData.Fluids;
 
 namespace Obsidian.Entities.AI;
@@ -133,11 +134,11 @@ internal sealed class MobTerrain(ILevel level) : IPathTerrain
         _ => 0.6f
     };
     // The chunk the last block was read from, kept for the rest of the level's tick: a mob reads a few dozen blocks
-    // around it a tick, nearly all from one chunk. Each thread keeps its own value snapshot, keyed by terrain too:
-    // a packet handler and a path search never read or write each other's cache, even without the level lock.
-    [ThreadStatic] private static LastChunk? lastChunk;
+    // around it a tick, nearly all from one chunk, and each read looked the chunk up in the level's regions. It's
+    // replaced whole, as a packet's handler may read the mob's terrain while its tick does.
+    private LastChunk? lastChunk;
 
-    private readonly record struct LastChunk(MobTerrain Terrain, long Tick, int X, int Z, IChunk? Chunk);
+    private sealed record LastChunk(long Tick, int X, int Z, IChunk? Chunk);
 
     public IBlock? GetBlock(Vector position)
     {
@@ -146,13 +147,12 @@ internal sealed class MobTerrain(ILevel level) : IPathTerrain
 
         var (chunkX, chunkZ) = (position.X >> 4, position.Z >> 4);
         var tick = concrete.CurrentTickId;
-        if (tick != 0 && lastChunk is LastChunk last && ReferenceEquals(last.Terrain, this)
-            && last.Tick == tick && last.X == chunkX && last.Z == chunkZ)
+        if (tick != 0 && Volatile.Read(ref lastChunk) is LastChunk last && last.Tick == tick && last.X == chunkX && last.Z == chunkZ)
             return last.Chunk?.GetBlock(position);
 
         var chunk = concrete.GetLoadedChunk(chunkX, chunkZ);
         if (tick != 0)
-            lastChunk = new LastChunk(this, tick, chunkX, chunkZ, chunk);
+            Volatile.Write(ref lastChunk, new LastChunk(tick, chunkX, chunkZ, chunk));
         return chunk?.GetBlock(position);
     }
 
