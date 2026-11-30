@@ -1166,6 +1166,9 @@ public partial class Mob : IMob
         if (fire && FireProof)
             return;
 
+        // The damage type as the hit arrives, as vanilla's damage source fixes it: a plugin's hook may move the mob
+        // out of lava before the hit commits.
+        var damageType = DamageTypeIdentifier(kind, attacker, hit?.DirectSource);
         if (await FilterIncomingDamageAsync(source, amount, kind, hit) is not float filtered)
             return;
 
@@ -1254,7 +1257,7 @@ public partial class Mob : IMob
 
         AcceptedDamageCount++;
         recentDamageKind = kind;
-        recentDamageType = DamageTypeIdentifier(kind, attacker, hit?.DirectSource);
+        recentDamageType = damageType;
         recentDamageTick = Level.LevelData.GameTime;
         if (source is IPlayer player)
         {
