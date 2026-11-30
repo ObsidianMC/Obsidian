@@ -35,8 +35,9 @@
   the dropped target comes back only if nothing else changed the target while the event ran and it is still a valid
   target in the mob's level. Otherwise the mob is left with whatever target it has then, usually none, until a target
   goal picks one again.
-- A handler that calls `SetTargetAsync` on the same mob during that mob's own target event is overridden: the
-  outer change, if not cancelled, sets its target when the event returns.
+- A handler that calls `SetTargetAsync` on the same mob during that mob's own target event is overridden by an
+  uncancelled outer change when its participants remain valid. Deferred goal-stop clears are guarded by a target
+  revision instead: a handler's target change supersedes the pending clear.
 - The obsolete `IGoal`, `IGoalController`, `IEntity.GoalController`, `INavigator`, `IPathfinder`, `IPathBody` and
   `IEntity.Navigator` stay, and keep working, until the 26.3 port ships (the plan's open question 4).
 - Movement and navigation speeds must be finite and not negative, but have no upper bound, as vanilla's speed

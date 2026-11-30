@@ -176,7 +176,7 @@ public sealed class MobTargetAcquisitionEvents
 
         try
         {
-            context.World.Players.TryRemove(first.Uuid, out _);
+            first.Position = Center(30, 0);
             var second = Player(context, Center(6, 0));
             PrepareHive(context.World);
             await HarvestAsync(context, second);
@@ -198,6 +198,208 @@ public sealed class MobTargetAcquisitionEvents
     private sealed class AlwaysSelects : Random
     {
         public override int Next(int maxValue) => 0;
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task AGuardianCanTickAfterItsRestartedAttackLosesTheTarget()
+    {
+        await using var context = CreateServer("guardian-restart");
+        var guardian = (Guardian)context.World.SpawnEntity(Center(0, 0), EntityType.Guardian);
+        var player = Player(context, Center(6, 0));
+        guardian.TargetGoals.Clear();
+        guardian.ActionGoals.Clear();
+        var attack = new GuardianAttackGoal(guardian);
+        guardian.ActionGoals.Add(0, "test:attack", attack);
+        guardian.AttackTarget = player;
+
+        await guardian.ActionGoals.TickAsync();
+        for (var tick = 0; tick < 10; tick++)
+            await attack.TickAsync();
+        Assert.Equal(player.EntityId, guardian.BeamTarget);
+
+        // The close target stops and restarts the attack in one selection pass, before its clear is dispatched.
+        player.Position = guardian.Position + new VectorD(2, 0, 0);
+        await guardian.TickAsync();
+        Assert.Null(guardian.Target);
+        await guardian.ActionGoals.TickAsync(updateSelection: false);
+
+        Assert.Null(guardian.Target);
+        Assert.Equal(0, guardian.BeamTarget);
+    }
+
+    [Theory(Timeout = TestServerFactory.TestTimeout)]
+    [InlineData("removed")]
+    [InlineData("transferred")]
+    [InlineData("unregistered")]
+    [InlineData("dead")]
+    [InlineData("no-ai")]
+    public async Task AHarvestCannotTargetABeeInvalidatedDuringItsEvent(string change)
+    {
+        await using var context = CreateServer("harvest-lifecycle");
+        await using var destination = CreateServer("harvest-destination");
+        PrepareHive(context.World);
+        var bee = (Bee)context.World.SpawnEntity(Center(3, 1), EntityType.Bee);
+        var player = Player(context, Center(6, 0));
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        context.EventDispatcher.RegisterEvent(null, (Func<MobTargetEventArgs, ValueTask>)(async targeting =>
+        {
+            if (!ReferenceEquals(targeting.Mob, bee))
+                return;
+
+            entered.TrySetResult();
+            await resume.Task;
+        }));
+
+        var harvest = HarvestAsync(context, player);
+        await entered.Task;
+        try
+        {
+            switch (change)
+            {
+                case "removed":
+                    await bee.RemoveAsync();
+                    break;
+                case "transferred":
+                    bee.Level = destination.World;
+                    break;
+                case "unregistered":
+                    Assert.True(context.World.RemoveEntity(bee, transferring: false));
+                    break;
+                case "dead":
+                    bee.Health = 0;
+                    break;
+                case "no-ai":
+                    bee.AiEnabled = false;
+                    break;
+            }
+        }
+        finally
+        {
+            resume.TrySetResult();
+            await harvest;
+        }
+
+        Assert.Null(bee.Target);
+        Assert.Equal(0, bee.AngerTicks);
+        Assert.False(bee.HasHarvestTarget);
+    }
+
+    [Theory(Timeout = TestServerFactory.TestTimeout)]
+    [InlineData(EntityType.Phantom, "removed")]
+    [InlineData(EntityType.Phantom, "transferred")]
+    [InlineData(EntityType.Phantom, "unregistered")]
+    [InlineData(EntityType.Phantom, "player-left")]
+    [InlineData(EntityType.Pillager, "removed")]
+    [InlineData(EntityType.Pillager, "transferred")]
+    [InlineData(EntityType.Pillager, "unregistered")]
+    public async Task ACompletedTargetEventCannotAssignATargetThatLeft(EntityType type, string change)
+    {
+        await using var context = CreateServer("target-left");
+        await using var destination = CreateServer("target-destination");
+        var mob = (Mob)context.World.SpawnEntity(Center(0, 0), type);
+        ILiving prey = change == "player-left"
+            ? Player(context, Center(3, 0))
+            : (Mob)context.World.SpawnEntity(Center(3, 0), EntityType.Pig);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pause = true;
+        context.EventDispatcher.RegisterEvent(null, (Func<MobTargetEventArgs, ValueTask>)(async targeting =>
+        {
+            if (!ReferenceEquals(targeting.Mob, mob) || !pause)
+                return;
+
+            entered.TrySetResult();
+            await resume.Task;
+        }));
+
+        var targeting = mob.SetTargetAsync(prey, TargetReason.Custom).AsTask();
+        await entered.Task;
+        try
+        {
+            switch (change)
+            {
+                case "removed":
+                    await prey.RemoveAsync();
+                    break;
+                case "transferred":
+                    ((Entity)prey).Level = destination.World;
+                    break;
+                case "unregistered":
+                    Assert.True(context.World.RemoveEntity(prey, transferring: false));
+                    break;
+                case "player-left":
+                    Assert.True(context.World.TryRemovePlayer((IPlayer)prey));
+                    break;
+            }
+        }
+        finally
+        {
+            resume.TrySetResult();
+        }
+
+        Assert.False(await targeting);
+        Assert.Null(mob.Target);
+
+        // The same shared path still commits a resident target once the handler resumes without invalidating it.
+        pause = false;
+        var replacement = (Mob)context.World.SpawnEntity(Center(-3, 0), EntityType.Pig);
+        Assert.True(await mob.SetTargetAsync(replacement, TargetReason.Custom));
+        Assert.Same(replacement, mob.Target);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task RemovingAMobAfterRemovingItsTargetGoalDropsThePendingTarget()
+    {
+        await using var context = CreateServer("removed-goal-cleanup");
+        var (mob, prey) = await StartNearestAsync(context);
+        var seen = Record(context, _ => false);
+
+        Assert.True(mob.TargetGoals.Remove("test:nearest"));
+        Assert.Same(prey, mob.Target);
+        await mob.RemoveAsync();
+
+        Assert.Null(mob.Target);
+        Assert.Empty(seen);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task NoAiCleanupDropsTheTargetWithoutACancellableEvent()
+    {
+        await using var context = CreateServer("no-ai-cleanup");
+        var (mob, prey) = await StartNearestAsync(context);
+        var seen = Record(context, targeting => targeting.Reason == TargetReason.Forgotten);
+
+        mob.AiEnabled = false;
+        await mob.TickAsync();
+
+        Assert.Null(mob.Target);
+        Assert.Empty(seen);
+        Assert.False(mob.TargetGoals.IsExecuting);
+
+        mob.AiEnabled = true;
+        await mob.TargetGoals.TickAsync();
+        Assert.Same(prey, mob.Target);
+    }
+
+    private static async Task<(Zombie Mob, Mob Prey)> StartNearestAsync(RealServerContext context)
+    {
+        var mob = new Zombie
+        {
+            Level = context.World,
+            Position = Center(0, 0),
+            EntityId = Server.GetNextEntityId(),
+            Random = new AlwaysSelects()
+        };
+        context.World.SpawnEntity(mob);
+        var prey = (Mob)context.World.SpawnEntity(Center(3, 0), EntityType.Pig);
+        mob.TargetGoals.Clear();
+        mob.ActionGoals.Clear();
+        var nearest = new NearestAttackableTargetGoal(mob, target => ReferenceEquals(target, prey), false);
+        mob.TargetGoals.Add(2, "test:nearest", nearest);
+        await mob.TargetGoals.TickAsync();
+        Assert.Same(prey, mob.Target);
+        return (mob, prey);
     }
 
     private sealed class RemovingTargetGoal(Mob mob) : MobGoal

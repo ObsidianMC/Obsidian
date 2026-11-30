@@ -114,16 +114,35 @@ public final class TargetAcquisitionFixtures {
             allies.add(spawned);
         }
 
+        if (bool(input, "hiddenAttacker")) {
+            for (int y = 0; y <= 2; y++) {
+                for (int z = -1; z <= 1; z++) {
+                    level.setBlock(center.offset(2, y, z), Blocks.STONE.defaultBlockState(), Flags);
+                }
+            }
+        }
+
+        var observed = new JsonObject();
         // The goal tells a new hurt by its tick: a mob that never ticked would be hurt at tick 0, its goal's start.
         mob.tickCount = 100;
         mob.hurtServer(level, level.damageSources().mobAttack(attacker), 1);
+        if (bool(input, "probeBeeAlerts")) {
+            var before = new JsonArray();
+            for (var ally : allies) {
+                var allyGoal = hurtByGoal(ally);
+                if (allyGoal.canUse()) {
+                    allyGoal.start();
+                }
+                before.add(label(ally.getTarget(), attacker, prior, null));
+            }
+            observed.add("alliesBeforeStart", before);
+        }
         var goal = hurtByGoal(mob);
         boolean canUse = goal.canUse();
         if (canUse) {
             goal.start();
         }
 
-        var observed = new JsonObject();
         observed.addProperty("canUse", canUse);
         observed.add("target", label(mob.getTarget(), attacker, prior, null));
         var targets = new JsonArray();
@@ -131,6 +150,17 @@ public final class TargetAcquisitionFixtures {
             targets.add(label(ally.getTarget(), attacker, prior, null));
         }
         observed.add("allies", targets);
+        if (bool(input, "probeBeeAlerts")) {
+            var states = new JsonArray();
+            for (var ally : allies) {
+                ((Bee)ally).updatePersistentAnger(level, false);
+                var row = new JsonObject();
+                row.add("target", label(ally.getTarget(), attacker, prior, null));
+                row.addProperty("angry", ((Bee)ally).isAngry());
+                states.add(row);
+            }
+            observed.add("allyStates", states);
+        }
         input.add("observed", observed);
 
         discardAll(level, center);

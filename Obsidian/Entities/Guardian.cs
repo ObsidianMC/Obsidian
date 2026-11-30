@@ -123,7 +123,9 @@ internal sealed class GuardianAttackGoal(Guardian guardian) : Goal
 
     public override async ValueTask TickAsync()
     {
-        var target = guardian.AttackTarget!;
+        if (guardian.AttackTarget is not IEntity target)
+            return;
+
         guardian.LookControl.LookAt(target);
         guardian.MoveControl.Stop();
         if (!guardian.CanSee(target))

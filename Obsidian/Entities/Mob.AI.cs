@@ -417,7 +417,7 @@ public partial class Mob : IMob
         // Cleanup invalidates a suspended start or event even when the interrupted goal already cleared the target.
         droppedTarget = null;
         clearRequestedAt = null;
-        targetChanges++;
+        AttackTarget = null;
         droppingTarget = true;
         try
         {
@@ -465,21 +465,30 @@ public partial class Mob : IMob
         }
 
         var changes = targetChanges;
+        var aiEnabled = AiEnabled;
         var targeting = new MobTargetEventArgs(this, target as ILiving, previous as ILiving, reason, server);
         await level.EventDispatcher.ExecuteEventAsync(targeting);
+        var canCommit = IsResidentIn(level) && (!aiEnabled || AiEnabled);
         if (targeting.IsCancelled)
         {
             // Cancelled, the dropped target comes back, unless something else changed the target meanwhile or it's
             // no longer a valid one: dead, removed, or out of the mob's level.
             if (dropped is not null
                 && targetChanges == changes
-                && IsResidentIn(level)
+                && canCommit
                 && IsValidTarget(dropped)
                 && ReferenceEquals(level.FindEntity(dropped.Uuid), dropped))
             {
                 AttackTarget = dropped;
             }
 
+            return false;
+        }
+
+        // Callbacks can remove or transfer either participant, or disable a mob that was running AI.
+        if (!canCommit || target is not null
+            && (!IsValidTarget(target) || !ReferenceEquals(level.FindEntity(target.Uuid), target)))
+        {
             return false;
         }
 
@@ -794,12 +803,11 @@ public partial class Mob : IMob
         var aiEnabled = AiEnabled;
         if (!aiEnabled)
         {
-            goals.Cancel();
-            TargetGoals.Cancel();
-            ActionGoals.Cancel();
+            CancelGoalsDroppingTarget(goals);
+            CancelGoalsDroppingTarget(TargetGoals);
+            CancelGoalsDroppingTarget(ActionGoals);
             NavigationBackend.Stop();
             MoveControl.Stop();
-            await ApplyRequestedClearAsync();
         }
         else
         {

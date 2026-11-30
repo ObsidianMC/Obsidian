@@ -57,20 +57,45 @@ public sealed class MobTargetAcquisitionReplay
                 allies.Add(spawned);
             }
 
-            // The mob's own registered goal decides and starts, as the capture calls vanilla's.
+            if (Flag(input, "hiddenAttacker"))
+            {
+                for (var y = 0; y <= 2; y++)
+                {
+                    for (var z = -1; z <= 1; z++)
+                        world.BlockUpdates.SetBlock(origin + new Vector(2, y, z), BlocksRegistry.Stone, Quiet);
+                }
+            }
+
+            var observed = input.GetProperty("observed");
+            var labels = new Labels(attacker, prior, null);
+            // Probe allies first: Bee.hurtServer does not pre-alert them before the hurt bee's goal starts.
             await mob.DamageAsync(attacker, 1);
+            if (Flag(input, "probeBeeAlerts"))
+            {
+                foreach (var ally in allies)
+                {
+                    var allyGoal = Goal(ally, "minecraft:hurt_by_target");
+                    if (allyGoal.CanStart())
+                        await allyGoal.StartAsync();
+                }
+                Assert.Equal(
+                    observed.GetProperty("alliesBeforeStart").EnumerateArray().Select(Text),
+                    allies.Select(ally => labels.Of(ally.AttackTarget)));
+            }
+
+            // The mob's own registered goal decides and starts, as the capture calls vanilla's.
             var goal = Goal(mob, "minecraft:hurt_by_target");
             var canUse = goal.CanStart();
             if (canUse)
                 await goal.StartAsync();
 
-            var observed = input.GetProperty("observed");
-            var labels = new Labels(attacker, prior, null);
             Assert.Equal(observed.GetProperty("canUse").GetBoolean(), canUse);
             Assert.Equal(Text(observed.GetProperty("target")), labels.Of(mob.AttackTarget));
             Assert.Equal(
                 observed.GetProperty("allies").EnumerateArray().Select(Text).ToArray(),
                 allies.Select(ally => labels.Of(ally.AttackTarget)).ToArray());
+            if (Flag(input, "probeBeeAlerts"))
+                Assert.Equal(States(observed.GetProperty("allyStates")), await StatesAsync(allies.Cast<Bee>(), labels));
         });
     }
 
