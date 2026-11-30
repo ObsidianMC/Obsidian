@@ -507,10 +507,7 @@ internal sealed class WaterAvoidingRandomStrollGoal(PathfinderMob mob, float spe
 }
 
 /// <summary>
-/// Vanilla's <c>AvoidEntityGoal</c>: the mob runs from the nearest threat that its targeting conditions see, to a
-/// random position away from it that leaves it no nearer and that it can find a path to, sprinting while the threat is
-/// within 7 blocks. A threat must be alive, not a spectator or creative player, not in peaceful difficulty when it's
-/// a player, within the maximum distance scaled by its visibility, and in the mob's line of sight.
+/// The visibility rules vanilla's <c>TargetingConditions</c> applies to a target's distance.
 /// </summary>
 internal static class TargetVisibility
 {
@@ -540,6 +537,12 @@ internal static class TargetVisibility
     }
 }
 
+/// <summary>
+/// Vanilla's <c>AvoidEntityGoal</c>: the mob runs from the nearest threat that its targeting conditions see, to a
+/// random position away from it that leaves it no nearer and that it can find a path to, sprinting while the threat is
+/// within 7 blocks. A threat must be alive, not a spectator or creative player, not in peaceful difficulty when it's
+/// a player, within the maximum distance scaled by its visibility, and in the mob's line of sight.
+/// </summary>
 internal sealed class AvoidEntityGoal : NavigationGoal
 {
     private readonly Func<IEntity, bool> predicate;

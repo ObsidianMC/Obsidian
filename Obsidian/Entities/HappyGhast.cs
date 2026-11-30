@@ -454,11 +454,15 @@ internal sealed class HappyGhastTemptGoal(HappyGhast ghast) : Goal
             return false;
         }
 
-        // TemptGoal's targeting: the tempt range attribute, scaled by how visible the player is, without sight.
+        // TemptGoal's targeting: the tempt range attribute, scaled by how visible the player is, without sight. A
+        // range of 0 or less sets no distance limit, as TargetingConditions tests distance only for a positive range.
         var range = ghast.GetAttributeValue("minecraft:tempt_range");
-        player = ghast.Level.GetPlayersInRange(ghast.Position, Math.Max(range, 2))
+        var candidates = range > 0
+            ? ghast.Level.GetPlayersInRange(ghast.Position, Math.Max(range, 2))
+            : ghast.Level.Players.Values;
+        player = candidates
             .Where(target => target.Health > 0 && target.GameMode != GameMode.Spectator
-                && TargetVisibility.InRange(ghast, target, range)
+                && (range <= 0 || TargetVisibility.InRange(ghast, target, range))
                 && (ghast.Tempts(target.GetHeldItem()) || ghast.Tempts(target.GetOffHandItem())))
             .MinBy(target => (target.Position - ghast.Position).MagnitudeSquared());
         return player is not null;

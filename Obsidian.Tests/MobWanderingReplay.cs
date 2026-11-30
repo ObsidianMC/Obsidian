@@ -520,6 +520,32 @@ public sealed class MobWanderingReplay
         });
     }
 
+    // TargetingConditions tests distance only for a positive range, so a tempt range of 0 tempts from any distance.
+    [Fact]
+    public async Task HappyGhastWithZeroTemptRangeIsTemptedFromAnyDistance()
+    {
+        await using var context = TestServerFactory.CreateServer($"happy-ghast-tempt-{Guid.NewGuid():N}");
+        var ghast = Assert.IsType<HappyGhast>(EntitySpawner.CreateMob(context.World, EntityType.HappyGhast));
+        ghast.Position = new VectorD(4.5, 70, 4.5);
+        ghast.InitializeAi(false);
+        Assert.True(ghast.TryUpdateAttribute("minecraft:tempt_range", 0)
+            || ghast.TryAddAttribute("minecraft:tempt_range", 0));
+        Assert.Equal(0, ghast.GetAttributeValue("minecraft:tempt_range"));
+
+        var player = TestServerFactory.CreateConnectedPlayer(context.Server, context.World, "far-tempting",
+            new VectorD(44.5, 70, 4.5));
+        player.Inventory.SetItem(player.CurrentHeldItemSlot, new ItemStack(ItemsRegistry.Get("minecraft:snowball")));
+        Assert.True(context.World.TryAddPlayer(player));
+        try
+        {
+            Assert.True(RegisteredGoal(ghast, "minecraft:tempt").Goal.CanStart());
+        }
+        finally
+        {
+            context.World.TryRemovePlayer(player);
+        }
+    }
+
     // The move control wanting the ghast's own position: the zero travel normalizes to no push, never NaN.
     private static void CheckMoveToSelf(HappyGhast ghast, JsonElement input)
     {
