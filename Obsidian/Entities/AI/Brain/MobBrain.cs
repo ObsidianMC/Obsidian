@@ -67,6 +67,25 @@ internal sealed class MobBrain
     public IEnumerable<BrainBehavior> Running => this.Behaviors().Where(behavior => behavior.IsRunning);
 
     /// <summary>
+    /// Where each running behaviour sits, in the order <see cref="Running"/> gives them: its priority, its activity,
+    /// and its index among that activity's behaviours at that priority.
+    /// </summary>
+    public IEnumerable<(int Priority, BrainActivity Activity, int Index)> RunningSlots()
+    {
+        foreach (var (priority, activities) in this.byPriority)
+        {
+            foreach (var (activity, behaviors) in activities)
+            {
+                for (var index = 0; index < behaviors.Count; index++)
+                {
+                    if (behaviors[index].IsRunning)
+                        yield return (priority, activity, index);
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Runs one brain tick, like vanilla's Brain.tick: memories expire, sensors tick in order, every stopped
     /// behaviour of the active activities tries to start, then every running behaviour ticks, those that started
     /// this tick included, whichever activity they belong to.

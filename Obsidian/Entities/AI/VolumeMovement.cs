@@ -59,9 +59,12 @@ internal sealed class VolumeMoveControl(Mob mob) : MoveControl(mob)
         Speed = (float)(speed * controlSpeed);
         mob.Yaw = LookControl.RotateTowards(mob.Yaw, (float)(Math.Atan2(-delta.X, delta.Z) * 180 / Math.PI), 30);
         Acceleration = delta / delta.Magnitude * (mob.MovementSpeed * (float)speed * (mob.InWater ? 0.02f : 0.05f));
-        if (mob.InWater && mob is Fish)
+        if (mob.InWater && UsesFishControl)
             Acceleration = new VectorD(Acceleration.X, delta.Y / delta.Magnitude * mob.MovementSpeed * (float)speed * 0.1f, Acceleration.Z);
     }
+
+    // Vanilla's FishMoveControl, which fish use; the tadpole is a fish with a smooth swimming control instead.
+    private bool UsesFishControl => mob is Fish && SmoothSwimming is null;
 
     // Vanilla SmoothSwimmingMoveControl's speed factors in and out of water: the dolphin's, the tadpole's and the
     // frog's, the axolotl's, and the nautiluses', which stop out of water. Other swimmers this control moves keep the
@@ -82,7 +85,7 @@ internal sealed class VolumeMoveControl(Mob mob) : MoveControl(mob)
     /// </summary>
     private void StoreSwimmingSpeed(VectorD? wanted, double modifier, float yaw, float stored)
     {
-        var fish = mob is Fish;
+        var fish = UsesFishControl;
         var smooth = SmoothSwimming;
         if (!fish && smooth is null)
             return;

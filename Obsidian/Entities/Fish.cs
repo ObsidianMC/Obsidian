@@ -12,7 +12,8 @@ public abstract class Fish : PathfinderMob
 
     public bool FromBucket { get; set; }
     protected abstract Item BucketItem { get; }
-    protected abstract Item FishItem { get; }
+    /// <summary>The item the fish drops when it dies, or null for one without loot, such as the tadpole.</summary>
+    protected abstract Item? FishItem { get; }
     protected override bool UsesAi => true;
     internal override bool SwimmingNavigation => true;
     protected override bool CanDespawn => !FromBucket;
@@ -58,13 +59,16 @@ public abstract class Fish : PathfinderMob
 
     protected override ValueTask OnDeathAsync(IEntity source)
     {
-        var cooked = FishItem.Id switch
+        if (FishItem is not Item fishItem)
+            return default;
+
+        var cooked = fishItem.Id switch
         {
             ItemIds.Cod => ItemsRegistry.CookedCod,
             ItemIds.Salmon => ItemsRegistry.CookedSalmon,
-            _ => FishItem
+            _ => fishItem
         };
-        DropItem(Burning ? cooked : FishItem);
+        DropItem(Burning ? cooked : fishItem);
         if (Random.NextSingle() < 0.05f)
             DropItem(ItemsRegistry.BoneMeal);
         return default;

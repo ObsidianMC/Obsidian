@@ -307,8 +307,11 @@ public sealed class JumpControl
 /// (see <see cref="Mob.ResetsPitchOnTick"/>). It also keeps the body's yaw, as vanilla's BodyRotationControl does,
 /// which only the head follows: the mob's <see cref="Entity.Yaw"/> is what it walks and is seen facing.
 /// </summary>
-public sealed class LookControl(Mob mob)
+public sealed partial class LookControl(Mob mob)
 {
+    // The mob, for the control's other parts (see SmoothSwimmingLook.cs).
+    private Mob Owner => mob;
+
     private VectorD wantedPosition;
     private int lookAtCooldown;
     private float yawSpeed;

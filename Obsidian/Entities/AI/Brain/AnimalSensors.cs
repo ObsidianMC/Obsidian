@@ -1,0 +1,160 @@
+using Obsidian.API.AI;
+using Obsidian.API.Inventory;
+
+namespace Obsidian.Entities.AI.Brain;
+
+/// <summary>
+/// A sensor of one of vanilla's sensor types, which gives its scan interval and the memories it registers.
+/// </summary>
+internal abstract class VanillaSensor(string id) : BrainSensor(VanillaSensorTypes.All[id].Interval)
+{
+    public override IEnumerable<MemoryKey> Memories =>
+        VanillaSensorTypes.All[id].Memories.Select(identifier =>
+            MemoryKey.TryGet(identifier, out var key)
+                ? key
+                : throw new InvalidOperationException($"The sensor {id} registers the unknown memory {identifier}."));
+
+    /// <summary>
+    /// The mob's follow range, which vanilla's sensors scan and target within.
+    /// </summary>
+    protected static double FollowRange(Mob mob) => mob.GetAttributeValueDouble("minecraft:generic.follow_range");
+
+    /// <summary>
+    /// Vanilla's <c>Sensor.isEntityTargetable</c>: a living, non-spectating entity other than the mob, within its
+    /// follow range (scaled by how visible it is) and in its line of sight.
+    /// </summary>
+    protected static bool IsTargetable(Mob mob, ILiving entity)
+    {
+        if (ReferenceEquals(entity, mob) || entity.Health <= 0 || entity is IPlayer { GameMode: GameMode.Spectator })
+            return false;
+
+        return TargetVisibility.InRange(mob, entity, FollowRange(mob)) && mob.CanSee(entity);
+    }
+
+    /// <summary>
+    /// Vanilla's <c>Sensor.isEntityAttackable</c>: targetable, and a target the mob may attack.
+    /// </summary>
+    protected static bool IsAttackable(Mob mob, ILiving entity) => IsTargetable(mob, entity) && mob.IsValidTarget(entity);
+
+    protected static double DistanceSquared(Mob mob, IEntity entity) => (entity.Position - mob.Position).MagnitudeSquared();
+}
+
+/// <summary>
+/// Vanilla's <c>nearest_living_entities</c> sensor: the living entities whose boxes meet the mob's box grown by its
+/// follow range, nearest first, and which of them it can see, decided once each until the next scan.
+/// </summary>
+internal sealed class NearestLivingEntitiesSensor() : VanillaSensor("minecraft:nearest_living_entities")
+{
+    protected override void Scan(in BrainContext context)
+    {
+        var mob = context.Mob;
+        var range = FollowRange(mob);
+        var bounds = mob.BoundingBox;
+        var area = new BoundingBox(bounds.Min - range, bounds.Max + range);
+
+        // A sphere wide enough to hold the grown box, narrowed to the entities whose boxes meet it.
+        var reach = (float)((range + mob.Dimension.Width + mob.Dimension.Height) * 2);
+        var nearby = mob.Level.GetEntitiesInRange(mob.Position, reach)
+            .Concat(mob.Level.GetPlayersInRange(mob.Position, reach))
+            .Distinct()
+            .OfType<ILiving>()
+            .Where(entity => !ReferenceEquals(entity, mob) && entity.Health > 0)
+            .Where(entity => MobTerrain.Overlaps(area, entity.Dimension.CreateBBFromPosition(entity.Position)))
+            .OrderBy(entity => DistanceSquared(mob, entity))
+            .ToList();
+
+        var known = new Dictionary<ILiving, bool>(ReferenceEqualityComparer.Instance);
+        bool IsVisible(ILiving entity)
+        {
+            if (!known.TryGetValue(entity, out var visible))
+            {
+                visible = IsTargetable(mob, entity);
+                known[entity] = visible;
+            }
+            return visible;
+        }
+
+        context.Memories.Set(VanillaMemories.Mobs, nearby);
+        context.Memories.Set(VanillaMemories.VisibleMobs, new VisibleLivingEntities(nearby, IsVisible));
+    }
+}
+
+/// <summary>
+/// Vanilla's <c>nearest_players</c> sensor: the level's non-spectating players within the mob's follow range,
+/// nearest first, and the nearest of them it can see and could attack.
+/// </summary>
+internal sealed class NearestPlayersSensor() : VanillaSensor("minecraft:nearest_players")
+{
+    protected override void Scan(in BrainContext context)
+    {
+        var mob = context.Mob;
+        var range = FollowRange(mob);
+        var players = mob.Level.Players.Values
+            .Where(player => player.GameMode != GameMode.Spectator)
+            .Where(player => DistanceSquared(mob, player) < range * range)
+            .OrderBy(player => DistanceSquared(mob, player))
+            .ToList();
+        var visible = players.Where(player => IsTargetable(mob, player)).ToList();
+        var attackable = visible.Where(player => IsAttackable(mob, player)).ToList();
+
+        var memories = context.Memories;
+        memories.Set<IReadOnlyList<IPlayer>>(VanillaMemories.NearestPlayers, players);
+        memories.Set(VanillaMemories.NearestVisiblePlayer, visible.FirstOrDefault());
+        memories.Set<IReadOnlyList<IPlayer>>(VanillaMemories.NearestVisibleTargetablePlayers, attackable);
+        memories.Set(VanillaMemories.NearestVisibleTargetablePlayer, attackable.FirstOrDefault());
+    }
+}
+
+/// <summary>
+/// Vanilla's <c>hurt_by</c> sensor: the last hit within 40 ticks and the living entity that caused it, which is
+/// forgotten once it dies or leaves the level.
+/// </summary>
+internal sealed class HurtBySensor() : VanillaSensor("minecraft:hurt_by")
+{
+    protected override void Scan(in BrainContext context)
+    {
+        var mob = context.Mob;
+        var memories = context.Memories;
+        if (mob.RecentDamageSource is { } source)
+        {
+            memories.Set(VanillaMemories.HurtBy, source);
+            if (source.Attacker is ILiving attacker)
+                memories.Set(VanillaMemories.HurtByEntity, attacker);
+        }
+        else
+        {
+            memories.Erase(VanillaMemories.HurtBy);
+        }
+
+        if (memories.TryGet(VanillaMemories.HurtByEntity, out var entity) && (entity.Health <= 0 || entity.Level != mob.Level))
+            memories.Erase(VanillaMemories.HurtByEntity);
+    }
+}
+
+/// <summary>
+/// Vanilla's tempting sensors: the nearest non-spectating player within the mob's tempt range, line of sight
+/// ignored, who holds a tempting item in either hand and doesn't ride the mob.
+/// </summary>
+internal sealed class TemptingSensor(string id, Func<ItemStack, bool> tempts) : VanillaSensor(id)
+{
+    /// <summary>
+    /// Vanilla's <c>frog_temptations</c> sensor: items tagged <c>minecraft:frog_food</c>.
+    /// </summary>
+    public static TemptingSensor Frog() => new(
+        "minecraft:frog_temptations",
+        stack => stack is { Count: > 0 } && TagsRegistry.Contains("item", "minecraft:frog_food", stack.Holder.Id));
+
+    protected override void Scan(in BrainContext context)
+    {
+        var mob = context.Mob;
+        var range = mob.GetAttributeValueDouble("minecraft:tempt_range");
+        var player = mob.Level.Players.Values
+            .Where(candidate => candidate.GameMode != GameMode.Spectator && candidate.Health > 0)
+            .Where(candidate => range <= 0 || TargetVisibility.InRange(mob, candidate, range))
+            .Where(candidate => tempts(candidate.GetHeldItem()) || tempts(candidate.GetOffHandItem()))
+            .Where(candidate => !mob.Passengers.Any(passenger => ReferenceEquals(passenger, candidate)))
+            .MinBy(candidate => DistanceSquared(mob, candidate));
+
+        context.Memories.Set(VanillaMemories.TemptingPlayer, player);
+    }
+}
