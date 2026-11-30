@@ -44,3 +44,6 @@
   `IEntity.Navigator` stay until the plan's open question 4 is settled.
 - Movement and navigation speeds must be finite and not negative, but have no upper bound, as vanilla's speed
   modifiers have none. A huge speed, such as `1e30f`, overflows the mob's acceleration.
+- A plugin unloading while the mob's navigation tick runs cancels its pending `MoveToAsync` at once, but the await
+  resumes only when that tick returns. A plugin callback that blocks inside the tick delays it, as it delays the
+  level's tick.
