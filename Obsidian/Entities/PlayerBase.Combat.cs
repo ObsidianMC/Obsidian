@@ -425,21 +425,53 @@ public partial class PlayerBase
         if (entityId == EntityId)
             return null;
 
-        if (Level is not AbstractLevel level)
-            return GetEntitiesNear(float.MaxValue).FirstOrDefault(entity => entity.EntityId == entityId);
+        var level = Level;
+        if (level is AbstractLevel host && this is Player viewer
+            && viewer.TrackedEntities.TryGetValue(entityId, out var uuid)
+            && host.FindEntity(uuid) is IEntity tracked && tracked.EntityId == entityId)
+        {
+            return tracked;
+        }
 
-        var player = level.Players.Values.FirstOrDefault(candidate => candidate.EntityId == entityId);
+        UpdateEquipmentAttributes();
+        var reach = BufferedInteractionRange();
+        var eye = EyePosition(this);
+        // A player scaled to 16 has a horizontal hitbox diagonal of under 14 blocks.
+        var player = level.GetPlayersInRange(eye, (float)(reach + 7))
+            .FirstOrDefault(candidate => candidate.EntityId == entityId);
         if (player is not null)
             return player;
 
-        // A plugin can register an IEntity that does not inherit the host's Entity class.
-        foreach (var region in level.Regions.Values)
+        // Even a size-127 slime at the maximum scale has a half-width under 136. This also covers
+        // the offset from a dragon's registered position to any of its parts.
+        var radius = reach + 136;
+        if (level is not AbstractLevel concrete)
+            return level.GetEntitiesInRange(eye, (float)radius).FirstOrDefault(entity => entity.EntityId == entityId);
+
+        // Probe only regions whose entity centers could reach this click. Their dictionaries also hold plugin IEntities.
+        var margin = new VectorD(radius, 0, radius);
+        var (minX, minZ) = Region.ChunkOf(eye - margin);
+        var (maxX, maxZ) = Region.ChunkOf(eye + margin);
+        for (var x = minX >> Region.CubicRegionSizeShift; x <= maxX >> Region.CubicRegionSizeShift; x++)
         {
-            if (region.Entities.TryGetValue(entityId, out var entity))
-                return entity;
+            for (var z = minZ >> Region.CubicRegionSizeShift; z <= maxZ >> Region.CubicRegionSizeShift; z++)
+            {
+                var region = concrete.GetRegionForChunk(x << Region.CubicRegionSizeShift, z << Region.CubicRegionSizeShift);
+                if (region is null)
+                    continue;
+                if (region.Entities.TryGetValue(entityId, out var entity))
+                    return entity;
+
+                // Dragon parts occupy the eight IDs after their parent.
+                for (var offset = 1; offset <= 8; offset++)
+                {
+                    if (region.Entities.TryGetValue(entityId - offset, out var parent) && parent is EnderDragon dragon)
+                        return dragon.Parts.FirstOrDefault(part => part.EntityId == entityId);
+                }
+            }
         }
 
-        return FindPickedEntity(level, entityId);
+        return null;
     }
 
     /// <param name="location">Where on <paramref name="target"/> the client clicked, relative to its position.</param>
@@ -449,12 +481,8 @@ public partial class PlayerBase
             return false;
 
         UpdateEquipmentAttributes();
-        // Creative adds to the attribute before any multiplying modifiers are applied.
-        var reach = GameMode == GameMode.Creative
-            ? GetInteractionRange("minecraft:entity_interaction_range", 2, 3)
-            : GetAttributeValueDouble("minecraft:entity_interaction_range");
         var bounds = target is Entity entity ? entity.CurrentBox : target.BoundingBox;
-        if (!CanPick(bounds, reach + 3))
+        if (!CanPick(bounds, BufferedInteractionRange()))
             return false;
 
         // Vanilla's ArmorStand.interact emits only its equip and unequip events (armor_stand_use.json), and a mob's
@@ -466,6 +494,15 @@ public partial class PlayerBase
             : new EntityInteractEventArgs(this, target, Server, hand, sneaking);
         await Server.EventDispatcher.ExecuteEventAsync(interaction);
         return !interaction.IsCancelled;
+    }
+
+    private double BufferedInteractionRange()
+    {
+        // Creative adds to the attribute before any multiplying modifiers are applied.
+        var reach = GameMode == GameMode.Creative
+            ? GetInteractionRange("minecraft:entity_interaction_range", 2, 3)
+            : GetAttributeValueDouble("minecraft:entity_interaction_range");
+        return reach + 3;
     }
 
     internal async ValueTask ResolveAttackAsync(PlayerAttackEntityEventArgs attack)

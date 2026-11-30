@@ -44,6 +44,7 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
 
         await using var context = TestServerFactory.CreateServer($"attribute-consumers-{Guid.NewGuid():N}");
         var chunk = WorldBlockEntities.AddEmptyChunk(context.World);
+        WorldBlockEntities.AddEmptyChunk(context.World, -1, 0);
         var player = TestServerFactory.CreateConnectedPlayer(context.Server, context.World, "capture-player",
             Origin - new VectorD(6, 0, 0));
         Assert.True(context.Server.AddPlayer(player));
@@ -89,8 +90,13 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
                 CompareKnockbackScale(observed, unresistedSonic, sonic, differences);
                 break;
             case "roar":
-                var roar = await RoarAsync(world, Number(scenario, "resistance"));
+                var roar = await RoarAsync(world, Number(scenario, "resistance"),
+                    OptionalNumber(scenario, "distance", 1));
                 CompareMotion(observed, roar, differences);
+                break;
+            case "ravager_melee":
+                var extraMotionZ = await RavagerMeleeAsync(world, Number(scenario, "resistance"));
+                Compare("extra melee motion Z", Number(observed, "extraMotionZ"), extraMotionZ, differences);
                 break;
             case "ordinary":
                 var ordinary = Ordinary(world, Number(scenario, "resistance"));
@@ -154,10 +160,10 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
         }
     }
 
-    private static async Task<VectorD> RoarAsync(World world, double resistance)
+    private static async Task<VectorD> RoarAsync(World world, double resistance, double distance)
     {
         var ravager = CreateMob<Ravager>(world, EntityType.Ravager, Origin);
-        var pillager = CreateMob<Mob>(world, EntityType.Pillager, Origin + new VectorD(1, 0, 0));
+        var pillager = CreateMob<Mob>(world, EntityType.Pillager, Origin + new VectorD(distance, 0, 0));
         SetAttribute(pillager, Resistance, resistance);
         Assert.True(world.TryAddEntity(pillager));
         try
@@ -166,6 +172,26 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
             typeof(Ravager).GetField("roarTicks", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(ravager, 11);
             await (ValueTask)Method<Ravager>("TickMobAsync").Invoke(ravager, null)!;
             return pillager.Motion;
+        }
+        finally
+        {
+            await world.DestroyEntityAsync(pillager);
+        }
+    }
+
+    private static async Task<double> RavagerMeleeAsync(World world, double resistance)
+    {
+        var ravager = CreateMob<Ravager>(world, EntityType.Ravager, Origin);
+        var pillager = CreateMob<Mob>(world, EntityType.Pillager, Origin + new VectorD(1, 0, 0));
+        SetAttribute(pillager, Resistance, resistance);
+        Assert.True(world.TryAddEntity(pillager));
+        try
+        {
+            var health = pillager.Health;
+            await ravager.PerformMeleeAttackAsync(pillager);
+            Assert.True(pillager.Health < health);
+            // At yaw zero the extra knockback is along Z. The damage hit pushes along X.
+            return pillager.Motion.Z;
         }
         finally
         {
@@ -188,15 +214,24 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
         try
         {
             var position = new VectorD(Origin.X, Number(scenario, "y"), Origin.Z);
-            var cow = CreateMob<Cow>(world, EntityType.Cow, position);
-            SetAttribute(cow, Gravity, Number(scenario, "gravity"));
-            cow.Motion = new VectorD(0, Number(scenario, "motionY"), 0);
-            cow.NoGravity = Flag(scenario, "noGravity");
-            cow.Sprinting = Flag(scenario, "sprinting");
-            Assert.True(lava ? cow.InLava : cow.InWater);
+            var type = scenario.TryGetProperty("mob", out var traveler) ? traveler.GetString() : "cow";
+            var mob = type switch
+            {
+                "cow" => CreateMob<Mob>(world, EntityType.Cow, position),
+                "ghast" => CreateMob<Mob>(world, EntityType.Ghast, position),
+                "happy_ghast" => CreateMob<Mob>(world, EntityType.HappyGhast, position),
+                _ => throw new InvalidDataException($"Unknown fluid traveler {type}")
+            };
+            SetAttribute(mob, Gravity, Number(scenario, "gravity"));
+            mob.Motion = new VectorD(OptionalNumber(scenario, "motionX", 0), Number(scenario, "motionY"), 0);
+            mob.NoGravity = Flag(scenario, "noGravity");
+            mob.Sprinting = Flag(scenario, "sprinting");
+            if (Flag(scenario, "slowFalling"))
+                mob.AddPotionEffect((int)PotionEffect.SlowFalling - 1, 100);
+            Assert.True(lava ? mob.InLava : mob.InWater);
 
-            EntityMovement.Move(cow);
-            return cow.Motion;
+            Method<Mob>("Travel").Invoke(mob, null);
+            return mob.Motion;
         }
         finally
         {
@@ -229,6 +264,8 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
 
         var stand = new ArmorStand { Level = context.World, EntityId = Server.GetNextEntityId() };
         var offset = Number(scenario, "gap") + stand.Dimension.Width / 2.0;
+        if (Flag(scenario, "crossRegion"))
+            offset = -offset;
         stand.Position = player.Position + new VectorD(offset, 0, 0);
         Assert.True(context.World.TryAddEntity(stand));
         try
@@ -312,6 +349,9 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
         typeof(T).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
 
     private static double Number(JsonElement row, string key) => row.GetProperty(key).GetDouble();
+
+    private static double OptionalNumber(JsonElement row, string key, double fallback) =>
+        row.TryGetProperty(key, out var value) ? value.GetDouble() : fallback;
 
     private static bool Flag(JsonElement row, string key) =>
         row.TryGetProperty(key, out var value) && value.GetBoolean();

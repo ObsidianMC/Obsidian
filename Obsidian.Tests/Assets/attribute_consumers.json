@@ -47,11 +47,38 @@
       "kind": "water",
       "y": 64.5,
       "gravity": 0.234375,
+      "motionX": 0.25,
       "motionY": -0.125,
       "sprinting": true,
       "observed": {
-        "motionX": 0.0,
+        "motionX": 0.22499999403953552,
         "motionY": -0.10000000149011612,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "water_slow_falling",
+      "kind": "water",
+      "y": 64.5,
+      "gravity": 0.234375,
+      "motionY": -0.125,
+      "slowFalling": true,
+      "observed": {
+        "motionX": 0.0,
+        "motionY": -0.10062500149011612,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "water_slow_falling_while_rising",
+      "kind": "water",
+      "y": 64.5,
+      "gravity": 0.234375,
+      "motionY": 0.125,
+      "slowFalling": true,
+      "observed": {
+        "motionX": 0.0,
+        "motionY": 0.08535156399011612,
         "motionZ": 0.0
       }
     },
@@ -93,6 +120,48 @@
       }
     },
     {
+      "name": "deep_lava_slow_falling",
+      "kind": "lava",
+      "y": 64.5,
+      "gravity": 0.234375,
+      "motionY": -0.125,
+      "slowFalling": true,
+      "observed": {
+        "motionX": 0.0,
+        "motionY": -0.065,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "shallow_lava_ghast_drag",
+      "kind": "lava",
+      "mob": "ghast",
+      "y": 66.625,
+      "gravity": 0.234375,
+      "noGravity": true,
+      "motionX": 0.25,
+      "motionY": -0.125,
+      "observed": {
+        "motionX": 0.125,
+        "motionY": -0.0625,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "shallow_lava_happy_ghast_drag",
+      "kind": "lava",
+      "mob": "happy_ghast",
+      "y": 66.625,
+      "gravity": 0.234375,
+      "motionX": 0.25,
+      "motionY": -0.125,
+      "observed": {
+        "motionX": 0.125,
+        "motionY": -0.0625,
+        "motionZ": 0.0
+      }
+    },
+    {
       "name": "squid_dry_gravity",
       "kind": "squid",
       "gravity": 0.234375,
@@ -125,6 +194,33 @@
         "motionX": 4.0,
         "motionY": 0.2,
         "motionZ": 0.0
+      }
+    },
+    {
+      "name": "ravager_roar_at_two_blocks",
+      "kind": "roar",
+      "resistance": 1,
+      "distance": 2,
+      "observed": {
+        "motionX": 2.0,
+        "motionY": 0.2,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "ravager_melee_negative_resistance",
+      "kind": "ravager_melee",
+      "resistance": -1.25,
+      "observed": {
+        "extraMotionZ": 1.6875
+      }
+    },
+    {
+      "name": "ravager_melee_full_resistance",
+      "kind": "ravager_melee",
+      "resistance": 1,
+      "observed": {
+        "extraMotionZ": 0.0
       }
     },
     {
@@ -197,6 +293,16 @@
       "kind": "interact",
       "reach": 9,
       "gap": 11.75,
+      "observed": {
+        "accepted": true
+      }
+    },
+    {
+      "name": "interaction_across_region_boundary",
+      "kind": "interact",
+      "reach": 9,
+      "gap": 11.75,
+      "crossRegion": true,
       "observed": {
         "accepted": true
       }

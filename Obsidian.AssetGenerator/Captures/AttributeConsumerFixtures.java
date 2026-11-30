@@ -20,6 +20,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
@@ -48,9 +50,12 @@ public final class AttributeConsumerFixtures {
             var server = startServer();
             var level = server.overworld();
             server.submit(() -> level.setChunkForced(0, 0, true)).join();
+            server.submit(() -> level.setChunkForced(-1, 0, true)).join();
             var originBlock = BlockPos.containing(ORIGIN);
+            var adjacentBlock = new BlockPos(-1, originBlock.getY(), originBlock.getZ());
             var deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(15);
-            while (!server.submit(() -> level.isPositionEntityTicking(originBlock)).join()) {
+            while (!server.submit(() -> level.isPositionEntityTicking(originBlock)
+                && level.isPositionEntityTicking(adjacentBlock)).join()) {
                 if (System.nanoTime() > deadline) {
                     throw new IllegalStateException("The capture chunk did not start ticking entities");
                 }
@@ -91,7 +96,8 @@ public final class AttributeConsumerFixtures {
             case "breeze" -> knockback(breeze(level, 0, 0),
                 breeze(level, number(input, "resistance"), number(input, "explosionResistance")));
             case "sonic" -> knockback(sonic(level, 0), sonic(level, number(input, "resistance")));
-            case "roar" -> motion(roar(level, number(input, "resistance")));
+            case "roar" -> motion(roar(level, number(input, "resistance"), optionalNumber(input, "distance", 1)));
+            case "ravager_melee" -> ravagerMelee(level, number(input, "resistance"));
             case "ordinary" -> motion(ordinary(level, number(input, "resistance")));
             case "water" -> movement(level, input, false);
             case "lava" -> movement(level, input, true);
@@ -132,12 +138,12 @@ public final class AttributeConsumerFixtures {
         return target.getDeltaMovement().x;
     }
 
-    private static Vec3 roar(ServerLevel level, double resistance) throws ReflectiveOperationException {
+    private static Vec3 roar(ServerLevel level, double resistance, double distance) throws ReflectiveOperationException {
         var ravager = EntityTypes.RAVAGER.create(level, EntitySpawnReason.COMMAND);
         ravager.setPos(ORIGIN);
         // An illager takes the roar's push without the damage hit's own knockback.
         var target = EntityTypes.PILLAGER.create(level, EntitySpawnReason.COMMAND);
-        target.setPos(ORIGIN.add(1, 0, 0));
+        target.setPos(ORIGIN.add(distance, 0, 0));
         target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(resistance);
         add(level, target);
         try {
@@ -148,6 +154,23 @@ public final class AttributeConsumerFixtures {
         } finally {
             target.discard();
         }
+    }
+
+    private static JsonObject ravagerMelee(ServerLevel level, double resistance) {
+        var ravager = EntityTypes.RAVAGER.create(level, EntitySpawnReason.COMMAND);
+        ravager.setPos(ORIGIN);
+        ravager.setYRot(0);
+        var target = EntityTypes.PILLAGER.create(level, EntitySpawnReason.COMMAND);
+        target.setPos(ORIGIN.add(1, 0, 0));
+        target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(resistance);
+        if (!ravager.doHurtTarget(level, target)) {
+            throw new IllegalStateException("The ravager failed to land its melee attack");
+        }
+
+        // At yaw zero the extra knockback is along Z. The damage hit pushes along X.
+        var result = new JsonObject();
+        result.addProperty("extraMotionZ", target.getDeltaMovement().z);
+        return result;
     }
 
     private static Vec3 ordinary(ServerLevel level, double resistance) {
@@ -166,18 +189,27 @@ public final class AttributeConsumerFixtures {
             level.setBlock(pos, fluid, 818);
         }
         try {
-            var cow = EntityTypes.COW.create(level, EntitySpawnReason.COMMAND);
-            cow.setPos(ORIGIN.x, number(input, "y"), ORIGIN.z);
-            cow.setDeltaMovement(0, number(input, "motionY"), 0);
-            cow.setNoGravity(flag(input, "noGravity"));
-            cow.setSprinting(flag(input, "sprinting"));
-            cow.getAttribute(Attributes.GRAVITY).setBaseValue(number(input, "gravity"));
-            cow.baseTick();
-            if (!(lava ? cow.isInLava() : cow.isInWater())) {
-                throw new IllegalStateException("Cow did not enter the capture fluid");
+            var mobType = input.has("mob") ? input.get("mob").getAsString() : "cow";
+            var mob = switch (mobType) {
+                case "ghast" -> EntityTypes.GHAST.create(level, EntitySpawnReason.COMMAND);
+                case "happy_ghast" -> EntityTypes.HAPPY_GHAST.create(level, EntitySpawnReason.COMMAND);
+                case "cow" -> EntityTypes.COW.create(level, EntitySpawnReason.COMMAND);
+                default -> throw new IllegalArgumentException("Unknown fluid traveler " + mobType);
+            };
+            mob.setPos(ORIGIN.x, number(input, "y"), ORIGIN.z);
+            mob.setDeltaMovement(optionalNumber(input, "motionX", 0), number(input, "motionY"), 0);
+            mob.setNoGravity(flag(input, "noGravity"));
+            mob.setSprinting(flag(input, "sprinting"));
+            mob.getAttribute(Attributes.GRAVITY).setBaseValue(number(input, "gravity"));
+            if (flag(input, "slowFalling")) {
+                mob.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 100));
             }
-            cow.travel(Vec3.ZERO);
-            return motion(cow.getDeltaMovement());
+            mob.baseTick();
+            if (!(lava ? mob.isInLava() : mob.isInWater())) {
+                throw new IllegalStateException(mobType + " did not enter the capture fluid");
+            }
+            mob.travel(Vec3.ZERO);
+            return motion(mob.getDeltaMovement());
         } finally {
             for (var pos : pool) {
                 level.setBlock(pos, Blocks.AIR.defaultBlockState(), 818);
@@ -225,7 +257,8 @@ public final class AttributeConsumerFixtures {
         }
 
         var target = EntityTypes.ARMOR_STAND.create(level, EntitySpawnReason.COMMAND);
-        target.setPos(playerPosition.add(number(input, "gap") + target.getBbWidth() / 2.0, 0, 0));
+        var offset = number(input, "gap") + target.getBbWidth() / 2.0;
+        target.setPos(playerPosition.add(flag(input, "crossRegion") ? -offset : offset, 0, 0));
         add(level, target);
         try {
             if (level.getEntity(target.getId()) != target) {
@@ -271,6 +304,10 @@ public final class AttributeConsumerFixtures {
 
     private static double number(JsonObject input, String key) {
         return input.get(key).getAsDouble();
+    }
+
+    private static double optionalNumber(JsonObject input, String key, double fallback) {
+        return input.has(key) ? number(input, key) : fallback;
     }
 
     private static MinecraftServer startServer() throws Exception {

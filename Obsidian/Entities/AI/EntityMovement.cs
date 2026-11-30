@@ -46,13 +46,19 @@ internal static class EntityMovement
         }
 
         var isFalling = velocity.Y <= 0;
-        var next = Displace(mob, terrain, velocity, gravity);
+        var effectiveGravity = mob.NoGravity ? 0 : gravity;
+        if (isFalling && mob is Living falling && falling.HasPotionEffect((int)PotionEffect.SlowFalling - 1))
+            effectiveGravity = Math.Min(effectiveGravity, 0.01);
+
+        var next = Displace(mob, terrain, velocity, effectiveGravity);
         velocity = mob.Motion;
         var displacement = next - mob.Position;
         var horizontalCollision = mob.MovementFlags.HasFlag(MovementFlags.HorizontalCollision);
 
-        var effectiveGravity = mob.NoGravity ? 0 : gravity;
-        if (inWater || inLava)
+        // Vanilla's travelFlying just drags velocity in fluids. Squid have their own travel too.
+        var usesFluidTravel = mob is not (Ghast or HappyGhast or Allay or Phantom or Squid
+            or PluginMob { FlyingNavigation: true });
+        if ((inWater || inLava) && usesFluidTravel)
         {
             // Water and shallow lava apply a sixteenth of gravity after drag. Lava also applies a quarter.
             var eyeHeight = cached?.EyeHeight ?? mob.Dimension.Height * 0.85f;
@@ -69,14 +75,25 @@ internal static class EntityMovement
             if (!inWater)
                 velocity.Y -= effectiveGravity / 4;
         }
+        else if (inWater || inLava)
+        {
+            velocity.Y *= inWater ? 0.8f : 0.5;
+        }
         else
         {
             velocity.Y = (velocity.Y - effectiveGravity) * 0.98f;
         }
 
-        var friction = inWater ? 0.8f : inLava ? 0.5f : grounded ? terrain.GetFriction(mob.Position) * airFriction : airFriction;
+        var friction = airFriction;
+        if (inWater)
+            friction = usesFluidTravel && mob.Sprinting ? 0.9f : 0.8f;
+        else if (inLava)
+            friction = 0.5f;
+        else if (grounded)
+            friction *= terrain.GetFriction(mob.Position);
+
         mob.Motion = new VectorD(velocity.X * friction, velocity.Y, velocity.Z * friction);
-        if (mob is Mob && (inWater || inLava) && horizontalCollision)
+        if (mob is Mob && usesFluidTravel && (inWater || inLava) && horizontalCollision)
         {
             // Vanilla's fluid collision boost allows mobs to climb onto a bank.
             var exit = fluidBounds.OffsetBy(displacement + new VectorD(mob.Motion.X,
