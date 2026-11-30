@@ -473,7 +473,7 @@ Problems 14, 15, 17 and the stroll part of 19.
   separate burning or freezing check; vanilla's water search and `(5, 4)` fallback.
 - One scenario replay for wandering (a stroll from a fixed seed) and one for panic.
 
-### Phase 4: performance and tidying (next, after the leftovers)
+### Phase 4: performance and tidying (done, #789, #790, #793)
 
 Problems 20 to 23. Benchmark first with the load test (`Obsidian.LoadTest`) and a mob-heavy level, so each change is
 kept only if it shows.

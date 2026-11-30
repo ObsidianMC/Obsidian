@@ -1,7 +1,8 @@
 # Mob AI phase 5: brains
 
 Phase 5 of the [mob AI plan](mob-ai-api-plan.md#phase-5-separate-plan-brains). Phases 1 to 4 gave goal-driven mobs
-vanilla's goal selection, navigation, randomness and controls, checked by whole-mob tick captures. Vanilla 26.3
+vanilla's goal selection, navigation and randomness, and the leftovers' whole-mob tick captures (#792) checked their
+controls and every goal together. Vanilla 26.3
 drives 21 more mobs with brains instead of goals: villagers, piglins, piglin brutes, hoglins, zoglins, axolotls,
 goats, camels, camel husks, allays, frogs, tadpoles, sniffers, breezes, armadillos, wardens, creakings, copper golems,
 nautiluses, zombie nautiluses and baby happy ghasts. Obsidian runs each of them on approximate goals and species
@@ -77,9 +78,10 @@ activities, decisions, positions and every random draw.
   memories. Behaviours have vanilla's lifecycle and draws. A small typed builder covers vanilla's one-shot style
   (present, absent and registered memory triggers). Gates have ordered and shuffled order, run-one and try-all, with
   their own Java-compatible random.
-- **Randomness.** The mob's `MobRandom` for sensors and species draws; the level's random for behaviour durations,
-  which needs a Java-compatible level random a capture can seed, as the sound seed stream already is; and one random
-  per shuffled gate.
+- **Randomness.** Each draw uses the stream vanilla's does. The mob's `MobRandom` for sensors and the species draws
+  vanilla takes from the mob; the level's random for run durations and the species draws vanilla takes from the level
+  (such as the spawn cooldowns above), which needs a Java-compatible level random a capture can seed, as the sound
+  seed stream already is; and one random per shuffled gate. Each species PR names the stream of every draw it adds.
 - **Place in the tick.** `Mob.AI.cs` gets a brain step after navigation and before the controls, where vanilla's
   `customServerAiStep` runs. A mob's species code that the brain replaces moves out of `TickMobAsync`, so no mob runs
   both.
@@ -135,7 +137,7 @@ species tick, and replaces its known-gaps entries with what's still left.
 | # | PR | Size | What the capture proves |
 |---|---|---|---|
 | 1 | **Core:** memories, saving, sensors, activities, behaviours, gates, level random, tick placement; generated memory and sensor registries; capture plumbing (level and gate seeds; construction, spawn and reload); a brain workload in `Obsidian.MobAiBench`. Public: `MemoryKey<T>`, `IMob.Memories`, `VanillaMemories` | L | A test brain: memory states, time to live 0, 1 and permanent, empty collections, same-priority order, start-and-tick in one tick, exit erasure, all three random streams; a timed start, a rejected start, a one-shot and a gate whose children all fail; `Brain` NBT load and save |
-| 2 | **Shared animal behaviours and the tadpole:** look and walk targets, swim strolls, cooldown counters, panic, temptation. Public: plugin behaviours and sensors through `IAiBuilder` | M–L | Tadpole, keeping its inherited fish goals: idle swim, tempted, cooldown, hurt and panic, recovery |
+| 2 | **Shared animal behaviours and the tadpole:** look and walk targets, swim strolls, cooldown counters, panic, temptation. Public: plugin behaviours and sensors through `IAiBuilder` | M–L | Tadpole, keeping its inherited fish goals: idle swim, tempted, cooldown, hurt and panic, recovery. The tempting player comes from the level's player list (`TemptingSensor.java:40`), which today's harness already fills, so PR 2 needs no world-tick mode |
 | 3 | **Camel and camel husk**, adding land strolls, adult following and breeding | M | Sitting and standing, refusal, a land stroll, temptation, panic, following an adult, breeding (the first capture with registered mob actors in the level's entity storage, ticked by the level, since the nearest-living scan queries it: `NearestLivingEntitySensor.java:17`, `CamelAi.java:68`); with a passenger the brain keeps running, but while a player steers it the brain step is skipped (`AbstractHorse.java:963`, `LivingEntity.java:3074`) |
 | 4 | **Armadillo; baby happy ghast**, adding flying strolls | M each | Armadillo: stale scare perception, the 80-tick memory, roll, peek and unroll. Ghastling: player and adult preference, flying strolls and panic, growing up |
 | 5 | **Shared combat; zoglin and creaking** | M | Acquire, chase, hit, lose the target; creaking watched and unwatched (its heart rules stay a known gap if not covered) |
