@@ -21,11 +21,7 @@ public partial class Mob : IMob
     /// What the mob remembers: its brain's memories, and the keys plugins registered on it. Tests replace it to
     /// rebuild a brain as a reload would.
     /// </summary>
-    internal MobMemories MemoryStore
-    {
-        get => field ??= new MobMemories(this);
-        set;
-    }
+    internal MobMemories MemoryStore { get; set; }
 
     /// <summary>
     /// The mob's brain, or null for a mob that runs on goals alone.
@@ -420,6 +416,8 @@ public partial class Mob : IMob
 
     public Mob()
     {
+        // Made with the mob, as vanilla builds its brain in the constructor, so no thread can make a second one.
+        MemoryStore = new MobMemories(this);
         TargetGoals = new GoalSelector { StartScope = OpenTargetGoalStart };
         MoveControl = new MoveControl(this);
         LookControl = new LookControl(this);

@@ -1,4 +1,5 @@
 using Obsidian.API.AI;
+using Obsidian.API.Data;
 using Obsidian.Nbt;
 using System.Collections;
 using System.Diagnostics.CodeAnalysis;
@@ -135,7 +136,9 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
         INbtTag? encoded = null;
         if (key.IsSaved)
         {
-            encoded = key.Encode(value);
+            // A detached copy, so neither the codec nor the caller can change the saved value afterwards, and a save
+            // writes only built-in tags. A value whose tags can't be copied fails here and leaves the old value.
+            encoded = AttachmentStorage.CopyValue(key.Identifier, key.Encode(value));
             encoded.Name = "value";
         }
 
@@ -221,7 +224,8 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
 
     private void LoadEntry(MemoryKey key, Slot slot, NbtCompound entry)
     {
-        var value = key.Decode(entry["value"]);
+        // The codec decodes a copy, so it can't change the saved entry, which stays kept if decoding fails.
+        var value = key.Decode(AttachmentStorage.CopyValue(key.Identifier, entry["value"]));
         var timeToLive = entry.TryGetTag<NbtTag<long>>("ttl", out var ttl) ? ttl.Value : Permanent;
         if (value is null || IsEmptyCollection(value))
         {
