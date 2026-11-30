@@ -491,8 +491,8 @@ nautiluses and baby happy ghasts with brains (memories, sensors, activities); ad
 Obsidian runs them on approximate goals, so their timing and random draws can't match
 ([mob parity](mob-parity.md#ai-movement-and-targeting)). Parity needs a brain layer: typed memories
 (`MemoryKey<T>`, shaped like data components and saved to vanilla's `Brain` NBT), sensors on vanilla's intervals,
-and activities. `IMob.Memories` would also give plugins state shared across goals. This is large enough to need its
-own plan, to be written after phase 4.
+and activities. `IMob.Memories` would also give plugins state shared across goals. Its own plan is
+[mob-ai-brains-plan.md](mob-ai-brains-plan.md).
 
 ## Open questions
 
