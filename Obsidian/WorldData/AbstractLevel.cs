@@ -6,6 +6,7 @@ using Obsidian.API.Configuration;
 using Obsidian.API.Entities;
 using Obsidian.API.Registry.Codecs.Dimensions;
 using Obsidian.Entities;
+using Obsidian.Entities.AI;
 using Obsidian.Entities.Factories;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.Plugins;
@@ -2037,7 +2038,14 @@ public abstract partial class AbstractLevel : ILevel
         }
 
         var previous = c.GetBlockEntity(x, y, z);
+        var fallback = BlockCollisionShapes.Get(c.GetBlock(x, y, z));
+        var before = (previous as API.BlockEntities.BlockEntity)?.ShapeData?.Collision ?? fallback;
         c.SetBlockEntity(x, y, z, tileEntityData);
+        var after = (tileEntityData as API.BlockEntities.BlockEntity)?.ShapeData?.Collision ?? fallback;
+
+        // Published collision lists are immutable. This public path must stay lock-free so a snapshot getter
+        // can wait for publication on another thread; a racing shape publication may queue an extra recompute.
+        this.QueueNavigationChange(new Vector(x, y, z), before, after);
 
         if (previous is API.BlockEntities.BlockEntity replaced && !ReferenceEquals(previous, tileEntityData))
         {
