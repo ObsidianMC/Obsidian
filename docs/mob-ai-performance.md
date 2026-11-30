@@ -33,7 +33,7 @@ Allocation cells are before → after, in bytes/tick.
 
 | Candidate | Whole tick | Navigation | Total allocation | Navigation allocation | Decision |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Packed ground cell-cache key | 1.8427 ± 0.0489 → 1.8143 ± 0.0467 | 0.5561 ± 0.0204 → 0.5405 ± 0.0118 | 572773.23 → 572429.24 | 106781.11 → 106437.12 | Keep for allocation only |
+| Packed ground cell-cache key | 1.8427 ± 0.0489 → 1.8143 ± 0.0467 | 0.5561 ± 0.0204 → 0.5405 ± 0.0118 | 572773.23 → 572429.24 | 106781.11 → 106437.12 | Revert |
 | Direct state/default id in classification | 1.8031 ± 0.0214 → 1.8203 ± 0.0346 | 0.5317 ± 0.0066 → 0.5525 ± 0.0069 | 572429.39 → 572429.24 | 106437.12 → 106437.12 | Revert |
 | Reuse follow range inside one search | 1.8034 ± 0.0547 → 2.2486 ± 1.1323 | 0.5352 ± 0.0096 → 0.5740 ± 0.0859 | 572429.24 → 572429.27 | 106437.12 → 106437.12 | Revert |
 
@@ -42,6 +42,8 @@ and an exact `Vector` fallback outside it. Its cache lifetime and evaluation ord
 remains owned by one evaluator serving one search at a time. The observed saving is **343.99 bytes/tick**,
 or **0.0601% overall / 0.3221% inside navigation**, in every pair. Whole-tick timing improves in 4/7 pairs
 and navigation in 5/7, so the 1.54% / 2.80% mean timing differences do not establish a timing win.
+The saving is too small to justify a second, fallback cache for coordinates outside the packed range, so
+the orchestrator reverted the candidate before merging. No phase 4b candidate is kept.
 
 Raw packed-key evidence:
 [before](../Obsidian.MobAiBench/results/4b-01-integer-key-before.txt),
@@ -76,15 +78,16 @@ Raw follow-range evidence:
 [execution order](../Obsidian.MobAiBench/results/4b-03-follow-range-order.txt).
 
 All 42 paired samples have fingerprint `c89537d451dd1c7f`, 43,681 searches and 87.51% reach rate.
-Only the ground evaluator's packed cell-cache key remains in production source; `IBlock` is unchanged.
+No candidate remains in production source; `IBlock` is unchanged.
 
 The final Release solution build has 0 errors. The requested focused navigation filter passes **56 tests**
 with 0 failures using this worktree's `.artifacts` path; `MobWanderingReplay` passes **13 tests** with
 0 failures using the default output path. The [command record](../Obsidian.MobAiBench/results/4b-commands.md)
 contains the exact commands, exit codes and copied validation output.
 
-The [final seven-run output](../Obsidian.MobAiBench/results/4b-final-cpu30.txt) on production source
-`5767fb580` retains the same fingerprint, search count and reach rate in every run:
+The [final seven-run output](../Obsidian.MobAiBench/results/4b-final-cpu30.txt) was taken on production source
+`5767fb580`, which still had the packed key; it keeps the same fingerprint, search count and reach rate in every run.
+With the key reverted, production source equals the `309f5201d` baseline above.
 
 | Metric | Final mean | Sample SD |
 | --- | ---: | ---: |
