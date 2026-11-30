@@ -1294,15 +1294,24 @@ behaviour that overrides only `CanStart` and `Start` is a one-shot. A running be
 conditions again, and keeps running after its activity ends until `CanContinue` says no. A plugin sensor scans on the
 first brain tick after it's added. Neither a plugin behaviour nor a plugin sensor draws from the mob's or the level's
 random, so they don't change the draws of the brain's own parts. Their methods are synchronous and run on the level's
-tick under no lock of the server's; anything added while the brain ticks joins it once the tick is done.
+tick under no lock of the server's.
+
+`AddBehavior` and `AddSensor` can be called from any thread. Each addition is queued and takes effect at the start of
+the mob's next brain tick, on its level's thread: that's when it joins the brain and its memories are registered on
+the mob. One made during a brain tick, from a behaviour or a sensor, so takes effect at the start of the tick after.
+A behaviour's or sensor's method that throws is logged and the level's tick goes on: a behaviour whose `CanStart` or
+`Start` throws isn't running (and gets no `Stop`), and one whose `CanContinue` or `Tick` throws is stopped, with its
+`Stop` called.
 
 A brain mob's goals still run, and plugin goals can be added to it as to any mob. The goal selectors tick before the
 mob's navigation and the brain after it, before the move and look controls, so a plugin goal that moves the mob can be
 overridden when the brain's movement behaviour starts or changes a path. Writing `VanillaMemories.WalkTarget` alone
 doesn't move the mob: that behaviour takes it up only when its own checks pass.
 
-When a plugin unloads, every mob drops its behaviours and sensors, without calling `Stop`, and the memory keys it made,
-with their values; its keys are no longer found by `MemoryKey.TryGet`. A saved value stays in the mob's saved brain,
+When a plugin unloads, every mob drops its behaviours and sensors, without calling `Stop`, its additions still
+queued, and its memory keys with their values: those it made, and those whose codec or value type (or any generic
+argument of it) is its code; its keys are no longer found by `MemoryKey.TryGet`. A key's identifier is its plugin's
+own: `MemoryKey.Create` throws when another plugin's key has it. A saved value stays in the mob's saved brain,
 as values of keys nothing registered do, and loads again once a key of that identifier is registered.
 
 ### Riding and flying

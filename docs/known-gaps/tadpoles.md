@@ -26,6 +26,12 @@ still Obsidian's own, or not covered by those captures:
   slime ball and its cooldown, a hit, panic and recovery, and two brain reloads. Nothing checks it out of water (the
   smooth swimming control's out-of-water branch and air travel), feeding, growing into a frog, age locking, bucket
   capture or burning. `TadpoleBrainReplay` excludes no field or draw from the cases it has.
+- **Walking to the look target isn't reached.** The idle gate's `SetWalkTargetFromLookTarget` runs only when the swim
+  stroll finds no position or the tadpole is out of water, which no case reaches, so the walk to an entity look target
+  (its block taken at the feet, as vanilla's `EntityTracker` gives it) is unchecked. Each case's lists of nearby
+  entities hold the player alone, so their order isn't checked either.
+- **The reload rows' saves are narrow.** The saved `Brain` compounds hold only vanilla's own memories, none with a
+  time to live and no unknown keys, so loading a ttl and writing back an unknown key aren't checked against vanilla.
 - **Other fish don't share the tadpole's travel.** Vanilla gives every fish `AbstractFish`'s water travel and swim
   sound. Only the tadpole uses them (`Fish.SwimInWater`); cod, salmon, pufferfish and tropical fish keep
   `VolumeMovement.Travel` and Obsidian's approximation of `FishMoveControl` in `VolumeMoveControl`, and play no swim
