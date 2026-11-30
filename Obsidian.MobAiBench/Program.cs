@@ -9,12 +9,21 @@ var runs = 7;
 var ticks = 2000;
 var warmup = 400;
 var cpu = -1;
+var workload = Workload.Goals;
 for (var index = 0; index < args.Length; index += 2)
 {
+    if (args[index] == "--workload" && index + 1 < args.Length
+        && Enum.TryParse<Workload>(args[index + 1], ignoreCase: true, out var chosen))
+    {
+        workload = chosen;
+        continue;
+    }
+
     if (index + 1 == args.Length || !int.TryParse(args[index + 1], out var value)
         || value < 0 || value == 0 && args[index] != "--cpu")
     {
-        throw new ArgumentException("Use --runs N --ticks N --warmup N (positive), and optional --cpu N (zero based).");
+        throw new ArgumentException("Use --runs N --ticks N --warmup N (positive), and optional --cpu N (zero based) "
+            + "and --workload goals|tadpoles.");
     }
     switch (args[index])
     {
@@ -46,8 +55,10 @@ if (cpu >= 0)
 Console.WriteLine($"{RuntimeInformation.OSDescription}; {RuntimeInformation.FrameworkDescription}; "
     + $"{RuntimeInformation.ProcessArchitecture}; CPUs={Environment.ProcessorCount}; serverGC={GCSettings.IsServerGC}; "
     + $"affinity_cpu={cpu}");
-Console.WriteLine($"448 mobs: 128 pigs, 128 cows, 128 sheep, 32 parrots, 32 cod; seed=12345; "
-    + $"warmup={warmup}; ticks={ticks}; runs={runs}");
+var mobs = workload == Workload.Tadpoles
+    ? "448 tadpoles on their brains and fish goals"
+    : "448 mobs: 128 pigs, 128 cows, 128 sheep, 32 parrots, 32 cod";
+Console.WriteLine($"{mobs}; seed=12345; warmup={warmup}; ticks={ticks}; runs={runs}");
 Console.WriteLine("mob_phase is the level's inclusive mob entity phase (AI, travel, environment, contacts), "
     + "not pure AI CPU time. search is timed MoveTo; searches/s uses elapsed compute time (unpaced).");
 Console.WriteLine("run,ms/tick,mob_phase_ms/tick,mob_phase_pct,search_ms/tick,searches/s,searches/tick,"
@@ -56,7 +67,7 @@ var samples = new List<Sample>();
 string? expected = null;
 for (var run = 1; run <= runs; run++)
 {
-    using var scenario = new Scenario();
+    using var scenario = new Scenario(workload);
     for (var tick = 0; tick < warmup; tick++)
         scenario.Tick();
 
