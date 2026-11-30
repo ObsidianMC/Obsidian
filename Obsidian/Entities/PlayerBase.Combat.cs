@@ -293,7 +293,8 @@ public partial class PlayerBase
         var range = CombatItems.Component(item ?? GetHeldItem(), "attack_range");
         var reach = range.ValueKind == System.Text.Json.JsonValueKind.Object
             ? CombatItems.Number(range, GameMode == GameMode.Creative ? "max_creative_reach" : "max_reach", 4.5f)
-            : GetAttributeValueDouble("minecraft:entity_interaction_range") + (GameMode == GameMode.Creative ? 2 : 0);
+            // Vanilla's AttackRange.defaultFor casts the interaction range to float.
+            : GetAttributeValue("minecraft:entity_interaction_range") + (GameMode == GameMode.Creative ? 2 : 0);
         var minimum = CombatItems.Number(range, GameMode == GameMode.Creative ? "min_creative_reach" : "min_reach");
         var bounds = target.Dimension.CreateBBFromPosition(target.Position);
         var nearest = new VectorD(Math.Clamp(eye.X, bounds.Min.X, bounds.Max.X),
