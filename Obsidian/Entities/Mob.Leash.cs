@@ -98,6 +98,7 @@ public partial class Mob
                     && box.Min.Y < max.Y && box.Max.Y > min.Y
                     && box.Min.Z < max.Z && box.Max.Z > min.Z;
             })
+            .Distinct<Mob>(ReferenceEqualityComparer.Instance)
             .ToArray();
 
         List<VectorD>? drops = null;

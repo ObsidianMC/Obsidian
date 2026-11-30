@@ -84,7 +84,8 @@ public sealed partial class MainEventHandler : MinecraftEventHandler
             : null;
 
         // The entity's interaction and the item's use run on the entity's level tick, like the entity's own tick.
-        ValueTask Interact() => InteractWithEntityAsync(e.Player, e.Entity, hand, standUse, mobUse, e.Sneaking);
+        ValueTask Interact() => InteractWithEntityAsync(
+            e.Player, e.Entity, hand, standUse, mobUse, e.Sneaking, captureAtDispatch: false);
         if ((mobUse?.Level ?? e.Entity.Level) is AbstractLevel level)
             level.EnqueueEntityAction(Interact);
         else
@@ -95,12 +96,13 @@ public sealed partial class MainEventHandler : MinecraftEventHandler
     /// A player's use of an entity (right-clicking it) with the item in <paramref name="hand"/>.
     /// </summary>
     internal static async ValueTask InteractWithEntityAsync(IPlayer player, IEntity entity, InteractionHand hand,
-        ArmorStandUse? standUse = null, MobUse? mobUse = null, bool? secondaryAction = null)
+        ArmorStandUse? standUse = null, MobUse? mobUse = null, bool? secondaryAction = null,
+        bool captureAtDispatch = true)
     {
         if (entity is Mob { HasAi: true } target)
         {
             target.BeginPlayerInteraction(player);
-            if (mobUse is null && player is PlayerBase actor && target.Level is AbstractLevel level)
+            if (captureAtDispatch && mobUse is null && player is PlayerBase actor && target.Level is AbstractLevel level)
                 mobUse = MobUse.TryCapture(actor, level, hand, secondaryAction ?? actor.Sneaking);
 
             // Vanilla's equipment shearing consumes the click before the mob's own interaction and its game event.
