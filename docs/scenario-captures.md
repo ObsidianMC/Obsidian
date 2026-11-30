@@ -1621,8 +1621,9 @@ it out to 24, and air above up to y=90, at midnight on Easy. The four scenarios:
 
 Every `observations` row has the mob AI tick oracle's whole-mob fields (running goals, navigation, the move and look
 controls, jump state, position, motion, rotation, body yaw, health and sounds), the brain's non-core `activity`, its
-`running` behaviours and 12 observed memories, and the mob's, level's and sound seed's draws as `[bits, value]` rows
-with each stream's next signed int.
+`running` behaviours and 12 observed memories, and the mob's, level's and sound seed's draws as `[bits, value]` rows.
+The mob's and the level's streams also record their next signed int (`nextRandom`, `nextLevel`); the sound stream
+records only its draws.
 
 `TadpoleBrainReplay.ReplaysCapturedVanillaTadpoleTicks` builds the same pool and tadpole, replaces the bit source
 behind the tadpole's `MobRandom`, the level's `GrowthRandom` and its sound seed random with seeded recording streams,

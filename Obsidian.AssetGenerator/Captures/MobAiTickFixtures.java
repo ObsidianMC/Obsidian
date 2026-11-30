@@ -856,14 +856,21 @@ public final class MobAiTickFixtures {
         // A pool 25 blocks across and 6 deep, walled and floored with grass, open to the air above.
         private static void buildPool(ServerLevel level) {
             for (var pos : BlockPos.betweenClosed(new BlockPos(-24, 56, -24), new BlockPos(24, 90, 24))) {
-                var inside = Math.abs(pos.getX()) <= 12 && Math.abs(pos.getZ()) <= 12;
-                var state = pos.getY() <= 59 ? Blocks.GRASS_BLOCK.defaultBlockState()
-                    : pos.getY() <= 65 ? (inside ? Blocks.WATER.defaultBlockState()
-                        : Blocks.GRASS_BLOCK.defaultBlockState())
-                    : Blocks.AIR.defaultBlockState();
-                level.setBlock(pos, state, 818);
+                level.setBlock(pos, poolBlock(pos), 818);
                 level.getPathTypeCache().invalidate(pos);
             }
+        }
+
+        // Grass below y 60, water to y 65 within 12 blocks of the centre and grass around it, air above.
+        private static net.minecraft.world.level.block.state.BlockState poolBlock(BlockPos pos) {
+            if (pos.getY() <= 59) {
+                return Blocks.GRASS_BLOCK.defaultBlockState();
+            }
+            if (pos.getY() > 65) {
+                return Blocks.AIR.defaultBlockState();
+            }
+            var inside = Math.abs(pos.getX()) <= 12 && Math.abs(pos.getZ()) <= 12;
+            return inside ? Blocks.WATER.defaultBlockState() : Blocks.GRASS_BLOCK.defaultBlockState();
         }
 
         private static void act(ServerLevel level, Mob mob, ServerPlayer player, String kind) {
@@ -959,9 +966,21 @@ public final class MobAiTickFixtures {
                 case Boolean flag -> new com.google.gson.JsonPrimitive(flag);
                 case Number number -> new com.google.gson.JsonPrimitive(number);
                 case Entity entity -> new com.google.gson.JsonPrimitive(entity.getId());
-                case java.util.Collection<?> collection -> new com.google.gson.JsonPrimitive(collection.size());
-                case net.minecraft.world.level.pathfinder.Path path -> new com.google.gson.JsonPrimitive(
-                    path.getNodeCount());
+                case java.util.Collection<?> collection -> {
+                    var elements = new JsonArray();
+                    for (var element : collection) {
+                        elements.add(value(element));
+                    }
+                    yield elements;
+                }
+                case net.minecraft.world.level.pathfinder.Path path -> {
+                    var nodes = new JsonArray();
+                    for (int index = 0; index < path.getNodeCount(); index++) {
+                        var node = path.getNode(index);
+                        nodes.add(vector(node.x, node.y, node.z));
+                    }
+                    yield nodes;
+                }
                 case net.minecraft.world.damagesource.DamageSource source -> new com.google.gson.JsonPrimitive(
                     source.typeHolder().unwrapKey().orElseThrow().identifier().toString());
                 case net.minecraft.world.entity.ai.memory.WalkTarget walk -> {

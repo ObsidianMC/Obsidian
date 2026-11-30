@@ -52,14 +52,12 @@ internal sealed class NearestLivingEntitiesSensor() : VanillaSensor("minecraft:n
         var bounds = mob.BoundingBox;
         var area = new BoundingBox(bounds.Min - range, bounds.Max + range);
 
-        // A sphere wide enough to hold the grown box, narrowed to the entities whose boxes meet it.
+        // A sphere wide enough to hold the grown box, narrowed to the living entities whose boxes meet it: players
+        // first, then the others by entity id, filtered before they're sorted. Vanilla then sorts them by distance;
+        // OrderBy is stable, so ties keep that order.
         var reach = (float)((range + mob.Dimension.Width + mob.Dimension.Height) * 2);
-        var nearby = mob.Level.GetEntitiesInRange(mob.Position, reach)
-            .Concat(mob.Level.GetPlayersInRange(mob.Position, reach))
-            .Distinct()
-            .OfType<ILiving>()
-            .Where(entity => !ReferenceEquals(entity, mob) && entity.Health > 0)
-            .Where(entity => MobTerrain.Overlaps(area, entity.Dimension.CreateBBFromPosition(entity.Position)))
+        var nearby = context.Level.GetEntitiesInRange(mob.Position, reach, entity => IsNearby(mob, area, entity))
+            .Cast<ILiving>()
             .OrderBy(entity => DistanceSquared(mob, entity))
             .ToList();
 
@@ -77,6 +75,11 @@ internal sealed class NearestLivingEntitiesSensor() : VanillaSensor("minecraft:n
         context.Memories.Set(VanillaMemories.Mobs, nearby);
         context.Memories.Set(VanillaMemories.VisibleMobs, new VisibleLivingEntities(nearby, IsVisible));
     }
+
+    private static bool IsNearby(Mob mob, BoundingBox area, IEntity entity) =>
+        entity is ILiving { Health: > 0 } living
+        && !ReferenceEquals(living, mob)
+        && MobTerrain.Overlaps(area, living.Dimension.CreateBBFromPosition(living.Position));
 }
 
 /// <summary>

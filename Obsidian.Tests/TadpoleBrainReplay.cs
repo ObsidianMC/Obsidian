@@ -188,13 +188,9 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
             for (var z = -24; z <= 24; z++)
             {
                 var chunk = world.GetLoadedChunk(x >> 4, z >> 4)!;
-                var inside = Math.Abs(x) <= 12 && Math.Abs(z) <= 12;
                 for (var y = 56; y <= 90; y++)
                 {
-                    var block = y <= 59 ? BlocksRegistry.GrassBlock
-                        : y <= 65 ? (inside ? BlocksRegistry.Water : BlocksRegistry.GrassBlock)
-                        : BlocksRegistry.Air;
-                    chunk.SetBlock(x, y, z, block);
+                    chunk.SetBlock(x, y, z, PoolBlock(x, y, z));
                     chunk.SetLightLevel(x, y, z, LightType.Sky, 15);
                 }
             }
@@ -202,6 +198,20 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
 
         world.DayTime = 18000;
         world.LevelData.Difficulty = Difficulty.Easy;
+    }
+
+    // The pool's block at a position: grass below y 60, water to y 65 within 12 blocks of the centre and grass
+    // around it, air above.
+    private static IBlock PoolBlock(int x, int y, int z)
+    {
+        if (y <= 59)
+            return BlocksRegistry.GrassBlock;
+
+        if (y > 65)
+            return BlocksRegistry.Air;
+
+        var inside = Math.Abs(x) <= 12 && Math.Abs(z) <= 12;
+        return inside ? BlocksRegistry.Water : BlocksRegistry.GrassBlock;
     }
 
     private static Obsidian.Entities.Player AddPlayer(RealServerContext context, JsonElement root)
@@ -356,16 +366,17 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
         };
     }
 
-    // The capture's value forms: entities by id, collections and paths by size, damage by type, positions as
-    // coordinates, and a walk target's with its speed and close-enough distance.
+    // The capture's value forms: entities by id, collections as their elements' forms in order, paths as their
+    // nodes' blocks, damage by type, positions as coordinates, and a walk target's with its speed and close-enough
+    // distance.
     private static JsonNode MemoryValue(object value) => value switch
     {
         bool flag => JsonValue.Create(flag),
         int number => JsonValue.Create(number),
         long number => JsonValue.Create(number),
         IEntity entity => JsonValue.Create(entity.EntityId),
-        MemoryPath path => JsonValue.Create(path.Nodes.Count),
-        ICollection collection => JsonValue.Create(collection.Count),
+        MemoryPath path => new JsonArray([.. path.Nodes.Select(node => (JsonNode)Vector((VectorD)node))]),
+        ICollection collection => new JsonArray([.. collection.Cast<object>().Select(MemoryValue)]),
         Obsidian.API.Entities.DamageSource source => JsonValue.Create(source.Type),
         WalkTarget walk => WalkTargetValue(walk),
         PositionTarget target => Vector(AnimalBehaviors.PositionOf(target)),
