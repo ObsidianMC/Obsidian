@@ -124,8 +124,10 @@ public sealed class MobNavigationApi
         }
     }
 
-    [Fact(Timeout = TestServerFactory.TestTimeout)]
-    public async Task AutomaticLegacyFollowReplacementCancelsAPendingAsyncMove()
+    [Theory(Timeout = TestServerFactory.TestTimeout)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AutomaticLegacyFollowSearchCannotReplaceANewerAsyncMove(bool failSearch)
     {
         await using var context = TestServerFactory.CreateServer($"navigation-follow-race-{Guid.NewGuid():N}");
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -134,7 +136,7 @@ public sealed class MobNavigationApi
         CreateMob(context.World, mob);
         var target = new Zombie { Level = context.World, Position = destination, Health = 20 };
         var navigation = mob.NavigationBackend;
-#pragma warning disable CS0618 // Verifies the legacy adapter's automatic replacement of the new API's move.
+#pragma warning disable CS0618 // Verifies that legacy automatic searches respect newer explicit requests.
         INavigator legacy = navigation;
 #pragma warning restore CS0618
         legacy.NavigateTo(target);
@@ -143,22 +145,103 @@ public sealed class MobNavigationApi
             Tick(navigation);
         mob.BlockNextSearch();
 
-        // An automatic search runs outside the transition lock. A move accepted meanwhile must be cancelled
-        // when that search commits, with completion delivered after the navigation tick.
+        // A successful or failed automatic search must leave a newer explicit request and its completion intact.
         var following = Task.Run(() => Tick(navigation));
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
         try
         {
             var move = mob.Navigation.MoveToAsync(destination);
+            var explicitPath = navigation.CurrentPath;
             Assert.False(move.IsCompleted);
 
+            mob.RejectSearch = failSearch;
             resume.Set();
             await following;
 
-            Assert.Equal(NavigationStatus.Cancelled, await move.AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
-            Assert.Same(target, navigation.Target);
-            Assert.Equal(target.Position, navigation.TargetLocation);
+            Assert.False(move.IsCompleted);
+            Assert.Same(explicitPath, navigation.CurrentPath);
+            Assert.Null(navigation.Target);
+            Assert.Equal(destination, navigation.TargetLocation);
             Assert.Equal(NavigationStatus.Moving, mob.Navigation.Status);
+
+            // Another target move must not revive following after the stale result was discarded.
+            mob.RejectSearch = false;
+            target.Position += new VectorD(0, 0, 1);
+            for (var tick = 0; tick < 10; tick++)
+                Tick(navigation);
+            Assert.False(move.IsCompleted);
+            Assert.Null(navigation.Target);
+            Assert.Equal(destination, navigation.TargetLocation);
+
+            FollowPath(mob);
+            Assert.Equal(NavigationStatus.Reached, await move);
+        }
+        finally
+        {
+            resume.Set();
+            await following;
+        }
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task FailedEntityReplacementKeepsThePreviousAsyncCompletion()
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-failed-move-{Guid.NewGuid():N}");
+        var mob = CreateMob(context.World);
+        var move = mob.Navigation.MoveToAsync(destination);
+        var path = mob.NavigationBackend.CurrentPath;
+        Assert.False(move.IsCompleted);
+
+        mob.MovementFlags = MovementFlags.None;
+        var target = new Zombie { Level = context.World, Position = destination + new VectorD(0, 0, 3) };
+        Assert.False(mob.Navigation.MoveTo(target));
+
+        Assert.False(move.IsCompleted);
+        Assert.Same(path, mob.NavigationBackend.CurrentPath);
+        Assert.Null(mob.NavigationBackend.Target);
+        Assert.Equal(destination, mob.NavigationBackend.TargetLocation);
+
+        mob.MovementFlags = MovementFlags.OnGround;
+        FollowPath(mob);
+        Assert.Equal(NavigationStatus.Reached, await move);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task AcceptedLegacyFollowSearchCancelsAnOlderPendingAsyncMove()
+    {
+        await using var context = TestServerFactory.CreateServer($"navigation-follow-replace-{Guid.NewGuid():N}");
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var resume = new ManualResetEventSlim();
+        var mob = new BlockingSearchZombie(entered, resume) { Level = context.World };
+        CreateMob(context.World, mob);
+        var move = mob.Navigation.MoveToAsync(destination);
+        var target = new Zombie
+        {
+            Level = context.World,
+            Position = destination + new VectorD(0, 0, 3),
+            Health = 20
+        };
+#pragma warning disable CS0618 // An accepted legacy follow request still replaces an older API move.
+        INavigator legacy = mob.NavigationBackend;
+#pragma warning restore CS0618
+        mob.BlockNextSearch();
+
+        var following = Task.Run(() => legacy.NavigateTo(target));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        try
+        {
+            Assert.False(move.IsCompleted);
+            resume.Set();
+            await following;
+
+            Assert.Equal(NavigationStatus.Cancelled, await move);
+            Assert.Same(target, mob.NavigationBackend.Target);
+            Assert.Equal(target.Position, mob.NavigationBackend.TargetLocation);
+
+            target.Position += new VectorD(0, 0, 1);
+            for (var tick = 0; tick < 10; tick++)
+                Tick(mob.NavigationBackend);
+            Assert.Equal(target.Position, mob.NavigationBackend.TargetLocation);
         }
         finally
         {
@@ -197,6 +280,8 @@ public sealed class MobNavigationApi
     {
         private int blockNext;
 
+        internal bool RejectSearch { get; set; }
+
         internal void BlockNextSearch() => blockNext = 1;
 
         protected internal override float GetPathCost(Vector position, IBlock feet, IBlock floor)
@@ -208,7 +293,7 @@ public sealed class MobNavigationApi
                     throw new TimeoutException("The concurrent navigation operation did not finish.");
             }
 
-            return base.GetPathCost(position, feet, floor);
+            return RejectSearch ? -1 : base.GetPathCost(position, feet, floor);
         }
     }
 

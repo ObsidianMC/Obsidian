@@ -120,6 +120,7 @@ public partial class Navigator
                 return;
 
             // Tokens can fire on another thread. Only the next navigation tick changes following state.
+            requestVersion++;
             tokenCancelled = 1;
             activeMove = null;
             EnqueueCompletion(completion, NavigationStatus.Cancelled);
@@ -137,6 +138,7 @@ public partial class Navigator
 
             // Safe before draining plugin calls, including paused navigation: cancel the await immediately,
             // and let the tick stop following. Unknown owners are conservatively cancelled on any unload.
+            requestVersion++;
             tokenCancelled = 1;
             FinishMoveLocked(NavigationStatus.Cancelled);
         }

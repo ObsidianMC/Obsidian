@@ -27,6 +27,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     private bool pathUsesVolume;
     private bool followEntity;
     private long followSearchTick;
+    private long requestVersion;
 
     // The fewest navigation ticks between the legacy entity adapter's automatic searches, as its old 10-19 tick
     // delay bounded them; fixed so the adapter never draws from the mob's random.
@@ -94,12 +95,21 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         bool keepPathOnFailure,
         IEntity? entity = null,
         float? speed = null,
-        bool followTarget = false)
+        bool followTarget = false,
+        long? expectedRequestVersion = null)
     {
         var request = PrepareMove(to, reach);
         bool result;
         lock (completionGate)
         {
+            // A failed keep-path search replaces nothing. An automatic follow search may also have been
+            // superseded by an explicit request or stop while plugin path-cost code ran outside this lock.
+            if (request.Path is null && keepPathOnFailure
+                || expectedRequestVersion is long expected && expected != requestVersion)
+            {
+                return false;
+            }
+
             CancelMoveLocked();
             result = ApplyMove(request, to, reach, keepPathOnFailure, entity, speed, followTarget);
         }
@@ -151,6 +161,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         if (request.Path is null && keepPathOnFailure)
             return false;
 
+        requestVersion++;
         if (speed is float modifier)
             SpeedModifier = modifier;
         if (mob is null)
@@ -261,6 +272,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
 
     private void StopLocked()
     {
+        requestVersion++;
         followEntity = false;
         IsNavigating = false;
         path = null;
@@ -272,6 +284,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     {
         lock (completionGate)
         {
+            requestVersion++;
             followEntity = false;
             IsNavigating = false;
             path = null;
@@ -379,6 +392,10 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
                 mob.MoveControl.Stop();
             return;
         }
+        long followRequestVersion;
+        lock (completionGate)
+            followRequestVersion = requestVersion;
+
         // Only the legacy public adapter follows a live entity; goals use vanilla snapshot requests.
         if (followEntity && Target is IEntity target)
         {
@@ -396,7 +413,13 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
             {
                 if (searches)
                     followSearchTick = navigationTick;
-                MoveTo(target.Position, reach, keepPathOnFailure: true, target, followTarget: true);
+                MoveTo(
+                    target.Position,
+                    reach,
+                    keepPathOnFailure: true,
+                    target,
+                    followTarget: true,
+                    expectedRequestVersion: followRequestVersion);
             }
         }
         if (delayedRecompute)

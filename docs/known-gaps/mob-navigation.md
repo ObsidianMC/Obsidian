@@ -11,6 +11,11 @@ Ordinary stops retain a pending recompute, destination and reach; completed path
 The native `stops` checkpoints verify both resume after the throttle expires. Level changes, removal, death and
 plugin unload instead discard the request, so navigation cannot revive across those lifecycle boundaries.
 
+Plugins use `IMob.Navigation` and `IMob.Controls`, with path settings exposed through `PathRules` and
+`IAiBuilder.Navigation`. `MoveToAsync` completes with the navigation result or cancellation on replacement,
+stop, token cancellation, removal, level change or plugin unload. Accepted `IMob.Navigation` moves end legacy
+entity following; an automatic follow search cannot replace a newer request accepted while that search was running.
+
 Reference behavior comes from 26.3 `PathNavigation.moveTo`, `createPath`, `followThePath`,
 `shouldTargetNextNodeInDirection`, `shouldRecomputePath` and `recomputePath`; `PathFinder.findPath` and `getBestH`;
 `WalkNodeEvaluator.getNeighbors`; `Direction.Plane.HORIZONTAL`; `BinaryHeap`; `Mob.onAttributeUpdated`; and
@@ -19,9 +24,8 @@ The capture format and reproduction command are in [scenario captures](../scenar
 
 The following boundaries remain:
 
-- The new public mob API and asynchronous navigation completion belong to phase 1 and its follow-up. This change
-  adds internal search/move options only. Legacy `Target`/`TargetLocation` setters still bypass request setup until
-  the phase 1 adapters replace them.
+- The obsolete navigator's `Target`/`TargetLocation` setters still bypass request setup. Use `IMob.Navigation`
+  move methods for request transitions and completion handling.
 - A one-shot coordinate request made while a ground mob cannot update its path (for example, while airborne)
   clears its current path without scheduling a retry on landing. This follows `PathNavigation.createPath`
   returning null and coordinate `moveTo` clearing the path; callers must submit the request again when no
