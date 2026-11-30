@@ -7,8 +7,16 @@ namespace Obsidian.Entities;
 public abstract class FarmAnimal : Animal
 {
     protected override bool UsesAi => true;
-    protected virtual double PanicSpeed => 1.25;
-    protected virtual double TemptSpeed => 1.25;
+    /// <summary>The panic goal's speed modifier, as a float; the goal reads it unless the species sets its own.</summary>
+    protected virtual float PanicSpeed => 1.25f;
+
+    /// <summary>The tempt goal's speed modifier, as a float; the goal reads it unless the species sets its own.</summary>
+    protected virtual float TemptSpeed => 1.25f;
+
+    // The server's species set their speed modifiers here, as doubles like vanilla's.
+    private protected virtual double PanicSpeedModifier => PanicSpeed;
+    private protected virtual double TemptSpeedModifier => TemptSpeed;
+
     protected virtual bool UsesFloatGoal => true;
 
     /// <summary>
@@ -22,9 +30,9 @@ public abstract class FarmAnimal : Animal
     protected override void ConfigureAi(IAiBuilder ai)
     {
         if (UsesFloatGoal) ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
-        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, PanicSpeed));
+        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, PanicSpeedModifier));
         ai.Goals.Add(2, "minecraft:breed", new BreedGoal(this));
-        ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, CanEat, TemptSpeed));
+        ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, CanEat, TemptSpeedModifier));
         ai.Goals.Add(4, "minecraft:follow_parent", new FollowParentGoal(this));
         var stroll = RandomStrollGoal.ForAnimal(this);
         var strollId = stroll switch

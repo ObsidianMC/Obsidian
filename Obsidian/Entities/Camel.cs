@@ -8,6 +8,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:camel")]
 public partial class Camel : AbstractHorse, IRideableJumping
 {
+    // Vanilla's Camel.getMaxHeadYRot, the camel husk's too.
+    internal override int MaxHeadYawOffset => 30;
+
     internal const int DashCooldownTicks = 55;
     private int pendingDashCharge = -1;
     private int dashTicks;

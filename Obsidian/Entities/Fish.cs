@@ -278,6 +278,9 @@ public sealed partial class TropicalFish : SchoolingFish
 [MinecraftEntity("minecraft:pufferfish")]
 public sealed partial class Pufferfish : Fish
 {
+    // Vanilla's pufferfish makes no ambient sound.
+    protected internal override string? AmbientSound => null;
+
     private readonly Dictionary<int, long> nextSting = [];
     private int inflateTicks;
     private int deflateTicks;

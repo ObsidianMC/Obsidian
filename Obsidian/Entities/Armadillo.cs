@@ -9,6 +9,12 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:armadillo")]
 public sealed partial class Armadillo : FarmAnimal
 {
+    // Vanilla's Armadillo.getAmbientSound: none while scared.
+    protected internal override string? AmbientSound => Rolled ? null : base.AmbientSound;
+
+    // Vanilla's Armadillo.getMaxHeadYRot: a scared armadillo keeps its head still.
+    internal override int MaxHeadYawOffset => Rolled ? 0 : 32;
+
     private int state;
     private int stateTicks;
     private long safeAt;

@@ -10,9 +10,12 @@ A horse plays `entity.horse.step_wood` on wood and gallops when ridden fast. Eac
 seed stream. Obsidian's mobs make no step sounds.
 
 `MobAiTickReplay` leaves these sounds out of its comparison through its `StepSounds` exclusion. It drops every
-`.step`, `.step_wood` and `.gallop` sound from vanilla's ticks along with the two sound-seed draws each one takes,
-then skips those two draws in Obsidian's sound stream so the sounds after them still line up. The captured
-`mob_ai_ticks.json` has them in these scenarios:
+`.step`, `.step_wood` and `.gallop` sound from vanilla's ticks along with the two sound-seed draws its seed is made
+of, then skips those two draws at the same point in Obsidian's sound stream, so the sounds before and after them
+still line up. The capture doesn't record which draws each sound took. The replay finds them by value instead: a
+sound's seed is two consecutive 32-bit draws combined as `nextLong` combines them. A step sound whose seed matches no
+such pair of the tick's draws (one seeded from some other random) fails the replay, naming the tick, rather than
+dropping draws that belong to another sound. The captured `mob_ai_ticks.json` has step sounds in these scenarios:
 
 - `cow_competing_goals`: 14, the first at tick 43.
 - `skeleton_ranged_and_look`: 11, the first at tick 33.

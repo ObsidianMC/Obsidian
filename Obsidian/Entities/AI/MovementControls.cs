@@ -88,6 +88,9 @@ public class MoveControl(Mob mob)
             operation = Operation.MoveTo;
     }
 
+    /// <summary>A move request at a float speed modifier, widened to the double the control keeps.</summary>
+    public void MoveTo(VectorD position, float speed) => MoveTo(position, (double)speed);
+
     public virtual void Stop() => this.ClearForUnload();
 
     /// <summary>
@@ -170,7 +173,14 @@ public class MoveControl(Mob mob)
         var sin = Mth.Sin(mob.Yaw * (MathF.PI / 180));
         var cos = Mth.Cos(mob.Yaw * (MathF.PI / 180));
         var step = new VectorD(ahead * cos - right * sin, 0, right * cos + ahead * sin);
-        if (!mob.Terrain.IsFree(mob.Dimension.CreateBBFromPosition(mob.Position + step)))
+
+        // Vanilla's isWalkable: the strafe goes on only toward a block the navigation calls walkable, at the mob's
+        // feet height, so a mob doesn't back off a ledge or into a wall; otherwise it walks straight ahead.
+        var target = new Vector(
+            (int)Math.Floor(mob.Position.X + step.X),
+            (int)Math.Floor(mob.Position.Y),
+            (int)Math.Floor(mob.Position.Z + step.Z));
+        if (mob.Navigator is Navigator navigator && !navigator.IsWalkable(target))
         {
             strafeForwards = 1;
             strafeRight = 0;
@@ -270,19 +280,32 @@ public sealed class JumpControl
     private bool requested;
     public void Jump() => requested = true;
 
+    /// <summary>
+    /// Vanilla's <c>LivingEntity.jumping</c>: whether the mob's last move took a jump request, kept until its next
+    /// move takes or drops one.
+    /// </summary>
+    internal bool Jumping { get; private set; }
+
     internal bool Consume()
     {
-        var result = requested;
+        Jumping = requested;
         requested = false;
-        return result;
+        return Jumping;
+    }
+
+    /// <summary>Drops the jump request and stops jumping, as vanilla does for an immobile mob.</summary>
+    internal void Cancel()
+    {
+        requested = false;
+        Jumping = false;
     }
 }
 
 /// <summary>
 /// Vanilla's LookControl: a look request turns the head toward its position for the next two ticks, at the speeds it
-/// asked for; otherwise the head returns toward the body. Pitch starts from level each tick. It also keeps the body's
-/// yaw, as vanilla's BodyRotationControl does, which only the head follows: the mob's <see cref="Entity.Yaw"/> is
-/// what it walks and is seen facing.
+/// asked for; otherwise the head returns toward the body. Pitch starts from level each tick, unless the mob keeps it
+/// (see <see cref="Mob.ResetsPitchOnTick"/>). It also keeps the body's yaw, as vanilla's BodyRotationControl does,
+/// which only the head follows: the mob's <see cref="Entity.Yaw"/> is what it walks and is seen facing.
 /// </summary>
 public sealed class LookControl(Mob mob)
 {
@@ -350,7 +373,9 @@ public sealed class LookControl(Mob mob)
 
     internal void Tick()
     {
-        mob.Pitch = 0;
+        if (mob.ResetsPitchOnTick)
+            mob.Pitch = 0;
+
         if (lookAtCooldown > 0)
         {
             lookAtCooldown--;

@@ -8,6 +8,11 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:breeze")]
 public sealed partial class Breeze : PathfinderMob
 {
+    // Vanilla's Breeze.getMaxHeadYRot and getHeadRotSpeed.
+    internal override int MaxHeadYawOffset => 30;
+
+    internal override int HeadRotationSpeed => 25;
+
     internal override float GetWalkTargetValue(Vector position) =>
         -WalkLightValue(position);
 

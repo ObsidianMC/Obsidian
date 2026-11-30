@@ -1498,7 +1498,8 @@ null, `navigation` nodes/next index/reached/done/target, move operation/active d
 destination/yaw and pitch speeds, jump request and retained jumping state, position, motion, yaw/pitch/head yaw,
 body yaw, ground/AI state, controlling passenger and passenger count, ambient counter, mob/player health, arrow
 count, melee path delay, and happy-ghast still timeout. Native private fields are read only for observation.
-`sounds` contains emitted sound IDs, volume, pitch and seed. `randomDraws` and `soundRandomDraws` are ordered
+`sounds` contains emitted sound IDs, volume, pitch and seed; the capture doesn't record each sound's packet type
+(positioned or entity), category or emitter, so the replay can't compare those. `randomDraws` and `soundRandomDraws` are ordered
 `[bitCount, signedValue]` rows from each native LCG transition, including compound and rejection draws.
 `nextRandom` peeks at the following signed integer **without consuming it**. Projectile-local random streams and
 unrelated world randomness are outside this mob oracle.
@@ -1508,14 +1509,16 @@ differing field, including missing array elements, and writes a `MATCH` or `DIFF
 first differing tick and field and the complete differences, to xUnit output. It then fails once, naming every
 scenario that differs. Numerical comparisons are exact, including angle representations and floating-point
 differences. The two implementations' bow-goal class names are normalized; priorities are still compared.
-Obsidian's consumed jump request is reported as its available state, with no fabricated jump controller. The replay
+The move operation is the move control's own (`WAIT`, `MOVE_TO`, `STRAFE` or `JUMPING`), and `jumping` is the jump
+the mob's last move took, vanilla's `LivingEntity.jumping`. The replay
 adds the mob to Obsidian's level, which lands a hit only on a mob among its entities; the level itself never ticks
 it.
 
 The comparison leaves out only what its named exclusions list, each pointing at its known-gaps entry:
 
 - `step sounds` ([mob step sounds](known-gaps/mob-step-sounds.md)): every `.step`, `.step_wood` and `.gallop` sound
-  and the two sound-seed draws each one takes.
+  and the two sound-seed draws its seed is made of, found by value, which Obsidian's sound stream skips at the same
+  point. A step sound whose seed matches no pair of the tick's draws fails the replay.
 - `player-steered mounts` ([player-steered mounts](known-gaps/player-steered-mounts.md)): `position`, `motion`
   and `onGround` on ticks where the player is the controlling passenger; the replay then moves Obsidian's mount to
   vanilla's values, as the client's vehicle move would.

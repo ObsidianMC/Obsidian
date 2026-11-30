@@ -20,7 +20,8 @@ public sealed partial class Ocelot : Animal
     {
         ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
         ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.33));
-        ai.Goals.Add(2, "minecraft:tempt", new TemptGoal(this, CanEat, 0.6));
+        // Vanilla's OcelotTemptGoal: sudden moves scare the ocelot off until it trusts players.
+        ai.Goals.Add(2, "minecraft:tempt", new TemptGoal(this, CanEat, 0.6) { CanScare = _ => !Trusting });
         ai.Goals.Add(3, "minecraft:breed", new BreedGoal(this));
         ai.Goals.Add(
             4,

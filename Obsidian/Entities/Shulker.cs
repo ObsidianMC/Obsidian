@@ -9,6 +9,11 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:shulker")]
 public sealed partial class Shulker : PathfinderMob
 {
+    // Vanilla's Shulker.getMaxHeadXRot and getMaxHeadYRot.
+    internal override int MaxHeadPitch => 180;
+
+    internal override int MaxHeadYawOffset => 180;
+
     private static readonly Vector[] directions = [new(0, -1, 0), new(0, 1, 0), new(0, 0, -1), new(0, 0, 1), new(-1, 0, 0), new(1, 0, 0)];
     private byte face;
     private byte peek;

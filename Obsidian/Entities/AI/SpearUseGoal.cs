@@ -153,13 +153,13 @@ internal sealed class SpearUseGoal(
 
     private void MoveTo(IEntity target, double speed)
     {
-        Navigation.SpeedModifier = speed;
+        Navigation.Speed = speed;
         Navigation.MoveTo(target);
     }
 
     private void MoveTo(VectorD position, double speed)
     {
-        Navigation.SpeedModifier = speed;
+        Navigation.Speed = speed;
         Navigation.NavigateTo(position);
     }
 

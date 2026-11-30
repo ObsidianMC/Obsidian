@@ -8,6 +8,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:wolf")]
 public sealed partial class Wolf : Animal
 {
+    // Vanilla's Wolf.getMaxHeadXRot: a sitting wolf pitches its head less.
+    internal override int MaxHeadPitch => IsSitting ? 20 : base.MaxHeadPitch;
+
     internal static readonly string[] VariantNames = ["ashen", "black", "chestnut", "pale", "rusty", "snowy", "spotted", "striped", "woods"];
     internal static readonly string[] SoundVariantNames = ["angry", "big", "classic", "cute", "grumpy", "puglin", "sad"];
     private Guid owner;

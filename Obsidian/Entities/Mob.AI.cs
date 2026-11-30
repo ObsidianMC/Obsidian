@@ -133,6 +133,12 @@ public partial class Mob : IMob
 
     /// <summary>How far the head turns from the body, as vanilla's <c>getMaxHeadYRot</c>.</summary>
     internal virtual int MaxHeadYawOffset => 75;
+
+    /// <summary>
+    /// Whether the look control levels the mob's pitch before each of its ticks, as vanilla's
+    /// <c>LookControl.resetXRotOnTick</c>.
+    /// </summary>
+    internal virtual bool ResetsPitchOnTick => true;
     internal virtual float MovementSpeed
     {
         get
@@ -908,14 +914,26 @@ public partial class Mob : IMob
 
     /// <summary>
     /// Vanilla's <c>startUsingItem</c> and <c>stopUsingItem</c> as clients see them: the hand-active flag, which
-    /// draws a bow or lowers a spear.
+    /// draws a bow or lowers a spear, and on starting, the flag naming the hand in use, set for
+    /// <paramref name="offHand"/>. Stopping leaves the hand flag as it was, as vanilla's does.
     /// </summary>
-    internal void SetHandActive(bool active)
+    internal void SetHandActive(bool active, bool offHand = false)
     {
-        if (LivingBitMask.HasFlag(LivingBitMask.HandActive) == active)
+        var flags = LivingBitMask;
+        if (active)
+        {
+            flags |= LivingBitMask.HandActive;
+            flags = offHand ? flags | LivingBitMask.ActiveHand : flags & ~LivingBitMask.ActiveHand;
+        }
+        else
+        {
+            flags &= ~LivingBitMask.HandActive;
+        }
+
+        if (flags == LivingBitMask)
             return;
 
-        LivingBitMask = active ? LivingBitMask | LivingBitMask.HandActive : LivingBitMask & ~LivingBitMask.HandActive;
+        LivingBitMask = flags;
         SynchronizeMetadata();
     }
 
@@ -1066,7 +1084,7 @@ public partial class Mob : IMob
         {
             // LivingEntity.aiStep: an immobile mob skips its AI step, and its input and jump stop.
             MoveControl.ClearInput();
-            JumpControl.Consume();
+            JumpControl.Cancel();
         }
         else if (ControllingPassenger is not IPlayer)
         {

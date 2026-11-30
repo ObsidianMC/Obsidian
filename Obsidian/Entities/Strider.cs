@@ -8,6 +8,10 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:strider")]
 public sealed partial class Strider : FarmAnimal, IItemSteerable
 {
+    // Vanilla's Strider.getAmbientSound: none while it panics or is tempted.
+    protected internal override string? AmbientSound =>
+        ActionGoals.Entries.Any(entry => entry.Running && entry.Goal is PanicGoal or TemptGoal) ? null : base.AmbientSound;
+
     internal override float GetWalkTargetValue(Vector position)
     {
         if (Terrain.GetBlock(position) is IBlock block && WorldData.Fluids.FluidState.Of(block).IsLava)

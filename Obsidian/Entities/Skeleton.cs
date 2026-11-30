@@ -24,15 +24,20 @@ public partial class Skeleton : PathfinderMob
     internal int PowderSnowTicks { get; set; } = -1;
     internal int StrayConversionTicks { get; set; } = -1;
 
-    private const string WeaponGoalId = "minecraft:skeleton_weapon";
+    // The weapon goals' identifiers, which plugins address them by.
+    private const string BowGoalId = "minecraft:bow_attack";
+    private const string MeleeGoalId = "minecraft:skeleton_melee";
+
     private BowAttackGoal? bowGoal;
     private SkeletonMeleeGoal? meleeGoal;
     private bool holdsBow;
 
-    // Vanilla's ProjectileUtil.getWeaponHoldingHand: the hand holding a bow, else the main hand.
-    internal bool HoldsBow =>
-        GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Bow) ||
-        GetEquipment(EquipmentSlot.OffHand).Is(ItemsRegistry.Bow);
+    // Whether either hand holds a bow, the one vanilla's ProjectileUtil.getWeaponHoldingHand picks.
+    internal bool HoldsBow => GetEquipment(BowHand).Is(ItemsRegistry.Bow);
+
+    // Vanilla's ProjectileUtil.getWeaponHoldingHand for a bow: the main hand when it holds one, else the off hand.
+    internal EquipmentSlot BowHand =>
+        GetEquipment(EquipmentSlot.MainHand).Is(ItemsRegistry.Bow) ? EquipmentSlot.MainHand : EquipmentSlot.OffHand;
 
     // Vanilla's AbstractSkeleton runs reassessWeaponGoal after registerGoals, so its weapon goal comes last in
     // the selector's order: the bow goal while it holds a bow, the melee goal otherwise, never both.
@@ -49,7 +54,11 @@ public partial class Skeleton : PathfinderMob
         bowGoal = new BowAttackGoal(this);
         meleeGoal = new SkeletonMeleeGoal(this);
         holdsBow = HoldsBow;
-        ai.Goals.Add(4, WeaponGoalId, holdsBow ? bowGoal : meleeGoal);
+        if (holdsBow)
+            ai.Goals.Add(4, BowGoalId, bowGoal);
+        else
+            ai.Goals.Add(4, MeleeGoalId, meleeGoal);
+
         // Vanilla's AbstractSkeleton.registerGoals: HurtByTargetGoal, alerting no one.
         ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
         ai.TargetGoals.Add(
@@ -101,7 +110,9 @@ public partial class Skeleton : PathfinderMob
 
     /// <summary>
     /// Vanilla's <c>AbstractSkeleton.reassessWeaponGoal</c>, which vanilla runs when the skeleton equips something:
-    /// removes its weapon goal and adds the one for what it now holds, last in the selector's order.
+    /// removes its own weapon goals and adds the one for what it now holds, last in the selector's order. Like
+    /// vanilla's, it removes only its own goal instances: a goal a plugin put under either identifier stays, and then
+    /// the skeleton's goal isn't added in its place.
     /// </summary>
     private void ReassessWeaponGoal()
     {
@@ -109,8 +120,13 @@ public partial class Skeleton : PathfinderMob
             return;
 
         holdsBow = HoldsBow;
-        ActionGoals.Remove(WeaponGoalId);
-        ActionGoals.Add(4, WeaponGoalId, holdsBow ? bowGoal : meleeGoal);
+        var selector = ActionGoals;
+        selector.RemoveInstance(meleeGoal);
+        selector.RemoveInstance(bowGoal);
+        if (holdsBow)
+            selector.TryAdd(4, BowGoalId, bowGoal);
+        else
+            selector.TryAdd(4, MeleeGoalId, meleeGoal);
     }
 
     protected override async ValueTask TickMobAsync()
@@ -349,8 +365,9 @@ internal sealed class BowAttackGoal(Skeleton skeleton) : NavigationGoal(skeleton
         usingItem = use;
         ticksUsingItem = 0;
 
-        // Lower the bow on clients too, or it stays drawn after the skeleton gives up its target.
-        skeleton.SetHandActive(use);
+        // Lower the bow on clients too, or it stays drawn after the skeleton gives up its target. Vanilla draws it
+        // in the hand getWeaponHoldingHand picks, which clients see as the off-hand flag.
+        skeleton.SetHandActive(use, skeleton.BowHand == EquipmentSlot.OffHand);
     }
 }
 

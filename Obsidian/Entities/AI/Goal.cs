@@ -98,6 +98,38 @@ public sealed class GoalSelector : IGoalSet, IGoalController
         return true;
     }
 
+    /// <summary>
+    /// Adds one of the server's own goals unless the identifier is taken, as by a plugin's goal in its place.
+    /// </summary>
+    /// <returns>Whether the goal was added.</returns>
+    internal bool TryAdd(int priority, string id, Goal goal)
+    {
+        if (WillContain(id))
+            return false;
+
+        Add(priority, id, goal);
+        return true;
+    }
+
+    /// <summary>
+    /// Removes this very goal, wherever it is in the set once the queued changes apply, like vanilla's
+    /// <c>GoalSelector.removeGoal</c>: a goal put under the same identifier in its place stays.
+    /// </summary>
+    internal void RemoveInstance(Goal goal)
+    {
+        string? id = goals.FirstOrDefault(entry => ReferenceEquals(entry.Goal, goal))?.Id;
+        foreach (var change in pending)
+        {
+            if (change.Goal is not null && ReferenceEquals(change.Goal, goal))
+                id = change.Kind is ChangeKind.Add or ChangeKind.Replace ? change.Id : id;
+            else if (change.Id == id && change.Kind is not ChangeKind.Add)
+                id = null;
+        }
+
+        if (id is not null)
+            Enqueue(new Change(ChangeKind.RemoveInstance, 0, id, goal, null));
+    }
+
     public void Disable(GoalControls controls) => disabled |= controls;
 
     public void Enable(GoalControls controls) => disabled &= ~controls;
@@ -154,6 +186,7 @@ public sealed class GoalSelector : IGoalSet, IGoalController
 
             entry.Running = false;
             goals.Remove(entry);
+            ReleaseLocks(entry);
         }
 
         pending.RemoveAll(change => change.Goal is not null && FromContext(change.Goal, change.Owner));
@@ -206,7 +239,7 @@ public sealed class GoalSelector : IGoalSet, IGoalController
             contains = change.Kind switch
             {
                 ChangeKind.Add => true,
-                ChangeKind.Remove => false,
+                ChangeKind.Remove or ChangeKind.RemoveInstance => false,
                 _ => contains
             };
         }
@@ -223,6 +256,7 @@ public sealed class GoalSelector : IGoalSet, IGoalController
         var entry = goals[index];
         goals.RemoveAt(index);
         Stop(entry);
+        ReleaseLocks(entry);
     }
 
     private void ReplaceNow(string id, Goal goal, AssemblyLoadContext? owner)
@@ -234,6 +268,18 @@ public sealed class GoalSelector : IGoalSet, IGoalController
         var old = goals[index];
         goals[index] = new WrappedGoal(old.Priority, id, goal, owner);
         Stop(old);
+        ReleaseLocks(old);
+    }
+
+    // Drops the controls a removed goal still holds. The next selection would clear them anyway, as it does for any
+    // stopped goal, but until then they'd keep the goal, and with it an unloading plugin's code, reachable.
+    private void ReleaseLocks(WrappedGoal entry)
+    {
+        foreach (var control in LockableControls)
+        {
+            if (locks.TryGetValue(control, out var holder) && ReferenceEquals(holder, entry))
+                locks.Remove(control);
+        }
     }
 
     private void Enqueue(Change change)
@@ -279,6 +325,11 @@ public sealed class GoalSelector : IGoalSet, IGoalController
 
             case ChangeKind.Replace:
                 ReplaceNow(change.Id, change.Goal!, change.Owner);
+                break;
+
+            case ChangeKind.RemoveInstance:
+                if (goals.Any(entry => entry.Id == change.Id && ReferenceEquals(entry.Goal, change.Goal)))
+                    RemoveNow(change.Id);
                 break;
         }
     }
@@ -437,7 +488,10 @@ public sealed class GoalSelector : IGoalSet, IGoalController
     {
         Add,
         Remove,
-        Replace
+        Replace,
+
+        // Removes the goal under the identifier only if it's still the change's goal.
+        RemoveInstance
     }
 
     private readonly record struct Change(

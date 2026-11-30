@@ -8,6 +8,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:creaking")]
 public sealed partial class Creaking : PathfinderMob
 {
+    // Vanilla's Creaking.getAmbientSound: none while active.
+    protected internal override string? AmbientSound => Active ? null : base.AmbientSound;
+
     internal override float GetWalkTargetValue(Vector position) =>
         0;
 

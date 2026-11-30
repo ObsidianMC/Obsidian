@@ -9,6 +9,14 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:frog")]
 public sealed partial class Frog : FarmAnimal
 {
+    // Vanilla's Frog.getHeadRotSpeed and getMaxHeadYRot.
+    internal override int HeadRotationSpeed => 35;
+
+    internal override int MaxHeadYawOffset => 5;
+
+    // Vanilla's FrogLookControl.resetXRotOnTick: a frog using its tongue keeps its pitch.
+    internal override bool ResetsPitchOnTick => Pose != Pose.UsingTongue;
+
     private int jumpCooldown;
     public Frog()
     {

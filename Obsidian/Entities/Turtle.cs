@@ -11,6 +11,10 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:turtle")]
 public sealed partial class Turtle : FarmAnimal
 {
+    // Vanilla's Turtle.getAmbientSound: an adult on land makes its land sound; otherwise, as for any animal, none.
+    protected internal override string? AmbientSound =>
+        !InWater && MovementFlags.HasFlag(MovementFlags.OnGround) && !IsBaby ? "minecraft:entity.turtle.ambient_land" : null;
+
     internal bool GoingHome { get; set; }
     internal Vector? TravelPosition { get; set; }
 

@@ -10,6 +10,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:villager")]
 public sealed partial class Villager : AgeableMob
 {
+    // Vanilla's Villager.getAmbientSound: none while asleep.
+    protected internal override string? AmbientSound => Pose == Pose.Sleeping ? null : base.AmbientSound;
+
     internal static readonly string[] Professions = ["none", "armorer", "butcher", "cartographer", "cleric", "farmer", "fisherman", "fletcher", "leatherworker", "librarian", "mason", "nitwit", "shepherd", "toolsmith", "weaponsmith"];
     internal static readonly string[] BiomeTypes = ["desert", "jungle", "plains", "savanna", "snow", "swamp", "taiga"];
 

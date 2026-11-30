@@ -10,7 +10,7 @@ public partial class Cow : FarmAnimal
     protected override string? SoundName => "cow";
 
     // Vanilla's AbstractCow panics at 2.0, which cows and mooshrooms share.
-    protected override double PanicSpeed => 2;
+    private protected override double PanicSpeedModifier => 2;
 
     // Vanilla's AbstractCow strolls at 5, with nothing between following its parent and strolling.
     protected override int StrollPriority => 5;

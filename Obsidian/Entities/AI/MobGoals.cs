@@ -363,21 +363,32 @@ public sealed class FloatGoal : Goal
 
 public abstract class NavigationGoal(PathfinderMob mob, double speed) : Goal
 {
+    /// <summary>A goal moving at a float speed modifier, widened to the double the goal keeps.</summary>
+    protected NavigationGoal(PathfinderMob mob, float speed) : this(mob, (double)speed)
+    {
+    }
+
     protected PathfinderMob Mob { get; } = mob;
     protected Navigator Navigation => (Navigator)Mob.Navigator!;
-    protected double Speed { get; } = speed;
+
+    /// <summary>The goal's speed modifier as a float; the goal moves at <see cref="SpeedModifier"/>.</summary>
+    protected float Speed => (float)SpeedModifier;
+
+    // The goal's speed modifier, a double like vanilla's.
+    private protected double SpeedModifier { get; } = speed;
+
     public override GoalControls Controls => GoalControls.Move;
     public override void Stop() => Navigation.Stop();
 
     protected void MoveTo(VectorD position)
     {
-        Navigation.SpeedModifier = Speed;
+        Navigation.Speed = SpeedModifier;
         Navigation.NavigateTo(position);
     }
 
     protected void MoveTo(IEntity entity)
     {
-        Navigation.SpeedModifier = Speed;
+        Navigation.Speed = SpeedModifier;
         Navigation.MoveTo(entity);
     }
 }
@@ -398,6 +409,10 @@ public sealed class PanicGoal : NavigationGoal
     {
     }
 
+    public PanicGoal(PathfinderMob mob, float speed) : this(mob, (double)speed)
+    {
+    }
+
     internal PanicGoal(PathfinderMob mob, double speed, string damageTag) : this(mob, speed, () => damageTag)
     {
     }
@@ -411,7 +426,7 @@ public sealed class PanicGoal : NavigationGoal
     internal VectorD Destination { get; private set; }
 
     /// <summary>The goal's navigation speed modifier.</summary>
-    internal double PanicSpeed => Speed;
+    internal double PanicSpeed => SpeedModifier;
 
     /// <summary>The damage-type tag the last hit must be in.</summary>
     internal string DamageTag => damageTag();
@@ -500,6 +515,8 @@ public class RandomStrollGoal : NavigationGoal
     private volatile bool forceTrigger;
 
     public RandomStrollGoal(PathfinderMob mob, double speed) : this(mob, speed, 120) { }
+
+    public RandomStrollGoal(PathfinderMob mob, float speed) : this(mob, (double)speed) { }
 
     internal RandomStrollGoal(PathfinderMob mob, double speed, int interval) : base(mob, speed)
     {
@@ -708,7 +725,7 @@ internal sealed class AvoidEntityGoal : NavigationGoal
 
     public override ValueTask StartAsync()
     {
-        Navigation.SpeedModifier = walkSpeed;
+        Navigation.Speed = walkSpeed;
         Navigation.MoveTo(Destination, 0);
         return default;
     }
@@ -718,7 +735,7 @@ internal sealed class AvoidEntityGoal : NavigationGoal
     public override ValueTask TickAsync()
     {
         var near = threat is not null && (Mob.Position - threat.Position).MagnitudeSquared() < 49;
-        Navigation.SpeedModifier = near ? sprintSpeed : walkSpeed;
+        Navigation.Speed = near ? sprintSpeed : walkSpeed;
         return default;
     }
 
@@ -814,14 +831,46 @@ public sealed class RandomLookAroundGoal(Mob mob) : Goal
     }
 }
 
-public sealed class TemptGoal(Animal pig, Func<Obsidian.API.Inventory.ItemStack?, bool> food, double speed = 1.2) : NavigationGoal(pig, speed)
+public sealed class TemptGoal : NavigationGoal
 {
-    // Vanilla's TemptGoal: the default tempt range attribute and the distance it stops short of the player at.
-    private const float Range = 10;
+    // Vanilla's TemptGoal: the distance it stops short of the player at, and how close a player must come before a
+    // goal that can scare checks them for sudden moves.
     private const double StopDistance = 2.5;
+    private const double ScareDistance = 6;
 
+    private readonly Animal pig;
+    private readonly Func<Obsidian.API.Inventory.ItemStack?, bool> food;
     private IPlayer? player;
     private int calmDown;
+
+    // Vanilla's px, py, pz, pRotX and pRotY: where the player stood and looked when last checked.
+    private VectorD playerPosition;
+    private float playerPitch;
+    private float playerYaw;
+
+    public TemptGoal(Animal pig, Func<Obsidian.API.Inventory.ItemStack?, bool> food, double speed = 1.2)
+        : base(pig, speed)
+    {
+        this.pig = pig;
+        this.food = food;
+    }
+
+    public TemptGoal(Animal pig, Func<Obsidian.API.Inventory.ItemStack?, bool> food, float speed)
+        : this(pig, food, (double)speed)
+    {
+    }
+
+    /// <summary>
+    /// Vanilla's <c>canScare</c>: whether a player tempting the mob scares it off by moving or turning sharply while
+    /// close, asked of that player. Null for a goal that can't scare.
+    /// </summary>
+    internal Func<IPlayer, bool>? CanScare { get; init; }
+
+    /// <summary>A further condition for the goal to start or go on, after it looks for a player, as the cat's.</summary>
+    internal Func<bool>? Allowed { get; init; }
+
+    /// <summary>Runs after each of the goal's ticks with the player it follows, as the cat's goal picks a player.</summary>
+    internal Action<IPlayer>? Ticked { get; init; }
 
     internal override bool ForgetEvictedEntities(HashSet<IEntity> removed)
     {
@@ -843,17 +892,58 @@ public sealed class TemptGoal(Animal pig, Func<Obsidian.API.Inventory.ItemStack?
             return false;
         }
 
-        player = pig.Level.GetPlayersInRange(pig.Position, Range)
-            .Where(IsTempting)
+        // TemptGoal's targeting: the tempt range attribute, scaled by how visible the player is, without sight. A
+        // range of 0 or less sets no distance limit, as TargetingConditions tests distance only for a positive range.
+        var range = pig.GetAttributeValueDouble("minecraft:tempt_range");
+        var candidates = range > 0
+            ? pig.Level.GetPlayersInRange(pig.Position, (float)Math.Max(range, 2))
+            : pig.Level.Players.Values;
+        player = candidates
+            .Where(target => IsTempting(target) && (range <= 0 || TargetVisibility.InRange(pig, target, range)))
             .MinBy(target => (target.Position - pig.Position).MagnitudeSquared());
-        return player != null;
+        return player != null && (Allowed is null || Allowed());
     }
 
     private bool IsTempting(IPlayer target) => target.Health > 0 && target.GameMode != GameMode.Spectator &&
         (food(target.GetHeldItem()) || food(target.GetOffHandItem()));
 
-    // Vanilla's goal goes on only as long as it could start again: the nearest tempting player may change.
-    public override bool CanContinue() => CanStart();
+    // Vanilla's goal goes on only as long as it could start again: the nearest tempting player may change. A goal
+    // that can scare first gives up when its player, close by, moved or turned since the last check.
+    public override bool CanContinue()
+    {
+        if (player is not null && CanScare is not null && CanScare(player) && ScaredBy(player))
+            return false;
+
+        return CanStart();
+    }
+
+    // Vanilla's canContinueToUse checks for a goal that can scare: a player within 6 blocks scares the mob by having
+    // moved more than 0.1 blocks from where they stood, or turned more than 5 degrees either way since the last check.
+    private bool ScaredBy(IPlayer target)
+    {
+        if ((target.Position - pig.Position).MagnitudeSquared() < ScareDistance * ScareDistance)
+        {
+            if ((target.Position - playerPosition).MagnitudeSquared() > 0.010000000000000002)
+                return true;
+
+            if (Math.Abs(target.Pitch - playerPitch) > 5 || Math.Abs(target.Yaw - playerYaw) > 5)
+                return true;
+        }
+        else
+        {
+            playerPosition = target.Position;
+        }
+
+        playerPitch = target.Pitch;
+        playerYaw = target.Yaw;
+        return false;
+    }
+
+    public override ValueTask StartAsync()
+    {
+        playerPosition = player!.Position;
+        return default;
+    }
 
     public override ValueTask TickAsync()
     {
@@ -862,6 +952,8 @@ public sealed class TemptGoal(Animal pig, Func<Obsidian.API.Inventory.ItemStack?
             Navigation.Stop();
         else
             MoveTo(player);
+
+        Ticked?.Invoke(player);
         return default;
     }
 
@@ -1157,6 +1249,10 @@ public sealed class HurtByTargetGoal(PathfinderMob mob) : Goal
 
 public class MeleeAttackGoal(PathfinderMob mob, double speed = 1) : NavigationGoal(mob, speed)
 {
+    public MeleeAttackGoal(PathfinderMob mob, float speed) : this(mob, (double)speed)
+    {
+    }
+
     private long lastUseTick = -20;
     private long nextAttackTick;
     private long nextPathTick;
@@ -1182,7 +1278,7 @@ public class MeleeAttackGoal(PathfinderMob mob, double speed = 1) : NavigationGo
 
     private bool MoveToTarget(IEntity target)
     {
-        Navigation.SpeedModifier = Speed;
+        Navigation.Speed = SpeedModifier;
         return Navigation.MoveTo(target, 0);
     }
 

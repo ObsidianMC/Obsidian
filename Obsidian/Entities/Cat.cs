@@ -47,6 +47,20 @@ public sealed partial class Cat : Animal
     protected override int GetExperienceReward() => IsBaby ? 0 : Random.Next(1, 4);
     protected override void FinalizeSpawn() => Variant = Random.Next(VariantNames.Length);
 
+    // Vanilla's CatTemptGoal.selectedPlayer: the tempting player whose sudden moves don't scare the cat.
+    private IPlayer? temptPickedPlayer;
+
+    // Vanilla's CatTemptGoal.tick, after following the player: picks that player with a chance of one in 300 when it
+    // has none, or else drops its pick with a chance of one in 250 (reducedTickDelay of 600 and 500: the goal ticks
+    // every other tick).
+    private void PickTemptingPlayer(IPlayer player)
+    {
+        if (temptPickedPlayer is null && Random.Next(300) == 0)
+            temptPickedPlayer = player;
+        else if (Random.Next(250) == 0)
+            temptPickedPlayer = null;
+    }
+
     protected override void ConfigureAi(IAiBuilder ai)
     {
         ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
@@ -54,7 +68,15 @@ public sealed partial class Cat : Animal
         ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.5));
         ai.Goals.Add(2, "minecraft:cat_sit", new CatSitGoal(this));
         ai.Goals.Add(3, "minecraft:cat_relax_on_owner", new CatRelaxOnOwnerGoal(this));
-        ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, CanEat, 0.6));
+        // Vanilla's CatTemptGoal: only an untamed cat is tempted, and sudden moves scare it off, except from the
+        // player it picked.
+        var tempt = new TemptGoal(this, CanEat, 0.6)
+        {
+            CanScare = player => !ReferenceEquals(player, temptPickedPlayer),
+            Allowed = () => !Tamed,
+            Ticked = PickTemptingPlayer
+        };
+        ai.Goals.Add(3, "minecraft:tempt", tempt);
         ai.Goals.Add(4, "minecraft:breed", new BreedGoal(this));
         ai.Goals.Add(
             5,

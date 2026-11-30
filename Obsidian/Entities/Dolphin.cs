@@ -4,6 +4,11 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:dolphin")]
 public sealed partial class Dolphin : AgeableMob
 {
+    // Vanilla's Dolphin.getMaxHeadXRot and getMaxHeadYRot.
+    internal override int MaxHeadPitch => 1;
+
+    internal override int MaxHeadYawOffset => 1;
+
     public Dolphin()
     {
         Type = EntityType.Dolphin;

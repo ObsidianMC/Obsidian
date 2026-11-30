@@ -9,6 +9,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:goat")]
 public sealed partial class Goat : FarmAnimal
 {
+    // Vanilla's Goat.getMaxHeadYRot.
+    internal override int MaxHeadYawOffset => 15;
+
     private int ramCooldown = 600;
     private int longJumpCooldown = 600;
     private IEntity? ramTarget;

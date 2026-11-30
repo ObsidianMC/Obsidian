@@ -8,6 +8,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:tadpole")]
 public sealed partial class Tadpole : PathfinderMob, IAgeLockable
 {
+    // Vanilla's Tadpole.getAmbientSound: no ambient sound.
+    protected internal override string? AmbientSound => null;
+
     internal const int MaturationTicks = 24000;
     public Tadpole()
     {

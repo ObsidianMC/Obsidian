@@ -7,6 +7,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:guardian")]
 public partial class Guardian : PathfinderMob
 {
+    // Vanilla's Guardian.getMaxHeadXRot, the elder guardian's too.
+    internal override int MaxHeadPitch => 180;
+
     internal override float GetWalkTargetValue(Vector position) =>
         AI.RandomPosition.IsWater(this, position)
             ? 10 + WalkLightValue(position) : -WalkLightValue(position);

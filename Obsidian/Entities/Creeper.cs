@@ -8,6 +8,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:creeper")]
 public sealed partial class Creeper : PathfinderMob
 {
+    // Vanilla's creeper makes no ambient sound.
+    protected internal override string? AmbientSound => null;
+
     internal override float GetWalkTargetValue(Vector position) =>
         -WalkLightValue(position);
 

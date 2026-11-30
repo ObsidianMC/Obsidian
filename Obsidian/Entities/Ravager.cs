@@ -8,6 +8,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:ravager")]
 public sealed partial class Ravager : PathfinderMob
 {
+    // Vanilla's Ravager.getMaxHeadYRot.
+    internal override int MaxHeadYawOffset => 45;
+
     internal override float GetWalkTargetValue(Vector position) =>
         -WalkLightValue(position);
 

@@ -9,6 +9,11 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:axolotl")]
 public sealed partial class Axolotl : FarmAnimal
 {
+    // Vanilla's Axolotl.getMaxHeadXRot and getMaxHeadYRot.
+    internal override int MaxHeadPitch => 1;
+
+    internal override int MaxHeadYawOffset => 1;
+
     internal override float GetWalkTargetValue(Vector position) =>
         0;
 

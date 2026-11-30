@@ -3,6 +3,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:bat")]
 public sealed partial class Bat : Ambient
 {
+    // Vanilla's Bat.getAmbientSound: a hanging bat stays quiet three times in four, a draw from its random.
+    protected internal override string? AmbientSound => IsHanging && Random.Next(4) != 0 ? null : base.AmbientSound;
+
     private VectorD? flightTarget;
     public Bat() => Type = EntityType.Bat;
     public bool IsHanging { get; internal set; } = true;

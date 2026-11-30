@@ -6,6 +6,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:iron_golem")]
 public sealed partial class IronGolem : PathfinderMob
 {
+    // Vanilla's AbstractGolem.getAmbientSound: no ambient sound.
+    protected internal override string? AmbientSound => null;
+
     public IronGolem()
     {
         Type = EntityType.IronGolem;

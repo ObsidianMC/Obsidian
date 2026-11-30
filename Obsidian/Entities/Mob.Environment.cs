@@ -82,6 +82,26 @@ public partial class Mob
         PlayMobSound("ambient");
     }
 
+    /// <summary>
+    /// Vanilla's <c>getAmbientSound</c>: the sound the mob makes now and then, or null for a mob that makes none now,
+    /// as a bee never does. Read once each time the mob would make it; a mob whose choice draws from its random (the
+    /// bat's) draws here.
+    /// </summary>
+    protected internal virtual string? AmbientSound =>
+        SoundName is null ? null : $"minecraft:entity.{SoundName}.ambient";
+
+    // Vanilla's Mob.playAmbientSound through LivingEntity.makeSound: no sound, no draws; otherwise the voice pitch is
+    // drawn even for a silent mob, which then plays nothing.
+    private void PlayAmbientSound()
+    {
+        if (AmbientSound is not string sound)
+            return;
+
+        var pitch = VoicePitch;
+        if (!Silent)
+            QueueSound(sound, SoundVolume, pitch);
+    }
+
     private async ValueTask TickEnvironmentAsync()
     {
         if (jumpDelay > 0)
@@ -142,7 +162,13 @@ public partial class Mob
         // Vanilla's Mob.playHurtSound puts the ambient sound off for its interval, even for a silent mob.
         if (kind == "hurt")
             ambientSoundTime = -AmbientSoundInterval;
-        if (Silent || SoundName == null || kind == "ambient" && this is Creeper or Slime)
+        if (kind == "ambient")
+        {
+            PlayAmbientSound();
+            return;
+        }
+
+        if (Silent || SoundName == null)
             return;
         var baby = this is IAgeable { IsBaby: true };
         // Only a hurt sound reads the hit: the others are played far more often.
@@ -159,7 +185,7 @@ public partial class Mob
         var name = this is Wolf && kind == "shake" ? "wolf" : SoundName;
         var small = this is Slime { Size: 1 } && (this is not MagmaCube || kind != "jump") ? "_small" : "";
         // Vanilla's makeSound and playHurtSound play the voice at the mob's own volume; its other sounds at full.
-        var voice = kind is "ambient" or "hurt" or "death";
+        var voice = kind is "hurt" or "death";
         var voicePitch = VoicePitch;
         QueueSound($"minecraft:entity.{name}.{kind}{small}", voice ? SoundVolume : 1, voicePitch);
     }

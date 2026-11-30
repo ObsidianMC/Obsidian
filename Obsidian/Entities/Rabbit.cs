@@ -36,8 +36,8 @@ public sealed partial class Rabbit : FarmAnimal
 
     internal override float JumpPower => MoveControl is RabbitMoveControl { Climbing: true } ? 0.5f : 0.3f;
     protected override string? SoundName => "rabbit";
-    protected override double PanicSpeed => 2.2;
-    protected override double TemptSpeed => 1;
+    private protected override double PanicSpeedModifier => 2.2;
+    private protected override double TemptSpeedModifier => 1;
 
     protected override bool CanEat(ItemStack? item) =>
         item is { Count: > 0, Holder.Id: ItemIds.Carrot or ItemIds.GoldenCarrot or ItemIds.Dandelion };

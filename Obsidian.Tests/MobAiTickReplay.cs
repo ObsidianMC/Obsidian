@@ -37,8 +37,9 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
     private sealed record Exclusion(string Name, string Gap);
 
     // Vanilla's Entity.move plays a step sound per block walked (playStepSound and each mob's override), which
-    // Obsidian doesn't play. The replay drops those sounds and their sound seed draws from vanilla's row, and draws
-    // the same seeds from Obsidian's sound stream, so the seeds of the sounds after them stay comparable.
+    // Obsidian doesn't play. The replay drops those sounds from vanilla's row with the two sound seed draws that make
+    // up each one's seed, and skips the same two draws at the same point in Obsidian's sound stream, so the seeds of
+    // the sounds around them stay comparable.
     private static readonly Exclusion StepSounds = new("step sounds", "docs/known-gaps/mob-step-sounds.md");
 
     // Vanilla's server doesn't move a mob a player steers: that player's client does and sends where it went and
@@ -134,8 +135,10 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
         var differences = new List<string>();
         for (var tick = 1; tick <= ticks; tick++)
         {
-            trace.Draws.Clear();
-            soundTrace.Draws.Clear();
+            var expected = JsonNode.Parse(observations[tick - 1].GetRawText())!.AsObject();
+            Assert.Equal(tick, expected["tick"]!.GetValue<int>());
+            trace.StartTick([]);
+            soundTrace.StartTick(DropStepSounds(expected, tick));
             Assert.IsType<TestClient>(player.Client).ClearPackets();
             context.World.LevelData.GameTime = root.GetProperty("startGameTime").GetInt64() + tick;
             foreach (var action in input.GetProperty("actions").EnumerateArray())
@@ -148,21 +151,15 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
 
             await mob.TickAsync();
 
-            var expected = JsonNode.Parse(observations[tick - 1].GetRawText())!.AsObject();
-            Assert.Equal(tick, expected["tick"]!.GetValue<int>());
+            // A step sound vanilla played after Obsidian's last draw of the tick is skipped now.
+            soundTrace.FinishTick();
             var actual = Observe(mob, player, trace, soundTrace, tick);
-            var skippedSteps = DropStepSounds(expected);
             var steered = DropSteeredMovement(expected, actual, player.EntityId);
             Compare(
                 JsonSerializer.SerializeToElement(expected),
                 JsonSerializer.SerializeToElement(actual),
                 $"tick {tick}",
                 differences);
-
-            for (var step = 0; step < skippedSteps; step++)
-            {
-                soundTrace.NextLong();
-            }
 
             if (steered is SteeredMove move)
             {
@@ -172,29 +169,55 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
         return differences;
     }
 
-    // The step sounds exclusion: removes vanilla's step sounds from the row, with the two sound seed draws each made,
-    // and returns how many it removed.
-    private static int DropStepSounds(JsonObject expected)
+    // The step sounds exclusion: removes vanilla's step sounds from the row, each with the two sound seed draws its
+    // seed is made of, and returns where those draws began in the tick's sound stream, in order. The capture doesn't
+    // say which draws a sound took, but a sound's seed is its two draws (nextLong), so the pair is found by value.
+    private static List<int> DropStepSounds(JsonObject expected, int tick)
     {
         var sounds = expected["sounds"]!.AsArray();
         var draws = expected["soundRandomDraws"]!.AsArray();
-        var steps = sounds
-            .Select((sound, index) => (Id: sound!["id"]!.GetValue<string>(), Index: index))
-            .Where(sound => IsStepSound(sound.Id))
-            .Select(sound => sound.Index)
-            .Reverse()
-            .ToArray();
-        if (steps.Length == 0)
-            return 0;
-
-        Assert.True(draws.Count == sounds.Count * 2, $"Sound seed draws don't pair with sounds: {expected.ToJsonString()}");
-        foreach (var index in steps)
+        var claimed = new List<int>();
+        for (var index = sounds.Count - 1; index >= 0; index--)
         {
+            var id = sounds[index]!["id"]!.GetValue<string>();
+            if (!IsStepSound(id))
+                continue;
+
+            var seed = sounds[index]!["seed"]!.GetValue<long>();
+            var start = SeedDraws(draws, seed, claimed);
+            Assert.True(start >= 0, $"tick {tick}: the seed of step sound {id} is no pair of sound seed draws");
+            claimed.Add(start);
             sounds.RemoveAt(index);
-            draws.RemoveAt(index * 2 + 1);
-            draws.RemoveAt(index * 2);
         }
-        return steps.Length;
+
+        claimed.Sort();
+        for (var index = claimed.Count - 1; index >= 0; index--)
+        {
+            draws.RemoveAt(claimed[index] + 1);
+            draws.RemoveAt(claimed[index]);
+        }
+        return claimed;
+    }
+
+    // Where in the tick's sound stream the two 32-bit draws that make up seed, as nextLong combines them, begin: the
+    // last such pair not already claimed, or -1 when there is none.
+    private static int SeedDraws(JsonArray draws, long seed, List<int> claimed)
+    {
+        for (var start = draws.Count - 2; start >= 0; start--)
+        {
+            if (claimed.Any(other => Math.Abs(other - start) < 2))
+                continue;
+
+            var high = draws[start]!.AsArray();
+            var low = draws[start + 1]!.AsArray();
+            if (high[0]!.GetValue<int>() != 32 || low[0]!.GetValue<int>() != 32)
+                continue;
+
+            var combined = ((long)high[1]!.GetValue<int>() << 32) + low[1]!.GetValue<int>();
+            if (combined == seed)
+                return start;
+        }
+        return -1;
     }
 
     // Where the client of the player steering the mob left it: vanilla's position, motion and ground state.
@@ -351,6 +374,7 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
         int tick)
     {
         var path = mob.NavigationBackend.CurrentPath;
+        var operation = Field(typeof(MoveControl), "operation").GetValue(mob.MoveControl)!.ToString();
         var wantedMove = mob.MoveControl.WantedPosition;
         var wantedLook = mob.LookControl.WantedPosition;
         var melee = mob.ActionGoals.Entries.Select(entry => entry.Goal).OfType<MeleeAttackGoal>().FirstOrDefault();
@@ -372,7 +396,7 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
             },
             ["move"] = new JsonObject
             {
-                ["operation"] = wantedMove is not null ? "MOVE_TO" : "WAIT",
+                ["operation"] = OperationName(operation!),
                 ["wanted"] = wantedMove is VectorD move ? Vector(move) : null,
                 ["speed"] = mob.MoveControl.SpeedModifier
             },
@@ -383,8 +407,7 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
                 ["pitchSpeed"] = Get<float>(mob.LookControl, "pitchSpeed")
             },
             ["jumpRequested"] = Get<bool>(mob.JumpControl, "requested"),
-            // Obsidian consumes jump requests during travel; it has no retained LivingEntity.jumping state.
-            ["jumping"] = false,
+            ["jumping"] = mob.JumpControl.Jumping,
             ["position"] = Vector(mob.Position),
             ["motion"] = Vector(mob.Motion),
             ["rotation"] = new JsonArray((double)(float)mob.Yaw, (double)(float)mob.Pitch,
@@ -408,6 +431,16 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
             ["nextRandom"] = random.Peek()
         };
     }
+
+    // Vanilla's MoveControl.Operation names for Obsidian's move control operations.
+    private static string OperationName(string operation) => operation switch
+    {
+        "Wait" => "WAIT",
+        "MoveTo" => "MOVE_TO",
+        "Strafe" => "STRAFE",
+        "Jumping" => "JUMPING",
+        _ => throw new InvalidDataException($"Unknown move control operation {operation}")
+    };
 
     private static JsonArray Goals(GoalSelector selector) => new(selector.Entries
         .Where(entry => entry.Running)
@@ -504,13 +537,54 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
 
     private sealed class TickRandom(long seed) : LegacyRandomSource(seed)
     {
+        // Where in vanilla's draws of the tick the pairs to skip begin, and how many draws this tick has taken,
+        // skipped ones included.
+        private readonly Queue<int> skips = new();
+        private int position;
+
         public List<int[]> Draws { get; } = [];
+
+        // Starts a tick: clears its draws and sets the pairs of draws to skip, by where they began in vanilla's.
+        public void StartTick(IEnumerable<int> skipAt)
+        {
+            Draws.Clear();
+            skips.Clear();
+            position = 0;
+            foreach (var start in skipAt)
+            {
+                skips.Enqueue(start);
+            }
+        }
+
+        // Skips the pairs left at the tick's end, those vanilla drew after Obsidian's last draw.
+        public void FinishTick()
+        {
+            while (skips.Count > 0)
+            {
+                SkipPair();
+            }
+        }
 
         public override int Next(int bits)
         {
+            while (skips.Count > 0 && skips.Peek() <= position)
+            {
+                SkipPair();
+            }
+
             var value = base.Next(bits);
+            position++;
             Draws.Add([bits, value]);
             return value;
+        }
+
+        // Advances past one skipped seed's two draws without recording them.
+        private void SkipPair()
+        {
+            skips.Dequeue();
+            base.Next(32);
+            base.Next(32);
+            position += 2;
         }
 
         public int Peek() => new LegacyRandomSource(State ^ 0x5DEECE66DL).NextInt();

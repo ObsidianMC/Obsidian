@@ -23,8 +23,8 @@ public sealed partial class Chicken : FarmAnimal
     }
 
     protected override string? SoundName => "chicken";
-    protected override double PanicSpeed => 1.4;
-    protected override double TemptSpeed => 1;
+    private protected override double PanicSpeedModifier => 1.4;
+    private protected override double TemptSpeedModifier => 1;
 
     // Vanilla's Chicken strolls at 5 and looks at 6 and 7, as the cow does.
     protected override int StrollPriority => 5;

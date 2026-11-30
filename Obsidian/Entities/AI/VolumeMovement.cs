@@ -180,16 +180,18 @@ internal static class VolumeMovement
     }
 
     /// <summary>
-    /// Vanilla's <c>travelFlying</c> in the air: the move takes the whole velocity, and only then does it slow by
-    /// 0.91, vertically as well. Seeds and client positions follow the exact values, so the order has to match.
-    /// Ground friction, jumps and levitation work as in <see cref="EntityMovement.Move(Mob)"/>.
+    /// A flying mob's move in the air, by the travel vanilla gives it. The allay, happy ghast, phantom and a plugin's
+    /// flier use <c>travelFlying</c>: the move takes the whole velocity, and only then does it slow by 0.91 on every
+    /// axis, whatever the mob stands on. The bee, parrot and bat fly through <c>travelInAir</c> instead (see
+    /// <see cref="TravelsInAir"/>). Seeds and client positions follow the exact values, so the order has to match.
     /// </summary>
     private static VectorD Fly(Mob mob)
     {
         const float airFriction = 0.91f;
 
+        var inAir = TravelsInAir(mob);
         var velocity = mob.Motion + mob.MoveControl.Acceleration;
-        if (mob.ActivePotionEffects.TryGetValue((int)PotionEffect.Levitation - 1, out var levitation))
+        if (inAir && mob.ActivePotionEffects.TryGetValue((int)PotionEffect.Levitation - 1, out var levitation))
         {
             velocity.Y += (0.05f * (levitation.EffectData.Amplifier + 1) - velocity.Y) * 0.2f;
         }
@@ -202,9 +204,15 @@ internal static class VolumeMovement
 
         var next = EntityMovement.Displace(mob, mob.Terrain, velocity, 0);
 
-        var friction = grounded ? mob.Terrain.GetFriction(mob.Position) * airFriction : airFriction;
+        var friction = inAir && grounded ? mob.Terrain.GetFriction(mob.Position) * airFriction : airFriction;
         var moved = mob.Motion;
         mob.Motion = new VectorD(moved.X * friction, moved.Y * airFriction, moved.Z * friction);
         return next;
     }
+
+    // The fliers vanilla moves with the ordinary travelInAir while their flying control turns gravity off: levitation
+    // lifts them, and the block they stand on adds its friction to the air's. The bee and parrot are omnidirectional
+    // air movers, slowing by the air's 0.91 vertically too; the bat keeps that here as well, as its flight is
+    // Obsidian's own.
+    private static bool TravelsInAir(Mob mob) => mob is Bee or Parrot or Bat;
 }

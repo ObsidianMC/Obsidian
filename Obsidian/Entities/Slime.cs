@@ -6,6 +6,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:slime")]
 public partial class Slime : CubeMob
 {
+    // Vanilla's slimes and magma cubes make no ambient sound.
+    protected internal override string? AmbientSound => null;
+
     private int size = 1;
     private long nextAttack;
     public Slime()
