@@ -1231,6 +1231,9 @@ public abstract partial class AbstractLevel : ILevel
         // block events before the acknowledgement, while the block it predicted still stands in for the server's.
         this.blockChanges.SendAcknowledgements();
 
+        // Random ticks and block events can change collision after the queued entity-action phase.
+        await this.UpdateNavigations();
+
         foreach (var entity in this.SnapshotEntities())
         {
             if (entity is Mob { HasAi: true } or ItemEntity or ExperienceOrb && !IsMobTicking(entity.Position))

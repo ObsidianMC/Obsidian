@@ -196,7 +196,7 @@ public partial class Mob : IMob
                 Terrain = new MobTerrain(Level);
                 goals.Cancel();
                 TargetGoals.Cancel();
-                (Navigator as Navigator)?.Stop();
+                (Navigator as Navigator)?.Reset();
                 hasSentPosition = false;
             }
             return;
@@ -1054,7 +1054,7 @@ public partial class Mob : IMob
         IsRemoved = true;
         goals.Cancel();
         TargetGoals.Cancel();
-        (Navigator as Navigator)?.Stop();
+        (Navigator as Navigator)?.Reset();
         await base.RemoveAsync();
     }
 
@@ -1105,7 +1105,7 @@ public partial class Mob : IMob
         }
         goals.Cancel();
         TargetGoals.Cancel();
-        (Navigator as Navigator)?.Stop();
+        (Navigator as Navigator)?.Reset();
         SendEntityEvent(3);
         PlayMobSound("death");
         if (Level is AbstractLevel raids) raids.NotifyRaiderKilled(this, source);
