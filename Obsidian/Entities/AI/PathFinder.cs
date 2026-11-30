@@ -1,4 +1,5 @@
 using Obsidian.API.AI;
+using System.Threading;
 namespace Obsidian.Entities.AI;
 
 internal sealed record MobPath(IReadOnlyList<VectorD> Nodes, bool ReachedTarget);
@@ -73,44 +74,57 @@ internal sealed class WalkNodeEvaluator(IPathBody body)
                 : null;
         }
 
-        var candidates = surfaces ??= [];
-        candidates.Clear();
-        if (float.IsNaN(this.maximumRise))
-            this.maximumRise = Math.Max(1.125f, body.StepHeight);
-        var maximumRise = this.maximumRise;
-        if (maximumFall < 0)
-            maximumFall = body.MaxFall;
-        for (var y = (int)Math.Floor(currentY + maximumRise); y >= (int)Math.Floor(currentY - maximumFall) - 1; y--)
+        // A path-cost callback can start another search while these candidates are still being inspected.
+        var candidates = surfaces ?? [];
+        surfaces = null;
+        try
         {
-            var block = body.Terrain.GetBlock(new Vector(x, y, z));
-            if (block == null)
-                continue;
-            if (CanOpenDoors && TagsRegistry.Block.WoodenDoors.Entries.Contains(block.RegistryId))
-                continue;
-
-            foreach (var shape in BlockCollisionShapes.Get(body.Level, new Vector(x, y, z), block))
+            if (float.IsNaN(this.maximumRise))
+                this.maximumRise = Math.Max(1.125f, body.StepHeight);
+            var maximumRise = this.maximumRise;
+            if (maximumFall < 0)
+                maximumFall = body.MaxFall;
+            var dimension = body.Level.DimensionType.Element;
+            var lowest = Math.Max(dimension.MinY, Math.Floor(currentY - maximumFall) - 1);
+            var highest = Math.Min((double)dimension.MinY + dimension.Height - 1, Math.Floor(currentY + maximumRise));
+            for (var y = (int)highest; y >= lowest; y--)
             {
-                if (shape.Min.X <= 0.5f && shape.Max.X >= 0.5f && shape.Min.Z <= 0.5f && shape.Max.Z >= 0.5f)
-                    candidates.Add(y + shape.Max.Y);
+                var block = body.Terrain.GetBlock(new Vector(x, y, z));
+                if (block == null)
+                    continue;
+                if (CanOpenDoors && TagsRegistry.Block.WoodenDoors.Entries.Contains(block.RegistryId))
+                    continue;
+
+                foreach (var shape in BlockCollisionShapes.Get(body.Level, new Vector(x, y, z), block))
+                {
+                    if (shape.Min.X <= 0.5f && shape.Max.X >= 0.5f && shape.Min.Z <= 0.5f && shape.Max.Z >= 0.5f)
+                        candidates.Add(y + shape.Max.Y);
+                }
             }
-        }
 
-        // Highest first, each height once, as Distinct().OrderByDescending() gave them, without their allocations.
-        candidates.Sort(static (left, right) => right.CompareTo(left));
-        for (var index = 0; index < candidates.Count; index++)
+            // Highest first, each height once, as Distinct().OrderByDescending() gave them, without their allocations.
+            candidates.Sort(static (left, right) => right.CompareTo(left));
+            for (var index = 0; index < candidates.Count; index++)
+            {
+                var y = candidates[index];
+                if (index > 0 && candidates[index - 1] == y)
+                    continue;
+                if (y > currentY + maximumRise + 0.00001f || y < currentY - maximumFall)
+                    continue;
+
+                var position = new VectorD(x + 0.5f, StandingY(x, z, y), z + 0.5f);
+                var bounds = body.Dimension.CreateBBFromPosition(position);
+                if (body.Terrain.IsFree(bounds, CanOpenDoors) && Accepts(position, allowHazard))
+                    return position;
+            }
+
+            return null;
+        }
+        finally
         {
-            var y = candidates[index];
-            if (index > 0 && candidates[index - 1] == y)
-                continue;
-            if (y > currentY + maximumRise + 0.00001f || y < currentY - maximumFall)
-                continue;
-
-            var position = new VectorD(x + 0.5f, StandingY(x, z, y), z + 0.5f);
-            if (body.Terrain.IsFree(body.Dimension.CreateBBFromPosition(position), CanOpenDoors) && Accepts(position, allowHazard))
-                return position;
+            candidates.Clear();
+            surfaces = candidates;
         }
-
-        return null;
     }
 
     // Vanilla classifies every water state, waterlogged ones included, as PathType.WATER; the generated state table holds that.
@@ -219,6 +233,7 @@ internal sealed class PathFinder(IPathBody body)
 #pragma warning restore CS0618
 {
     private readonly WalkNodeEvaluator evaluator = new(body);
+    private int searching;
     [ThreadStatic] private static SearchQueue? searchOpen;
     [ThreadStatic] private static Dictionary<Vector, Node>? searchNodes;
 
@@ -233,23 +248,40 @@ internal sealed class PathFinder(IPathBody body)
 
     public MobPath? FindPath(VectorD target, int reach = 1)
     {
-        var open = searchOpen ??= new();
-        var nodes = searchNodes ??= [];
+        // Detach cached storage for the lifetime of this call, so nested searches cannot borrow or clear it.
+        var open = searchOpen ?? new();
+        var nodes = searchNodes ?? [];
+        searchOpen = null;
+        searchNodes = null;
+        var retained = Interlocked.CompareExchange(ref searching, 1, 0) == 0;
+        var activeEvaluator = retained ? evaluator : new WalkNodeEvaluator(body);
         using var pathTypes = PathTypeClassifier.CacheDuringSearch(body.Terrain);
         try
         {
-            return Search(target.Floor(), reach, open, nodes);
+            var found = Search(target.Floor(), reach, open, nodes, activeEvaluator, out var visited);
+            VisitedNodes = visited;
+            return found;
         }
         finally
         {
             open.Clear();
             nodes.Clear();
+            searchOpen = open;
+            searchNodes = nodes;
+            if (retained)
+                Volatile.Write(ref searching, 0);
         }
     }
 
-    private MobPath? Search(VectorD target, int reach, SearchQueue open, Dictionary<Vector, Node> nodes)
+    private MobPath? Search(
+        VectorD target,
+        int reach,
+        SearchQueue open,
+        Dictionary<Vector, Node> nodes,
+        WalkNodeEvaluator evaluator,
+        out int visited)
     {
-        VisitedNodes = 0;
+        visited = 0;
         evaluator.Reset();
         var volume = VolumeMovement.UsesVolume(body);
         var start = volume ? body.Position : evaluator.FindGround(
@@ -268,11 +300,11 @@ internal sealed class PathFinder(IPathBody body)
         var budget = VisitBudget;
 
         // PathFinder.findPath counts before removing a node: a budget of N processes at most N - 1 nodes.
-        while (open.Count > 0 && VisitedNodes + 1 < budget)
+        while (open.Count > 0 && visited + 1 < budget)
         {
             var current = open.Take();
             current.Closed = true;
-            VisitedNodes++;
+            visited++;
             var delta = current.Position.Floor() - target;
             if (Math.Abs(delta.X) + Math.Abs(delta.Y) + Math.Abs(delta.Z) <= reach)
                 return BuildPath(closest, true);
