@@ -9,6 +9,7 @@ using Obsidian.Registries;
 using Obsidian.Tests.Fakes;
 using Obsidian.WorldData;
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -176,19 +177,26 @@ public sealed class NavigationRobustness
     }
 
     [Fact]
-    public async Task PluginTerrainCannotReparentFractionalWaypointToAnInvalidEdge()
+    public async Task PluginTerrainPathsOnlyUseEdgesItsBodyPermits()
     {
         await using var context = TestServerFactory.CreateServer($"navigation-surfaces-{Guid.NewGuid():N}");
         var body = new FractionalSurfaceBody(context.World);
         var finder = new PathFinder(body);
         var path = Assert.IsType<MobPath>(finder.FindPath(new VectorD(4.5, 65, 1.5), 0));
         Assert.True(path.ReachedTarget);
-        Assert.Contains(path.Nodes, node => node.Y > 65 && node.Y < 66);
 
-        // Each emitted edge must be one the plugin's terrain and body actually permitted.
-        var evaluator = new WalkNodeEvaluator(body);
+        // Vanilla's nodes are whole cells, so a fractional surface can't move one. Each emitted edge must still be
+        // one the plugin's terrain and body actually permitted.
+        var evaluator = new GroundNodeEvaluator(body);
+        evaluator.Prepare();
+        var node = evaluator.Start();
+        Assert.Equal(path.Nodes[0], node.Position);
+        var neighbors = new List<PathNode>();
         for (var index = 1; index < path.Nodes.Count; index++)
-            Assert.Contains(path.Nodes[index], evaluator.GetNeighbors(path.Nodes[index - 1]));
+        {
+            evaluator.GetNeighbors(node, neighbors);
+            node = Assert.Single(neighbors, neighbor => neighbor.Position == path.Nodes[index]);
+        }
     }
 
     private static Zombie CreateMob(World world, VectorD? position = null)

@@ -46,6 +46,12 @@ internal sealed class MobPathBody(PathfinderMob mob) : IPathBody
 
     public bool InWater => mob.InWater;
 
+    /// <summary>Whether the mob is on the ground, which decides where a ground search starts.</summary>
+    internal bool OnGround => mob.MovementFlags.HasFlag(MovementFlags.OnGround);
+
+    /// <summary>Whether the mob stands on lava, so a search in lava starts at its surface.</summary>
+    internal bool StandsOnLava => mob.CanStandOnLava;
+
     public float Malus(PathNodeType type) => mob.GetPathfindingMalus(PathNodeMapping.ToInternal(type));
 
     public float NodeCost(Vector feetPosition, IBlock feet, IBlock floor) => mob.GetPathCost(feetPosition, feet, floor);

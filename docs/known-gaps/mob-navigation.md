@@ -16,11 +16,20 @@ Plugins use `IMob.Navigation` and `IMob.Controls`, with path settings exposed th
 stop, token cancellation, removal, level change or plugin unload. Accepted `IMob.Navigation` moves end legacy
 entity following; an automatic follow search cannot replace a newer request accepted while that search was running.
 
-Reference behavior comes from 26.3 `PathNavigation.moveTo`, `createPath`, `followThePath`,
-`shouldTargetNextNodeInDirection`, `shouldRecomputePath` and `recomputePath`; `PathFinder.findPath` and `getBestH`;
-`WalkNodeEvaluator.getNeighbors`; `Direction.Plane.HORIZONTAL`; `BinaryHeap`; `Mob.onAttributeUpdated`; and
-`ServerLevel.sendBlockUpdated`. `MeleeAttackGoal.tick` supplies reach 0 and adds 15 ticks after failed movement.
-The capture format and reproduction command are in [scenario captures](../scenario-captures.md).
+Ground searches also replay wide mobs near lava and in narrow gaps, wooden and iron doors for openers and
+non-openers, fence corners for narrow and wide bodies, slabs, stairs, trapdoors, honey and snow beside full blocks, and
+floating, sinking and airborne starts. Coordinate requests replay vanilla's surface adjustment for elevated, buried,
+open-column, water and unloaded targets; stuck detection replays control-speed changes and game-time jumps; and a
+mob steering a strider replays the strider's malus.
+
+Reference behavior comes from 26.3 `PathNavigation.moveTo`, `createPath`, `followThePath`, `doStuckDetection`,
+`timeoutPath`, `getGroundY`, `shouldTargetNextNodeInDirection`, `shouldRecomputePath` and `recomputePath`;
+`GroundPathNavigation.createPath`, `findSurfacePosition`, `getTempMobPos` and `getSurfaceY`; `PathFinder.findPath`
+and `getBestH`; `WalkNodeEvaluator.getStart`, `getNeighbors`, `isDiagonalValid`, `findAcceptedNode` and
+`getFloorLevel`; `Mob.getPathfindingMalus`; the `Strider` constructor and `shouldPassengersInheritMalus`;
+`Direction.Plane.HORIZONTAL`; `BinaryHeap`; `Mob.onAttributeUpdated`; and `ServerLevel.sendBlockUpdated`.
+`MeleeAttackGoal.tick` supplies reach 0 and adds 15 ticks after failed movement. The capture format and reproduction
+command are in [scenario captures](../scenario-captures.md).
 
 The following boundaries remain:
 
@@ -30,25 +39,24 @@ The following boundaries remain:
   clears its current path without scheduling a retry on landing. This follows `PathNavigation.createPath`
   returning null and coordinate `moveTo` clearing the path; callers must submit the request again when no
   recomputation is already pending. The old navigator retried retained coordinate requests automatically.
-- The captures use an adult ground zombie. They do not establish complete parity for wide mobs, doors, fences,
-  partial collision surfaces, floating ground mobs, swimming or flying evaluators. `WalkNodeEvaluator` still
-  selects terrain surfaces with Obsidian's existing swept-box clearance checks. `VolumeMovement` still uses its
-  existing six-axis neighbor search; specialized vanilla flying/swimming neighbor rules and direct-ray corner
-  skipping are not implemented by this work.
-  When two accepted fractional surface heights share a cell, the search retains the first height and ignores
-  later edges to the other height, keeping each stored waypoint consistent with its validated parent edge.
-- `GroundPathNavigation.findSurfacePosition` adjusts coordinate targets above or below solid terrain. Obsidian's
-  raw search retains the supplied target cell. The elevated-target capture intentionally tests raw `PathFinder`,
-  rather than claiming that it reproduces this navigation-level target adjustment.
-- Existing stuck detection uses navigation-tick time spent on each node and the movement-speed attribute. Vanilla
-  uses game-time accumulation and the mob's current control speed.
+- Swimming and flying mobs still use `VolumeMovement`'s six-axis neighbor search, without malus or vanilla's
+  specialized neighbor rules and direct-ray corner skipping. When two fractional surface heights share a cell there,
+  the volume search keeps the first one. Ground nodes are whole cells, as vanilla's are, so this no longer applies to
+  ground searches.
+- Ground searches approximate `BlockState.isPathfindable(LAND)` from each block's path type and collision shape,
+  rather than from each block's own override, when finding an airborne mob's start. Path types themselves come from
+  the generated vanilla table. `GroundPathNavigation.setCanWalkOverFences`, which camels use, isn't modeled: no
+  Obsidian mob walks over fences.
+- `WalkNodeEvaluator.canReachWithoutCollision` and its other collision checks read block collision only. Vanilla's
+  `Level.noCollision` also counts entities that act as collision, such as boats and shulkers.
+- Goals other than navigation's own callers (`MobGoals`, cats, parrots, breezes, skeletons and villagers) still use the
+  older Obsidian `WalkNodeEvaluator` for ground and neighbor checks. The door-opener capture replays the search with
+  `canOpenDoors`; the brain behavior that opens and closes the door is outside this work.
 - Block writes are coalesced until an unlocked entity-action drain or the pre-entity phase. The replay covers a
   drain after each complete wall change; it does not claim vanilla's intermediate searches between several writes
   in the same locked update chain. Changes during an entity tick are observed by the next drain. Block-entity
   collision is read from its currently published shape; a removed/replaced entity's previous dynamic shape cannot
   be recovered here. Dynamic shape changes without a committed block-state change are not subscribed to.
-- Mounted mobs still read their own malus array. Vanilla `Mob.getPathfindingMalus` can inherit the controlled
-  vehicle's malus when that vehicle opts in. This needs a separate mounted-navigation capture and mob-level work.
 - Melee's failure delay is matched to the native method, but the new fixture does not replay random goal timing
   or attacks. Phase 3 owns the Java-compatible mob random source and wandering/panic captures.
 

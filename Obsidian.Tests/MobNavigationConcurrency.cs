@@ -256,8 +256,10 @@ public sealed class MobNavigationConcurrency
         var search = PathSearch.For(body);
 #pragma warning restore CS0618
 
-        // The terrain throws immediately on an out-of-height read, so a regression fails without a long scan.
-        Assert.Null(search.FindPath(destination));
+        // The terrain throws immediately on an out-of-height read, so a regression fails without a long scan. With
+        // nothing to stand on, vanilla's search ends at its start node, a partial path.
+        var path = search.FindPath(destination);
+        Assert.True(path is null || path.Nodes.Count == 1 && !path.ReachedTarget);
     }
 
     private static CallbackZombie CreateMob(Obsidian.WorldData.World world)

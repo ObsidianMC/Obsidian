@@ -15,17 +15,18 @@ internal static class PathTypeClassifier
 
     /// <summary>
     /// Vanilla <c>getPathTypeStatic</c>: an air cell above a special block takes that block's danger type; otherwise an
-    /// air cell above a walkable block is walkable unless a neighbour makes it dangerous.
+    /// air cell above a walkable block is walkable unless a neighbour makes it dangerous. With
+    /// <paramref name="minimumY"/>, the level's lowest cell has no cell below it, so its own type is kept.
     /// </summary>
-    public static PathType Static(IPathTerrain terrain, int x, int y, int z)
+    public static PathType Static(IPathTerrain terrain, int x, int y, int z, int? minimumY = null)
     {
         if (searchCache is not { } cache || !ReferenceEquals(searchTerrain, terrain))
-            return ComputeStatic(terrain, x, y, z);
+            return ComputeStatic(terrain, x, y, z, minimumY);
 
         var cell = new Vector(x, y, z);
         if (!cache.TryGetValue(cell, out var type))
         {
-            type = ComputeStatic(terrain, x, y, z);
+            type = ComputeStatic(terrain, x, y, z, minimumY);
             // A plugin's block read can search again and classify this cell first; the terrain is the same, so is its type.
             cache.TryAdd(cell, type);
         }
@@ -81,14 +82,14 @@ internal static class PathTypeClassifier
         }
     }
 
-    private static PathType ComputeStatic(IPathTerrain terrain, int x, int y, int z)
+    private static PathType ComputeStatic(IPathTerrain terrain, int x, int y, int z, int? minimumY)
     {
         var type = Base(StateAt(terrain, x, y, z) ?? AirStateId);
         if (type != PathType.OPEN)
             return type;
 
         // Vanilla only applies the rule when the cell below exists (y >= min build height + 1).
-        if (StateAt(terrain, x, y - 1, z) is not { } below)
+        if (y <= minimumY || StateAt(terrain, x, y - 1, z) is not { } below)
             return type;
 
         return Base(below) switch
@@ -151,6 +152,7 @@ internal static class PathTypeClassifier
 #pragma warning restore CS0618
     {
         var canOpenDoors = body.CanOpenDoors;
+        var minimumY = body.Level.DimensionType.Element.MinY;
         var sizeX = (int)MathF.Floor(body.Dimension.Width + 1);
         var sizeY = (int)MathF.Floor(body.Dimension.Height + 1);
 
@@ -161,7 +163,7 @@ internal static class PathTypeClassifier
             {
                 for (var dz = 0; dz < sizeX; dz++)
                 {
-                    var type = Static(body.Terrain, node.X + dx, node.Y + dy, node.Z + dz);
+                    var type = Static(body.Terrain, node.X + dx, node.Y + dy, node.Z + dz, minimumY);
                     // Vanilla: a closed wooden door is walkable when the navigation can pass doors (set by
                     // setCanOpenDoors). Open doors are always passable: vanilla's blocking check reads the separate
                     // canOpenDoors flag, which defaults to true and is never cleared by entity code.
@@ -210,7 +212,7 @@ internal static class PathTypeClassifier
         }
 
         var resultMalus = Malus(body, result);
-        var nodeType = Static(body.Terrain, node.X, node.Y, node.Z);
+        var nodeType = Static(body.Terrain, node.X, node.Y, node.Z, minimumY);
 
         // Vanilla 26.1+: a wide mob whose box reaches something costlier than the node's own cell is close to danger,
         // unless that type costs it at least as much.

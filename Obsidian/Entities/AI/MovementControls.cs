@@ -49,6 +49,13 @@ public class MoveControl(Mob mob)
     internal VectorD Acceleration { get; set; }
     internal bool IsStrafing => strafe != null;
 
+    /// <summary>
+    /// The speed the mob last moved at under this control, as vanilla's <c>LivingEntity.getSpeed()</c>: set whenever
+    /// it walks toward a position, strafes or is ridden, and kept while it waits. Navigation's stuck detection reads
+    /// it.
+    /// </summary>
+    internal float Speed { get; set; }
+
     public virtual void MoveTo(VectorD position, float speed)
     {
         wantedPosition = position;
@@ -76,6 +83,7 @@ public class MoveControl(Mob mob)
             input /= input.Magnitude;
         var acceleration = mob.InWater ? 0.02f : mob.MovementFlags.HasFlag(MovementFlags.OnGround) ? speed : 0.02f;
         Acceleration = input * (acceleration * 0.98f);
+        Speed = speed;
     }
 
     internal virtual void Tick()
@@ -92,6 +100,7 @@ public class MoveControl(Mob mob)
                 movement = new VectorD(-MathF.Sin(strafeYaw), 0, MathF.Cos(strafeYaw));
             // Like walking, vanilla scales the strafe input by the speed and then by the ground acceleration.
             var strafeSpeed = mob.MovementSpeed;
+            Speed = strafeSpeed;
             var strafeFriction = mob.Terrain.GetFriction(mob.Position);
             var strafeAcceleration = mob.InWater || mob.InLava ? 0.02f : mob.MovementFlags.HasFlag(MovementFlags.OnGround) ? strafeSpeed * 0.21600002f / (strafeFriction * strafeFriction * strafeFriction) : 0.02f;
             Acceleration = movement * (strafeSpeed * strafeAcceleration * 0.98f);
@@ -109,6 +118,7 @@ public class MoveControl(Mob mob)
         var wantedYaw = (float)(Math.Atan2(delta.Z, delta.X) * 180 / Math.PI - 90);
         mob.Yaw = LookControl.RotateTowards(mob.Yaw, wantedYaw, 90);
         var speed = mob.MovementSpeed * speedModifier;
+        Speed = speed;
         var friction = mob.Terrain.GetFriction(mob.Position);
         // Vanilla's Mob.setSpeed also sets zza to the speed, and travel scales that input by the speed again.
         var acceleration = mob.InWater || mob.InLava ? 0.02f : mob.MovementFlags.HasFlag(MovementFlags.OnGround) ? speed * 0.21600002f / (friction * friction * friction) : 0.02f;

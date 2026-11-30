@@ -1420,6 +1420,2561 @@
       ],
       "reached": false,
       "visited": 92
+    },
+    {
+      "name": "ravager_open",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        9,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [],
+      "mob": "ravager",
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          0
+        ],
+        [
+          5,
+          65,
+          0
+        ],
+        [
+          6,
+          65,
+          0
+        ],
+        [
+          7,
+          65,
+          0
+        ],
+        [
+          8,
+          65,
+          0
+        ],
+        [
+          9,
+          65,
+          0
+        ]
+      ],
+      "reached": true,
+      "visited": 10
+    },
+    {
+      "name": "ravager_near_lava",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        9,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            3,
+            64,
+            2
+          ],
+          "max": [
+            6,
+            64,
+            3
+          ],
+          "block": "lava"
+        }
+      ],
+      "mob": "ravager",
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          0,
+          65,
+          -1
+        ],
+        [
+          1,
+          65,
+          -1
+        ],
+        [
+          2,
+          65,
+          -1
+        ],
+        [
+          3,
+          65,
+          -1
+        ],
+        [
+          4,
+          65,
+          -1
+        ],
+        [
+          5,
+          65,
+          -1
+        ],
+        [
+          6,
+          65,
+          -1
+        ],
+        [
+          7,
+          65,
+          -1
+        ],
+        [
+          8,
+          65,
+          -1
+        ],
+        [
+          9,
+          65,
+          0
+        ]
+      ],
+      "reached": true,
+      "visited": 11
+    },
+    {
+      "name": "iron_golem_near_lava",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        9,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            3,
+            64,
+            2
+          ],
+          "max": [
+            6,
+            64,
+            3
+          ],
+          "block": "lava"
+        }
+      ],
+      "mob": "iron_golem",
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          0,
+          65,
+          -1
+        ],
+        [
+          1,
+          65,
+          -1
+        ],
+        [
+          2,
+          65,
+          -1
+        ],
+        [
+          3,
+          65,
+          -1
+        ],
+        [
+          4,
+          65,
+          -1
+        ],
+        [
+          5,
+          65,
+          -1
+        ],
+        [
+          6,
+          65,
+          -1
+        ],
+        [
+          7,
+          65,
+          -1
+        ],
+        [
+          8,
+          65,
+          -1
+        ],
+        [
+          9,
+          65,
+          0
+        ]
+      ],
+      "reached": true,
+      "visited": 11
+    },
+    {
+      "name": "ravager_narrow_gap",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        9,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            5,
+            65,
+            -24
+          ],
+          "max": [
+            5,
+            67,
+            24
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            5,
+            65,
+            0
+          ],
+          "max": [
+            5,
+            67,
+            0
+          ],
+          "block": "air"
+        }
+      ],
+      "mob": "ravager",
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ]
+      ],
+      "reached": false,
+      "visited": 76
+    },
+    {
+      "name": "ravager_two_wide_gap",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        9,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            5,
+            65,
+            -24
+          ],
+          "max": [
+            5,
+            67,
+            24
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            5,
+            65,
+            0
+          ],
+          "max": [
+            5,
+            67,
+            1
+          ],
+          "block": "air"
+        }
+      ],
+      "mob": "ravager",
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          0
+        ],
+        [
+          5,
+          65,
+          0
+        ],
+        [
+          6,
+          65,
+          0
+        ],
+        [
+          7,
+          65,
+          0
+        ],
+        [
+          8,
+          65,
+          0
+        ],
+        [
+          9,
+          65,
+          0
+        ]
+      ],
+      "reached": true,
+      "visited": 10
+    },
+    {
+      "name": "iron_golem_narrow_gap",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        9,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            5,
+            65,
+            -24
+          ],
+          "max": [
+            5,
+            67,
+            24
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            5,
+            65,
+            0
+          ],
+          "max": [
+            5,
+            67,
+            0
+          ],
+          "block": "air"
+        }
+      ],
+      "mob": "iron_golem",
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ]
+      ],
+      "reached": false,
+      "visited": 76
+    },
+    {
+      "name": "iron_golem_two_wide_gap",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        9,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            5,
+            65,
+            -24
+          ],
+          "max": [
+            5,
+            67,
+            24
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            5,
+            65,
+            0
+          ],
+          "max": [
+            5,
+            67,
+            1
+          ],
+          "block": "air"
+        }
+      ],
+      "mob": "iron_golem",
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          0
+        ],
+        [
+          5,
+          65,
+          0
+        ],
+        [
+          6,
+          65,
+          0
+        ],
+        [
+          7,
+          65,
+          0
+        ],
+        [
+          8,
+          65,
+          0
+        ],
+        [
+          9,
+          65,
+          0
+        ]
+      ],
+      "reached": true,
+      "visited": 10
+    },
+    {
+      "name": "oak_door_closed",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        9,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            5,
+            65,
+            -24
+          ],
+          "max": [
+            5,
+            67,
+            24
+          ],
+          "block": "stone"
+        }
+      ],
+      "blocks": [
+        {
+          "pos": [
+            5,
+            65,
+            0
+          ],
+          "state": "oak_door[half\u003dlower,facing\u003deast,hinge\u003dleft,open\u003dfalse,powered\u003dfalse]"
+        },
+        {
+          "pos": [
+            5,
+            66,
+            0
+          ],
+          "state": "oak_door[half\u003dupper,facing\u003deast,hinge\u003dleft,open\u003dfalse,powered\u003dfalse]"
+        }
+      ],
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          0
+        ]
+      ],
+      "reached": false,
+      "visited": 74
+    },
+    {
+      "name": "oak_door_closed_opener",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        9,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            5,
+            65,
+            -24
+          ],
+          "max": [
+            5,
+            67,
+            24
+          ],
+          "block": "stone"
+        }
+      ],
+      "mob": "villager",
+      "blocks": [
+        {
+          "pos": [
+            5,
+            65,
+            0
+          ],
+          "state": "oak_door[half\u003dlower,facing\u003deast,hinge\u003dleft,open\u003dfalse,powered\u003dfalse]"
+        },
+        {
+          "pos": [
+            5,
+            66,
+            0
+          ],
+          "state": "oak_door[half\u003dupper,facing\u003deast,hinge\u003dleft,open\u003dfalse,powered\u003dfalse]"
+        }
+      ],
+      "canOpenDoors": true,
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          0
+        ],
+        [
+          5,
+          65,
+          0
+        ],
+        [
+          6,
+          65,
+          0
+        ],
+        [
+          7,
+          65,
+          0
+        ],
+        [
+          8,
+          65,
+          0
+        ],
+        [
+          9,
+          65,
+          0
+        ]
+      ],
+      "reached": true,
+      "visited": 10
+    },
+    {
+      "name": "oak_door_open",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        9,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            5,
+            65,
+            -24
+          ],
+          "max": [
+            5,
+            67,
+            24
+          ],
+          "block": "stone"
+        }
+      ],
+      "blocks": [
+        {
+          "pos": [
+            5,
+            65,
+            0
+          ],
+          "state": "oak_door[half\u003dlower,facing\u003deast,hinge\u003dleft,open\u003dtrue,powered\u003dfalse]"
+        },
+        {
+          "pos": [
+            5,
+            66,
+            0
+          ],
+          "state": "oak_door[half\u003dupper,facing\u003deast,hinge\u003dleft,open\u003dtrue,powered\u003dfalse]"
+        }
+      ],
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          0
+        ],
+        [
+          5,
+          65,
+          0
+        ],
+        [
+          6,
+          65,
+          0
+        ],
+        [
+          7,
+          65,
+          0
+        ],
+        [
+          8,
+          65,
+          0
+        ],
+        [
+          9,
+          65,
+          0
+        ]
+      ],
+      "reached": true,
+      "visited": 10
+    },
+    {
+      "name": "iron_door_closed_opener",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        9,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            5,
+            65,
+            -24
+          ],
+          "max": [
+            5,
+            67,
+            24
+          ],
+          "block": "stone"
+        }
+      ],
+      "mob": "villager",
+      "blocks": [
+        {
+          "pos": [
+            5,
+            65,
+            0
+          ],
+          "state": "iron_door[half\u003dlower,facing\u003deast,hinge\u003dleft,open\u003dfalse,powered\u003dfalse]"
+        },
+        {
+          "pos": [
+            5,
+            66,
+            0
+          ],
+          "state": "iron_door[half\u003dupper,facing\u003deast,hinge\u003dleft,open\u003dfalse,powered\u003dfalse]"
+        }
+      ],
+      "canOpenDoors": true,
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          0
+        ]
+      ],
+      "reached": false,
+      "visited": 74
+    },
+    {
+      "name": "iron_door_open",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        9,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            5,
+            65,
+            -24
+          ],
+          "max": [
+            5,
+            67,
+            24
+          ],
+          "block": "stone"
+        }
+      ],
+      "blocks": [
+        {
+          "pos": [
+            5,
+            65,
+            0
+          ],
+          "state": "iron_door[half\u003dlower,facing\u003deast,hinge\u003dleft,open\u003dtrue,powered\u003dfalse]"
+        },
+        {
+          "pos": [
+            5,
+            66,
+            0
+          ],
+          "state": "iron_door[half\u003dupper,facing\u003deast,hinge\u003dleft,open\u003dtrue,powered\u003dfalse]"
+        }
+      ],
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          0
+        ],
+        [
+          5,
+          65,
+          0
+        ],
+        [
+          6,
+          65,
+          0
+        ],
+        [
+          7,
+          65,
+          0
+        ],
+        [
+          8,
+          65,
+          0
+        ],
+        [
+          9,
+          65,
+          0
+        ]
+      ],
+      "reached": true,
+      "visited": 10
+    },
+    {
+      "name": "fence_corner_chicken",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        10,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            5,
+            65,
+            -24
+          ],
+          "max": [
+            5,
+            65,
+            0
+          ],
+          "block": "oak_fence"
+        },
+        {
+          "min": [
+            6,
+            65,
+            1
+          ],
+          "max": [
+            6,
+            65,
+            24
+          ],
+          "block": "oak_fence"
+        }
+      ],
+      "mob": "chicken",
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          1
+        ],
+        [
+          5,
+          65,
+          1
+        ],
+        [
+          6,
+          65,
+          0
+        ],
+        [
+          7,
+          65,
+          0
+        ],
+        [
+          8,
+          65,
+          0
+        ],
+        [
+          9,
+          65,
+          0
+        ],
+        [
+          10,
+          65,
+          0
+        ]
+      ],
+      "reached": true,
+      "visited": 13
+    },
+    {
+      "name": "fence_corner_zombie",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        10,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            5,
+            65,
+            -24
+          ],
+          "max": [
+            5,
+            65,
+            0
+          ],
+          "block": "oak_fence"
+        },
+        {
+          "min": [
+            6,
+            65,
+            1
+          ],
+          "max": [
+            6,
+            65,
+            24
+          ],
+          "block": "oak_fence"
+        }
+      ],
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          1
+        ],
+        [
+          5,
+          65,
+          1
+        ]
+      ],
+      "reached": false,
+      "visited": 80
+    },
+    {
+      "name": "fence_corner_ravager",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        10,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            5,
+            65,
+            -24
+          ],
+          "max": [
+            5,
+            65,
+            0
+          ],
+          "block": "oak_fence"
+        },
+        {
+          "min": [
+            6,
+            65,
+            1
+          ],
+          "max": [
+            6,
+            65,
+            24
+          ],
+          "block": "oak_fence"
+        }
+      ],
+      "mob": "ravager",
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          1
+        ],
+        [
+          4,
+          65,
+          1
+        ]
+      ],
+      "reached": false,
+      "visited": 82
+    },
+    {
+      "name": "bottom_slab_floor",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        9,
+        66,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            4,
+            65,
+            -2
+          ],
+          "max": [
+            12,
+            65,
+            2
+          ],
+          "block": "smooth_stone_slab[type\u003dbottom,waterlogged\u003dfalse]"
+        }
+      ],
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          66,
+          0
+        ],
+        [
+          5,
+          66,
+          0
+        ],
+        [
+          6,
+          66,
+          0
+        ],
+        [
+          7,
+          66,
+          0
+        ],
+        [
+          8,
+          66,
+          0
+        ],
+        [
+          9,
+          66,
+          0
+        ]
+      ],
+      "reached": true,
+      "visited": 10
+    },
+    {
+      "name": "slab_staircase",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        10,
+        67,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            3,
+            65,
+            -2
+          ],
+          "max": [
+            3,
+            65,
+            2
+          ],
+          "block": "smooth_stone_slab[type\u003dbottom,waterlogged\u003dfalse]"
+        },
+        {
+          "min": [
+            4,
+            65,
+            -2
+          ],
+          "max": [
+            12,
+            65,
+            2
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            5,
+            66,
+            -2
+          ],
+          "max": [
+            5,
+            66,
+            2
+          ],
+          "block": "smooth_stone_slab[type\u003dbottom,waterlogged\u003dfalse]"
+        },
+        {
+          "min": [
+            6,
+            66,
+            -2
+          ],
+          "max": [
+            12,
+            66,
+            2
+          ],
+          "block": "stone"
+        }
+      ],
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          66,
+          0
+        ],
+        [
+          4,
+          66,
+          0
+        ],
+        [
+          5,
+          67,
+          0
+        ],
+        [
+          6,
+          67,
+          0
+        ],
+        [
+          7,
+          67,
+          0
+        ],
+        [
+          8,
+          67,
+          0
+        ],
+        [
+          9,
+          67,
+          0
+        ],
+        [
+          10,
+          67,
+          0
+        ]
+      ],
+      "reached": true,
+      "visited": 11
+    },
+    {
+      "name": "stairs_climb",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        9,
+        66,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            4,
+            65,
+            -1
+          ],
+          "max": [
+            4,
+            65,
+            1
+          ],
+          "block": "oak_stairs[facing\u003deast,half\u003dbottom,shape\u003dstraight,waterlogged\u003dfalse]"
+        },
+        {
+          "min": [
+            5,
+            65,
+            -24
+          ],
+          "max": [
+            12,
+            65,
+            24
+          ],
+          "block": "stone"
+        }
+      ],
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          66,
+          0
+        ],
+        [
+          5,
+          66,
+          0
+        ],
+        [
+          6,
+          66,
+          0
+        ],
+        [
+          7,
+          66,
+          0
+        ],
+        [
+          8,
+          66,
+          0
+        ],
+        [
+          9,
+          66,
+          0
+        ]
+      ],
+      "reached": true,
+      "visited": 10
+    },
+    {
+      "name": "trapdoor_floor_closed",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        9,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            3,
+            65,
+            -1
+          ],
+          "max": [
+            6,
+            65,
+            1
+          ],
+          "block": "oak_trapdoor[facing\u003dnorth,half\u003dbottom,open\u003dfalse,powered\u003dfalse,waterlogged\u003dfalse]"
+        }
+      ],
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          0
+        ],
+        [
+          5,
+          65,
+          0
+        ],
+        [
+          6,
+          65,
+          0
+        ],
+        [
+          7,
+          65,
+          0
+        ],
+        [
+          8,
+          65,
+          0
+        ],
+        [
+          9,
+          65,
+          0
+        ]
+      ],
+      "reached": true,
+      "visited": 10
+    },
+    {
+      "name": "trapdoor_ceiling_closed",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        9,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            3,
+            65,
+            -1
+          ],
+          "max": [
+            6,
+            65,
+            1
+          ],
+          "block": "oak_trapdoor[facing\u003dnorth,half\u003dtop,open\u003dfalse,powered\u003dfalse,waterlogged\u003dfalse]"
+        }
+      ],
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          0
+        ],
+        [
+          5,
+          65,
+          0
+        ],
+        [
+          6,
+          65,
+          0
+        ],
+        [
+          7,
+          65,
+          0
+        ],
+        [
+          8,
+          65,
+          0
+        ],
+        [
+          9,
+          65,
+          0
+        ]
+      ],
+      "reached": true,
+      "visited": 10
+    },
+    {
+      "name": "trapdoor_open",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        9,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            3,
+            65,
+            -1
+          ],
+          "max": [
+            6,
+            65,
+            1
+          ],
+          "block": "oak_trapdoor[facing\u003dnorth,half\u003dbottom,open\u003dtrue,powered\u003dfalse,waterlogged\u003dfalse]"
+        }
+      ],
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          0
+        ],
+        [
+          5,
+          65,
+          0
+        ],
+        [
+          6,
+          65,
+          0
+        ],
+        [
+          7,
+          65,
+          0
+        ],
+        [
+          8,
+          65,
+          0
+        ],
+        [
+          9,
+          65,
+          0
+        ]
+      ],
+      "reached": true,
+      "visited": 10
+    },
+    {
+      "name": "trapdoor_step_up",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        9,
+        67,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            4,
+            65,
+            -24
+          ],
+          "max": [
+            12,
+            65,
+            24
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            4,
+            66,
+            -1
+          ],
+          "max": [
+            12,
+            66,
+            1
+          ],
+          "block": "oak_trapdoor[facing\u003dnorth,half\u003dbottom,open\u003dfalse,powered\u003dfalse,waterlogged\u003dfalse]"
+        }
+      ],
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          66,
+          0
+        ],
+        [
+          5,
+          66,
+          0
+        ],
+        [
+          6,
+          66,
+          0
+        ],
+        [
+          7,
+          66,
+          0
+        ],
+        [
+          8,
+          66,
+          0
+        ],
+        [
+          9,
+          66,
+          0
+        ]
+      ],
+      "reached": false,
+      "visited": 131
+    },
+    {
+      "name": "competing_heights_honey",
+      "start": [
+        0.5,
+        66,
+        0.5
+      ],
+      "target": [
+        9,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -3,
+            65,
+            -3
+          ],
+          "max": [
+            3,
+            65,
+            3
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            5,
+            65,
+            -1
+          ],
+          "max": [
+            5,
+            65,
+            1
+          ],
+          "block": "honey_block"
+        },
+        {
+          "min": [
+            6,
+            65,
+            -1
+          ],
+          "max": [
+            6,
+            65,
+            1
+          ],
+          "block": "soul_sand"
+        }
+      ],
+      "nodes": [
+        [
+          0,
+          66,
+          0
+        ],
+        [
+          1,
+          66,
+          0
+        ],
+        [
+          2,
+          66,
+          0
+        ],
+        [
+          3,
+          66,
+          0
+        ],
+        [
+          4,
+          65,
+          -1
+        ],
+        [
+          5,
+          65,
+          -2
+        ],
+        [
+          6,
+          65,
+          -2
+        ],
+        [
+          7,
+          65,
+          -2
+        ],
+        [
+          8,
+          65,
+          -1
+        ],
+        [
+          9,
+          65,
+          0
+        ]
+      ],
+      "reached": true,
+      "visited": 14
+    },
+    {
+      "name": "snow_layers",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "target": [
+        9,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            3,
+            65,
+            -2
+          ],
+          "max": [
+            3,
+            65,
+            2
+          ],
+          "block": "snow[layers\u003d3]"
+        },
+        {
+          "min": [
+            5,
+            65,
+            -2
+          ],
+          "max": [
+            5,
+            65,
+            2
+          ],
+          "block": "snow[layers\u003d6]"
+        }
+      ],
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          0
+        ],
+        [
+          5,
+          66,
+          0
+        ],
+        [
+          6,
+          65,
+          0
+        ],
+        [
+          7,
+          65,
+          0
+        ],
+        [
+          8,
+          65,
+          0
+        ],
+        [
+          9,
+          65,
+          0
+        ]
+      ],
+      "reached": true,
+      "visited": 10
+    },
+    {
+      "name": "float_water_surface",
+      "start": [
+        0.5,
+        64.3,
+        0.5
+      ],
+      "target": [
+        15,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -3,
+            63,
+            -3
+          ],
+          "max": [
+            12,
+            63,
+            3
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            -3,
+            64,
+            -3
+          ],
+          "max": [
+            12,
+            64,
+            3
+          ],
+          "block": "water"
+        }
+      ],
+      "canFloat": true,
+      "inWater": true,
+      "airborne": true,
+      "nodes": [
+        [
+          0,
+          64,
+          0
+        ],
+        [
+          1,
+          64,
+          0
+        ],
+        [
+          2,
+          64,
+          0
+        ],
+        [
+          3,
+          64,
+          0
+        ],
+        [
+          4,
+          64,
+          0
+        ],
+        [
+          5,
+          64,
+          0
+        ],
+        [
+          6,
+          64,
+          0
+        ],
+        [
+          7,
+          64,
+          0
+        ]
+      ],
+      "reached": false,
+      "visited": 160
+    },
+    {
+      "name": "sink_without_float",
+      "start": [
+        0.5,
+        63,
+        0.5
+      ],
+      "target": [
+        15,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -3,
+            62,
+            -3
+          ],
+          "max": [
+            12,
+            62,
+            3
+          ],
+          "block": "stone"
+        },
+        {
+          "min": [
+            -3,
+            63,
+            -3
+          ],
+          "max": [
+            12,
+            64,
+            3
+          ],
+          "block": "water"
+        }
+      ],
+      "inWater": true,
+      "nodes": [
+        [
+          0,
+          63,
+          0
+        ],
+        [
+          1,
+          63,
+          0
+        ],
+        [
+          2,
+          63,
+          0
+        ],
+        [
+          3,
+          63,
+          0
+        ],
+        [
+          4,
+          63,
+          0
+        ],
+        [
+          5,
+          63,
+          0
+        ],
+        [
+          6,
+          63,
+          0
+        ],
+        [
+          7,
+          63,
+          0
+        ]
+      ],
+      "reached": false,
+      "visited": 75
+    },
+    {
+      "name": "airborne_start",
+      "start": [
+        0.5,
+        67.3,
+        0.5
+      ],
+      "target": [
+        9,
+        65,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [],
+      "airborne": true,
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          0
+        ],
+        [
+          5,
+          65,
+          0
+        ],
+        [
+          6,
+          65,
+          0
+        ],
+        [
+          7,
+          65,
+          0
+        ],
+        [
+          8,
+          65,
+          0
+        ],
+        [
+          9,
+          65,
+          0
+        ]
+      ],
+      "reached": true,
+      "visited": 10
+    },
+    {
+      "name": "airborne_over_slab",
+      "start": [
+        0.5,
+        68.3,
+        0.5
+      ],
+      "target": [
+        9,
+        66,
+        0
+      ],
+      "followRange": 16,
+      "requiredLength": 16,
+      "multiplier": 1,
+      "reach": 0,
+      "fills": [
+        {
+          "min": [
+            -1,
+            65,
+            -1
+          ],
+          "max": [
+            12,
+            65,
+            1
+          ],
+          "block": "smooth_stone_slab[type\u003dbottom,waterlogged\u003dfalse]"
+        }
+      ],
+      "airborne": true,
+      "nodes": [
+        [
+          0,
+          66,
+          0
+        ],
+        [
+          1,
+          66,
+          0
+        ],
+        [
+          2,
+          66,
+          0
+        ],
+        [
+          3,
+          66,
+          0
+        ],
+        [
+          4,
+          66,
+          0
+        ],
+        [
+          5,
+          66,
+          0
+        ],
+        [
+          6,
+          66,
+          0
+        ],
+        [
+          7,
+          66,
+          0
+        ],
+        [
+          8,
+          66,
+          0
+        ],
+        [
+          9,
+          66,
+          0
+        ]
+      ],
+      "reached": true,
+      "visited": 10
     }
   ],
   "updates": [
@@ -2292,6 +4847,1525 @@
         65,
         0
       ]
+    }
+  ],
+  "navigation": [
+    {
+      "name": "surface_elevated",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "fills": [],
+      "reach": 0,
+      "request": [
+        8.5,
+        69.2,
+        0.5
+      ],
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          0
+        ],
+        [
+          5,
+          65,
+          0
+        ],
+        [
+          6,
+          65,
+          0
+        ],
+        [
+          7,
+          65,
+          0
+        ],
+        [
+          8,
+          65,
+          0
+        ]
+      ],
+      "reached": true,
+      "next": 0,
+      "done": false,
+      "target": [
+        8,
+        65,
+        0
+      ]
+    },
+    {
+      "name": "surface_buried_column",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "fills": [
+        {
+          "min": [
+            8,
+            65,
+            0
+          ],
+          "max": [
+            8,
+            67,
+            0
+          ],
+          "block": "stone"
+        }
+      ],
+      "reach": 0,
+      "request": [
+        8.5,
+        65.5,
+        0.5
+      ],
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          0
+        ],
+        [
+          5,
+          65,
+          0
+        ],
+        [
+          6,
+          65,
+          0
+        ],
+        [
+          7,
+          65,
+          0
+        ]
+      ],
+      "reached": false,
+      "next": 0,
+      "done": false,
+      "target": [
+        8,
+        68,
+        0
+      ]
+    },
+    {
+      "name": "surface_floor_target",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "fills": [],
+      "reach": 0,
+      "request": [
+        8.5,
+        64.2,
+        0.5
+      ],
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          0
+        ],
+        [
+          5,
+          65,
+          0
+        ],
+        [
+          6,
+          65,
+          0
+        ],
+        [
+          7,
+          65,
+          0
+        ],
+        [
+          8,
+          65,
+          0
+        ]
+      ],
+      "reached": true,
+      "next": 0,
+      "done": false,
+      "target": [
+        8,
+        65,
+        0
+      ]
+    },
+    {
+      "name": "surface_slab_target",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "fills": [
+        {
+          "min": [
+            8,
+            65,
+            0
+          ],
+          "max": [
+            8,
+            65,
+            0
+          ],
+          "block": "smooth_stone_slab[type\u003dbottom,waterlogged\u003dfalse]"
+        }
+      ],
+      "reach": 0,
+      "request": [
+        8.5,
+        65.2,
+        0.5
+      ],
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          0
+        ],
+        [
+          5,
+          65,
+          0
+        ],
+        [
+          6,
+          65,
+          0
+        ],
+        [
+          7,
+          65,
+          0
+        ],
+        [
+          8,
+          66,
+          0
+        ]
+      ],
+      "reached": true,
+      "next": 0,
+      "done": false,
+      "target": [
+        8,
+        66,
+        0
+      ]
+    },
+    {
+      "name": "surface_water_target",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "fills": [
+        {
+          "min": [
+            8,
+            65,
+            0
+          ],
+          "max": [
+            8,
+            65,
+            0
+          ],
+          "block": "water"
+        }
+      ],
+      "reach": 0,
+      "request": [
+        8.5,
+        65.4,
+        0.5
+      ],
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          0
+        ],
+        [
+          5,
+          65,
+          0
+        ],
+        [
+          6,
+          65,
+          0
+        ],
+        [
+          7,
+          65,
+          0
+        ],
+        [
+          8,
+          65,
+          0
+        ]
+      ],
+      "reached": true,
+      "next": 0,
+      "done": false,
+      "target": [
+        8,
+        65,
+        0
+      ]
+    },
+    {
+      "name": "surface_open_column",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "fills": [],
+      "reach": 0,
+      "request": [
+        90.5,
+        70,
+        0.5
+      ],
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          0
+        ],
+        [
+          5,
+          65,
+          0
+        ],
+        [
+          6,
+          65,
+          0
+        ],
+        [
+          7,
+          65,
+          0
+        ]
+      ],
+      "reached": false,
+      "next": 0,
+      "done": false,
+      "target": [
+        90,
+        320,
+        0
+      ]
+    },
+    {
+      "name": "surface_unloaded",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "fills": [],
+      "reach": 0,
+      "request": [
+        200.5,
+        65,
+        0.5
+      ],
+      "unloaded": true,
+      "nodes": null,
+      "reached": null,
+      "next": null,
+      "done": true,
+      "target": null
+    },
+    {
+      "name": "surface_entity_in_air",
+      "start": [
+        0.5,
+        65,
+        0.5
+      ],
+      "fills": [],
+      "reach": 0,
+      "targetEntity": [
+        6.5,
+        68.4,
+        0.5
+      ],
+      "nodes": [
+        [
+          0,
+          65,
+          0
+        ],
+        [
+          1,
+          65,
+          0
+        ],
+        [
+          2,
+          65,
+          0
+        ],
+        [
+          3,
+          65,
+          0
+        ],
+        [
+          4,
+          65,
+          0
+        ],
+        [
+          5,
+          65,
+          0
+        ],
+        [
+          6,
+          65,
+          0
+        ]
+      ],
+      "reached": true,
+      "next": 0,
+      "done": false,
+      "target": [
+        6,
+        65,
+        0
+      ]
+    }
+  ],
+  "stuck": {
+    "start": [
+      0.5,
+      65,
+      0.5
+    ],
+    "fills": [],
+    "steps": [
+      {
+        "name": "requested",
+        "time": 1000,
+        "speed": 0.25,
+        "moveTo": [
+          20.5,
+          65,
+          0.5
+        ],
+        "nodes": [
+          [
+            0,
+            65,
+            0
+          ],
+          [
+            1,
+            65,
+            0
+          ],
+          [
+            2,
+            65,
+            0
+          ],
+          [
+            3,
+            65,
+            0
+          ],
+          [
+            4,
+            65,
+            0
+          ],
+          [
+            5,
+            65,
+            0
+          ],
+          [
+            6,
+            65,
+            0
+          ],
+          [
+            7,
+            65,
+            0
+          ],
+          [
+            8,
+            65,
+            0
+          ],
+          [
+            9,
+            65,
+            0
+          ],
+          [
+            10,
+            65,
+            0
+          ],
+          [
+            11,
+            65,
+            0
+          ],
+          [
+            12,
+            65,
+            0
+          ],
+          [
+            13,
+            65,
+            0
+          ],
+          [
+            14,
+            65,
+            0
+          ],
+          [
+            15,
+            65,
+            0
+          ]
+        ],
+        "reached": false,
+        "next": 0,
+        "done": false,
+        "target": [
+          20,
+          65,
+          0
+        ]
+      },
+      {
+        "name": "first_node",
+        "ticks": 1,
+        "nodes": [
+          [
+            0,
+            65,
+            0
+          ],
+          [
+            1,
+            65,
+            0
+          ],
+          [
+            2,
+            65,
+            0
+          ],
+          [
+            3,
+            65,
+            0
+          ],
+          [
+            4,
+            65,
+            0
+          ],
+          [
+            5,
+            65,
+            0
+          ],
+          [
+            6,
+            65,
+            0
+          ],
+          [
+            7,
+            65,
+            0
+          ],
+          [
+            8,
+            65,
+            0
+          ],
+          [
+            9,
+            65,
+            0
+          ],
+          [
+            10,
+            65,
+            0
+          ],
+          [
+            11,
+            65,
+            0
+          ],
+          [
+            12,
+            65,
+            0
+          ],
+          [
+            13,
+            65,
+            0
+          ],
+          [
+            14,
+            65,
+            0
+          ],
+          [
+            15,
+            65,
+            0
+          ]
+        ],
+        "reached": false,
+        "next": 1,
+        "done": false,
+        "target": [
+          20,
+          65,
+          0
+        ]
+      },
+      {
+        "name": "time_jump_100",
+        "time": 1100,
+        "ticks": 1,
+        "nodes": [
+          [
+            0,
+            65,
+            0
+          ],
+          [
+            1,
+            65,
+            0
+          ],
+          [
+            2,
+            65,
+            0
+          ],
+          [
+            3,
+            65,
+            0
+          ],
+          [
+            4,
+            65,
+            0
+          ],
+          [
+            5,
+            65,
+            0
+          ],
+          [
+            6,
+            65,
+            0
+          ],
+          [
+            7,
+            65,
+            0
+          ],
+          [
+            8,
+            65,
+            0
+          ],
+          [
+            9,
+            65,
+            0
+          ],
+          [
+            10,
+            65,
+            0
+          ],
+          [
+            11,
+            65,
+            0
+          ],
+          [
+            12,
+            65,
+            0
+          ],
+          [
+            13,
+            65,
+            0
+          ],
+          [
+            14,
+            65,
+            0
+          ],
+          [
+            15,
+            65,
+            0
+          ]
+        ],
+        "reached": false,
+        "next": 1,
+        "done": false,
+        "target": [
+          20,
+          65,
+          0
+        ]
+      },
+      {
+        "name": "speed_raised_same_node",
+        "speed": 2.0,
+        "time": 1240,
+        "ticks": 1,
+        "nodes": [
+          [
+            0,
+            65,
+            0
+          ],
+          [
+            1,
+            65,
+            0
+          ],
+          [
+            2,
+            65,
+            0
+          ],
+          [
+            3,
+            65,
+            0
+          ],
+          [
+            4,
+            65,
+            0
+          ],
+          [
+            5,
+            65,
+            0
+          ],
+          [
+            6,
+            65,
+            0
+          ],
+          [
+            7,
+            65,
+            0
+          ],
+          [
+            8,
+            65,
+            0
+          ],
+          [
+            9,
+            65,
+            0
+          ],
+          [
+            10,
+            65,
+            0
+          ],
+          [
+            11,
+            65,
+            0
+          ],
+          [
+            12,
+            65,
+            0
+          ],
+          [
+            13,
+            65,
+            0
+          ],
+          [
+            14,
+            65,
+            0
+          ],
+          [
+            15,
+            65,
+            0
+          ]
+        ],
+        "reached": false,
+        "next": 1,
+        "done": false,
+        "target": [
+          20,
+          65,
+          0
+        ]
+      },
+      {
+        "name": "node_timeout",
+        "time": 1241,
+        "ticks": 1,
+        "nodes": null,
+        "reached": null,
+        "next": null,
+        "done": true,
+        "target": [
+          20,
+          65,
+          0
+        ]
+      },
+      {
+        "name": "slow_request",
+        "position": [
+          0.5,
+          65,
+          0.5
+        ],
+        "speed": 0.05,
+        "time": 2000,
+        "moveTo": [
+          20.5,
+          65,
+          0.5
+        ],
+        "ticks": 1,
+        "nodes": [
+          [
+            0,
+            65,
+            0
+          ],
+          [
+            1,
+            65,
+            0
+          ],
+          [
+            2,
+            65,
+            0
+          ],
+          [
+            3,
+            65,
+            0
+          ],
+          [
+            4,
+            65,
+            0
+          ],
+          [
+            5,
+            65,
+            0
+          ],
+          [
+            6,
+            65,
+            0
+          ],
+          [
+            7,
+            65,
+            0
+          ],
+          [
+            8,
+            65,
+            0
+          ],
+          [
+            9,
+            65,
+            0
+          ],
+          [
+            10,
+            65,
+            0
+          ],
+          [
+            11,
+            65,
+            0
+          ],
+          [
+            12,
+            65,
+            0
+          ],
+          [
+            13,
+            65,
+            0
+          ],
+          [
+            14,
+            65,
+            0
+          ],
+          [
+            15,
+            65,
+            0
+          ]
+        ],
+        "reached": false,
+        "next": 1,
+        "done": false,
+        "target": [
+          20,
+          65,
+          0
+        ]
+      },
+      {
+        "name": "slow_before_check",
+        "ticks": 99,
+        "nodes": [
+          [
+            0,
+            65,
+            0
+          ],
+          [
+            1,
+            65,
+            0
+          ],
+          [
+            2,
+            65,
+            0
+          ],
+          [
+            3,
+            65,
+            0
+          ],
+          [
+            4,
+            65,
+            0
+          ],
+          [
+            5,
+            65,
+            0
+          ],
+          [
+            6,
+            65,
+            0
+          ],
+          [
+            7,
+            65,
+            0
+          ],
+          [
+            8,
+            65,
+            0
+          ],
+          [
+            9,
+            65,
+            0
+          ],
+          [
+            10,
+            65,
+            0
+          ],
+          [
+            11,
+            65,
+            0
+          ],
+          [
+            12,
+            65,
+            0
+          ],
+          [
+            13,
+            65,
+            0
+          ],
+          [
+            14,
+            65,
+            0
+          ],
+          [
+            15,
+            65,
+            0
+          ]
+        ],
+        "reached": false,
+        "next": 1,
+        "done": false,
+        "target": [
+          20,
+          65,
+          0
+        ]
+      },
+      {
+        "name": "slow_displacement_stuck",
+        "ticks": 1,
+        "nodes": null,
+        "reached": null,
+        "next": null,
+        "done": true,
+        "target": [
+          20,
+          65,
+          0
+        ]
+      },
+      {
+        "name": "moving_request",
+        "position": [
+          0.5,
+          65,
+          0.5
+        ],
+        "speed": 0.2,
+        "time": 3000,
+        "moveTo": [
+          20.5,
+          65,
+          0.5
+        ],
+        "ticks": 1,
+        "nodes": [
+          [
+            0,
+            65,
+            0
+          ],
+          [
+            1,
+            65,
+            0
+          ],
+          [
+            2,
+            65,
+            0
+          ],
+          [
+            3,
+            65,
+            0
+          ],
+          [
+            4,
+            65,
+            0
+          ],
+          [
+            5,
+            65,
+            0
+          ],
+          [
+            6,
+            65,
+            0
+          ],
+          [
+            7,
+            65,
+            0
+          ],
+          [
+            8,
+            65,
+            0
+          ],
+          [
+            9,
+            65,
+            0
+          ],
+          [
+            10,
+            65,
+            0
+          ],
+          [
+            11,
+            65,
+            0
+          ],
+          [
+            12,
+            65,
+            0
+          ],
+          [
+            13,
+            65,
+            0
+          ],
+          [
+            14,
+            65,
+            0
+          ],
+          [
+            15,
+            65,
+            0
+          ]
+        ],
+        "reached": false,
+        "next": 1,
+        "done": false,
+        "target": [
+          20,
+          65,
+          0
+        ]
+      },
+      {
+        "name": "moved_before_check",
+        "position": [
+          1.7,
+          65,
+          0.5
+        ],
+        "ticks": 100,
+        "nodes": [
+          [
+            0,
+            65,
+            0
+          ],
+          [
+            1,
+            65,
+            0
+          ],
+          [
+            2,
+            65,
+            0
+          ],
+          [
+            3,
+            65,
+            0
+          ],
+          [
+            4,
+            65,
+            0
+          ],
+          [
+            5,
+            65,
+            0
+          ],
+          [
+            6,
+            65,
+            0
+          ],
+          [
+            7,
+            65,
+            0
+          ],
+          [
+            8,
+            65,
+            0
+          ],
+          [
+            9,
+            65,
+            0
+          ],
+          [
+            10,
+            65,
+            0
+          ],
+          [
+            11,
+            65,
+            0
+          ],
+          [
+            12,
+            65,
+            0
+          ],
+          [
+            13,
+            65,
+            0
+          ],
+          [
+            14,
+            65,
+            0
+          ],
+          [
+            15,
+            65,
+            0
+          ]
+        ],
+        "reached": false,
+        "next": 2,
+        "done": false,
+        "target": [
+          20,
+          65,
+          0
+        ]
+      },
+      {
+        "name": "speed_dropped",
+        "speed": 0.1,
+        "ticks": 101,
+        "nodes": null,
+        "reached": null,
+        "next": null,
+        "done": true,
+        "target": [
+          20,
+          65,
+          0
+        ]
+      }
+    ]
+  },
+  "mounts": [
+    {
+      "name": "strider_controlled",
+      "passenger": "zombie",
+      "vehicle": "strider",
+      "controlled": true,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": 0.0,
+        "WATER": -1.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 0.0,
+        "FIRE": 0.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "name": "strider_without_ai",
+      "passenger": "zombie",
+      "vehicle": "strider",
+      "vehicleNoAi": true,
+      "controlled": false,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 8.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 8.0,
+        "FIRE": 16.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "name": "strider_non_controlling_rider",
+      "passenger": "slime",
+      "vehicle": "strider",
+      "controlled": false,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 8.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 8.0,
+        "FIRE": 16.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
+    },
+    {
+      "name": "pig_controlled",
+      "passenger": "zombie",
+      "vehicle": "pig",
+      "controlled": true,
+      "malus": {
+        "BLOCKED": -1.0,
+        "OPEN": 0.0,
+        "WALKABLE": 0.0,
+        "WALKABLE_DOOR": 0.0,
+        "TRAPDOOR": 0.0,
+        "POWDER_SNOW": -1.0,
+        "ON_TOP_OF_POWDER_SNOW": 0.0,
+        "FENCE": -1.0,
+        "LAVA": -1.0,
+        "WATER": 8.0,
+        "WATER_BORDER": 8.0,
+        "RAIL": 0.0,
+        "UNPASSABLE_RAIL": -1.0,
+        "FIRE_IN_NEIGHBOR": 8.0,
+        "FIRE": 16.0,
+        "DAMAGING_IN_NEIGHBOR": 8.0,
+        "DAMAGING": -1.0,
+        "DOOR_OPEN": 0.0,
+        "DOOR_WOOD_CLOSED": -1.0,
+        "DOOR_IRON_CLOSED": -1.0,
+        "BREACH": 4.0,
+        "LEAVES": -1.0,
+        "STICKY_HONEY": 8.0,
+        "COCOA": 0.0,
+        "DAMAGE_CAUTIOUS": 0.0,
+        "ON_TOP_OF_TRAPDOOR": 0.0,
+        "BIG_MOBS_CLOSE_TO_DANGER": 4.0
+      }
     }
   ]
 }

@@ -1,5 +1,6 @@
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.nio.file.Files;
@@ -10,16 +11,26 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.level.PathNavigationRegion;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.PathFinder;
+import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 
 /** Records native path searches on fixed terrain, without ticking a mob or drawing AI randomness. */
@@ -37,6 +48,13 @@ public final class NavigationFixtures {
                 }
                 captureUpdates(server.overworld(), root);
                 captureStops(server.overworld(), root);
+                for (var entry : root.getAsJsonArray("navigation")) {
+                    captureNavigation(server.overworld(), entry.getAsJsonObject());
+                }
+                captureStuck(server.overworld(), root.getAsJsonObject("stuck"));
+                for (var entry : root.getAsJsonArray("mounts")) {
+                    captureMount(server.overworld(), entry.getAsJsonObject());
+                }
             }).join();
             root.addProperty("version", net.minecraft.SharedConstants.getCurrentVersion().id());
             var jar = Path.of(EntityTypes.class.getProtectionDomain().getCodeSource().getLocation().toURI());
@@ -60,28 +78,14 @@ public final class NavigationFixtures {
 
     private static void capture(ServerLevel level, JsonObject input) {
         System.out.println("Capturing navigation " + input.get("name").getAsString());
-        for (var pos : BlockPos.betweenClosed(new BlockPos(-24, 63, -24), new BlockPos(80, 71, 24))) {
-            level.setBlock(pos, pos.getY() == 64 ? Blocks.STONE.defaultBlockState()
-                : Blocks.AIR.defaultBlockState(), 818);
-            level.getPathTypeCache().invalidate(pos);
-        }
-        for (var entry : input.getAsJsonArray("fills")) {
-            var fill = entry.getAsJsonObject();
-            var block = fill.get("block").getAsString().equals("water") ? Blocks.WATER : Blocks.STONE;
-            for (var pos : BlockPos.betweenClosed(position(fill.getAsJsonArray("min")),
-                position(fill.getAsJsonArray("max")))) {
-                level.setBlock(pos, block.defaultBlockState(), 818);
-                level.getPathTypeCache().invalidate(pos);
-            }
-        }
-        var mob = EntityTypes.ZOMBIE.create(level, EntitySpawnReason.COMMAND);
-        var start = input.getAsJsonArray("start");
-        mob.setPos(start.get(0).getAsDouble(), start.get(1).getAsDouble(), start.get(2).getAsDouble());
-        mob.setOnGround(true);
+        prepareTerrain(level, input);
+        var mob = createMob(level, input);
         float range = input.get("followRange").getAsFloat();
         float length = Math.max(range, input.get("requiredLength").getAsFloat());
         mob.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(range);
         var evaluator = new WalkNodeEvaluator();
+        evaluator.setCanOpenDoors(flag(input, "canOpenDoors"));
+        evaluator.setCanFloat(flag(input, "canFloat"));
         var finder = new PathFinder(evaluator, (int)Math.floor(length * 16));
         finder.setCaptureDebug(() -> true);
         var region = new PathNavigationRegion(level, new BlockPos(-32, 32, -32), new BlockPos(96, 96, 32));
@@ -101,16 +105,84 @@ public final class NavigationFixtures {
         input.addProperty("visited", path.debugData().closedSet().size() + (path.canReach() ? 1 : 0));
     }
 
-    private static BlockPos position(JsonArray row) {
-        return new BlockPos(row.get(0).getAsInt(), row.get(1).getAsInt(), row.get(2).getAsInt());
+    // Restores the base terrain, then applies a case's ordered fills and single-block states without neighbour
+    // or shape updates, invalidating vanilla's path-type cache for each changed cell.
+    private static void prepareTerrain(ServerLevel level, JsonObject input) {
+        resetTerrain(level);
+        for (var entry : input.getAsJsonArray("fills")) {
+            var fill = entry.getAsJsonObject();
+            var state = state(level, fill.get("block").getAsString());
+            for (var pos : BlockPos.betweenClosed(position(fill.getAsJsonArray("min")),
+                position(fill.getAsJsonArray("max")))) {
+                level.setBlock(pos, state, 818);
+                level.getPathTypeCache().invalidate(pos);
+            }
+        }
+        if (input.has("blocks")) {
+            for (var entry : input.getAsJsonArray("blocks")) {
+                var block = entry.getAsJsonObject();
+                var pos = position(block.getAsJsonArray("pos"));
+                level.setBlock(pos, state(level, block.get("state").getAsString()), 818);
+                level.getPathTypeCache().invalidate(pos);
+            }
+        }
     }
 
-    private static void captureUpdates(ServerLevel level, JsonObject root) {
+    private static void resetTerrain(ServerLevel level) {
         for (var pos : BlockPos.betweenClosed(new BlockPos(-24, 63, -24), new BlockPos(80, 71, 24))) {
             level.setBlock(pos, pos.getY() == 64 ? Blocks.STONE.defaultBlockState()
                 : Blocks.AIR.defaultBlockState(), 818);
             level.getPathTypeCache().invalidate(pos);
         }
+    }
+
+    // A block name without a namespace is a vanilla block; properties follow in brackets, as in commands.
+    private static BlockState state(ServerLevel level, String text) {
+        var name = text.contains(":") ? text : "minecraft:" + text;
+        try {
+            return BlockStateParser.parseForBlock(level.holderLookup(Registries.BLOCK), name, false).blockState();
+        } catch (Exception error) {
+            throw new IllegalArgumentException(text, error);
+        }
+    }
+
+    // The case's mob (an adult zombie unless named), placed at its start and grounded unless airborne. A mob in
+    // water has its fluid contact computed, as its first tick would.
+    private static Mob createMob(ServerLevel level, JsonObject input) {
+        var id = input.has("mob") ? input.get("mob").getAsString() : "zombie";
+        var type = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:" + id));
+        var mob = (Mob)type.create(level, EntitySpawnReason.COMMAND);
+        var start = input.getAsJsonArray("start");
+        mob.setPos(start.get(0).getAsDouble(), start.get(1).getAsDouble(), start.get(2).getAsDouble());
+        mob.setOnGround(!flag(input, "airborne"));
+        if (flag(input, "inWater")) {
+            try {
+                var first = Entity.class.getDeclaredField("firstTick");
+                first.setAccessible(true);
+                first.set(mob, false);
+                var update = Entity.class.getDeclaredMethod("updateFluidInteraction");
+                update.setAccessible(true);
+                update.invoke(mob);
+            } catch (Exception error) {
+                throw new RuntimeException(error);
+            }
+            if (!mob.isInWater()) {
+                throw new IllegalStateException(input.get("name").getAsString() + " is not in water.");
+            }
+        }
+        return mob;
+    }
+
+    private static boolean flag(JsonObject input, String name) {
+        return input.has(name) && input.get(name).getAsBoolean();
+    }
+
+    private static BlockPos position(JsonArray row) {
+        return new BlockPos(row.get(0).getAsInt(), row.get(1).getAsInt(), row.get(2).getAsInt());
+    }
+
+    private static void captureUpdates(ServerLevel level, JsonObject root) {
+        resetTerrain(level);
         var mob = EntityTypes.ZOMBIE.create(level, EntitySpawnReason.COMMAND);
         mob.setPos(0.5, 65, 0.5);
         mob.setOnGround(true);
@@ -166,10 +238,15 @@ public final class NavigationFixtures {
         mob.discard();
     }
 
-    private static void observe(net.minecraft.world.entity.ai.navigation.PathNavigation navigation,
-        JsonArray observations, String name) {
+    private static void observe(PathNavigation navigation, JsonArray observations, String name) {
         var row = new JsonObject();
         row.addProperty("name", name);
+        record(navigation, row);
+        observations.add(row);
+    }
+
+    // The navigation's path, progress, completion and stored target (null before any search has succeeded).
+    private static void record(PathNavigation navigation, JsonObject row) {
         var path = navigation.getPath();
         var nodes = new JsonArray();
         for (int i = 0; path != null && i < path.getNodeCount(); i++) {
@@ -180,30 +257,29 @@ public final class NavigationFixtures {
             node.add(pos.getZ());
             nodes.add(node);
         }
-        row.add("nodes", path == null ? com.google.gson.JsonNull.INSTANCE : nodes);
+        row.add("nodes", path == null ? JsonNull.INSTANCE : nodes);
         if (path == null) {
-            row.add("reached", com.google.gson.JsonNull.INSTANCE);
-            row.add("next", com.google.gson.JsonNull.INSTANCE);
+            row.add("reached", JsonNull.INSTANCE);
+            row.add("next", JsonNull.INSTANCE);
         } else {
             row.addProperty("reached", path.canReach());
             row.addProperty("next", path.getNextNodeIndex());
         }
         row.addProperty("done", navigation.isDone());
         var target = navigation.getTargetPos();
-        var stored = new JsonArray();
-        stored.add(target.getX());
-        stored.add(target.getY());
-        stored.add(target.getZ());
-        row.add("target", stored);
-        observations.add(row);
+        if (target == null) {
+            row.add("target", JsonNull.INSTANCE);
+        } else {
+            var stored = new JsonArray();
+            stored.add(target.getX());
+            stored.add(target.getY());
+            stored.add(target.getZ());
+            row.add("target", stored);
+        }
     }
 
     private static void captureStops(ServerLevel level, JsonObject root) {
-        for (var pos : BlockPos.betweenClosed(new BlockPos(-24, 63, -24), new BlockPos(80, 71, 24))) {
-            level.setBlock(pos, pos.getY() == 64 ? Blocks.STONE.defaultBlockState()
-                : Blocks.AIR.defaultBlockState(), 818);
-            level.getPathTypeCache().invalidate(pos);
-        }
+        resetTerrain(level);
         var mob = EntityTypes.ZOMBIE.create(level, EntitySpawnReason.COMMAND);
         mob.setPos(0.5, 65, 0.5);
         mob.setOnGround(true);
@@ -264,6 +340,108 @@ public final class NavigationFixtures {
             level.getPathTypeCache().invalidate(pos);
         }
         level.sendBlockUpdated(new BlockPos(4, 65, 0), old, state, 3);
+    }
+
+    // A grounded mob added to the level with AI off, so only the probe moves or ticks it.
+    private static Mob addNavigatingMob(ServerLevel level, JsonObject input) {
+        var mob = createMob(level, input);
+        mob.setNoAi(true);
+        mob.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(16);
+        mob.getNavigation().updatePathfinderMaxVisitedNodes();
+        level.addFreshEntity(mob);
+        return mob;
+    }
+
+    // One request through the mob's own navigation: GroundPathNavigation adjusts the target to the terrain
+    // surface (or refuses an unloaded one) before the search.
+    private static void captureNavigation(ServerLevel level, JsonObject input) {
+        System.out.println("Capturing navigation request " + input.get("name").getAsString());
+        prepareTerrain(level, input);
+        var mob = addNavigatingMob(level, input);
+        var navigation = mob.getNavigation();
+        var reach = input.get("reach").getAsInt();
+        Entity target = null;
+        if (input.has("targetEntity")) {
+            var at = input.getAsJsonArray("targetEntity");
+            target = EntityTypes.ZOMBIE.create(level, EntitySpawnReason.COMMAND);
+            target.setPos(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble());
+            navigation.moveTo(target, reach, 1);
+        } else {
+            var at = input.getAsJsonArray("request");
+            var x = at.get(0).getAsDouble();
+            var z = at.get(2).getAsDouble();
+            var loaded = level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(x),
+                SectionPos.blockToSectionCoord(z)) != null;
+            if (loaded == flag(input, "unloaded")) {
+                throw new IllegalStateException(input.get("name").getAsString() + " has the wrong chunk state.");
+            }
+            navigation.moveTo(x, at.get(1).getAsDouble(), z, reach, 1);
+        }
+        record(navigation, input);
+        mob.discard();
+    }
+
+    // Stuck detection: the displacement check counts navigation ticks, the node timeout counts game time, and both
+    // read the mob's current control speed. The probe sets that speed and game time directly between ticks.
+    private static void captureStuck(ServerLevel level, JsonObject input) {
+        System.out.println("Capturing navigation stuck detection");
+        prepareTerrain(level, input);
+        var mob = addNavigatingMob(level, input);
+        var navigation = mob.getNavigation();
+        var data = (net.minecraft.world.level.storage.ServerLevelData)level.getLevelData();
+        for (var entry : input.getAsJsonArray("steps")) {
+            var step = entry.getAsJsonObject();
+            if (step.has("time")) {
+                data.setGameTime(step.get("time").getAsLong());
+            }
+            if (step.has("position")) {
+                var at = step.getAsJsonArray("position");
+                mob.setPos(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble());
+            }
+            if (step.has("speed")) {
+                mob.setSpeed(step.get("speed").getAsFloat());
+            }
+            if (step.has("moveTo")) {
+                var at = step.getAsJsonArray("moveTo");
+                navigation.moveTo(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble(), 1, 1);
+            }
+            var ticks = step.has("ticks") ? step.get("ticks").getAsInt() : 0;
+            for (int i = 0; i < ticks; i++) {
+                navigation.tick();
+            }
+            record(navigation, step);
+        }
+        mob.discard();
+    }
+
+    // The malus a passenger reads for every path type while riding: a controlled vehicle that opts in (a strider)
+    // passes its own on; any other vehicle, or one the passenger doesn't control, leaves the passenger's own.
+    private static void captureMount(ServerLevel level, JsonObject input) {
+        System.out.println("Capturing navigation mount " + input.get("name").getAsString());
+        var vehicle = (Mob)entityType(input.get("vehicle").getAsString()).create(level, EntitySpawnReason.COMMAND);
+        vehicle.setPos(0.5, 65, 0.5);
+        vehicle.setNoAi(flag(input, "vehicleNoAi"));
+        level.addFreshEntity(vehicle);
+        var passenger = (Mob)entityType(input.get("passenger").getAsString()).create(level, EntitySpawnReason.COMMAND);
+        passenger.setPos(0.5, 66, 0.5);
+        passenger.setNoAi(true);
+        level.addFreshEntity(passenger);
+        if (!passenger.startRiding(vehicle, true, false)) {
+            throw new IllegalStateException(input.get("name").getAsString() + " could not mount.");
+        }
+        input.addProperty("controlled", passenger.getControlledVehicle() != null);
+        var malus = new JsonObject();
+        for (var type : PathType.values()) {
+            malus.addProperty(type.name(), passenger.getPathfindingMalus(type));
+        }
+        input.add("malus", malus);
+        passenger.stopRiding();
+        passenger.discard();
+        vehicle.discard();
+    }
+
+    private static net.minecraft.world.entity.EntityType<?> entityType(String id) {
+        return BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:" + id));
     }
 
     private static void startServer() throws Exception {
