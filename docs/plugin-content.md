@@ -1251,6 +1251,60 @@ priority, holding Move, Look and Jump.
 `INavigator`, `IPathfinder`, `IPathBody` and `IEntity.Navigator` remain as obsolete compatibility APIs; use
 `IMob.Navigation` and its `Rules` for new code. The new API does not allow replacing the built-in navigator.
 
+### Brains
+
+Some vanilla mobs think with a brain instead of, or beside, goals: sensors fill the mob's memories, and the behaviours
+of its core activity and one other act on them. The tadpole is the first. `mob.Memories` reads and writes any mob's
+memories by `MemoryKey<T>`: vanilla's are in `VanillaMemories`, and `MemoryKey.Create<T>(identifier, codec)` makes a
+plugin's own, saved with the mob when it has a codec. A mob holds a key's value only once the key is registered on it.
+
+`ai.Brain` is a brain mob's brain, or null for a mob on goals alone. `Activities` lists its activities by vanilla's
+identifiers (the tadpole's are `minecraft:core`, always active, and `minecraft:idle`). `AddBehavior(activity,
+priority, behavior)` adds a behaviour after the brain's own at that priority, and `AddSensor(sensor)` a sensor after
+its own. Both register the memories they name.
+
+```csharp
+registry.MapEvent<MobAiConfiguringEventArgs>(e =>
+{
+    if (e.Ai.Brain is IMobBrain brain)
+    {
+        var fed = MemoryKey.Create<int>("ruby:fed_ticks");
+        brain.AddSensor(new FedSensor(e.Mob, fed));
+        brain.AddBehavior("minecraft:idle", 3, new CelebrateFedBehavior(e.Mob, fed));
+    }
+
+    return ValueTask.CompletedTask;
+});
+
+sealed class FedSensor(IMob mob, MemoryKey<int> fed) : MobSensor(20, fed)
+{
+    public override void Scan() => mob.Memories.Set(fed, 1, timeToLive: 100);
+}
+
+sealed class CelebrateFedBehavior(IMob mob, MemoryKey<int> fed) : MobBehavior(MemoryCondition.Present(fed))
+{
+    public override void Start() => mob.Controls.Jump();
+}
+```
+
+On each brain tick the sensors scan, each on its own interval; then every stopped behaviour of the active activities
+whose `MemoryCondition`s hold is asked `CanStart`, and starting calls `Start`; then every running behaviour is asked
+`CanContinue` and gets `Tick` or `Stop`, those that started this tick too. `CanContinue` is false by default, so a
+behaviour that overrides only `CanStart` and `Start` is a one-shot. A running behaviour isn't checked against its
+conditions again, and keeps running after its activity ends until `CanContinue` says no. A plugin sensor scans on the
+first brain tick after it's added. Neither a plugin behaviour nor a plugin sensor draws from the mob's or the level's
+random, so they don't change the draws of the brain's own parts. Their methods are synchronous and run on the level's
+tick under no lock of the server's; anything added while the brain ticks joins it once the tick is done.
+
+A brain mob's goals still run, and plugin goals can be added to it as to any mob. The goal selectors tick before the
+mob's navigation and the brain after it, before the move and look controls, so a plugin goal that moves the mob can be
+overridden when the brain's movement behaviour starts or changes a path. Writing `VanillaMemories.WalkTarget` alone
+doesn't move the mob: that behaviour takes it up only when its own checks pass.
+
+When a plugin unloads, every mob drops its behaviours and sensors, without calling `Stop`, and the memory keys it made,
+with their values; its keys are no longer found by `MemoryKey.TryGet`. A saved value stays in the mob's saved brain,
+as values of keys nothing registered do, and loads again once a key of that identifier is registered.
+
 ### Riding and flying
 
 A player who isn't sneaking mounts a plugin's mob by using it when the behaviour's `CanMount(entity, player)` says

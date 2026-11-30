@@ -96,7 +96,12 @@ activities, decisions, positions and every random draw.
   want them saved.
 - **PR 2:** a plugin can add behaviours to a brain mob's activities and add sensors, through `IAiBuilder`, the way it
   adds goals. This waits for PR 2 so the shared animal behaviours show the API's shape first. Plugin-owned
-  behaviours, sensors and memory keys are removed when the plugin unloads, as plugin goals are.
+  behaviours, sensors and memory keys are removed when the plugin unloads, as plugin goals are. As built,
+  `IAiBuilder.Brain` is an `IMobBrain`: `AddBehavior(activity, priority, MobBehavior)` and `AddSensor(MobSensor)`. A
+  behaviour starts on `MemoryCondition`s and its own `CanStart`, then gets `Start`, `CanContinue` with `Tick` or
+  `Stop`; with `CanContinue` left false it's a one-shot. A sensor is an interval and the memories it fills. Neither
+  draws from the mob's or the level's random, so they don't move the draws of the brain's own parts. An unloading
+  plugin's keys are no longer found, and its saved values stay in the mob's `Brain` compound as unknown keys do.
 - Plugin goals still run on brain mobs. Vanilla mixes the two only in places: the tadpole runs its inherited fish
   goals and its brain in the same tick (`AbstractFish.java:92`, `Tadpole.java:85`), which PR 2 keeps, while the happy
   ghast switches (adults restore goals and clear the brain, babies drop goals, `HappyGhast.java:120` and 400). For a
@@ -137,7 +142,7 @@ species tick, and replaces its known-gaps entries with what's still left.
 | # | PR | Size | What the capture proves |
 |---|---|---|---|
 | 1 | **Core:** memories, saving, sensors, activities, behaviours, gates, level random, tick placement; generated memory and sensor registries; capture plumbing (level and gate seeds; construction, spawn and reload). Public: `MemoryKey<T>`, `IMob.Memories`, `VanillaMemories` | L | A test brain: memory states, time to live 0, 1 and permanent, empty collections, same-priority order, start-and-tick in one tick, exit erasure, all three random streams; a timed start, a rejected start, a one-shot and a gate whose children all fail; `Brain` NBT load and save |
-| 2 | **Shared animal behaviours and the tadpole:** look and walk targets, swim strolls, cooldown counters, panic, temptation; a brain workload of tadpoles in `Obsidian.MobAiBench`. Public: plugin behaviours and sensors through `IAiBuilder` | M–L | Tadpole, keeping its inherited fish goals: idle swim, tempted, cooldown, hurt and panic, recovery. The tempting player comes from the level's player list (`TemptingSensor.java:40`), which today's harness already fills, so PR 2 needs no world-tick mode |
+| 2 | **Done.** **Shared animal behaviours and the tadpole:** look and walk targets, swim strolls, cooldown counters, panic, temptation; a brain workload of tadpoles in `Obsidian.MobAiBench` (`--workload tadpoles`). Public: plugin behaviours and sensors through `IAiBuilder.Brain` (`IMobBrain`, `MobBehavior`, `MobSensor`, `MemoryCondition`) | M–L | Tadpole, keeping its inherited fish goals: idle swim, tempted, cooldown, hurt and panic, recovery. The tempting player comes from the level's player list (`TemptingSensor.java:40`), which today's harness already fills, so PR 2 needs no world-tick mode |
 | 3 | **Camel and camel husk**, adding land strolls, adult following and breeding | M | Sitting and standing, refusal, a land stroll, temptation, panic, following an adult, breeding (the first capture with registered mob actors in the level's entity storage, ticked by the level, since the nearest-living scan queries it: `NearestLivingEntitySensor.java:17`, `CamelAi.java:68`); with a passenger the brain keeps running, but while a player steers it the brain step is skipped (`AbstractHorse.java:963`, `LivingEntity.java:3074`) |
 | 4 | **Armadillo; baby happy ghast**, adding flying strolls | M each | Armadillo: stale scare perception, the 80-tick memory, roll, peek and unroll. Ghastling: player and adult preference, flying strolls and panic, growing up |
 | 5 | **Shared combat; zoglin and creaking** | M | Acquire, chase, hit, lose the target; creaking watched and unwatched (its heart rules stay a known gap if not covered) |

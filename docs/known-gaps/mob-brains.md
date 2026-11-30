@@ -1,7 +1,7 @@
 # Mob brains
 
 **Status:** open. PR 1 of the [brains plan](../mob-ai-brains-plan.md) adds the brain core and PR 2 moves the tadpole
-onto it. `TadpoleBrainReplay` replays whole vanilla tadpoles (`tadpole_ticks.json`), which proves the brain step's
+onto it and lets plugins add behaviours and sensors. `TadpoleBrainReplay` replays whole vanilla tadpoles (`tadpole_ticks.json`), which proves the brain step's
 place in the mob tick, after navigation and before the move and look controls, and the brain's construction draws
 from a mob random seeded before the mob exists. What's left:
 
@@ -10,9 +10,14 @@ from a mob random seeded before the mob exists. What's left:
   draw their first delays. Obsidian draws neither from the mob's random, so `TadpoleBrainReplay` takes those five
   draws itself before it builds the brain, and the sensor delays then line up with vanilla's. A mob Obsidian makes on
   its own starts its random five draws behind vanilla's.
-- **Plugin memory keys outlive their plugin.** `MemoryKey.Create` keeps a key for the life of the process, and a
-  mob's memory store keeps any key registered on it, with its value, until the mob goes. Nothing removes a plugin's
-  keys or values when the plugin unloads; PR 2 does this together with plugin behaviours and sensors.
+- **A plugin key is the plugin's only if it was made in the plugin's call or holds the plugin's types.**
+  `MemoryKey.Create` takes its owner from the plugin call it runs in, which covers registration, event handlers,
+  goals, behaviours and sensors, and work a plugin's call started. A key made outside any plugin call, of a value
+  type that isn't the plugin's, such as a `MemoryKey<int>`, is never forgotten. A key two plugins make under one
+  identifier is the first's, and goes when that one unloads.
+- **Plugins can't add activities or switch them.** `IMobBrain.AddBehavior` takes only the activities the mob's brain
+  has (`IMobBrain.Activities`), and only the species code picks the active one. Plugin behaviours can't join the
+  brain's gates either.
 - **The attack-target memory can't be written yet.** `VanillaMemories.AttackTarget` reads the mob's `IMob.Target`,
   and writing or erasing it throws, pointing at `IMob.SetTargetAsync`: a target changes only through that cancellable,
   async path, which a memory write can't await. Vanilla's combat behaviours write and erase the memory directly; PR 5,
@@ -27,5 +32,4 @@ from a mob random seeded before the mob exists. What's left:
   that registers keys on a mob before it loads; saving never runs a codec.
 
 **Where to start:** draw a new mob's UUID and starting yaw from its random, in vanilla's order, and drop
-`TakeUuidAndYawDraws` from `TadpoleBrainReplay`; plugin unload cleanup goes in with the `IAiBuilder` brain API, and
-attack-target writes with the shared combat behaviours (PR 5).
+`TakeUuidAndYawDraws` from `TadpoleBrainReplay`; attack-target writes go in with the shared combat behaviours (PR 5).
