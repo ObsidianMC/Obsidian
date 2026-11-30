@@ -126,11 +126,13 @@ public partial class PlayerBase
                 PlayerID = this.EntityId,
                 Message = message
             });
+
+            // Vanilla also sends the death event to the victim, whose client plays the death sound from it.
             this.PacketBroadcaster.QueuePacketToLevel(death.Level, new EntityEventPacket
             {
                 EntityId = this.EntityId,
                 Event = 3
-            }, this.EntityId);
+            });
 
             foreach (var observer in death.Level.GetPlayersInRange(death.Position, float.MaxValue))
                 observer.ForgetVisiblePlayer(this);

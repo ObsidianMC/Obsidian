@@ -18,6 +18,12 @@ public sealed partial class Fox : FarmAnimal
     public Guid SecondTrustedPlayer { get; internal set; }
     protected override string? SoundName => "fox";
 
+    private protected override void TickLook()
+    {
+        if (!Sleeping)
+            base.TickLook();
+    }
+
     protected override bool CanEat(ItemStack? item) =>
         item is { Count: > 0, Holder.Id: ItemIds.SweetBerries or ItemIds.GlowBerries };
 

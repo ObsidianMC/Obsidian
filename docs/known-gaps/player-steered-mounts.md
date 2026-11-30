@@ -17,3 +17,9 @@ vanilla's values, as a client move would. The captured `mob_ai_ticks.json` has t
 
 **Where to start:** have the replay send the mount's captured position as a vehicle move from the rider, through the
 same path a connected client's `ServerboundMoveVehiclePacket` takes, then remove the `SteeredMounts` exclusion.
+
+## Chicken jockey seats
+
+Obsidian seats the jockey at the top of the chicken. Vanilla offsets the chicken's passenger attachment 0.1 blocks
+rearward (`EntityTypes.java`) and places the baby zombie's vehicle attachment 0.1875 blocks above its feet
+(`Zombie.java`). Obsidian's riding code uses neither offset, so the jockey sits too far forward and too high.

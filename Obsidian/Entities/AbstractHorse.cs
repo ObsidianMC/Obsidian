@@ -50,6 +50,13 @@ public class AbstractHorse : Animal, IRideable
         passenger.Pitch = Math.Clamp(PreviousPitch, -90, 90) % 360;
     }
 
+    // Vanilla's horse seat moves up and back with the previous tick's rearing progress.
+    protected override VectorD PassengerOffset(int index, Entity passenger, int passengerCount)
+    {
+        var seat = base.PassengerOffset(index, passenger, passengerCount);
+        return seat + RotatePassengerAttachment(0.15 * seatRearingProgress, -0.7 * seatRearingProgress);
+    }
+
     // Vanilla's AbstractHorse.getEquipSound: every horse-like mob saddles with the horse's sound.
     protected override string? GetEquipSound(EquipmentSlot slot, ItemStack item) =>
         slot == EquipmentSlot.Saddle ? "minecraft:entity.horse.saddle" : base.GetEquipSound(slot, item);
@@ -63,6 +70,8 @@ public class AbstractHorse : Animal, IRideable
     // Vanilla's eatingCounter and standCounter: how long the horse has grazed, and how long it has left to rear.
     private int eatingCounter;
     private int standCounter;
+    private float rearingProgress;
+    private float seatRearingProgress;
 
     internal bool IsEating => HorseMask.HasFlag(HorseMask.Eating);
 
@@ -249,6 +258,12 @@ public class AbstractHorse : Animal, IRideable
             HorseMask &= ~HorseMask.Rearing;
             SynchronizeMetadata();
         }
+
+        seatRearingProgress = rearingProgress;
+        var change = IsStanding
+            ? (1 - rearingProgress) * 0.4f + 0.05f
+            : (0.8f * rearingProgress * rearingProgress * rearingProgress - rearingProgress) * 0.6f - 0.05f;
+        rearingProgress = Math.Clamp(rearingProgress + change, 0, 1);
     }
 
     // Vanilla grazes one tick in 300 on a grass block, unridden, for 50 ticks, if the species grazes at all. Vanilla

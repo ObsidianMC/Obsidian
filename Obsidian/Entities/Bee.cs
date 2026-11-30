@@ -94,6 +94,13 @@ public sealed partial class Bee : FarmAnimal
     public int AngerTicks { get; internal set; }
     public Vector? HivePosition { get; internal set; }
     public Vector? FlowerPosition { get; internal set; }
+
+    private protected override void TickLook()
+    {
+        if (AngerTicks <= 0)
+            base.TickLook();
+    }
+
     internal override bool FlyingNavigation => true;
     protected override bool TakesFallDamage => false;
     protected override string? SoundName => "bee";

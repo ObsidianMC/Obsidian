@@ -895,8 +895,9 @@ public sealed class TemptGoal : NavigationGoal
         // TemptGoal's targeting: the tempt range attribute, scaled by how visible the player is, without sight. A
         // range of 0 or less sets no distance limit, as TargetingConditions tests distance only for a positive range.
         var range = pig.GetAttributeValueDouble("minecraft:tempt_range");
+        // Keep the float query broad enough even after it squares the radius. The exact test below uses the double.
         var candidates = range > 0
-            ? pig.Level.GetPlayersInRange(pig.Position, (float)Math.Max(range, 2))
+            ? pig.Level.GetPlayersInRange(pig.Position, MathF.BitIncrement((float)Math.Max(range, 2)))
             : pig.Level.Players.Values;
         player = candidates
             .Where(target => IsTempting(target) && (range <= 0 || TargetVisibility.InRange(pig, target, range)))

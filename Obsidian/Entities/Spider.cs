@@ -18,6 +18,11 @@ public partial class Spider : PathfinderMob
     protected override string? SoundName => "spider";
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
     protected override int GetExperienceReward() => 5;
+
+    private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount) =>
+        Type == EntityType.Spider ? new(0, 0.765f * AttributeScale, 0)
+            : base.PassengerAttachmentPoint(index, passenger, passengerCount);
+
     private bool Dark => Math.Max(Terrain.GetBlockLight((Vector)Position.Floor()),
         Math.Max(0, Terrain.GetSkyLight((Vector)Position.Floor()) - (Level.DayTime is >= 12000 and < 23000 ? 11 : 0))) < 8;
 

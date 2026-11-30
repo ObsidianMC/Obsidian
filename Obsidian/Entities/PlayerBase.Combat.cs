@@ -153,10 +153,8 @@ public partial class PlayerBase
         }
 
         var previousHealth = Health;
-        if (!TryCommitDamage(level, source, Settle, out var healthTaken))
+        if (!TryCommitDamage(level, source, Settle, out var healthTaken, out var dying))
             return;
-
-        var dying = Health <= 0;
 
         AcceptedDamageCount++;
         LastDamageKind = kind;
@@ -178,24 +176,25 @@ public partial class PlayerBase
     }
 
     // Vanilla's hurtServer goes on with a hit a shield took all of as a hit of no damage: a fresh one starts the hurt
-    // cooldown and plays the hurt sound, and one inside the cooldown is dropped there.
+    // cooldown and plays the block and hurt sounds, and one inside the cooldown is dropped there.
     private void SettleBlockedHit(ILevel level, IEntity source, CombatDamageKind kind)
     {
-        var freshHit = false;
         float? Settle()
         {
             if (damageCooldown > 0)
                 return null;
 
-            freshHit = true;
             damageCooldown = 10;
             HurtTime = 10;
             lastIncomingDamage = 0;
             return 0;
         }
 
-        if (TryCommitDamage(level, source, Settle, out _) && freshHit)
-            PlayHurtSounds(level, kind, dying: false);
+        if (!TryCommitDamage(level, source, Settle, out _))
+            return;
+
+        PlayShieldBlockSound(level);
+        PlayHurtSounds(level, kind, dying: false);
     }
 
     // Vanilla's hurt sounds for a fresh hit: the player's death sound for a hit that kills them, its hurt sound

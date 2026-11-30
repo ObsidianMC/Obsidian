@@ -117,17 +117,24 @@ public sealed class GoalSelector : IGoalSet, IGoalController
     /// </summary>
     internal void RemoveInstance(Goal goal)
     {
-        string? id = goals.FirstOrDefault(entry => ReferenceEquals(entry.Goal, goal))?.Id;
+        var ids = goals.Where(entry => ReferenceEquals(entry.Goal, goal)).Select(entry => entry.Id).ToList();
         foreach (var change in pending)
         {
-            if (change.Goal is not null && ReferenceEquals(change.Goal, goal))
-                id = change.Kind is ChangeKind.Add or ChangeKind.Replace ? change.Id : id;
-            else if (change.Id == id && change.Kind is not ChangeKind.Add)
-                id = null;
+            if (change.Kind is ChangeKind.Add or ChangeKind.Replace && ReferenceEquals(change.Goal, goal))
+            {
+                if (!ids.Contains(change.Id))
+                    ids.Add(change.Id);
+            }
+            else if (change.Kind is ChangeKind.Remove or ChangeKind.Replace
+                || change.Kind == ChangeKind.RemoveInstance && ReferenceEquals(change.Goal, goal))
+            {
+                ids.Remove(change.Id);
+            }
         }
 
-        if (id is not null)
-            Enqueue(new Change(ChangeKind.RemoveInstance, 0, id, goal, null));
+        foreach (var id in ids)
+            pending.Add(new Change(ChangeKind.RemoveInstance, 0, id, goal, null));
+        DrainIfIdle();
     }
 
     public void Disable(GoalControls controls) => disabled |= controls;

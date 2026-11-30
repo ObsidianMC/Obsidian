@@ -838,8 +838,12 @@ public partial class PlayerBase
             await this.QueuePacketAsync(new EntityEventPacket { EntityId = EntityId, Event = 29 });
         }
 
-        // Vanilla LivingEntity.hurtServer -> BlocksAttacks.onBlocked: the shield's block_sound (item.shield.block)
-        // plays at the blocker's position for nearby players, with pitch 0.8 + random * 0.4.
+        return true;
+    }
+
+    // Vanilla's BlocksAttacks.onBlocked plays only after a fresh hit clears the damage cooldown.
+    private void PlayShieldBlockSound(ILevel level)
+    {
         var blockSound = new SoundPacket
         {
             SoundLocation = "minecraft:item.shield.block",
@@ -850,8 +854,7 @@ public partial class PlayerBase
             Seed = Globals.Random.NextInt64()
         };
 
-        PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, blockSound);
-        return true;
+        PacketBroadcaster.QueuePacketToLevelInRange(level, Position, blockSound);
     }
 
     internal async ValueTask<bool> ReceiveProjectileAsync(ItemStack item, bool creativeOnly)

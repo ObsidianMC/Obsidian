@@ -212,6 +212,9 @@ public partial class Living : Entity, ILiving
     private protected bool TryCommitDamage(ILevel level, IEntity source, float amount, out bool healthTaken) =>
         this.TryCommitDamage(level, source, () => amount, out healthTaken);
 
+    private protected bool TryCommitDamage(ILevel level, IEntity source, Func<float?> settle, out bool healthTaken) =>
+        this.TryCommitDamage(level, source, settle, out healthTaken, out _);
+
     /// <summary>
     /// A hit's commit point: under the transfer lock of <paramref name="level"/>, the level the entity was hit in,
     /// settles the hit and takes what it deals off the entity's health, unless it or <paramref name="source"/> left
@@ -228,10 +231,13 @@ public partial class Living : Entity, ILiving
     /// decided one at a time, like vanilla's. Field reads and writes only: no awaits, events or packets.
     /// </param>
     /// <param name="healthTaken">Whether health was written: not for a hit absorbed entirely.</param>
+    /// <param name="lethal">Whether this hit took the entity's health to zero or below.</param>
     /// <returns>Whether the hit was committed.</returns>
-    private protected bool TryCommitDamage(ILevel level, IEntity source, Func<float?> settle, out bool healthTaken)
+    private protected bool TryCommitDamage(
+        ILevel level, IEntity source, Func<float?> settle, out bool healthTaken, out bool lethal)
     {
         healthTaken = false;
+        lethal = false;
         using (TransferLockOf(level).Enter())
         {
             // A dead entity takes no more hits: one that waited (for armour wear, say) while it died changes nothing.
@@ -244,8 +250,10 @@ public partial class Living : Entity, ILiving
             if (!float.IsFinite(amount) || amount <= 0)
                 return true;
 
-            this.Health -= amount;
+            var remainingHealth = this.Health - amount;
+            this.Health = remainingHealth;
             healthTaken = true;
+            lethal = remainingHealth <= 0;
             return true;
         }
     }
