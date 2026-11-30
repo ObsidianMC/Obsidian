@@ -117,14 +117,7 @@ internal static partial class BlockEntityNbt
     /// </summary>
     public static BlockEntity Load(NbtCompound tag, string id, Vector position, bool pluginInstances = true)
     {
-        var data = new NbtCompound();
-        foreach (var (name, child) in tag)
-        {
-            if (name is not ("id" or "x" or "y" or "z" or "keepPacked"))
-                data.Add(name, child);
-        }
-
-        return Create(id, position, data, pluginInstances: pluginInstances);
+        return Create(id, position, WithoutMetadata(tag), pluginInstances: pluginInstances);
     }
 
     /// <summary>
@@ -189,6 +182,7 @@ internal static partial class BlockEntityNbt
     /// </summary>
     public static void LoadInto(BlockEntity blockEntity, NbtCompound data)
     {
+        data = WithoutMetadata(data);
         if (blockEntity.Owner is not PluginContainer plugin)
         {
             blockEntity.Load(data);
@@ -284,6 +278,20 @@ internal static partial class BlockEntityNbt
 
     // Plugins' update data is copied as the server takes it, so that the plugin changing it later changes nothing sent.
     private static NbtCompound? CopyOrNull(NbtCompound? data) => data is null ? null : DataBlockEntity.Copy(data);
+
+    private static NbtCompound WithoutMetadata(NbtCompound tag)
+    {
+        // Vanilla saveWithoutMetadata keeps components; saveWithFullMetadata adds only identity and position.
+        // keepPacked belongs to the chunk entry too, never to the entity's retained data.
+        var data = new NbtCompound();
+        foreach (var (name, child) in tag)
+        {
+            if (name is not ("id" or "x" or "y" or "z" or "keepPacked"))
+                data.Add(name, DataBlockEntity.Copy(child));
+        }
+
+        return data;
+    }
 
     private static NbtCompound Header(string id, Vector position) => new()
     {

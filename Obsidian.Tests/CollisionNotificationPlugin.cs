@@ -270,10 +270,6 @@ public sealed partial class CollisionNotification
                 Assert.Single(loaded.ShapeData!.Collision);
                 AssertStarts(navigation, source == "structure" ? 3.5 : 2.5);
 
-                // /data's "same key id" unload bug retains the full NBT header in SavedData. Normalize only
-                // during cleanup, after the collision assertions; this PR does not fix duplicate save headers.
-                loaded.SetChanged();
-                world.TakeBlockEntityChanges();
                 await manager.UnloadPluginAsync(plugin);
             }
             finally
