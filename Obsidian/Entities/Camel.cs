@@ -24,7 +24,7 @@ public partial class Camel : AbstractHorse, IRideableJumping
 
     protected override bool UsesAi => true;
     protected override int MaximumPassengers => 2;
-    protected override VectorD PassengerOffset(int index)
+    private protected override VectorD PassengerAttachmentPoint(int index)
     {
         var yaw = Yaw * MathF.PI / 180;
         var offset = (index == 0 ? 0.5f : -0.7f) * this.AttributeScale;

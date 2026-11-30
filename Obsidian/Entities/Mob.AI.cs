@@ -161,6 +161,12 @@ public partial class Mob : IMob
         }
     }
 
+    /// <summary>The head yaw and pitch as the mob's last tick began, vanilla's <c>yHeadRotO</c> and <c>xRotO</c>.</summary>
+    internal float PreviousHeadYaw { get; private set; }
+
+    /// <inheritdoc cref="PreviousHeadYaw"/>
+    internal float PreviousPitch { get; private set; }
+
     internal virtual float JumpPower => 0.42f;
     protected virtual bool TakesFallDamage => !TagsRegistry.EntityType.FallDamageImmune.Entries.Contains(TypeId);
     protected virtual float SafeFallDistance => 3;
@@ -991,6 +997,8 @@ public partial class Mob : IMob
         }
 
         AiTick++;
+        PreviousHeadYaw = LookControl.HeadYaw;
+        PreviousPitch = Pitch;
         visibility.Clear();
         if (Hostile && Level.LevelData.Difficulty == Difficulty.Peaceful &&
             Level is not AbstractLevel { Generator: Obsidian.WorldData.Generators.MobTestGenerator })

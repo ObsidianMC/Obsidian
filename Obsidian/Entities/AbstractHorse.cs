@@ -42,6 +42,14 @@ public class AbstractHorse : Animal, IRideable
 
     protected override string? SoundName => Type == EntityType.ZombieHorse ? "zombie_horse" : "horse";
 
+    // Vanilla's AbstractHorse.addPassenger: the rider turns to the view the horse had as its last tick began
+    // (getViewYRot(0) and getViewXRot(0)), as absSnapRotationTo sets it.
+    private protected override void OnPassengerAdded(Entity passenger)
+    {
+        passenger.Yaw = PreviousHeadYaw % 360;
+        passenger.Pitch = Math.Clamp(PreviousPitch, -90, 90) % 360;
+    }
+
     // Vanilla's AbstractHorse.getEquipSound: every horse-like mob saddles with the horse's sound.
     protected override string? GetEquipSound(EquipmentSlot slot, ItemStack item) =>
         slot == EquipmentSlot.Saddle ? "minecraft:entity.horse.saddle" : base.GetEquipSound(slot, item);

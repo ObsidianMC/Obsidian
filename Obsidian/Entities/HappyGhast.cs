@@ -28,7 +28,7 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
     internal bool OnStillTimeout => stillTimeout > 0;
     protected override int MaximumPassengers => 4;
 
-    protected override VectorD PassengerOffset(int index)
+    private protected override VectorD PassengerAttachmentPoint(int index)
     {
         var angle = (Yaw + index * 90) * MathF.PI / 180;
         return new VectorD(-MathF.Sin(angle) * 1.1f * this.AttributeScale, Dimension.Height,

@@ -166,7 +166,40 @@ public partial class PlayerBase
         // Vanilla broadcasts the damage event for an accepted hit even when absorption takes all of it.
         if (Health < previousHealth || Absorption < previousAbsorption)
             this.QueueDamageEvent(source, directSource, kind, sourcePosition);
+        if (freshHit && Alive)
+            PlayHurtSound(level, kind);
     }
+
+    // Vanilla's LivingEntity.playHurtSound for a fresh hit the player survives. Player.playSound leaves the player out:
+    // their own client plays it from the damage event. Everyone else hears this one, seeded from the level's stream.
+    private void PlayHurtSound(ILevel level, CombatDamageKind kind)
+    {
+        if (level is not AbstractLevel sounds)
+            return;
+
+        var pitch = (Globals.Random.NextSingle() - Globals.Random.NextSingle()) * 0.2f + 1;
+        PacketBroadcaster.QueuePacketToLevelInRange(level, Position, new SoundPacket
+        {
+            SoundLocation = HurtSound(kind),
+            SoundPosition = new SoundPosition(Position.X, Position.Y, Position.Z),
+            Category = SoundCategory.Players,
+            Volume = 1,
+            Pitch = pitch,
+            Seed = sounds.NextSoundSeed()
+        }, EntityId);
+    }
+
+    // The sound of each damage type's effects, as Player.getHurtSound reads it.
+    private static string HurtSound(CombatDamageKind kind) => kind switch
+    {
+        CombatDamageKind.Fire or CombatDamageKind.FireContact or CombatDamageKind.HotFloor or CombatDamageKind.Campfire
+            => "minecraft:entity.player.hurt_on_fire",
+        CombatDamageKind.Drowning => "minecraft:entity.player.hurt_drown",
+        CombatDamageKind.SweetBerryBush => "minecraft:entity.player.hurt_sweet_berry_bush",
+        CombatDamageKind.Freezing => "minecraft:entity.player.hurt_freeze",
+        CombatDamageKind.Thorns => "minecraft:enchant.thorns.hit",
+        _ => "minecraft:entity.player.hurt"
+    };
 
     // What's left of a hit of incoming damage after the hurt cooldown, or null when the cooldown takes all of it.
     private float? PastHurtCooldown(float incoming)
