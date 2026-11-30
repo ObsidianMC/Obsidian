@@ -272,7 +272,7 @@ internal sealed class ClientVehicleControl
         var gravity = vehicle is VehicleEntity own
             ? own.Gravity
             : vehicle.HasAttribute("minecraft:gravity")
-                ? vehicle.GetAttributeValue("minecraft:gravity")
+                ? vehicle.GetAttributeValueDouble("minecraft:gravity")
                 : 0.08;
         if (gravity < 1.0E-5)
             return int.MaxValue;

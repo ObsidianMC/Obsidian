@@ -10,9 +10,14 @@ internal static class EntityMovement
         mob,
         mob.Terrain,
         mob.MoveControl.Acceleration,
-        mob.HasAttribute("minecraft:gravity") ? mob.GetAttributeValue("minecraft:gravity") : 0.08f);
+        mob.HasAttribute("minecraft:gravity") ? mob.GetAttributeValueDouble("minecraft:gravity") : 0.08);
 
-    internal static VectorD Move(Entity mob, MobTerrain terrain, VectorD acceleration, float gravity = 0.08f, float airFriction = 0.91f)
+    internal static VectorD Move(
+        Entity mob,
+        MobTerrain terrain,
+        VectorD acceleration,
+        double gravity = 0.08,
+        float airFriction = 0.91f)
     {
         var velocity = mob.Motion + acceleration;
         if (mob is Living living && living.ActivePotionEffects.TryGetValue((int)PotionEffect.Levitation - 1, out var levitation))
@@ -67,7 +72,7 @@ internal static class EntityMovement
     /// <see cref="ItemEntity"/>): deep in water or lava it rises a little and slows across, or else gravity pulls it;
     /// then the move, then drag (and the friction of the block it lands on), and a bounce off the ground. An item at
     /// rest on the ground only moves every fourth tick of its age and id (see <see cref="ItemEntity.RestPhase"/>).
-    /// Living things move before gravity pulls (see <see cref="Move(Entity, MobTerrain, VectorD, float, float)"/>),
+    /// Living things move before gravity pulls (see <see cref="Move(Entity, MobTerrain, VectorD, double, float)"/>),
     /// which would leave an item one gravity step higher on every tick it flies.
     /// </summary>
     /// <remarks>

@@ -112,7 +112,7 @@ public sealed partial class Ravager : PathfinderMob
     {
         var delta = target.Position - Position;
         var distance = Math.Sqrt(delta.X * delta.X + delta.Z * delta.Z);
-        strength *= 1 - Math.Clamp(target.GetAttributeValue("minecraft:generic.knockback_resistance"), 0, 1);
+        strength *= 1 - Math.Clamp(target.GetAttributeValueDouble("minecraft:generic.knockback_resistance"), 0, 1);
         if (distance < 0.0001 || strength <= 0)
             return;
         target.Motion += new VectorD(delta.X / distance * strength, 0.2, delta.Z / distance * strength);

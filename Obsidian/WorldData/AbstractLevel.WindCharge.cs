@@ -47,7 +47,7 @@ public abstract partial class AbstractLevel
             direction /= direction.Magnitude;
             var exposure = WindChargeExposure(terrain, center, entity.Dimension.CreateBBFromPosition(entity.Position));
             var resistance = entity is Living
-                ? Math.Clamp(entity.GetAttributeValue("minecraft:explosion_knockback_resistance"), 0, 1)
+                ? Math.Clamp(entity.GetAttributeValueDouble("minecraft:explosion_knockback_resistance"), 0, 1)
                 : 0;
             var knockback = direction * ((1 - distance) * exposure * multiplier * (1 - resistance));
             entity.Motion += knockback;

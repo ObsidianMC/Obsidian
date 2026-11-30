@@ -263,8 +263,8 @@ internal static class HoglinAttack
         await target.DamageAsync(mob, damage);
         if (baby || target.Health >= health || target is not Entity entity)
             return;
-        var resistance = entity.GetAttributeValue("minecraft:generic.knockback_resistance");
-        var knockback = mob.GetAttributeValue("minecraft:generic.attack_knockback") - resistance;
+        var resistance = entity.GetAttributeValueDouble("minecraft:generic.knockback_resistance");
+        var knockback = mob.GetAttributeValueDouble("minecraft:generic.attack_knockback") - resistance;
         var delta = target.Position - mob.Position;
         var distance = Math.Sqrt(delta.X * delta.X + delta.Z * delta.Z);
         if (knockback <= 0 || distance < 0.0001f)

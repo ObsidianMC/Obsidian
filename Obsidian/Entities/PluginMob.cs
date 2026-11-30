@@ -35,29 +35,30 @@ internal sealed class PluginMob(EntityDefinition definition) : PathfinderMob
 
     // A mob's default attributes, like vanilla's Mob.createMobAttributes, with the type's health and speeds. Set
     // before the base constructors run, which may read them.
-    protected override ConcurrentDictionary<string, float> Attributes { get; } = new(new Dictionary<string, float>
-    {
-        ["minecraft:armor"] = 0,
-        ["minecraft:armor_toughness"] = 0,
-        ["minecraft:attack_knockback"] = 0,
-        ["minecraft:burning_time"] = 1,
-        ["minecraft:explosion_knockback_resistance"] = 0,
-        ["minecraft:fall_damage_multiplier"] = 1,
-        ["minecraft:flying_speed"] = definition.Settings.FlyingSpeed,
-        ["minecraft:follow_range"] = 16,
-        ["minecraft:gravity"] = 0.08f,
-        ["minecraft:jump_strength"] = 0.42f,
-        ["minecraft:knockback_resistance"] = 0,
-        ["minecraft:max_absorption"] = 0,
-        ["minecraft:max_health"] = definition.Settings.MaxHealth,
-        ["minecraft:movement_efficiency"] = 0,
-        ["minecraft:movement_speed"] = definition.Settings.MovementSpeed,
-        ["minecraft:oxygen_bonus"] = 0,
-        ["minecraft:safe_fall_distance"] = 3,
-        ["minecraft:scale"] = 1,
-        ["minecraft:step_height"] = 0.6f,
-        ["minecraft:water_movement_efficiency"] = 0
-    });
+    protected override ConcurrentDictionary<string, double> Attributes { get; } =
+        new(new Dictionary<string, double>
+        {
+            ["minecraft:armor"] = 0,
+            ["minecraft:armor_toughness"] = 0,
+            ["minecraft:attack_knockback"] = 0,
+            ["minecraft:burning_time"] = 1,
+            ["minecraft:explosion_knockback_resistance"] = 0,
+            ["minecraft:fall_damage_multiplier"] = 1,
+            ["minecraft:flying_speed"] = definition.Settings.FlyingSpeed,
+            ["minecraft:follow_range"] = 16,
+            ["minecraft:gravity"] = 0.08,
+            ["minecraft:jump_strength"] = 0.42f,
+            ["minecraft:knockback_resistance"] = 0,
+            ["minecraft:max_absorption"] = 0,
+            ["minecraft:max_health"] = definition.Settings.MaxHealth,
+            ["minecraft:movement_efficiency"] = 0,
+            ["minecraft:movement_speed"] = definition.Settings.MovementSpeed,
+            ["minecraft:oxygen_bonus"] = 0,
+            ["minecraft:safe_fall_distance"] = 3,
+            ["minecraft:scale"] = 1,
+            ["minecraft:step_height"] = 0.6,
+            ["minecraft:water_movement_efficiency"] = 0
+        });
 
     private bool Flying => definition.Settings.Movement == EntityMovementMode.Flying;
 

@@ -226,7 +226,7 @@ public abstract partial class AbstractLevel
 
             // Only living things resist being blown away, by their explosion knockback resistance.
             var resistance = target is Living
-                ? Math.Clamp(target.GetAttributeValue("minecraft:explosion_knockback_resistance"), 0, 1)
+                ? Math.Clamp(target.GetAttributeValueDouble("minecraft:explosion_knockback_resistance"), 0, 1)
                 : 0;
             var knockback = direction * exposure * (1 - resistance);
             if (target is IPlayer pushed)
