@@ -157,4 +157,7 @@ Validated 56 samples: fingerprint c89537d451dd1c7f, 43681 searches, reached_pct 
 ```
 
 `git diff --check` and `git diff c5ae0938f HEAD -- Obsidian/Entities/AI/GroundNodeEvaluator.cs Obsidian/Entities/AI/PathTypeClassifier.cs Obsidian/Entities/AI/PathFinder.cs`
-exited 0 with no output. The final production source contains only the packed-key candidate.
+exited 0 with no output. At that point the production source contained only the packed-key candidate.
+
+The orchestrator then reverted the packed key as well (see `docs/mob-ai-performance.md`), so
+`git diff --stat 309f5201d HEAD -- Obsidian/ Obsidian.API/` lists no production source file.
