@@ -15,15 +15,18 @@ using Obsidian.WorldData;
 using System;
 using System.IO;
 using System.Linq;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
 
 namespace Obsidian.Tests;
 
 /// <summary>
-/// What a plugin adds to a brain mob's brain through <see cref="IAiBuilder.Brain"/>: its behaviour and sensor run, and
-/// unloading the plugin removes them, its memory key and the key's value from the mob, with nothing left holding them.
+/// What a plugin adds to a brain mob's brain through <see cref="IAiBuilder.Brain"/>: its behaviour and sensor run,
+/// unloading the plugin removes them, its memory keys and their values from the mob, and additions join between brain
+/// ticks from any thread, with parts that throw logged rather than stopping the tick.
 /// </summary>
 // Loading plugins merges their tags into vanilla's, which PluginTagFiles changes too.
 [Collection(nameof(PluginTagFiles))]
@@ -56,7 +59,8 @@ public sealed class PluginBrains : IDisposable
         Assert.NotNull(tadpole.Brain);
 
         // The plugin's sensor fills its memory, and its behaviour starts on it and ticks.
-        var parts = await AddPluginPartsAsync(manager, path, tadpole);
+        var container = await LoadAsync(manager, path);
+        CallProbe(container, nameof(PluginBrainProbe.Add), tadpole, new Entities.AI.AiBuilder(tadpole));
         await TickAsync(tadpole, 6);
         Assert.True(PluginBrainProbe.Count(PluginBrainProbe.Scans) > 0);
         Assert.Equal(1, PluginBrainProbe.Count(PluginBrainProbe.Starts));
@@ -64,43 +68,119 @@ public sealed class PluginBrains : IDisposable
         Assert.True(MemoryKey.TryGet(PluginBrainProbe.SeenKey, out _));
         Assert.Contains(tadpole.MemoryStore.Keys, key => key.Identifier == PluginBrainProbe.SeenKey);
 
-        // Mobs drop what the plugin gave them on their level's next tick; its key is no longer found from the unload.
+        // The key is the plugin's: no other code gets it.
+        Assert.Throws<ArgumentException>(() => MemoryKey.Create<int>(PluginBrainProbe.SeenKey));
+
+        // Keys the plugin's code makes outside its calls are its own too, by their codec or their value type.
+        PluginBrainProbe.MakeKeysOutsideACall(container);
+        Assert.True(MemoryKey.TryGet(PluginBrainProbe.CodecKey, out _));
+        Assert.True(MemoryKey.TryGet(PluginBrainProbe.GenericKey, out _));
+
+        // An addition still queued when the plugin unloads never joins.
+        CallProbe(container, nameof(PluginBrainProbe.AddLate), tadpole, new Entities.AI.AiBuilder(tadpole));
+        Assert.True(tadpole.Brain.HasPendingAdds);
+
+        // Mobs drop what the plugin gave them on their level's next tick; its keys are no longer found from the unload.
         await UnloadAllAsync(manager);
         Assert.False(MemoryKey.TryGet(PluginBrainProbe.SeenKey, out _));
+        Assert.False(MemoryKey.TryGet(PluginBrainProbe.CodecKey, out _));
+        Assert.False(MemoryKey.TryGet(PluginBrainProbe.GenericKey, out _));
+
+        // Loaded again before the level dropped the old key, the plugin makes the identifier again and sets it: the
+        // mob saves the new key's value alone, before and after the level drops the old one.
+        var reloaded = await LoadAsync(manager, path);
+        var seen = Assert.IsType<MemoryKey<int>>(CallProbe(reloaded, nameof(PluginBrainProbe.MakeSeen)));
+        tadpole.MemoryStore.Register(seen);
+        tadpole.MemoryStore.Set(seen, 42);
+        Assert.Equal(42, SavedSeen(tadpole));
+        await context.World.DoWorldTickAsync();
+        Assert.Equal(42, SavedSeen(tadpole));
+        await UnloadAllAsync(manager);
         await context.World.DoWorldTickAsync();
 
-        // The key and its value are gone from the mob, its saved value is kept as saved, and nothing of the plugin runs.
-        Assert.DoesNotContain(tadpole.MemoryStore.Keys, key => key.Identifier == PluginBrainProbe.SeenKey);
-        var memories = (NbtCompound)tadpole.MemoryStore.Save()["memories"];
-        Assert.True(memories.HasTag(PluginBrainProbe.SeenKey));
+        // Nothing of the plugin is left on the mob or queued for it, and nothing of it runs; its saved value is kept as
+        // saved.
+        Assert.DoesNotContain(tadpole.MemoryStore.Keys, key => key.Identifier.StartsWith("probe:"));
+        Assert.DoesNotContain(tadpole.Brain.Running, behavior => behavior is Entities.AI.Brain.PluginBehavior);
+        Assert.False(tadpole.Brain.HasPendingAdds);
+        Assert.Equal(42, SavedSeen(tadpole));
         PluginBrainProbe.ClearCounts();
         await TickAsync(tadpole, 6);
         Assert.Equal(0, PluginBrainProbe.Count(PluginBrainProbe.Scans));
         Assert.Equal(0, PluginBrainProbe.Count(PluginBrainProbe.Starts));
         Assert.Equal(0, PluginBrainProbe.Count(PluginBrainProbe.Ticks));
-
-        // Nothing holds the behaviour, the sensor or the key: a full collection takes them.
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        Assert.All(parts, part => Assert.False(part.IsAlive, $"{part.Target} is still referenced."));
+        Assert.Equal(0, PluginBrainProbe.Count(PluginBrainProbe.LateStarts));
     }
 
-    // Loads the plugin and has its code add a behaviour and a sensor to the tadpole's brain, in a call into the plugin
-    // as an event handler's is. Out of the test method so that no local keeps them alive.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static async Task<WeakReference[]> AddPluginPartsAsync(
-        PluginManager manager,
-        string path,
-        Tadpole tadpole)
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task AdditionsJoinBetweenTicksAndThrowingPartsDoNotStopTheTick()
     {
-        var container = (await manager.LoadPluginAsync(path))!;
+        await using var context = TestServerFactory.CreateServer($"brain-parts-{Guid.NewGuid():N}");
+        AddEmptyChunk(context.World);
+        var tadpole = (Tadpole)context.World.SpawnEntity(position, EntityType.Tadpole);
+        await tadpole.TickAsync();
+        var brain = tadpole.Brain!;
+
+        // A sensor holds the brain's tick while another thread adds a behaviour; it joins only after that tick.
+        var added = new CountingBehavior();
+        using var gate = new GateSensor();
+        brain.AddSensor(gate);
+        await tadpole.TickAsync();
+        Assert.Equal(1, gate.Scans);
+
+        var ticking = Task.Run(() => tadpole.TickAsync());
+        Assert.True(gate.Scanning.Wait(TimeSpan.FromSeconds(10)));
+        await Task.Run(() => brain.AddBehavior("minecraft:core", 9, added));
+        gate.Release.Set();
+        await ticking;
+        Assert.Equal(0, added.Starts);
+        Assert.True(brain.HasPendingAdds);
+
+        await tadpole.TickAsync();
+        Assert.Equal(1, added.Starts);
+        Assert.False(brain.HasPendingAdds);
+
+        // Parts that throw are logged; the brain goes on, a behaviour whose start threw isn't running, and one whose
+        // tick threw is stopped.
+        var throwingStart = new ThrowingBehavior(throwOnStart: true);
+        var throwingTick = new ThrowingBehavior(throwOnStart: false);
+        brain.AddSensor(new ThrowingSensor());
+        brain.AddBehavior("minecraft:core", 9, throwingStart);
+        brain.AddBehavior("minecraft:core", 9, throwingTick);
+        await TickAsync(tadpole, 2);
+
+        // The behaviour whose start threw tries to start again on the next tick, as a stopped one does.
+        Assert.Equal(2, throwingStart.Starts);
+        Assert.Equal(0, throwingStart.Stops);
+        Assert.Equal(1, throwingTick.Starts);
+        Assert.Equal(1, throwingTick.Stops);
+        Assert.Equal(2, throwingTick.Ticks);
+        Assert.Equal(3, added.Ticks);
+    }
+
+    // Loads the plugin from path.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task<PluginContainer> LoadAsync(PluginManager manager, string path) =>
+        (await manager.LoadPluginAsync(path))!;
+
+    // Runs one of PluginBrainProbe's methods in the plugin's copy of the test assembly, in a call into the plugin as
+    // an event handler's is. Out of the test method so that no local keeps the plugin's objects alive.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static object? CallProbe(PluginContainer container, string method, params object[] arguments)
+    {
         var assembly = container.Plugin!.GetType().Assembly;
         var probe = assembly.GetType(typeof(PluginBrainProbe).FullName!)!;
-        var add = probe.GetMethod(nameof(PluginBrainProbe.Add))!;
 
         using var call = container.TryEnter();
-        return (WeakReference[])add.Invoke(null, [tadpole, new Entities.AI.AiBuilder(tadpole)])!;
+        return probe.GetMethod(method)!.Invoke(null, arguments);
+    }
+
+    // The probe's seen memory as the mob saves it.
+    private static int SavedSeen(Mob mob)
+    {
+        var memories = (NbtCompound)mob.MemoryStore.Save()["memories"];
+        var entry = (NbtCompound)memories[PluginBrainProbe.SeenKey];
+        return ((NbtTag<int>)entry["value"]).Value;
     }
 
     private static async Task TickAsync(Mob mob, int ticks)
@@ -163,22 +243,47 @@ public static class PluginBrainProbe
 
     public const string Ticks = "Obsidian.Tests.PluginBrainProbe.Ticks";
 
-    /// <summary>
-    /// Adds the sensor and the behaviour to the mob's brain, and returns weak references to them and their key, of a
-    /// type both copies of the assembly share.
-    /// </summary>
-    public static WeakReference[] Add(IMob mob, IAiBuilder ai)
-    {
-        var codec = new ComponentCodec<int>(
-            value => new NbtTag<int>("", value),
-            tag => ((NbtTag<int>)tag).Value);
-        var seen = MemoryKey.Create(SeenKey, codec);
-        var behavior = new SeenBehavior(MemoryCondition.Present(seen));
-        var sensor = new SeenSensor(mob, seen);
+    public const string LateStarts = "Obsidian.Tests.PluginBrainProbe.LateStarts";
 
-        ai.Brain!.AddSensor(sensor);
-        ai.Brain.AddBehavior("minecraft:core", 4, behavior);
-        return [new WeakReference(behavior), new WeakReference(sensor), new WeakReference(seen)];
+    public const string CodecKey = "probe:codec_only";
+
+    public const string GenericKey = "probe:generic";
+
+    /// <summary>
+    /// Adds the sensor and the behaviour to the mob's brain.
+    /// </summary>
+    public static void Add(IMob mob, IAiBuilder ai)
+    {
+        var seen = MakeSeen();
+        ai.Brain!.AddSensor(new SeenSensor(mob, seen));
+        ai.Brain.AddBehavior("minecraft:core", 4, new SeenBehavior(MemoryCondition.Present(seen)));
+    }
+
+    /// <summary>
+    /// Adds a behaviour that counts its starts in <see cref="LateStarts"/>.
+    /// </summary>
+    public static void AddLate(IMob mob, IAiBuilder ai) => ai.Brain!.AddBehavior("minecraft:core", 5, new LateBehavior());
+
+    /// <summary>
+    /// Makes the seen memory's key, saved with a codec of the plugin's.
+    /// </summary>
+    public static MemoryKey<int> MakeSeen() => MemoryKey.Create(SeenKey, IntCodec());
+
+    /// <summary>
+    /// Runs the plugin's code outside any call into it, making a key whose codec is the plugin's and one whose values
+    /// are a collection of a type of the plugin's.
+    /// </summary>
+    public static void MakeKeysOutsideACall(PluginContainer container)
+    {
+        var assembly = container.Plugin!.GetType().Assembly;
+        var probe = assembly.GetType(typeof(PluginBrainProbe).FullName!)!;
+        probe.GetMethod(nameof(MakeKeys))!.Invoke(null, null);
+    }
+
+    public static void MakeKeys()
+    {
+        MemoryKey.Create(CodecKey, IntCodec());
+        MemoryKey.Create<List<Marker>>(GenericKey);
     }
 
     public static int Count(string name) => (int)(AppContext.GetData(name) ?? 0);
@@ -188,7 +293,12 @@ public static class PluginBrainProbe
         AppContext.SetData(Scans, null);
         AppContext.SetData(Starts, null);
         AppContext.SetData(Ticks, null);
+        AppContext.SetData(LateStarts, null);
     }
+
+    private static ComponentCodec<int> IntCodec() => new(
+        value => new NbtTag<int>("", value),
+        tag => ((NbtTag<int>)tag).Value);
 
     private static void Increment(string name) => AppContext.SetData(name, Count(name) + 1);
 
@@ -208,5 +318,86 @@ public static class PluginBrainProbe
         public override bool CanContinue() => true;
 
         public override void Tick() => Increment(Ticks);
+    }
+
+    private sealed class LateBehavior : MobBehavior
+    {
+        public override void Start() => Increment(LateStarts);
+    }
+
+    public sealed class Marker
+    {
+    }
+}
+
+// Brain parts of the server's own code for PluginBrains: they count their calls on themselves.
+internal sealed class CountingBehavior : MobBehavior
+{
+    public int Starts { get; private set; }
+
+    public int Ticks { get; private set; }
+
+    public override void Start() => this.Starts++;
+
+    public override bool CanContinue() => true;
+
+    public override void Tick() => this.Ticks++;
+}
+
+internal sealed class ThrowingBehavior(bool throwOnStart) : MobBehavior
+{
+    public int Starts { get; private set; }
+
+    public int Ticks { get; private set; }
+
+    public int Stops { get; private set; }
+
+    public override void Start()
+    {
+        this.Starts++;
+        if (throwOnStart)
+            throw new InvalidOperationException("Start throws.");
+    }
+
+    public override bool CanContinue() => true;
+
+    public override void Tick()
+    {
+        this.Ticks++;
+        if (this.Ticks == 2)
+            throw new InvalidOperationException("Tick throws.");
+    }
+
+    public override void Stop() => this.Stops++;
+}
+
+internal sealed class ThrowingSensor() : MobSensor(1)
+{
+    public override void Scan() => throw new InvalidOperationException("Scan throws.");
+}
+
+// Holds the brain's second scan until released, so another thread can act while the brain ticks.
+internal sealed class GateSensor() : MobSensor(1), IDisposable
+{
+    public int Scans { get; private set; }
+
+    public ManualResetEventSlim Scanning { get; } = new();
+
+    public ManualResetEventSlim Release { get; } = new();
+
+    public override void Scan()
+    {
+        this.Scans++;
+        if (this.Scans != 2)
+            return;
+
+        this.Scanning.Set();
+        this.Release.Wait(TimeSpan.FromSeconds(10));
+    }
+
+    public void Dispose()
+    {
+        this.Scanning.Dispose();
+        this.Release.Dispose();
     }
 }

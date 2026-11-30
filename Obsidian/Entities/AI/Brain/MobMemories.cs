@@ -273,13 +273,18 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
         slot.Encoded = encoded;
     }
 
-    // Builds the compound Save returns from the encoded values and the kept entries, then publishes it.
+    // Builds the compound Save returns from the encoded values and the kept entries, then publishes it. Its entries are
+    // keyed by identifier: an unloaded plugin's key can still be registered here, until the level drops it, while a
+    // new key holds its identifier. The key MemoryKey finds wins, then any other slot, then a kept entry.
     private void Publish()
     {
-        var memories = new NbtCompound("memories");
+        var entries = new Dictionary<string, NbtCompound>(StringComparer.Ordinal);
         foreach (var (key, slot) in this.slots)
         {
             if (slot.Value is null || slot.Encoded is null)
+                continue;
+
+            if (entries.ContainsKey(key.Identifier) && !IsLive(key))
                 continue;
 
             var entry = new NbtCompound(key.Identifier);
@@ -287,10 +292,16 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
             if (slot.TimeToLive != Permanent)
                 entry.Add("ttl", new NbtTag<long>("ttl", slot.TimeToLive));
 
-            memories.Add(key.Identifier, entry);
+            entries[key.Identifier] = entry;
         }
 
         foreach (var (identifier, entry) in this.kept)
+        {
+            entries.TryAdd(identifier, entry);
+        }
+
+        var memories = new NbtCompound("memories");
+        foreach (var (identifier, entry) in entries)
         {
             memories.Add(identifier, entry);
         }
@@ -299,6 +310,9 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
         brain.Add("memories", memories);
         this.saved = brain;
     }
+
+    private static bool IsLive(MemoryKey key) =>
+        MemoryKey.TryGet(key.Identifier, out var live) && ReferenceEquals(live, key);
 
     private static NbtCompound Empty()
     {

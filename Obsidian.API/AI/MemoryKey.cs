@@ -14,8 +14,8 @@ namespace Obsidian.API.AI;
 /// </summary>
 /// <remarks>
 /// Keys are compared by reference; there is one per identifier. A memory without a codec isn't saved, like vanilla's.
-/// A key a plugin makes is the plugin's: when the plugin unloads, it's no longer found and every mob drops it, with
-/// its value.
+/// A key a plugin makes is the plugin's, and so is one whose values or codec are the plugin's code: when the plugin
+/// unloads, it's no longer found and every mob drops it, with its value.
 /// </remarks>
 public sealed class MemoryKey<T> : MemoryKey
 {
@@ -36,6 +36,9 @@ public sealed class MemoryKey<T> : MemoryKey
     internal override INbtTag Encode(object value) => this.Codec!.Encode((T)value);
 
     internal override object Decode(INbtTag tag) => this.Codec!.Decode(tag)!;
+
+    private protected override bool CodecIsFrom(AssemblyLoadContext context) =>
+        this.Codec is not null && (IsFrom(this.Codec.Encode, context) || IsFrom(this.Codec.Decode, context));
 }
 
 /// <summary>
@@ -75,11 +78,48 @@ public abstract class MemoryKey
     internal AssemblyLoadContext? Owner { get; init; }
 
     /// <summary>
-    /// Whether the key is the plugin's whose code is in <paramref name="context"/>: the plugin made it, or its values
-    /// are of the plugin's types.
+    /// Whether the key is the plugin's whose code is in <paramref name="context"/>: the plugin made it, its values are
+    /// of the plugin's types (the value type or any of its generic arguments, at any depth), or its codec is the
+    /// plugin's code.
     /// </summary>
     internal bool BelongsTo(AssemblyLoadContext context) =>
-        this.Owner == context || AssemblyLoadContext.GetLoadContext(this.ValueType.Assembly) == context;
+        this.Owner == context || IsFrom(this.ValueType, context) || this.CodecIsFrom(context);
+
+    // Whether the codec's encode or decode delegate is the plugin's: its method's declaring type or its target is.
+    private protected abstract bool CodecIsFrom(AssemblyLoadContext context);
+
+    private protected static bool IsFrom(Delegate? method, AssemblyLoadContext context)
+    {
+        if (method is null)
+            return false;
+
+        var declaring = method.Method.DeclaringType;
+        if (declaring is not null && IsFrom(declaring, context))
+            return true;
+
+        return method.Target is not null && IsFrom(method.Target.GetType(), context);
+    }
+
+    // Whether the type, its element type or any of its generic arguments, at any depth, is in the context.
+    private static bool IsFrom(Type type, AssemblyLoadContext context)
+    {
+        if (AssemblyLoadContext.GetLoadContext(type.Assembly) == context)
+            return true;
+
+        if (type.HasElementType && IsFrom(type.GetElementType()!, context))
+            return true;
+
+        if (!type.IsGenericType)
+            return false;
+
+        foreach (var argument in type.GetGenericArguments())
+        {
+            if (IsFrom(argument, context))
+                return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Forgets the keys of the plugin whose code is in <paramref name="context"/>, which is unloading, so that they're
@@ -101,12 +141,12 @@ public abstract class MemoryKey
 
     /// <summary>
     /// Makes a memory key, or returns the one made before under the same identifier. A key made in a plugin's call is
-    /// the plugin's.
+    /// the plugin's, and only that plugin's calls get it again: identifiers are each plugin's own.
     /// </summary>
     /// <param name="identifier">The key's identifier, in the plugin's namespace, like <c>myplugin:last_fed</c>.</param>
     /// <param name="codec">Saves the key's values with the mob, or <see langword="null"/> to not save them.</param>
     /// <exception cref="ArgumentException">
-    /// The identifier is in vanilla's namespace, or a key of another value type has it.
+    /// The identifier is in vanilla's namespace, another plugin's key has it, or a key of another value type has it.
     /// </exception>
     public static MemoryKey<T> Create<T>(string identifier, ComponentCodec<T>? codec = null)
     {
@@ -136,6 +176,13 @@ public abstract class MemoryKey
             identifier,
             static (id, made) => new MemoryKey<T>(id, made.codec) { Owner = made.owner },
             (codec, owner));
+        if (key.Owner is not null && key.Owner != owner)
+        {
+            throw new ArgumentException(
+                $"The memory {identifier} is another plugin's; use an identifier in your plugin's own namespace.",
+                nameof(identifier));
+        }
+
         if (key is MemoryKey<T> typed)
             return typed;
 
