@@ -62,6 +62,7 @@ and where to start.
 - [Lightning](lightning.md)
 - [Mob ambient sounds](mob-ambient-sounds.md)
 - [Mob AI API](mob-ai-api.md)
+- [Mob brains](mob-brains.md)
 - [Mob spear hits](mob-spear-hits.md)
 - [Mob step sounds](mob-step-sounds.md)
 - [Movement and swing details](movement-and-swing-details.md)

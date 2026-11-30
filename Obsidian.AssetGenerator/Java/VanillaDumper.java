@@ -176,6 +176,7 @@ public final class VanillaDumper {
         dumper.dumpEntities();
         dumper.dumpCreativeTabs();
         dumper.dumpStatistics();
+        dumper.dumpBrainRegistries();
         dumper.dumpPacketFields(work);
         System.out.printf("Dumped vanilla data in %.1fs%n", (System.nanoTime() - started) / 1e9);
     }
@@ -1667,6 +1668,70 @@ public final class VanillaDumper {
     }
 
     /** Statistics registry ids, value registries and custom formatters for the client statistics screen. */
+    /**
+     * Dumps vanilla's brain registries in declaration order: each memory module type with the Java type of its values
+     * and whether it has a codec (and so is saved), as {@code memory_module_types.json}, and each sensor type with its
+     * scan interval and the memories it registers, as {@code sensor_types.json}.
+     */
+    private void dumpBrainRegistries() throws IOException {
+        var memoryType = Vanilla.type("net.minecraft.world.entity.ai.memory.MemoryModuleType");
+        var memoryRegistry = Vanilla.get(REGISTRIES, "MEMORY_MODULE_TYPE");
+        var canSerialize = Vanilla.method(memoryType.getName(), "canSerialize");
+        var memories = new ArrayList<Object>();
+        for (var field : memoryType.getDeclaredFields()) {
+            if (!Modifier.isStatic(field.getModifiers()) || field.getType() != memoryType) {
+                continue;
+            }
+
+            var value = Vanilla.getStatic(field);
+            var valueType = ((ParameterizedType) field.getGenericType()).getActualTypeArguments()[0];
+            var entry = new LinkedHashMap<String, Object>();
+            entry.put("id", key(memoryRegistry, value));
+            entry.put("type", memoryTypeName(valueType));
+            entry.put("saved", Vanilla.call(canSerialize, value));
+            memories.add(entry);
+        }
+        Json.write(output.resolve("memory_module_types.json"), memories, true);
+
+        var sensorType = Vanilla.type("net.minecraft.world.entity.ai.sensing.SensorType");
+        var sensorRegistry = Vanilla.get(REGISTRIES, "SENSOR_TYPE");
+        var create = Vanilla.method(sensorType.getName(), "create");
+        var scanRate = Vanilla.field("net.minecraft.world.entity.ai.sensing.Sensor", "scanRate");
+        var requires = Vanilla.method("net.minecraft.world.entity.ai.sensing.Sensor", "requires");
+        var sensors = new ArrayList<Object>();
+        for (var field : sensorType.getDeclaredFields()) {
+            if (!Modifier.isStatic(field.getModifiers()) || field.getType() != sensorType) {
+                continue;
+            }
+
+            var type = Vanilla.getStatic(field);
+            var sensor = Vanilla.call(create, type);
+            var required = new ArrayList<String>();
+            for (var memory : (Iterable<?>) Vanilla.call(requires, sensor)) {
+                required.add(key(memoryRegistry, memory));
+            }
+            required.sort(Comparator.naturalOrder());
+
+            var entry = new LinkedHashMap<String, Object>();
+            entry.put("id", key(sensorRegistry, type));
+            entry.put("interval", Vanilla.getInt(scanRate, sensor));
+            entry.put("memories", required);
+            sensors.add(entry);
+        }
+        Json.write(output.resolve("sensor_types.json"), sensors, true);
+    }
+
+    // A memory's value type by simple names, like List<GlobalPos> or SpearAttack.SpearStatus.
+    private static String memoryTypeName(Type type) {
+        if (type instanceof ParameterizedType parameterized) {
+            var arguments = Arrays.stream(parameterized.getActualTypeArguments())
+                .map(VanillaDumper::memoryTypeName)
+                .collect(Collectors.joining(", "));
+            return memoryTypeName(parameterized.getRawType()) + "<" + arguments + ">";
+        }
+        return Vanilla.nestedName((Class<?>) type);
+    }
+
     private void dumpStatistics() throws IOException {
         var types = Vanilla.get(REGISTRIES, "STAT_TYPE");
         var getRegistry = Vanilla.method("net.minecraft.stats.StatType", "getRegistry");

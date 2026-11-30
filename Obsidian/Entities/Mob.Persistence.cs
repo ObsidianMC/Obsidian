@@ -20,6 +20,7 @@ public partial class Mob
     [
         "id", "UUID", "Pos", "Motion", "Rotation", "Health", "AbsorptionAmount", "Air", "Fire", "OnGround",
         "TicksFrozen", "PortalCooldown", "FallDistance", "NoAI", "LeftHanded", "CanPickUpLoot", "PersistenceRequired",
+        "Brain",
         "Silent", "NoGravity", "Glowing", "CustomNameVisible", "CustomName", "attributes", "ObsidianEquipment", "Age",
         "InLove", "IsBaby", "ObsidianVariant", "Type", "EggLayTime", "IsChickenJockey", "Color", "Sheared",
         "sheared", "Size", "powered", "ignited", "Fuse", "ExplosionRadius", "ObsidianEffects", "InWaterTime",
@@ -64,6 +65,9 @@ public partial class Mob
         this.WriteEquipmentSave(writer);
         this.WriteEffectsSave(writer);
         this.WriteSpeciesSave(writer);
+
+        // Vanilla's LivingEntity saves its brain's memories whether or not it has a brain.
+        writer.WriteTag(this.MemoryStore.Save());
 
         var additionalTags = this.WriteAdditionalTags(writer);
 
@@ -338,6 +342,10 @@ public partial class Mob
         Position = ReadVector(tag, "Pos");
         LastPosition = Position;
         InitializeAi(false);
+
+        // After the brain is built, so its registered memories take their saved values; the rest are kept as saved.
+        if (tag.TryGetTag<NbtCompound>("Brain", out var brain))
+            this.MemoryStore.Load(brain);
 
         this.ReadEntitySave(tag);
         this.ReadMobFlagsSave(tag);
