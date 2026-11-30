@@ -584,10 +584,50 @@ public sealed class NearestAttackableTargetGoal(PathfinderMob zombie, Func<IEnti
     }
 }
 
-public sealed class HurtByTargetGoal(PathfinderMob zombie) : Goal
+/// <summary>
+/// Vanilla's <c>HurtByTargetGoal</c>: the mob targets what hurt it and, with <see cref="AlertsOthers"/>, alerts the
+/// mobs of its kind nearby, as <c>setAlertOthers</c> does.
+/// </summary>
+public sealed class HurtByTargetGoal(PathfinderMob mob) : Goal
 {
+    private static readonly IReadOnlySet<EntityType> none = new HashSet<EntityType>();
+
+    /// <summary>The types of vanilla's <c>Raider</c> class, which illagers' goals ignore damage from.</summary>
+    internal static readonly IReadOnlySet<EntityType> Raiders = new HashSet<EntityType>
+    {
+        EntityType.Evoker,
+        EntityType.Illusioner,
+        EntityType.Pillager,
+        EntityType.Ravager,
+        EntityType.Vindicator,
+        EntityType.Witch
+    };
+
     private long handledHurtTick = -100;
     private IEntity? candidate;
+
+    /// <summary>
+    /// Whether the mob alerts the mobs of the <see cref="AlertedTypes"/> around it when it's hurt, as vanilla's
+    /// <c>setAlertOthers</c> does; off by default, as in vanilla.
+    /// </summary>
+    internal bool AlertsOthers { get; init; }
+
+    /// <summary>
+    /// The types it alerts: vanilla alerts the mob's class and its subclasses except those <c>setAlertOthers</c>
+    /// names. Null alerts the mob's own type.
+    /// </summary>
+    internal IReadOnlySet<EntityType>? AlertedTypes { get; init; }
+
+    /// <summary>
+    /// The attackers it doesn't turn on, vanilla's <c>ignoreDamageFromTheseTypes</c> (a class and its subclasses).
+    /// </summary>
+    internal IReadOnlySet<EntityType> IgnoresDamageFrom { get; init; } = none;
+
+    /// <summary>
+    /// A species' own rule for an ally it would alert, given the ally and the attacker, like vanilla's overrides of
+    /// <c>alertOther</c>. Null alerts every one.
+    /// </summary>
+    internal Func<Mob, IEntity, bool>? Alerts { get; init; }
 
     internal override bool ForgetEvictedEntities(HashSet<IEntity> removed)
     {
@@ -602,29 +642,74 @@ public sealed class HurtByTargetGoal(PathfinderMob zombie) : Goal
 
     public override bool CanStart()
     {
-        candidate = zombie.LastHurtTick != handledHurtTick ? zombie.LastAttacker : zombie.AlertedTarget;
-        return candidate != null && zombie.IsValidTarget(candidate);
+        if (mob.LastHurtTick != handledHurtTick)
+        {
+            candidate = mob.LastAttacker;
+            if (candidate?.Type is EntityType attacker && IgnoresDamageFrom.Contains(attacker))
+                return false;
+        }
+        else
+        {
+            candidate = mob.AlertedTarget;
+        }
+
+        return candidate != null && mob.IsValidTarget(candidate);
     }
 
     public override async ValueTask StartAsync()
     {
-        var reason = zombie.LastHurtTick != handledHurtTick ? TargetReason.HurtBy : TargetReason.AlertedByAlly;
-        handledHurtTick = zombie.LastHurtTick;
-        zombie.AlertedTarget = null;
-        if (!await zombie.ChangeTargetAsync(candidate, reason))
+        var hurt = mob.LastHurtTick != handledHurtTick;
+        var reason = hurt ? TargetReason.HurtBy : TargetReason.AlertedByAlly;
+        handledHurtTick = mob.LastHurtTick;
+        mob.AlertedTarget = null;
+        if (!await mob.ChangeTargetAsync(candidate, reason))
             return;
 
-        foreach (var ally in zombie.GetEntitiesNear(zombie.FollowRange).OfType<PathfinderMob>().Where(ally => ally.Type == zombie.Type))
+        // Vanilla alerts others only from the mob that was hurt, not from one it alerted.
+        if (hurt && AlertsOthers && candidate is IEntity attacker)
+            await AlertOthersAsync(attacker);
+    }
+
+    // HurtByTargetGoal.alertOthers: the mobs of its kind whose boxes meet the block-sized box at its position grown
+    // by its follow range across and 10 up and down, that have no target, each targeting the attacker.
+    private async ValueTask AlertOthersAsync(IEntity attacker)
+    {
+        var range = mob.FollowRange;
+        var corner = mob.Position;
+        var area = new BoundingBox(
+            corner - new VectorD(range, 10, range),
+            corner + new VectorD(range + 1, 11, range + 1));
+        var reach = (float)Math.Sqrt(2 * Math.Pow(range + 1, 2) + 11 * 11) + 4;
+        var alerted = AlertedTypes ?? (mob.Type is EntityType own ? new HashSet<EntityType> { own } : none);
+
+        var allies = mob.Level.GetEntitiesInRange(corner, reach)
+            .OfType<Mob>()
+            .Where(ally => !ReferenceEquals(ally, mob)
+                && ally.Type is EntityType type
+                && alerted.Contains(type)
+                && !ally.IsRemoved
+                && Overlaps(area, ally.Dimension.CreateBBFromPosition(ally.Position)))
+            .ToArray();
+
+        foreach (var ally in allies)
         {
-            if (ally.AttackTarget == null && ally.AlertedTarget == null && ally.IsValidTarget(candidate!))
-                ally.AlertedTarget = candidate;
+            if (ally.AttackTarget is not null || Alerts?.Invoke(ally, attacker) == false)
+                continue;
+
+            if (ally.IsValidTarget(attacker))
+                await ally.ChangeTargetAsync(attacker, TargetReason.AlertedByAlly);
         }
     }
 
-    public override bool CanContinue() => zombie.AttackTarget is IEntity target && zombie.IsValidTarget(target) &&
-        (target.Position - zombie.Position).MagnitudeSquared() <= zombie.FollowRange * zombie.FollowRange;
+    private static bool Overlaps(BoundingBox first, BoundingBox second) =>
+        first.Min.X < second.Max.X && first.Max.X > second.Min.X
+        && first.Min.Y < second.Max.Y && first.Max.Y > second.Min.Y
+        && first.Min.Z < second.Max.Z && first.Max.Z > second.Min.Z;
 
-    public override void Stop() => zombie.ClearTarget();
+    public override bool CanContinue() => mob.AttackTarget is IEntity target && mob.IsValidTarget(target) &&
+        (target.Position - mob.Position).MagnitudeSquared() <= mob.FollowRange * mob.FollowRange;
+
+    public override void Stop() => mob.ClearTarget();
 }
 
 public class MeleeAttackGoal(PathfinderMob mob, float speed = 1) : NavigationGoal(mob, speed)

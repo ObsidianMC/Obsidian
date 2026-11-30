@@ -199,8 +199,8 @@ public partial class Mob : IMob
             {
                 aiLevel = Level;
                 Terrain = new MobTerrain(Level);
-                goals.Cancel();
-                TargetGoals.Cancel();
+                CancelGoalsDroppingTarget(goals);
+                CancelGoalsDroppingTarget(TargetGoals);
                 NavigationBackend.Reset();
                 hasSentPosition = false;
             }
@@ -291,32 +291,142 @@ public partial class Mob : IMob
     // dropped as it stopped, which the starting goal's change is from. Nothing outlives the start.
     private bool targetGoalStarting;
     private IEntity? droppedTarget;
+    private int droppedAt;
+
+    // A goal's Stop asked to clear the target (see ClearTarget): the count of target changes when it asked. The clear
+    // waits for the selector's tick to end, then raises the event if nothing changed the target or level since.
+    // The pending clear holds no target entity.
+    private (int Revision, ILevel Level)? clearRequestedAt;
+
+    // While the goals stop for a reason that drops the target outright (see CancelGoalsDroppingTarget).
+    private bool droppingTarget;
 
     private TargetGoalStart OpenTargetGoalStart()
     {
         targetGoalStarting = true;
         droppedTarget = null;
-        return new TargetGoalStart(this);
+        return new TargetGoalStart(this, Level);
     }
 
-    private sealed class TargetGoalStart(Mob mob) : IDisposable
+    private sealed class TargetGoalStart(Mob mob, ILevel level) : IDisposable
     {
         public void Dispose()
         {
             mob.targetGoalStarting = false;
+
+            // A goal the start interrupted dropped the target, and the goal that started didn't change it: that drop
+            // was a clear of its own, which comes back until its event runs, if nothing changed the target since
+            // and it can still be targeted.
+            if (mob.droppedTarget is IEntity dropped
+                && mob.AttackTarget is null
+                && mob.targetChanges == mob.droppedAt
+                && mob.IsResidentIn(level)
+                && mob.IsValidTarget(dropped))
+            {
+                mob.AttackTarget = dropped;
+                mob.clearRequestedAt = (mob.targetChanges, level);
+            }
+
             mob.droppedTarget = null;
         }
     }
 
     /// <summary>
-    /// Clears <see cref="AttackTarget"/> as a target goal stops, without raising <see cref="MobTargetEventArgs"/>.
+    /// Clears <see cref="AttackTarget"/> as a goal stops, through <see cref="MobTargetEventArgs"/>: the target stays
+    /// until the selector's tick ends (see <see cref="ApplyRequestedClearAsync"/>), and a target change made
+    /// meanwhile replaces the clear. A goal a target goal's start interrupts drops the target at once instead, and
+    /// the starting goal's change is from it.
     /// </summary>
+    /// <remarks>
+    /// Vanilla's <c>TargetGoal.stop</c> sets the target to null at once; the event can't run in the synchronous
+    /// <see cref="MobGoal.Stop"/>, so the clear waits until the goals in that selector have stopped and started, before
+    /// the next selector ticks, as the action goals then see vanilla's cleared target.
+    /// </remarks>
     internal void ClearTarget()
     {
-        if (targetGoalStarting && droppedTarget is null)
-            droppedTarget = AttackTarget;
+        if (droppingTarget)
+        {
+            AttackTarget = null;
+            return;
+        }
 
+        if (targetGoalStarting)
+        {
+            if (droppedTarget is null)
+            {
+                droppedTarget = AttackTarget;
+                AttackTarget = null;
+                droppedAt = targetChanges;
+            }
+            else
+            {
+                AttackTarget = null;
+            }
+
+            return;
+        }
+
+        if (AttackTarget is not null)
+            clearRequestedAt = (targetChanges, Level);
+    }
+
+    /// <summary>
+    /// Raises the clear a goal's <see cref="ClearTarget"/> asked for, as <see cref="TargetReason.Forgotten"/>,
+    /// unless a target change replaced it. A target that's no longer valid is dropped without the event. Run on the
+    /// level's tick, under no lock, after a selector ticks.
+    /// </summary>
+    private async ValueTask ApplyRequestedClearAsync()
+    {
+        if (!clearRequestedAt.HasValue)
+            return;
+
+        var request = clearRequestedAt.Value;
+        clearRequestedAt = null;
+        if (request.Revision != targetChanges || !IsResidentIn(request.Level)
+            || AttackTarget is not IEntity target)
+        {
+            return;
+        }
+
+        if (!IsValidTarget(target))
+        {
+            AttackTarget = null;
+            return;
+        }
+
+        await ChangeTargetAsync(null, TargetReason.Forgotten, request.Revision, request.Level);
+    }
+
+    /// <summary>
+    /// The mob gives up its target on its own, like a wolf whose anger runs out: through
+    /// <see cref="MobTargetEventArgs"/> as <see cref="TargetReason.Forgotten"/>, replacing any clear a goal asked for.
+    /// </summary>
+    /// <returns>Whether the target is gone: false if a handler cancelled the event, and the mob keeps it.</returns>
+    internal ValueTask<bool> ForgetTargetAsync()
+    {
+        clearRequestedAt = null;
+        return ChangeTargetAsync(null, TargetReason.Forgotten);
+    }
+
+    /// <summary>
+    /// Stops the running goals for a reason that drops the target outright, without the event: the mob died, left,
+    /// changed level, or is in a state that allows no target. The goals' own clears then apply at once, as before.
+    /// </summary>
+    internal void CancelGoalsDroppingTarget(GoalSelector selector)
+    {
+        // Cleanup invalidates a suspended start or event even when the interrupted goal already cleared the target.
+        droppedTarget = null;
+        clearRequestedAt = null;
         AttackTarget = null;
+        droppingTarget = true;
+        try
+        {
+            selector.Cancel();
+        }
+        finally
+        {
+            droppingTarget = false;
+        }
     }
 
     /// <summary>
@@ -324,7 +434,17 @@ public partial class Mob : IMob
     /// <see cref="SetTargetAsync"/> does; a target that isn't living, or a mob in no server's level, is set without it.
     /// </summary>
     /// <returns>Whether the target was set: false if a handler cancelled the event.</returns>
-    internal async ValueTask<bool> ChangeTargetAsync(IEntity? target, TargetReason reason)
+    internal ValueTask<bool> ChangeTargetAsync(IEntity? target, TargetReason reason) =>
+        ChangeTargetAsync(target, reason, null, null);
+
+    private bool IsResidentIn(ILevel level) => Alive && !IsRemoved && ReferenceEquals(Level, level)
+        && level is AbstractLevel resident && ReferenceEquals(resident.FindEntity(Uuid), this);
+
+    private async ValueTask<bool> ChangeTargetAsync(
+        IEntity? target,
+        TargetReason reason,
+        int? expectedRevision,
+        ILevel? expectedLevel)
     {
         // A target goal starting stopped the one it interrupts, which cleared the target: the change is from the target
         // that goal dropped, used once.
@@ -345,20 +465,37 @@ public partial class Mob : IMob
         }
 
         var changes = targetChanges;
+        var aiEnabled = AiEnabled;
         var targeting = new MobTargetEventArgs(this, target as ILiving, previous as ILiving, reason, server);
         await level.EventDispatcher.ExecuteEventAsync(targeting);
+        var canCommit = IsResidentIn(level) && (!aiEnabled || AiEnabled);
         if (targeting.IsCancelled)
         {
             // Cancelled, the dropped target comes back, unless something else changed the target meanwhile or it's
             // no longer a valid one: dead, removed, or out of the mob's level.
             if (dropped is not null
                 && targetChanges == changes
+                && canCommit
                 && IsValidTarget(dropped)
                 && ReferenceEquals(level.FindEntity(dropped.Uuid), dropped))
             {
                 AttackTarget = dropped;
             }
 
+            return false;
+        }
+
+        // Callbacks can remove or transfer either participant, or disable a mob that was running AI.
+        if (!canCommit || target is not null
+            && (!IsValidTarget(target) || !ReferenceEquals(level.FindEntity(target.Uuid), target)))
+        {
+            return false;
+        }
+
+        // A deferred clear must not overwrite a reentrant SetTargetAsync or resurrect work after lifecycle cleanup.
+        if (expectedRevision is int revision
+            && (targetChanges != revision || expectedLevel is null || !IsResidentIn(expectedLevel)))
+        {
             return false;
         }
 
@@ -546,6 +683,9 @@ public partial class Mob : IMob
     }
     protected internal virtual float AttackDamage => GetAttributeValue("minecraft:generic.attack_damage");
 
+    /// <summary>Vanilla's <c>isAggressive</c>: the flag <see cref="SetAggressive"/> sets.</summary>
+    internal bool IsAggressive => MobBitMask.HasFlag(MobBitmask.Agressive);
+
     internal void SetAggressive(bool aggressive)
     {
         if (MobBitMask.HasFlag(MobBitmask.Agressive) == aggressive)
@@ -663,9 +803,9 @@ public partial class Mob : IMob
         var aiEnabled = AiEnabled;
         if (!aiEnabled)
         {
-            goals.Cancel();
-            TargetGoals.Cancel();
-            ActionGoals.Cancel();
+            CancelGoalsDroppingTarget(goals);
+            CancelGoalsDroppingTarget(TargetGoals);
+            CancelGoalsDroppingTarget(ActionGoals);
             NavigationBackend.Stop();
             MoveControl.Stop();
         }
@@ -674,13 +814,18 @@ public partial class Mob : IMob
             // Mob.serverAiStep increments even persistent mobs, immediately before sensing and goals.
             NoActionTime++;
             var updateSelection = AiTick <= 1 || (AiTick + EntityId) % 2 == 0;
+            // The clears the goals' stops asked for run after each selector, so the action goals see the target
+            // goals' as vanilla's do.
             if (CanUpdateTargetGoals)
                 await TargetGoals.TickAsync(updateSelection);
             else
-                TargetGoals.Cancel();
+                CancelGoalsDroppingTarget(TargetGoals);
 
+            await ApplyRequestedClearAsync();
             if (GoalController is GoalSelector selector)
                 await selector.TickAsync(updateSelection);
+
+            await ApplyRequestedClearAsync();
             var navigator = NavigationBackend;
             try
             {
@@ -1068,8 +1213,8 @@ public partial class Mob : IMob
         EjectPassengers();
         LeaveVehicle();
         IsRemoved = true;
-        goals.Cancel();
-        TargetGoals.Cancel();
+        CancelGoalsDroppingTarget(goals);
+        CancelGoalsDroppingTarget(TargetGoals);
         NavigationBackend.Reset();
         await base.RemoveAsync();
     }
@@ -1119,8 +1264,8 @@ public partial class Mob : IMob
             if (charged && LastAttacker is PlayerBase attacker)
                 attacker.QueueProgress("kill_mob_near_sculk_catalyst", entity: this);
         }
-        goals.Cancel();
-        TargetGoals.Cancel();
+        CancelGoalsDroppingTarget(goals);
+        CancelGoalsDroppingTarget(TargetGoals);
         NavigationBackend.Reset();
         SendEntityEvent(3);
         PlayMobSound("death");

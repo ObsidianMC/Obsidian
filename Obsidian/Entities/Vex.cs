@@ -41,7 +41,11 @@ public sealed partial class Vex : PathfinderMob
         ai.Goals.Add(8, "minecraft:vex_wander", new VexWanderGoal(this));
         ai.Goals.Add(9, "minecraft:look_at_player", new LookAtPlayerGoal(this, 3));
         ai.Goals.Add(10, "minecraft:random_look_around", new RandomLookAroundGoal(this));
-        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        // Vanilla's Vex.registerGoals: HurtByTargetGoal(Raider.class) with setAlertOthers().
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:hurt_by_target",
+            new HurtByTargetGoal(this) { AlertsOthers = true, IgnoresDamageFrom = HurtByTargetGoal.Raiders });
         ai.TargetGoals.Add(
             2,
             "minecraft:nearest_attackable_target",

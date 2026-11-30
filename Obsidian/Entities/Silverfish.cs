@@ -38,7 +38,11 @@ public sealed partial class Silverfish : PathfinderMob
         ai.Goals.Add(1, "minecraft:float", new FloatGoal(this));
         ai.Goals.Add(4, "minecraft:melee_attack", new MeleeAttackGoal(this));
         ai.Goals.Add(5, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
-        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        // Vanilla's Silverfish.registerGoals: HurtByTargetGoal with setAlertOthers().
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:hurt_by_target",
+            new HurtByTargetGoal(this) { AlertsOthers = true });
         ai.TargetGoals.Add(
             2,
             "minecraft:nearest_attackable_target",

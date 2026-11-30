@@ -31,7 +31,11 @@ public sealed partial class Witch : PathfinderMob
         ai.Goals.Add(2, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 1));
         ai.Goals.Add(3, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
         ai.Goals.Add(3, "minecraft:random_look_around", new RandomLookAroundGoal(this));
-        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        // Vanilla's Witch.registerGoals: HurtByTargetGoal(Raider.class), alerting no one.
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:hurt_by_target",
+            new HurtByTargetGoal(this) { IgnoresDamageFrom = HurtByTargetGoal.Raiders });
         ai.TargetGoals.Add(
             2,
             "minecraft:nearest_attackable_target",

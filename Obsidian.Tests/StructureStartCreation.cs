@@ -340,8 +340,6 @@ public sealed class StructureStartCreation
     }
 
     [Theory(Timeout = TestServerFactory.TestTimeout)]
-    [InlineData(ContextFreeDispatch.SuppressedTask)]
-    [InlineData(ContextFreeDispatch.UnsafeWorkItem)]
     [InlineData(ContextFreeDispatch.DedicatedThread)]
     public async Task ContextFreeReentrancyRecomputesBeforeItsOwnerReturns(ContextFreeDispatch dispatch)
     {

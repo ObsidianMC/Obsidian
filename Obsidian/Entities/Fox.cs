@@ -50,7 +50,12 @@ public sealed partial class Fox : FarmAnimal
                 player.Uuid != TrustedPlayer && player.Uuid != SecondTrustedPlayer && player.GameMode is not GameMode.Creative and not GameMode.Spectator ||
                 entity.Type is EntityType.Wolf or EntityType.PolarBear, 8, 1.6f));
         ai.Goals.Add(3, "minecraft:fox_pounce", new FoxPounceGoal(this));
-        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
+        // Vanilla's Fox has no HurtByTargetGoal; Obsidian's stands in for its own targeting and
+        // alerts its type, as it always has.
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:hurt_by_target",
+            new HurtByTargetGoal(this) { AlertsOthers = true });
         ai.TargetGoals.Add(
             2,
             "minecraft:nearest_attackable_target",

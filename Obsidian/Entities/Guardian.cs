@@ -123,12 +123,14 @@ internal sealed class GuardianAttackGoal(Guardian guardian) : Goal
 
     public override async ValueTask TickAsync()
     {
-        var target = guardian.AttackTarget!;
+        if (guardian.AttackTarget is not IEntity target)
+            return;
+
         guardian.LookControl.LookAt(target);
         guardian.MoveControl.Stop();
         if (!guardian.CanSee(target))
         {
-            guardian.AttackTarget = null;
+            await guardian.ForgetTargetAsync();
             return;
         }
         if (++chargeTicks == 0)
@@ -160,10 +162,11 @@ internal sealed class GuardianAttackGoal(Guardian guardian) : Goal
         guardian.AttackTarget = null;
     }
 
+    // Vanilla's GuardianAttackGoal.stop clears the target: through the event, once the goals have ticked.
     public override void Stop()
     {
         guardian.BeamTarget = 0;
-        guardian.AttackTarget = null;
+        guardian.ClearTarget();
         guardian.SynchronizeMetadata();
     }
 }

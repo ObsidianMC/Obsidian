@@ -1,0 +1,498 @@
+{
+  "origin": [
+    8,
+    64,
+    8
+  ],
+  "hurtBy": [
+    {
+      "name": "zombie_alerts_its_family",
+      "mob": "zombie",
+      "attacker": {
+        "mob": "iron_golem",
+        "offset": [
+          3,
+          0,
+          0
+        ]
+      },
+      "allies": [
+        {
+          "mob": "zombie",
+          "offset": [
+            4,
+            0,
+            0
+          ]
+        },
+        {
+          "mob": "zombie",
+          "offset": [
+            -4,
+            0,
+            2
+          ],
+          "hasTarget": true
+        },
+        {
+          "mob": "husk",
+          "offset": [
+            0,
+            0,
+            5
+          ]
+        },
+        {
+          "mob": "drowned",
+          "offset": [
+            2,
+            0,
+            -5
+          ]
+        },
+        {
+          "mob": "zombie_villager",
+          "offset": [
+            -3,
+            0,
+            -3
+          ]
+        },
+        {
+          "mob": "zombified_piglin",
+          "offset": [
+            5,
+            0,
+            5
+          ]
+        },
+        {
+          "mob": "skeleton",
+          "offset": [
+            -5,
+            0,
+            5
+          ]
+        },
+        {
+          "mob": "zombie",
+          "offset": [
+            0,
+            11,
+            0
+          ]
+        },
+        {
+          "mob": "zombie",
+          "offset": [
+            40,
+            0,
+            0
+          ]
+        }
+      ],
+      "observed": {
+        "canUse": true,
+        "target": "attacker",
+        "allies": [
+          "attacker",
+          "prior",
+          "attacker",
+          "attacker",
+          "attacker",
+          null,
+          null,
+          null,
+          null
+        ]
+      }
+    },
+    {
+      "name": "husk_alerts_only_husks",
+      "mob": "husk",
+      "attacker": {
+        "mob": "iron_golem",
+        "offset": [
+          3,
+          0,
+          0
+        ]
+      },
+      "allies": [
+        {
+          "mob": "zombie",
+          "offset": [
+            4,
+            0,
+            0
+          ]
+        },
+        {
+          "mob": "husk",
+          "offset": [
+            -4,
+            0,
+            0
+          ]
+        }
+      ],
+      "observed": {
+        "canUse": true,
+        "target": "attacker",
+        "allies": [
+          null,
+          "attacker"
+        ]
+      }
+    },
+    {
+      "name": "skeleton_alerts_no_one",
+      "mob": "skeleton",
+      "attacker": {
+        "mob": "iron_golem",
+        "offset": [
+          3,
+          0,
+          0
+        ]
+      },
+      "allies": [
+        {
+          "mob": "skeleton",
+          "offset": [
+            4,
+            0,
+            0
+          ]
+        }
+      ],
+      "observed": {
+        "canUse": true,
+        "target": "attacker",
+        "allies": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "pillager_ignores_a_raider",
+      "mob": "pillager",
+      "attacker": {
+        "mob": "vindicator",
+        "offset": [
+          3,
+          0,
+          0
+        ]
+      },
+      "allies": [
+        {
+          "mob": "pillager",
+          "offset": [
+            4,
+            0,
+            0
+          ]
+        }
+      ],
+      "observed": {
+        "canUse": false,
+        "target": null,
+        "allies": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "pillager_alerts_pillagers",
+      "mob": "pillager",
+      "attacker": {
+        "mob": "iron_golem",
+        "offset": [
+          3,
+          0,
+          0
+        ]
+      },
+      "allies": [
+        {
+          "mob": "pillager",
+          "offset": [
+            4,
+            0,
+            0
+          ]
+        },
+        {
+          "mob": "vindicator",
+          "offset": [
+            -4,
+            0,
+            0
+          ]
+        },
+        {
+          "mob": "pillager",
+          "offset": [
+            0,
+            0,
+            4
+          ],
+          "hasTarget": true
+        }
+      ],
+      "observed": {
+        "canUse": true,
+        "target": "attacker",
+        "allies": [
+          "attacker",
+          null,
+          "prior"
+        ]
+      }
+    },
+    {
+      "name": "bee_alerts_after_its_goal_starts",
+      "mob": "bee",
+      "attacker": {
+        "mob": "pig",
+        "offset": [
+          4,
+          0,
+          0
+        ]
+      },
+      "allies": [
+        {
+          "mob": "bee",
+          "offset": [
+            0,
+            0,
+            4
+          ]
+        }
+      ],
+      "probeBeeAlerts": true,
+      "observed": {
+        "alliesBeforeStart": [
+          null
+        ],
+        "canUse": true,
+        "target": "attacker",
+        "allies": [
+          "attacker"
+        ],
+        "allyStates": [
+          {
+            "target": "attacker",
+            "angry": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "bee_does_not_alert_without_sight_of_attacker",
+      "mob": "bee",
+      "attacker": {
+        "mob": "pig",
+        "offset": [
+          4,
+          0,
+          0
+        ]
+      },
+      "allies": [
+        {
+          "mob": "bee",
+          "offset": [
+            0,
+            0,
+            4
+          ]
+        }
+      ],
+      "probeBeeAlerts": true,
+      "hiddenAttacker": true,
+      "observed": {
+        "alliesBeforeStart": [
+          null
+        ],
+        "canUse": true,
+        "target": "attacker",
+        "allies": [
+          null
+        ],
+        "allyStates": [
+          {
+            "target": null,
+            "angry": false
+          }
+        ]
+      }
+    }
+  ],
+  "hiveHarvest": [
+    {
+      "name": "harvest_in_front_of_the_hive",
+      "player": [
+        0,
+        0,
+        2
+      ],
+      "occupants": 2,
+      "bees": [
+        {
+          "offset": [
+            3,
+            1,
+            0
+          ]
+        },
+        {
+          "offset": [
+            -3,
+            1,
+            2
+          ],
+          "hasTarget": true
+        },
+        {
+          "offset": [
+            12,
+            1,
+            0
+          ]
+        }
+      ],
+      "observed": {
+        "bees": [
+          {
+            "target": "player",
+            "angry": true
+          },
+          {
+            "target": "prior",
+            "angry": true
+          },
+          {
+            "target": null,
+            "angry": false
+          }
+        ],
+        "released": [
+          {
+            "target": "player",
+            "angry": true
+          },
+          {
+            "target": "player",
+            "angry": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "harvest_beside_the_hive",
+      "player": [
+        6,
+        0,
+        0
+      ],
+      "occupants": 2,
+      "bees": [
+        {
+          "offset": [
+            3,
+            1,
+            0
+          ]
+        }
+      ],
+      "observed": {
+        "bees": [
+          {
+            "target": "player",
+            "angry": true
+          }
+        ],
+        "released": [
+          {
+            "target": null,
+            "angry": false
+          },
+          {
+            "target": null,
+            "angry": false
+          }
+        ]
+      }
+    }
+  ],
+  "phantom": [
+    {
+      "name": "phantom_spawned_above_a_player",
+      "player": [
+        0,
+        0,
+        0
+      ],
+      "spawn": [
+        -10,
+        24,
+        6
+      ],
+      "updates": 40,
+      "observed": {
+        "afterInsertion": null,
+        "controls": "none",
+        "selectedAtUpdate": 11,
+        "selected": "player"
+      }
+    },
+    {
+      "name": "invisible_unarmoured_player_ten_blocks_away",
+      "player": [
+        0,
+        0,
+        0
+      ],
+      "spawn": [
+        0,
+        0,
+        10
+      ],
+      "invisible": true,
+      "updates": 40,
+      "observed": {
+        "afterInsertion": null,
+        "controls": "none",
+        "selectedAtUpdate": -1,
+        "selected": null
+      }
+    },
+    {
+      "name": "invisible_helmeted_player_ten_blocks_away",
+      "player": [
+        0,
+        0,
+        0
+      ],
+      "spawn": [
+        0,
+        0,
+        10
+      ],
+      "invisible": true,
+      "helmet": true,
+      "updates": 40,
+      "observed": {
+        "afterInsertion": null,
+        "controls": "none",
+        "selectedAtUpdate": 11,
+        "selected": "player"
+      }
+    }
+  ],
+  "version": "26.3",
+  "jarSha256": "A362163EEC5D1612D520772BC16E5B39C09E3B234FDC045F56BF544284EE8AE6"
+}

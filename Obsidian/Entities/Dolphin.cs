@@ -31,7 +31,16 @@ public sealed partial class Dolphin : AgeableMob
         ai.Goals.Add(3, "minecraft:melee_attack", new AI.MeleeAttackGoal(this, 1.2f));
         ai.Goals.Add(6, "minecraft:random_stroll", new AI.RandomStrollGoal(this, 1));
         ai.Goals.Add(7, "minecraft:look_at_player", new AI.LookAtPlayerGoal(this, 6));
-        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new AI.HurtByTargetGoal(this));
+        // Vanilla's Dolphin.registerGoals: HurtByTargetGoal(Guardian.class) with setAlertOthers(); the elder guardian
+        // is a Guardian subclass.
+        ai.TargetGoals.Add(
+            1,
+            "minecraft:hurt_by_target",
+            new AI.HurtByTargetGoal(this)
+            {
+                AlertsOthers = true,
+                IgnoresDamageFrom = new HashSet<EntityType> { EntityType.Guardian, EntityType.ElderGuardian }
+            });
     }
 
     protected override async ValueTask TickMobAsync()

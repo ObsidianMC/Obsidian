@@ -54,6 +54,7 @@ public sealed partial class Wither : BossMob
     {
         ai.Goals.Add(0, "minecraft:wither_flight", new WitherFlightGoal(this));
         ai.Goals.Add(5, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        // Vanilla's WitherBoss.registerGoals: HurtByTargetGoal, alerting no one.
         ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));
         ai.TargetGoals.Add(2, "minecraft:nearest_attackable_target", new NearestAttackableTargetGoal(this, CanAttack));
     }

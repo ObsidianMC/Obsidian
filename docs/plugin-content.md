@@ -1121,6 +1121,12 @@ act, and `TargetGoals`, which choose its `Target`. A plugin mob starts with no g
 from `MobGoal`, and `ai.Vanilla` builds the server's own: `Float`, `MeleeAttack`, `RandomStroll`, `LookAtPlayer`,
 `RandomLookAround`, `Panic`, `HurtByTarget` and `NearestTarget<T>`.
 
+`HurtByTarget()` targets what hurt the mob and alerts the mobs of its type around it without a target, within its
+follow range and 10 blocks up or down. `HurtByTarget(alertOthers, ignoreDamageFrom, alerted)` is vanilla's
+`HurtByTargetGoal` with its options: `alertOthers: false` alerts no one, as a skeleton's or a creeper's goal doesn't;
+`ignoreDamageFrom` lists attackers it doesn't turn on, as a pillager ignores other raiders; and `alerted` lists the
+types it alerts in place of its own, as a zombie alerts husks, drowned and zombie villagers too.
+
 ```csharp
 sealed class GolemBehavior : IEntityBehavior
 {
@@ -1211,16 +1217,23 @@ was. Species that target on their own raise it as well:
 - `NearestTarget`: a ghast picking the nearest player it sees, the ender dragon picking a player to strafe or to face
   as it sits on the portal.
 - `Provoked`: an enderman a player stared at or that it's still angry at, a creaking a player looked at, a warden
-  roaring at what it's angriest at, the dragon after a player destroyed an end crystal.
+  roaring at what it's angriest at, the dragon after a player destroyed an end crystal, a bee whose hive a player
+  harvested (before the harvest returns; cancelled, the bee doesn't get angry).
 - `OwnerTarget`: a vex taking its evoker's target, as it's summoned and while it lives.
-- `Forgotten`, with no target: anger running out (bees, endermen, polar bears, zombified piglins), a bee after
-  stinging, a llama after spitting, a panda after biting, a creaking going dormant, a hoglin fleeing warped fungus.
+- `Forgotten`, with no target: anger running out (bees, endermen, polar bears, untamed wolves, zombified piglins),
+  a bee after stinging, a llama after spitting, a panda after biting, a creaking going dormant, a hoglin fleeing
+  warped fungus, a spider giving up in daylight.
+
+A target goal that stops clears the target, as vanilla's `TargetGoal.stop` does. `MobGoal.Stop` stays synchronous,
+so the clear waits until that selector's tick is done and then raises `Forgotten`; if the target changed meanwhile,
+the clear is dropped. The same goes for the iron golem's, trader llama's and wolf's target goals and the guardian's
+attack goal.
 
 Cancelled, the mob keeps the target it had and skips what came with the new one: an enderman, polar bear or zombified
 piglin doesn't get angry, a creaking stays dormant, a warden doesn't roar and the dragon doesn't strafe. A cancelled
 `Forgotten` keeps the target, and an enderman or zombified piglin stays aggressive. A target that's no longer valid
-(it died or left, or the mob can't have one) is cleared without the event, as are a few changes made in synchronous
-code; see the [known gaps](known-gaps/mob-ai-api.md).
+(it died or left, or the mob can't have one) is cleared without the event, as is the target of a mob that enters a
+state allowing none; see the [known gaps](known-gaps/mob-ai-api.md).
 
 `AiEnabled` is vanilla's NoAI: off, the mob runs no goals, navigation or controls and, unless a player steers it,
 doesn't travel. `IGoal` and `IEntity.GoalController` still work but are obsolete: an `IGoal` runs every tick at the last

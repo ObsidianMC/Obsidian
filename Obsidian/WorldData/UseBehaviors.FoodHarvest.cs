@@ -1,5 +1,6 @@
 using Obsidian.API.Blocks;
 using Obsidian.API.Inventory;
+using Obsidian.Entities;
 using Obsidian.WorldData.Features;
 
 namespace Obsidian.WorldData;
@@ -149,47 +150,65 @@ internal static partial class UseBehaviors
 
     private sealed class HiveUse : IBlockUseBehavior
     {
-        public ValueTask<UseResult> UseItemOnAsync(BlockUse use)
+        public async ValueTask<UseResult> UseItemOnAsync(BlockUse use)
         {
             var bottle = use.Item?.Holder.Id == ItemIds.GlassBottle;
             if (use.Block.GetProperty("honey_level") != "5"
                 || !bottle && use.Item?.Holder.Id != ItemIds.Shears)
             {
-                return ValueTask.FromResult(UseResult.TryWithEmptyHand);
+                return UseResult.TryWithEmptyHand;
             }
 
-            if (!use.TryCommit(() =>
+            var targets = new List<Bee>();
+            var resolved = 0;
+            try
             {
-                if (bottle)
+                if (!use.TryCommit(() =>
                 {
-                    // A hive consumes a glass bottle in every game mode, unlike a bucket or washed item.
-                    BlockUseReturn.Exchange(use, new ItemStack(ItemsRegistry.HoneyBottle, 1), consumeInCreative: true);
-                }
-                else
+                    if (bottle)
+                    {
+                        // A hive consumes a glass bottle in every game mode, unlike a bucket or washed item.
+                        BlockUseReturn.Exchange(use, new ItemStack(ItemsRegistry.HoneyBottle, 1), consumeInCreative: true);
+                    }
+                    else
+                    {
+                        FoodHarvest.QueueLoot(use, "harvest/beehive");
+                        FoodHarvest.WearShears(use);
+                    }
+
+                    var level = use.Level;
+                    var position = use.Player.Position;
+                    var sound = bottle ? "minecraft:item.bottle.fill" : "minecraft:block.beehive.shear";
+                    var excluded = bottle ? use.Player.EntityId : -1;
+                    level.ActiveBlockUse!.After(() => FoodHarvest.PlayAtPlayer(use, sound, position, excluded));
+                    level.EmitGameEvent(bottle ? MobGameEvent.FluidPickup : MobGameEvent.Shear, use.Center, use.Player);
+                    var smoky = CampfireSmoke.Reaches(level, use.Position);
+                    level.BlockUpdates.SetBlock(use.Position, use.Block.WithProperty("honey_level", 0), BlockUpdateFlags.All);
+                    if (!smoky)
+                        FoodHarvest.ReleaseBees(use, targets);
+
+                    return true;
+                }))
                 {
-                    FoodHarvest.QueueLoot(use, "harvest/beehive");
-                    FoodHarvest.WearShears(use);
+                    return UseResult.Fail;
                 }
 
-                var level = use.Level;
-                var position = use.Player.Position;
-                var sound = bottle ? "minecraft:item.bottle.fill" : "minecraft:block.beehive.shear";
-                var excluded = bottle ? use.Player.EntityId : -1;
-                level.ActiveBlockUse!.After(() => FoodHarvest.PlayAtPlayer(use, sound, position, excluded));
-                level.EmitGameEvent(bottle ? MobGameEvent.FluidPickup : MobGameEvent.Shear, use.Center, use.Player);
-                var smoky = CampfireSmoke.Reaches(level, use.Position);
-                level.BlockUpdates.SetBlock(use.Position, use.Block.WithProperty("honey_level", 0), BlockUpdateFlags.All);
-                if (!smoky)
-                    FoodHarvest.ReleaseBees(use);
-
-                return true;
-            }))
+                // TryCommit has released the tick and inventory locks. A harvest resolves every Provoked event
+                // before returning, while reservations prevent a reentrant harvest from replacing these targets.
+                while (resolved < targets.Count)
+                {
+                    var bee = targets[resolved++];
+                    await bee.ResolveHarvestTargetAsync();
+                }
+            }
+            finally
             {
-                return ValueTask.FromResult(UseResult.Fail);
+                for (; resolved < targets.Count; resolved++)
+                    targets[resolved].ClearHarvestTarget();
             }
 
             use.Player.Statistics.Increment(use.UsedItem!.Holder.UnlocalizedName, type: "minecraft:used");
-            return ValueTask.FromResult(UseResult.Success);
+            return UseResult.Success;
         }
     }
 }
