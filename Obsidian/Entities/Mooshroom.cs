@@ -6,6 +6,10 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:mooshroom")]
 public sealed partial class Mooshroom : Cow, IShearable
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        Terrain.GetBlock(position - Vector.Up)?.RegistryId == BlockIds.Mycelium
+            ? 10 : WalkLightValue(position);
+
     public Mooshroom() => Type = EntityType.Mooshroom;
     public bool Brown { get; set; }
 

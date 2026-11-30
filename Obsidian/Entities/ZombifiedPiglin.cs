@@ -22,7 +22,7 @@ public sealed partial class ZombifiedPiglin : Zombie
     protected override void ConfigureAi(IAiBuilder ai)
     {
         ai.Goals.Add(2, "minecraft:melee_attack", new MeleeAttackGoal(this));
-        ai.Goals.Add(7, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(7, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 1));
         ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
         ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
         ai.TargetGoals.Add(

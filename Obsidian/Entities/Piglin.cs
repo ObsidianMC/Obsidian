@@ -13,6 +13,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:piglin")]
 public sealed partial class Piglin : PathfinderMob, IAgeable
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        -WalkLightValue(position);
+
     public bool IsBaby { get; set; }
     public bool IsImmuneToZombification { get; set; }
     internal int TimeInOverworld { get; set; }

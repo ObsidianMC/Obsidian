@@ -13,7 +13,7 @@ public partial class Mob : IMob
 {
     protected virtual bool UsesAi => false;
     internal bool HasAi => UsesAi;
-    internal Random Random { get; init; } = new();
+    internal Random Random { get; init; } = new MobRandom();
     internal MobTerrain Terrain { get; private set; } = null!;
     internal long AiTick { get; private set; }
     internal bool InWater => this.TouchesFluid(water: true, ref this.waterContact);
@@ -113,7 +113,52 @@ public partial class Mob : IMob
     private VectorD lastSentPosition;
     private bool hasSentPosition;
     private int movementSyncTicks;
-    private int despawnAge;
+    internal int NoActionTime { get; set; }
+    internal Vector? WanderHome { get; set; }
+    internal int WanderHomeRadius { get; set; } = -1;
+    private CombatDamageKind? recentDamageKind;
+    private long recentDamageTick;
+
+    // LivingEntity.getLastDamageSource ages accepted damage by elapsed game time, independent of world clocks.
+    internal CombatDamageKind? RecentDamageKind =>
+        Level.LevelData.GameTime - recentDamageTick <= 40 ? recentDamageKind : null;
+
+    internal bool ShouldDespawn(double nearestPlayerDistanceSquared)
+    {
+        if (nearestPlayerDistanceSquared >= float.MaxValue)
+            return false;
+        var persistent = PersistenceRequired || CustomName is not null
+            || Vehicle is not null || LeashHolder is not null;
+        var farAway = !persistent && nearestPlayerDistanceSquared > 16384 && CanDespawn;
+
+        // Mob.checkDespawn draws before consulting removeWhenFarAway. Animals still consume this draw,
+        // and the idle check still draws after an immediate-distance removal has been requested.
+        var idle = !persistent && NoActionTime > 600 && Random.Next(800) == 0 &&
+            nearestPlayerDistanceSquared > 1024 && CanDespawn;
+        if (nearestPlayerDistanceSquared < 1024)
+        {
+            NoActionTime = 0;
+        }
+        return farAway || idle;
+    }
+
+    internal void UpdateWanderIdleness()
+    {
+        // Raider.updateNoActionTime always adds two. Other Monster subclasses add two only in bright light.
+        // Obsidian has no shared Monster base, so keep the vanilla inheritance set explicit here.
+        if (this is Evoker or Illusioner or Pillager or Ravager or Vindicator or Witch)
+        {
+            NoActionTime += 2;
+            return;
+        }
+        var monster = this is Blaze or Breeze or Creaking or Creeper or Enderman or Endermite or Giant
+            or Guardian or Piglin or PiglinBrute or Silverfish or Skeleton or Spider or Vex or Warden
+            or Wither or Zombie or Zoglin;
+        if (monster && this is PathfinderMob pathfinder && pathfinder.WalkLightValue((Vector)EyePosition.Floor()) > 0)
+        {
+            NoActionTime += 2;
+        }
+    }
 
     // Like vanilla's ServerEntity, a mob's movement goes out every third tick (its type's default update interval), and
     // clients interpolate between updates: sending it every tick to every player in range cost the tick more than the
@@ -340,6 +385,24 @@ public partial class Mob : IMob
     /// </summary>
     private protected virtual IPlayer? SteeringPlayer => null;
 
+    // Mob.getControllingPassenger: species supply their steering player; an AI mob can also be steered
+    // by its first mob passenger unless that rider's type is excluded.
+    internal IEntity? ControllingPassenger
+    {
+        get
+        {
+            if (SteeringPlayer is IPlayer player)
+                return player;
+
+            return AiEnabled
+                && Passengers.Count > 0
+                && Passengers[0] is Mob rider
+                && !TagsRegistry.EntityType.NonControllingRider.Entries.Contains(rider.TypeId)
+                    ? rider
+                    : null;
+        }
+    }
+
     /// <summary>
     /// A plugin mob's call to its behaviour's <see cref="API.Entities.IEntityBehavior.ConfigureAi"/>.
     /// </summary>
@@ -350,10 +413,7 @@ public partial class Mob : IMob
     // a boat the Jump goals. Target goals are never disabled, nor is anything for a player steering.
     private void UpdateRidingControls()
     {
-        var steeredByMob = AiEnabled
-            && Passengers.Count > 0
-            && Passengers[0] is Mob rider
-            && !TagsRegistry.EntityType.NonControllingRider.Entries.Contains(rider.TypeId);
+        var steeredByMob = ControllingPassenger is Mob;
 
         var controls = steeredByMob
             ? GoalControls.Move | GoalControls.Look | GoalControls.Jump
@@ -555,18 +615,16 @@ public partial class Mob : IMob
             await RemoveAsync();
             return;
         }
-        if (Alive && CanDespawn && !PersistenceRequired && CustomName == null)
+        if (Alive)
         {
             var nearest = Level is AbstractLevel despawnLevel
                 ? Math.Min(despawnLevel.NearestPlayerDistanceSquared(Position), float.MaxValue)
                 : (double)float.MaxValue;
-            if (nearest > 16384 && nearest < float.MaxValue || ++despawnAge > 600 && nearest > 1024 && nearest < float.MaxValue && Random.Next(800) == 0)
+            if (ShouldDespawn(nearest))
             {
                 await RemoveAsync();
                 return;
             }
-            if (nearest < 1024)
-                despawnAge = 0;
         }
         if (!Alive)
         {
@@ -590,6 +648,7 @@ public partial class Mob : IMob
             Motion = VectorD.Zero;
             return;
         }
+        UpdateWanderIdleness();
         await TickMobAsync();
         if (IsRemoved)
             return;
@@ -612,6 +671,8 @@ public partial class Mob : IMob
         }
         else
         {
+            // Mob.serverAiStep increments even persistent mobs, immediately before sensing and goals.
+            NoActionTime++;
             var updateSelection = AiTick <= 1 || (AiTick + EntityId) % 2 == 0;
             if (CanUpdateTargetGoals)
                 await TargetGoals.TickAsync(updateSelection);
@@ -872,6 +933,8 @@ public partial class Mob : IMob
 
         // A first look at the hurt cooldown, which skips a hit it takes all of before anything wears; the commit
         // decides (see Settle).
+        // LivingEntity.hurtServer resets idleness before the invulnerability-window test.
+        NoActionTime = 0;
         var incoming = amount;
         var recentlyHurt = !ignoreHurtCooldown && AiTick - lastDamageTick < 10;
         VectorD? knockback = null;
@@ -944,7 +1007,8 @@ public partial class Mob : IMob
             Motion = motion;
 
         AcceptedDamageCount++;
-        despawnAge = 0;
+        recentDamageKind = kind;
+        recentDamageTick = Level.LevelData.GameTime;
         if (source is IPlayer player)
         {
             lastPlayerHurtTick = AiTick;

@@ -98,7 +98,7 @@ public sealed partial class Wolf : Animal
         ai.Goals.Add(4, "minecraft:melee_attack", new MeleeAttackGoal(this));
         ai.Goals.Add(5, "minecraft:wolf_follow_owner", new WolfFollowOwnerGoal(this));
         ai.Goals.Add(6, "minecraft:breed", new BreedGoal(this));
-        ai.Goals.Add(7, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(7, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 1));
         ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
         ai.Goals.Add(9, "minecraft:random_look_around", new RandomLookAroundGoal(this));
         ai.TargetGoals.Add(1, "minecraft:wolf_retaliate", new WolfRetaliateGoal(this));

@@ -10,6 +10,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:witch")]
 public sealed partial class Witch : PathfinderMob
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        -WalkLightValue(position);
+
     private int drinkTicks;
     private int drinkEffect = -1;
     internal bool Drinking => drinkTicks > 0;
@@ -25,7 +28,7 @@ public sealed partial class Witch : PathfinderMob
     {
         ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
         ai.Goals.Add(2, "minecraft:witch_throw_potion", new WitchThrowPotionGoal(this));
-        ai.Goals.Add(2, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        ai.Goals.Add(2, "minecraft:water_avoiding_random_stroll", new WaterAvoidingRandomStrollGoal(this, 1));
         ai.Goals.Add(3, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
         ai.Goals.Add(3, "minecraft:random_look_around", new RandomLookAroundGoal(this));
         ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this));

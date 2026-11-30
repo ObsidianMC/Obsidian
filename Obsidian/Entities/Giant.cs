@@ -3,6 +3,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:giant")]
 public sealed partial class Giant : PathfinderMob
 {
+    internal override float GetWalkTargetValue(Vector position) =>
+        WalkLightValue(position);
+
     public Giant() => Type = EntityType.Giant;
     protected override bool UsesAi => true;
     internal override bool Hostile => true;

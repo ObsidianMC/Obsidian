@@ -50,7 +50,7 @@ internal sealed class Assets
         EntityTypeEntry[] entityTypes = GetEntityTypes(files.GetJsonFromArray("entities"));
         PotionEntry[] potions = GetPotions(files.GetJsonFromArray("enums"));
         Tag[] tags = GetTags(files.GetJsonFromArray("tags"), blocks, items, fluids, biomes,
-            enchantments, instruments, entityTypes, potions);
+            enchantments, instruments, entityTypes, potions, codecs["damage_type"]);
 
         IDictionary<string, List<Sound>> sounds = GetSounds(files.GetJsonFromArray("sounds"));
 
@@ -330,7 +330,7 @@ internal sealed class Assets
 
     public static Tag[] GetTags(string? json, Block[] blocks, Item[] items, Fluid[] fluids, BiomeEntry[] biomes,
         EnchantmentEntry[] enchantments, InstrumentEntry[] instruments, EntityTypeEntry[] entityTypes,
-        PotionEntry[] potions)
+        PotionEntry[] potions, Codec[] damageTypes)
     {
         if (json is null)
             return [];
@@ -345,6 +345,7 @@ internal sealed class Assets
         taggables.AddRange(instruments);
         taggables.AddRange(entityTypes);
         taggables.AddRange(potions);
+        taggables.AddRange(damageTypes.Select(type => new DamageTypeEntry(type.Name, type.RegistryId)));
 
         using var document = JsonDocument.Parse(json);
 
