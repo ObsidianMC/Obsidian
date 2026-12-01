@@ -1643,15 +1643,17 @@ class in `MobAiTickFixtures.java`. Its scenarios are under `worldMobScenarios`, 
 
 Each scenario builds a sand floor 49 blocks across, its top at y=60 over sandstone, with air above up to y=90. With
 `shallowWater`, water at level 7 (a ninth of a block deep) covers the floor within 3 blocks of the centre at y=61,
-walled by sandstone two blocks high at the fourth ring; nothing ticks the fluid. The
-observed camel is built as the tadpole is: its random is seeded (`seed`) before construction, which then draws the UUID,
-the starting yaw and the four sensor delays again (`constructionDraws`). It stands at `[0.5,61,0.5]` facing yaw, pitch,
-head and body zero, on the ground and persistent, and spawn finalization runs as `/summon` runs it (`finalizeSpawn`
-with `COMMAND`, which resets the camel's pose to a full stand), at game time `spawnGameTime` if the scenario has one,
-or else 1000, drawing from the seeded level random (`levelSeed`). A scenario's `baby` makes the camel a baby after its
-finalization, and its `age` sets the age. Each `actors` entry, a further camel with its own ID, `seed`, `gateSeed` and position, is then built,
-placed and finalized the same way, so its spawn draws follow the observed camel's in `spawnDraws`. Each brain's gate
-randoms are seeded from its `gateSeed` up, in the brain's order.
+walled by sandstone two blocks high at the fourth ring; nothing ticks the fluid. The observed camel is built as the
+tadpole is: the native constructor runs first, drawing from the camel's own random; the capture then installs the seeded
+random (`seed`), draws the UUID and the starting yaw again from it and rebuilds the brain, which draws the four sensor
+delays (`constructionDraws`). So `constructionDraws` repeats the constructor's draws from the seeded random rather than
+recording every draw the native constructor made. It stands at `[0.5,61,0.5]` facing yaw, pitch, head and body zero, on
+the ground and persistent, and spawn finalization runs as `/summon` runs it (`finalizeSpawn` with `COMMAND`, which
+resets the camel's pose to a full stand), at game time `spawnGameTime` if the scenario has one, or else 1000, drawing
+from the seeded level random (`levelSeed`). A scenario's `baby` makes the camel a baby after its finalization, and its
+`age` sets the age. Each `actors` entry, a further camel with its own ID, `seed`, `gateSeed` and position, is then
+built, placed and finalized the same way, so its spawn draws follow the observed camel's in `spawnDraws`. Each brain's
+gate randoms are seeded from its `gateSeed` up, in the brain's order.
 
 The camel is entity ID 2000. The survival player, ID 2001 with UUID `00000000-0000-0000-0000-000000000001`, stands at
 the scenario's `playerPosition` in the level's player list and entity storage and never ticks. The camels then join
@@ -1669,7 +1671,9 @@ in love; `mount` and `dismount` seat and unseat the player, `saddle` and `unsadd
 `reload` saves the whole camel (`saveWithoutId`), gives a new camel of its type, made with `EntitySpawnReason.LOAD`,
 the old one's ID and the scenario's random, and loads the save into it, which builds its brain again from the saved
 `Brain` compound and draws the sensor delays; the old camel is discarded and the new one added to the level. The row's
-`saved` holds the old camel's `Brain` compound and `loaded` the new one's, saved right after the load.
+`saved` holds the old camel's `Brain` compound and `loaded` the new one's, saved right after the load. A tick takes at
+most one reload; the capture refuses a second. The new camel joins the level's tick list at the end, after the actors,
+as `addFreshEntity` adds it, and the capture ticks the camels in that list's order.
 `reload_extras` does the same, but first adds a `gaze_cooldown_ticks` of 30 with 40 ticks to live and an
 `admiring_item`, which the camel's brain doesn't have, to the save's `Brain` compound.
 
@@ -1704,7 +1708,8 @@ Every `observations` row has the tadpole oracle's fields with 13 observed memori
 then `gaze_cooldown_ticks`, `breed_target`, `nearest_visible_adult` and `mobs` in place of its three nearest-entity
 lists), the camel's `pose`, `lastPoseTick`,
 `dashing`, `age` and `inLove`, each actor's ID, removal, position, age, pose, last pose change tick and next random,
-the ticks' `born` IDs, the entity events the player received (`events`, each an entity ID and event byte), the
+the ticks' `born` IDs, `actionDraws`, how many draws the observed camel's random took for the tick's actions before
+the camels ticked, the entity events the player received (`events`, each an entity ID and event byte), the
 player's `playerPosition` at the tick's end, and `soundStepDraws`, the indices of the tick's sound seed draws made
 within a step sound.
 
@@ -1713,7 +1718,8 @@ behind each camel's `MobRandom`, the level's `GrowthRandom`, its sound seed rand
 through the level's spawn path (`TrySpawnEntity`), which builds each brain and finalizes the camel from the level's
 random, and reloads through `EntityNbt.Save` and `EntityNbt`'s load, giving the new camel the scenario's random before
 the load as the capture does. It compares the construction and spawn draws, every field of every tick, and each
-`saved` and `loaded` compound as parsed NBT, each of which it also loads into a new mob of the scenario's type through
+`saved` and `loaded` compound as parsed NBT (and that every save after a reload with extras keeps the
+`admiring_item`), each of which it also loads into a new mob of the scenario's type through
 `EntityNbt.Load` and checks saves back equal. It leaves out six known gaps by name: step sounds and their draws
 ([mob step sounds](known-gaps/mob-step-sounds.md)), sounds beyond vanilla's hearing range, the player's dismount
 location and a dying camel's AI step ([camels](known-gaps/camels.md)), saved memories the brain doesn't have

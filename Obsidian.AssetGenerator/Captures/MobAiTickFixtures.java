@@ -1095,6 +1095,11 @@ public final class MobAiTickFixtures {
             }
             var known = new java.util.HashSet<Entity>(actors);
             known.add(mob);
+            // The level's tick list: the order the mobs joined it. A reloaded mob leaves it and its replacement joins
+            // at the end, as discard and addFreshEntity move it.
+            var order = new ArrayList<Mob>();
+            order.add(mob);
+            order.addAll(actors);
 
             var soundRandom = new SoundSeedRandom(root.get("soundSeed").getAsLong());
             set(level, "soundSeedGenerator", soundRandom);
@@ -1119,10 +1124,16 @@ public final class MobAiTickFixtures {
                     }
                     var kind = action.get("kind").getAsString();
                     if (kind.equals("reload") || kind.equals("reload_extras")) {
+                        // A row holds one reload's compounds.
+                        if (saved != null) {
+                            throw new IllegalArgumentException("Two reloads at tick " + tick);
+                        }
                         var reloaded = reload(level, mob, random, kind.equals("reload_extras"));
                         known.remove(mob);
+                        order.remove(mob);
                         mob = reloaded;
                         known.add(mob);
+                        order.add(mob);
                         saved = lastSave;
                         loaded = lastLoad;
                         gates = seedGates(mob, input.get("gateSeed").getAsLong());
@@ -1131,10 +1142,9 @@ public final class MobAiTickFixtures {
                     }
                 }
 
-                var ticking = new ArrayList<Mob>();
-                ticking.add(mob);
-                ticking.addAll(actors);
-                tickEntities(ticking);
+                // How many draws the mob's random took for the actions, before the level ticks the mobs.
+                var actionDraws = random.draws.size();
+                tickEntities(new ArrayList<>(order));
 
                 var born = new JsonArray();
                 for (var entity : level.getAllEntities()) {
@@ -1145,6 +1155,7 @@ public final class MobAiTickFixtures {
                         seedGates(child, input.get("childGateSeed").getAsLong());
                         known.add(child);
                         actors.add(child);
+                        order.add(child);
                         actorRandoms.add(childRandom);
                         born.add(child.getId());
                     }
@@ -1156,6 +1167,7 @@ public final class MobAiTickFixtures {
                 row.add("actors", observeActors(actors, actorRandoms));
                 row.addProperty("tick", tick);
                 row.add("randomDraws", random.draws);
+                row.addProperty("actionDraws", actionDraws);
                 row.addProperty("nextRandom", random.peek());
                 row.add("levelDraws", levelRandom.draws);
                 row.addProperty("nextLevel", levelRandom.peek());
@@ -1199,8 +1211,12 @@ public final class MobAiTickFixtures {
             var shallow = Blocks.WATER.defaultBlockState()
                 .setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL, 7);
             for (var pos : BlockPos.betweenClosed(new BlockPos(-24, 56, -24), new BlockPos(24, 90, 24))) {
-                var block = pos.getY() < 60 ? Blocks.SANDSTONE.defaultBlockState()
-                    : pos.getY() == 60 ? Blocks.SAND.defaultBlockState() : Blocks.AIR.defaultBlockState();
+                var block = Blocks.AIR.defaultBlockState();
+                if (pos.getY() < 60) {
+                    block = Blocks.SANDSTONE.defaultBlockState();
+                } else if (pos.getY() == 60) {
+                    block = Blocks.SAND.defaultBlockState();
+                }
                 var ring = Math.max(Math.abs(pos.getX()), Math.abs(pos.getZ()));
                 if (shallowWater && ring <= 3 && pos.getY() == 61) {
                     block = shallow;

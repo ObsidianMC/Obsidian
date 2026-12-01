@@ -66,8 +66,8 @@ and the brain running under a passenger but skipped while a player steers. What'
   drops any other saved entry, such as an `admiring_item` in a camel's save (`Brain.java`, the brain's constructor
   from `Brain.Packed`). `MobMemories` keeps an entry of a key the mob doesn't register and saves it back, so a
   plugin's key finds its value again once the plugin registers it, whether the key is a plugin's or vanilla's.
-  `CamelBrainReplay`'s husk reload loads such an entry and leaves the kept entries out of Obsidian's saves (its
-  `KeptMemories` exclusion).
+  `CamelBrainReplay`'s husk reload loads such an entry, checks that each later save keeps it, and leaves the kept
+  entries out of the comparison with vanilla's saves (its `KeptMemories` exclusion).
 - **Loading can run a plugin's codec.** A saved value of a plugin key the mob already registered is decoded when the
   mob loads, wherever the load runs. Plugin keys are registered by plugins after a mob loads, so this needs a plugin
   that registers keys on a mob before it loads; saving never runs a codec.

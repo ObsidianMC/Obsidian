@@ -217,14 +217,18 @@ internal sealed class EntityGrid
 
     /// <summary>
     /// Adds to <paramref name="found"/> the pushable mobs other than <paramref name="self"/> whose boxes meet
-    /// <paramref name="box"/>, by entity id, as vanilla's <c>getEntities(entity, box, pushableBy(entity))</c> finds
-    /// them: in the chunks the box reaches, widened by 2 blocks as vanilla widens its section search. Allocates
-    /// nothing unless <paramref name="found"/> grows.
+    /// <paramref name="box"/>, as vanilla's <c>getEntities(entity, box, pushableBy(entity))</c> finds them: in the
+    /// chunks the box reaches, widened by 2 blocks as vanilla widens its section search. Then sorts all of
+    /// <paramref name="found"/> by entity id. Allocates nothing unless <paramref name="found"/> grows.
     /// </summary>
     public void PushablesTouching(BoundingBox box, Entity self, List<Entity> found)
     {
         if (!this.HasPushables)
             return;
+
+        // The mobs that may be pushed are gathered under the lock; whether they're pushable and their boxes, which a
+        // plugin's dimensions decide, are read after it.
+        var start = found.Count;
 
         var (minX, minZ) = ((int)Math.Floor(box.Min.X - 2) >> 4, (int)Math.Floor(box.Min.Z - 2) >> 4);
         var (maxX, maxZ) = ((int)Math.Floor(box.Max.X + 2) >> 4, (int)Math.Floor(box.Max.Z + 2) >> 4);
@@ -239,15 +243,21 @@ internal sealed class EntityGrid
 
                     foreach (var entity in bucket)
                     {
-                        if (entity is Mob { MayBePushed: true, IsPushable: true } && !ReferenceEquals(entity, self)
-                            && Meet(entity.CurrentBox, box))
-                        {
+                        if (entity is Mob { MayBePushed: true } && !ReferenceEquals(entity, self))
                             found.Add(entity);
-                        }
                     }
                 }
             }
         }
+
+        var kept = start;
+        for (var index = start; index < found.Count; index++)
+        {
+            var entity = found[index];
+            if (entity is Mob { IsPushable: true } && Meet(entity.CurrentBox, box))
+                found[kept++] = entity;
+        }
+        found.RemoveRange(kept, found.Count - kept);
 
         if (found.Count > 1)
             found.Sort(ByEntityId.Instance);

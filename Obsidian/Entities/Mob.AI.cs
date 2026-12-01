@@ -1372,14 +1372,25 @@ public partial class Mob : IMob
         {
             if (pushable)
                 AddTouchingPlayers(level, bounds, candidates);
-            var players = candidates.Count;
             level.EntityGrid.PushablesTouching(bounds, this, candidates);
-            for (var index = 0; index < candidates.Count; index++)
+            if (candidates.Count == 0)
+                return;
+
+            // EntitySelector.pushableBy's team rules, from the server's scoreboard, when it has teams.
+            var teams = level.OwningServer?.ScoreboardManager.DefaultScoreboard is Scoreboard { HasTeams: true } board
+                ? board
+                : null;
+            var team = teams?.TeamOf(ScoreHolderArgument.NameOf(this));
+            var rule = team?.CollisionRule ?? CollisionRule.Always;
+            if (rule == CollisionRule.Never)
+                return;
+
+            foreach (var other in candidates)
             {
-                var other = candidates[index];
-                if (index < players && other is PlayerBase { Sleeping: true })
+                // A sleeping player ignores the push (LivingEntity.push).
+                if (other is PlayerBase { Sleeping: true } || ReferenceEquals(other.RootVehicle, RootVehicle))
                     continue;
-                if (!ReferenceEquals(other.RootVehicle, RootVehicle))
+                if (teams is null || TeamsAllowPush(teams, team, rule, other))
                     PushApart(other);
             }
         }
@@ -1387,6 +1398,22 @@ public partial class Mob : IMob
         {
             candidates.Clear();
         }
+    }
+
+    // EntitySelector.pushableBy for another entity's team: no push when its rule is never, nor between teammates when
+    // either rule is pushOwnTeam, nor between other teams when either rule is pushOtherTeams.
+    private static bool TeamsAllowPush(Scoreboard teams, Team? team, CollisionRule rule, Entity other)
+    {
+        var otherTeam = teams.TeamOf(ScoreHolderArgument.NameOf(other));
+        var otherRule = otherTeam?.CollisionRule ?? CollisionRule.Always;
+        if (otherRule == CollisionRule.Never)
+            return false;
+
+        var sameTeam = team is not null && ReferenceEquals(team, otherTeam);
+        if ((rule == CollisionRule.PushOwnTeam || otherRule == CollisionRule.PushOwnTeam) && sameTeam)
+            return false;
+
+        return rule != CollisionRule.PushOtherTeams && otherRule != CollisionRule.PushOtherTeams || sameTeam;
     }
 
     // The living, non-spectating players whose boxes meet the mob's, which push a pushable mob back.

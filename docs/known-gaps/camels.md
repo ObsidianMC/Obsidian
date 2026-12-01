@@ -23,9 +23,13 @@ are still Obsidian's own, or not covered by those captures:
   `isImmobile`, `LivingEntity.java` `aiStep`). Obsidian's dead mob counts its death ticks and runs only the species'
   steps after the move (`Mob.AI.cs` `TickAsync`); it doesn't move, so a lethal hit's knockback doesn't slide it either.
   Vanilla also drops the experience as the mob dies (`LivingEntity.dropAllDeathLoot`) and sets the dying pose
-  (`LivingEntity.die`); Obsidian drops it when the mob is removed and keeps the pose. From the tick the camel dies,
-  `CamelBrainReplay` compares only its health, the sounds, sound seeds and entity events, and the killing hit's own
-  draws (its `DyingHorses` exclusion).
+  (`LivingEntity.die`); Obsidian drops it when the mob is removed and keeps the pose. So for a player-killed adult
+  horse with mob drops on, vanilla draws the experience reward before the rearing `nextInt(3)`
+  (`LivingEntity.java:1515`, `AbstractHorse.java:322`), and Obsidian draws it at the removal, after the rearing draw
+  (`Mob.AI.cs` `TickAsync`, `ApplyDamageAsync`). From the tick the camel dies, `CamelBrainReplay` compares only its
+  health, the sounds, sound seeds and entity events, and the killing hit's own draws (its `DyingHorses` exclusion):
+  Obsidian's hit draws against as many of vanilla's first, with vanilla's action phase exactly one draw longer, the
+  experience reward's.
 - **Only horses are pushed.** `Mob.PushEntities` runs vanilla's `LivingEntity.pushEntities` after a mob moves, but
   `Mob.IsPushable` is false except for the horse family, which overrides it as vanilla's `AbstractHorse.isPushable`
   (pushable while no one rides it). Vanilla's `LivingEntity.isPushable` makes any living mob pushable where entities
@@ -34,8 +38,6 @@ are still Obsidian's own, or not covered by those captures:
   - A mob's push doesn't move a player. Vanilla adds it to the player's motion.
   - A player counts as pushable while alive and not spectating or asleep; vanilla also leaves out a player on a
     climbable block (`Player.isPushable`, `LivingEntity.onClimbable`).
-  - Team collision rules aren't followed. Obsidian keeps a team's `CollisionRule` as scoreboard data only
-    (`Team.CollisionRule`); vanilla's `EntitySelector.pushableBy` skips a pair whose teams' rules forbid the push.
   - Boats, minecarts and other entities that aren't mobs or players aren't pushed in this step.
   - Vanilla's `maxEntityCramming` damage, which counts the entities a mob touches and hurts it when there are too
     many, isn't modeled.

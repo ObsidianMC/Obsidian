@@ -181,13 +181,21 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
         // The tick the observed camel died on (the dying horses exclusion).
         private int? diedOn;
 
+        // The level's tick list: the camels in the order they joined it. A reloaded camel leaves it and its
+        // replacement joins at the end, as vanilla's discard and addFreshEntity move it.
+        private readonly List<Camel> order = [];
+
+        // The memories a reload with extras gave the save that the brain doesn't register, which Obsidian keeps (the
+        // kept memories exclusion): each later save must still hold them.
+        private readonly HashSet<string> injected = new(StringComparer.Ordinal);
+
         public List<string> Differences { get; } = [];
 
         private long GateSeed => input.GetProperty("gateSeed").GetInt64();
 
         private TestClient Client => Assert.IsType<TestClient>(this.player.Client);
 
-        // The level's entity loop, over the camels in the order they joined it.
+        // The observed camel and the actors, as the capture's actions find them.
         private List<Camel> Mobs => [this.camel, .. this.actors];
 
         // Spawns the observed camel, then each actor, as /summon does, through the level's spawn path, which builds
@@ -207,6 +215,7 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
             Compare(input.GetProperty("constructionDraws"), Draws(this.random), "construction draws", this.Differences);
             this.gates = SeedGates(this.camel, this.GateSeed);
             this.known.Add(this.camel);
+            this.order.Add(this.camel);
 
             if (input.TryGetProperty("actors", out var actorSpecs))
             {
@@ -219,6 +228,7 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
                     this.actors.Add(actor);
                     this.actorRandoms.Add(actorRandom);
                     this.known.Add(actor);
+                    this.order.Add(actor);
                 }
             }
             Compare(input.GetProperty("spawnDraws"), Draws(this.levelRandom), "spawn draws", this.Differences);
@@ -233,14 +243,18 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
             Assert.Equal(tick, expected["tick"]!.GetValue<int>());
             this.StartTick(tick, expected);
             await this.ActAsync(tick, expected);
+            // The draws the actions took, before the level ticks the mobs: vanilla's count and Obsidian's.
+            var vanillaActionDraws = expected["actionDraws"]!.GetValue<int>();
+            expected.Remove("actionDraws");
             var actionDraws = this.random.Draws.Count;
             if (this.diedOn is null && !this.camel.Alive)
                 this.diedOn = tick;
+            this.CompareActionDraws(tick, vanillaActionDraws, actionDraws);
 
             // Where each camel and the player are as the tick begins, which the sound range exclusion hears from.
-            var heardFrom = this.Mobs.ToDictionary(mob => mob.EntityId, mob => mob.Position);
+            var heardFrom = this.order.ToDictionary(mob => mob.EntityId, mob => mob.Position);
             var listener = this.player.Position;
-            foreach (var mob in this.Mobs)
+            foreach (var mob in (List<Camel>)[.. this.order])
             {
                 if (!mob.IsRemoved)
                     await mob.TickAsync();
@@ -262,6 +276,15 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
 
             if (steered is SteeredMove move)
                 this.ApplySteeredMove(move);
+        }
+
+        // The actions' draws match vanilla's in number, but on the tick a killing hit lands: vanilla's dying mob draws
+        // its experience reward there, which Obsidian draws when it removes the mob (the dying horses exclusion).
+        private void CompareActionDraws(int tick, int vanilla, int obsidian)
+        {
+            var expected = tick == this.diedOn ? obsidian + 1 : obsidian;
+            if (vanilla != expected)
+                this.Differences.Add($"tick {tick}.actionDraws: vanilla={vanilla}, Obsidian={obsidian}");
         }
 
         private void StartTick(int tick, JsonObject expected)
@@ -369,7 +392,10 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
             var brain = Assert.IsType<NbtCompound>(tag["Brain"]);
             this.CompareSaved(expected, "saved", brain, this.camel, field);
             if (extras)
+            {
                 AddExtraMemories(brain);
+                this.injected.Add(AdmiringItem);
+            }
 
             var fresh = Assert.IsAssignableFrom<Camel>(EntitySpawner.Create(this.camel.Type!.Value, this.world));
             fresh.Type = this.camel.Type;
@@ -382,8 +408,10 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
             await this.camel.RemoveAsync();
             Assert.True(this.world.TrySpawnEntity(fresh));
             this.known.Remove(this.camel);
+            this.order.Remove(this.camel);
             this.camel = fresh;
             this.known.Add(fresh);
+            this.order.Add(fresh);
             this.gates = SeedGates(fresh, this.GateSeed);
         }
 
@@ -397,6 +425,18 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
             {
                 this.Differences.Add($"{field}.{key}: Obsidian reloaded, vanilla didn't");
                 return;
+            }
+
+            // Obsidian keeps each injected memory as it was saved.
+            foreach (var identifier in this.injected)
+            {
+                var value = saved.TryGetTag<NbtCompound>("memories", out var held)
+                    && held.TryGetTag<NbtCompound>(identifier, out var entry)
+                    && entry.TryGetTag<INbtTag>("value", out var tag)
+                        ? NbtValue(tag)
+                        : null;
+                if (value != "1")
+                    this.Differences.Add($"{field}.{key}.memories.{identifier}: Obsidian kept value {value}, not 1");
             }
 
             var kept = new HashSet<string>(StringComparer.Ordinal);
@@ -428,6 +468,7 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
                 SeedGates(child, input.GetProperty("childGateSeed").GetInt64());
                 this.known.Add(child);
                 this.actors.Add(child);
+                this.order.Add(child);
                 this.actorRandoms.Add(childRandom);
                 var id = born.Count < expectedBorn.Count ? expectedBorn[born.Count]!.GetValue<int>() : child.EntityId;
                 this.vanillaIds[child] = id;
@@ -479,6 +520,7 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
             this.camel.MovementFlags = move.OnGround
                 ? this.camel.MovementFlags | MovementFlags.OnGround
                 : this.camel.MovementFlags & ~MovementFlags.OnGround;
+            this.player.Position = move.PlayerPosition;
         }
     }
 
@@ -486,6 +528,8 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
     // scenario's random.
     private static readonly MethodInfo Restore =
         typeof(EntityNbt).GetMethod("Restore", BindingFlags.NonPublic | BindingFlags.Static)!;
+
+    private const string AdmiringItem = "minecraft:admiring_item";
 
     // The capture's extras on a reload: a gaze cooldown of 30 with 40 ticks to live, and an admiring_item memory,
     // which the camel's brain doesn't have.
@@ -503,7 +547,7 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
             new NbtTag<int>("value", 30),
             new NbtTag<long>("ttl", 40)
         });
-        memories.Add(new NbtCompound("minecraft:admiring_item") { new NbtTag<bool>("value", true) });
+        memories.Add(new NbtCompound(AdmiringItem) { new NbtTag<bool>("value", true) });
     }
 
     // Builds a camel as the capture does, before it spawns: the seeded random, the constructor's UUID and yaw draws,
@@ -593,8 +637,12 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
                 var ring = Math.Max(Math.Abs(x), Math.Abs(z));
                 for (var y = 56; y <= 90; y++)
                 {
-                    var block = y < 60 ? BlocksRegistry.Sandstone : y == 60 ? BlocksRegistry.Sand : BlocksRegistry.Air;
-                    if (shallowWater && ring <= 3 && y == 61)
+                    var block = BlocksRegistry.Air;
+                    if (y < 60)
+                        block = BlocksRegistry.Sandstone;
+                    else if (y == 60)
+                        block = BlocksRegistry.Sand;
+                    else if (shallowWater && ring <= 3 && y == 61)
                         block = shallow;
                     else if (shallowWater && ring == 4 && y is 61 or 62)
                         block = BlocksRegistry.Sandstone;
@@ -1020,8 +1068,8 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
         return steps;
     }
 
-    // The dying horses exclusion: keeps only the fields it compares, and on the tick of the death the first draws of
-    // vanilla's mob random, as many as Obsidian's killing hit took.
+    // The dying horses exclusion: keeps only the fields it compares, and on the tick of the death the draws Obsidian's
+    // killing hit took and as many of vanilla's first (CompareActionDraws checks vanilla's count).
     private static void DropDyingFields(JsonObject expected, JsonObject actual, int hitDraws)
     {
         var expectedDraws = expected["randomDraws"]!.AsArray();
@@ -1041,8 +1089,9 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
         actual["randomDraws"] = new JsonArray([.. actualDraws.Take(hitDraws).Select(draw => draw!.DeepClone())]);
     }
 
-    // Where the client of the player steering the camel left it: vanilla's position, motion and ground state.
-    private sealed record SteeredMove(VectorD Position, VectorD Motion, bool OnGround);
+    // Where the client of the player steering the camel left it: vanilla's position, motion and ground state, and
+    // where its rider sat.
+    private sealed record SteeredMove(VectorD Position, VectorD Motion, bool OnGround, VectorD PlayerPosition);
 
     // The player-steered mounts exclusion: on a tick a player steers the camel in vanilla's row, removes the camel's
     // position, motion and ground state from both rows and returns vanilla's.
@@ -1054,7 +1103,8 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
         var move = new SteeredMove(
             ReadVector(expected["position"]!),
             ReadVector(expected["motion"]!),
-            expected["onGround"]!.GetValue<bool>());
+            expected["onGround"]!.GetValue<bool>(),
+            ReadVector(expected["playerPosition"]!));
         foreach (var field in SteeredFields)
         {
             expected.Remove(field);
