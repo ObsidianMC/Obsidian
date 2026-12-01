@@ -151,8 +151,19 @@ public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadc
         this.TakeFromOtherTeams(joining);
         this.members = joining;
 
-        this.packetBroadcaster.Broadcast(this.CreationPacket());
+        // Created before the broadcast, so a broadcaster that changes the team as it sends tells clients; undone if it
+        // throws, since clients may never have been sent the team.
+        var wasCreated = this.created;
         this.created = true;
+        try
+        {
+            this.packetBroadcaster.Broadcast(this.CreationPacket());
+        }
+        catch
+        {
+            this.created = wasCreated;
+            throw;
+        }
     }
 
     /// <summary>Whether the team changes under <paramref name="lockObject"/>, its scoreboard's lock.</summary>
