@@ -126,16 +126,15 @@ public partial class Living
         HiddenEffect = effect.HiddenEffect is { } hidden ? TickEffectDuration(hidden) : null
     };
 
-    private void SendActivePotionEffect(int effectId)
+    private void SendActivePotionEffect(PotionEffectData effect)
     {
-        // The refresh callbacks may have removed or replaced the effect before the update is sent.
-        if (!this.activePotionEffects.TryGetValue(effectId, out var active))
+        // The refresh callbacks may have removed the effect before the update is sent.
+        if (!this.activePotionEffects.ContainsKey(effect.Id))
         {
             return;
         }
 
-        var effect = active.EffectData;
-        var packet = new UpdateMobEffectPacket(this.EntityId, effectId, active.CurrentDuration)
+        var packet = new UpdateMobEffectPacket(this.EntityId, effect.Id, effect.Duration)
         {
             Amplifier = effect.Amplifier,
             Flags = PotionEffectFlags(effect)

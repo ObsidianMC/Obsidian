@@ -71,6 +71,36 @@ public class EffectPluginCallbacks
     }
 
     [Fact]
+    public async Task PromotedEffectUpdateKeepsDurationCapturedBeforeCallbacks()
+    {
+        await using var context = TestServerFactory.CreateServer("effect-promotion-duration");
+        WorldBlockEntities.AddEmptyChunk(context.World);
+        var position = new VectorD(8, 64, 8);
+        var viewer = TestServerFactory.CreateConnectedPlayer(context.Server, context.World, "EffectWatcher", position);
+        await TestServerFactory.JoinConnectedPlayerAsync(context.Server, viewer);
+        var client = (TestClient)viewer.Client;
+        var entity = new CallbackProbe { Level = context.World, EntityId = Server.GetNextEntityId(), Position = position };
+        entity.AddPotionEffect(JumpBoostId, 200);
+        entity.AddPotionEffect(JumpBoostId, 1, amplifier: 1);
+        client.ClearPackets();
+
+        var capturedDuration = 0;
+        entity.BeforeInvisibleRead = () =>
+        {
+            var active = entity.ActivePotionEffects[JumpBoostId];
+            capturedDuration = active.CurrentDuration;
+            active.CurrentDuration++;
+        };
+
+        await entity.TickAsync();
+
+        var update = Assert.Single(client.SentPackets.OfType<UpdateMobEffectPacket>());
+        Assert.Equal(entity.EntityId, update.EntityId);
+        Assert.Equal(JumpBoostId, update.EffectId);
+        Assert.Equal(capturedDuration, update.Duration);
+    }
+
+    [Fact]
     public async Task InvisibilityAccessorsRunOutsideEntityLocks()
     {
         await using var context = TestServerFactory.CreateServer("invisibility-plugin-callback");
@@ -82,6 +112,24 @@ public class EffectPluginCallbacks
 
         entity.RemovePotionEffect(InvisibilityId);
         Assert.Equal(2, entity.InvisibleReads);
+        Assert.Equal(2, entity.InvisibleWrites);
+    }
+
+    [Fact]
+    public async Task ReentrantInvisibilityVetoStopsAfterOneRetry()
+    {
+        await using var context = TestServerFactory.CreateServer("invisibility-reentrant-veto");
+        var entity = new CallbackProbe { Level = context.World, VetoInvisibility = true };
+        entity.AfterInvisibleWrite = _ =>
+        {
+            // Fail synchronously on an unbounded retry so the regression test cannot hang.
+            Assert.InRange(entity.InvisibleWrites, 1, 2);
+            entity.RemovePotionEffect(JumpBoostId);
+        };
+
+        entity.AddPotionEffect(InvisibilityId, 200);
+
+        Assert.False(entity.Invisible);
         Assert.Equal(2, entity.InvisibleWrites);
     }
 
@@ -158,6 +206,8 @@ public class EffectPluginCallbacks
 
         public Action AfterAttributeChange { get; set; }
 
+        public bool VetoInvisibility { get; init; }
+
         public override bool Invisible
         {
             get
@@ -173,6 +223,10 @@ public class EffectPluginCallbacks
                 this.InvisibleWrites++;
                 base.Invisible = value;
                 this.AfterInvisibleWrite?.Invoke(value);
+                if (this.VetoInvisibility)
+                {
+                    base.Invisible = false;
+                }
             }
         }
 

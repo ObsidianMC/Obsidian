@@ -41,8 +41,15 @@ through subclasses. The vanilla references below are paths within the 26.3 decom
   overridable `Attributes` getter before finding the modifier already matches
   ([Living.Effects.cs](../../Obsidian/Entities/Living.Effects.cs#L46)).
 - Invisibility refreshes call the virtual accessors without a lock. Overlapping refreshes can briefly write an older
-  flag, call the getter again after a write, or queue an extra metadata update. A refresh can keep retrying while
-  effects or game mode keep changing ([Living.cs](../../Obsidian/Entities/Living.cs)).
+  flag, call the getter again after a write, or queue an extra metadata update.
+- After one retry an invisibility refresh stops and relies on the overlapping refresh to reconcile the flag
+  ([Living.cs](../../Obsidian/Entities/Living.cs#L520)).
+- An earlier silent refresh can write between the broadcasting refresh's revision and flag reads. Neither sends
+  metadata, so watchers keep the old flag until another metadata update, potentially indefinitely with infinite
+  Invisibility ([Living.cs](../../Obsidian/Entities/Living.cs#L518)).
+- Removal between the active-effect check and the update enqueue can put `RemoveMobEffectPacket` first, leaving the
+  client showing a cleared effect ([Living.Effects.cs](../../Obsidian/Entities/Living.Effects.cs#L132),
+  [Living.cs](../../Obsidian/Entities/Living.cs#L667)).
 - A hit's knockback direction is taken from the attacker's position before the hit commits. Vanilla reads it after
   the damage is applied, from the direct source, so a projectile pushes along its own path. An attacker that moves
   while the hit waits for its level, and a projectile hit, can push the mob a different way than vanilla. Reading it
