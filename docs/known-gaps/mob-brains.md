@@ -22,8 +22,14 @@ from a mob random seeded before the mob exists. What's left:
   error guard rather than B's.
 - **A plugin unloading while a mob queues its addition can keep the plugin referenced for a tick.** An addition
   queued between the unload's closing check and its drain stays in the mob's queue until the mob's next brain tick,
-  which drops it. Likewise a key the plugin's background work makes between the closing check and the unload
-  forgetting its keys stays found, owned by the unloaded plugin.
+  which drops it.
+- **Background work of an unloaded plugin can still make keys.** Work a plugin's call started keeps the plugin as its
+  owner after the call ends. A key it makes after the unload forgot the plugin's keys stays found, owned by the
+  unloaded plugin, and blocks a reloaded copy from that identifier. Refusing such work outright would also refuse the
+  plugin's own unloading callback, which may look its keys up with `MemoryKey.Create`.
+- **Two copies of a plugin unloading before the level's next tick can bring an erased value back.** A mob drops an
+  unloaded plugin's keys on its level's next tick. When copy A saved a value, copy B erased it, and both unload before
+  that tick, neither key is live any more when A's is dropped, so A's value is kept and saved again.
 - **A reloaded plugin can't take its identifiers until the old copy is released.** `MemoryKey.Create` refuses an
   identifier the old copy's key still holds. A reload that doesn't wait for the release (one started inside a
   plugin's call, or a release past the 5-second drain timeout) fails to load a plugin that makes its keys while

@@ -111,7 +111,9 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
             if (slot.TimeToLive != Permanent)
                 entry.Add("ttl", new NbtTag<long>("ttl", slot.TimeToLive));
 
-            this.kept[key.Identifier] = entry;
+            // An entry already kept for the identifier came after this key's value (a load the live key couldn't
+            // decode), so it stays.
+            this.kept.TryAdd(key.Identifier, entry);
         }
 
         this.Publish();
@@ -173,13 +175,15 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
         if (!this.slots.TryGetValue(key, out var slot))
             return;
 
+        // A plugin's key can share its identifier with an older key of the plugin's that's still registered here. Its
+        // first write, saved or not, hides that key's value, so it publishes.
+        var first = !slot.Written && key.Owner is not null;
+
         if (value is null || IsEmptyCollection(value))
         {
             // Erasing also drops an entry kept for the key (one its codec couldn't decode), so a reload can't bring
             // the erased value back.
-            // A first erase also hides an older key's value of the identifier, so it publishes too.
             var had = slot.Value is not null && key.IsSaved;
-            var first = !slot.Written && key.IsSaved;
             slot.Clear();
             slot.Written = true;
             var dropped = this.kept.Remove(key.Identifier);
@@ -201,12 +205,11 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
         slot.TimeToLive = timeToLive;
         slot.Encoded = encoded;
         slot.Written = true;
-        if (!key.IsSaved)
-            return;
 
-        // The value replaces any entry kept for the key.
-        this.kept.Remove(key.Identifier);
-        this.Publish();
+        // The value replaces any entry kept for the identifier, the key's own or an older key's.
+        var replaced = this.kept.Remove(key.Identifier);
+        if (key.IsSaved || first || replaced)
+            this.Publish();
     }
 
     /// <summary>
