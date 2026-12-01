@@ -1765,9 +1765,13 @@ public partial class Mob : IMob
             // Vanilla's getArmorValue floors the armour attribute, worn armour included.
             armor = (float)Math.Floor(GetAttributeValueDouble("minecraft:generic.armor") + EquipmentArmor);
             toughness = GetAttributeValue("minecraft:generic.armor_toughness") + EquipmentToughness;
-            foreach (var slot in armorSlots)
-                DamageEquipment(slot, Math.Max(1, (int)(incoming / 4)));
-            DamageEquipment(EquipmentSlot.Body, Math.Max(1, (int)(incoming / 4)));
+            // Vanilla's hurtArmor wears nothing for a hit that does no damage, such as one a species reduced to zero.
+            if (incoming > 0)
+            {
+                foreach (var slot in armorSlots)
+                    DamageEquipment(slot, Math.Max(1, (int)(incoming / 4)));
+                DamageEquipment(EquipmentSlot.Body, Math.Max(1, (int)(incoming / 4)));
+            }
         }
 
         var absorbed = 0f;

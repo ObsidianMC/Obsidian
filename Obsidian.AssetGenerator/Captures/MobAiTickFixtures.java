@@ -1540,6 +1540,11 @@ public final class MobAiTickFixtures {
             var expected = new ArrayList<net.minecraft.world.entity.LivingEntity>(mobs);
             expected.add(player);
             for (var entity : expected) {
+                // A mob the scenario killed and removed is rightly gone from the query.
+                if (entity.isRemoved()) {
+                    continue;
+                }
+
                 if (!found.contains(entity)) {
                     throw new IllegalStateException("The level's entity query doesn't find " + entity
                         + " " + when + "; it found " + found);
