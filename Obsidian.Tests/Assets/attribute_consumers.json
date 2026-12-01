@@ -956,6 +956,342 @@
       "observed": {
         "accepted": true
       }
+    },
+    {
+      "name": "zombie_baby_speed",
+      "kind": "species_speed",
+      "species": "zombie",
+      "baseMultiplier": 0.125,
+      "speedAmplifier": 0,
+      "duration": 100,
+      "observed": {
+        "baby": {
+          "base": 0.23000000417232513,
+          "value": 0.44850000924989586,
+          "modifier": {
+            "id": "minecraft:baby",
+            "amount": 0.5,
+            "operation": "add_multiplied_base"
+          },
+          "saved": false
+        },
+        "adult": {
+          "base": 0.23000000417232513,
+          "value": 0.31050000640377406,
+          "saved": false
+        }
+      }
+    },
+    {
+      "name": "husk_baby_speed",
+      "kind": "species_speed",
+      "species": "husk",
+      "observed": {
+        "baby": {
+          "base": 0.23000000417232513,
+          "value": 0.3450000062584877,
+          "modifier": {
+            "id": "minecraft:baby",
+            "amount": 0.5,
+            "operation": "add_multiplied_base"
+          },
+          "saved": false
+        },
+        "adult": {
+          "base": 0.23000000417232513,
+          "value": 0.23000000417232513,
+          "saved": false
+        }
+      }
+    },
+    {
+      "name": "drowned_baby_speed",
+      "kind": "species_speed",
+      "species": "drowned",
+      "observed": {
+        "baby": {
+          "base": 0.23000000417232513,
+          "value": 0.3450000062584877,
+          "modifier": {
+            "id": "minecraft:baby",
+            "amount": 0.5,
+            "operation": "add_multiplied_base"
+          },
+          "saved": false
+        },
+        "adult": {
+          "base": 0.23000000417232513,
+          "value": 0.23000000417232513,
+          "saved": false
+        }
+      }
+    },
+    {
+      "name": "zombie_villager_baby_speed",
+      "kind": "species_speed",
+      "species": "zombie_villager",
+      "observed": {
+        "baby": {
+          "base": 0.23000000417232513,
+          "value": 0.3450000062584877,
+          "modifier": {
+            "id": "minecraft:baby",
+            "amount": 0.5,
+            "operation": "add_multiplied_base"
+          },
+          "saved": false
+        },
+        "adult": {
+          "base": 0.23000000417232513,
+          "value": 0.23000000417232513,
+          "saved": false
+        }
+      }
+    },
+    {
+      "name": "piglin_baby_speed",
+      "kind": "species_speed",
+      "species": "piglin",
+      "baseMultiplier": 0.125,
+      "slownessAmplifier": 0,
+      "duration": 100,
+      "observed": {
+        "baby": {
+          "base": 0.3499999940395355,
+          "value": 0.3941874914094806,
+          "modifier": {
+            "id": "minecraft:baby",
+            "amount": 0.20000000298023224,
+            "operation": "add_multiplied_base"
+          },
+          "saved": false
+        },
+        "adult": {
+          "base": 0.3499999940395355,
+          "value": 0.334687491953373,
+          "saved": false
+        }
+      }
+    },
+    {
+      "name": "zombified_piglin_angry_adult_speed",
+      "kind": "species_speed",
+      "species": "zombified_piglin",
+      "baseMultiplier": 0.125,
+      "speedAmplifier": 0,
+      "duration": 100,
+      "observed": {
+        "angry": {
+          "base": 0.23000000417232513,
+          "value": 0.3780000065714121,
+          "modifier": {
+            "id": "minecraft:attacking",
+            "amount": 0.05,
+            "operation": "add_value"
+          },
+          "saved": false
+        },
+        "calm": {
+          "base": 0.23000000417232513,
+          "value": 0.31050000640377406,
+          "saved": false
+        }
+      }
+    },
+    {
+      "name": "zombified_piglin_angry_baby_speed",
+      "kind": "species_speed",
+      "species": "zombified_piglin",
+      "baby": true,
+      "observed": {
+        "angry": {
+          "base": 0.23000000417232513,
+          "value": 0.3450000062584877,
+          "saved": false
+        },
+        "calm": {
+          "base": 0.23000000417232513,
+          "value": 0.3450000062584877,
+          "saved": false
+        }
+      }
+    },
+    {
+      "name": "witch_drinking_speed",
+      "kind": "species_speed",
+      "species": "witch",
+      "seed": 23,
+      "baseSpeed": 0.3125,
+      "baseMultiplier": 0.125,
+      "speedAmplifier": 0,
+      "duration": 100,
+      "observed": {
+        "drinking": {
+          "base": 0.3125,
+          "value": 0.08437500020954758,
+          "modifier": {
+            "id": "minecraft:drinking",
+            "amount": -0.25,
+            "operation": "add_value"
+          },
+          "saved": false
+        },
+        "lastDrinkingTick": {
+          "base": 0.3125,
+          "value": 0.08437500020954758,
+          "modifier": {
+            "id": "minecraft:drinking",
+            "amount": -0.25,
+            "operation": "add_value"
+          },
+          "saved": false
+        },
+        "finished": {
+          "base": 0.3125,
+          "value": 0.4218750010477379,
+          "saved": false
+        }
+      }
+    },
+    {
+      "name": "strider_cold_speed",
+      "kind": "species_speed",
+      "species": "strider",
+      "baseMultiplier": 0.125,
+      "speedAmplifier": 0,
+      "duration": 100,
+      "observed": {
+        "cold": {
+          "base": 0.17499999701976776,
+          "value": 0.16484999685101212,
+          "modifier": {
+            "id": "minecraft:suffocating",
+            "amount": -0.3400000035762787,
+            "operation": "add_multiplied_base"
+          },
+          "saved": false
+        },
+        "warm": {
+          "base": 0.17499999701976776,
+          "value": 0.2362499965634197,
+          "saved": false
+        }
+      }
+    },
+    {
+      "name": "ravager_stunned_speed",
+      "kind": "species_speed",
+      "species": "ravager",
+      "timer": "stun",
+      "speedAmplifier": 0,
+      "duration": 100,
+      "observed": {
+        "firstTick": {
+          "base": 0.0,
+          "value": 0.0
+        },
+        "secondTick": {
+          "base": 0.0,
+          "value": 0.0
+        }
+      }
+    },
+    {
+      "name": "ravager_roaring_speed",
+      "kind": "species_speed",
+      "species": "ravager",
+      "timer": "roar",
+      "hasTarget": true,
+      "baseMultiplier": 0.125,
+      "speedAmplifier": 0,
+      "duration": 100,
+      "observed": {
+        "firstTick": {
+          "base": 0.0,
+          "value": 0.0
+        },
+        "secondTick": {
+          "base": 0.034999999999999996,
+          "value": 0.04725000011734664
+        }
+      }
+    },
+    {
+      "name": "ravager_attack_immobility",
+      "kind": "species_speed",
+      "species": "ravager",
+      "timer": "attack",
+      "observed": {
+        "firstTick": {
+          "base": 0.0,
+          "value": 0.0
+        },
+        "secondTick": {
+          "base": 0.03,
+          "value": 0.03
+        }
+      }
+    },
+    {
+      "name": "zombified_piglin_speed_on_anger_expiry",
+      "kind": "species_speed",
+      "species": "zombified_piglin",
+      "angerExpires": true,
+      "observed": {
+        "angry": {
+          "base": 0.23000000417232513,
+          "value": 0.2800000041723251,
+          "modifier": {
+            "id": "minecraft:attacking",
+            "amount": 0.05,
+            "operation": "add_value"
+          },
+          "saved": false,
+          "moveControlSpeed": 0.28
+        },
+        "calm": {
+          "base": 0.23000000417232513,
+          "value": 0.23000000417232513,
+          "saved": false,
+          "moveControlSpeed": 0.23
+        }
+      }
+    },
+    {
+      "name": "ravager_attack_recovery_while_riding",
+      "kind": "species_speed",
+      "species": "ravager",
+      "timer": "attack",
+      "riding": true,
+      "observed": {
+        "firstTick": {
+          "base": 0.0,
+          "value": 0.0
+        },
+        "secondTick": {
+          "base": 0.03,
+          "value": 0.03
+        }
+      }
+    },
+    {
+      "name": "ravager_chase_speed_from_custom_base",
+      "kind": "species_speed",
+      "species": "ravager",
+      "baseSpeed": 0.3125,
+      "hasTarget": true,
+      "speedAmplifier": 0,
+      "duration": 100,
+      "observed": {
+        "firstTick": {
+          "base": 0.31625,
+          "value": 0.3795000009424984
+        },
+        "secondTick": {
+          "base": 0.319625,
+          "value": 0.3835500009525567
+        }
+      }
     }
   ],
   "version": "26.3",

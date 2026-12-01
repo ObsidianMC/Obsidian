@@ -1,4 +1,5 @@
 using Obsidian.API.AI;
+using Obsidian.API.Inventory;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
 using Obsidian.Net.Packets.Play.Clientbound;
@@ -9,6 +10,9 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:zombie")]
 public partial class Zombie : PathfinderMob, IAgeable
 {
+    private static readonly EntityAttributeModifier BabySpeed = new("minecraft:baby", 0.5, AttributeOperation.MulBase);
+    private volatile bool isBaby;
+
     internal override float GetWalkTargetValue(Vector position) =>
         -WalkLightValue(position);
 
@@ -16,7 +20,32 @@ public partial class Zombie : PathfinderMob, IAgeable
 
     protected override bool UsesAi => true;
     protected override float DimensionScale => IsBaby ? 0.5f : 1;
-    public bool IsBaby { get; set; }
+    public bool IsBaby
+    {
+        get => isBaby;
+        set
+        {
+            isBaby = value;
+            // A modifier change can call plugins. Recheck the flag after the change without locking the callback.
+            var current = value;
+            bool applied;
+            do
+            {
+                applied = current;
+                if (applied)
+                {
+                    SetModifier(MovementSpeedAttributeKey, BabySpeed);
+                }
+                else
+                {
+                    RemoveModifier(MovementSpeedAttributeKey, BabySpeed.Id);
+                }
+                current = isBaby;
+            }
+            while (current != applied);
+        }
+    }
+
     private bool canBreakDoors;
     public bool CanBreakDoors
     {
@@ -37,7 +66,6 @@ public partial class Zombie : PathfinderMob, IAgeable
         Enum.GetValues<Obsidian.API.Inventory.EquipmentSlot>().Sum(slot => GetEquipment(slot).IsAir || GetEquipmentDropChance(slot) > 1 ? 0 : Random.Next(1, 4));
     protected internal override float AttackDamage => base.AttackDamage + GetWeaponDamage(GetEquipment(Obsidian.API.Inventory.EquipmentSlot.MainHand));
     internal override float EyeHeight => (IsBaby ? 0.93f : 1.74f) * this.AttributeScale;
-    internal override float MovementSpeed => base.MovementSpeed * (IsBaby ? 1.5f : 1);
 
     // The types a zombie-family mob's hurt-by goal alerts (see ConfigureAi): vanilla's Zombie class and its
     // subclasses but zombified piglins for a zombie; null, its own type, for a husk or zombie villager.
