@@ -6,7 +6,7 @@ The camel and the camel husk run on vanilla's camel brain (`CamelAi.cs`): swimmi
 temptation and gaze cooldowns, glancing at players, breeding, following temptation or an adult, looking around, and
 strolling, sitting, standing or waiting. Pose changes, refusal to move while sitting or changing pose (a steered camel
 that refuses keeps its rotation and gets no input), the stand-up when hurt or asked to walk, and the aging, love and
-horse steps after the move and push follow vanilla's code. `CamelBrainReplay` replays fourteen whole-camel captures
+horse steps after the move and push follow vanilla's code. `CamelBrainReplay` replays sixteen whole-camel captures
 (`camel_ticks.json`) and matches every field of every tick except what its six named exclusions leave out. These parts
 are still Obsidian's own, or not covered by those captures:
 
@@ -46,12 +46,6 @@ are still Obsidian's own, or not covered by those captures:
   - A push writes the other mob's `Motion` after the level's entity grid lock is released (`EntityGrid`
     `PushablesTouching`, `Mob.PushApart`), so it can reach a horse a plugin just moved to another level. Vanilla's
     push runs on the level's one thread.
-  - The team rules follow `EntitySelector.pushableBy`, and `camel_team_collision` checks a team made with its
-    members. Members added later, through `/team join` or `ITeam.AddEntities`, don't stick: `Team.Create` gives its
-    packet the team's own `Entities` set, and `AddEntities` clears the packet's set after sending it (`Team.cs:45`,
-    `:52`), so the team is left empty and its mobs push as if they had none.
-  - `Team.Entities` has a public setter, so a plugin can give a team a `HashSet<string>` with its own comparer, which
-    a push's team lookup then runs under the scoreboard's lock (`Scoreboard.cs:62`, `Team.cs:28`).
 - **Breeding's ending isn't vanilla's order.** `Animal.SpawnChildFromBreeding` publishes the calf to the level before
   the parents' cooldowns, the love event and the experience (`Animal.java` `finalizeSpawnChildFromBreeding`). A roll
   of 6 experience makes two orbs where vanilla's `ExperienceOrb.award` makes one. Damage doesn't end an animal's love
@@ -67,14 +61,15 @@ are still Obsidian's own, or not covered by those captures:
   `CamelBrainReplay` does the same with `Mob.TickAsync` (`CamelBrainReplay.cs:189`). The level's own steps between
   entity ticks (block and fluid ticks, random ticks, chunk ticket updates, the tick list's order after a removal) are
   in neither.
-- **What the captures don't reach.** The twelve cases stand camels on a sand floor: sitting down, refusing to move,
+- **What the captures don't reach.** The sixteen cases stand camels on a sand floor: sitting down, refusing to move,
   temptation by a cactus and standing up; a land stroll and panic after a hit; a baby following an adult; a baby
   growing up beside an adult it pushes; two camels breeding, with the baby that results; riding unsaddled and saddled,
   unsaddling and getting off; a steered camel that refuses to move while it sits and stands when the player walks;
   shallow water that's too low to swim in; hits taken whole by absorption and a lethal hit; whole-mob reloads of a
   camel and a camel husk through the entity save and load, one with an extra time to live and an unknown memory; a
-  sleeping player, put to sleep without a bed, inside a camel's box; and two camels on a team whose collision rule is
-  never, then push own team, then always.
+  sleeping player, put to sleep without a bed, inside a camel's box; two camels on a team whose collision rule is
+  never, then push own team, then always; and two camels on two teams that join them after they're made, whose rule
+  is never, then push other teams, then push own team, or always.
   Nothing checks deep water, leashing, feeding and healing, a baby growing by feeding, two passengers, a mob riding a
   camel husk, the husk's natural rider group, burning, a spawner's camel or step sounds (see
   [mob step sounds](mob-step-sounds.md)).

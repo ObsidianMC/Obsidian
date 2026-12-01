@@ -51,7 +51,8 @@ public class Scoreboard(string name, IPacketBroadcaster packetBroadcaster) : ISc
 
     /// <summary>
     /// Vanilla's <c>getTeam</c>: the server's own team that lists <paramref name="holder"/>, a score holder's name, or
-    /// null. Only reads the server's <see cref="Team"/>s, so it runs no plugin code under the lock.
+    /// null. Only reads the server's <see cref="Team"/>s, whose member sets compare names by exact string equality
+    /// whatever set a plugin gave them, so it runs no plugin code under the lock.
     /// </summary>
     internal Team? TeamOf(string holder)
     {
@@ -59,7 +60,7 @@ public class Scoreboard(string name, IPacketBroadcaster packetBroadcaster) : ISc
         {
             foreach (var team in this.Teams)
             {
-                if (team is Team { Entities: { } members } own && members.Contains(holder))
+                if (team is Team own && own.Entities.Contains(holder))
                     return own;
             }
         }

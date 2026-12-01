@@ -15,7 +15,8 @@ public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadc
     // The scoreboard's lock, so the team changes in step with the scoreboard's retirement, or its own otherwise.
     private readonly Lock gate = (scoreboard as Scoreboard)?.Gate ?? new();
 
-    private SetPlayerTeamPacket packet;
+    private HashSet<string> entities = new(StringComparer.Ordinal);
+
     public string Name { get; set; }
 
     public ChatMessage DisplayName { get; set; }
@@ -25,7 +26,23 @@ public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadc
     public ChatMessage Prefix { get; set; }
     public ChatMessage Suffix { get; set; }
 
-    public HashSet<string> Entities { get; set; }
+    /// <remarks>
+    /// Setting it doesn't tell clients. The team keeps a copy of the given names in its own set, which compares them
+    /// by exact string equality as vanilla compares score holders' names. So the given set's comparer, which may be a
+    /// plugin's, never runs when the server looks up an entity's team under the scoreboard's lock.
+    /// </remarks>
+    public HashSet<string> Entities
+    {
+        get => this.entities;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+
+            var copy = new HashSet<string>(value, StringComparer.Ordinal);
+            lock (this.gate)
+                this.entities = copy;
+        }
+    }
 
     public void Create()
     {
@@ -33,50 +50,35 @@ public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadc
         {
             this.ThrowIfRetired();
 
-            this.packet = new()
-            {
-                TeamName = this.Name,
-                TeamDisplayName = this.DisplayName,
-                NameTagVisibility = this.NameTagVisibility,
-                CollisionRule = this.CollisionRule,
-                TeamColor = this.Color,
-                TeamPrefix = this.Prefix,
-                TeamSuffix = this.Suffix,
-                Entities = this.Entities
-            };
-
-            this.packetBroadcaster.Broadcast(this.packet);
+            this.packetBroadcaster.Broadcast(this.CreationPacket());
         }
     }
 
+    /// <remarks>
+    /// Tells clients only the names that weren't on the team yet, and sends nothing when there are none.
+    /// </remarks>
     public int AddEntities(params string[] entities)
     {
         lock (this.gate)
         {
             this.ThrowIfRetired();
-            this.SetPacketMode(TeamModeOption.AddEntities);
 
-            var added = 0;
-
+            var added = new HashSet<string>();
             foreach (var entity in entities)
             {
-                if (this.Entities.Add(entity))
-                {
-                    this.packet.Entities.Add(entity);
-                    added++;
-                }
+                if (this.entities.Add(entity))
+                    added.Add(entity);
             }
 
-            this.packetBroadcaster.Broadcast(this.packet);
+            this.BroadcastMembers(TeamModeOption.AddEntities, added);
 
-            this.packet.Entities.Clear();
-
-            return added;
+            return added.Count;
         }
     }
 
     /// <remarks>
-    /// Does nothing once the scoreboard is retired.
+    /// Tells clients only the names that were on the team, and sends nothing when there are none. Does nothing once
+    /// the scoreboard is retired.
     /// </remarks>
     public int RemoveEntities(params string[] entities)
     {
@@ -85,23 +87,16 @@ public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadc
             if (this.IsRetired)
                 return 0;
 
-            this.SetPacketMode(TeamModeOption.RemoveEntities);
-
-            var removed = 0;
+            var removed = new HashSet<string>();
             foreach (var entity in entities)
             {
-                if (this.Entities.Remove(entity))
-                {
-                    this.packet.Entities.Add(entity);
-                    removed++;
-                }
+                if (this.entities.Remove(entity))
+                    removed.Add(entity);
             }
 
-            this.packetBroadcaster.Broadcast(this.packet);
+            this.BroadcastMembers(TeamModeOption.RemoveEntities, removed);
 
-            this.packet.Entities.Clear();
-
-            return removed;
+            return removed.Count;
         }
     }
 
@@ -115,9 +110,11 @@ public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadc
             if (this.IsRetired)
                 return;
 
-            this.SetPacketMode(TeamModeOption.RemoveTeam);
-
-            this.packetBroadcaster.Broadcast(this.packet);
+            this.packetBroadcaster.Broadcast(new SetPlayerTeamPacket
+            {
+                TeamName = this.Name,
+                Mode = TeamModeOption.RemoveTeam
+            });
 
             this.scoreboard.Teams.Remove(this);
         }
@@ -129,20 +126,8 @@ public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadc
         {
             this.ThrowIfRetired();
 
-            this.packet = new()
-            {
-                TeamName = this.Name,
-                Mode = TeamModeOption.UpdateTeam,
-                TeamDisplayName = this.DisplayName,
-                NameTagVisibility = this.NameTagVisibility,
-                CollisionRule = this.CollisionRule,
-                TeamColor = this.Color,
-                TeamPrefix = this.Prefix,
-                TeamSuffix = this.Suffix,
-                Entities = this.Entities
-            };
-
-            this.packetBroadcaster.Broadcast(this.packet);
+            // Vanilla's change packet carries the team's settings but not its members.
+            this.packetBroadcaster.Broadcast(this.SettingsPacket(TeamModeOption.UpdateTeam, []));
         }
     }
 
@@ -154,25 +139,38 @@ public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadc
             throw new InvalidOperationException("The team's scoreboard's plugin unloaded.");
     }
 
-    private void SetPacketMode(TeamModeOption mode) => this.packet.Mode = mode;
+    // A packet of its own for each change: the broadcaster may hold on to it after returning, so it's never changed
+    // after it's sent.
+    private void BroadcastMembers(TeamModeOption mode, HashSet<string> members)
+    {
+        if (members.Count == 0)
+            return;
+
+        this.packetBroadcaster.Broadcast(new SetPlayerTeamPacket
+        {
+            TeamName = this.Name,
+            Mode = mode,
+            Entities = members
+        });
+    }
+
+    private SetPlayerTeamPacket SettingsPacket(TeamModeOption mode, HashSet<string> members) => new()
+    {
+        TeamName = this.Name,
+        Mode = mode,
+        TeamDisplayName = this.DisplayName,
+        NameTagVisibility = this.NameTagVisibility,
+        CollisionRule = this.CollisionRule,
+        TeamColor = this.Color,
+        TeamPrefix = this.Prefix,
+        TeamSuffix = this.Suffix,
+        Entities = members
+    };
 
     /// <summary>A packet creating the team as it is now, for players who join after it was created.</summary>
     internal SetPlayerTeamPacket CreationPacket()
     {
         lock (this.gate)
-        {
-            return new()
-            {
-                TeamName = this.Name,
-                Mode = TeamModeOption.CreateTeam,
-                TeamDisplayName = this.DisplayName,
-                NameTagVisibility = this.NameTagVisibility,
-                CollisionRule = this.CollisionRule,
-                TeamColor = this.Color,
-                TeamPrefix = this.Prefix,
-                TeamSuffix = this.Suffix,
-                Entities = [.. this.Entities]
-            };
-        }
+            return this.SettingsPacket(TeamModeOption.CreateTeam, [.. this.entities]);
     }
 }
