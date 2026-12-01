@@ -11,7 +11,7 @@ namespace Obsidian.Entities;
 public partial class Zombie : PathfinderMob, IAgeable
 {
     private static readonly EntityAttributeModifier BabySpeed = new("minecraft:baby", 0.5, AttributeOperation.MulBase);
-    private bool isBaby;
+    private volatile bool isBaby;
 
     internal override float GetWalkTargetValue(Vector position) =>
         -WalkLightValue(position);
@@ -26,14 +26,23 @@ public partial class Zombie : PathfinderMob, IAgeable
         set
         {
             isBaby = value;
-            if (value)
+            // A modifier change can call plugins. Recheck the flag after the change without locking the callback.
+            var current = value;
+            bool applied;
+            do
             {
-                SetModifier(MovementSpeedAttributeKey, BabySpeed);
+                applied = current;
+                if (applied)
+                {
+                    SetModifier(MovementSpeedAttributeKey, BabySpeed);
+                }
+                else
+                {
+                    RemoveModifier(MovementSpeedAttributeKey, BabySpeed.Id);
+                }
+                current = isBaby;
             }
-            else
-            {
-                RemoveModifier(MovementSpeedAttributeKey, BabySpeed.Id);
-            }
+            while (current != applied);
         }
     }
 

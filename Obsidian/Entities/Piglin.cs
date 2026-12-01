@@ -14,7 +14,7 @@ namespace Obsidian.Entities;
 public sealed partial class Piglin : PathfinderMob, IAgeable
 {
     private static readonly EntityAttributeModifier BabySpeed = new("minecraft:baby", 0.2f, AttributeOperation.MulBase);
-    private bool isBaby;
+    private volatile bool isBaby;
 
     internal override float GetWalkTargetValue(Vector position) =>
         -WalkLightValue(position);
@@ -25,14 +25,23 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         set
         {
             isBaby = value;
-            if (value)
+            // A modifier change can call plugins. Recheck the flag after the change without locking the callback.
+            var current = value;
+            bool applied;
+            do
             {
-                SetModifier(MovementSpeedAttributeKey, BabySpeed);
+                applied = current;
+                if (applied)
+                {
+                    SetModifier(MovementSpeedAttributeKey, BabySpeed);
+                }
+                else
+                {
+                    RemoveModifier(MovementSpeedAttributeKey, BabySpeed.Id);
+                }
+                current = isBaby;
             }
-            else
-            {
-                RemoveModifier(MovementSpeedAttributeKey, BabySpeed.Id);
-            }
+            while (current != applied);
         }
     }
 

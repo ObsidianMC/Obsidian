@@ -165,10 +165,6 @@ public sealed partial class Witch : PathfinderMob
         {
             SetModifier(MovementSpeedAttributeKey, DrinkingSpeed);
         }
-        else
-        {
-            RemoveModifier(MovementSpeedAttributeKey, DrinkingSpeed.Id);
-        }
     }
 }
 

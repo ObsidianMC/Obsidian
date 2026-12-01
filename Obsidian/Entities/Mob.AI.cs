@@ -1249,6 +1249,7 @@ public partial class Mob : IMob
                 navigator.CompleteTick();
             }
             TickBrain();
+            TickSpeciesAi();
             MoveControl.Tick();
             TickLook();
         }
@@ -1276,32 +1277,38 @@ public partial class Mob : IMob
         var travels = Vehicle is null && !clientControlled && (aiEnabled || SteeringPlayer is not null);
         var position = travels ? Travel() : Position;
         LastPosition = oldPosition;
+        bool movementAccepted;
         if (clientControlled)
         {
-            if (clientMove is not null && !clientMob!.ApplyClientMovement(clientMove))
-                return;
+            movementAccepted = clientMove is null || clientMob!.ApplyClientMovement(clientMove);
             if (clientMove is null)
                 BoundingBox = Dimension.CreateBBFromPosition(Position);
         }
         else
         {
-            if (Level is AbstractLevel level && !level.TryMoveEntity(this, oldPosition, position))
+            movementAccepted = Level is not AbstractLevel level || level.TryMoveEntity(this, oldPosition, position);
+            if (movementAccepted)
+            {
+                Position = position;
+                BoundingBox = Dimension.CreateBBFromPosition(position);
+            }
+            else
             {
                 Motion = VectorD.Zero;
                 NavigationBackend.Stop();
-                return;
             }
-
-            Position = position;
-            BoundingBox = Dimension.CreateBBFromPosition(position);
         }
 
         // Vanilla refreshes frost after travel, so this tick's freeze penalty applies to the next control tick.
-        if (usesBaseMovementSpeed)
+        if (movementAccepted && usesBaseMovementSpeed)
             UpdateFrostMovementModifier();
 
-        await AfterTravelAsync();
-        if (IsRemoved)
+        // Species finish their movement step even if the level rejects the new position.
+        if (!IsRemoved)
+        {
+            await AfterTravelAsync();
+        }
+        if (!movementAccepted || IsRemoved)
             return;
 
         PositionPassengers();
@@ -1324,6 +1331,9 @@ public partial class Mob : IMob
 
     /// <summary>Updates species state that takes effect after the mob's movement step.</summary>
     private protected virtual ValueTask AfterTravelAsync() => default;
+
+    /// <summary>Updates species AI state after navigation and before the movement controls.</summary>
+    private protected virtual void TickSpeciesAi() { }
 
     // Vanilla's customServerAiStep, where a brain mob ticks its brain and then picks its activity: after navigation,
     // before the controls. A mob without a brain still expires the memories plugins registered on it.

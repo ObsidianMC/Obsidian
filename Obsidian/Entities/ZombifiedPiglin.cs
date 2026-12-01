@@ -103,21 +103,21 @@ public sealed partial class ZombifiedPiglin : Zombie
             await BecomeAngryAsync(source, TargetReason.HurtBy);
     }
 
+    private protected override void TickSpeciesAi()
+    {
+        var attribute = MovementSpeedAttributeKey;
+        if (AngerTicks <= 0)
+        {
+            RemoveModifier(attribute, AttackSpeed.Id);
+        }
+        else if (!IsBaby && !HasModifier(attribute, AttackSpeed.Id))
+        {
+            SetModifier(attribute, AttackSpeed);
+        }
+    }
+
     protected override async ValueTask TickMobAsync()
     {
-        if (AiEnabled)
-        {
-            var attribute = MovementSpeedAttributeKey;
-            if (AngerTicks <= 0)
-            {
-                RemoveModifier(attribute, AttackSpeed.Id);
-            }
-            else if (!IsBaby && !HasModifier(attribute, AttackSpeed.Id))
-            {
-                SetModifier(attribute, AttackSpeed);
-            }
-        }
-
         if (AngerTicks <= 0)
             return;
 

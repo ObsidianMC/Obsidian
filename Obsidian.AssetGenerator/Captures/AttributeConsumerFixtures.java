@@ -31,6 +31,7 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -344,6 +345,10 @@ public final class AttributeConsumerFixtures {
                 var speed = mob.getAttribute(Attributes.MOVEMENT_SPEED);
                 configureWalkingSpeed(input, mob, speed);
                 mob.setBaby(flag(input, "baby"));
+                if (flag(input, "angerExpires")) {
+                    return captureAngerExpiry(level, mob, speed);
+                }
+
                 var aiStep = ZombifiedPiglin.class.getDeclaredMethod("customServerAiStep", ServerLevel.class);
                 aiStep.setAccessible(true);
 
@@ -416,12 +421,51 @@ public final class AttributeConsumerFixtures {
                     timer.setInt(mob, 1);
                 }
 
-                mob.aiStep();
-                result.add("firstTick", observeSpeed(speed, null));
-                mob.aiStep();
-                result.add("secondTick", observeSpeed(speed, null));
+                var riding = flag(input, "riding");
+                if (riding) {
+                    var vehicle = EntityTypes.COW.create(level, EntitySpawnReason.COMMAND);
+                    vehicle.setPos(ORIGIN);
+                    if (!mob.startRiding(vehicle, true, false)) {
+                        throw new IllegalStateException("Ravager did not board its vehicle");
+                    }
+                }
+                for (var phase : new String[] {"firstTick", "secondTick"}) {
+                    if (riding) {
+                        mob.rideTick();
+                    } else {
+                        mob.aiStep();
+                    }
+                    result.add(phase, observeSpeed(speed, null));
+                }
             }
             default -> throw new IllegalArgumentException("Unknown species " + species);
+        }
+        return result;
+    }
+
+    private static JsonObject captureAngerExpiry(ServerLevel level, ZombifiedPiglin mob, AttributeInstance speed)
+        throws ReflectiveOperationException {
+        mob.setPos(ORIGIN);
+        mob.removeFreeWill();
+        var aiStep = Mob.class.getDeclaredMethod("serverAiStep");
+        aiStep.setAccessible(true);
+        var destination = ORIGIN.add(2, 0, 0);
+        var levelData = level.getServer().getWorldData().overworldData();
+        var initialTime = level.getGameTime();
+        mob.setTimeToRemainAngry(1);
+
+        var result = new JsonObject();
+        try {
+            for (var phase : new String[] {"angry", "calm"}) {
+                mob.getMoveControl().setWantedPosition(destination.x, destination.y, destination.z, 1);
+                aiStep.invoke(mob);
+                var observed = observeSpeed(speed, "attacking");
+                observed.addProperty("moveControlSpeed", mob.getSpeed());
+                result.add(phase, observed);
+                levelData.setGameTime(initialTime + 1);
+            }
+        } finally {
+            levelData.setGameTime(initialTime);
         }
         return result;
     }

@@ -1233,6 +1233,48 @@
       }
     },
     {
+      "name": "zombified_piglin_speed_on_anger_expiry",
+      "kind": "species_speed",
+      "species": "zombified_piglin",
+      "angerExpires": true,
+      "observed": {
+        "angry": {
+          "base": 0.23000000417232513,
+          "value": 0.2800000041723251,
+          "modifier": {
+            "id": "minecraft:attacking",
+            "amount": 0.05,
+            "operation": "add_value"
+          },
+          "saved": false,
+          "moveControlSpeed": 0.28
+        },
+        "calm": {
+          "base": 0.23000000417232513,
+          "value": 0.23000000417232513,
+          "saved": false,
+          "moveControlSpeed": 0.23
+        }
+      }
+    },
+    {
+      "name": "ravager_attack_recovery_while_riding",
+      "kind": "species_speed",
+      "species": "ravager",
+      "timer": "attack",
+      "riding": true,
+      "observed": {
+        "firstTick": {
+          "base": 0.0,
+          "value": 0.0
+        },
+        "secondTick": {
+          "base": 0.03,
+          "value": 0.03
+        }
+      }
+    },
+    {
       "name": "ravager_chase_speed_from_custom_base",
       "kind": "species_speed",
       "species": "ravager",

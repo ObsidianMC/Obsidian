@@ -244,7 +244,11 @@ public sealed partial class Strider : FarmAnimal, IItemSteerable
     protected override void ReadAdditionalSave(NbtCompound tag)
     {
         cold = tag.TryGetBool("Suffocating", out var saved) && saved;
-        UpdateColdSpeed(cold);
+        if (cold)
+        {
+            SetModifier(MovementSpeedAttributeKey, ColdSpeed);
+        }
+
         boostDuration = tag.TryGetNumber<int>("ObsidianBoostDuration", out var duration) ? Math.Clamp(duration, 0, 980) : 0;
         boostTicks = tag.TryGetNumber<int>("ObsidianBoostTicks", out var ticks) ? Math.Clamp(ticks, 0, boostDuration) : 0;
     }

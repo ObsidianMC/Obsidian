@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -72,6 +73,47 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
         }
 
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+    }
+
+    [Fact]
+    public async Task BabySpeedFollowsTheLastAgeWrite()
+    {
+        const string modifierId = "minecraft:baby";
+        await using var context = TestServerFactory.CreateServer($"baby-speed-writes-{Guid.NewGuid():N}");
+        var zombie = new AgeChangeZombie { Level = context.World };
+        zombie.BeforeAttributeLookup = () => zombie.IsBaby = false;
+
+        // Interrupt the first write between publishing its flag and applying its modifier.
+        zombie.IsBaby = true;
+
+        Assert.False(zombie.IsBaby);
+        Assert.False(zombie.HasModifier(MovementSpeed, modifierId));
+    }
+
+    [Fact]
+    public async Task ReloadKeepsPermanentSpeedModifiersOnIdleMobs()
+    {
+        await using var context = TestServerFactory.CreateServer($"saved-mob-speed-{Guid.NewGuid():N}");
+        var world = context.World;
+        var cases = new[]
+        {
+            (EntityType.Witch, "minecraft:drinking"),
+            (EntityType.Strider, "minecraft:suffocating")
+        };
+        Assert.All(cases, entry =>
+        {
+            var (type, modifierId) = entry;
+            var mob = CreateMob<Mob>(world, type, Origin);
+            mob.MobBitMask |= MobBitmask.NoAi;
+            Assert.True(mob.SetAttributeModifier(MovementSpeed, modifierId, 0.125, AttributeOperation.Add));
+            var speed = mob.GetAttributeValueDouble(MovementSpeed);
+
+            var restored = CreateMob<Mob>(world, type, Origin);
+            restored.ReadSave(SaveMob(mob));
+
+            Assert.True(restored.HasModifier(MovementSpeed, modifierId), $"{type} lost {modifierId} on load");
+            Assert.Equal(speed, restored.GetAttributeValueDouble(MovementSpeed));
+        });
     }
 
     private static async Task<List<string>> ReplayAsync(RealServerContext context, Chunk chunk, ServerPlayer player,
@@ -335,12 +377,8 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
         await cow.TickAsync();
         Check("hiddenResumed", cow);
 
-        using var writer = new RawNbtWriter("");
-        cow.WriteSave(writer, writeCompound: false);
-        writer.EndCompound();
-        var saved = Assert.IsType<NbtCompound>(NbtReader.ReadTag(writer.Data, true, out _));
         var restored = Assert.IsType<Cow>(EntitySpawner.CreateMob(world, EntityType.Cow));
-        restored.ReadSave(saved);
+        restored.ReadSave(SaveMob(cow));
         Check("restored", restored);
 
         Assert.True(VanillaAttributes.TryGetProtocolId(MovementSpeed, out var protocolId));
@@ -392,13 +430,7 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
             switch ((object)mob)
             {
                 case ZombifiedPiglin piglin:
-                    piglin.IsBaby = Flag(scenario, "baby");
-                    piglin.AngerTicks = 40;
-                    await piglin.TickAsync();
-                    Check("angry", "minecraft:attacking");
-                    piglin.AngerTicks = 0;
-                    await piglin.TickAsync();
-                    Check("calm", "minecraft:attacking");
+                    await ReplayAngerSpeedAsync(piglin, scenario, observed, differences);
                     break;
                 case Zombie or Piglin:
                     var ageable = (IAgeable)mob;
@@ -441,20 +473,7 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
                     }
                     break;
                 case Ravager ravager:
-                    if (Flag(scenario, "hasTarget"))
-                    {
-                        ravager.AttackTarget = CreateMob<Cow>(world, EntityType.Cow, Origin + new VectorD(3, 0, 0));
-                    }
-
-                    if (scenario.TryGetProperty("timer", out var timer))
-                    {
-                        SetRavagerTimer(ravager, timer.GetString() + "Ticks", 1);
-                    }
-
-                    await ravager.TickAsync();
-                    Check("firstTick");
-                    await ravager.TickAsync();
-                    Check("secondTick");
+                    await ReplayRavagerSpeedAsync(world, ravager, scenario, observed, differences);
                     break;
             }
         }
@@ -462,6 +481,84 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
         {
             await world.DestroyEntityAsync(mob);
         }
+    }
+
+    private static async Task ReplayAngerSpeedAsync(
+        ZombifiedPiglin piglin, JsonElement scenario, JsonElement observed, List<string> differences)
+    {
+        var expires = Flag(scenario, "angerExpires");
+        var destination = Origin + new VectorD(2, 0, 0);
+        piglin.IsBaby = Flag(scenario, "baby");
+        piglin.AngerTicks = expires ? 2 : 40;
+        foreach (var phase in new[] { "angry", "calm" })
+        {
+            if (expires)
+            {
+                piglin.MoveControl.MoveTo(destination, 1);
+            }
+            else if (phase == "calm")
+            {
+                piglin.AngerTicks = 0;
+            }
+
+            await piglin.TickAsync();
+
+            var row = observed.GetProperty(phase);
+            CompareSpeciesSpeed(piglin, phase, "minecraft:attacking", row, differences);
+            if (row.TryGetProperty("moveControlSpeed", out var controlSpeed))
+            {
+                Compare($"{phase} move control speed", controlSpeed.GetSingle(), piglin.MoveControl.Speed, differences);
+            }
+        }
+    }
+
+    private static async Task ReplayRavagerSpeedAsync(
+        World world, Ravager ravager, JsonElement scenario, JsonElement observed, List<string> differences)
+    {
+        if (Flag(scenario, "hasTarget"))
+        {
+            ravager.AttackTarget = CreateMob<Cow>(world, EntityType.Cow, Origin + new VectorD(3, 0, 0));
+        }
+
+        if (scenario.TryGetProperty("timer", out var timer))
+        {
+            SetRavagerTimer(ravager, timer.GetString() + "Ticks", 1);
+        }
+
+        if (!Flag(scenario, "riding"))
+        {
+            await TickRavagerAsync(ravager, "firstTick", observed, differences);
+            await TickRavagerAsync(ravager, "secondTick", observed, differences);
+            return;
+        }
+
+        var vehicle = CreateMob<Cow>(world, EntityType.Cow, Origin);
+        Assert.True(world.TryAddEntity(vehicle));
+        try
+        {
+            Assert.True(ravager.Ride(vehicle, force: true));
+            // A passenger skips travel but still commits its position. An absent region rejects that commit.
+            var rejectedPosition = Origin + new VectorD(Region.CubicRegionSize * 16, 0, 0);
+            Assert.Null(world.GetRegionForLocation(rejectedPosition));
+            ravager.Position = rejectedPosition;
+            await TickRavagerAsync(ravager, "firstTick", observed, differences);
+
+            ravager.Position = Origin;
+            await TickRavagerAsync(ravager, "secondTick", observed, differences);
+        }
+        finally
+        {
+            ravager.Position = Origin;
+            ravager.LeaveVehicle();
+            await world.DestroyEntityAsync(vehicle);
+        }
+    }
+
+    private static async Task TickRavagerAsync(
+        Ravager ravager, string phase, JsonElement observed, List<string> differences)
+    {
+        await ravager.TickAsync();
+        CompareSpeciesSpeed(ravager, phase, null, observed.GetProperty(phase), differences);
     }
 
     private static void CompareSpeciesSpeed(
@@ -532,6 +629,14 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
 
     private static void SetRavagerTimer(Ravager ravager, string field, int ticks) =>
         typeof(Ravager).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(ravager, ticks);
+
+    private static NbtCompound SaveMob(Mob mob)
+    {
+        using var writer = new RawNbtWriter("");
+        mob.WriteSave(writer, writeCompound: false);
+        writer.EndCompound();
+        return Assert.IsType<NbtCompound>(NbtReader.ReadTag(writer.Data, true, out _));
+    }
 
     private static void ConfigureWalkingSpeed(Mob mob, JsonElement scenario)
     {
@@ -737,6 +842,22 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
     private sealed class ShadowSpeedCow : Cow
     {
         private new float MovementSpeed => 1;
+    }
+
+    private sealed class AgeChangeZombie : Zombie
+    {
+        internal Action? BeforeAttributeLookup { get; set; }
+
+        protected override ConcurrentDictionary<string, double> Attributes
+        {
+            get
+            {
+                var before = BeforeAttributeLookup;
+                BeforeAttributeLookup = null;
+                before?.Invoke();
+                return base.Attributes;
+            }
+        }
     }
 
     private static void SetAttribute(Entity entity, string attribute, double value)

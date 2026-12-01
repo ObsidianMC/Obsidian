@@ -15,6 +15,12 @@ through subclasses. The vanilla references below are paths within the 26.3 decom
 
 - Obsidian saves a witch's drink progress and a strider's last cold state in entity tags. Those tags rebuild the
   transient modifiers during load. Vanilla determines both states anew during gameplay after load.
+- Disabling AI clears the attack target in [Mob.AI.cs](../../Obsidian/Entities/Mob.AI.cs#L1209), so a NoAI ravager with a target blends toward 0.30. Vanilla keeps the target and blends toward 0.35 (`Mob.java:1307`, `Ravager.java:136–145`).
+- The witch decides whether to drink before hazards apply damage in [Mob.AI.cs](../../Obsidian/Entities/Mob.AI.cs#L1196). Vanilla's decision uses health after that tick's hazards (`LivingEntity.java:410–453`, `Witch.java:112–180`).
+- The strider checks the current box's lava contact and skips the check on death ticks in [Strider.cs](../../Obsidian/Entities/Strider.cs#L75). Vanilla checks the stored fluid height before the base tick refreshes it (`Strider.java:302–321`, `Entity.java:553–556`).
+- The ravager breaks leaves from projected motion every five AI ticks in [Ravager.cs](../../Obsidian/Entities/Ravager.cs#L99). Vanilla reacts to horizontal collision after movement and can jump if it breaks no leaves (`Ravager.java:147–164`).
+- The zombified piglin counts down `AngerTicks`, and the loader reads the legacy anger duration in [Mob.Persistence.cs](../../Obsidian/Entities/Mob.Persistence.cs#L465). Vanilla saves and reads the absolute `anger_end_time` deadline (`NeutralMob.java:39–54,112–119`).
+- A custom zombie or piglin subclass that adds the movement attribute after setting `IsBaby` misses the baby modifier because [SetModifier](../../Obsidian/Entities/Entity.Attributes.cs#L112) skips missing attributes (`Zombie.java:199–207`, `Piglin.java:237–246`).
 - Mob armour knockback resistance is summed outside the attribute map, so a total multiplier on armour is evaluated against zero ([CombatEffects.cs](../../Obsidian/Entities/CombatEffects.cs)).
 - Default damage knockback skips vanilla's direction reroll for non-melee hits, such as a vertical projectile ([Mob.AI.cs](../../Obsidian/Entities/Mob.AI.cs)).
 - Converting a mob to another type, such as shearing a mooshroom into a cow, loses active effects that vanilla copies.
