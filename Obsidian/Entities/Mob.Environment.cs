@@ -157,6 +157,11 @@ public partial class Mob
     protected internal virtual float VoicePitch =>
         (Random.NextSingle() - Random.NextSingle()) * 0.2f + (this is IAgeable { IsBaby: true } ? 1.5f : 1);
 
+    /// <summary>
+    /// The kind of sound a hurt mob plays, vanilla's <c>getHurtSound</c>: <c>hurt</c> unless a species picks another.
+    /// </summary>
+    private protected virtual string HurtSoundKind => "hurt";
+
     protected internal virtual void PlayMobSound(string kind)
     {
         // Vanilla's Mob.playHurtSound puts the ambient sound off for its interval, even for a silent mob.
@@ -178,7 +183,13 @@ public partial class Mob
         if (blockDamage && Level is AbstractLevel world)
         {
             var pitch = (Random.NextSingle() - Random.NextSingle()) * 0.2f + (baby ? 1.5f : 1);
-            LevelSounds.Play(world, Position, $"minecraft:entity.{SoundName}.hurt", MobSoundCategory, SoundVolume, pitch);
+            LevelSounds.Play(
+                world,
+                Position,
+                $"minecraft:entity.{SoundName}.{HurtSoundKind}",
+                MobSoundCategory,
+                SoundVolume,
+                pitch);
             return;
         }
 
@@ -187,7 +198,8 @@ public partial class Mob
         // Vanilla's makeSound and playHurtSound play the voice at the mob's own volume; its other sounds at full.
         var voice = kind is "hurt" or "death";
         var voicePitch = VoicePitch;
-        QueueSound($"minecraft:entity.{name}.{kind}{small}", voice ? SoundVolume : 1, voicePitch);
+        var sound = kind == "hurt" ? HurtSoundKind : kind;
+        QueueSound($"minecraft:entity.{name}.{sound}{small}", voice ? SoundVolume : 1, voicePitch);
     }
 
     /// <summary>

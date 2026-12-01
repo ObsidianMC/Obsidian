@@ -266,11 +266,12 @@ internal static class AnimalBehaviors
 }
 
 /// <summary>
-/// Vanilla's <c>AnimalPanic</c>: after a hit of a panic-causing damage type, or while it already panics, the mob runs
-/// for 100 to 120 ticks to random positions within 5 blocks across and 4 up or down, picking a new one whenever it
-/// stops moving. The run time is drawn from the level's random and each position from the mob's.
+/// Vanilla's <c>AnimalPanic</c>: after a hit of a damage type in <paramref name="panicCauses"/> (vanilla's
+/// <c>minecraft:panic_causes</c> unless a species names another tag), or while it already panics, the mob runs for 100
+/// to 120 ticks to random positions within 5 blocks across and 4 up or down, picking a new one whenever it stops
+/// moving. The run time is drawn from the level's random and each position from the mob's.
 /// </summary>
-internal class AnimalPanicBehavior(float speed) : TimedBehavior(
+internal class AnimalPanicBehavior(float speed, string panicCauses = PanicGoal.PanicCauses) : TimedBehavior(
     "animal_panic",
     [(VanillaMemories.IsPanicking, MemoryState.Registered), (VanillaMemories.HurtBy, MemoryState.Registered)],
     100,
@@ -278,7 +279,7 @@ internal class AnimalPanicBehavior(float speed) : TimedBehavior(
 {
     protected override bool CanStart(in BrainContext context)
     {
-        if (context.Memories.TryGet(VanillaMemories.HurtBy, out var hurtBy) && CausesPanic(hurtBy.Type))
+        if (context.Memories.TryGet(VanillaMemories.HurtBy, out var hurtBy) && this.CausesPanic(hurtBy.Type))
             return true;
 
         return context.Memories.Has(VanillaMemories.IsPanicking);
@@ -305,10 +306,9 @@ internal class AnimalPanicBehavior(float speed) : TimedBehavior(
 
     protected override void Finish(in BrainContext context) => context.Memories.Erase(VanillaMemories.IsPanicking);
 
-    // Vanilla's DamageTypeTags.PANIC_CAUSES.
-    private static bool CausesPanic(string damageType) =>
+    private bool CausesPanic(string damageType) =>
         CodecRegistry.DamageType.All.TryGetValue(damageType, out var damage)
-        && TagsRegistry.Contains("damage_type", PanicGoal.PanicCauses, damage.Id);
+        && TagsRegistry.Contains("damage_type", panicCauses, damage.Id);
 }
 
 /// <summary>
@@ -337,9 +337,10 @@ internal sealed class LookAtTargetBehavior(int minDuration, int maxDuration) : T
 /// <summary>
 /// Vanilla's <c>MoveToTargetSink</c>: walks the mob to its walk target along a path, finding a new one when the
 /// target moves more than two blocks. A target it can't find a path to is dropped; one it got stuck on makes it wait a
-/// time drawn from the level's random before it tries again.
+/// time drawn from the level's random before it tries again. A species' <paramref name="refuses"/> keeps it from
+/// starting, checked before anything else, as the armadillo's override does while it's scared.
 /// </summary>
-internal sealed class MoveToTargetBehavior() : TimedBehavior(
+internal sealed class MoveToTargetBehavior(Func<Mob, bool>? refuses = null) : TimedBehavior(
     "move_to_target",
     [
         (VanillaMemories.CantReachWalkTargetSince, MemoryState.Registered),
@@ -359,6 +360,9 @@ internal sealed class MoveToTargetBehavior() : TimedBehavior(
 
     protected override bool CanStart(in BrainContext context)
     {
+        if (refuses is not null && refuses(context.Mob))
+            return false;
+
         if (this.remainingCooldown > 0)
         {
             this.remainingCooldown--;
@@ -668,11 +672,12 @@ internal sealed class RandomLookAroundBehavior(int minInterval, int maxInterval,
 
 /// <summary>
 /// Vanilla's <c>AnimalMakeLove</c>: an animal in love finds the nearest visible partner of a type it can mate with,
-/// and the two lock gazes and walk to each other. Between 60 and 109 ticks later, a time drawn from the mob's random,
-/// the pair breeds once within 3 blocks; it stops if either panics, the partner can't mate or goes out of sight, or
-/// that time passes.
+/// and the two lock gazes and walk to each other, each stopping within <paramref name="closeEnoughDistance"/> blocks of
+/// the other (vanilla's default of 2 unless a species names another). Between 60 and 109 ticks later, a time drawn from
+/// the mob's random, the pair breeds once within 3 blocks; it stops if either panics, this animal falls out of love,
+/// the partner can't mate or goes out of sight, or that time passes.
 /// </summary>
-internal sealed class AnimalMakeLoveBehavior(EntityType partnerType) : TimedBehavior(
+internal sealed class AnimalMakeLoveBehavior(EntityType partnerType, int closeEnoughDistance = 2) : TimedBehavior(
     "animal_make_love",
     [
         (VanillaMemories.VisibleMobs, MemoryState.Present),
@@ -686,8 +691,6 @@ internal sealed class AnimalMakeLoveBehavior(EntityType partnerType) : TimedBeha
 {
     private const float Speed = 1.0f;
 
-    private const int CloseEnoughDistance = 2;
-
     private long spawnChildAt;
 
     protected override bool CanStart(in BrainContext context) =>
@@ -699,7 +702,7 @@ internal sealed class AnimalMakeLoveBehavior(EntityType partnerType) : TimedBeha
         var partner = this.FindPartner(context, animal)!;
         animal.MemoryStore.Set(VanillaMemories.BreedTarget, partner);
         partner.MemoryStore.Set(VanillaMemories.BreedTarget, animal);
-        AnimalBehaviors.LockGazeAndWalkToEachOther(animal, partner, Speed, CloseEnoughDistance);
+        AnimalBehaviors.LockGazeAndWalkToEachOther(animal, partner, Speed, closeEnoughDistance);
         this.spawnChildAt = context.GameTime + 60 + animal.Random.Next(50);
     }
 
@@ -708,7 +711,9 @@ internal sealed class AnimalMakeLoveBehavior(EntityType partnerType) : TimedBeha
         if (Partner(context) is not Animal partner || context.Mob is not Animal animal)
             return false;
 
+        // Vanilla's canMate also asks that this animal is still in love.
         return Present(animal, partner)
+            && animal.LoveTicks > 0
             && animal.CanMateWith(partner)
             && context.Memories.TryGet(VanillaMemories.VisibleMobs, out var visible)
             && visible.Contains(partner)
@@ -723,7 +728,7 @@ internal sealed class AnimalMakeLoveBehavior(EntityType partnerType) : TimedBeha
         if (Partner(context) is not Animal partner || !Present(animal, partner))
             return;
 
-        AnimalBehaviors.LockGazeAndWalkToEachOther(animal, partner, Speed, CloseEnoughDistance);
+        AnimalBehaviors.LockGazeAndWalkToEachOther(animal, partner, Speed, closeEnoughDistance);
         if ((partner.Position - animal.Position).MagnitudeSquared() >= 9 || context.GameTime < this.spawnChildAt)
             return;
 
