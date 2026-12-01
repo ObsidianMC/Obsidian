@@ -77,20 +77,24 @@ public class AgeableMob : PathfinderMob, IAgeable, IAgeLockable
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand) =>
         await AgeLocks.TryToggleAsync(this, player, hand) || await base.InteractAsync(player, hand);
 
-    protected override ValueTask TickMobAsync()
+    // Vanilla's AgeableMob.aiStep, after LivingEntity's (its move and push): a living baby grows unless its age is
+    // locked, a living adult's breeding cooldown runs out, and the age lock's particles go on until the mob is removed.
+    private protected override async ValueTask AfterTravelAsync()
     {
-        // Vanilla's AgeableMob.aiStep: a baby grows unless its age is locked; an adult's breeding cooldown runs out.
-        var wasBaby = IsBaby;
-        if (CanAgeUp)
-            Age++;
-        else if (Age > 0)
-            Age--;
+        await base.AfterTravelAsync();
+        if (Alive)
+        {
+            var wasBaby = IsBaby;
+            if (CanAgeUp)
+                Age++;
+            else if (Age > 0)
+                Age--;
 
-        if (wasBaby != IsBaby)
-            SynchronizeMetadata();
+            if (wasBaby != IsBaby)
+                SynchronizeMetadata();
+        }
 
         AgeLocks.Tick(this, this);
-        return base.TickMobAsync();
     }
 
     public override void Write(INetStreamWriter writer)

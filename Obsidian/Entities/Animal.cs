@@ -34,17 +34,28 @@ public class Animal : AgeableMob
     internal virtual ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand, bool secondaryAction) =>
         FeedAsync(player, hand);
 
-    protected override async ValueTask TickMobAsync()
+    // Animal.aiStep, after AgeableMob's: love ends for an animal that isn't of breeding age, and otherwise counts down,
+    // dead or alive. Every tenth tick vanilla adds a heart particle at a spot drawn from the mob's random (three
+    // gaussians for its speed, then three doubles for its position), which a server level sends no one.
+    private protected override async ValueTask AfterTravelAsync()
     {
-        await base.TickMobAsync();
-        if (LoveTicks > 0)
-        {
-            LoveTicks--;
-            if (LoveTicks % 10 == 0)
-                SendEntityEvent(18);
-        }
+        await base.AfterTravelAsync();
         if (Age != 0)
             LoveTicks = 0;
+        if (LoveTicks <= 0)
+            return;
+
+        LoveTicks--;
+        if (LoveTicks % 10 != 0)
+            return;
+
+        if (Random is MobRandom random)
+        {
+            for (var draw = 0; draw < 3; draw++)
+                random.NextGaussian();
+        }
+        for (var draw = 0; draw < 3; draw++)
+            Random.NextDouble();
     }
 
     /// <summary>
@@ -92,9 +103,20 @@ public class Animal : AgeableMob
         if (!CanBreed || !CanMateWith(mate) || mate.Level != Level || !IsInRange(mate, 3))
             return;
 
+        SpawnChildFromBreeding(mate);
+    }
+
+    /// <summary>
+    /// Vanilla's <c>Animal.spawnChildFromBreeding</c>: the pair's baby, then both parents wait 6000 ticks to breed
+    /// again and fall out of love, the hearts show, and experience worth 1 to 7, drawn from this animal's random,
+    /// drops.
+    /// </summary>
+    internal void SpawnChildFromBreeding(Animal mate)
+    {
         CreateOffspring(mate);
         Age = mate.Age = 6000;
         LoveTicks = mate.LoveTicks = 0;
+        SendEntityEvent(18);
         if (Level.LevelData.GetBooleanRule("mob_drops"))
             Level.SpawnExperienceOrbs(Position, (short)Random.Next(1, 8));
     }

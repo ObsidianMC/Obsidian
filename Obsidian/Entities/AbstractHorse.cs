@@ -86,6 +86,11 @@ public class AbstractHorse : Animal, IRideable
     /// <summary>Vanilla's <c>canPerformRearing</c>: whether the horse rears up.</summary>
     protected internal virtual bool CanPerformRearing => true;
 
+    // Vanilla's AbstractHorse.isPushable: a horse no one rides, whatever else LivingEntity's would ask.
+    internal override bool IsPushable => Passengers.Count == 0;
+
+    internal override bool MayBePushed => true;
+
     // Vanilla's AbstractHorse.isImmobile: a grazing or rearing horse skips its AI step.
     private protected override bool Immobile => IsEating || IsStanding;
 
@@ -117,6 +122,14 @@ public class AbstractHorse : Animal, IRideable
 
     private static bool IsTemptItem(ItemStack? item) =>
         item is { Count: > 0 } && TagsRegistry.Item.HorseTemptItems.Entries.Contains(item.Holder.Id);
+
+    // Vanilla's AbstractHorse.hurtServer: after one hit in three, drawn from the mob's random, a horse that can rear
+    // stands up for 20 ticks (standIfPossible).
+    private protected override void OnHurtFinished()
+    {
+        if (Random.Next(3) == 0 && CanPerformRearing)
+            Stand(20);
+    }
 
     /// <summary>Vanilla's <c>setStanding</c>: the horse stops grazing and rears for the given ticks.</summary>
     internal void Stand(int ticks)
@@ -253,12 +266,18 @@ public class AbstractHorse : Animal, IRideable
     // Like vanilla's AbstractHorse.getControllingPassenger: a player on a saddled horse.
     private protected override IPlayer? SteeringPlayer => SupportsSaddle && HasSaddle ? Rider : null;
 
-    // Runs after the mob's goals and controls, as the rest of vanilla's AbstractHorse.aiStep and tick run after its AI
-    // step: the rider, then healing, grazing and rearing.
+    // Runs after the mob's goals and controls, before it moves, as vanilla's travelRidden does: the rider.
     protected override void TickRidden()
     {
         base.TickRidden();
         TickRider();
+    }
+
+    // The rest of vanilla's AbstractHorse.aiStep, after Animal's (the move, the push, aging and love), and of its tick
+    // after the AI step: healing, grazing and rearing.
+    private protected override async ValueTask AfterTravelAsync()
+    {
+        await base.AfterTravelAsync();
         if (!Alive)
             return;
 
@@ -299,7 +318,10 @@ public class AbstractHorse : Animal, IRideable
         return Terrain.GetBlock(below)?.RegistryId == BlockIds.GrassBlock;
     }
 
-    private void TickRider()
+    /// <summary>
+    /// The riding step of the horse's tick: taming an untamed horse's rider, or a saddled horse's steering.
+    /// </summary>
+    private protected virtual void TickRider()
     {
         if (Rider == null)
             return;

@@ -1,14 +1,17 @@
 # Mob brains
 
-**Status:** open. PR 1 of the [brains plan](../mob-ai-brains-plan.md) adds the brain core and PR 2 moves the tadpole
-onto it and lets plugins add behaviours and sensors. `TadpoleBrainReplay` replays whole vanilla tadpoles (`tadpole_ticks.json`), which proves the brain step's
-place in the mob tick, after navigation and before the move and look controls, and the brain's construction draws
-from a mob random seeded before the mob exists. What's left:
+**Status:** open. PR 1 of the [brains plan](../mob-ai-brains-plan.md) adds the brain core, PR 2 moves the tadpole
+onto it and lets plugins add behaviours and sensors, and PR 3 moves the camel and the camel husk. `TadpoleBrainReplay`
+replays whole vanilla tadpoles (`tadpole_ticks.json`), which proves the brain step's place in the mob tick, after
+navigation and before the move and look controls, and the brain's construction draws from a mob random seeded before
+the mob exists. `CamelBrainReplay` replays whole vanilla camels (`camel_ticks.json`) beside other camels in the
+level's entity storage, which proves the nearest-living scan over the level's mobs, breeding and the baby it makes,
+and the brain running under a passenger but skipped while a player steers. What's left:
 
 - **A mob's UUID and starting yaw don't come from its random.** Vanilla's constructor draws the UUID (four 32-bit
   draws) and the starting yaw (one 24-bit float) from the mob's random before it builds the brain, whose sensors then
-  draw their first delays. Obsidian draws neither from the mob's random, so `TadpoleBrainReplay` takes those five
-  draws itself before it builds the brain, and the sensor delays then line up with vanilla's. A mob Obsidian makes on
+  draw their first delays. Obsidian draws neither from the mob's random, so `TadpoleBrainReplay` and `CamelBrainReplay`
+  take those five draws themselves before they build the brain, and the sensor delays then line up with vanilla's. A mob Obsidian makes on
   its own starts its random five draws behind vanilla's.
 - **A plugin key is the plugin's only if it was made in the plugin's call or holds the plugin's types or codec.**
   `MemoryKey.Create` takes its owner from the plugin call it runs in, which covers registration, event handlers,
@@ -59,6 +62,12 @@ from a mob random seeded before the mob exists. What's left:
   `NearestVisibleHuntableHoglin`, `NearestVisibleBabyHoglin`, `NearestVisibleAdultPiglin`, `NearbyAdultPiglins`,
   `NearestVisibleAdultPiglins` and `NearestVisibleAdultHoglins` take any `IMob`; and `BreedTarget` takes any `IMob`.
   A plugin can store a value vanilla's brain never would. Narrow them when the API gains those types.
+- **A saved memory the brain doesn't have is kept.** Vanilla's load builds the brain with its own memories only and
+  drops any other saved entry, such as an `admiring_item` in a camel's save (`Brain.java`, the brain's constructor
+  from `Brain.Packed`). `MobMemories` keeps an entry of a key the mob doesn't register and saves it back, so a
+  plugin's key finds its value again once the plugin registers it, whether the key is a plugin's or vanilla's.
+  `CamelBrainReplay`'s husk reload loads such an entry, checks that each later save keeps it, and leaves the kept
+  entries out of the comparison with vanilla's saves (its `KeptMemories` exclusion).
 - **Loading can run a plugin's codec.** A saved value of a plugin key the mob already registered is decoded when the
   mob loads, wherever the load runs. Plugin keys are registered by plugins after a mob loads, so this needs a plugin
   that registers keys on a mob before it loads; saving never runs a codec.
@@ -66,8 +75,9 @@ from a mob random seeded before the mob exists. What's left:
   load goes through, and that draws the four sensor delays from the mob's random. Vanilla's constructor first builds an
   empty brain and then the loaded one (`LivingEntity.java:294`, `:296`, `:828`), so vanilla draws eight, and Obsidian's
   mob random runs four draws behind vanilla after a load. `TadpoleBrainReplay`'s reload rows rebuild the brain on the
-  same mob, so they don't catch it. Fixing it needs a whole-mob reload capture (save, discard, construct afresh, load),
-  which a later brains PR will add.
+  same mob, so they don't catch it. `CamelBrainReplay`'s reloads go through the whole entity save and load, but the
+  capture gives the new mob the scenario's random after its constructor ran, as the replay does, so they check the
+  load's four draws and not the constructor's.
 
 **Where to start:** draw a new mob's UUID and starting yaw from its random, in vanilla's order, and drop
 `TakeUuidAndYawDraws` from `TadpoleBrainReplay`; attack-target writes go in with the shared combat behaviours (PR 5).

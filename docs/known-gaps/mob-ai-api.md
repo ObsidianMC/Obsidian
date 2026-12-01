@@ -21,7 +21,6 @@
   one whose owner is the attacker, still turns on it. Axolotls, breezes, foxes, hoglins, zoglins, piglins, piglin
   brutes and zombie nautiluses, whose vanilla targeting is brain-driven, keep Obsidian's hurt-by goal alerting their
   own type.
-- Camels still pause their whole goal selector while ridden, which vanilla's brain-driven camels don't.
 - A NoAI mob travels only while a player steers it, as vanilla's does, by its species' rule for a steering rider:
   horses and camels (saddled), happy ghasts, nautiluses, pigs and striders (saddled, holding their stick), and plugin
   mobs. Other rideable mobs have no such rule, so under NoAI they don't move with a rider.

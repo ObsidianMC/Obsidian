@@ -1,6 +1,4 @@
-using Obsidian.API.AI;
 using Obsidian.API.Inventory;
-using Obsidian.Entities.AI;
 
 namespace Obsidian.Entities;
 
@@ -18,16 +16,9 @@ public sealed partial class CamelHusk : Camel
     internal override bool CanBreed => false;
     internal override bool CanMateWith(Animal mate) => false;
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0 } && TagsRegistry.Item.CamelHuskFood.Entries.Contains(item.Holder.Id);
-    protected override void ConfigureAi(IAiBuilder ai)
-    {
-        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
-        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.2));
-        ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, CanEat, 1.25));
-        ai.Goals.Add(5, "minecraft:camel_sit", new CamelSitGoal(this));
-        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
-        ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
-        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
-    }
+
+    // Vanilla's CamelHusk.isMobControlled: a mob riding up front, such as the husk's parched rider, steers it.
+    internal override bool IsMobControlled => Passengers.FirstOrDefault() is Mob;
     internal override void BeginPlayerInteraction(IPlayer player)
     {
         if (player.GameMode != GameMode.Spectator)
@@ -45,7 +36,6 @@ public sealed partial class CamelHusk : Camel
         if (secondaryAction && !IsBaby)
             return await base.FeedAsync(player, hand, secondaryAction);
 
-        SetSitting(false);
         var item = hand == InteractionHand.OffHand ? player.GetOffHandItem() : player.GetHeldItem();
         if (CanEat(item))
         {

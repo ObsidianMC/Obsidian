@@ -474,8 +474,8 @@ even for expressions that already use the same primitive as vanilla.
 - `Bee.cs`: 74, 133, 303, 307.
 - `Blaze.cs`: 40, 127, 128.
 - `Breeze.cs`: 122, 123, 124, 139.
-- `Camel.cs`: 38, 207, 211.
-- `CamelHusk.cs`: 50.
+- `Camel.cs`: 202.
+- `CamelHusk.cs`: 54.
 - `Cat.cs`: 46, 47, 81, 141, 229, 230, 232.
 - `ChestedHorse.cs`: 38, 70, 71, 72, 86, 87, 88, 178.
 - `Chicken.cs`: 67, 76.

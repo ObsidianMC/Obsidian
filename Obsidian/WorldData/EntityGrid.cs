@@ -27,6 +27,10 @@ internal sealed class EntityGrid
     private readonly Dictionary<long, List<Entity>> chunks = [];
     private readonly Dictionary<Guid, IEntity> byUuid = [];
 
+    // How many entities in the grid others may push (see Mob.MayBePushed), so that a mob with nothing to push can
+    // skip looking.
+    private int pushables;
+
     // The grid each entity of another IEntity implementation is in, and the UUID it was indexed by: those have no
     // chunk to be filed under, but the level finds them by UUID like the others.
     private static readonly ConditionalWeakTable<IEntity, OtherEntity> otherEntities = [];
@@ -67,6 +71,8 @@ internal sealed class EntityGrid
             this.Bucket(key).Add(concrete);
             concrete.Grid = this;
             concrete.GridChunk = key;
+            if (concrete is Mob { MayBePushed: true })
+                this.pushables++;
             return true;
         }
     }
@@ -140,6 +146,8 @@ internal sealed class EntityGrid
             this.Unlink(entity, entity.GridChunk);
             this.byUuid.Remove(entity.Uuid);
             entity.Grid = null;
+            if (entity is Mob { MayBePushed: true })
+                this.pushables--;
         }
     }
 
@@ -202,6 +210,69 @@ internal sealed class EntityGrid
         // A stable order whichever chunks the entities are in, for callers that take the first match.
         found.Sort(static (left, right) => left.EntityId.CompareTo(right.EntityId));
         return [.. found];
+    }
+
+    /// <summary>Whether the grid holds an entity others may push.</summary>
+    public bool HasPushables => Volatile.Read(ref this.pushables) > 0;
+
+    /// <summary>
+    /// Adds to <paramref name="found"/> the pushable mobs other than <paramref name="self"/> whose boxes meet
+    /// <paramref name="box"/>, as vanilla's <c>getEntities(entity, box, pushableBy(entity))</c> finds them: in the
+    /// chunks the box reaches, widened by 2 blocks as vanilla widens its section search. Then sorts all of
+    /// <paramref name="found"/> by entity id. Allocates nothing unless <paramref name="found"/> grows.
+    /// </summary>
+    public void PushablesTouching(BoundingBox box, Entity self, List<Entity> found)
+    {
+        if (!this.HasPushables)
+            return;
+
+        // The mobs that may be pushed are gathered under the lock; whether they're pushable and their boxes, which a
+        // plugin's dimensions decide, are read after it.
+        var start = found.Count;
+
+        var (minX, minZ) = ((int)Math.Floor(box.Min.X - 2) >> 4, (int)Math.Floor(box.Min.Z - 2) >> 4);
+        var (maxX, maxZ) = ((int)Math.Floor(box.Max.X + 2) >> 4, (int)Math.Floor(box.Max.Z + 2) >> 4);
+        lock (this.gate)
+        {
+            for (var x = minX; x <= maxX; x++)
+            {
+                for (var z = minZ; z <= maxZ; z++)
+                {
+                    if (!this.chunks.TryGetValue(NumericsHelper.IntsToLong(x, z), out var bucket))
+                        continue;
+
+                    foreach (var entity in bucket)
+                    {
+                        if (entity is Mob { MayBePushed: true } && !ReferenceEquals(entity, self))
+                            found.Add(entity);
+                    }
+                }
+            }
+        }
+
+        var kept = start;
+        for (var index = start; index < found.Count; index++)
+        {
+            var entity = found[index];
+            if (entity is Mob { IsPushable: true } && Meet(entity.CurrentBox, box))
+                found[kept++] = entity;
+        }
+        found.RemoveRange(kept, found.Count - kept);
+
+        if (found.Count > 1)
+            found.Sort(ByEntityId.Instance);
+    }
+
+    // AABB.intersects: the boxes overlap with some volume.
+    private static bool Meet(BoundingBox first, BoundingBox second) =>
+        first.Min.X < second.Max.X && first.Max.X > second.Min.X && first.Min.Y < second.Max.Y
+        && first.Max.Y > second.Min.Y && first.Min.Z < second.Max.Z && first.Max.Z > second.Min.Z;
+
+    private sealed class ByEntityId : IComparer<Entity>
+    {
+        public static readonly ByEntityId Instance = new();
+
+        public int Compare(Entity? left, Entity? right) => left!.EntityId.CompareTo(right!.EntityId);
     }
 
     // Called under the gate.

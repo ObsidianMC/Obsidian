@@ -1254,12 +1254,12 @@ priority, holding Move, Look and Jump.
 ### Brains
 
 Some vanilla mobs think with a brain instead of, or beside, goals: sensors fill the mob's memories, and the behaviours
-of its core activity and one other act on them. The tadpole is the first. `mob.Memories` reads and writes any mob's
+of its core activity and one other act on them. The tadpole, the camel and the camel husk do so far. `mob.Memories` reads and writes any mob's
 memories by `MemoryKey<T>`: vanilla's are in `VanillaMemories`, and `MemoryKey.Create<T>(identifier, codec)` makes a
 plugin's own, saved with the mob when it has a codec. A mob holds a key's value only once the key is registered on it.
 
 `ai.Brain` is a brain mob's brain, or null for a mob on goals alone. `Activities` lists its activities by vanilla's
-identifiers (the tadpole's are `minecraft:core`, always active, and `minecraft:idle`). `AddBehavior(activity,
+identifiers (the tadpole's and the camel's are `minecraft:core`, always active, and `minecraft:idle`). `AddBehavior(activity,
 priority, behavior)` adds a behaviour after the brain's own at that priority, and `AddSensor(sensor)` a sensor after
 its own. Both register the memories they name.
 

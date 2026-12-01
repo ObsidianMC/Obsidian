@@ -1,4 +1,5 @@
 using Obsidian.API.AI;
+using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.WorldData.Fluids;
 
 namespace Obsidian.Entities.AI.Brain;
@@ -130,6 +131,88 @@ internal static class AnimalBehaviors
     public static OneShotBehavior TriggerIf(string name, Func<Mob, bool> condition) =>
         new(name, [], context => condition(context.Mob));
 
+    /// <summary>
+    /// Vanilla's <c>BehaviorBuilder.triggerIf(predicate, behavior)</c>: runs a one-shot only while
+    /// <paramref name="condition"/> holds. The condition is checked first, so a one-shot that draws doesn't draw
+    /// while it fails; the brain registers the one-shot's memories.
+    /// </summary>
+    public static BrainBehavior TriggerIf(Func<Mob, bool> condition, OneShotBehavior behavior) =>
+        new ConditionalBehavior(condition, behavior);
+
+    /// <summary>
+    /// Vanilla's <c>RandomStroll.stroll</c>: without a walk target, picks a random land position within 10 blocks
+    /// across and 7 up or down, or erases the walk target when there's none. Its search draws from the mob's random.
+    /// </summary>
+    public static OneShotBehavior LandStroll(float speed) => new(
+        "land_stroll",
+        [(VanillaMemories.WalkTarget, MemoryState.Absent)],
+        context =>
+        {
+            if (context.Mob is not PathfinderMob mob)
+                return false;
+
+            var position = RandomPosition.Find(mob, 10, 7, land: true);
+            context.Memories.Set(
+                VanillaMemories.WalkTarget,
+                position is VectorD point ? WalkToBlock(point, speed, 0) : null);
+            return true;
+        });
+
+    /// <summary>
+    /// Vanilla's <c>BabyFollowAdult</c>: a baby looks at the nearest visible adult and walks to it, when it's nearer
+    /// than <paramref name="maxDistance"/> + 1 blocks and no nearer than <paramref name="minDistance"/>, stopping
+    /// within <paramref name="minDistance"/> - 1.
+    /// </summary>
+    public static OneShotBehavior FollowAdult(int minDistance, int maxDistance, float speed) => new(
+        "baby_follow_adult",
+        [
+            (VanillaMemories.NearestVisibleAdult, MemoryState.Present),
+            (VanillaMemories.LookTarget, MemoryState.Registered),
+            (VanillaMemories.WalkTarget, MemoryState.Absent),
+        ],
+        context =>
+        {
+            if (context.Mob is not IAgeable { IsBaby: true })
+                return false;
+
+            context.Memories.TryGet(VanillaMemories.NearestVisibleAdult, out var adult);
+            var distance = (adult!.Position - context.Mob.Position).MagnitudeSquared();
+            var reach = maxDistance + 1.0;
+            if (distance >= reach * reach || distance < (double)minDistance * minDistance)
+                return false;
+
+            context.Memories.Set(VanillaMemories.LookTarget, new PositionTarget.Entity(adult, true));
+            context.Memories.Set(
+                VanillaMemories.WalkTarget,
+                new WalkTarget(new PositionTarget.Entity(adult, false), speed, minDistance - 1));
+            return true;
+        });
+
+    /// <summary>
+    /// Vanilla's <c>BehaviorUtils.lockGazeAndWalkToEachOther</c>: two mobs look at each other's eyes and walk to each
+    /// other, both tracking the other's eyes.
+    /// </summary>
+    public static void LockGazeAndWalkToEachOther(Mob first, Mob second, float speed, int closeEnough)
+    {
+        first.MemoryStore.Set(VanillaMemories.LookTarget, new PositionTarget.Entity(second, true));
+        second.MemoryStore.Set(VanillaMemories.LookTarget, new PositionTarget.Entity(first, true));
+        WalkAndLookTo(first, second, speed, closeEnough);
+        WalkAndLookTo(second, first, speed, closeEnough);
+    }
+
+    // BehaviorUtils.setWalkAndLookTargetMemories: one tracker of the target's eyes for both memories.
+    private static void WalkAndLookTo(Mob mob, Mob target, float speed, int closeEnough)
+    {
+        var tracker = new PositionTarget.Entity(target, true);
+        mob.MemoryStore.Set(VanillaMemories.LookTarget, tracker);
+        mob.MemoryStore.Set(VanillaMemories.WalkTarget, new WalkTarget(tracker, speed, closeEnough));
+    }
+
+    /// <summary>
+    /// Vanilla's <c>Mob.isPanicking</c> for a brain mob: whether its panic memory holds a value.
+    /// </summary>
+    public static bool IsPanicking(Mob mob) => mob.MemoryStore.Has(VanillaMemories.IsPanicking);
+
     // Vanilla's swim distance tiers: the first finds a random swimmable block, and each later one reaches further in
     // the same direction, while the position stays in fluid and, for a mob with a home, within it.
     private static readonly (int Horizontal, int Vertical)[] SwimTiers = [(1, 1), (3, 3), (5, 5), (6, 5), (7, 7), (10, 7)];
@@ -187,7 +270,7 @@ internal static class AnimalBehaviors
 /// for 100 to 120 ticks to random positions within 5 blocks across and 4 up or down, picking a new one whenever it
 /// stops moving. The run time is drawn from the level's random and each position from the mob's.
 /// </summary>
-internal sealed class AnimalPanicBehavior(float speed) : TimedBehavior(
+internal class AnimalPanicBehavior(float speed) : TimedBehavior(
     "animal_panic",
     [(VanillaMemories.IsPanicking, MemoryState.Registered), (VanillaMemories.HurtBy, MemoryState.Registered)],
     100,
@@ -441,11 +524,11 @@ internal sealed class CountDownCooldownBehavior(MemoryKey<int> cooldown) : Timed
 }
 
 /// <summary>
-/// Vanilla's <c>FollowTemptation</c>: follows the tempting player, looking at their eyes, and stops within 2.5 blocks.
-/// It runs until the player stops tempting or the mob breeds or panics, and then starts a 100-tick temptation
-/// cooldown.
+/// Vanilla's <c>FollowTemptation</c>: follows the tempting player, looking at their eyes, and stops within 2.5 blocks,
+/// or the distance <paramref name="closeEnough"/> gives the mob. It runs until the player stops tempting or the mob
+/// breeds or panics, and then starts a 100-tick temptation cooldown.
 /// </summary>
-internal sealed class FollowTemptationBehavior(float speed) : TimedBehavior(
+internal sealed class FollowTemptationBehavior(float speed, Func<Mob, double>? closeEnough = null) : TimedBehavior(
     "follow_temptation",
     [
         (VanillaMemories.LookTarget, MemoryState.Registered),
@@ -460,7 +543,7 @@ internal sealed class FollowTemptationBehavior(float speed) : TimedBehavior(
 {
     private const int TemptationCooldown = 100;
 
-    private const double CloseEnoughDistance = 2.5;
+    private const double DefaultCloseEnoughDistance = 2.5;
 
     protected override bool TimesOut => false;
 
@@ -475,7 +558,8 @@ internal sealed class FollowTemptationBehavior(float speed) : TimedBehavior(
         memories.TryGet(VanillaMemories.TemptingPlayer, out var player);
         memories.Set(VanillaMemories.LookTarget, new PositionTarget.Entity(player!, true));
         var distance = (player!.Position - context.Mob.Position).MagnitudeSquared();
-        if (distance < CloseEnoughDistance * CloseEnoughDistance)
+        var close = closeEnough?.Invoke(context.Mob) ?? DefaultCloseEnoughDistance;
+        if (distance < close * close)
         {
             memories.Erase(VanillaMemories.WalkTarget);
             return;
@@ -490,5 +574,188 @@ internal sealed class FollowTemptationBehavior(float speed) : TimedBehavior(
         memories.Set(VanillaMemories.TemptationCooldownTicks, TemptationCooldown);
         memories.Erase(VanillaMemories.WalkTarget);
         memories.Erase(VanillaMemories.LookTarget);
+    }
+}
+
+/// <summary>
+/// A one-shot that runs only while a condition holds, vanilla's <c>BehaviorBuilder.triggerIf</c> sequence: the
+/// condition first, then the one-shot's own memory conditions and checks.
+/// </summary>
+internal sealed class ConditionalBehavior(Func<Mob, bool> condition, OneShotBehavior behavior) : BrainBehavior(behavior.Name)
+{
+    public override IEnumerable<MemoryKey> Memories => behavior.Memories;
+
+    public override bool TryStart(in BrainContext context)
+    {
+        if (!condition(context.Mob) || !behavior.TryStart(context))
+            return false;
+
+        behavior.Stop(context);
+        this.IsRunning = true;
+        return true;
+    }
+
+    public override void TickOrStop(in BrainContext context) => this.Stop(context);
+
+    public override void Stop(in BrainContext context) => this.IsRunning = false;
+}
+
+/// <summary>
+/// Vanilla's <c>Swim</c>: while the mob is in water deeper than its fluid jump threshold, or in lava, it jumps on a
+/// tick with the given chance, a float drawn from the mob's random.
+/// </summary>
+internal sealed class SwimBehavior(float chance) : TimedBehavior("swim", [], 60, 60)
+{
+    protected override bool CanStart(in BrainContext context) => ShouldSwim(context.Mob);
+
+    protected override bool CanContinue(in BrainContext context) => ShouldSwim(context.Mob);
+
+    protected override void Tick(in BrainContext context)
+    {
+        if (context.Mob.Random.NextSingle() < chance)
+            context.Mob.JumpControl.Jump();
+    }
+
+    // The water's height over the mob's feet, as vanilla's getFluidHeight measures it, above getFluidJumpThreshold:
+    // 0.4, or 0 for a mob whose eyes are lower than that.
+    private static bool ShouldSwim(Mob mob) =>
+        mob.InWater && mob.Terrain.FluidHeight(mob.BoundingBox, water: true) > (mob.EyeHeight < 0.4 ? 0 : 0.4)
+        || mob.InLava;
+}
+
+/// <summary>
+/// Vanilla's <c>DoNothing</c>: runs for a time drawn from the level's random and does nothing.
+/// </summary>
+internal sealed class DoNothingBehavior(int minDuration, int maxDuration)
+    : TimedBehavior("do_nothing", [], minDuration, maxDuration)
+{
+    protected override bool CanContinue(in BrainContext context) => true;
+}
+
+/// <summary>
+/// Vanilla's <c>RandomLookAround</c>: without a look target or a gaze cooldown, looks at a point a block from its
+/// eyes, turned up to <paramref name="maxYaw"/> degrees either way from its yaw and pitched between the given pitches,
+/// and starts a gaze cooldown between <paramref name="minInterval"/> and <paramref name="maxInterval"/> ticks. The
+/// pitch, the yaw and the cooldown draw from the mob's random, in that order.
+/// </summary>
+internal sealed class RandomLookAroundBehavior(int minInterval, int maxInterval, float maxYaw, float minPitch, float maxPitch)
+    : TimedBehavior(
+        "random_look_around",
+        [(VanillaMemories.LookTarget, MemoryState.Absent), (VanillaMemories.GazeCooldownTicks, MemoryState.Absent)],
+        60,
+        60)
+{
+    private const float DegreesToRadians = (float)(Math.PI / 180.0);
+
+    protected override void Start(in BrainContext context)
+    {
+        var mob = context.Mob;
+        var random = mob.Random;
+        var pitch = Math.Clamp(random.NextSingle() * (maxPitch - minPitch) + minPitch, -90.0f, 90.0f);
+        var yaw = LookControl.WrapDegrees(mob.Yaw + 2.0f * random.NextSingle() * maxYaw - maxYaw);
+
+        // Vec3.directionFromRotation, on Mth's sine table.
+        var yawCos = Mth.Cos(-yaw * DegreesToRadians - (float)Math.PI);
+        var yawSin = Mth.Sin(-yaw * DegreesToRadians - (float)Math.PI);
+        var pitchCos = -Mth.Cos(-pitch * DegreesToRadians);
+        var pitchSin = Mth.Sin(-pitch * DegreesToRadians);
+        var direction = new VectorD(yawSin * pitchCos, pitchSin, yawCos * pitchCos);
+
+        context.Memories.Set(VanillaMemories.LookTarget, new PositionTarget.Point(mob.EyePosition + direction));
+        context.Memories.Set(VanillaMemories.GazeCooldownTicks, minInterval + random.Next(maxInterval - minInterval + 1));
+    }
+}
+
+/// <summary>
+/// Vanilla's <c>AnimalMakeLove</c>: an animal in love finds the nearest visible partner of a type it can mate with,
+/// and the two lock gazes and walk to each other. Between 60 and 109 ticks later, a time drawn from the mob's random,
+/// the pair breeds once within 3 blocks; it stops if either panics, the partner can't mate or goes out of sight, or
+/// that time passes.
+/// </summary>
+internal sealed class AnimalMakeLoveBehavior(EntityType partnerType) : TimedBehavior(
+    "animal_make_love",
+    [
+        (VanillaMemories.VisibleMobs, MemoryState.Present),
+        (VanillaMemories.BreedTarget, MemoryState.Absent),
+        (VanillaMemories.WalkTarget, MemoryState.Registered),
+        (VanillaMemories.LookTarget, MemoryState.Registered),
+        (VanillaMemories.IsPanicking, MemoryState.Absent),
+    ],
+    110,
+    110)
+{
+    private const float Speed = 1.0f;
+
+    private const int CloseEnoughDistance = 2;
+
+    private long spawnChildAt;
+
+    protected override bool CanStart(in BrainContext context) =>
+        context.Mob is Animal { LoveTicks: > 0 } animal && this.FindPartner(context, animal) is not null;
+
+    protected override void Start(in BrainContext context)
+    {
+        var animal = (Animal)context.Mob;
+        var partner = this.FindPartner(context, animal)!;
+        animal.MemoryStore.Set(VanillaMemories.BreedTarget, partner);
+        partner.MemoryStore.Set(VanillaMemories.BreedTarget, animal);
+        AnimalBehaviors.LockGazeAndWalkToEachOther(animal, partner, Speed, CloseEnoughDistance);
+        this.spawnChildAt = context.GameTime + 60 + animal.Random.Next(50);
+    }
+
+    protected override bool CanContinue(in BrainContext context)
+    {
+        if (Partner(context) is not Animal partner || context.Mob is not Animal animal)
+            return false;
+
+        return Present(animal, partner)
+            && animal.CanMateWith(partner)
+            && context.Memories.TryGet(VanillaMemories.VisibleMobs, out var visible)
+            && visible.Contains(partner)
+            && context.GameTime <= this.spawnChildAt
+            && !AnimalBehaviors.IsPanicking(animal)
+            && !AnimalBehaviors.IsPanicking(partner);
+    }
+
+    protected override void Tick(in BrainContext context)
+    {
+        var animal = (Animal)context.Mob;
+        if (Partner(context) is not Animal partner || !Present(animal, partner))
+            return;
+
+        AnimalBehaviors.LockGazeAndWalkToEachOther(animal, partner, Speed, CloseEnoughDistance);
+        if ((partner.Position - animal.Position).MagnitudeSquared() >= 9 || context.GameTime < this.spawnChildAt)
+            return;
+
+        animal.SpawnChildFromBreeding(partner);
+        animal.MemoryStore.Erase(VanillaMemories.BreedTarget);
+        partner.MemoryStore.Erase(VanillaMemories.BreedTarget);
+    }
+
+    protected override void Finish(in BrainContext context)
+    {
+        context.Memories.Erase(VanillaMemories.BreedTarget);
+        context.Memories.Erase(VanillaMemories.WalkTarget);
+        context.Memories.Erase(VanillaMemories.LookTarget);
+        this.spawnChildAt = 0;
+    }
+
+    // Vanilla's isAlive for the partner, which a removed mob isn't, and in this animal's level, so that a partner taken
+    // elsewhere is never touched.
+    private static bool Present(Animal animal, Animal partner) =>
+        partner.Alive && !partner.IsRemoved && ReferenceEquals(partner.Level, animal.Level);
+
+    // The breed target, while it's of the partner type.
+    private IMob? Partner(in BrainContext context) =>
+        context.Memories.TryGet(VanillaMemories.BreedTarget, out var target) && target.Type == partnerType ? target : null;
+
+    private Animal? FindPartner(in BrainContext context, Animal animal)
+    {
+        context.Memories.TryGet(VanillaMemories.VisibleMobs, out var visible);
+        return visible!.FindClosest(entity =>
+            entity.Type == partnerType
+            && entity is Animal partner
+            && animal.CanMateWith(partner)
+            && !AnimalBehaviors.IsPanicking(partner)) as Animal;
     }
 }

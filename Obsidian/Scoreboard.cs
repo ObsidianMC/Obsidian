@@ -39,6 +39,33 @@ public class Scoreboard(string name, IPacketBroadcaster packetBroadcaster) : ISc
 
     public List<ITeam> Teams { get; set; } = [];
 
+    /// <summary>Whether the scoreboard has teams.</summary>
+    internal bool HasTeams
+    {
+        get
+        {
+            lock (this.Gate)
+                return this.Teams.Count > 0;
+        }
+    }
+
+    /// <summary>
+    /// Vanilla's <c>getTeam</c>: the server's own team that lists <paramref name="holder"/>, a score holder's name, or
+    /// null. Only reads the server's <see cref="Team"/>s, so it runs no plugin code under the lock.
+    /// </summary>
+    internal Team? TeamOf(string holder)
+    {
+        lock (this.Gate)
+        {
+            foreach (var team in this.Teams)
+            {
+                if (team is Team { Entities: { } members } own && members.Contains(holder))
+                    return own;
+            }
+        }
+        return null;
+    }
+
     public void CreateOrUpdateObjective(ChatMessage title, DisplayType displayType = DisplayType.Integer)
     {
         lock (this.Gate)
