@@ -386,6 +386,24 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
                 case "team_always":
                     this.JoinHerd(CollisionRule.Always);
                     break;
+                case "teams_never":
+                    this.SplitTeams(CollisionRule.Never);
+                    break;
+                case "teams_push_own_team":
+                    this.SplitTeams(CollisionRule.PushOwnTeam);
+                    break;
+                case "teams_push_other_teams":
+                    this.SplitTeams(CollisionRule.PushOtherTeams);
+                    break;
+                case "teams_always":
+                    this.SplitTeams(CollisionRule.Always);
+                    break;
+                case "camel_to_rivals":
+                    // Joining a team takes the camel off the one it's on.
+                    context.Server.ScoreboardManager.DefaultScoreboard.Teams
+                        .Single(team => team.Name == "rivals")
+                        .AddEntities(ScoreHolderArgument.NameOf(this.camel));
+                    break;
                 default:
                     throw new InvalidDataException($"Unknown captured tick action {kind}");
             }
@@ -403,6 +421,30 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
 
             board.CreateTeam("herd", ChatMessage.Simple("herd"), NameTagVisibility.Always, rule, TeamColor.White,
                 [.. this.Mobs.Select(ScoreHolderArgument.NameOf)]);
+        }
+
+        // Puts the camel on the scoreboard team "herd" and the other camels on "rivals", and sets both teams' collision
+        // rule. Each team is made empty on first use and its members join it after, through ITeam.AddEntities.
+        private void SplitTeams(CollisionRule rule)
+        {
+            var herd = this.TeamWithRule("herd", rule);
+            var rivals = this.TeamWithRule("rivals", rule);
+
+            herd.AddEntities(ScoreHolderArgument.NameOf(this.camel));
+            rivals.AddEntities([.. this.actors.Select(ScoreHolderArgument.NameOf)]);
+        }
+
+        // The scoreboard team named name, made on first use, given the collision rule.
+        private ITeam TeamWithRule(string name, CollisionRule rule)
+        {
+            var board = context.Server.ScoreboardManager.DefaultScoreboard;
+            var team = board.Teams.FirstOrDefault(existing => existing.Name == name)
+                ?? board.CreateTeam(name, ChatMessage.Simple(name), NameTagVisibility.Always, rule, TeamColor.White);
+
+            team.CollisionRule = rule;
+            team.Update();
+
+            return team;
         }
 
         private void Hold(Obsidian.API.Inventory.Item item) =>

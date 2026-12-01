@@ -1216,9 +1216,11 @@ public final class MobAiTickFixtures {
                     entity.discard();
                 }
             }
-            var herd = level.getScoreboard().getPlayerTeam("herd");
-            if (herd != null) {
-                level.getScoreboard().removePlayerTeam(herd);
+            for (var name : new String[] { "herd", "rivals" }) {
+                var team = level.getScoreboard().getPlayerTeam(name);
+                if (team != null) {
+                    level.getScoreboard().removePlayerTeam(team);
+                }
             }
         }
 
@@ -1424,6 +1426,19 @@ public final class MobAiTickFixtures {
                     joinHerd(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.ALWAYS);
                 case "snowball" -> player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.SNOWBALL));
                 case "spectator" -> player.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
+                case "teams_never" ->
+                    splitTeams(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.NEVER);
+                case "teams_push_own_team" ->
+                    splitTeams(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.PUSH_OWN_TEAM);
+                case "teams_push_other_teams" ->
+                    splitTeams(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.PUSH_OTHER_TEAMS);
+                case "teams_always" ->
+                    splitTeams(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.ALWAYS);
+                case "camel_to_rivals" -> {
+                    // Joining a team takes the camel off the one it's on.
+                    var board = level.getScoreboard();
+                    board.addPlayerToTeam(mob.getScoreboardName(), board.getPlayerTeam("rivals"));
+                }
                 default -> throw new IllegalArgumentException("Unknown world mob action " + kind);
             }
         }
@@ -1441,6 +1456,31 @@ public final class MobAiTickFixtures {
             for (var actor : actors) {
                 board.addPlayerToTeam(actor.getScoreboardName(), herd);
             }
+        }
+
+        // Puts the observed camel on the scoreboard team "herd" and the other camels on "rivals", each made on first
+        // use, and sets both teams' collision rule.
+        private static void splitTeams(ServerLevel level, Mob mob, java.util.List<Mob> actors,
+            net.minecraft.world.scores.Team.CollisionRule rule) {
+            var board = level.getScoreboard();
+            var herd = teamWithRule(board, "herd", rule);
+            var rivals = teamWithRule(board, "rivals", rule);
+            board.addPlayerToTeam(mob.getScoreboardName(), herd);
+            for (var actor : actors) {
+                board.addPlayerToTeam(actor.getScoreboardName(), rivals);
+            }
+        }
+
+        // The scoreboard team named name, made on first use, given the collision rule.
+        private static net.minecraft.world.scores.PlayerTeam teamWithRule(
+            net.minecraft.world.scores.Scoreboard board, String name,
+            net.minecraft.world.scores.Team.CollisionRule rule) {
+            var team = board.getPlayerTeam(name);
+            if (team == null) {
+                team = board.addPlayerTeam(name);
+            }
+            team.setCollisionRule(rule);
+            return team;
         }
 
         // The camel's pose and its breeding state.
