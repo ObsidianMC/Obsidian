@@ -1202,6 +1202,10 @@ public final class MobAiTickFixtures {
                     entity.discard();
                 }
             }
+            var herd = level.getScoreboard().getPlayerTeam("herd");
+            if (herd != null) {
+                level.getScoreboard().removePlayerTeam(herd);
+            }
         }
 
         // A sand floor 49 blocks across, topped at y 60 over sandstone, with air above. With shallow water, a pool of
@@ -1393,7 +1397,33 @@ public final class MobAiTickFixtures {
                     mob.setAbsorptionAmount(4);
                 }
                 case "kill" -> mob.hurtServer(level, mob.damageSources().playerAttack(player), 1000);
+                case "sleep" -> {
+                    // Asleep where it stands, without a bed: the sleeping position isSleeping reads, and the
+                    // sleeping pose's box.
+                    player.setSleepingPos(player.blockPosition());
+                    player.setPose(net.minecraft.world.entity.Pose.SLEEPING);
+                }
+                case "team_never" -> joinHerd(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.NEVER);
+                case "team_push_own_team" ->
+                    joinHerd(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.PUSH_OWN_TEAM);
+                case "team_always" ->
+                    joinHerd(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.ALWAYS);
                 default -> throw new IllegalArgumentException("Unknown world mob action " + kind);
+            }
+        }
+
+        // Puts the camels on the scoreboard team "herd", made on first use, and sets its collision rule.
+        private static void joinHerd(ServerLevel level, Mob mob, java.util.List<Mob> actors,
+            net.minecraft.world.scores.Team.CollisionRule rule) {
+            var board = level.getScoreboard();
+            var herd = board.getPlayerTeam("herd");
+            if (herd == null) {
+                herd = board.addPlayerTeam("herd");
+            }
+            herd.setCollisionRule(rule);
+            board.addPlayerToTeam(mob.getScoreboardName(), herd);
+            for (var actor : actors) {
+                board.addPlayerToTeam(actor.getScoreboardName(), herd);
             }
         }
 

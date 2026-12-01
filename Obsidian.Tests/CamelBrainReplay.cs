@@ -372,9 +372,37 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
                     // Vanilla's zza, which the capture's player, never ticked, keeps.
                     this.player.Input |= PlayerInput.Forward;
                     break;
+                case "sleep":
+                    // Asleep where it stands, without a bed, as the capture sets its sleeping position and pose.
+                    this.player.Sleeping = true;
+                    this.player.Pose = Pose.Sleeping;
+                    break;
+                case "team_never":
+                    this.JoinHerd(CollisionRule.Never);
+                    break;
+                case "team_push_own_team":
+                    this.JoinHerd(CollisionRule.PushOwnTeam);
+                    break;
+                case "team_always":
+                    this.JoinHerd(CollisionRule.Always);
+                    break;
                 default:
                     throw new InvalidDataException($"Unknown captured tick action {kind}");
             }
+        }
+
+        // Puts the camels on the scoreboard team "herd", made on first use, and sets its collision rule.
+        private void JoinHerd(CollisionRule rule)
+        {
+            var board = context.Server.ScoreboardManager.DefaultScoreboard;
+            if (board.Teams.FirstOrDefault(team => team.Name == "herd") is { } herd)
+            {
+                herd.CollisionRule = rule;
+                return;
+            }
+
+            board.CreateTeam("herd", ChatMessage.Simple("herd"), NameTagVisibility.Always, rule, TeamColor.White,
+                [.. this.Mobs.Select(ScoreHolderArgument.NameOf)]);
         }
 
         private void Hold(Obsidian.API.Inventory.Item item) =>

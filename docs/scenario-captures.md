@@ -1668,6 +1668,10 @@ Actions: `cactus`, `rabbit_foot` and `empty_hand` set the player's main hand; `h
 1000 as a player attack; `absorb` raises its `max_absorption` to 4 and gives it 4 absorption; `love` sets both camels
 in love; `mount` and `dismount` seat and unseat the player, `saddle` and `unsaddle` put a saddle on or take it off;
 `turn` turns the player to yaw 90 and `forward` holds its forward key (`zza` 1), which it keeps, as it never ticks.
+`sleep` puts the player to sleep where it stands, without a bed: it sets the sleeping position `isSleeping` reads to
+the player's block and the sleeping pose, whose box is 0.2 across. `team_never`, `team_push_own_team` and
+`team_always` put the camels on the scoreboard team `herd`, made on first use, and set its collision rule; the
+capture removes the team when the scenario ends.
 `reload` saves the whole camel (`saveWithoutId`), gives a new camel of its type, made with `EntitySpawnReason.LOAD`,
 the old one's ID and the scenario's random, and loads the save into it, which builds its brain again from the saved
 `Brain` compound and draws the sensor delays; the old camel is discarded and the new one added to the level. The row's
@@ -1677,7 +1681,7 @@ as `addFreshEntity` adds it, and the capture ticks the camels in that list's ord
 `reload_extras` does the same, but first adds a `gaze_cooldown_ticks` of 30 with 40 ticks to live and an
 `admiring_item`, which the camel's brain doesn't have, to the save's `Brain` compound.
 
-The twelve scenarios:
+The fourteen scenarios:
 
 - `camel_sit_refuse_tempt_stand`, seed 11, level seed 111, 260 ticks, finalized at game time 600 so it may change pose
   at once: the camel sits down at tick 1. The player holds a cactus from tick 140; once the camel is tempted, at tick
@@ -1703,6 +1707,13 @@ The twelve scenarios:
   that overlaps it at `[1.9,61,0.5]`; it grows up at tick 3, and they push apart.
 - `camel_absorbed_and_lethal_hits`, seed 111, level seed 1111, 80 ticks: absorption at 20, a hit absorbed whole at
   21, and a lethal hit at 40; the dying camel is removed at 59.
+- `camel_sleeping_player_push`, seed 121, level seed 1211, 40 ticks: the camel at `[0.9,61,0.5]`, an adult (ID 1999,
+  seed 122, so it sorts ahead of the player among what the camel touches) overlapping it at `[0.9,61,1.9]`, and the
+  player at `[1.5,61,0.5]`, inside the camel's box, asleep from tick 1; the camels push apart along z, and the
+  sleeping player pushes neither.
+- `camel_team_collision`, seed 131, level seed 1311, 40 ticks: an adult (ID 2002, seed 132) overlapping the camel at
+  `[0.5,61,1.5]`; both join `herd` with rule `never` at tick 1, the rule becomes `pushOwnTeam` at 12, and neither
+  pushes; at `always`, from tick 24, they push apart.
 
 Every `observations` row has the tadpole oracle's fields with 13 observed memories (the first nine of the tadpole's,
 then `gaze_cooldown_ticks`, `breed_target`, `nearest_visible_adult` and `mobs` in place of its three nearest-entity
