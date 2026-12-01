@@ -214,6 +214,10 @@ public class VanillaRedstone
         private readonly RealServerContext context = TestServerFactory.CreateServer($"redstone-{Guid.NewGuid():N}");
         private readonly HashSet<(int X, int Z)> loaded = [];
 
+        // No random block ticks, as in the other level replays: an unseeded random tick could weather a copper bulb
+        // partway through a scenario.
+        public LevelScenarioWorld() => this.context.World.LevelData.GameRules["random_tick_speed"] = "0";
+
         public async ValueTask SetBlockAsync(Vector position, IBlock block, IReadOnlyList<ScenarioItem> items)
         {
             this.context.World.PrepareObserverCommandPlacement(position, block);
