@@ -205,11 +205,17 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
         slot.TimeToLive = timeToLive;
         slot.Encoded = encoded;
         slot.Written = true;
+        if (!key.IsSaved)
+        {
+            // An unsaved value has nothing to write, so an entry kept for the identifier stays to be written back.
+            if (first)
+                this.Publish();
+            return;
+        }
 
-        // The value replaces any entry kept for the identifier, the key's own or an older key's.
-        var replaced = this.kept.Remove(key.Identifier);
-        if (key.IsSaved || first || replaced)
-            this.Publish();
+        // The value replaces any entry kept for the key.
+        this.kept.Remove(key.Identifier);
+        this.Publish();
     }
 
     /// <summary>

@@ -27,9 +27,16 @@ from a mob random seeded before the mob exists. What's left:
   owner after the call ends. A key it makes after the unload forgot the plugin's keys stays found, owned by the
   unloaded plugin, and blocks a reloaded copy from that identifier. Refusing such work outright would also refuse the
   plugin's own unloading callback, which may look its keys up with `MemoryKey.Create`.
-- **Two copies of a plugin unloading before the level's next tick can bring an erased value back.** A mob drops an
-  unloaded plugin's keys on its level's next tick. When copy A saved a value, copy B erased it, and both unload before
-  that tick, neither key is live any more when A's is dropped, so A's value is kept and saved again.
+- **Two copies of a plugin unloading before the level's next tick can save the wrong value.** A mob drops an unloaded
+  plugin's keys on its level's next tick, and an entry already kept for an identifier wins over the dropped key's
+  value (it's newer: a load the live key couldn't decode). When copy A saved a value and both A and its reloaded copy
+  B unload before that tick, neither key is live when they're dropped: if B erased its value, A's comes back, and if
+  B set one, whichever key is dropped first is kept.
+- **A replacement key that saves differently from the old one can leave the old value saved.** A mob saves the
+  identifier's live key once that key is written, but only a saved value replaces an entry kept for the identifier.
+  A reloaded plugin's key without a codec leaves the old key's kept value saved; and a key made outside any plugin's
+  call under an unloaded plugin's identifier, with no codec, doesn't hide the old key's value until the level drops
+  it.
 - **A reloaded plugin can't take its identifiers until the old copy is released.** `MemoryKey.Create` refuses an
   identifier the old copy's key still holds. A reload that doesn't wait for the release (one started inside a
   plugin's call, or a release past the 5-second drain timeout) fails to load a plugin that makes its keys while
