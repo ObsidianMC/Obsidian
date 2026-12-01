@@ -460,7 +460,7 @@ public partial class Living : Entity, ILiving
                     this.UpdateInvisibilityStatus();
                     if (this is Mob && potion == (int)PotionEffect.Absorption - 1)
                         AbsorptionHealth = Math.Min(AbsorptionHealth, 4 * (hidden.Amplifier + 1));
-                    SendPotionEffect(hidden);
+                    this.SendActivePotionEffect(potion);
                 }
             }
         }
@@ -514,9 +514,8 @@ public partial class Living : Entity, ILiving
     /// may hold a chunk entity lock, which must never acquire the owning transfer lock.</param>
     internal virtual void UpdateInvisibilityStatus(bool broadcast = true)
     {
-        // Both accessors can call plugins. If another refresh starts while we read the rule or write the flag,
-        // check the rule again using the flag we just wrote instead of calling the virtual getter again.
-        Interlocked.Increment(ref this.invisibilityRefreshRevision);
+        // Both accessors can call plugins. Re-read the flag after a write if another refresh started meanwhile.
+        var startRevision = Interlocked.Increment(ref this.invisibilityRefreshRevision);
         var current = this.Invisible;
         var changed = false;
         while (true)
@@ -536,10 +535,11 @@ public partial class Living : Entity, ILiving
                 break;
             }
 
-            current = desired;
+            current = this.Invisible;
         }
 
-        if (changed && broadcast)
+        // A silent refresh can write the flag before this refresh reads it.
+        if (broadcast && (changed || startRevision != Volatile.Read(ref this.invisibilityRefreshRevision)))
         {
             this.BroadcastInvisibility();
         }
@@ -637,7 +637,7 @@ public partial class Living : Entity, ILiving
 
         if (this is Mob && effectId == (int)PotionEffect.Absorption - 1)
             AbsorptionHealth = Math.Min(4 * (updated.EffectData.Amplifier + 1), Math.Max(AbsorptionHealth, 4 * (amplifier + 1)));
-        SendPotionEffect(updated.EffectData with { Duration = updated.CurrentDuration });
+        this.SendActivePotionEffect(effectId);
     }
 
     internal override void WriteNbt(NbtCompound tag)

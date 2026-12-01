@@ -1,9 +1,11 @@
+using System;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Obsidian.API;
 using Obsidian.Entities;
+using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.Tests.Fakes;
 using Xunit;
 
@@ -11,18 +13,61 @@ namespace Obsidian.Tests;
 
 public class EffectPluginCallbacks
 {
+    private const int InvisibilityId = (int)PotionEffect.Invisibility - 1;
+    private const int JumpBoostId = (int)PotionEffect.JumpBoost - 1;
+
     [Fact]
     public async Task JumpBoostAttributeCallbackRunsOutsideEntityLocks()
     {
         await using var context = TestServerFactory.CreateServer("jump-boost-plugin-callback");
         var entity = new CallbackProbe { Level = context.World };
-        const int jumpBoost = (int)PotionEffect.JumpBoost - 1;
 
-        entity.AddPotionEffect(jumpBoost, 200);
+        entity.AddPotionEffect(JumpBoostId, 200);
         Assert.Equal(1, entity.AttributeChanges);
 
-        entity.RemovePotionEffect(jumpBoost);
+        entity.RemovePotionEffect(JumpBoostId);
         Assert.Equal(2, entity.AttributeChanges);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task JumpBoostUpdateDoesNotFollowRemovalFromCallback(bool promoteHidden)
+    {
+        await using var context = TestServerFactory.CreateServer("jump-boost-remove-in-callback");
+        WorldBlockEntities.AddEmptyChunk(context.World);
+        var position = new VectorD(8, 64, 8);
+        var viewer = TestServerFactory.CreateConnectedPlayer(context.Server, context.World, "EffectWatcher", position);
+        await TestServerFactory.JoinConnectedPlayerAsync(context.Server, viewer);
+        var client = (TestClient)viewer.Client;
+        var entity = new CallbackProbe { Level = context.World, EntityId = Server.GetNextEntityId(), Position = position };
+        if (promoteHidden)
+        {
+            entity.AddPotionEffect(JumpBoostId, 200);
+            entity.AddPotionEffect(JumpBoostId, 1, amplifier: 1);
+        }
+        client.ClearPackets();
+
+        entity.AfterAttributeChange = () =>
+        {
+            entity.AfterAttributeChange = null;
+            entity.RemovePotionEffect(JumpBoostId);
+        };
+        if (promoteHidden)
+        {
+            await entity.TickAsync();
+        }
+        else
+        {
+            entity.AddPotionEffect(JumpBoostId, 200);
+        }
+
+        Assert.False(entity.HasPotionEffect(JumpBoostId));
+        var packet = Assert.Single(client.SentPackets,
+            packet => packet is RemoveMobEffectPacket or UpdateMobEffectPacket);
+        var removal = Assert.IsType<RemoveMobEffectPacket>(packet);
+        Assert.Equal(entity.EntityId, removal.EntityId);
+        Assert.Equal(JumpBoostId, removal.EffectId);
     }
 
     [Fact]
@@ -30,14 +75,61 @@ public class EffectPluginCallbacks
     {
         await using var context = TestServerFactory.CreateServer("invisibility-plugin-callback");
         var entity = new CallbackProbe { Level = context.World };
-        const int invisibility = (int)PotionEffect.Invisibility - 1;
 
-        entity.AddPotionEffect(invisibility, 200);
+        entity.AddPotionEffect(InvisibilityId, 200);
         Assert.Equal(1, entity.InvisibleReads);
         Assert.Equal(1, entity.InvisibleWrites);
 
-        entity.RemovePotionEffect(invisibility);
+        entity.RemovePotionEffect(InvisibilityId);
         Assert.Equal(2, entity.InvisibleReads);
+        Assert.Equal(2, entity.InvisibleWrites);
+    }
+
+    [Fact]
+    public async Task BroadcastingRefreshPublishesFlagWrittenByOverlappingSilentRefresh()
+    {
+        await using var context = TestServerFactory.CreateServer("invisibility-silent-refresh");
+        WorldBlockEntities.AddEmptyChunk(context.World);
+        var position = new VectorD(8, 64, 8);
+        var viewer = TestServerFactory.CreateConnectedPlayer(context.Server, context.World, "RefreshWatcher", position);
+        await TestServerFactory.JoinConnectedPlayerAsync(context.Server, viewer);
+        viewer.LoadedChunks.Add(0L);
+        var entity = new CallbackProbe
+        {
+            Level = context.World,
+            EntityId = Server.GetNextEntityId(),
+            Position = position
+        };
+        Assert.True(context.World.TryAddEntity(entity));
+        var client = (TestClient)viewer.Client;
+        client.ClearPackets();
+
+        entity.BeforeInvisibleRead = () =>
+        {
+            entity.BeforeInvisibleRead = null;
+            entity.UpdateInvisibilityStatus(broadcast: false);
+        };
+        entity.AddPotionEffect(InvisibilityId, 200);
+
+        InvisibilityEffects.AssertFlagPacket(client, entity, invisible: true);
+    }
+
+    [Fact]
+    public async Task ReentrantRemovalDoesNotRepeatInvisibleSetter()
+    {
+        await using var context = TestServerFactory.CreateServer("invisibility-reentrant-setter");
+        var entity = new CallbackProbe { Level = context.World };
+        entity.AfterInvisibleWrite = invisible =>
+        {
+            if (invisible)
+            {
+                entity.RemovePotionEffect(InvisibilityId);
+            }
+        };
+
+        entity.AddPotionEffect(InvisibilityId, 200);
+
+        Assert.False(entity.Invisible);
         Assert.Equal(2, entity.InvisibleWrites);
     }
 
@@ -60,12 +152,19 @@ public class EffectPluginCallbacks
 
         public int InvisibleWrites { get; private set; }
 
+        public Action BeforeInvisibleRead { get; set; }
+
+        public Action<bool> AfterInvisibleWrite { get; set; }
+
+        public Action AfterAttributeChange { get; set; }
+
         public override bool Invisible
         {
             get
             {
                 this.AssertNoEntityLockHeld();
                 this.InvisibleReads++;
+                this.BeforeInvisibleRead?.Invoke();
                 return base.Invisible;
             }
             set
@@ -73,6 +172,7 @@ public class EffectPluginCallbacks
                 this.AssertNoEntityLockHeld();
                 this.InvisibleWrites++;
                 base.Invisible = value;
+                this.AfterInvisibleWrite?.Invoke(value);
             }
         }
 
@@ -81,6 +181,7 @@ public class EffectPluginCallbacks
             this.AssertNoEntityLockHeld();
             this.AttributeChanges++;
             base.OnAttributeChanged(name);
+            this.AfterAttributeChange?.Invoke();
         }
 
         private void AssertNoEntityLockHeld()
