@@ -24,7 +24,7 @@ through subclasses. The vanilla references below are paths within the 26.3 decom
 - Converting a mob to another type, such as shearing a mooshroom into a cow, loses active effects that vanilla copies.
 - The freeze counter samples the feet before travel and can add only one frozen tick per tick. Vanilla can add two while a mob crosses into a powder-snow block ([Mob.Hazards.cs](../../Obsidian/Entities/Mob.Hazards.cs)).
 - A potion effect tick can restore an entry that a concurrent clear removed, leaving the effect active without its
-  speed modifier. Restoring a cleared effect is an existing race in the effect tick ([Living.cs](../../Obsidian/Entities/Living.cs#L445)).
+  attribute modifier. Restoring a cleared effect is an existing race in the effect tick ([Living.cs](../../Obsidian/Entities/Living.cs)).
 - Frost can drop a tick early when a grounded mob steps fully off a lone block. Vanilla retries the support lookup
   using the footprint from before the horizontal move (`world/entity/Entity.java:710`), while `SupportAt` checks the
   final footprint ([EntityContacts.cs](../../Obsidian/WorldData/EntityContacts.cs#L358)).
@@ -32,6 +32,11 @@ through subclasses. The vanilla references below are paths within the 26.3 decom
   (`OnAttributeChanged`). With effects changing on several threads at once, a plugin observer can see a passing value
   (Speed II, then I, then II again while the effect stays II), and a refresh retries for as long as another thread
   keeps adding and clearing the effect between its reads ([Mob.AI.cs](../../Obsidian/Entities/Mob.AI.cs)).
+- Jump Boost's safe fall distance modifier settles the same way. Concurrent changes can expose intermediate modifier
+  values to a plugin and keep the refresh retrying while the amplifier keeps changing ([Living.Effects.cs](../../Obsidian/Entities/Living.Effects.cs)).
+- Invisibility refreshes call the virtual accessors without a lock. Overlapping refreshes can briefly write an older
+  flag, repeat a setter call, or queue an extra metadata update. A refresh can keep retrying while effects or game mode
+  keep changing ([Living.cs](../../Obsidian/Entities/Living.cs)).
 - A hit's knockback direction is taken from the attacker's position before the hit commits. Vanilla reads it after
   the damage is applied, from the direct source, so a projectile pushes along its own path. An attacker that moves
   while the hit waits for its level, and a projectile hit, can push the mob a different way than vanilla. Reading it

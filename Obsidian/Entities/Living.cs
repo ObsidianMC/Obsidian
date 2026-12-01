@@ -4,6 +4,7 @@ using Obsidian.Nbt;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData;
 using Obsidian.Entities.AI;
+using System.Threading;
 
 namespace Obsidian.Entities;
 
@@ -366,11 +367,7 @@ public partial class Living : Entity, ILiving
 
     private readonly ConcurrentDictionary<int, EffectWithCurrentDuration> activePotionEffects;
 
-    // Serialize refreshes so a concurrent effect removal cannot leave a stale attribute modifier.
-    private readonly System.Threading.Lock potionAttributeLock = new();
-
-    // Effect commands and ticks may overlap. Read the rule and write the flag in one critical section.
-    private readonly System.Threading.Lock invisibilityLock = new();
+    private long invisibilityRefreshRevision;
 
     // A live read-only view made once: mobs read their effects several times a tick, and each AsReadOnly allocated.
     private readonly IReadOnlyDictionary<int, EffectWithCurrentDuration> activePotionEffectsView;
@@ -504,25 +501,6 @@ public partial class Living : Entity, ILiving
         }
     }
 
-    private void RefreshJumpBoostFallProtection()
-    {
-        const string attribute = "minecraft:safe_fall_distance";
-        const string modifierId = "minecraft:effect.jump_boost";
-        lock (this.potionAttributeLock)
-        {
-            if (this.activePotionEffects.TryGetValue((int)PotionEffect.JumpBoost - 1, out var jump))
-            {
-                var modifier = new EntityAttributeModifier(
-                    modifierId, jump.EffectData.Amplifier + 1, AttributeOperation.Add);
-                this.SetModifier(attribute, modifier);
-            }
-            else
-            {
-                this.RemoveModifier(attribute, modifierId);
-            }
-        }
-    }
-
     public bool HasPotionEffect(int effectId) => activePotionEffects.ContainsKey(effectId);
 
     /// <summary>
@@ -536,19 +514,35 @@ public partial class Living : Entity, ILiving
     /// may hold a chunk entity lock, which must never acquire the owning transfer lock.</param>
     internal virtual void UpdateInvisibilityStatus(bool broadcast = true)
     {
-        lock (this.invisibilityLock)
+        // Both accessors can call plugins. If another refresh starts while we read the rule or write the flag,
+        // check the rule again using the flag we just wrote instead of calling the virtual getter again.
+        Interlocked.Increment(ref this.invisibilityRefreshRevision);
+        var current = this.Invisible;
+        var changed = false;
+        while (true)
         {
-            var current = this.Invisible;
+            var revision = Volatile.Read(ref this.invisibilityRefreshRevision);
             var spectator = this is IPlayer { GameMode: GameMode.Spectator };
             var desired = spectator || this.HasPotionEffect((int)PotionEffect.Invisibility - 1);
             if (current == desired)
-                return;
+            {
+                break;
+            }
 
             this.Invisible = desired;
+            changed = true;
+            if (revision == Volatile.Read(ref this.invisibilityRefreshRevision))
+            {
+                break;
+            }
+
+            current = desired;
         }
 
-        if (broadcast)
+        if (changed && broadcast)
+        {
             this.BroadcastInvisibility();
+        }
     }
 
     /// <summary>
@@ -569,7 +563,7 @@ public partial class Living : Entity, ILiving
             position = this.Position;
         }
 
-        // Metadata reads the entity's final flag when serialized. Never call the broadcaster under either lock.
+        // Metadata reads the entity's flag when serialized. Call the broadcaster after releasing the transfer lock.
         level.PacketBroadcaster.QueuePacketToLevelInRange(level, position,
             new SetEntityDataPacket { EntityId = this.EntityId, Entity = this });
     }
