@@ -23,3 +23,8 @@ through subclasses. The vanilla references below are paths within the 26.3 decom
 - Default damage knockback skips vanilla's direction reroll for non-melee hits, such as a vertical projectile ([Mob.AI.cs](../../Obsidian/Entities/Mob.AI.cs)).
 - Converting a mob to another type, such as shearing a mooshroom into a cow, loses active effects that vanilla copies.
 - The freeze counter samples the feet before travel and can add only one frozen tick per tick. Vanilla can add two while a mob crosses into a powder-snow block ([Mob.Hazards.cs](../../Obsidian/Entities/Mob.Hazards.cs)).
+- A potion effect tick can restore an entry that a concurrent clear removed, leaving the effect active without its
+  speed modifier. Restoring a cleared effect is an existing race in the effect tick ([Living.cs](../../Obsidian/Entities/Living.cs#L445)).
+- Frost can drop a tick early when a grounded mob steps fully off a lone block. Vanilla retries the support lookup
+  using the footprint from before the horizontal move (`world/entity/Entity.java:710`), while `SupportAt` checks the
+  final footprint ([EntityContacts.cs](../../Obsidian/WorldData/EntityContacts.cs#L358)).

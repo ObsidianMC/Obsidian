@@ -217,15 +217,29 @@ public partial class Mob : IMob
             ? ("minecraft:effect.speed", 0.2f)
             : ("minecraft:effect.slowness", -0.15f);
         var attribute = MovementSpeedAttributeKey;
-        if (ActivePotionEffects.TryGetValue(effectId, out var active))
+
+        int? ReadAmplifier() => ActivePotionEffects.TryGetValue(effectId, out var active)
+            ? active.EffectData.Amplifier
+            : null;
+
+        // Modifier changes can call plugins. Recheck the effect without holding a lock around that callback.
+        var current = ReadAmplifier();
+        int? applied;
+        do
         {
-            var amount = perLevel * (active.EffectData.Amplifier + 1);
-            SetModifier(attribute, new(id, amount, AttributeOperation.MulTotal));
+            applied = current;
+            if (applied is int amplifier)
+            {
+                var amount = perLevel * (amplifier + 1);
+                SetModifier(attribute, new(id, amount, AttributeOperation.MulTotal));
+            }
+            else
+            {
+                RemoveModifier(attribute, id);
+            }
+            current = ReadAmplifier();
         }
-        else
-        {
-            RemoveModifier(attribute, id);
-        }
+        while (current != applied);
     }
 
     private void UpdateFrostMovementModifier()
@@ -1596,12 +1610,16 @@ public partial class Mob : IMob
             return amount;
         }
 
+        VectorD? knockbackDirection = !ignoreHurtCooldown && kind != CombatDamageKind.SonicBoom && attacker is not null
+            ? Position - attacker.Position
+            : null;
         var previousHealth = Health;
         if (!TryCommitDamage(level, source, Settle, out var healthTaken))
             return;
 
-        if (!recentlyHurt && !ignoreHurtCooldown && kind != CombatDamageKind.SonicBoom && attacker is not null
-            && KnockbackFrom(attacker, kind) is VectorD motion)
+        var rerollOverlap = kind == CombatDamageKind.Melee && !ReferenceEquals(attacker, this);
+        if (!recentlyHurt && knockbackDirection is VectorD direction
+            && KnockbackFrom(direction, rerollOverlap) is VectorD motion)
         {
             Motion = motion;
         }
@@ -1645,12 +1663,12 @@ public partial class Mob : IMob
             await KillAsync(source);
     }
 
-    // The motion a hit from attacker knocks the mob back with, or null for none.
-    private VectorD? KnockbackFrom(IEntity attacker, CombatDamageKind kind)
+    // The motion a committed hit knocks the mob back with, or null for none.
+    private VectorD? KnockbackFrom(VectorD direction, bool rerollOverlap)
     {
-        var overlapRandom = kind == CombatDamageKind.Melee && !ReferenceEquals(attacker, this) ? Random : null;
+        var overlapRandom = rerollOverlap ? Random : null;
         // AI species can write a saved legacy key even when the canonical key also exists.
-        return CombatEffects.KnockbackMotion(this, Position - attacker.Position, 0.4f,
+        return CombatEffects.KnockbackMotion(this, direction, 0.4f,
             resistanceAttribute: "minecraft:generic.knockback_resistance", overlapRandom: overlapRandom);
     }
 

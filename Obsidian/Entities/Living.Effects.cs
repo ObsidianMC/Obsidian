@@ -19,8 +19,7 @@ public partial class Living
         else if (this is Mob mob
             && (effectId == (int)PotionEffect.Speed - 1 || effectId == (int)PotionEffect.Slowness - 1))
         {
-            lock (this.potionAttributeLock)
-                mob.RefreshMovementEffectModifier(effectId);
+            mob.RefreshMovementEffectModifier(effectId);
         }
     }
 
