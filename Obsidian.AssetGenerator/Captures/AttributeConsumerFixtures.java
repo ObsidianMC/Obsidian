@@ -1,4 +1,5 @@
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
@@ -29,6 +30,7 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.behavior.warden.SonicBoom;
@@ -103,6 +105,8 @@ public final class AttributeConsumerFixtures {
             case "sonic" -> knockback(sonic(level, 0), sonic(level, number(input, "resistance")));
             case "roar" -> motion(roar(level, number(input, "resistance"), optionalNumber(input, "distance", 1)));
             case "ravager_melee" -> ravagerMelee(level, input);
+            case "mob_melee" -> motion(mobMelee(level, input));
+            case "walking_speed" -> walkingSpeed(level, input);
             case "ordinary" -> motion(ordinary(level, input));
             case "water" -> movement(level, input, false);
             case "lava" -> movement(level, input, true);
@@ -178,6 +182,86 @@ public final class AttributeConsumerFixtures {
         result.addProperty("extraMotionZ", target.getDeltaMovement().z);
         result.add("ravagerMotion", motion(ravager.getDeltaMovement()));
         return result;
+    }
+
+    private static Vec3 mobMelee(ServerLevel level, JsonObject input) {
+        var attacker = EntityTypes.ZOMBIE.create(level, EntitySpawnReason.COMMAND);
+        var target = EntityTypes.COW.create(level, EntitySpawnReason.COMMAND);
+        var position = flag(input, "grounded") ? ORIGIN : ORIGIN.add(0, 2, 0);
+        attacker.setPos(position.add(number(input, "attackerX"), 0, optionalNumber(input, "attackerZ", 0)));
+        target.setPos(position);
+        target.setOnGround(flag(input, "grounded"));
+        target.setDeltaMovement(number(input, "motionX"), number(input, "motionY"), number(input, "motionZ"));
+        target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(number(input, "resistance"));
+        target.getRandom().setSeed(input.get("seed").getAsLong());
+
+        if (!attacker.doHurtTarget(level, target)) {
+            throw new IllegalStateException("The zombie failed to land its melee attack");
+        }
+        return target.getDeltaMovement();
+    }
+
+    private static JsonObject walkingSpeed(ServerLevel level, JsonObject input) {
+        var powderSnow = flag(input, "powderSnow");
+        setWalkway(level, Blocks.STONE.defaultBlockState(),
+            powderSnow ? Blocks.POWDER_SNOW.defaultBlockState() : Blocks.AIR.defaultBlockState());
+        try {
+            var cow = EntityTypes.COW.create(level, EntitySpawnReason.COMMAND);
+            cow.removeFreeWill();
+            cow.setPos(ORIGIN);
+            cow.setOnGround(true);
+            cow.setYRot(270);
+
+            var speed = cow.getAttribute(Attributes.MOVEMENT_SPEED);
+            configureWalkingSpeed(input, cow, speed);
+
+            var observations = new JsonArray();
+            var destination = ORIGIN.add(2, 0, 0);
+            var speedModifier = number(input, "speedModifier");
+            var ticks = input.get("ticks").getAsInt();
+            for (int tick = 1; tick <= ticks; tick++) {
+                cow.getMoveControl().setWantedPosition(destination.x, destination.y, destination.z, speedModifier);
+                cow.commonTick();
+                cow.tick();
+
+                var row = new JsonObject();
+                row.addProperty("tick", tick);
+                row.addProperty("controlSpeed", cow.getSpeed());
+                row.addProperty("movementSpeedAttribute", speed.getValue());
+                row.addProperty("frozenTicks", cow.getTicksFrozen());
+                observations.add(row);
+            }
+            var result = new JsonObject();
+            result.add("ticks", observations);
+            return result;
+        } finally {
+            setWalkway(level, Blocks.AIR.defaultBlockState(), Blocks.AIR.defaultBlockState());
+        }
+    }
+
+    private static void configureWalkingSpeed(JsonObject input, LivingEntity cow, AttributeInstance speed) {
+        if (input.has("baseSpeed")) {
+            speed.setBaseValue(number(input, "baseSpeed"));
+        }
+        if (input.has("baseMultiplier")) {
+            speed.addTransientModifier(new AttributeModifier(Identifier.parse("capture:base_multiplier"),
+                number(input, "baseMultiplier"), AttributeModifier.Operation.ADD_MULTIPLIED_BASE));
+        }
+        if (input.has("speedAmplifier")) {
+            cow.addEffect(new MobEffectInstance(MobEffects.SPEED, input.get("duration").getAsInt(),
+                input.get("speedAmplifier").getAsInt()));
+        }
+        if (input.has("slownessAmplifier")) {
+            cow.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, input.get("duration").getAsInt(),
+                input.get("slownessAmplifier").getAsInt()));
+        }
+    }
+
+    private static void setWalkway(ServerLevel level, BlockState floor, BlockState feet) {
+        for (var pos : BlockPos.betweenClosed(new BlockPos(7, 63, 7), new BlockPos(12, 63, 9))) {
+            level.setBlock(pos, floor, 818);
+            level.setBlock(pos.above(), feet, 818);
+        }
     }
 
     private static Vec3 ordinary(ServerLevel level, JsonObject input) throws ReflectiveOperationException {

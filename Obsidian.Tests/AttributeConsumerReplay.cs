@@ -31,6 +31,7 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
     private const string ExplosionResistance = "minecraft:explosion_knockback_resistance";
     private const string Gravity = "minecraft:gravity";
     private const string InteractionRange = "minecraft:entity_interaction_range";
+    private const string MovementSpeed = "minecraft:movement_speed";
 
     private static readonly VectorD Origin = new(8.5, 64, 8.5);
 
@@ -99,6 +100,12 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
                 var (extraMotionZ, ravagerMotion) = await RavagerMeleeAsync(world, scenario);
                 Compare("extra melee motion Z", Number(observed, "extraMotionZ"), extraMotionZ, differences);
                 CompareMotion(observed.GetProperty("ravagerMotion"), ravagerMotion, differences);
+                break;
+            case "mob_melee":
+                CompareMotion(observed, await MobMeleeAsync(world, scenario), differences);
+                break;
+            case "walking_speed":
+                await ReplayWalkingSpeedAsync(world, chunk, scenario, observed.GetProperty("ticks"), differences);
                 break;
             case "ordinary":
                 var ordinary = Ordinary(world, scenario);
@@ -201,6 +208,105 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
         finally
         {
             await world.DestroyEntityAsync(pillager);
+        }
+    }
+
+    private static async Task<VectorD> MobMeleeAsync(World world, JsonElement scenario)
+    {
+        var grounded = Flag(scenario, "grounded");
+        var position = grounded ? Origin : Origin + new VectorD(0, 2, 0);
+        var attackerOffset = new VectorD(Number(scenario, "attackerX"), 0, OptionalNumber(scenario, "attackerZ", 0));
+        var zombie = CreateMob<Zombie>(world, EntityType.Zombie, position + attackerOffset);
+        var cow = CreateMob<Cow>(world, EntityType.Cow, position);
+        if (grounded)
+            cow.MovementFlags = MovementFlags.OnGround;
+        cow.Motion = new VectorD(Number(scenario, "motionX"), Number(scenario, "motionY"), Number(scenario, "motionZ"));
+        SetAttribute(cow, Resistance, Number(scenario, "resistance"));
+        Assert.IsType<MobRandom>(cow.Random).SetSeed(scenario.GetProperty("seed").GetInt64());
+        Assert.True(world.TryAddEntity(cow));
+        try
+        {
+            var health = cow.Health;
+            await zombie.PerformMeleeAttackAsync(cow);
+            Assert.True(cow.Health < health);
+            return cow.Motion;
+        }
+        finally
+        {
+            await world.DestroyEntityAsync(cow);
+        }
+    }
+
+    private static async Task ReplayWalkingSpeedAsync(World world, Chunk chunk, JsonElement scenario,
+        JsonElement observations, List<string> differences)
+    {
+        var powderSnow = Flag(scenario, "powderSnow");
+        SetWalkway(chunk, BlocksRegistry.Stone, powderSnow ? BlocksRegistry.PowderSnow : BlocksRegistry.Air);
+        var cow = CreateMob<Cow>(world, EntityType.Cow, Origin);
+        cow.MovementFlags = MovementFlags.OnGround;
+        cow.Yaw = 270;
+        foreach (var entry in cow.ActionGoals.Entries)
+        {
+            cow.ActionGoals.Remove(entry.Id);
+        }
+        ConfigureWalkingSpeed(cow, scenario);
+
+        Assert.True(world.TryAddEntity(cow));
+        try
+        {
+            var destination = Origin + new VectorD(2, 0, 0);
+            var speedModifier = Number(scenario, "speedModifier");
+            Assert.Equal(scenario.GetProperty("ticks").GetInt32(), observations.GetArrayLength());
+            foreach (var row in observations.EnumerateArray())
+            {
+                cow.MoveControl.MoveTo(destination, speedModifier);
+                await cow.TickAsync();
+
+                var tick = row.GetProperty("tick").GetInt32();
+                var expectedSpeed = row.GetProperty("controlSpeed").GetSingle();
+                Compare($"tick {tick} control speed", expectedSpeed, cow.MoveControl.Speed, differences);
+                Compare($"tick {tick} movement speed attribute", Number(row, "movementSpeedAttribute"),
+                    cow.GetAttributeValueDouble(MovementSpeed), differences);
+                Compare($"tick {tick} frozen ticks", Number(row, "frozenTicks"), cow.PowderedSnowTicks, differences);
+            }
+        }
+        finally
+        {
+            await world.DestroyEntityAsync(cow);
+            SetWalkway(chunk, BlocksRegistry.Air, BlocksRegistry.Air);
+        }
+    }
+
+    private static void ConfigureWalkingSpeed(Cow cow, JsonElement scenario)
+    {
+        if (scenario.TryGetProperty("baseSpeed", out var baseSpeed))
+            Assert.True(cow.TryUpdateAttribute(MovementSpeed, baseSpeed.GetSingle()));
+        if (scenario.TryGetProperty("baseMultiplier", out var multiplier))
+        {
+            Assert.True(cow.SetAttributeModifier(MovementSpeed, "capture:base_multiplier",
+                multiplier.GetDouble(), AttributeOperation.MulBase));
+        }
+        if (scenario.TryGetProperty("speedAmplifier", out var speed))
+        {
+            cow.AddPotionEffect((int)PotionEffect.Speed - 1, scenario.GetProperty("duration").GetInt32(),
+                speed.GetInt32());
+        }
+        if (scenario.TryGetProperty("slownessAmplifier", out var slowness))
+        {
+            cow.AddPotionEffect((int)PotionEffect.Slowness - 1, scenario.GetProperty("duration").GetInt32(),
+                slowness.GetInt32());
+        }
+    }
+
+    private static void SetWalkway(Chunk chunk, IBlock floor, IBlock feet)
+    {
+        for (var x = 7; x <= 12; x++)
+        {
+            for (var z = 7; z <= 9; z++)
+            {
+                chunk.SetBlock(x, 63, z, floor);
+                chunk.SetBlock(x, 64, z, feet);
+            }
         }
     }
 

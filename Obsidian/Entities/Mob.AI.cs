@@ -6,6 +6,8 @@ using Obsidian.Entities.AI.Brain;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData;
 using System.Collections.Frozen;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using System.Threading;
 
@@ -154,32 +156,105 @@ public partial class Mob : IMob
     /// <c>LookControl.resetXRotOnTick</c>.
     /// </summary>
     internal virtual bool ResetsPitchOnTick => true;
-    internal virtual float MovementSpeed
+
+    private const string LegacyMovementSpeedAttribute = "minecraft:generic.movement_speed";
+    private const string MovementSpeedAttribute = "minecraft:movement_speed";
+    private const string FrostSpeedModifier = "minecraft:powder_snow";
+
+    private static readonly ConditionalWeakTable<Type, StrongBox<bool>> UsesBaseSpeedByType = new();
+    private readonly bool usesBaseMovementSpeed;
+    private (int? Speed, int? Slowness) movementEffectAmplifiers;
+    private float frostMovementPenalty;
+
+    internal virtual float MovementSpeed => usesBaseMovementSpeed
+        ? GetAttributeValue(LegacyMovementSpeedAttribute)
+        : LegacyMovementSpeed();
+
+    // Keep the float calculation for species overrides that use base.MovementSpeed.
+    private float LegacyMovementSpeed()
     {
-        get
+        var speed = GetAttributeValue(LegacyMovementSpeedAttribute);
+        if (PowderedSnowTicks > 0
+            && Terrain?.GetBlock((Vector)(Position - new VectorD(0, 0.01, 0)).Floor()) is { IsAir: false })
         {
-            var speed = GetAttributeValue("minecraft:generic.movement_speed");
-            if (PowderedSnowTicks > 0 && Terrain?.GetBlock((Vector)(Position - new VectorD(0, 0.01, 0)).Floor()) is { IsAir: false })
-                speed = Math.Max(0, speed - 0.05f * Math.Min(PowderedSnowTicks, 140) / 140);
-            if (ActivePotionEffects.TryGetValue((int)PotionEffect.Speed - 1, out var faster)) speed *= 1 + 0.2f * (faster.EffectData.Amplifier + 1);
-            if (ActivePotionEffects.TryGetValue((int)PotionEffect.Slowness - 1, out var slower)) speed *= Math.Max(0, 1 - 0.15f * (slower.EffectData.Amplifier + 1));
-            return speed;
+            speed = Math.Max(0, speed - 0.05f * Math.Min(PowderedSnowTicks, 140) / 140);
         }
+
+        if (ActivePotionEffects.TryGetValue((int)PotionEffect.Speed - 1, out var faster))
+            speed *= 1 + 0.2f * (faster.EffectData.Amplifier + 1);
+        if (ActivePotionEffects.TryGetValue((int)PotionEffect.Slowness - 1, out var slower))
+            speed *= Math.Max(0, 1 - 0.15f * (slower.EffectData.Amplifier + 1));
+        return speed;
     }
 
     /// <summary>
-    /// The movement speed vanilla's move controls multiply by their speed modifier before narrowing to a float: the
-    /// attribute's exact value, unless powder snow, an effect or the species changes the speed, which Obsidian works
-    /// out in float.
+    /// The movement speed before the move control multiplies by its speed modifier and narrows to float.
+    /// Species overrides still supply their float speed.
     /// </summary>
     internal double ControlSpeed
     {
         get
         {
+            if (usesBaseMovementSpeed)
+                return GetAttributeValueDouble(LegacyMovementSpeedAttribute);
+
             var speed = MovementSpeed;
-            var exact = GetAttributeValueDouble("minecraft:generic.movement_speed");
+            var exact = GetAttributeValueDouble(LegacyMovementSpeedAttribute);
             return speed == (float)exact ? exact : speed;
         }
+    }
+
+    private string MovementSpeedAttributeKey => Attributes.ContainsKey(LegacyMovementSpeedAttribute)
+        ? LegacyMovementSpeedAttribute
+        : MovementSpeedAttribute;
+
+    private void UpdateMovementEffectModifiers()
+    {
+        var speed = ActivePotionEffects.TryGetValue((int)PotionEffect.Speed - 1, out var faster)
+            ? (int?)faster.EffectData.Amplifier
+            : null;
+        var slowness = ActivePotionEffects.TryGetValue((int)PotionEffect.Slowness - 1, out var slower)
+            ? (int?)slower.EffectData.Amplifier
+            : null;
+        if (movementEffectAmplifiers == (speed, slowness))
+            return;
+
+        // Vanilla's MobEffect supplies float constants widened to double before scaling by the amplifier.
+        UpdateMovementEffectModifier("minecraft:effect.speed", 0.2f, movementEffectAmplifiers.Speed, speed);
+        UpdateMovementEffectModifier("minecraft:effect.slowness", -0.15f, movementEffectAmplifiers.Slowness, slowness);
+        movementEffectAmplifiers = (speed, slowness);
+    }
+
+    private void UpdateMovementEffectModifier(string id, double perLevel, int? previous, int? amplifier)
+    {
+        if (previous == amplifier)
+            return;
+
+        if (amplifier is int level)
+            SetModifier(MovementSpeedAttributeKey, new(id, perLevel * (level + 1), AttributeOperation.MulTotal));
+        else
+            RemoveModifier(MovementSpeedAttributeKey, id);
+    }
+
+    private void UpdateFrostMovementModifier()
+    {
+        var penalty = 0f;
+        if (PowderedSnowTicks > 0
+            && Terrain.GetBlock((Vector)(Position - new VectorD(0, 0.2f, 0)).Floor()) is { IsAir: false })
+        {
+            // Vanilla's percent frozen and penalty are floats. The attribute adds the penalty in double.
+            var percentFrozen = Math.Min(PowderedSnowTicks, 140) / 140f;
+            penalty = -0.05f * percentFrozen;
+        }
+
+        if (penalty == frostMovementPenalty)
+            return;
+
+        if (penalty == 0)
+            RemoveModifier(MovementSpeedAttributeKey, FrostSpeedModifier);
+        else
+            SetModifier(MovementSpeedAttributeKey, new(FrostSpeedModifier, penalty, AttributeOperation.Add));
+        frostMovementPenalty = penalty;
     }
 
     /// <summary>The head yaw and pitch as the mob's last tick began, vanilla's <c>yHeadRotO</c> and <c>xRotO</c>.</summary>
@@ -426,6 +501,13 @@ public partial class Mob : IMob
 
     public Mob()
     {
+        // Resolve inherited overrides once per runtime type without holding plugin types open.
+        usesBaseMovementSpeed = UsesBaseSpeedByType.GetValue(GetType(), static type =>
+        {
+            var speed = type.GetProperty(nameof(MovementSpeed), BindingFlags.Instance | BindingFlags.NonPublic);
+            return new StrongBox<bool>(speed?.DeclaringType == typeof(Mob));
+        }).Value;
+
         // Made with the mob, as vanilla builds its brain in the constructor, so no thread can make a second one.
         MemoryStore = new MobMemories(this);
         TargetGoals = new GoalSelector { StartScope = OpenTargetGoalStart };
@@ -1089,6 +1171,8 @@ public partial class Mob : IMob
         }
         TickAmbientSound();
         UpdateWanderIdleness();
+        if (usesBaseMovementSpeed)
+            UpdateMovementEffectModifiers();
         await TickMobAsync();
         if (IsRemoved)
             return;
@@ -1191,6 +1275,10 @@ public partial class Mob : IMob
             Position = position;
             BoundingBox = Dimension.CreateBBFromPosition(position);
         }
+
+        // Vanilla refreshes frost after travel, so this tick's freeze penalty applies to the next control tick.
+        if (usesBaseMovementSpeed)
+            UpdateFrostMovementModifier();
 
         PositionPassengers();
         TickBodyRotation(tickStart);
@@ -1453,7 +1541,7 @@ public partial class Mob : IMob
         }
         else if (!ignoreHurtCooldown && kind != CombatDamageKind.SonicBoom && attacker is not null)
         {
-            knockback = KnockbackFrom(attacker);
+            knockback = KnockbackFrom(attacker, kind);
         }
 
         // Like vanilla, wolf armour takes the hit, or worn armour wears, before protection reduces what's left, so
@@ -1554,24 +1642,10 @@ public partial class Mob : IMob
     }
 
     // The motion a hit from attacker knocks the mob back with, or null for none.
-    private VectorD? KnockbackFrom(IEntity attacker)
+    private VectorD? KnockbackFrom(IEntity attacker, CombatDamageKind kind)
     {
-        var direction = Position - attacker.Position;
-        var horizontal = Math.Sqrt(direction.X * direction.X + direction.Z * direction.Z);
-        var resistance = GetAttributeValueDouble("minecraft:generic.knockback_resistance");
-        var strength = 0.4f * (1 - Math.Clamp(resistance, 0, 1));
-        var knocked = horizontal > 0.0001f && strength > 0;
-        if (!knocked)
-            return null;
-
-        // Vanilla only knocks a mob upwards while it's on the ground, so hits can't juggle it in the air.
-        var vertical = MovementFlags.HasFlag(MovementFlags.OnGround)
-            ? Math.Min(0.4f, Motion.Y / 2 + strength)
-            : Motion.Y;
-        return new VectorD(
-            Motion.X / 2 + direction.X / horizontal * strength,
-            vertical,
-            Motion.Z / 2 + direction.Z / horizontal * strength);
+        var overlapRandom = kind == CombatDamageKind.Melee && !ReferenceEquals(attacker, this) ? Random : null;
+        return CombatEffects.KnockbackMotion(this, Position - attacker.Position, 0.4f, overlapRandom);
     }
 
     public override async ValueTask RemoveAsync()

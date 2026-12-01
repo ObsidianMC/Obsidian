@@ -140,9 +140,20 @@ internal static class CombatEffects
 
     internal static void Knockback(Living target, VectorD direction, double strength)
     {
+        if (KnockbackMotion(target, direction, strength) is not VectorD motion)
+            return;
+
+        target.Motion = motion;
+        var packet = new SetEntityMotionPacket { EntityId = target.EntityId, Velocity = new(motion.X, motion.Y, motion.Z) };
+        target.PacketBroadcaster.QueuePacketToLevelInRange(target.Level, target.Position, packet);
+    }
+
+    internal static VectorD? KnockbackMotion(Living target, VectorD direction, double strength,
+        Random? overlapRandom = null)
+    {
         const string resistanceAttribute = "minecraft:knockback_resistance";
         // A player's worn items are in its attributes' modifiers; a mob's are added here.
-        var resistance = target.GetAttributeValueDouble(resistanceAttribute);
+        var resistance = target.GetAttributeValueDouble("minecraft:generic.knockback_resistance");
         if (target is not IPlayer)
         {
             var armorResistance = Armor(target)
@@ -151,12 +162,28 @@ internal static class CombatEffects
         }
 
         strength *= 1 - resistance;
-        var horizontal = Math.Sqrt(direction.X * direction.X + direction.Z * direction.Z);
-        if (strength <= 0 || horizontal < 0.00001) return;
-        target.Motion = new VectorD(target.Motion.X / 2 + direction.X / horizontal * strength,
-            target.MovementFlags.HasFlag(MovementFlags.OnGround) ? Math.Min(0.4, target.Motion.Y / 2 + strength) : target.Motion.Y,
-            target.Motion.Z / 2 + direction.Z / horizontal * strength);
-        var packet = new SetEntityMotionPacket { EntityId = target.EntityId, Velocity = new(target.Motion.X, target.Motion.Y, target.Motion.Z) };
-        target.PacketBroadcaster.QueuePacketToLevelInRange(target.Level, target.Position, packet);
+        if (strength <= 0)
+            return null;
+
+        var x = direction.X;
+        var z = direction.Z;
+        var squared = x * x + z * z;
+        // Vanilla rerolls a melee hit's direction when the attacker nearly overlaps the target.
+        while (overlapRandom is not null && squared < 1.0e-5f)
+        {
+            x = -(overlapRandom.NextDouble() - overlapRandom.NextDouble()) * 0.01;
+            z = -(overlapRandom.NextDouble() - overlapRandom.NextDouble()) * 0.01;
+            squared = x * x + z * z;
+        }
+
+        var horizontal = Math.Sqrt(squared);
+        if (horizontal < 0.00001)
+            return null;
+
+        var motion = target.Motion;
+        var vertical = target.MovementFlags.HasFlag(MovementFlags.OnGround)
+            ? Math.Min(0.4, motion.Y / 2 + strength)
+            : motion.Y;
+        return new VectorD(motion.X / 2 + x / horizontal * strength, vertical, motion.Z / 2 + z / horizontal * strength);
     }
 }
