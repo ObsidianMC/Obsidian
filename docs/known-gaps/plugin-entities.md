@@ -26,6 +26,11 @@
 - An untracked plugin `IEntity` can be missed by a client interaction if its hitbox reaches the player from a
   registered position beyond the fallback lookup's margin for built-in hitboxes. Vanilla resolves the entity or
   dragon part by ID before checking its hitbox (`ServerLevel.java:1504`).
+- Base attribute values are written without `attributeLock`, so code on another thread, such as a plugin, can change
+  them while the lock is held. An attributes packet or save taken while two bases change can then hold one old and one
+  new base. A modifier added by `ReplaceModifiers` can also be stored just after its base was removed, and applies
+  again if the base comes back. Both predate the lock fix in `Entity.Attributes.cs`. Closing them means putting base
+  writes under the same lock, which would put the overridable `Attributes` getter back under it.
 
 **Where to start:** `ClientVehicleControl` checks moves for any mob; giving vanilla's mounts the same client control
 needs their server steering to match the client's `VehicleControl`, as `MountSteering` does for plugin mobs.
