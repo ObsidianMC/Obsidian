@@ -122,7 +122,9 @@ public sealed partial class PluginManager : IAsyncDisposable
     public DirectoryWatcher DirectoryWatcher { get; } = new();
 
     // A memory key made in a plugin's call is the plugin's, which forgets it when it unloads (see ReleaseFromMobs).
-    static PluginManager() => API.AI.MemoryKey.ResolveOwner = static () => PluginCall.CurrentPlugin?.LoadContext;
+    // Work an unloading plugin started can't make one, which its unload would already have forgotten.
+    static PluginManager() =>
+        API.AI.MemoryKey.ResolveOwner = static () => PluginCall.CurrentOwnership?.RequireActive().LoadContext;
 
     public PluginManager(IServer server, IServiceProvider serverProvider, EventDispatcher eventDispatcher,
         CommandHandler commandHandler, ILogger<PluginManager> logger, IConfiguration configuration)

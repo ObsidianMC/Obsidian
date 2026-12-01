@@ -203,6 +203,7 @@ public abstract class MemoryKey
     /// <exception cref="ArgumentException">
     /// The identifier is in vanilla's namespace, another plugin's key has it, or a key of another value type has it.
     /// </exception>
+    /// <exception cref="InvalidOperationException">The call is work of a plugin that's unloading.</exception>
     public static MemoryKey<T> Create<T>(string identifier, ComponentCodec<T>? codec = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(identifier);

@@ -99,7 +99,22 @@ public sealed class PluginBrains : IDisposable
         // Once the new key is set, the mob saves its value alone.
         tadpole.MemoryStore.Set(seen, 42);
         Assert.Equal(42, SavedSeen(tadpole));
+
+        // Loaded a third time, the plugin's new key, set and then erased, saves nothing: not while the old key still
+        // holds 42, nor once the level drops the old key.
+        await UnloadAllAsync(manager);
+        var third = await LoadAsync(manager, path);
+        var seenAgain = Assert.IsType<MemoryKey<int>>(CallProbe(third, nameof(PluginBrainProbe.MakeSeen)));
+        tadpole.MemoryStore.Register(seenAgain);
+        tadpole.MemoryStore.Set(seenAgain, 7);
+        Assert.Equal(7, SavedSeen(tadpole));
+        tadpole.MemoryStore.Erase(seenAgain);
+        Assert.Null(SavedSeenOrNull(tadpole));
         await context.World.DoWorldTickAsync();
+        Assert.Null(SavedSeenOrNull(tadpole));
+
+        // Set again before the plugin unloads, its value is kept once the level drops the key.
+        tadpole.MemoryStore.Set(seenAgain, 42);
         Assert.Equal(42, SavedSeen(tadpole));
         await UnloadAllAsync(manager);
         await context.World.DoWorldTickAsync();
@@ -204,10 +219,15 @@ public sealed class PluginBrains : IDisposable
     }
 
     // The probe's seen memory as the mob saves it.
-    private static int SavedSeen(Mob mob)
+    private static int SavedSeen(Mob mob) =>
+        SavedSeenOrNull(mob) ?? throw new KeyNotFoundException($"The mob saves no {PluginBrainProbe.SeenKey}.");
+
+    private static int? SavedSeenOrNull(Mob mob)
     {
         var memories = (NbtCompound)mob.MemoryStore.Save()["memories"];
-        var entry = (NbtCompound)memories[PluginBrainProbe.SeenKey];
+        if (!memories.TryGetTag<NbtCompound>(PluginBrainProbe.SeenKey, out var entry))
+            return null;
+
         return ((NbtTag<int>)entry["value"]).Value;
     }
 

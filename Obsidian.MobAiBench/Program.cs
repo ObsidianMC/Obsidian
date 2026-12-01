@@ -13,7 +13,7 @@ var workload = Workload.Goals;
 for (var index = 0; index < args.Length; index += 2)
 {
     if (args[index] == "--workload" && index + 1 < args.Length
-        && Enum.TryParse<Workload>(args[index + 1], ignoreCase: true, out var chosen))
+        && Enum.TryParse<Workload>(args[index + 1], ignoreCase: true, out var chosen) && Enum.IsDefined(chosen))
     {
         workload = chosen;
         continue;
