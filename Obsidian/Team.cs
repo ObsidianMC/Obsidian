@@ -58,7 +58,8 @@ public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadc
             var wanted = new HashSet<string>(value, StringComparer.Ordinal);
             lock (this.gate)
             {
-                if (!this.created)
+                // Before creation, or once the scoreboard retired, only the names change: clients aren't told.
+                if (!this.created || this.IsRetired)
                 {
                     this.members = wanted;
                     return;
@@ -121,9 +122,9 @@ public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadc
                 TeamName = this.Name,
                 Mode = TeamModeOption.RemoveTeam
             });
+            this.created = false;
 
             this.scoreboard.Teams.Remove(this);
-            this.created = false;
         }
     }
 
@@ -149,9 +150,9 @@ public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadc
         var joining = new HashSet<string>(names, StringComparer.Ordinal);
         this.TakeFromOtherTeams(joining);
         this.members = joining;
-        this.created = true;
 
         this.packetBroadcaster.Broadcast(this.CreationPacket());
+        this.created = true;
     }
 
     /// <summary>Whether the team changes under <paramref name="lockObject"/>, its scoreboard's lock.</summary>
