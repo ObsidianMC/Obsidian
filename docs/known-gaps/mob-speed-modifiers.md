@@ -28,3 +28,11 @@ through subclasses. The vanilla references below are paths within the 26.3 decom
 - Frost can drop a tick early when a grounded mob steps fully off a lone block. Vanilla retries the support lookup
   using the footprint from before the horizontal move (`world/entity/Entity.java:710`), while `SupportAt` checks the
   final footprint ([EntityContacts.cs](../../Obsidian/WorldData/EntityContacts.cs#L358)).
+- Speed and Slowness modifiers settle without a lock, because changing a modifier can call plugin code
+  (`OnAttributeChanged`). With effects changing on several threads at once, a plugin observer can see a passing value
+  (Speed II, then I, then II again while the effect stays II), and a refresh retries for as long as another thread
+  keeps adding and clearing the effect between its reads ([Mob.AI.cs](../../Obsidian/Entities/Mob.AI.cs)).
+- A hit's knockback direction is taken from the attacker's position before the hit commits. Vanilla reads it after
+  the damage is applied, from the direct source, so a projectile pushes along its own path. An attacker that moves
+  while the hit waits for its level, and a projectile hit, can push the mob a different way than vanilla. Reading it
+  after the commit instead would let an attacker that changed level reverse it ([Mob.AI.cs](../../Obsidian/Entities/Mob.AI.cs)).
