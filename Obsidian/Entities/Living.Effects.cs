@@ -1,4 +1,5 @@
 using Obsidian.API.Effects;
+using Obsidian.API.Inventory;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
 using Obsidian.Net.Packets.Play.Clientbound;
@@ -21,6 +22,37 @@ public partial class Living
         {
             mob.RefreshMovementEffectModifier(effectId);
         }
+    }
+
+    private void RefreshJumpBoostFallProtection()
+    {
+        const int effectId = (int)PotionEffect.JumpBoost - 1;
+        const string attribute = "minecraft:safe_fall_distance";
+        const string modifierId = "minecraft:effect.jump_boost";
+
+        int? ReadAmplifier() => this.activePotionEffects.TryGetValue(effectId, out var active)
+            ? active.EffectData.Amplifier
+            : null;
+
+        // Modifier changes can call plugins. Recheck the effect after applying the modifier.
+        var current = ReadAmplifier();
+        int? applied;
+        do
+        {
+            applied = current;
+            if (applied is int amplifier)
+            {
+                var modifier = new EntityAttributeModifier(modifierId, amplifier + 1, AttributeOperation.Add);
+                this.SetModifier(attribute, modifier);
+            }
+            else
+            {
+                this.RemoveModifier(attribute, modifierId);
+            }
+
+            current = ReadAmplifier();
+        }
+        while (current != applied);
     }
 
     /// <summary>Converts Bad Omen on a spawner's scan; an existing Trial Omen takes priority.</summary>
@@ -94,10 +126,21 @@ public partial class Living
         HiddenEffect = effect.HiddenEffect is { } hidden ? TickEffectDuration(hidden) : null
     };
 
-    private void SendPotionEffect(PotionEffectData effect)
+    private void SendActivePotionEffect(int key, PotionEffectData effect)
     {
-        PacketBroadcaster.QueuePacketToLevel(Level, new UpdateMobEffectPacket(EntityId, effect.Id, effect.Duration)
-        { Amplifier = effect.Amplifier, Flags = PotionEffectFlags(effect) });
+        // The refresh callbacks may have removed the effect before the update is sent. Check the slot it was stored
+        // in: saved data can promote a hidden effect whose id differs from its slot's.
+        if (!this.activePotionEffects.ContainsKey(key))
+        {
+            return;
+        }
+
+        var packet = new UpdateMobEffectPacket(this.EntityId, effect.Id, effect.Duration)
+        {
+            Amplifier = effect.Amplifier,
+            Flags = PotionEffectFlags(effect)
+        };
+        this.PacketBroadcaster.QueuePacketToLevel(this.Level, packet);
     }
 
     internal static EntityEffectFlags PotionEffectFlags(PotionEffectData effect) =>
