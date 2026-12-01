@@ -131,19 +131,30 @@ public partial class Entity
         IEnumerable<(string Attribute, string Id)> removed,
         IEnumerable<(string Attribute, EntityAttributeModifier Modifier)> added)
     {
+        // Enumerating the inputs and looking up base values can both call code supplied by a plugin.
+        var removals = removed.ToArray();
+        var additions = new List<(string Attribute, EntityAttributeModifier Modifier)>();
+        ConcurrentDictionary<string, double>? baseValues = null;
+        foreach (var (name, modifier) in added)
+        {
+            baseValues ??= this.Attributes;
+            if (baseValues.ContainsKey(name))
+                additions.Add((name, modifier));
+        }
+
         var changed = new HashSet<string>(StringComparer.Ordinal);
         lock (this.attributeLock)
         {
-            foreach (var (name, id) in removed)
+            foreach (var (name, id) in removals)
             {
                 this.savedModifiers.Remove((name, id));
                 if (this.attributeModifiers?.GetValueOrDefault(name)?.Remove(id) == true)
                     changed.Add(name);
             }
 
-            foreach (var (name, modifier) in added)
+            foreach (var (name, modifier) in additions)
             {
-                if (this.Attributes.ContainsKey(name) && this.StoreModifier(name, modifier, permanent: false))
+                if (this.StoreModifier(name, modifier, permanent: false))
                     changed.Add(name);
             }
         }
@@ -195,10 +206,11 @@ public partial class Entity
     // and permanent modifiers only. Equipment and sprint modifiers are rebuilt, never persisted twice.
     internal NbtList SaveAttributes()
     {
+        var baseValues = this.Attributes.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToArray();
         var attributes = new NbtList(NbtTagType.Compound, "attributes");
         lock (this.attributeLock)
         {
-            foreach (var (name, value) in this.Attributes.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            foreach (var (name, value) in baseValues)
             {
                 var entry = new NbtCompound(string.Empty)
                 {
@@ -303,29 +315,62 @@ public partial class Entity
     /// </remarks>
     internal UpdateAttributesPacket? CreateAttributesPacket(bool changedOnly)
     {
-        var snapshots = new List<AttributeSnapshot>();
+        var baseValues = changedOnly ? null : this.Attributes;
+        var allNames = baseValues?.Keys;
+        var pending = new List<(string Name, int Id, ImmutableArray<EntityAttributeModifier> Modifiers)>();
+        HashSet<string>? changes = null;
 
         lock (this.attributeLock)
         {
-            IEnumerable<string> names = changedOnly ? this.changedAttributes ?? [] : this.Attributes.Keys;
+            IEnumerable<string> names = changedOnly ? this.changedAttributes ?? [] : allNames!;
 
             foreach (var name in names.Order(StringComparer.Ordinal))
             {
                 var vanilla = VanillaName(name);
                 if (!VanillaAttributes.TryGetRange(vanilla, out var range)
                     || !range.Syncable
-                    || !VanillaAttributes.TryGetProtocolId(vanilla, out var id)
-                    || !this.Attributes.TryGetValue(name, out var baseValue))
+                    || !VanillaAttributes.TryGetProtocolId(vanilla, out var id))
                 {
                     continue;
                 }
 
                 var modifiers = this.attributeModifiers?.GetValueOrDefault(name)?.Values.ToImmutableArray() ?? [];
-                snapshots.Add(new AttributeSnapshot(id, baseValue, modifiers));
+                pending.Add((name, id, modifiers));
             }
 
             if (changedOnly)
+            {
+                changes = this.changedAttributes;
                 this.changedAttributes = null;
+            }
+        }
+
+        if (pending.Count == 0)
+            return null;
+
+        var snapshots = new List<AttributeSnapshot>(pending.Count);
+        try
+        {
+            // Both the getter and the dictionary's comparer can call plugins.
+            baseValues ??= this.Attributes;
+            foreach (var (name, id, modifiers) in pending)
+            {
+                if (baseValues.TryGetValue(name, out var baseValue))
+                    snapshots.Add(new AttributeSnapshot(id, baseValue, modifiers));
+            }
+        }
+        catch when (changes is not null)
+        {
+            // Preserve this batch if a plugin throws, including changes marked since the snapshot.
+            lock (this.attributeLock)
+            {
+                if (this.changedAttributes is null)
+                    this.changedAttributes = changes;
+                else
+                    this.changedAttributes.UnionWith(changes);
+            }
+
+            throw;
         }
 
         return snapshots.Count == 0 ? null : new UpdateAttributesPacket(this.EntityId, snapshots);
