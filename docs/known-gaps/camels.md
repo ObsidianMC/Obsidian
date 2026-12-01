@@ -58,6 +58,9 @@ are still Obsidian's own, or not covered by those captures:
   - Adding a name already on the team sends nothing; vanilla's `addPlayerToTeam` takes it off and adds it again,
     sending a leave and a join.
   - `/team add` gives the team the colour white; vanilla leaves it unset (reset).
+  - A team broadcasts its packets while it holds the scoreboard's lock, as it did before. A custom
+    `IPacketBroadcaster` that calls back into a team on the same thread can re-enter a move part-way through, between
+    the leave and the join. The fix is to queue the packets under the lock and send them once it's released.
 - **Breeding's ending isn't vanilla's order.** `Animal.SpawnChildFromBreeding` publishes the calf to the level before
   the parents' cooldowns, the love event and the experience (`Animal.java` `finalizeSpawnChildFromBreeding`). A roll
   of 6 experience makes two orbs where vanilla's `ExperienceOrb.award` makes one. Damage doesn't end an animal's love

@@ -23,6 +23,9 @@ public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadc
     // Compared by exact string equality, as vanilla compares score holders' names. Read and changed under gate only.
     private HashSet<string> members = new(StringComparer.Ordinal);
 
+    // Whether clients have been sent the team and not its deletion. Read and changed under gate only.
+    private bool created;
+
     public string Name { get; set; }
 
     public ChatMessage DisplayName { get; set; }
@@ -55,7 +58,7 @@ public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadc
             var wanted = new HashSet<string>(value, StringComparer.Ordinal);
             lock (this.gate)
             {
-                if (!this.scoreboard.Teams.Contains(this))
+                if (!this.created)
                 {
                     this.members = wanted;
                     return;
@@ -120,6 +123,7 @@ public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadc
             });
 
             this.scoreboard.Teams.Remove(this);
+            this.created = false;
         }
     }
 
@@ -145,9 +149,13 @@ public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadc
         var joining = new HashSet<string>(names, StringComparer.Ordinal);
         this.TakeFromOtherTeams(joining);
         this.members = joining;
+        this.created = true;
 
         this.packetBroadcaster.Broadcast(this.CreationPacket());
     }
+
+    /// <summary>Whether the team changes under <paramref name="lockObject"/>, its scoreboard's lock.</summary>
+    internal bool IsGuardedBy(Lock lockObject) => this.gate == lockObject;
 
     /// <summary>Whether <paramref name="holder"/>, a score holder's name, is on the team.</summary>
     internal bool HasMember(string holder)
@@ -207,10 +215,14 @@ public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadc
     }
 
     // Vanilla's Scoreboard.addPlayerToTeam: an entity joining a team first leaves the one it's on, which clients are
-    // told. Only the teams sharing this team's lock (the other teams of its Scoreboard) are changed. Under gate.
+    // told. Only the other teams of its Scoreboard that share this team's lock are changed, read from the
+    // Scoreboard's own list; a team on no Scoreboard moves no one. Under gate.
     private void TakeFromOtherTeams(HashSet<string> names)
     {
-        var others = this.scoreboard.Teams
+        if (this.scoreboard is not Scoreboard board)
+            return;
+
+        var others = board.Teams
             .OfType<Team>()
             .Where(team => team != this && team.gate == this.gate)
             .ToArray();

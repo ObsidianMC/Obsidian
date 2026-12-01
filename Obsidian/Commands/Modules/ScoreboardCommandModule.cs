@@ -410,7 +410,17 @@ public sealed class TeamCommandModule : CommandModuleBase
 
         var names = members.Resolve(this.CommandContext, []);
 
-        // An entity is on one team at a time: joining takes it off the team it was on, in the same step.
+        // An entity is on one team at a time. A server team's join takes the names off the scoreboard's other server
+        // teams in the same step; any other team has them removed here first.
+        var moves = found is Team;
+        foreach (var other in this.Scoreboard.Teams.Where(x => x != found && !(moves && x is Team)).ToArray())
+        {
+            var current = other.Entities;
+            var leaving = names.Where(current.Contains).ToArray();
+            if (leaving.Length > 0)
+                other.RemoveEntities(leaving);
+        }
+
         found.AddEntities([.. names]);
         await this.CommandContext.SuccessAsync($"Added {Describe(names)} to team [{team}]");
     }
@@ -420,9 +430,13 @@ public sealed class TeamCommandModule : CommandModuleBase
     {
         var names = members.Resolve(this.CommandContext, []);
 
-        // Takes the names off whichever team has them.
         foreach (var team in this.Scoreboard.Teams.ToArray())
-            team.RemoveEntities([.. names]);
+        {
+            var current = team.Entities;
+            var leaving = names.Where(current.Contains).ToArray();
+            if (leaving.Length > 0)
+                team.RemoveEntities(leaving);
+        }
 
         await this.CommandContext.SuccessAsync($"Removed {Describe(names)} from any team");
     }

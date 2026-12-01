@@ -60,7 +60,8 @@ public class Scoreboard(string name, IPacketBroadcaster packetBroadcaster) : ISc
         {
             foreach (var team in this.Teams)
             {
-                if (team is Team own && own.HasMember(holder))
+                // A team of another scoreboard would take that board's lock while this one's is held.
+                if (team is Team own && own.IsGuardedBy(this.Gate) && own.HasMember(holder))
                     return own;
             }
         }
