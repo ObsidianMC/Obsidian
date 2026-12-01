@@ -131,15 +131,19 @@ public partial class Entity
         IEnumerable<(string Attribute, string Id)> removed,
         IEnumerable<(string Attribute, EntityAttributeModifier Modifier)> added)
     {
-        // Enumerating the inputs and looking up base values can both call code supplied by a plugin.
+        // Materialize the inputs and resolve any aliases before taking the lock.
         var removals = removed.ToArray();
-        var additions = new List<(string Attribute, EntityAttributeModifier Modifier)>();
-        ConcurrentDictionary<string, double>? baseValues = null;
-        foreach (var (name, modifier) in added)
+        var additions = added.ToArray();
+        var baseValues = additions.Length == 0 ? null : this.Attributes;
+        string[]? resolvedKeys = null;
+        if (baseValues is not null && !UsesOrdinalComparison(baseValues.Comparer))
         {
-            baseValues ??= this.Attributes;
-            if (baseValues.ContainsKey(name))
-                additions.Add((name, modifier));
+            var keysByName = new Dictionary<string, string>(baseValues.Comparer);
+            foreach (var (key, _) in baseValues)
+                keysByName.TryAdd(key, key);
+
+            resolvedKeys = additions.Select(entry => keysByName.GetValueOrDefault(entry.Attribute, entry.Attribute))
+                .ToArray();
         }
 
         var changed = new HashSet<string>(StringComparer.Ordinal);
@@ -152,10 +156,20 @@ public partial class Entity
                     changed.Add(name);
             }
 
-            foreach (var (name, modifier) in additions)
+            if (baseValues is not null)
             {
-                if (this.StoreModifier(name, modifier, permanent: false))
-                    changed.Add(name);
+                // Concrete enumeration reads the live keys without calling the dictionary's comparer.
+                var present = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var (key, _) in baseValues)
+                    present.Add(key);
+
+                for (var index = 0; index < additions.Length; index++)
+                {
+                    var (name, modifier) = additions[index];
+                    var key = resolvedKeys?[index] ?? name;
+                    if (present.Contains(key) && this.StoreModifier(name, modifier, permanent: false))
+                        changed.Add(name);
+                }
             }
         }
 
@@ -206,8 +220,8 @@ public partial class Entity
     // and permanent modifiers only. Equipment and sprint modifiers are rebuilt, never persisted twice.
     internal NbtList SaveAttributes()
     {
-        var baseValues = this.Attributes.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToArray();
-        var attributes = new NbtList(NbtTagType.Compound, "attributes");
+        var baseValues = this.Attributes;
+        var entries = new List<(string Name, NbtCompound Entry)>();
         lock (this.attributeLock)
         {
             foreach (var (name, value) in baseValues)
@@ -239,9 +253,13 @@ public partial class Entity
                 if (modifiers.Count > 0)
                     entry.Add(modifiers);
 
-                attributes.Add(entry);
+                entries.Add((name, entry));
             }
         }
+
+        var attributes = new NbtList(NbtTagType.Compound, "attributes");
+        foreach (var (_, entry) in entries.OrderBy(pair => pair.Name, StringComparer.Ordinal))
+            attributes.Add(entry);
 
         return attributes;
     }
@@ -315,14 +333,18 @@ public partial class Entity
     /// </remarks>
     internal UpdateAttributesPacket? CreateAttributesPacket(bool changedOnly)
     {
-        var baseValues = changedOnly ? null : this.Attributes;
-        var allNames = baseValues?.Keys;
+        var baseValues = this.Attributes;
+        var capturedBases = new Dictionary<string, double>(StringComparer.Ordinal);
         var pending = new List<(string Name, int Id, ImmutableArray<EntityAttributeModifier> Modifiers)>();
         HashSet<string>? changes = null;
 
         lock (this.attributeLock)
         {
-            IEnumerable<string> names = changedOnly ? this.changedAttributes ?? [] : allNames!;
+            // Keep base values and modifiers in the same snapshot. Concrete enumeration skips the comparer.
+            foreach (var (name, value) in baseValues)
+                capturedBases[name] = value;
+
+            IEnumerable<string> names = changedOnly ? this.changedAttributes ?? [] : capturedBases.Keys;
 
             foreach (var name in names.Order(StringComparer.Ordinal))
             {
@@ -351,11 +373,13 @@ public partial class Entity
         var snapshots = new List<AttributeSnapshot>(pending.Count);
         try
         {
-            // Both the getter and the dictionary's comparer can call plugins.
-            baseValues ??= this.Attributes;
+            // Changed names can be aliases for dictionary keys under a plugin comparer.
+            var basesByName = changedOnly && !UsesOrdinalComparison(baseValues.Comparer)
+                ? new Dictionary<string, double>(capturedBases, baseValues.Comparer)
+                : capturedBases;
             foreach (var (name, id, modifiers) in pending)
             {
-                if (baseValues.TryGetValue(name, out var baseValue))
+                if (basesByName.TryGetValue(name, out var baseValue))
                     snapshots.Add(new AttributeSnapshot(id, baseValue, modifiers));
             }
         }
@@ -375,6 +399,9 @@ public partial class Entity
 
         return snapshots.Count == 0 ? null : new UpdateAttributesPacket(this.EntityId, snapshots);
     }
+
+    private static bool UsesOrdinalComparison(IEqualityComparer<string> comparer) =>
+        comparer == EqualityComparer<string>.Default || comparer == StringComparer.Ordinal;
 
     /// <summary>
     /// Sends the players tracking the entity, and a player itself, the attributes that changed since the last time.
