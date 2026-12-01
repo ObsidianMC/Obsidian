@@ -366,8 +366,9 @@ public partial class Mob
         if (tag.TryGetTag<NbtList>("Rotation", out var rotation)
             && rotation is [NbtTag<float> yaw, NbtTag<float> pitch, ..])
         {
-            Yaw = yaw.Value;
-            Pitch = pitch.Value;
+            // Vanilla's Entity.load wraps the rotation into a turn, so a saved yaw of 360 loads as 0.
+            Yaw = yaw.Value % 360.0F;
+            Pitch = pitch.Value % 360.0F;
         }
 
         // Vanilla's Entity.load turns the head and body to the loaded yaw.

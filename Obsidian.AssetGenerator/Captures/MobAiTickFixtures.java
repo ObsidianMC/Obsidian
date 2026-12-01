@@ -1036,6 +1036,15 @@ public final class MobAiTickFixtures {
             MemoryModuleType.BREED_TARGET, MemoryModuleType.NEAREST_VISIBLE_ADULT,
             MemoryModuleType.NEAREST_LIVING_ENTITIES);
 
+        // A happy ghast's rows add the nearest visible player, which a ghastling follows before an adult.
+        private static final java.util.List<MemoryModuleType<?>> GHAST_OBSERVED;
+
+        static {
+            var ghastObserved = new ArrayList<MemoryModuleType<?>>(OBSERVED);
+            ghastObserved.add(MemoryModuleType.NEAREST_VISIBLE_PLAYER);
+            GHAST_OBSERVED = java.util.List.copyOf(ghastObserved);
+        }
+
         static void capture(ServerLevel level, JsonObject root, JsonObject input) {
             System.out.println("Capturing world mob ticks: " + input.get("name").getAsString());
             buildArena(level, input.has("shallowWater") && input.get("shallowWater").getAsBoolean());
@@ -1162,8 +1171,13 @@ public final class MobAiTickFixtures {
                 }
 
                 var row = observe(mob, player);
-                row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), OBSERVED));
-                row.add("camel", observeCamel(mob));
+                if (mob instanceof HappyGhast) {
+                    row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), GHAST_OBSERVED));
+                    row.add("ghast", observeGhast(mob));
+                } else {
+                    row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), OBSERVED));
+                    row.add("camel", observeCamel(mob));
+                }
                 row.add("actors", observeActors(actors, actorRandoms));
                 row.addProperty("tick", tick);
                 row.add("randomDraws", random.draws);
@@ -1408,6 +1422,8 @@ public final class MobAiTickFixtures {
                     joinHerd(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.PUSH_OWN_TEAM);
                 case "team_always" ->
                     joinHerd(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.ALWAYS);
+                case "snowball" -> player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.SNOWBALL));
+                case "spectator" -> player.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
                 default -> throw new IllegalArgumentException("Unknown world mob action " + kind);
             }
         }
@@ -1440,6 +1456,16 @@ public final class MobAiTickFixtures {
             return row;
         }
 
+        // A happy ghast's age and the home it keeps itself.
+        private static JsonObject observeGhast(Mob mob) {
+            var row = new JsonObject();
+            row.addProperty("age", ((net.minecraft.world.entity.AgeableMob)mob).getAge());
+            var home = mob.hasHome() ? mob.getHomePosition() : null;
+            row.add("home", home == null ? JsonNull.INSTANCE : vector(home.getX(), home.getY(), home.getZ()));
+            row.addProperty("homeRadius", mob.getHomeRadius());
+            return row;
+        }
+
         // Each actor's position, health and random continuation, so the replay checks the mobs the observed one sees.
         private static JsonArray observeActors(java.util.List<Mob> actors, java.util.List<TickRandom> randoms) {
             var rows = new JsonArray();
@@ -1451,8 +1477,10 @@ public final class MobAiTickFixtures {
                 row.add("position", vector(actor.getX(), actor.getY(), actor.getZ()));
                 row.addProperty("age", ((net.minecraft.world.entity.AgeableMob)actor).getAge());
                 row.addProperty("pose", actor.getPose().name());
-                row.addProperty("lastPoseTick", actor.getEntityData().get(
-                    net.minecraft.world.entity.animal.camel.Camel.LAST_POSE_CHANGE_TICK));
+                if (actor instanceof net.minecraft.world.entity.animal.camel.Camel) {
+                    row.addProperty("lastPoseTick", actor.getEntityData().get(
+                        net.minecraft.world.entity.animal.camel.Camel.LAST_POSE_CHANGE_TICK));
+                }
                 row.addProperty("nextRandom", randoms.get(index).peek());
                 rows.add(row);
             }

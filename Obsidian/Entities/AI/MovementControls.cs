@@ -367,6 +367,18 @@ public sealed partial class LookControl(Mob mob)
         return true;
     }
 
+    /// <summary>
+    /// Drops the look request and its speeds, keeping the head and body where they are, as vanilla's mob does when it
+    /// swaps in a new look control (a happy ghast growing up).
+    /// </summary>
+    internal void Replace()
+    {
+        wantedPosition = default;
+        lookAtCooldown = 0;
+        yawSpeed = 0;
+        pitchSpeed = 0;
+    }
+
     /// <summary>Looks toward a position at the mob's own head speeds, as vanilla's <c>setLookAt(x, y, z)</c>.</summary>
     public void LookAt(VectorD position) => LookAt(position, mob.HeadRotationSpeed, mob.MaxHeadPitch);
 
@@ -411,7 +423,7 @@ public sealed partial class LookControl(Mob mob)
 
         if (mob.Navigator is Navigator { IsNavigating: true })
             HeadYaw = RotateIfNecessary(HeadYaw, BodyYaw, mob.MaxHeadYawOffset);
-        if (mob.FlyingNavigation)
+        if (mob.LevelsFlyingPitch)
             mob.Pitch = 0;
     }
 

@@ -59,6 +59,7 @@ and where to start.
 - [Camels](camels.md)
 - [Entities lost when an unloading save fails](entities-lost-when-an-unloading-save-fails.md)
 - [Entity behavior beyond 26.3 metadata](entity-behavior-beyond-26-3-metadata.md)
+- [Happy ghasts](happy-ghasts.md)
 - [Hit attribution in plugin overrides and levels](hit-attribution-in-plugin-overrides-and-levels.md)
 - [Lightning](lightning.md)
 - [Mob ambient sounds](mob-ambient-sounds.md)

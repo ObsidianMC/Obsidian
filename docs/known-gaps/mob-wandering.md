@@ -296,8 +296,8 @@ the replay checks its removal decision, idle counter and next signed integer tog
 - Swimmable positions accept any water block; vanilla asks whether the block is pathfindable as water, which
   differs for blocks such as waterlogged fences.
 - The adult happy ghast's reach check approximates vanilla's by sweeping its box in half-block steps. Passenger
-  changes reach its still timeout a tick after vanilla's. The baby (ghastling) still runs approximate goals in place
-  of vanilla's brain.
+  changes reach its still timeout a tick after vanilla's. The baby (ghastling) runs vanilla's brain instead (see
+  [happy ghasts](happy-ghasts.md)).
 - Default random seed clocks are intentionally process-specific; Gaussian arithmetic permits 1e-15 cross-runtime
   error. Lighting probes fix observed light levels and do not validate the world light engine or every dimension.
 - The phase-3 behavior changes do not alter Navigator, PathFinder, MeleeAttackGoal or the brain implementation.
