@@ -1737,3 +1737,47 @@ location and a dying camel's AI step ([camels](known-gaps/camels.md)), saved mem
 ([mob brains](known-gaps/mob-brains.md)), and the camel's position, motion, ground state and the rider's seat on the
 ticks a player steers it, where it then takes vanilla's ([player-steered mounts](known-gaps/player-steered-mounts.md)).
 What the cases don't reach is in [camels](known-gaps/camels.md).
+
+## Armadillo brain oracle
+
+`armadillo_ticks.json` records whole vanilla 26.3 armadillos through the `WorldMobTicks` class in
+`MobAiTickFixtures.java`, as the camel brain oracle does. Its scenarios are under `worldMobScenarios`, so the same
+script records it:
+
+```powershell
+./Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -Fixture Obsidian.Tests/Assets/armadillo_ticks.json
+```
+
+Each scenario builds the camel oracle's sand floor (without water), its armadillo (entity ID 2000, built, placed and
+finalized as the camel oracle's camel is, at game time 1000) and its survival player (ID 2001), which is in the
+level's player list and entity storage and never ticks. No scenario has actors, a baby or a bred child. An armadillo's
+rows record the camel oracle's 13 memories and then `danger_detected_recently`, and an `armadillo` object in place of
+`camel`: its `state`, `stateTicks` (vanilla's `inStateTicks`), `age` and `inLove`. Actors carry `lastPoseTick` only
+when they are camels.
+
+Actions, besides the camel oracle's `empty_hand`, `hit` and `reload`: `spider_eye` sets the player's main hand;
+`sprint` and `walk` set and clear its sprinting flag, which it keeps, as it never ticks; `approach` moves it to
+`[4.5,61,0.5]` and `retreat` to `[20.5,61,0.5]`, outside the armadillo's 16-block follow range.
+
+The four scenarios:
+
+- `armadillo_sprinting_player_stale_scan`, seed 201, level seed 2011, 400 ticks: the player sprints at
+  `[20.5,61,0.5]` from tick 1 and comes near at 30. The scare sensor finds it only after the nearest-living scan at
+  tick 38 does, so the armadillo rolls up at 42, is scared from 53, peeks at 266, and after the player walks at 280
+  unrolls at 327 and rolls out at 357.
+- `armadillo_hit_and_reload`, seed 202, level seed 2021, 320 ticks, the player at `[3.5,61,0.5]`: a hit at tick 20
+  rolls the armadillo up, and its attacker scares it for 100 ticks after; reloads at 140, while it's scared, and at
+  220, and a spider eye at 240.
+- `armadillo_idle_and_tempted`, seed 203, level seed 2031, 260 ticks, the player at `[9.5,61,0.5]`: a spider eye at
+  tick 100 and an empty hand at 180.
+- `armadillo_retreating_sprinter`, seed 204, level seed 2041, 200 ticks: the player sprints at `[4.5,61,0.5]` from
+  tick 1 and retreats at 60, out of the follow range; the next nearest-living scan, at tick 61, drops it, and the
+  danger runs out.
+
+`ArmadilloBrainReplay.ReplaysCapturedVanillaArmadilloTicks` builds the same floor, armadillo and player as
+`CamelBrainReplay` does, spawns the armadillo through the level's spawn path and reloads it through `EntityNbt`. It
+compares the construction and spawn draws, every field of every tick, and each `saved` and `loaded` compound as parsed
+NBT, each of which it also loads into a new armadillo and checks saves back equal. It leaves out two known gaps by
+name: step sounds and their draws ([mob step sounds](known-gaps/mob-step-sounds.md)) and sounds beyond vanilla's
+hearing range ([camels](known-gaps/camels.md)). What the cases don't reach is in
+[armadillos](known-gaps/armadillos.md).
