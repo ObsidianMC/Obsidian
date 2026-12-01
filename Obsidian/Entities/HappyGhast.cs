@@ -81,6 +81,9 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
     protected internal override float VoicePitch => 1;
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0 } && TagsRegistry.Item.HappyGhastFood.Entries.Contains(item.Holder.Id);
 
+    // The memories the vanilla brain's own sensors and behaviours use, which growing up erases.
+    private IReadOnlyList<MemoryKey> brainMemories = [];
+
     // Vanilla's HappyGhast.isFood, which its temptation sensor reads.
     internal bool IsFood(ItemStack? item) => CanEat(item);
     protected override VectorD Travel() => VolumeMovement.Travel(this, true);
@@ -90,7 +93,9 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
     protected override void ConfigureAi(IAiBuilder ai)
     {
         MoveControl = new HappyGhastMoveControl(this, new GhastlingMoveControl(this));
-        Brain = HappyGhastAi.CreateBrain(this);
+        var brain = HappyGhastAi.CreateBrain(this);
+        brainMemories = HappyGhastAi.Memories(brain);
+        Brain = brain;
 
         ai.Goals.Add(3, "minecraft:float", new HappyGhastGoal(() => !IsBaby && !OnStillTimeout, new FloatGoal(this)));
         ai.Goals.Add(4, "minecraft:tempt", new HappyGhastTemptGoal(this));
@@ -117,18 +122,20 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
 
     private protected override void UpdateBrainActivity(MobBrain brain) => HappyGhastAi.UpdateActivity(brain);
 
-    // Vanilla's ageBoundaryReached, as growing up in AgeableMob.aiStep reaches it.
-    private protected override async ValueTask AfterTravelAsync()
+    // Vanilla's ageBoundaryReached: growing up, whether by aging or a set age, runs adultGhastSetup. A ghastling's
+    // controls, navigation and goals already follow its age, so becoming a baby needs nothing more.
+    private protected override void AgeBoundaryReached()
     {
-        var wasBaby = IsBaby;
-        await base.AfterTravelAsync();
-        if (wasBaby && !IsBaby)
-            GrowUp();
+        base.AgeBoundaryReached();
+        if (!IsBaby && Level is AbstractLevel level && AiTick > 0)
+            GrowUp(level);
     }
 
     // Vanilla's adultGhastSetup: a new move control, look control and navigation, the adult's goals, and the brain
-    // stopped and emptied. Its goals never ran while it was a ghastling, so they start fresh as vanilla's new ones do.
-    private void GrowUp()
+    // stopped and its memories emptied. Its goals never ran while it was a ghastling, so they start fresh as vanilla's
+    // new ones do. A ghast that hasn't ticked yet, being spawned or loaded, has nothing to reset, and vanilla's first
+    // tick doesn't fit a resized box either.
+    private void GrowUp(AbstractLevel level)
     {
         // Vanilla's refreshDimensions, as the age changes, moves the grown box to the nearest place it fits.
         var baby = new EntityDimension
@@ -147,12 +154,14 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
         if (Brain is not MobBrain brain)
             return;
 
-        var context = new BrainContext(this, (AbstractLevel)Level, Level.LevelData.GameTime);
+        var context = new BrainContext(this, level, level.LevelData.GameTime);
         foreach (var behavior in brain.Running.ToList())
         {
             behavior.Stop(context);
         }
-        foreach (var key in MemoryStore.Keys.ToList())
+
+        // Vanilla's clearMemories empties the memories its brain has, which plugin keys aren't among.
+        foreach (var key in brainMemories)
         {
             MemoryStore.Erase(key);
         }

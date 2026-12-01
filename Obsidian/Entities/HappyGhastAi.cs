@@ -52,6 +52,18 @@ internal static class HappyGhastAi
     }
 
     /// <summary>
+    /// The memories of the brain's sensors and behaviours as it's built, before any plugin adds its own: those vanilla's
+    /// brain registers, other than the attack target, which only the mob's target path writes.
+    /// </summary>
+    public static IReadOnlyList<MemoryKey> Memories(MobBrain brain) =>
+    [
+        .. brain.Sensors.SelectMany(sensor => sensor.Memories)
+            .Concat(brain.Behaviors().SelectMany(behavior => behavior.Memories))
+            .Where(key => !ReferenceEquals(key, VanillaMemories.AttackTarget))
+            .Distinct(),
+    ];
+
+    /// <summary>
     /// Vanilla's <c>HappyGhastAi.updateActivity</c>: panic while it panics, or else idle.
     /// </summary>
     public static void UpdateActivity(MobBrain brain) => brain.SetFirstValidActivity(Activities);

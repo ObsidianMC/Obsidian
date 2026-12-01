@@ -1492,11 +1492,8 @@ public partial class Mob : IMob
     // before the controls. A mob without a brain still expires the memories plugins registered on it.
     private void TickBrain()
     {
-        if (Brain is MobBrain brain)
+        if (Brain is MobBrain brain && BrainRuns)
         {
-            if (!BrainRuns)
-                return;
-
             brain.Tick(Level.LevelData.GameTime);
             UpdateBrainActivity(brain);
         }
@@ -1508,7 +1505,8 @@ public partial class Mob : IMob
 
     /// <summary>
     /// Whether the mob's brain ticks this AI step. A species whose brain runs only at some ages, as vanilla's happy
-    /// ghast runs its brain only as a baby, keeps it, memories unexpired, while it doesn't.
+    /// ghast runs its brain only as a baby, keeps it while it doesn't, and its memories still expire, so a plugin's
+    /// timed memory on the mob runs out.
     /// </summary>
     private protected virtual bool BrainRuns => true;
 

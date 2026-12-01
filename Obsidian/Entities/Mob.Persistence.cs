@@ -363,16 +363,21 @@ public partial class Mob
             Uuid = ReadReferenceArray(uuid);
 
         Motion = ReadVector(tag, "Motion");
+        // Vanilla's Entity.load: a finite saved yaw is taken as it is and a finite pitch kept within -90 to 90
+        // (setYRot, setXRot); the head and body turn to that yaw; then setRot wraps both into a turn, so a saved yaw
+        // of 450 loads as 90 with the head and body still at 450, and a pitch of 120 as 90.
         if (tag.TryGetTag<NbtList>("Rotation", out var rotation)
             && rotation is [NbtTag<float> yaw, NbtTag<float> pitch, ..])
         {
-            // Vanilla's Entity.load wraps the rotation into a turn, so a saved yaw of 360 loads as 0.
-            Yaw = yaw.Value % 360.0F;
-            Pitch = pitch.Value % 360.0F;
+            if (float.IsFinite(yaw.Value))
+                Yaw = yaw.Value;
+            if (float.IsFinite(pitch.Value))
+                Pitch = Math.Clamp(pitch.Value % 360.0F, -90.0F, 90.0F);
         }
 
-        // Vanilla's Entity.load turns the head and body to the loaded yaw.
         LookControl.SnapHeadYaw(Yaw);
+        Yaw %= 360.0F;
+        Pitch = Math.Clamp(Pitch % 360.0F, -90.0F, 90.0F);
 
         if (tag.TryGetNumber<float>("Health", out var health))
             Health = health;
