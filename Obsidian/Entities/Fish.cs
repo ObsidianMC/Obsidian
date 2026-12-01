@@ -10,9 +10,15 @@ public abstract class Fish : PathfinderMob
 {
     protected Fish() => SetPathfindingMalus(PathType.WATER, 0);
 
+    // Vanilla's moveDist and nextStep, which only the fish's swimming adds to and reads (see SwimInWater).
+    private float swimDistance;
+
+    private float nextSwimSound = 1;
+
     public bool FromBucket { get; set; }
     protected abstract Item BucketItem { get; }
-    protected abstract Item FishItem { get; }
+    /// <summary>The item the fish drops when it dies, or null for one without loot, such as the tadpole.</summary>
+    protected abstract Item? FishItem { get; }
     protected override bool UsesAi => true;
     internal override bool SwimmingNavigation => true;
     protected override bool CanDespawn => !FromBucket;
@@ -28,6 +34,55 @@ public abstract class Fish : PathfinderMob
     }
 
     protected override VectorD Travel() => VolumeMovement.Travel(this, InWater);
+
+    /// <summary>
+    /// Vanilla's <c>AbstractFish.travelInWater</c>: the fish's input pushes it at 0.01, it moves, its velocity slows to
+    /// nine tenths, and it sinks by 0.005 unless it has a target. Only the tadpole, whose vanilla capture checks it,
+    /// travels so yet; the other fish keep <see cref="VolumeMovement.Travel"/> until a capture checks theirs.
+    /// </summary>
+    private protected VectorD SwimInWater()
+    {
+        // LivingEntity.aiStep's jump in water, before the travel: a lift of 0.04.
+        if (JumpControl.Consume())
+            Motion += new VectorD(0, 0.04f, 0);
+
+        Motion += MoveControl.RelativeInput(0.01f);
+        var next = EntityMovement.Displace(this, Terrain, Motion);
+        AddSwimDistance(next - Position, next);
+        Motion *= 0.9;
+        if (AttackTarget is null)
+            Motion += new VectorD(0, -0.005, 0);
+
+        return next;
+    }
+
+    /// <summary>
+    /// Vanilla's <c>Entity.applyMovementEmissionAndPlaySound</c> for a fish swimming in water: three fifths of each
+    /// move's horizontal distance add up, and each time they pass the next whole block over anything but air, the
+    /// fish plays its swim sound, as loud as it moves fast. A fish on the bottom steps instead, silently.
+    /// </summary>
+    private void AddSwimDistance(VectorD moved, VectorD next)
+    {
+        var horizontal = Math.Sqrt(moved.X * moved.X + moved.Z * moved.Z);
+        swimDistance += (float)(horizontal * 0.6F);
+        if (swimDistance <= nextSwimSound)
+            return;
+
+        var below = Terrain.GetBlock((Vector)new VectorD(next.X, next.Y - 1.0E-5F, next.Z).Floor());
+        if (below is null || below.IsAir)
+            return;
+
+        nextSwimSound = (int)swimDistance + 1;
+        if (MovementFlags.HasFlag(MovementFlags.OnGround))
+            return;
+
+        // Vanilla's waterSwimSound: the horizontal motion counts a fifth as much as the vertical.
+        var motion = Motion;
+        var speed = (float)Math.Sqrt(motion.X * motion.X * 0.2F + motion.Y * motion.Y + motion.Z * motion.Z * 0.2F);
+        var volume = Math.Min(1, speed * 0.35F);
+        var pitch = 1 + (Random.NextSingle() - Random.NextSingle()) * 0.4F;
+        PlaySound("minecraft:entity.fish.swim", volume, pitch);
+    }
 
     protected override ValueTask TickMobAsync()
     {
@@ -58,13 +113,16 @@ public abstract class Fish : PathfinderMob
 
     protected override ValueTask OnDeathAsync(IEntity source)
     {
-        var cooked = FishItem.Id switch
+        if (FishItem is not Item fishItem)
+            return default;
+
+        var cooked = fishItem.Id switch
         {
             ItemIds.Cod => ItemsRegistry.CookedCod,
             ItemIds.Salmon => ItemsRegistry.CookedSalmon,
-            _ => FishItem
+            _ => fishItem
         };
-        DropItem(Burning ? cooked : FishItem);
+        DropItem(Burning ? cooked : fishItem);
         if (Random.NextSingle() < 0.05f)
             DropItem(ItemsRegistry.BoneMeal);
         return default;

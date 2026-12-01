@@ -2,6 +2,7 @@ using Obsidian.Entities;
 using Obsidian.Entities.AI;
 using Obsidian.WorldData;
 using Obsidian.API;
+using Obsidian.API.World.Generator.RandomSources;
 using System.Reflection;
 
 namespace Obsidian.Tests.Fakes;
@@ -30,6 +31,9 @@ internal static class BenchAccess
     private static readonly Action<AbstractLevel, TimeSpan> SetSaveBudget = Method<AbstractLevel>("set_EagerSaveTickBudget")
         .CreateDelegate<Action<AbstractLevel, TimeSpan>>();
 
+    private static readonly Action<AbstractLevel, IRandomSource> SetGrowthRandom =
+        Method<AbstractLevel>("set_GrowthRandom").CreateDelegate<Action<AbstractLevel, IRandomSource>>();
+
     private static readonly Func<Mob, Random> GetRandom = Method<Mob>("get_Random")
         .CreateDelegate<Func<Mob, Random>>();
 
@@ -39,6 +43,8 @@ internal static class BenchAccess
     public static void UseFolder(this World world, string folder) => SetFolder(world, folder);
 
     public static void DisableSaves(World world) => SetSaveBudget(world, TimeSpan.Zero);
+
+    public static void SeedLevel(World world, long seed) => SetGrowthRandom(world, new LegacyRandomSource(seed));
 
     public static Dictionary<Type, (double Ms, int Count)> Times(World world) =>
         (Dictionary<Type, (double Ms, int Count)>)EntityTimes.GetValue(world)!;

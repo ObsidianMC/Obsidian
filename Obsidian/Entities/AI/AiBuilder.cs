@@ -3,7 +3,7 @@ using Obsidian.API.AI;
 namespace Obsidian.Entities.AI;
 
 /// <summary>
-/// A mob's goal sets and the built-in goal factories, as its own configuration, its plugin behaviour and
+/// A mob's goal sets, its brain and the built-in goal factories, as its own configuration, its plugin behaviour and
 /// <see cref="API.Events.MobAiConfiguringEventArgs"/> get them.
 /// </summary>
 internal sealed class AiBuilder(Mob mob) : IAiBuilder
@@ -15,6 +15,8 @@ internal sealed class AiBuilder(Mob mob) : IAiBuilder
     public IGoalSet TargetGoals => mob.TargetGoals;
 
     public IVanillaGoals Vanilla { get; } = new VanillaGoals(mob);
+
+    public IMobBrain? Brain => mob.Brain;
 }
 
 /// <summary>

@@ -1,12 +1,14 @@
 using Obsidian.API.AI;
+using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
+using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
 
 namespace Obsidian.Entities;
 
 [MinecraftEntity("minecraft:tadpole")]
-public sealed partial class Tadpole : PathfinderMob, IAgeLockable
+public sealed partial class Tadpole : Fish, IAgeLockable
 {
     // Vanilla's Tadpole.getAmbientSound: no ambient sound.
     protected internal override string? AmbientSound => null;
@@ -15,7 +17,6 @@ public sealed partial class Tadpole : PathfinderMob, IAgeLockable
     public Tadpole()
     {
         Type = EntityType.Tadpole;
-        SetPathfindingMalus(AI.PathType.WATER, 0);
     }
     public int Age { get; internal set; }
 
@@ -37,20 +38,29 @@ public sealed partial class Tadpole : PathfinderMob, IAgeLockable
         SynchronizeMetadata();
     }
 
-    public bool FromBucket { get; internal set; }
-    protected override bool UsesAi => true;
-    internal override bool SwimmingNavigation => true;
-    protected override bool TakesFallDamage => false;
     protected override string? SoundName => "tadpole";
+    protected override Item BucketItem => ItemsRegistry.TadpoleBucket;
 
+    // Vanilla's tadpole has no loot and drops no experience.
+    protected override Item? FishItem => null;
+    protected override int GetExperienceReward() => 0;
+
+    // Vanilla's tadpole keeps the fish's goals (panic, avoiding players, swimming about) and runs its brain beside
+    // them in the same tick. It swims with vanilla's smooth swimming control: pitches of up to 85 degrees, turns of up
+    // to 10, and a fiftieth of its speed stored in water, a tenth out of it.
     protected override void ConfigureAi(IAiBuilder ai)
     {
-        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.25));
-        ai.Goals.Add(2, "minecraft:seek_water", new SeekWaterGoal(this));
-        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
+        MoveControl = new SmoothSwimmingMoveControl(this, 85, 10, 0.02f, 0.1f, buoyant: true);
+        base.ConfigureAi(ai);
+        Brain = TadpoleAi.CreateBrain(this);
     }
 
-    protected override VectorD Travel() => VolumeMovement.Travel(this, InWater);
+    protected override VectorD Travel() => InWater ? SwimInWater() : base.Travel();
+
+    private protected override void UpdateBrainActivity(MobBrain brain) => TadpoleAi.UpdateActivity(brain);
+
+    // Vanilla's SmoothSwimmingLookControl, which turns the head at most 10 degrees from the body.
+    private protected override void TickLook() => LookControl.TickSmoothSwimming(10);
 
     protected override async ValueTask TickMobAsync()
     {
@@ -59,7 +69,7 @@ public sealed partial class Tadpole : PathfinderMob, IAgeLockable
 
         AgeLocks.Tick(this, this);
 
-        // An age-locked tadpole doesn't age or turn into a frog, but still hops on land.
+        // An age-locked tadpole doesn't age or turn into a frog, but still flops on land as a fish does.
         if (!AgeLocked && ++Age >= MaturationTicks)
         {
             if (await ConvertToAsync(EntityType.Frog) is not Frog frog)
@@ -67,24 +77,10 @@ public sealed partial class Tadpole : PathfinderMob, IAgeLockable
             frog.Health = frog.GetAttributeValue("minecraft:generic.max_health");
             frog.SelectVariant();
             frog.SynchronizeMetadata();
+            return;
         }
-        else if (!InWater && MovementFlags.HasFlag(MovementFlags.OnGround))
-        {
-            Motion += new VectorD((Random.NextSingle() - 0.5f) * 0.2f, 0.4f, (Random.NextSingle() - 0.5f) * 0.2f);
-        }
-    }
 
-    protected override async ValueTask TickAirSupplyAsync()
-    {
-        if (InWater)
-        {
-            Air = 300;
-        }
-        else if (--Air <= -20)
-        {
-            Air = 0;
-            await DamageEnvironmentAsync(2);
-    }
+        await base.TickMobAsync();
     }
 
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
@@ -109,24 +105,21 @@ public sealed partial class Tadpole : PathfinderMob, IAgeLockable
     public override void Write(INetStreamWriter writer)
     {
         base.Write(writer);
-        writer.WriteEntityMetadataType(16, EntityMetadataType.Boolean);
-        writer.WriteBoolean(FromBucket);
-
         writer.WriteEntityMetadataType(17, EntityMetadataType.Boolean);
         writer.WriteBoolean(AgeLocked);
     }
 
     protected override void WriteAdditionalSave(INbtWriter writer)
     {
+        base.WriteAdditionalSave(writer);
         writer.WriteInt("Age", Age);
-        writer.WriteBool("FromBucket", FromBucket);
         writer.WriteBool("AgeLocked", AgeLocked);
     }
 
     protected override void ReadAdditionalSave(NbtCompound tag)
     {
+        base.ReadAdditionalSave(tag);
         Age = Math.Clamp((tag.TryGetNumber<int>("Age", out var savedAge) ? savedAge : 0), 0, MaturationTicks);
-        FromBucket = tag.TryGetBool("FromBucket", out var bucket) && bucket;
         AgeLocked = tag.TryGetBool("AgeLocked", out var locked) && locked;
         PersistenceRequired |= FromBucket;
     }

@@ -3,6 +3,7 @@ using Obsidian.API.Data;
 using Obsidian.Nbt;
 using System.Collections;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.Loader;
 
 namespace Obsidian.Entities.AI.Brain;
 
@@ -68,6 +69,56 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
 
     public bool IsRegistered(MemoryKey key) => this.slots.ContainsKey(key);
 
+    /// <summary>
+    /// Drops the keys of the plugin whose code is in <paramref name="context"/>, which is unloading, with their values.
+    /// A saved value is kept as it was encoded and written back, as a key nothing registered is, so it loads again
+    /// when the plugin registers its key again; nothing kept holds the plugin's code. A value isn't kept once the
+    /// identifier's live key has been set, erased or loaded here, so it can't come back after that key's value is
+    /// erased or expires; a live key that's only registered leaves it kept until the live key is written.
+    /// </summary>
+    public void Forget(AssemblyLoadContext context)
+    {
+        var forgotten = this.slots.Keys.Where(key => key.BelongsTo(context)).ToList();
+        if (forgotten.Count == 0)
+            return;
+
+        this.Unregister(forgotten);
+    }
+
+    /// <summary>
+    /// Drops <paramref name="keys"/> with their values, keeping each saved value as <see cref="Forget"/> does.
+    /// </summary>
+    public void Unregister(IReadOnlyCollection<MemoryKey> keys)
+    {
+        if (keys.Count == 0)
+            return;
+
+        foreach (var key in keys)
+        {
+            if (!this.slots.Remove(key, out var slot) || slot.Value is null || slot.Encoded is null)
+                continue;
+
+            // Once the identifier's live key has been set, erased or loaded, its state replaces this value; a live key
+            // only registered doesn't, so the saved value stays until the live key is written (which drops it).
+            if (!IsLive(key) && MemoryKey.TryGet(key.Identifier, out var live)
+                && this.slots.TryGetValue(live, out var liveSlot) && liveSlot.Written)
+            {
+                continue;
+            }
+
+            var entry = new NbtCompound(key.Identifier);
+            entry.Add("value", slot.Encoded);
+            if (slot.TimeToLive != Permanent)
+                entry.Add("ttl", new NbtTag<long>("ttl", slot.TimeToLive));
+
+            // An entry already kept for the identifier came after this key's value (a load the live key couldn't
+            // decode), so it stays.
+            this.kept.TryAdd(key.Identifier, entry);
+        }
+
+        this.Publish();
+    }
+
     public bool Has(MemoryKey key) => this.Peek(key) is not null;
 
     public bool TryGet<T>(MemoryKey<T> key, [MaybeNullWhen(false)] out T value)
@@ -124,14 +175,19 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
         if (!this.slots.TryGetValue(key, out var slot))
             return;
 
+        // A plugin's key can share its identifier with an older key of the plugin's that's still registered here. Its
+        // first write, saved or not, hides that key's value, so it publishes.
+        var first = !slot.Written && key.Owner is not null;
+
         if (value is null || IsEmptyCollection(value))
         {
             // Erasing also drops an entry kept for the key (one its codec couldn't decode), so a reload can't bring
             // the erased value back.
             var had = slot.Value is not null && key.IsSaved;
             slot.Clear();
+            slot.Written = true;
             var dropped = this.kept.Remove(key.Identifier);
-            if (had || dropped)
+            if (had || first || dropped)
                 this.Publish();
             return;
         }
@@ -148,8 +204,14 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
         slot.Value = value;
         slot.TimeToLive = timeToLive;
         slot.Encoded = encoded;
+        slot.Written = true;
         if (!key.IsSaved)
+        {
+            // An unsaved value has nothing to write, so an entry kept for the identifier stays to be written back.
+            if (first)
+                this.Publish();
             return;
+        }
 
         // The value replaces any entry kept for the key.
         this.kept.Remove(key.Identifier);
@@ -230,6 +292,7 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
         // The codec decodes a copy, so it can't change the saved entry, which stays kept if decoding fails.
         var value = key.Decode(AttachmentStorage.CopyValue(key.Identifier, entry["value"]));
         var timeToLive = entry.TryGetTag<NbtTag<long>>("ttl", out var ttl) ? ttl.Value : Permanent;
+        slot.Written = true;
         if (value is null || IsEmptyCollection(value))
         {
             slot.Clear();
@@ -243,13 +306,26 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
         slot.Encoded = encoded;
     }
 
-    // Builds the compound Save returns from the encoded values and the kept entries, then publishes it.
+    // Builds the compound Save returns from the encoded values and the kept entries, then publishes it. Its entries are
+    // keyed by identifier: an unloaded plugin's key can still be registered here, until the level drops it, while a
+    // new key holds its identifier. The key MemoryKey finds wins, then any other slot, then a kept entry. Once the
+    // key MemoryKey finds has been written, no other slot speaks for its identifier, even while it holds no value.
     private void Publish()
     {
-        var memories = new NbtCompound("memories");
+        HashSet<string>? decided = null;
+        foreach (var (key, slot) in this.slots)
+        {
+            if (slot.Written && IsLive(key))
+                (decided ??= new(StringComparer.Ordinal)).Add(key.Identifier);
+        }
+
+        var entries = new Dictionary<string, NbtCompound>(StringComparer.Ordinal);
         foreach (var (key, slot) in this.slots)
         {
             if (slot.Value is null || slot.Encoded is null)
+                continue;
+
+            if (!IsLive(key) && (entries.ContainsKey(key.Identifier) || decided?.Contains(key.Identifier) == true))
                 continue;
 
             var entry = new NbtCompound(key.Identifier);
@@ -257,10 +333,16 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
             if (slot.TimeToLive != Permanent)
                 entry.Add("ttl", new NbtTag<long>("ttl", slot.TimeToLive));
 
-            memories.Add(key.Identifier, entry);
+            entries[key.Identifier] = entry;
         }
 
         foreach (var (identifier, entry) in this.kept)
+        {
+            entries.TryAdd(identifier, entry);
+        }
+
+        var memories = new NbtCompound("memories");
+        foreach (var (identifier, entry) in entries)
         {
             memories.Add(identifier, entry);
         }
@@ -269,6 +351,9 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
         brain.Add("memories", memories);
         this.saved = brain;
     }
+
+    private static bool IsLive(MemoryKey key) =>
+        MemoryKey.TryGet(key.Identifier, out var live) && ReferenceEquals(live, key);
 
     private static NbtCompound Empty()
     {
@@ -312,6 +397,10 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
 
         // The value as its key's codec encoded it, or null for a key without one.
         public INbtTag? Encoded { get; set; }
+
+        // Whether the key has been set, erased or loaded here. Clearing leaves it set: once the identifier's live key
+        // has been written, it alone decides what's saved for the identifier, so an older key's value can't come back.
+        public bool Written { get; set; }
 
         public void Clear()
         {

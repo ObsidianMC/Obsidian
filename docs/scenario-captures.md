@@ -1586,3 +1586,48 @@ covers a key kept as raw NBT. It reports every difference and fails once. Two ru
 in the order of each `saved` compound's entries, which follows vanilla's `HashMap` over memory types hashed by
 identity; the replay compares them as parsed NBT, so that order doesn't matter. What the capture leaves unproven is in
 [mob brains](known-gaps/mob-brains.md).
+
+## Tadpole brain oracle
+
+`tadpole_ticks.json` records whole vanilla 26.3 tadpoles, their fish goals and their brain together, through the
+`BrainMobTicks` class in `MobAiTickFixtures.java`. Its scenarios are under `brainMobScenarios`, so the same script
+records it:
+
+```powershell
+./Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -Fixture Obsidian.Tests/Assets/tadpole_ticks.json
+```
+
+Unlike the goal scenarios, each scenario seeds the mob's random as if before construction: the capture replaces it,
+then makes the constructor's draws again in its order (the UUID's four 32-bit draws, the starting yaw's float, then
+the brain's four sensor delays), recorded as `constructionDraws`. The tadpole then stands at `[0.5,61,0.5]`, facing
+yaw, pitch, head and body zero, and is made persistent. Spawn finalization runs as `/summon` runs it
+(`finalizeSpawn` with `COMMAND`), drawing from the seeded level random (`levelSeed`), recorded as `spawnDraws`. The
+tadpole is entity ID 2000. The survival player, ID 2001 with UUID `00000000-0000-0000-0000-000000000001`, stands at
+`[9.5,62,0.5]` and is in the level's player list and entity storage, so the sensors and the fish goals find it, but
+never ticks. The level's sound seed generator is seeded with `soundSeed` 987654321. Each tick runs `checkDespawn`,
+`commonTick` and the tadpole's native `tick`, with game time `1000 + tick`; actions run before it.
+
+The pool is grass up to y=59, water from y=60 through 65 within 12 blocks of the centre on X and Z and grass around
+it out to 24, and air above up to y=90, at midnight on Easy. The four scenarios:
+
+- `tadpole_idle_swim`, seed 4, level seed 41, 200 ticks with no actions.
+- `tadpole_tempted_and_cooldown`, seed 12345, level seed 42, 280 ticks: the player holds a slime ball from tick 20,
+  empties the hand at 110 and holds one again at 140.
+- `tadpole_hurt_panic_and_recovery`, seed 777, level seed 43, 260 ticks: the player hits the tadpole for 1 at tick 30.
+- `tadpole_reload`, seed 99, level seed 44, 200 ticks: a slime ball at 15, a hit at 40, an empty hand at 120, and
+  reloads at 70 and 150. A reload saves the brain through `Brain.Packed.CODEC` and builds it again from the save,
+  drawing the sensor delays again; that row's `saved` holds the `Brain` compound as base64 of an unnamed root compound
+  in NBT's binary form.
+
+Every `observations` row has the mob AI tick oracle's whole-mob fields (running goals, navigation, the move and look
+controls, jump state, position, motion, rotation, body yaw, health and sounds), the brain's non-core `activity`, its
+`running` behaviours and 12 observed memories, and the mob's, level's and sound seed's draws as `[bits, value]` rows.
+The mob's and the level's streams also record their next signed int (`nextRandom`, `nextLevel`); the sound stream
+records only its draws.
+
+`TadpoleBrainReplay.ReplaysCapturedVanillaTadpoleTicks` builds the same pool and tadpole, replaces the bit source
+behind the tadpole's `MobRandom`, the level's `GrowthRandom` and its sound seed random with seeded recording streams,
+takes the UUID and yaw draws itself (see [mob brains](known-gaps/mob-brains.md)), and compares the construction and
+spawn draws, every field of every tick, and each `saved` compound as parsed NBT. It also loads each saved compound
+into a store and checks it saves back equal. It excludes nothing, reports every difference and fails once. What the
+cases don't reach is in [tadpoles](known-gaps/tadpoles.md).

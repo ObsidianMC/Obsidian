@@ -121,6 +121,9 @@ public sealed partial class PluginManager : IAsyncDisposable
     /// </summary>
     public DirectoryWatcher DirectoryWatcher { get; } = new();
 
+    // A memory key made in a plugin's call is the plugin's, which forgets it when it unloads (see ReleaseFromMobs).
+    static PluginManager() => API.AI.MemoryKey.ResolveOwner = static () => PluginCall.CurrentPlugin?.LoadContext;
+
     public PluginManager(IServer server, IServiceProvider serverProvider, EventDispatcher eventDispatcher,
         CommandHandler commandHandler, ILogger<PluginManager> logger, IConfiguration configuration)
     {
@@ -1246,11 +1249,13 @@ public sealed partial class PluginManager : IAsyncDisposable
         }
     }
 
-    // Has every loaded entity drop the goals, navigators and goal controllers plugins gave it from the load context, on
-    // its level's tick, where its AI runs. The queued actions hold the context weakly: a level that doesn't tick would
-    // keep it loaded otherwise, and once nothing else holds it, no mob has anything to drop.
+    // Has every loaded entity drop the goals, navigators, goal controllers, brain behaviours and sensors plugins gave it
+    // from the load context, and the plugin's memory keys, on its level's tick, where its AI runs. The keys are no
+    // longer found from now on. The queued actions hold the context weakly: a level that doesn't tick would keep it
+    // loaded otherwise, and once nothing else holds it, no mob has anything to drop.
     private void ReleaseFromMobs(PluginLoadContext loadContext)
     {
+        API.AI.MemoryKey.Forget(loadContext);
         var levels = this.Levels();
 
         var weakContext = new WeakReference<PluginLoadContext>(loadContext);

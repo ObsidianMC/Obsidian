@@ -96,9 +96,6 @@ internal sealed class BucketPreparation(IBlock block, IBlockEntity? entity) : IA
             case Axolotl axolotl:
                 axolotl.FromBucket = true;
                 break;
-            case Tadpole tadpole:
-                tadpole.FromBucket = true;
-                break;
         }
 
         mob.PersistenceRequired = true;

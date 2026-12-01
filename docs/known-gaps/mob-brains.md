@@ -1,21 +1,55 @@
 # Mob brains
 
-**Status:** open. PR 1 of the [brains plan](../mob-ai-brains-plan.md) adds the brain core; no mob runs on a brain
-yet, so these stay open until the mob PRs that follow it.
+**Status:** open. PR 1 of the [brains plan](../mob-ai-brains-plan.md) adds the brain core and PR 2 moves the tadpole
+onto it and lets plugins add behaviours and sensors. `TadpoleBrainReplay` replays whole vanilla tadpoles (`tadpole_ticks.json`), which proves the brain step's
+place in the mob tick, after navigation and before the move and look controls, and the brain's construction draws
+from a mob random seeded before the mob exists. What's left:
 
-- **The brain step's place in the mob tick is unproven.** `brain_ticks.json` ticks only the brain, as
-  `customServerAiStep` would, and `BrainTickReplay` calls `MobBrain.Tick` directly. `Mob.AI.cs` runs the brain after
-  navigation and before the move and look controls, where vanilla's `customServerAiStep` does, but no capture checks
-  that yet: every mob's `Brain` is null. The first mob that moves onto a brain (PR 2) proves it with a whole-mob tick
-  capture.
-- **Construction draws aren't modelled.** Vanilla builds a mob's brain in its constructor, after the constructor has
-  drawn from the mob's random (its UUID among them), so a brain's sensor delays come from a stream that has already
-  moved. The capture and the replay both seed the mob's random after the mob exists and then build the brain, which
-  lines up the sensor draws but leaves out what came before them. A species capture has to seed before construction
-  and replay those draws, as the plan's captures section says.
-- **Plugin memory keys outlive their plugin.** `MemoryKey.Create` keeps a key for the life of the process, and a
-  mob's memory store keeps any key registered on it, with its value, until the mob goes. Nothing removes a plugin's
-  keys or values when the plugin unloads; PR 2 does this together with plugin behaviours and sensors.
+- **A mob's UUID and starting yaw don't come from its random.** Vanilla's constructor draws the UUID (four 32-bit
+  draws) and the starting yaw (one 24-bit float) from the mob's random before it builds the brain, whose sensors then
+  draw their first delays. Obsidian draws neither from the mob's random, so `TadpoleBrainReplay` takes those five
+  draws itself before it builds the brain, and the sensor delays then line up with vanilla's. A mob Obsidian makes on
+  its own starts its random five draws behind vanilla's.
+- **A plugin key is the plugin's only if it was made in the plugin's call or holds the plugin's types or codec.**
+  `MemoryKey.Create` takes its owner from the plugin call it runs in, which covers registration, event handlers,
+  goals, behaviours and sensors, and work a plugin's call started, or else from the value type and codec. A key made
+  outside any plugin call, of a value type that isn't the plugin's and without a codec of the plugin's, such as a
+  `MemoryKey<int>` without a codec, is never forgotten. A key two plugins make under one
+  identifier is the first's, and goes when that one unloads. A codec whose delegates come from several plugins makes
+  the key belong to each of them, so any one of them unloading forgets it.
+- **A plugin using another plugin's key can run that plugin's code after it unloads.** Plugin A may set a key plugin B
+  made. Once B unloads the mob forgets the key, but A's saved value can still reach B's decoder on a load, under A's
+  error guard rather than B's.
+- **A plugin unloading while a mob queues its addition can keep the plugin referenced for a tick.** An addition
+  queued between the unload's closing check and its drain stays in the mob's queue until the mob's next brain tick,
+  which drops it.
+- **Background work of an unloaded plugin can still make keys.** Work a plugin's call started keeps the plugin as its
+  owner after the call ends. A key it makes after the unload forgot the plugin's keys stays found, owned by the
+  unloaded plugin, and blocks a reloaded copy from that identifier. Refusing such work outright would also refuse the
+  plugin's own unloading callback, which may look its keys up with `MemoryKey.Create`.
+- **Two copies of a plugin unloading before the level's next tick can save the wrong value.** A mob drops an unloaded
+  plugin's keys on its level's next tick. A dropped key's value is kept only when no entry is kept for its identifier
+  yet, which protects a later load the live key couldn't decode but can't tell older from newer. When copy A saved a
+  value and both A and its reloaded copy B unload before that tick, neither key is live when they're dropped: if B
+  erased its value, A's comes back, and if both hold values, the first one dropped is the one kept.
+- **A replacement key that saves differently from the old one can leave the old value saved.** A mob saves the
+  identifier's live key once that key is written, but setting a value without a codec leaves an entry kept for the
+  identifier (erasing one, or setting it to null or an empty collection, drops it). A reloaded plugin's key without a
+  codec therefore leaves the old key's kept value saved. A key made outside any plugin's call under an unloaded
+  plugin's identifier, with no codec and a value type that isn't a plugin's, has no owner, so its first write doesn't
+  republish: the old key's value stays in the saved compound until something else republishes it or the level drops
+  the old key.
+- **A reloaded plugin can't take its identifiers until the old copy is released.** `MemoryKey.Create` refuses an
+  identifier the old copy's key still holds. A reload that doesn't wait for the release (one started inside a
+  plugin's call, or a release past the 5-second drain timeout) fails to load a plugin that makes its keys while
+  loading: the failure is logged, the plugin stays unloaded until it's loaded again, and plugins depending on it are
+  staged.
+- **Unloading a plugin can reorder other plugins' queued additions.** A mob drops the unloading plugin's queued
+  additions by taking the queue's entries off and queueing the others again, so an addition another thread queues
+  meanwhile can join ahead of ones queued before it.
+- **Plugins can't add activities or switch them.** `IMobBrain.AddBehavior` takes only the activities the mob's brain
+  has (`IMobBrain.Activities`), and only the species code picks the active one. Plugin behaviours can't join the
+  brain's gates either.
 - **The attack-target memory can't be written yet.** `VanillaMemories.AttackTarget` reads the mob's `IMob.Target`,
   and writing or erasing it throws, pointing at `IMob.SetTargetAsync`: a target changes only through that cancellable,
   async path, which a memory write can't await. Vanilla's combat behaviours write and erase the memory directly; PR 5,
@@ -28,7 +62,12 @@ yet, so these stay open until the mob PRs that follow it.
 - **Loading can run a plugin's codec.** A saved value of a plugin key the mob already registered is decoded when the
   mob loads, wherever the load runs. Plugin keys are registered by plugins after a mob loads, so this needs a plugin
   that registers keys on a mob before it loads; saving never runs a codec.
+- **Loading a saved mob draws four sensor delays too few.** A saved mob's brain is built once, in the constructor the
+  load goes through, and that draws the four sensor delays from the mob's random. Vanilla's constructor first builds an
+  empty brain and then the loaded one (`LivingEntity.java:294`, `:296`, `:828`), so vanilla draws eight, and Obsidian's
+  mob random runs four draws behind vanilla after a load. `TadpoleBrainReplay`'s reload rows rebuild the brain on the
+  same mob, so they don't catch it. Fixing it needs a whole-mob reload capture (save, discard, construct afresh, load),
+  which a later brains PR will add.
 
-**Where to start:** the first brain mob's capture (the tadpole, PR 2) seeds its random before construction and
-records whole-mob ticks, which covers the first two; plugin unload cleanup goes in with the `IAiBuilder` brain API,
-and attack-target writes with the shared combat behaviours (PR 5).
+**Where to start:** draw a new mob's UUID and starting yaw from its random, in vanilla's order, and drop
+`TakeUuidAndYawDraws` from `TadpoleBrainReplay`; attack-target writes go in with the shared combat behaviours (PR 5).

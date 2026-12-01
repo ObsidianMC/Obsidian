@@ -72,7 +72,8 @@ internal abstract class TimedBehavior(
 
     public sealed override void TickOrStop(in BrainContext context)
     {
-        if (context.GameTime <= this.endTime && this.CanContinue(context))
+        var timedOut = this.TimesOut && context.GameTime > this.endTime;
+        if (!timedOut && this.CanContinue(context))
             this.Tick(context);
         else
             this.Stop(context);
@@ -83,6 +84,12 @@ internal abstract class TimedBehavior(
         this.IsRunning = false;
         this.Finish(context);
     }
+
+    /// <summary>
+    /// Whether the behaviour stops once its run time is over. A behaviour that runs for as long as its own checks
+    /// allow, such as vanilla's cooldown counter and temptation, says no; it still draws a run time when it starts.
+    /// </summary>
+    protected virtual bool TimesOut => true;
 
     /// <summary>The behaviour's own start checks, after its memory conditions; they may draw.</summary>
     protected virtual bool CanStart(in BrainContext context) => true;

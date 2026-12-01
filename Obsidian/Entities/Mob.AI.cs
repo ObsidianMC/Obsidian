@@ -263,6 +263,16 @@ public partial class Mob : IMob
         Level.LevelData.GameTime - recentDamageTick <= 40 ? recentDamageType : null;
 
     /// <summary>
+    /// The last accepted hit as vanilla's <c>getLastDamageSource</c> gives it: its damage type, the entity that caused
+    /// it and the one that dealt it, within the same 40 ticks as <see cref="RecentDamageType"/>. A brain's hurt-by
+    /// sensor reads it.
+    /// </summary>
+    internal Obsidian.API.Entities.DamageSource? RecentDamageSource =>
+        Level.LevelData.GameTime - recentDamageTick <= 40 ? recentDamageSource : null;
+
+    private Obsidian.API.Entities.DamageSource? recentDamageSource;
+
+    /// <summary>
     /// Vanilla's <c>Mob.homePosition</c>. Random wandering positions stay within <see cref="HomeRadius"/> of it.
     /// </summary>
     internal Vector HomePosition { get; private set; }
@@ -464,13 +474,16 @@ public partial class Mob : IMob
 
     /// <summary>
     /// Drops what an unloading plugin, whose code is in <paramref name="context"/>, gave the mob through the API:
-    /// goals, a navigator or a goal controller, which would keep the plugin loaded. Run on the mob's level's tick.
+    /// goals, a navigator or a goal controller, brain behaviours and sensors, and the plugin's memory keys with their
+    /// values, which would keep the plugin loaded. Run on the mob's level's tick.
     /// </summary>
     internal override void ReleasePluginObjects(AssemblyLoadContext context)
     {
         navigation?.ReleasePendingMove(context);
         goals.RemoveGoalsFrom(context);
         TargetGoals.RemoveGoalsFrom(context);
+        Brain?.ReleasePluginParts(context);
+        MemoryStore.Forget(context);
 
         if (GoalController is GoalSelector replacement)
             replacement.RemoveGoalsFrom(context);
@@ -1197,14 +1210,27 @@ public partial class Mob : IMob
     /// <summary>Vanilla's <c>isImmobile</c> for a living mob, which then skips its AI step.</summary>
     private protected virtual bool Immobile => false;
 
-    // Vanilla's customServerAiStep, where a brain mob ticks its brain: after navigation, before the controls. A mob
-    // without a brain still expires the memories plugins registered on it.
+    // Vanilla's customServerAiStep, where a brain mob ticks its brain and then picks its activity: after navigation,
+    // before the controls. A mob without a brain still expires the memories plugins registered on it.
     private void TickBrain()
     {
         if (Brain is MobBrain brain)
+        {
             brain.Tick(Level.LevelData.GameTime);
+            UpdateBrainActivity(brain);
+        }
         else if (!MemoryStore.IsEmpty)
+        {
             MemoryStore.Tick();
+        }
+    }
+
+    /// <summary>
+    /// The species' activity choice right after its brain ticks, as each brain mob's <c>customServerAiStep</c> makes
+    /// it (the tadpole's <c>TadpoleAi.updateActivity</c>, for one).
+    /// </summary>
+    private protected virtual void UpdateBrainActivity(MobBrain brain)
+    {
     }
 
     /// <summary>The look control's step after the move control's, as vanilla's <c>lookControl.tick()</c>.</summary>
@@ -1491,6 +1517,7 @@ public partial class Mob : IMob
         AcceptedDamageCount++;
         recentDamageKind = kind;
         recentDamageType = damageType;
+        recentDamageSource = new Obsidian.API.Entities.DamageSource(damageType, attacker, hit?.DirectSource ?? attacker);
         recentDamageTick = Level.LevelData.GameTime;
         if (source is IPlayer player)
         {

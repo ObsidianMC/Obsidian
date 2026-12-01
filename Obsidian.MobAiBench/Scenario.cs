@@ -9,6 +9,16 @@ using System.Diagnostics;
 
 namespace Obsidian.MobAiBench;
 
+/// <summary>
+/// What a scenario's mobs run: <see cref="Goals"/>, land, air and water mobs on benchmark route goals; or
+/// <see cref="Tadpoles"/>, tadpoles on their own brains and fish goals, as the server configures them.
+/// </summary>
+internal enum Workload
+{
+    Goals,
+    Tadpoles,
+}
+
 internal sealed class Scenario : IDisposable
 {
     public const int MobCount = 448;
@@ -21,7 +31,7 @@ internal sealed class Scenario : IDisposable
     public World World { get; }
     public Counters Counters { get; } = new();
 
-    public Scenario()
+    public Scenario(Workload workload = Workload.Goals)
     {
         World = TestWorldFactory.Create("mob-bench", folder: folder);
         tickWorld = World.DoWorldTickAsync;
@@ -33,7 +43,16 @@ internal sealed class Scenario : IDisposable
         BuildTerrain();
         ticket = World.AddChunkTicket(0, 0, radius: 4);
         entityTimes = BenchAccess.Times(World);
-        CreateMobs();
+        if (workload == Workload.Tadpoles)
+        {
+            // The level's random, which brain behaviours draw their run times from, seeded so that runs replay.
+            BenchAccess.SeedLevel(World, 67890L);
+            CreateTadpoles();
+        }
+        else
+        {
+            CreateMobs();
+        }
     }
 
     private static int Surface(int x, int z) => 63 + ((x + 80) / 12 + (z + 80) / 16) % 3;
@@ -129,6 +148,36 @@ internal sealed class Scenario : IDisposable
                 throw new InvalidOperationException($"Could not add mob {index}.");
             mobs.Add(mob);
         }
+    }
+
+    // Tadpoles across the pool, 8 to a row along x and 3 blocks apart, at five depths, each a few blocks from dozens of
+    // others, so their nearest-living sensors see full lists. They keep the goals and brain the server gives them.
+    private void CreateTadpoles()
+    {
+        for (var index = 0; index < MobCount; index++)
+        {
+            var tadpole = new Tadpole { Level = World };
+            var x = 41 + index % 8 * 3;
+            var z = -31 + index / 8;
+            var y = 63 + index % 5;
+            var position = new VectorD(x + 0.5, y, z + 0.5);
+            Place(tadpole, index, position);
+        }
+    }
+
+    // Puts the mob in the world with a fixed identity and random, and starts its AI as spawning would.
+    private void Place(PathfinderMob mob, int index, VectorD position)
+    {
+        BenchAccess.SetEntityId(mob, index + 1);
+        BenchAccess.SetUuid(mob, new Guid(index + 1, 0, 0, new byte[8]));
+        mob.Level = World;
+        mob.Position = position;
+        mob.PersistenceRequired = true;
+        BenchAccess.Seed(mob, 12345L + index);
+        BenchAccess.InitializeAi(mob, false);
+        if (!World.TryAddEntity(mob))
+            throw new InvalidOperationException($"Could not add mob {index}.");
+        mobs.Add(mob);
     }
 
     public double Tick()

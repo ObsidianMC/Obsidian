@@ -59,16 +59,19 @@ internal sealed class VolumeMoveControl(Mob mob) : MoveControl(mob)
         Speed = (float)(speed * controlSpeed);
         mob.Yaw = LookControl.RotateTowards(mob.Yaw, (float)(Math.Atan2(-delta.X, delta.Z) * 180 / Math.PI), 30);
         Acceleration = delta / delta.Magnitude * (mob.MovementSpeed * (float)speed * (mob.InWater ? 0.02f : 0.05f));
-        if (mob.InWater && mob is Fish)
+        if (mob.InWater && UsesFishControl)
             Acceleration = new VectorD(Acceleration.X, delta.Y / delta.Magnitude * mob.MovementSpeed * (float)speed * 0.1f, Acceleration.Z);
     }
 
-    // Vanilla SmoothSwimmingMoveControl's speed factors in and out of water: the dolphin's, the tadpole's and the
-    // frog's, the axolotl's, and the nautiluses', which stop out of water. Other swimmers this control moves keep the
-    // speed it stores above.
+    // Vanilla's FishMoveControl, which fish other than the tadpole use.
+    private bool UsesFishControl => mob is Fish;
+
+    // Vanilla SmoothSwimmingMoveControl's speed factors in and out of water: the dolphin's and the frog's, the
+    // axolotl's, and the nautiluses', which stop out of water. Other swimmers this control moves keep the speed it
+    // stores above. The tadpole has the whole control (see SmoothSwimmingMoveControl).
     private (float InWater, float OutOfWater)? SmoothSwimming => mob.Type switch
     {
-        EntityType.Dolphin or EntityType.Tadpole or EntityType.Frog => (0.02f, 0.1f),
+        EntityType.Dolphin or EntityType.Frog => (0.02f, 0.1f),
         EntityType.Axolotl => (0.1f, 0.5f),
         EntityType.Nautilus or EntityType.ZombieNautilus => (0.011f, 0f),
         _ => null,
@@ -82,7 +85,7 @@ internal sealed class VolumeMoveControl(Mob mob) : MoveControl(mob)
     /// </summary>
     private void StoreSwimmingSpeed(VectorD? wanted, double modifier, float yaw, float stored)
     {
-        var fish = mob is Fish;
+        var fish = UsesFishControl;
         var smooth = SmoothSwimming;
         if (!fish && smooth is null)
             return;

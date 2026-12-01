@@ -27,4 +27,10 @@ public interface IAiBuilder
     /// Gets factories for the server's built-in goals, built for this mob.
     /// </summary>
     public IVanillaGoals Vanilla { get; }
+
+    /// <summary>
+    /// Gets the mob's brain, to add behaviours and sensors to, or <see langword="null"/> for a mob that runs on goals
+    /// alone. It's the mob's own, so they can be added later too.
+    /// </summary>
+    public IMobBrain? Brain { get; }
 }
