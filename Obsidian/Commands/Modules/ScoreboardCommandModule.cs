@@ -345,9 +345,11 @@ public sealed class TeamCommandModule : CommandModuleBase
         if (await this.FindAsync(team) is not { } found)
             return;
 
-        await this.CommandContext.SuccessAsync(found.Entities.Count == 0
+        // One copy of the members, so the count and the names agree while another thread changes the team.
+        var members = found.Entities;
+        await this.CommandContext.SuccessAsync(members.Count == 0
             ? $"There are no members on team [{team}]"
-            : $"Team [{team}] has {found.Entities.Count} member(s): {string.Join(", ", found.Entities)}");
+            : $"Team [{team}] has {members.Count} member(s): {string.Join(", ", members)}");
     }
 
     [Command("add")]
@@ -383,13 +385,14 @@ public sealed class TeamCommandModule : CommandModuleBase
         if (await this.FindAsync(team) is not { } found)
             return;
 
-        if (found.Entities.Count == 0)
+        var members = found.Entities;
+        if (members.Count == 0)
         {
             await this.CommandContext.FailAsync("Nothing changed. That team is already empty");
             return;
         }
 
-        var removed = found.RemoveEntities([.. found.Entities]);
+        var removed = found.RemoveEntities([.. members]);
         await this.CommandContext.SuccessAsync($"Removed {removed} member(s) from team [{team}]");
     }
 
@@ -407,10 +410,13 @@ public sealed class TeamCommandModule : CommandModuleBase
 
         var names = members.Resolve(this.CommandContext, []);
 
-        // An entity is on one team at a time.
-        foreach (var other in this.Scoreboard.Teams.Where(x => x != found))
+        // An entity is on one team at a time. A server team's join takes the names off the scoreboard's other server
+        // teams in the same step; any other team has them removed here first.
+        var moves = found is Team;
+        foreach (var other in this.Scoreboard.Teams.Where(x => x != found && !(moves && x is Team)).ToArray())
         {
-            var leaving = names.Where(other.Entities.Contains).ToArray();
+            var current = other.Entities;
+            var leaving = names.Where(current.Contains).ToArray();
             if (leaving.Length > 0)
                 other.RemoveEntities(leaving);
         }
@@ -424,9 +430,10 @@ public sealed class TeamCommandModule : CommandModuleBase
     {
         var names = members.Resolve(this.CommandContext, []);
 
-        foreach (var team in this.Scoreboard.Teams)
+        foreach (var team in this.Scoreboard.Teams.ToArray())
         {
-            var leaving = names.Where(team.Entities.Contains).ToArray();
+            var current = team.Entities;
+            var leaving = names.Where(current.Contains).ToArray();
             if (leaving.Length > 0)
                 team.RemoveEntities(leaving);
         }
