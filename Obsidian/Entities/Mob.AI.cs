@@ -1677,6 +1677,23 @@ public partial class Mob : IMob
     }
 
     /// <summary>
+    /// The species' reduction of a hit's damage before the hurt cooldown, as vanilla's overrides of <c>hurtServer</c>
+    /// make it: the damage it takes, which may be zero.
+    /// </summary>
+    /// <param name="amount">The hit's damage, more than zero.</param>
+    private protected virtual float ReduceIncomingDamage(float amount) => amount;
+
+    /// <summary>
+    /// The species' step as a hit's damage is taken, as vanilla's overrides of <c>actuallyHurt</c> act: once the hit
+    /// has committed, before its knockback, the attacker's memory and the hurt sound.
+    /// </summary>
+    /// <param name="attacker">The entity responsible for the hit, if any.</param>
+    /// <param name="damageType">The hit's damage type identifier.</param>
+    private protected virtual void OnActuallyHurt(IEntity? attacker, string damageType)
+    {
+    }
+
+    /// <summary>
     /// The player who hurt the mob in the last 100 ticks, like vanilla's <c>lastHurtByPlayer</c>, which loot tables'
     /// <c>killed_by_player</c> conditions test.
     /// </summary>
@@ -1728,6 +1745,11 @@ public partial class Mob : IMob
         if (!float.IsFinite(amount) || amount <= 0 || IsRemoved || !Alive)
             return;
 
+        // The species' own reduction, as vanilla's overrides of hurtServer make before the hurt cooldown. A hit it
+        // leaves nothing of still goes through the cooldown and commits, as vanilla's actuallyHurt then runs with no
+        // damage.
+        amount = Math.Max(ReduceIncomingDamage(amount), 0);
+
         // A plugin's hook may have suspended the hit while the mob travelled: then it changes nothing.
         if (!IsStillHitIn(level, source))
             return;
@@ -1756,9 +1778,13 @@ public partial class Mob : IMob
             // Vanilla's getArmorValue floors the armour attribute, worn armour included.
             armor = (float)Math.Floor(GetAttributeValueDouble("minecraft:generic.armor") + EquipmentArmor);
             toughness = GetAttributeValue("minecraft:generic.armor_toughness") + EquipmentToughness;
-            foreach (var slot in armorSlots)
-                DamageEquipment(slot, Math.Max(1, (int)(incoming / 4)));
-            DamageEquipment(EquipmentSlot.Body, Math.Max(1, (int)(incoming / 4)));
+            // Vanilla's hurtArmor wears nothing for a hit that does no damage, such as one a species reduced to zero.
+            if (incoming > 0)
+            {
+                foreach (var slot in armorSlots)
+                    DamageEquipment(slot, Math.Max(1, (int)(incoming / 4)));
+                DamageEquipment(EquipmentSlot.Body, Math.Max(1, (int)(incoming / 4)));
+            }
         }
 
         var absorbed = 0f;
@@ -1803,6 +1829,7 @@ public partial class Mob : IMob
         if (!TryCommitDamage(level, source, Settle, out var healthTaken))
             return;
 
+        OnActuallyHurt(attacker, damageType);
         var rerollOverlap = kind == CombatDamageKind.Melee && !ReferenceEquals(attacker, this);
         if (!recentlyHurt && knockbackDirection is VectorD direction
             && KnockbackFrom(direction, rerollOverlap) is VectorD motion)
