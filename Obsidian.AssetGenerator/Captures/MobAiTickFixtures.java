@@ -1036,6 +1036,10 @@ public final class MobAiTickFixtures {
             MemoryModuleType.BREED_TARGET, MemoryModuleType.NEAREST_VISIBLE_ADULT,
             MemoryModuleType.NEAREST_LIVING_ENTITIES);
 
+        // An armadillo's rows also record its danger memory.
+        private static final java.util.List<MemoryModuleType<?>> ARMADILLO_OBSERVED = java.util.stream.Stream.concat(
+            OBSERVED.stream(), java.util.stream.Stream.of(MemoryModuleType.DANGER_DETECTED_RECENTLY)).toList();
+
         static void capture(ServerLevel level, JsonObject root, JsonObject input) {
             System.out.println("Capturing world mob ticks: " + input.get("name").getAsString());
             buildArena(level, input.has("shallowWater") && input.get("shallowWater").getAsBoolean());
@@ -1162,8 +1166,13 @@ public final class MobAiTickFixtures {
                 }
 
                 var row = observe(mob, player);
-                row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), OBSERVED));
-                row.add("camel", observeCamel(mob));
+                if (mob instanceof net.minecraft.world.entity.animal.armadillo.Armadillo) {
+                    row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), ARMADILLO_OBSERVED));
+                    row.add("armadillo", observeArmadillo(mob));
+                } else {
+                    row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), OBSERVED));
+                    row.add("camel", observeCamel(mob));
+                }
                 row.add("actors", observeActors(actors, actorRandoms));
                 row.addProperty("tick", tick);
                 row.add("randomDraws", random.draws);
@@ -1376,6 +1385,11 @@ public final class MobAiTickFixtures {
             switch (kind) {
                 case "cactus" -> player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.CACTUS));
                 case "rabbit_foot" -> player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.RABBIT_FOOT));
+                case "spider_eye" -> player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.SPIDER_EYE));
+                case "sprint" -> player.setSprinting(true);
+                case "walk" -> player.setSprinting(false);
+                case "approach" -> player.setPos(4.5, 61, 0.5);
+                case "retreat" -> player.setPos(20.5, 61, 0.5);
                 case "empty_hand" -> player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
                 case "hit" -> mob.hurtServer(level, mob.damageSources().playerAttack(player), 1);
                 case "love" -> {
@@ -1440,6 +1454,17 @@ public final class MobAiTickFixtures {
             return row;
         }
 
+        // The armadillo's state, the ticks it has been in it, and its breeding state.
+        private static JsonObject observeArmadillo(Mob mob) {
+            var armadillo = (net.minecraft.world.entity.animal.armadillo.Armadillo)mob;
+            var row = new JsonObject();
+            row.addProperty("state", armadillo.getState().getSerializedName());
+            row.addProperty("stateTicks", (Number)get(armadillo, "inStateTicks"));
+            row.addProperty("age", armadillo.getAge());
+            row.addProperty("inLove", (Number)get(armadillo, "inLove"));
+            return row;
+        }
+
         // Each actor's position, health and random continuation, so the replay checks the mobs the observed one sees.
         private static JsonArray observeActors(java.util.List<Mob> actors, java.util.List<TickRandom> randoms) {
             var rows = new JsonArray();
@@ -1451,8 +1476,10 @@ public final class MobAiTickFixtures {
                 row.add("position", vector(actor.getX(), actor.getY(), actor.getZ()));
                 row.addProperty("age", ((net.minecraft.world.entity.AgeableMob)actor).getAge());
                 row.addProperty("pose", actor.getPose().name());
-                row.addProperty("lastPoseTick", actor.getEntityData().get(
-                    net.minecraft.world.entity.animal.camel.Camel.LAST_POSE_CHANGE_TICK));
+                if (actor instanceof net.minecraft.world.entity.animal.camel.Camel) {
+                    row.addProperty("lastPoseTick", actor.getEntityData().get(
+                        net.minecraft.world.entity.animal.camel.Camel.LAST_POSE_CHANGE_TICK));
+                }
                 row.addProperty("nextRandom", randoms.get(index).peek());
                 rows.add(row);
             }

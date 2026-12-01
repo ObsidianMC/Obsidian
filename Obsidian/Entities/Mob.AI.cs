@@ -1664,6 +1664,16 @@ public partial class Mob : IMob
     }
 
     /// <summary>
+    /// The species' step as a hit's damage is taken, as vanilla's overrides of <c>actuallyHurt</c> act: once the hit
+    /// has committed, before its knockback, the attacker's memory and the hurt sound.
+    /// </summary>
+    /// <param name="attacker">The entity responsible for the hit, if any.</param>
+    /// <param name="damageType">The hit's damage type identifier.</param>
+    private protected virtual void OnActuallyHurt(IEntity? attacker, string damageType)
+    {
+    }
+
+    /// <summary>
     /// The player who hurt the mob in the last 100 ticks, like vanilla's <c>lastHurtByPlayer</c>, which loot tables'
     /// <c>killed_by_player</c> conditions test.
     /// </summary>
@@ -1790,6 +1800,7 @@ public partial class Mob : IMob
         if (!TryCommitDamage(level, source, Settle, out var healthTaken))
             return;
 
+        OnActuallyHurt(attacker, damageType);
         var rerollOverlap = kind == CombatDamageKind.Melee && !ReferenceEquals(attacker, this);
         if (!recentlyHurt && knockbackDirection is VectorD direction
             && KnockbackFrom(direction, rerollOverlap) is VectorD motion)

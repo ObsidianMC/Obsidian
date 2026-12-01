@@ -266,11 +266,12 @@ internal static class AnimalBehaviors
 }
 
 /// <summary>
-/// Vanilla's <c>AnimalPanic</c>: after a hit of a panic-causing damage type, or while it already panics, the mob runs
-/// for 100 to 120 ticks to random positions within 5 blocks across and 4 up or down, picking a new one whenever it
-/// stops moving. The run time is drawn from the level's random and each position from the mob's.
+/// Vanilla's <c>AnimalPanic</c>: after a hit of a damage type in <paramref name="panicCauses"/> (vanilla's
+/// <c>minecraft:panic_causes</c> unless a species names another tag), or while it already panics, the mob runs for 100
+/// to 120 ticks to random positions within 5 blocks across and 4 up or down, picking a new one whenever it stops
+/// moving. The run time is drawn from the level's random and each position from the mob's.
 /// </summary>
-internal class AnimalPanicBehavior(float speed) : TimedBehavior(
+internal class AnimalPanicBehavior(float speed, string panicCauses = PanicGoal.PanicCauses) : TimedBehavior(
     "animal_panic",
     [(VanillaMemories.IsPanicking, MemoryState.Registered), (VanillaMemories.HurtBy, MemoryState.Registered)],
     100,
@@ -278,7 +279,7 @@ internal class AnimalPanicBehavior(float speed) : TimedBehavior(
 {
     protected override bool CanStart(in BrainContext context)
     {
-        if (context.Memories.TryGet(VanillaMemories.HurtBy, out var hurtBy) && CausesPanic(hurtBy.Type))
+        if (context.Memories.TryGet(VanillaMemories.HurtBy, out var hurtBy) && this.CausesPanic(hurtBy.Type))
             return true;
 
         return context.Memories.Has(VanillaMemories.IsPanicking);
@@ -305,10 +306,9 @@ internal class AnimalPanicBehavior(float speed) : TimedBehavior(
 
     protected override void Finish(in BrainContext context) => context.Memories.Erase(VanillaMemories.IsPanicking);
 
-    // Vanilla's DamageTypeTags.PANIC_CAUSES.
-    private static bool CausesPanic(string damageType) =>
+    private bool CausesPanic(string damageType) =>
         CodecRegistry.DamageType.All.TryGetValue(damageType, out var damage)
-        && TagsRegistry.Contains("damage_type", PanicGoal.PanicCauses, damage.Id);
+        && TagsRegistry.Contains("damage_type", panicCauses, damage.Id);
 }
 
 /// <summary>
@@ -337,9 +337,10 @@ internal sealed class LookAtTargetBehavior(int minDuration, int maxDuration) : T
 /// <summary>
 /// Vanilla's <c>MoveToTargetSink</c>: walks the mob to its walk target along a path, finding a new one when the
 /// target moves more than two blocks. A target it can't find a path to is dropped; one it got stuck on makes it wait a
-/// time drawn from the level's random before it tries again.
+/// time drawn from the level's random before it tries again. A species' <paramref name="refuses"/> keeps it from
+/// starting, checked before anything else, as the armadillo's override does while it's scared.
 /// </summary>
-internal sealed class MoveToTargetBehavior() : TimedBehavior(
+internal sealed class MoveToTargetBehavior(Func<Mob, bool>? refuses = null) : TimedBehavior(
     "move_to_target",
     [
         (VanillaMemories.CantReachWalkTargetSince, MemoryState.Registered),
@@ -359,6 +360,9 @@ internal sealed class MoveToTargetBehavior() : TimedBehavior(
 
     protected override bool CanStart(in BrainContext context)
     {
+        if (refuses is not null && refuses(context.Mob))
+            return false;
+
         if (this.remainingCooldown > 0)
         {
             this.remainingCooldown--;
