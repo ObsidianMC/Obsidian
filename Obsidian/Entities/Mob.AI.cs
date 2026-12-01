@@ -930,8 +930,9 @@ public partial class Mob : IMob
     protected virtual ValueTask OnHurtAsync(IEntity source) => default;
 
     /// <summary>
-    /// The species' step once a hit that hurt the mob is done, its hurt sound played, as vanilla's overrides of
-    /// <c>hurtServer</c> act after the hit (the horse's rearing check).
+    /// The species' step once a hit the mob took is done, as vanilla's overrides of <c>hurtServer</c> act once
+    /// <c>LivingEntity.hurtServer</c> returns true (the horse's rearing check): after the hurt sound, or after the
+    /// death a lethal hit brings, and also for a hit its absorption hearts took whole.
     /// </summary>
     private protected virtual void OnHurtFinished() { }
 
@@ -1186,8 +1187,16 @@ public partial class Mob : IMob
                 {
                     Level.SpawnExperienceOrbs(Position, (short)GetExperienceReward());
                 }
+
+                // Vanilla's tickDeath: the clients' poof of smoke, then the removal.
+                SendEntityEvent(60);
                 await RemoveAsync();
             }
+
+            // Vanilla's aiStep still runs for a dead mob that isn't removed yet, and with it the species' steps after
+            // it, such as an animal's love countdown.
+            if (!IsRemoved)
+                await AfterTravelAsync();
             return;
         }
 
@@ -1334,33 +1343,69 @@ public partial class Mob : IMob
     /// </summary>
     internal virtual bool IsPushable => false;
 
-    // LivingEntity.pushEntities, after the mob's move: each pushable mob or player whose box meets the mob's, unless
-    // they ride the same vehicle, and the mob itself, are pushed apart (Entity.push(Entity)). A push only moves mobs,
-    // so an unpushable mob looks only for pushable ones (see docs/known-gaps/camels.md).
+    /// <summary>
+    /// Whether the mob may ever be pushable (<see cref="IsPushable"/>), which its level counts so that the push step
+    /// costs nothing where no mob may be pushed. Fixed for the mob's type.
+    /// </summary>
+    internal virtual bool MayBePushed => false;
+
+    // The pushable entities one push step finds, reused by each step on the thread.
+    [ThreadStatic]
+    private static List<Entity>? pushCandidates;
+
+    // LivingEntity.pushEntities, after the mob's move: each pushable mob whose box meets the mob's, and each player
+    // when the mob itself is pushable, unless they ride the same vehicle, are pushed apart with the mob
+    // (Entity.push(Entity)), as vanilla's pushableBy selector finds them. A push only moves mobs, so a mob that isn't
+    // pushable looks only for pushable mobs, and none when its level has none.
     private void PushEntities()
     {
         if (Level is not AbstractLevel level)
             return;
 
-        var bounds = BoundingBox;
-        var reach = (float)(Dimension.Width + Dimension.Height) + 4;
         var pushable = IsPushable;
-        foreach (var entity in level.GetEntitiesInRange(Position, reach, entity => entity is Mob { IsPushable: true }
-            || pushable && entity is IPlayer))
-        {
-            if (ReferenceEquals(entity, this) || entity is not Entity other)
-                continue;
+        if (!pushable && !level.EntityGrid.HasPushables)
+            return;
 
-            var box = other.CurrentBox;
-            if (!(box.Min.X < bounds.Max.X && box.Max.X > bounds.Min.X && box.Min.Y < bounds.Max.Y
-                && box.Max.Y > bounds.Min.Y && box.Min.Z < bounds.Max.Z && box.Max.Z > bounds.Min.Z))
+        var bounds = BoundingBox;
+        var candidates = pushCandidates ??= [];
+        try
+        {
+            if (pushable)
+                AddTouchingPlayers(level, bounds, candidates);
+            var players = candidates.Count;
+            level.EntityGrid.PushablesTouching(bounds, this, candidates);
+            for (var index = 0; index < candidates.Count; index++)
+            {
+                var other = candidates[index];
+                if (index < players && other is PlayerBase { Sleeping: true })
+                    continue;
+                if (!ReferenceEquals(other.RootVehicle, RootVehicle))
+                    PushApart(other);
+            }
+        }
+        finally
+        {
+            candidates.Clear();
+        }
+    }
+
+    // The living, non-spectating players whose boxes meet the mob's, which push a pushable mob back.
+    private void AddTouchingPlayers(AbstractLevel level, BoundingBox bounds, List<Entity> found)
+    {
+        var reach = (float)(bounds.Max - bounds.Min).Magnitude + 4;
+        foreach (var player in level.GetPlayersInRange(Position, reach))
+        {
+            if (player is not Entity { CurrentBox: var box } entity || !player.Alive
+                || player.GameMode == GameMode.Spectator)
             {
                 continue;
             }
 
-            var pushed = other is not IPlayer player || player.Alive && player.GameMode != GameMode.Spectator;
-            if (pushed && !ReferenceEquals(other.RootVehicle, RootVehicle))
-                PushApart(other);
+            if (box.Min.X < bounds.Max.X && box.Max.X > bounds.Min.X && box.Min.Y < bounds.Max.Y
+                && box.Max.Y > bounds.Min.Y && box.Min.Z < bounds.Max.Z && box.Max.Z > bounds.Min.Z)
+            {
+                found.Add(entity);
+            }
         }
     }
 
@@ -1400,7 +1445,11 @@ public partial class Mob : IMob
     /// <summary>Vanilla's <c>isImmobile</c> for a living mob, which then skips its AI step.</summary>
     private protected virtual bool Immobile => false;
 
-    /// <summary>Updates species state that takes effect after the mob's movement step.</summary>
+    /// <summary>
+    /// Updates species state that takes effect after the mob's movement step, as vanilla's species' <c>aiStep</c>
+    /// overrides do after <c>LivingEntity.aiStep</c>: after travel and pushing, whether or not the level took the move.
+    /// It runs for a dead mob too, until it's removed, and never for one removed during the tick.
+    /// </summary>
     private protected virtual ValueTask AfterTravelAsync() => default;
 
     /// <summary>Updates species AI state after navigation and before the movement controls.</summary>
@@ -1751,14 +1800,15 @@ public partial class Mob : IMob
         await OnHurtAsync(source);
         if (Alive && !absorbedByEquipment)
             PlayMobSound("hurt");
-        OnHurtFinished();
         SynchronizeMetadata();
-        if (Alive)
-            return;
+        if (!Alive)
+        {
+            // The death keeps the hit, through KillAsync, which plugins may override.
+            using (HandOff(hit, HandOffTo.Death))
+                await KillAsync(source);
+        }
 
-        // The death keeps the hit, through KillAsync, which plugins may override.
-        using (HandOff(hit, HandOffTo.Death))
-            await KillAsync(source);
+        OnHurtFinished();
     }
 
     // The motion a committed hit knocks the mob back with, or null for none.

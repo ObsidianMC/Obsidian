@@ -3,6 +3,8 @@ using Obsidian.API.Inventory;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
+using Obsidian.Entities.Factories;
+using Obsidian.WorldData;
 using System.Threading;
 
 namespace Obsidian.Entities;
@@ -211,16 +213,26 @@ public partial class Camel : AbstractHorse, IRideableJumping
 
     private protected override void UpdateBrainActivity(MobBrain brain) => CamelAi.UpdateActivity(brain);
 
-    // Vanilla's Camel.finalizeSpawn: a new camel has stood long enough to sit down.
+    // A summoned or naturally spawned camel finalizes from its level's random, as vanilla's finalizeSpawn does.
     protected override void FinalizeSpawn()
     {
-        ResetPoseToFullStand();
-        base.FinalizeSpawn();
+        if (Level is AbstractLevel level)
+            FinalizeCamelSpawnFromLevel(level.GrowthRandom);
+        else
+            ResetPoseToFullStand();
+    }
+
+    // A spawner's camel from bare spawn data finalizes from the random the spawner draws from.
+    internal override SpawnCompanions FinalizeBareSpawn(AbstractLevel level, IRandomSource random)
+    {
+        FinalizeCamelSpawnFromLevel(random);
+        return default;
     }
 
     /// <summary>
-    /// Vanilla's spawn finalization for a camel, drawing from the level's random (<paramref name="random"/>): its
-    /// pose is reset to a full stand, then <c>Mob</c>'s spawn draws.
+    /// Vanilla's <c>Camel.finalizeSpawn</c>, drawing from the level's random (<paramref name="random"/>): the camel has
+    /// stood long enough to sit down, then <c>Mob</c>'s spawn draws. The first of a spawn group, which every camel
+    /// Obsidian spawns is, draws nothing for <c>AgeableMob</c>'s baby chance.
     /// </summary>
     internal void FinalizeCamelSpawnFromLevel(IRandomSource random)
     {
@@ -289,12 +301,16 @@ public partial class Camel : AbstractHorse, IRideableJumping
     private bool CanParent => Passengers.Count == 0 && Vehicle is null && HorseMask.HasFlag(HorseMask.Tamed) && !IsBaby
         && Health >= GetAttributeValue("minecraft:generic.max_health") && LoveTicks > 0;
 
-    // Vanilla's Camel.getBreedOffspring: a new camel, bred without a spawn finalization or a bred flag.
+    // Vanilla's Camel.getBreedOffspring and Animal.spawnChildFromBreeding: a new baby camel at its parent, facing
+    // yaw and pitch zero, without a spawn finalization (so it keeps its first pose change tick, 0) or a bred flag.
     protected override IEntity CreateOffspring(Animal mate)
     {
-        var child = (Camel)Level.GetNewEntitySpawner().WithEntityType(EntityType.Camel).AtPosition(Position).AsBaby().Spawn();
+        var child = (Camel)EntitySpawner.Create(EntityType.Camel, Level);
+        child.EntityId = Server.GetNextEntityId();
+        child.Position = Position;
+        child.IsBaby = true;
         child.InitializeAi(false);
-        return child;
+        return Level.SpawnEntity(child);
     }
 
     // The raw attachment stays at the top of the posed dimensions. Riding applies its own seat animation.
@@ -387,29 +403,46 @@ public partial class Camel : AbstractHorse, IRideableJumping
         return default;
     }
 
-    // Camel controls replace the horse's taming and vertical jump behavior. Vanilla's Camel.tickRidden: a rider
-    // walking a camel that has sat down stands it up.
+    // Camel controls replace the horse's taming and vertical jump behavior. AbstractHorse.tickRidden with the camel's
+    // getRiddenRotation, getRiddenInput and canJump: the camel faces where its rider looks, head and body too, walks by
+    // the rider's keys and dashes, unless it refuses to move, when it keeps its rotation (head and body set to it),
+    // takes no input and can't dash. Then Camel.tickRidden: a rider walking a camel that has sat down stands it up.
     private protected override void TickRider()
     {
         var charge = Interlocked.Exchange(ref pendingDashCharge, -1);
         if (Rider == null || !HasSaddle || MobBitMask.HasFlag(MobBitmask.NoAi))
             return;
-        if (Rider.Input.HasFlag(PlayerInput.Forward) && !Rider.Input.HasFlag(PlayerInput.Backward) && IsSitting
-            && !InPoseTransition)
+
+        var refusing = RefusesToMove;
+        if (!refusing)
         {
-            StandUp();
+            Yaw = Rider.Yaw;
+            Pitch = Rider.Pitch * 0.5f;
         }
-        // AbstractHorse.tickRidden: the camel faces where its rider looks, head and body too.
-        Yaw = Rider.Yaw;
+
         LookControl.SnapHeadYaw(Yaw);
-        Pitch = Rider.Pitch * 0.5f;
         var input = Rider.Input;
         var forward = (input.HasFlag(PlayerInput.Forward) ? 1f : 0) - (input.HasFlag(PlayerInput.Backward) ? 1f : 0);
         var sideways = (input.HasFlag(PlayerInput.Left) ? 0.5f : 0) - (input.HasFlag(PlayerInput.Right) ? 0.5f : 0);
-        MoveControl.Ride(MovementSpeed + (input.HasFlag(PlayerInput.Sprint) ? 0.1f : 0),
-            forward < 0 ? forward * 0.25f : forward, sideways);
+        var speed = MovementSpeed + (input.HasFlag(PlayerInput.Sprint) ? 0.1f : 0);
+        if (refusing)
+            MoveControl.Ride(speed, 0, 0);
+        else
+            MoveControl.Ride(speed, forward < 0 ? forward * 0.25f : forward, sideways);
+
+        if (!refusing)
+            Dash(charge);
+
+        if (forward > 0 && IsSitting && !InPoseTransition)
+            StandUp();
+    }
+
+    // The rider's charged jump, as a dash along the camel's facing.
+    private void Dash(int charge)
+    {
         if (charge < 0 || DashCooldown > 0 || !MovementFlags.HasFlag(MovementFlags.OnGround) || InWater || InLava)
             return;
+
         var strength = charge >= 90 ? 1 : 0.4f + 0.4f * charge / 90;
         var yaw = Yaw * MathF.PI / 180;
         Motion += new VectorD(-MathF.Sin(yaw) * DashSpeed * MovementSpeed * strength,

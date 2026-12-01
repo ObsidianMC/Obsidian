@@ -62,6 +62,12 @@ and the brain running under a passenger but skipped while a player steers. What'
   `NearestVisibleHuntableHoglin`, `NearestVisibleBabyHoglin`, `NearestVisibleAdultPiglin`, `NearbyAdultPiglins`,
   `NearestVisibleAdultPiglins` and `NearestVisibleAdultHoglins` take any `IMob`; and `BreedTarget` takes any `IMob`.
   A plugin can store a value vanilla's brain never would. Narrow them when the API gains those types.
+- **A saved memory the brain doesn't have is kept.** Vanilla's load builds the brain with its own memories only and
+  drops any other saved entry, such as an `admiring_item` in a camel's save (`Brain.java`, the brain's constructor
+  from `Brain.Packed`). `MobMemories` keeps an entry of a key the mob doesn't register and saves it back, so a
+  plugin's key finds its value again once the plugin registers it, whether the key is a plugin's or vanilla's.
+  `CamelBrainReplay`'s husk reload loads such an entry and leaves the kept entries out of Obsidian's saves (its
+  `KeptMemories` exclusion).
 - **Loading can run a plugin's codec.** A saved value of a plugin key the mob already registered is decoded when the
   mob loads, wherever the load runs. Plugin keys are registered by plugins after a mob loads, so this needs a plugin
   that registers keys on a mob before it loads; saving never runs a codec.
@@ -69,8 +75,9 @@ and the brain running under a passenger but skipped while a player steers. What'
   load goes through, and that draws the four sensor delays from the mob's random. Vanilla's constructor first builds an
   empty brain and then the loaded one (`LivingEntity.java:294`, `:296`, `:828`), so vanilla draws eight, and Obsidian's
   mob random runs four draws behind vanilla after a load. `TadpoleBrainReplay`'s reload rows rebuild the brain on the
-  same mob, so they don't catch it. Fixing it needs a whole-mob reload capture (save, discard, construct afresh, load),
-  which a later brains PR will add.
+  same mob, so they don't catch it. `CamelBrainReplay`'s reloads go through the whole entity save and load, but the
+  capture gives the new mob the scenario's random after its constructor ran, as the replay does, so they check the
+  load's four draws and not the constructor's.
 
 **Where to start:** draw a new mob's UUID and starting yaw from its random, in vanilla's order, and drop
 `TakeUuidAndYawDraws` from `TadpoleBrainReplay`; attack-target writes go in with the shared combat behaviours (PR 5).

@@ -128,7 +128,12 @@ level and gate random continuations. New for brains:
   (`MobAiTickFixtures.java:116`). Mobs that react to other entities or level events need it ticked by the level with
   its actors present. PR 3 adds it first, for registered mob actors; each later PR adds the observations it needs: PR 10 a registered vibration
   listener (the allay's note block), PR 10 and 11 inventories and item entities in the trace (to prove items are
-  conserved across reload), PR 12 visible actor entities (hoglin herds).
+  conserved across reload), PR 12 visible actor entities (hoglin herds). PR 3's mode puts the mobs and the player in
+  the level's entity storage, where the level's queries find them, but still ticks the mobs by hand in the order
+  they joined (`MobAiTickFixtures.java:1328`, `CamelBrainReplay.cs:189`), not through `ServerLevel.tick`; the level's
+  own steps between entity ticks aren't captured (see [camels](known-gaps/camels.md)).
+- **Reloads go through the entity save and load** from PR 3 on: the whole mob is saved, a new one of its type loads
+  the save and takes its place, and the row holds the old mob's `Brain` compound and the new one's after the load.
 - A `Brain` NBT round trip for every mob in this plan: vanilla's saved compound loads and saves back equal as parsed
   NBT (tag types, values, times to live and unknown entries). Not byte-equal: vanilla writes compounds in `HashMap`
   order (`CompoundTag.java:168`).
@@ -143,7 +148,7 @@ species tick, and replaces its known-gaps entries with what's still left.
 |---|---|---|---|
 | 1 | **Core:** memories, saving, sensors, activities, behaviours, gates, level random, tick placement; generated memory and sensor registries; capture plumbing (level and gate seeds; construction, spawn and reload). Public: `MemoryKey<T>`, `IMob.Memories`, `VanillaMemories` | L | A test brain: memory states, time to live 0, 1 and permanent, empty collections, same-priority order, start-and-tick in one tick, exit erasure, all three random streams; a timed start, a rejected start, a one-shot and a gate whose children all fail; `Brain` NBT load and save |
 | 2 | **Done.** **Shared animal behaviours and the tadpole:** look and walk targets, swim strolls, cooldown counters, panic, temptation; a brain workload of tadpoles in `Obsidian.MobAiBench` (`--workload tadpoles`). Public: plugin behaviours and sensors through `IAiBuilder.Brain` (`IMobBrain`, `MobBehavior`, `MobSensor`, `MemoryCondition`) | M–L | Tadpole, keeping its inherited fish goals: idle swim, tempted, cooldown, hurt and panic, recovery. The tempting player comes from the level's player list (`TemptingSensor.java:40`), which today's harness already fills, so PR 2 needs no world-tick mode |
-| 3 | **Done.** **Camel and camel husk**, adding land strolls, adult following and breeding | M | Sitting and standing, refusal, a land stroll, temptation, panic, following an adult, breeding (the first capture with registered mob actors in the level's entity storage, ticked by the level, since the nearest-living scan queries it: `NearestLivingEntitySensor.java:17`, `CamelAi.java:68`); with a passenger the brain keeps running, but while a player steers it the brain step is skipped (`AbstractHorse.java:963`, `LivingEntity.java:3074`) |
+| 3 | **Done.** **Camel and camel husk**, adding land strolls, adult following and breeding | M | Sitting and standing, refusal, a land stroll, temptation, panic, following an adult, breeding, reloads through the entity save and load, shallow water, a steered camel that refuses, absorbed and lethal hits (the first capture with registered mob actors in the level's entity storage, ticked by hand in the order they joined it, since the nearest-living scan queries it: `NearestLivingEntitySensor.java:17`, `CamelAi.java:68`); with a passenger the brain keeps running, but while a player steers it the brain step is skipped (`AbstractHorse.java:963`, `LivingEntity.java:3074`) |
 | 4 | **Armadillo; baby happy ghast**, adding flying strolls | M each | Armadillo: stale scare perception, the 80-tick memory, roll, peek and unroll. Ghastling: player and adult preference, flying strolls and panic, growing up |
 | 5 | **Shared combat; zoglin and creaking** | M | Acquire, chase, hit, lose the target; creaking watched and unwatched (its heart rules stay a known gap if not covered) |
 | 6 | **Axolotl** | M | Hunting versus always-hostile tags, hunting cooldown, play dead, helping a player |

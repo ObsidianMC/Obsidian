@@ -34,12 +34,12 @@ public class Animal : AgeableMob
     internal virtual ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand, bool secondaryAction) =>
         FeedAsync(player, hand);
 
-    // Animal.aiStep, after the mob's AI step: love ends for an animal that isn't of breeding age, and otherwise counts
-    // down. Every tenth tick vanilla places a heart particle, which only clients draw, at a spot drawn from the mob's
-    // random: three gaussians for its speed, then three doubles for its position.
-    protected override void TickRidden()
+    // Animal.aiStep, after AgeableMob's: love ends for an animal that isn't of breeding age, and otherwise counts down,
+    // dead or alive. Every tenth tick vanilla adds a heart particle at a spot drawn from the mob's random (three
+    // gaussians for its speed, then three doubles for its position), which a server level sends no one.
+    private protected override async ValueTask AfterTravelAsync()
     {
-        base.TickRidden();
+        await base.AfterTravelAsync();
         if (Age != 0)
             LoveTicks = 0;
         if (LoveTicks <= 0)
@@ -56,7 +56,6 @@ public class Animal : AgeableMob
         }
         for (var draw = 0; draw < 3; draw++)
             Random.NextDouble();
-        SendEntityEvent(18);
     }
 
     /// <summary>

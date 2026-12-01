@@ -370,6 +370,9 @@ public partial class Mob
             Pitch = pitch.Value;
         }
 
+        // Vanilla's Entity.load turns the head and body to the loaded yaw.
+        LookControl.SnapHeadYaw(Yaw);
+
         if (tag.TryGetNumber<float>("Health", out var health))
             Health = health;
         if (tag.TryGetNumber<float>("AbsorptionAmount", out var absorption))

@@ -601,9 +601,8 @@ internal sealed class ConditionalBehavior(Func<Mob, bool> condition, OneShotBeha
 }
 
 /// <summary>
-/// Vanilla's <c>Swim</c>: while the mob is in water or lava, it jumps on a tick with the given chance, a float drawn
-/// from the mob's random. Vanilla asks for water deeper than the mob's jump threshold; Obsidian's mob floats in any
-/// water, as its float goal does (docs/known-gaps/camels.md).
+/// Vanilla's <c>Swim</c>: while the mob is in water deeper than its fluid jump threshold, or in lava, it jumps on a
+/// tick with the given chance, a float drawn from the mob's random.
 /// </summary>
 internal sealed class SwimBehavior(float chance) : TimedBehavior("swim", [], 60, 60)
 {
@@ -617,7 +616,11 @@ internal sealed class SwimBehavior(float chance) : TimedBehavior("swim", [], 60,
             context.Mob.JumpControl.Jump();
     }
 
-    private static bool ShouldSwim(Mob mob) => mob.InWater || mob.InLava;
+    // The water's height over the mob's feet, as vanilla's getFluidHeight measures it, above getFluidJumpThreshold:
+    // 0.4, or 0 for a mob whose eyes are lower than that.
+    private static bool ShouldSwim(Mob mob) =>
+        mob.InWater && mob.Terrain.FluidHeight(mob.BoundingBox, water: true) > (mob.EyeHeight < 0.4 ? 0 : 0.4)
+        || mob.InLava;
 }
 
 /// <summary>
@@ -705,7 +708,7 @@ internal sealed class AnimalMakeLoveBehavior(EntityType partnerType) : TimedBeha
         if (Partner(context) is not Animal partner || context.Mob is not Animal animal)
             return false;
 
-        return partner.Alive
+        return Present(animal, partner)
             && animal.CanMateWith(partner)
             && context.Memories.TryGet(VanillaMemories.VisibleMobs, out var visible)
             && visible.Contains(partner)
@@ -717,7 +720,9 @@ internal sealed class AnimalMakeLoveBehavior(EntityType partnerType) : TimedBeha
     protected override void Tick(in BrainContext context)
     {
         var animal = (Animal)context.Mob;
-        var partner = (Animal)Partner(context)!;
+        if (Partner(context) is not Animal partner || !Present(animal, partner))
+            return;
+
         AnimalBehaviors.LockGazeAndWalkToEachOther(animal, partner, Speed, CloseEnoughDistance);
         if ((partner.Position - animal.Position).MagnitudeSquared() >= 9 || context.GameTime < this.spawnChildAt)
             return;
@@ -734,6 +739,11 @@ internal sealed class AnimalMakeLoveBehavior(EntityType partnerType) : TimedBeha
         context.Memories.Erase(VanillaMemories.LookTarget);
         this.spawnChildAt = 0;
     }
+
+    // Vanilla's isAlive for the partner, which a removed mob isn't, and in this animal's level, so that a partner taken
+    // elsewhere is never touched.
+    private static bool Present(Animal animal, Animal partner) =>
+        partner.Alive && !partner.IsRemoved && ReferenceEquals(partner.Level, animal.Level);
 
     // The breed target, while it's of the partner type.
     private IMob? Partner(in BrainContext context) =>

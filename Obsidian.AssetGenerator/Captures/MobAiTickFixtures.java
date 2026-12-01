@@ -376,9 +376,13 @@ public final class MobAiTickFixtures {
         }
     }
 
-    /** Receives native sound packets without a socket or player tick. Other packets are outside the capture. */
+    /**
+     * Receives native sound and entity event packets without a socket or player tick. Other packets are outside the
+     * capture.
+     */
     private static final class TickListener extends net.minecraft.server.network.ServerGamePacketListenerImpl {
         JsonArray sounds = new JsonArray();
+        JsonArray events = new JsonArray();
 
         TickListener(net.minecraft.network.Connection connection, ServerPlayer player,
             com.mojang.authlib.GameProfile profile) {
@@ -392,6 +396,11 @@ public final class MobAiTickFixtures {
                 sound(sound.getSound().value(), sound.getVolume(), sound.getPitch(), sound.getSeed());
             } else if (packet instanceof net.minecraft.network.protocol.game.ClientboundSoundEntityPacket sound) {
                 sound(sound.getSound().value(), sound.getVolume(), sound.getPitch(), sound.getSeed());
+            } else if (packet instanceof net.minecraft.network.protocol.game.ClientboundEntityEventPacket event) {
+                var row = new JsonArray();
+                row.add((Number)get(event, "entityId"));
+                row.add(event.getEventId());
+                events.add(row);
             }
         }
 
@@ -1029,7 +1038,7 @@ public final class MobAiTickFixtures {
 
         static void capture(ServerLevel level, JsonObject root, JsonObject input) {
             System.out.println("Capturing world mob ticks: " + input.get("name").getAsString());
-            buildArena(level);
+            buildArena(level, input.has("shallowWater") && input.get("shallowWater").getAsBoolean());
             var start = root.get("startGameTime").getAsLong();
             var spawnTime = input.has("spawnGameTime") ? input.get("spawnGameTime").getAsLong() : start;
             setTime(level, spawnTime);
@@ -1099,21 +1108,23 @@ public final class MobAiTickFixtures {
                     gate.draws = new JsonArray();
                 }
                 listener.sounds = new JsonArray();
+                listener.events = new JsonArray();
                 setTime(level, start + tick);
                 String saved = null;
+                String loaded = null;
                 for (var entry : input.getAsJsonArray("actions")) {
                     var action = entry.getAsJsonObject();
                     if (action.get("tick").getAsInt() != tick) {
                         continue;
                     }
                     var kind = action.get("kind").getAsString();
-                    if (kind.equals("reload")) {
-                        // As BrainMobTicks reloads: the brain is saved and built again from the save, drawing the
-                        // sensor delays again; the new brain's gates are seeded again from the scenario's gate seed.
-                        saved = BrainMobTicks.save(mob.getBrain());
-                        var packed = Brain.Packed.CODEC.parse(NbtOps.INSTANCE, BrainMobTicks.pack(mob.getBrain()))
-                            .getOrThrow();
-                        BrainMobTicks.rebuildBrain(mob, packed);
+                    if (kind.equals("reload") || kind.equals("reload_extras")) {
+                        var reloaded = reload(level, mob, random, kind.equals("reload_extras"));
+                        known.remove(mob);
+                        mob = reloaded;
+                        known.add(mob);
+                        saved = lastSave;
+                        loaded = lastLoad;
                         gates = seedGates(mob, input.get("gateSeed").getAsLong());
                     } else {
                         act(level, mob, actors, player, kind);
@@ -1160,9 +1171,11 @@ public final class MobAiTickFixtures {
                 row.add("soundStepDraws", soundRandom.stepDraws);
                 row.add("sounds", listener.sounds);
                 row.add("born", born);
+                row.add("events", listener.events);
                 row.add("playerPosition", vector(player.getX(), player.getY(), player.getZ()));
                 if (saved != null) {
                     row.addProperty("saved", saved);
+                    row.addProperty("loaded", loaded);
                 }
                 observations.add(row);
             }
@@ -1179,13 +1192,80 @@ public final class MobAiTickFixtures {
             }
         }
 
-        // A sand floor 49 blocks across, topped at y 60 over sandstone, with air above.
-        private static void buildArena(ServerLevel level) {
+        // A sand floor 49 blocks across, topped at y 60 over sandstone, with air above. With shallow water, a pool of
+        // flowing water at level 7 (a ninth of a block deep) covers the floor within 3 blocks of the centre, walled by
+        // sandstone two blocks high, so it doesn't flow; nothing ticks the fluid.
+        private static void buildArena(ServerLevel level, boolean shallowWater) {
+            var shallow = Blocks.WATER.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL, 7);
             for (var pos : BlockPos.betweenClosed(new BlockPos(-24, 56, -24), new BlockPos(24, 90, 24))) {
                 var block = pos.getY() < 60 ? Blocks.SANDSTONE.defaultBlockState()
                     : pos.getY() == 60 ? Blocks.SAND.defaultBlockState() : Blocks.AIR.defaultBlockState();
+                var ring = Math.max(Math.abs(pos.getX()), Math.abs(pos.getZ()));
+                if (shallowWater && ring <= 3 && pos.getY() == 61) {
+                    block = shallow;
+                } else if (shallowWater && ring == 4 && (pos.getY() == 61 || pos.getY() == 62)) {
+                    block = Blocks.SANDSTONE.defaultBlockState();
+                }
                 level.setBlock(pos, block, 818);
                 level.getPathTypeCache().invalidate(pos);
+            }
+        }
+
+        // The last reload's Brain compound as the old mob saved it, before any extras, and as the new mob saves it
+        // right after loading.
+        private static String lastSave;
+        private static String lastLoad;
+
+        /*
+         * A reload as a chunk load makes one: the mob is saved whole, and a new mob of its type, given the scenario's
+         * random before it loads, loads the save, which builds its brain again from the saved Brain compound (drawing
+         * the sensor delays again), and takes the old one's place and id in the level. With extras, the save's brain
+         * also gets a gaze cooldown of 30 with 40 ticks to live and an admiring_item memory, which the camel's brain
+         * doesn't have, before the load.
+         */
+        private static Mob reload(ServerLevel level, Mob mob, TickRandom random, boolean extras) {
+            var output = net.minecraft.world.level.storage.TagValueOutput.createWithContext(
+                net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess());
+            mob.saveWithoutId(output);
+            var tag = output.buildResult();
+            var brain = tag.getCompoundOrEmpty("Brain");
+            lastSave = encode(brain);
+            if (extras) {
+                var memories = brain.getCompoundOrEmpty("memories");
+                var gaze = new net.minecraft.nbt.CompoundTag();
+                gaze.putInt("value", 30);
+                gaze.putLong("ttl", 40);
+                memories.put("minecraft:gaze_cooldown_ticks", gaze);
+                var admiring = new net.minecraft.nbt.CompoundTag();
+                admiring.putBoolean("value", true);
+                memories.put("minecraft:admiring_item", admiring);
+                brain.put("memories", memories);
+                tag.put("Brain", brain);
+            }
+
+            var fresh = (Mob)mob.getType().create(level, EntitySpawnReason.LOAD);
+            fresh.setId(mob.getId());
+            set(fresh, "random", random);
+            fresh.load(net.minecraft.world.level.storage.TagValueInput.create(
+                net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess(), tag));
+            var reloaded = net.minecraft.world.level.storage.TagValueOutput.createWithContext(
+                net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess());
+            fresh.saveWithoutId(reloaded);
+            lastLoad = encode(reloaded.buildResult().getCompoundOrEmpty("Brain"));
+            mob.discard();
+            level.addFreshEntity(fresh);
+            return fresh;
+        }
+
+        // A compound as base64 of an unnamed root compound in NBT's binary form, as BrainMobTicks.save writes one.
+        private static String encode(net.minecraft.nbt.CompoundTag tag) {
+            try {
+                var bytes = new java.io.ByteArrayOutputStream();
+                net.minecraft.nbt.NbtIo.write(tag, new java.io.DataOutputStream(bytes));
+                return java.util.Base64.getEncoder().encodeToString(bytes.toByteArray());
+            } catch (java.io.IOException error) {
+                throw new RuntimeException(error);
             }
         }
 
@@ -1211,12 +1291,15 @@ public final class MobAiTickFixtures {
             mob.setPersistenceRequired();
         }
 
-        // /summon's finalization, then a baby's age when the scenario asks for one.
+        // /summon's finalization, then a baby's age, or a given age, when the scenario asks for one.
         private static void finalizeSpawn(ServerLevel level, Mob mob, JsonObject spec) {
             mob.finalizeSpawn(level, level.getCurrentDifficultyAt(mob.blockPosition()), EntitySpawnReason.COMMAND,
                 null);
             if (spec.has("baby") && spec.get("baby").getAsBoolean()) {
                 ((net.minecraft.world.entity.AgeableMob)mob).setBaby(true);
+            }
+            if (spec.has("age")) {
+                ((net.minecraft.world.entity.AgeableMob)mob).setAge(spec.get("age").getAsInt());
             }
         }
 
@@ -1285,6 +1368,15 @@ public final class MobAiTickFixtures {
                 case "dismount" -> player.stopRiding();
                 case "saddle" -> mob.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
                 case "unsaddle" -> mob.setItemSlot(EquipmentSlot.SADDLE, ItemStack.EMPTY);
+                case "turn" -> player.setYRot(90);
+                case "forward" -> player.zza = 1;
+                case "absorb" -> {
+                    // A camel can hold no absorption until its max_absorption allows it.
+                    mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_ABSORPTION)
+                        .setBaseValue(4);
+                    mob.setAbsorptionAmount(4);
+                }
+                case "kill" -> mob.hurtServer(level, mob.damageSources().playerAttack(player), 1000);
                 default -> throw new IllegalArgumentException("Unknown world mob action " + kind);
             }
         }
@@ -1312,6 +1404,9 @@ public final class MobAiTickFixtures {
                 row.addProperty("removed", actor.isRemoved());
                 row.add("position", vector(actor.getX(), actor.getY(), actor.getZ()));
                 row.addProperty("age", ((net.minecraft.world.entity.AgeableMob)actor).getAge());
+                row.addProperty("pose", actor.getPose().name());
+                row.addProperty("lastPoseTick", actor.getEntityData().get(
+                    net.minecraft.world.entity.animal.camel.Camel.LAST_POSE_CHANGE_TICK));
                 row.addProperty("nextRandom", randoms.get(index).peek());
                 rows.add(row);
             }
