@@ -28,15 +28,17 @@ from a mob random seeded before the mob exists. What's left:
   unloaded plugin, and blocks a reloaded copy from that identifier. Refusing such work outright would also refuse the
   plugin's own unloading callback, which may look its keys up with `MemoryKey.Create`.
 - **Two copies of a plugin unloading before the level's next tick can save the wrong value.** A mob drops an unloaded
-  plugin's keys on its level's next tick, and an entry already kept for an identifier wins over the dropped key's
-  value (it's newer: a load the live key couldn't decode). When copy A saved a value and both A and its reloaded copy
-  B unload before that tick, neither key is live when they're dropped: if B erased its value, A's comes back, and if
-  B set one, whichever key is dropped first is kept.
+  plugin's keys on its level's next tick. A dropped key's value is kept only when no entry is kept for its identifier
+  yet, which protects a later load the live key couldn't decode but can't tell older from newer. When copy A saved a
+  value and both A and its reloaded copy B unload before that tick, neither key is live when they're dropped: if B
+  erased its value, A's comes back, and if both hold values, the first one dropped is the one kept.
 - **A replacement key that saves differently from the old one can leave the old value saved.** A mob saves the
-  identifier's live key once that key is written, but only a saved value replaces an entry kept for the identifier.
-  A reloaded plugin's key without a codec leaves the old key's kept value saved; and a key made outside any plugin's
-  call under an unloaded plugin's identifier, with no codec, doesn't hide the old key's value until the level drops
-  it.
+  identifier's live key once that key is written, but setting a value without a codec leaves an entry kept for the
+  identifier (erasing one, or setting it to null or an empty collection, drops it). A reloaded plugin's key without a
+  codec therefore leaves the old key's kept value saved. A key made outside any plugin's call under an unloaded
+  plugin's identifier, with no codec and a value type that isn't a plugin's, has no owner, so its first write doesn't
+  republish: the old key's value stays in the saved compound until something else republishes it or the level drops
+  the old key.
 - **A reloaded plugin can't take its identifiers until the old copy is released.** `MemoryKey.Create` refuses an
   identifier the old copy's key still holds. A reload that doesn't wait for the release (one started inside a
   plugin's call, or a release past the 5-second drain timeout) fails to load a plugin that makes its keys while
