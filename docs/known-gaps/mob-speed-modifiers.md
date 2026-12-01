@@ -5,12 +5,6 @@ through subclasses. The vanilla references below are paths within the 26.3 decom
 
 | Species | Obsidian override | Vanilla 26.3 speed |
 |---|---|---|
-| Ravager | [Ravager.cs:27](../../Obsidian/Entities/Ravager.cs#L27) | The base attribute is set to zero while immobile or interpolated in double toward 0.30 or 0.35 in `world/entity/monster/Ravager.java:139–144`. |
-| Zombie | [Zombie.cs:40](../../Obsidian/Entities/Zombie.cs#L40) | The baby adds 0.5 times the modified base through an attribute modifier in `world/entity/monster/zombie/Zombie.java:75–76,199–207`. |
-| Piglin | [Piglin.cs:28](../../Obsidian/Entities/Piglin.cs#L28) | The baby adds 0.2f times the modified base through an attribute modifier in `world/entity/monster/piglin/Piglin.java:69–70,241–245`. |
-| Zombified Piglin | [ZombifiedPiglin.cs:20](../../Obsidian/Entities/ZombifiedPiglin.cs#L20) | Anger in an adult adds 0.05 to the attribute as an additive modifier in `world/entity/monster/zombie/ZombifiedPiglin.java:52–54,98–108`. |
-| Witch | [Witch.cs:25](../../Obsidian/Entities/Witch.cs#L25) | Drinking applies a −0.25 additive attribute modifier in `world/entity/monster/Witch.java:48–50,132,169–171`. |
-| Strider | [Strider.cs:48](../../Obsidian/Entities/Strider.cs#L48) | Cold applies a −0.34f multiplied-base modifier in `world/entity/monster/Strider.java:80–82,164–172`. |
 | Copper Golem | [CopperGolem.cs:66](../../Obsidian/Entities/CopperGolem.cs#L66) | The 0.2f base is stored as a double. Weathering changes state and eventually turns the golem into a statue in `world/entity/animal/golem/CopperGolem.java:101–103,264–284`. |
 | Frog | [Frog.cs:33](../../Obsidian/Entities/Frog.cs#L33) | A double base of 1.0 feeds the swimming control, which then applies its in-water and land factors in `world/entity/animal/frog/Frog.java:92,270–273` and `world/entity/ai/control/SmoothSwimmingMoveControl.java:45–60`. |
 | Phantom | [Phantom.cs:35](../../Obsidian/Entities/Phantom.cs#L35) | The flight control approaches a turn-dependent target speed and updates motion directly in `world/entity/monster/Phantom.java:378–421`. |
@@ -19,6 +13,8 @@ through subclasses. The vanilla references below are paths within the 26.3 decom
 
 ## Other movement and knockback gaps
 
+- Obsidian saves a witch's drink progress and a strider's last cold state in entity tags. Those tags rebuild the
+  transient modifiers during load. Vanilla determines both states anew during gameplay after load.
 - Mob armour knockback resistance is summed outside the attribute map, so a total multiplier on armour is evaluated against zero ([CombatEffects.cs](../../Obsidian/Entities/CombatEffects.cs)).
 - Default damage knockback skips vanilla's direction reroll for non-melee hits, such as a vertical projectile ([Mob.AI.cs](../../Obsidian/Entities/Mob.AI.cs)).
 - Converting a mob to another type, such as shearing a mooshroom into a cow, loses active effects that vanilla copies.

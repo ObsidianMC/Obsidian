@@ -10,6 +10,11 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:witch")]
 public sealed partial class Witch : PathfinderMob
 {
+    // Vanilla finishes on the tick after the 32-tick potion use duration.
+    private const int DrinkingDuration = 33;
+
+    private static readonly EntityAttributeModifier DrinkingSpeed = new("minecraft:drinking", -0.25, AttributeOperation.Add);
+
     internal override float GetWalkTargetValue(Vector position) =>
         -WalkLightValue(position);
 
@@ -22,7 +27,6 @@ public sealed partial class Witch : PathfinderMob
     protected override string? SoundName => "witch";
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
     protected override int GetExperienceReward() => 5;
-    internal override float MovementSpeed => Drinking ? Math.Max(0, base.MovementSpeed - 0.25f) : base.MovementSpeed;
 
     protected override void ConfigureAi(IAiBuilder ai)
     {
@@ -44,8 +48,6 @@ public sealed partial class Witch : PathfinderMob
 
     protected override ValueTask TickMobAsync()
     {
-        if (MobBitMask.HasFlag(MobBitmask.NoAi))
-            return default;
         if (Drinking)
         {
             if (--drinkTicks == 0)
@@ -55,6 +57,7 @@ public sealed partial class Witch : PathfinderMob
                 else
                     AddPotionEffect(drinkEffect, 3600);
                 SetEquipment(EquipmentSlot.MainHand, ItemStack.Air);
+                RemoveModifier(MovementSpeedAttributeKey, DrinkingSpeed.Id);
                 SynchronizeMetadata();
             }
             return default;
@@ -82,8 +85,9 @@ public sealed partial class Witch : PathfinderMob
         if (effect >= 0)
         {
             drinkEffect = effect;
-            drinkTicks = 32;
+            drinkTicks = DrinkingDuration;
             SetEquipment(EquipmentSlot.MainHand, MakePotion(ItemsRegistry.Potion, effect, 3600));
+            SetModifier(MovementSpeedAttributeKey, DrinkingSpeed);
             PlayMobSound("drink");
             SynchronizeMetadata();
         }
@@ -151,10 +155,20 @@ public sealed partial class Witch : PathfinderMob
 
     protected override void ReadAdditionalSave(NbtCompound tag)
     {
-        drinkTicks = Math.Clamp(tag.TryGetNumber<int>("ObsidianDrinkTicks", out var ticks) ? ticks : 0, 0, 32);
+        drinkTicks = Math.Clamp(
+            tag.TryGetNumber<int>("ObsidianDrinkTicks", out var ticks) ? ticks : 0, 0, DrinkingDuration);
         drinkEffect = tag.TryGetNumber<int>("ObsidianDrinkEffect", out var effect) ? effect : -1;
         if (drinkEffect is not (5 or 11 or 12 or 0))
             drinkTicks = 0;
+
+        if (Drinking)
+        {
+            SetModifier(MovementSpeedAttributeKey, DrinkingSpeed);
+        }
+        else
+        {
+            RemoveModifier(MovementSpeedAttributeKey, DrinkingSpeed.Id);
+        }
     }
 }
 

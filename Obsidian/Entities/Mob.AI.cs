@@ -203,7 +203,7 @@ public partial class Mob : IMob
         }
     }
 
-    private string MovementSpeedAttributeKey => Attributes.ContainsKey(LegacyMovementSpeedAttribute)
+    private protected string MovementSpeedAttributeKey => Attributes.ContainsKey(LegacyMovementSpeedAttribute)
         ? LegacyMovementSpeedAttribute
         : MovementSpeedAttribute;
 
@@ -1300,6 +1300,10 @@ public partial class Mob : IMob
         if (usesBaseMovementSpeed)
             UpdateFrostMovementModifier();
 
+        await AfterTravelAsync();
+        if (IsRemoved)
+            return;
+
         PositionPassengers();
         TickBodyRotation(tickStart);
         if (Level is AbstractLevel events) await events.EmitMovementGameEventsAsync(this, oldPosition, oldMovementFlags);
@@ -1317,6 +1321,9 @@ public partial class Mob : IMob
 
     /// <summary>Vanilla's <c>isImmobile</c> for a living mob, which then skips its AI step.</summary>
     private protected virtual bool Immobile => false;
+
+    /// <summary>Updates species state that takes effect after the mob's movement step.</summary>
+    private protected virtual ValueTask AfterTravelAsync() => default;
 
     // Vanilla's customServerAiStep, where a brain mob ticks its brain and then picks its activity: after navigation,
     // before the controls. A mob without a brain still expires the memories plugins registered on it.
