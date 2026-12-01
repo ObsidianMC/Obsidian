@@ -12,43 +12,51 @@ using Xunit;
 namespace Obsidian.Tests;
 
 /// <summary>
-/// A server team's membership and its packets: each change reaches players in a packet of its own, which later
-/// changes leave alone, and a plugin's set comparer never runs under the scoreboard's lock.
+/// Server teams' membership and its packets: each change reaches players in a packet of its own, which later changes
+/// leave alone; joining a team takes an entity off the one it was on; reading the members gives a copy; and a plugin's
+/// set comparer never runs under the scoreboard's lock.
 /// </summary>
 public sealed class ScoreboardTeams
 {
     [Fact]
-    public async Task EachChangeSendsItsOwnPacketAndKeepsTheMembers()
+    public async Task EachChangeSendsItsOwnPacketAndMovesMembersBetweenTeams()
     {
         await using var context = TestServerFactory.CreateServer("team-member-packets");
         var player = TestServerFactory.CreateConnectedPlayer(context.Server, context.World, "TeamWatcher");
         await TestServerFactory.JoinConnectedPlayerAsync(context.Server, player);
         var client = (TestClient)player.Client;
         client.ClearPackets();
+        var board = context.Server.ScoreboardManager.DefaultScoreboard;
 
-        var team = context.Server.ScoreboardManager.DefaultScoreboard.CreateTeam(
-            "herd",
-            ChatMessage.Simple("herd"),
-            NameTagVisibility.Always,
-            CollisionRule.Always,
-            TeamColor.White,
-            "a");
-        var added = team.AddEntities("b", "a");
-        var removed = team.RemoveEntities("a");
+        // "b" joins herd, then rivals is made with "b" and "a" joins it: both move off herd.
+        var herd = CreateTeam(board, "herd", "a");
+        var added = herd.AddEntities("b", "a");
+        var rivals = CreateTeam(board, "rivals", "b");
+        var moved = rivals.AddEntities("a");
+        var removed = rivals.RemoveEntities("b", "c");
+
+        // A plugin changing the members it read changes only its copy.
+        rivals.Entities.Add("c");
 
         // The fake client keeps the packets it was given, so a packet changed after it was sent shows here.
         var sent = client.SentPackets.OfType<SetPlayerTeamPacket>()
-            .Select(packet => (packet.Mode, string.Join(",", packet.Entities)));
-        (TeamModeOption, string)[] expected =
+            .Select(packet => (packet.TeamName, packet.Mode, string.Join(",", packet.Entities)));
+        (string, TeamModeOption, string)[] expected =
         [
-            (TeamModeOption.CreateTeam, "a"),
-            (TeamModeOption.AddEntities, "b"),
-            (TeamModeOption.RemoveEntities, "a")
+            ("herd", TeamModeOption.CreateTeam, "a"),
+            ("herd", TeamModeOption.AddEntities, "b"),
+            ("herd", TeamModeOption.RemoveEntities, "b"),
+            ("rivals", TeamModeOption.CreateTeam, "b"),
+            ("herd", TeamModeOption.RemoveEntities, "a"),
+            ("rivals", TeamModeOption.AddEntities, "a"),
+            ("rivals", TeamModeOption.RemoveEntities, "b")
         ];
 
         Assert.Equal(1, added);
+        Assert.Equal(1, moved);
         Assert.Equal(1, removed);
-        Assert.Equal("b", Assert.Single(team.Entities));
+        Assert.Empty(herd.Entities);
+        Assert.Equal("a", Assert.Single(rivals.Entities));
         Assert.Equal(expected, sent);
     }
 
@@ -57,12 +65,7 @@ public sealed class ScoreboardTeams
     {
         await using var context = TestServerFactory.CreateServer("team-plugin-comparer");
         var board = (Scoreboard)context.Server.ScoreboardManager.DefaultScoreboard;
-        var team = (Team)board.CreateTeam(
-            "herd",
-            ChatMessage.Simple("herd"),
-            NameTagVisibility.Always,
-            CollisionRule.Always,
-            TeamColor.White);
+        var team = (Team)CreateTeam(board, "herd");
         var comparer = new LockProbeComparer(board.Gate);
 
         team.Entities = new HashSet<string>(["Steve"], comparer);
@@ -74,6 +77,14 @@ public sealed class ScoreboardTeams
         Assert.Same(team, found);
         Assert.Equal(0, comparer.CallsUnderLock);
     }
+
+    private static ITeam CreateTeam(IScoreboard board, string name, params string[] members) => board.CreateTeam(
+        name,
+        ChatMessage.Simple(name),
+        NameTagVisibility.Always,
+        CollisionRule.Always,
+        TeamColor.White,
+        members);
 
     // A plugin's comparer that counts its calls, and those made while the scoreboard's lock is held.
     private sealed class LockProbeComparer(Lock gate) : IEqualityComparer<string>

@@ -51,7 +51,7 @@ public class Scoreboard(string name, IPacketBroadcaster packetBroadcaster) : ISc
 
     /// <summary>
     /// Vanilla's <c>getTeam</c>: the server's own team that lists <paramref name="holder"/>, a score holder's name, or
-    /// null. Only reads the server's <see cref="Team"/>s, whose member sets compare names by exact string equality
+    /// null. Only reads the server's <see cref="Team"/>s' own member sets, which compare names by exact string equality
     /// whatever set a plugin gave them, so it runs no plugin code under the lock.
     /// </summary>
     internal Team? TeamOf(string holder)
@@ -60,7 +60,7 @@ public class Scoreboard(string name, IPacketBroadcaster packetBroadcaster) : ISc
         {
             foreach (var team in this.Teams)
             {
-                if (team is Team own && own.Entities.Contains(holder))
+                if (team is Team own && own.HasMember(holder))
                     return own;
             }
         }
@@ -209,11 +209,10 @@ public class Scoreboard(string name, IPacketBroadcaster packetBroadcaster) : ISc
             DisplayName = displayName,
             NameTagVisibility = nameTagVisibility,
             CollisionRule = collisionRule,
-            Color = color,
-            Entities = entities.ToHashSet()
+            Color = color
         };
 
-        return this.AddTeam(team);
+        return this.AddTeam(team, entities);
     }
 
     public ITeam CreateTeam(
@@ -234,11 +233,10 @@ public class Scoreboard(string name, IPacketBroadcaster packetBroadcaster) : ISc
             CollisionRule = collisionRule,
             Color = color,
             Prefix = prefix,
-            Suffix = suffix,
-            Entities = entities.ToHashSet()
+            Suffix = suffix
         };
 
-        return this.AddTeam(team);
+        return this.AddTeam(team, entities);
     }
 
     public void AddPlayer(int entityId)
@@ -365,13 +363,14 @@ public class Scoreboard(string name, IPacketBroadcaster packetBroadcaster) : ISc
         this.Objective = null;
     }
 
-    private Team AddTeam(Team team)
+    // Sends the new team with its first members, taking them off the teams they were on, and lists it.
+    private Team AddTeam(Team team, string[] entities)
     {
         lock (this.Gate)
         {
             this.ThrowIfRetired();
 
-            team.Create();
+            team.CreateLocked(entities);
             this.Teams.Add(team);
         }
 

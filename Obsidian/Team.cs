@@ -6,6 +6,11 @@ namespace Obsidian;
 /// <remarks>
 /// A team of a retired <see cref="Scoreboard"/> is deleted with it, and changing it throws
 /// <see cref="InvalidOperationException"/>.
+/// <para>
+/// An entity is on one team of a <see cref="Scoreboard"/> at a time, as in vanilla: joining a team takes it off the
+/// team it was on, and clients are told it left that team before they're told it joined. The teams of a scoreboard
+/// share its lock, so the move is one step that a join on another thread can't interleave with.
+/// </para>
 /// </remarks>
 public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadcaster) : ITeam
 {
@@ -15,7 +20,8 @@ public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadc
     // The scoreboard's lock, so the team changes in step with the scoreboard's retirement, or its own otherwise.
     private readonly Lock gate = (scoreboard as Scoreboard)?.Gate ?? new();
 
-    private HashSet<string> entities = new(StringComparer.Ordinal);
+    // Compared by exact string equality, as vanilla compares score holders' names. Read and changed under gate only.
+    private HashSet<string> members = new(StringComparer.Ordinal);
 
     public string Name { get; set; }
 
@@ -26,36 +32,51 @@ public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadc
     public ChatMessage Prefix { get; set; }
     public ChatMessage Suffix { get; set; }
 
+    /// <summary>
+    /// A copy of the team's members, taken as it's read: changing the copy doesn't change the team.
+    /// </summary>
     /// <remarks>
-    /// Setting it doesn't tell clients. The team keeps a copy of the given names in its own set, which compares them
-    /// by exact string equality as vanilla compares score holders' names. So the given set's comparer, which may be a
-    /// plugin's, never runs when the server looks up an entity's team under the scoreboard's lock.
+    /// Setting it makes the given names the team's members, as <see cref="RemoveEntities"/> and
+    /// <see cref="AddEntities"/> would, telling clients and taking each name off any other team. Before the team is
+    /// created on its scoreboard, it only sets the names <see cref="Create"/> sends. The team copies the names into its
+    /// own set, so the given set's comparer, which may be a plugin's, never runs under the scoreboard's lock.
     /// </remarks>
     public HashSet<string> Entities
     {
-        get => this.entities;
+        get
+        {
+            lock (this.gate)
+                return new HashSet<string>(this.members, StringComparer.Ordinal);
+        }
         set
         {
             ArgumentNullException.ThrowIfNull(value);
 
-            var copy = new HashSet<string>(value, StringComparer.Ordinal);
+            var wanted = new HashSet<string>(value, StringComparer.Ordinal);
             lock (this.gate)
-                this.entities = copy;
+            {
+                if (!this.scoreboard.Teams.Contains(this))
+                {
+                    this.members = wanted;
+                    return;
+                }
+
+                this.LeaveLocked(this.members.Where(name => !wanted.Contains(name)).ToArray());
+                this.JoinLocked(wanted);
+            }
         }
     }
 
+    /// <summary>Sends the team to clients with its members, taking them off any other team first.</summary>
     public void Create()
     {
         lock (this.gate)
-        {
-            this.ThrowIfRetired();
-
-            this.packetBroadcaster.Broadcast(this.CreationPacket());
-        }
+            this.CreateLocked(this.members.ToArray());
     }
 
     /// <remarks>
-    /// Tells clients only the names that weren't on the team yet, and sends nothing when there are none.
+    /// Takes each name off any other team it's on first. Tells clients only the names that weren't on this team yet,
+    /// and sends nothing when there are none.
     /// </remarks>
     public int AddEntities(params string[] entities)
     {
@@ -63,16 +84,7 @@ public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadc
         {
             this.ThrowIfRetired();
 
-            var added = new HashSet<string>();
-            foreach (var entity in entities)
-            {
-                if (this.entities.Add(entity))
-                    added.Add(entity);
-            }
-
-            this.BroadcastMembers(TeamModeOption.AddEntities, added);
-
-            return added.Count;
+            return this.JoinLocked(entities).Count;
         }
     }
 
@@ -87,16 +99,7 @@ public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadc
             if (this.IsRetired)
                 return 0;
 
-            var removed = new HashSet<string>();
-            foreach (var entity in entities)
-            {
-                if (this.entities.Remove(entity))
-                    removed.Add(entity);
-            }
-
-            this.BroadcastMembers(TeamModeOption.RemoveEntities, removed);
-
-            return removed.Count;
+            return this.LeaveLocked(entities).Count;
         }
     }
 
@@ -131,6 +134,35 @@ public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadc
         }
     }
 
+    /// <summary>
+    /// Sends the team to clients with <paramref name="names"/> as its members, taking them off any other team first.
+    /// The scoreboard calls it under its lock before it lists the team.
+    /// </summary>
+    internal void CreateLocked(IEnumerable<string> names)
+    {
+        this.ThrowIfRetired();
+
+        var joining = new HashSet<string>(names, StringComparer.Ordinal);
+        this.TakeFromOtherTeams(joining);
+        this.members = joining;
+
+        this.packetBroadcaster.Broadcast(this.CreationPacket());
+    }
+
+    /// <summary>Whether <paramref name="holder"/>, a score holder's name, is on the team.</summary>
+    internal bool HasMember(string holder)
+    {
+        lock (this.gate)
+            return this.members.Contains(holder);
+    }
+
+    /// <summary>A packet creating the team as it is now, for players who join after it was created.</summary>
+    internal SetPlayerTeamPacket CreationPacket()
+    {
+        lock (this.gate)
+            return this.SettingsPacket(TeamModeOption.CreateTeam, [.. this.members]);
+    }
+
     private bool IsRetired => this.scoreboard is Scoreboard { IsRetired: true };
 
     private void ThrowIfRetired()
@@ -139,22 +171,70 @@ public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadc
             throw new InvalidOperationException("The team's scoreboard's plugin unloaded.");
     }
 
+    // Adds the names not on the team yet, after taking them off any other team, and tells clients. Under gate.
+    private HashSet<string> JoinLocked(IEnumerable<string> names)
+    {
+        var joining = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var name in names)
+        {
+            if (!this.members.Contains(name))
+                joining.Add(name);
+        }
+
+        if (joining.Count == 0)
+            return joining;
+
+        this.TakeFromOtherTeams(joining);
+        this.members.UnionWith(joining);
+        this.BroadcastMembers(TeamModeOption.AddEntities, joining);
+
+        return joining;
+    }
+
+    // Removes the names on the team and tells clients. Under gate.
+    private HashSet<string> LeaveLocked(IEnumerable<string> names)
+    {
+        var leaving = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var name in names)
+        {
+            if (this.members.Remove(name))
+                leaving.Add(name);
+        }
+
+        this.BroadcastMembers(TeamModeOption.RemoveEntities, leaving);
+
+        return leaving;
+    }
+
+    // Vanilla's Scoreboard.addPlayerToTeam: an entity joining a team first leaves the one it's on, which clients are
+    // told. Only the teams sharing this team's lock (the other teams of its Scoreboard) are changed. Under gate.
+    private void TakeFromOtherTeams(HashSet<string> names)
+    {
+        var others = this.scoreboard.Teams
+            .OfType<Team>()
+            .Where(team => team != this && team.gate == this.gate)
+            .ToArray();
+
+        foreach (var other in others)
+            other.LeaveLocked(names);
+    }
+
     // A packet of its own for each change: the broadcaster may hold on to it after returning, so it's never changed
     // after it's sent.
-    private void BroadcastMembers(TeamModeOption mode, HashSet<string> members)
+    private void BroadcastMembers(TeamModeOption mode, HashSet<string> names)
     {
-        if (members.Count == 0)
+        if (names.Count == 0)
             return;
 
         this.packetBroadcaster.Broadcast(new SetPlayerTeamPacket
         {
             TeamName = this.Name,
             Mode = mode,
-            Entities = members
+            Entities = names
         });
     }
 
-    private SetPlayerTeamPacket SettingsPacket(TeamModeOption mode, HashSet<string> members) => new()
+    private SetPlayerTeamPacket SettingsPacket(TeamModeOption mode, HashSet<string> names) => new()
     {
         TeamName = this.Name,
         Mode = mode,
@@ -164,13 +244,6 @@ public sealed class Team(IScoreboard scoreboard, IPacketBroadcaster packetBroadc
         TeamColor = this.Color,
         TeamPrefix = this.Prefix,
         TeamSuffix = this.Suffix,
-        Entities = members
+        Entities = names
     };
-
-    /// <summary>A packet creating the team as it is now, for players who join after it was created.</summary>
-    internal SetPlayerTeamPacket CreationPacket()
-    {
-        lock (this.gate)
-            return this.SettingsPacket(TeamModeOption.CreateTeam, [.. this.entities]);
-    }
 }

@@ -1673,7 +1673,8 @@ the player's block and the sleeping pose, whose box is 0.2 across. `team_never`,
 `team_always` put the camels on the scoreboard team `herd`, made on first use, and set its collision rule.
 `teams_never`, `teams_push_own_team`, `teams_push_other_teams` and `teams_always` put the observed camel on the team
 `herd` and the other camels on the team `rivals`, each made on first use and joined after it's made, and set both
-teams' collision rule. The capture removes both teams when the scenario ends.
+teams' collision rule. `camel_to_rivals` puts the observed camel on `rivals`, which takes it off `herd`. The capture
+removes both teams when the scenario ends.
 `reload` saves the whole camel (`saveWithoutId`), gives a new camel of its type, made with `EntitySpawnReason.LOAD`,
 the old one's ID and the scenario's random, and loads the save into it, which builds its brain again from the saved
 `Brain` compound and draws the sensor delays; the old camel is discarded and the new one added to the level. The row's
@@ -1683,7 +1684,7 @@ as `addFreshEntity` adds it, and the capture ticks the camels in that list's ord
 `reload_extras` does the same, but first adds a `gaze_cooldown_ticks` of 30 with 40 ticks to live and an
 `admiring_item`, which the camel's brain doesn't have, to the save's `Brain` compound.
 
-The sixteen scenarios:
+The seventeen scenarios:
 
 - `camel_sit_refuse_tempt_stand`, seed 11, level seed 111, 260 ticks, finalized at game time 600 so it may change pose
   at once: the camel sits down at tick 1. The player holds a cactus from tick 140; once the camel is tempted, at tick
@@ -1722,6 +1723,9 @@ The sixteen scenarios:
 - `camel_two_teams_always`, seed 151, level seed 1511, 20 ticks: an adult (ID 2002, seed 152) overlapping the camel at
   `[0.5,61,1.5]`; the camel joins `herd` and the adult `rivals`, both with rule `always`, at tick 1, and they push
   apart.
+- `camel_team_move`, seed 161, level seed 1611, 30 ticks: an adult (ID 2002, seed 162) overlapping the camel at
+  `[0.5,61,1.5]`; the camel joins `herd` and the adult `rivals`, both with rule `pushOtherTeams`, at tick 1, and
+  neither pushes; at tick 12 the camel moves to `rivals`, and they push apart.
 
 Every `observations` row has the tadpole oracle's fields with 13 observed memories (the first nine of the tadpole's,
 then `gaze_cooldown_ticks`, `breed_target`, `nearest_visible_adult` and `mobs` in place of its three nearest-entity

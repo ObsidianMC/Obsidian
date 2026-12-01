@@ -398,6 +398,12 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
                 case "teams_always":
                     this.SplitTeams(CollisionRule.Always);
                     break;
+                case "camel_to_rivals":
+                    // Joining a team takes the camel off the one it's on.
+                    context.Server.ScoreboardManager.DefaultScoreboard.Teams
+                        .Single(team => team.Name == "rivals")
+                        .AddEntities(ScoreHolderArgument.NameOf(this.camel));
+                    break;
                 default:
                     throw new InvalidDataException($"Unknown captured tick action {kind}");
             }

@@ -1418,6 +1418,11 @@ public final class MobAiTickFixtures {
                     splitTeams(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.PUSH_OTHER_TEAMS);
                 case "teams_always" ->
                     splitTeams(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.ALWAYS);
+                case "camel_to_rivals" -> {
+                    // Joining a team takes the camel off the one it's on.
+                    var board = level.getScoreboard();
+                    board.addPlayerToTeam(mob.getScoreboardName(), board.getPlayerTeam("rivals"));
+                }
                 default -> throw new IllegalArgumentException("Unknown world mob action " + kind);
             }
         }
