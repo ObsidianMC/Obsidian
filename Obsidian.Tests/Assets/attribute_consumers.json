@@ -80,6 +80,161 @@
       }
     },
     {
+      "name": "mob_melee_overlap_retries",
+      "kind": "mob_melee",
+      "resistance": 0.125,
+      "grounded": true,
+      "attackerX": 0.001,
+      "motionX": -0.125,
+      "motionY": 0.125,
+      "motionZ": -0.25,
+      "seed": 9,
+      "observed": {
+        "motionX": -0.4124168868429309,
+        "motionY": 0.4,
+        "motionZ": -0.13262731623416937
+      }
+    },
+    {
+      "name": "mob_melee_overlap_rejected_hit",
+      "kind": "mob_melee",
+      "resistance": 0.125,
+      "grounded": true,
+      "rejectedHit": true,
+      "attackerX": 0.001,
+      "motionX": -0.125,
+      "motionY": 0.125,
+      "motionZ": -0.25,
+      "seed": 9,
+      "observed": {
+        "motionX": -0.4124168868429309,
+        "motionY": 0.4,
+        "motionZ": -0.13262731623416937
+      }
+    },
+    {
+      "name": "mob_melee_uses_legacy_resistance_key",
+      "kind": "mob_melee",
+      "resistance": -0.5,
+      "canonicalResistance": 0.5,
+      "grounded": true,
+      "attackerX": 1,
+      "motionX": 0.125,
+      "motionY": -0.125,
+      "motionZ": -0.25,
+      "seed": 12345,
+      "observed": {
+        "motionX": -0.5375000089406967,
+        "motionY": 0.4,
+        "motionZ": -0.125
+      }
+    },
+    {
+      "name": "ordinary_keeps_canonical_resistance_key",
+      "kind": "ordinary",
+      "resistance": 0.5,
+      "legacyResistance": -0.5,
+      "observed": {
+        "motionX": 0.25,
+        "motionY": 0.25,
+        "motionZ": 0.0
+      }
+    },
+    {
+      "name": "cow_speed_effect_lifecycle",
+      "kind": "speed_lifecycle",
+      "observed": {
+        "added": 0.24000000417232514,
+        "strengthened": 0.28000000536441805,
+        "hiddenResumed": 0.24000000417232514,
+        "restored": 0.24000000417232514,
+        "restoredModifierAmount": 0.20000000298023224,
+        "slowed": 0.20400000211596486,
+        "removedSlowness": 0.24000000417232514,
+        "cleared": 0.20000000298023224,
+        "expiredWhileDead": 0.20000000298023224
+      }
+    },
+    {
+      "name": "cow_walk_speed_with_private_property",
+      "kind": "walking_speed",
+      "privateSpeedProperty": true,
+      "speedAmplifier": 1,
+      "duration": 5,
+      "speedModifier": 0.7,
+      "ticks": 2,
+      "observed": {
+        "ticks": [
+          {
+            "tick": 1,
+            "controlSpeed": 0.19600001,
+            "movementSpeedAttribute": 0.28000000536441805,
+            "frozenTicks": 0
+          },
+          {
+            "tick": 2,
+            "controlSpeed": 0.19600001,
+            "movementSpeedAttribute": 0.28000000536441805,
+            "frozenTicks": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "cow_thaws_on_edge",
+      "kind": "walking_speed",
+      "frostEdge": true,
+      "initialFrozenTicks": 12,
+      "speedModifier": 0.13,
+      "ticks": 7,
+      "observed": {
+        "ticks": [
+          {
+            "tick": 1,
+            "controlSpeed": 0.026,
+            "movementSpeedAttribute": 0.1964285741560161,
+            "frozenTicks": 10
+          },
+          {
+            "tick": 2,
+            "controlSpeed": 0.025535714,
+            "movementSpeedAttribute": 0.19714286015368998,
+            "frozenTicks": 8
+          },
+          {
+            "tick": 3,
+            "controlSpeed": 0.025628572,
+            "movementSpeedAttribute": 0.19785714568570256,
+            "frozenTicks": 6
+          },
+          {
+            "tick": 4,
+            "controlSpeed": 0.025721429,
+            "movementSpeedAttribute": 0.1985714315669611,
+            "frozenTicks": 4
+          },
+          {
+            "tick": 5,
+            "controlSpeed": 0.025814286,
+            "movementSpeedAttribute": 0.19928571727359667,
+            "frozenTicks": 2
+          },
+          {
+            "tick": 6,
+            "controlSpeed": 0.025907144,
+            "movementSpeedAttribute": 0.20000000298023224,
+            "frozenTicks": 0
+          },
+          {
+            "tick": 7,
+            "controlSpeed": 0.026,
+            "movementSpeedAttribute": 0.20000000298023224,
+            "frozenTicks": 0
+          }
+        ]
+      }
+    },
+    {
       "name": "cow_walk_speed_ii",
       "kind": "walking_speed",
       "speedAmplifier": 1,

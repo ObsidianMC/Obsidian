@@ -163,7 +163,6 @@ public partial class Mob : IMob
 
     private static readonly ConditionalWeakTable<Type, StrongBox<bool>> UsesBaseSpeedByType = new();
     private readonly bool usesBaseMovementSpeed;
-    private (int? Speed, int? Slowness) movementEffectAmplifiers;
     private float frostMovementPenalty;
 
     internal virtual float MovementSpeed => usesBaseMovementSpeed
@@ -208,39 +207,31 @@ public partial class Mob : IMob
         ? LegacyMovementSpeedAttribute
         : MovementSpeedAttribute;
 
-    private void UpdateMovementEffectModifiers()
+    internal void RefreshMovementEffectModifier(int effectId)
     {
-        var speed = ActivePotionEffects.TryGetValue((int)PotionEffect.Speed - 1, out var faster)
-            ? (int?)faster.EffectData.Amplifier
-            : null;
-        var slowness = ActivePotionEffects.TryGetValue((int)PotionEffect.Slowness - 1, out var slower)
-            ? (int?)slower.EffectData.Amplifier
-            : null;
-        if (movementEffectAmplifiers == (speed, slowness))
+        if (!usesBaseMovementSpeed)
             return;
 
         // Vanilla's MobEffect supplies float constants widened to double before scaling by the amplifier.
-        UpdateMovementEffectModifier("minecraft:effect.speed", 0.2f, movementEffectAmplifiers.Speed, speed);
-        UpdateMovementEffectModifier("minecraft:effect.slowness", -0.15f, movementEffectAmplifiers.Slowness, slowness);
-        movementEffectAmplifiers = (speed, slowness);
-    }
-
-    private void UpdateMovementEffectModifier(string id, double perLevel, int? previous, int? amplifier)
-    {
-        if (previous == amplifier)
-            return;
-
-        if (amplifier is int level)
-            SetModifier(MovementSpeedAttributeKey, new(id, perLevel * (level + 1), AttributeOperation.MulTotal));
+        (string id, double perLevel) = effectId == (int)PotionEffect.Speed - 1
+            ? ("minecraft:effect.speed", 0.2f)
+            : ("minecraft:effect.slowness", -0.15f);
+        var attribute = MovementSpeedAttributeKey;
+        if (ActivePotionEffects.TryGetValue(effectId, out var active))
+        {
+            var amount = perLevel * (active.EffectData.Amplifier + 1);
+            SetModifier(attribute, new(id, amount, AttributeOperation.MulTotal));
+        }
         else
-            RemoveModifier(MovementSpeedAttributeKey, id);
+        {
+            RemoveModifier(attribute, id);
+        }
     }
 
     private void UpdateFrostMovementModifier()
     {
         var penalty = 0f;
-        if (PowderedSnowTicks > 0
-            && Terrain.GetBlock((Vector)(Position - new VectorD(0, 0.2f, 0)).Floor()) is { IsAir: false })
+        if (PowderedSnowTicks > 0 && BlockUnderFrostedMob() is { IsAir: false })
         {
             // Vanilla's percent frozen and penalty are floats. The attribute adds the penalty in double.
             var percentFrozen = Math.Min(PowderedSnowTicks, 140) / 140f;
@@ -255,6 +246,14 @@ public partial class Mob : IMob
         else
             SetModifier(MovementSpeedAttributeKey, new(FrostSpeedModifier, penalty, AttributeOperation.Add));
         frostMovementPenalty = penalty;
+    }
+
+    private IBlock? BlockUnderFrostedMob()
+    {
+        if (MovementFlags.HasFlag(MovementFlags.OnGround) && Level is IContactLevel level)
+            return EntityContactPass.SupportAt(level, this, Position)?.Item2;
+
+        return Terrain.GetBlock((Vector)(Position - new VectorD(0, 0.2f, 0)).Floor());
     }
 
     /// <summary>The head yaw and pitch as the mob's last tick began, vanilla's <c>yHeadRotO</c> and <c>xRotO</c>.</summary>
@@ -502,17 +501,26 @@ public partial class Mob : IMob
     public Mob()
     {
         // Resolve inherited overrides once per runtime type without holding plugin types open.
-        usesBaseMovementSpeed = UsesBaseSpeedByType.GetValue(GetType(), static type =>
-        {
-            var speed = type.GetProperty(nameof(MovementSpeed), BindingFlags.Instance | BindingFlags.NonPublic);
-            return new StrongBox<bool>(speed?.DeclaringType == typeof(Mob));
-        }).Value;
+        usesBaseMovementSpeed = UsesBaseSpeedByType.GetValue(GetType(), FindBaseMovementSpeed).Value;
 
         // Made with the mob, as vanilla builds its brain in the constructor, so no thread can make a second one.
         MemoryStore = new MobMemories(this);
         TargetGoals = new GoalSelector { StartScope = OpenTargetGoalStart };
         MoveControl = new MoveControl(this);
         LookControl = new LookControl(this);
+    }
+
+    private static StrongBox<bool> FindBaseMovementSpeed(Type type)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        for (var current = type; current is not null && current != typeof(Mob); current = current.BaseType)
+        {
+            var getter = current.GetMethod("get_" + nameof(MovementSpeed), flags, System.Type.EmptyTypes);
+            if (getter?.GetBaseDefinition().DeclaringType == typeof(Mob))
+                return new(false);
+        }
+
+        return new(true);
     }
 
     internal void InitializeAi(bool finalizeSpawn = true)
@@ -1171,8 +1179,6 @@ public partial class Mob : IMob
         }
         TickAmbientSound();
         UpdateWanderIdleness();
-        if (usesBaseMovementSpeed)
-            UpdateMovementEffectModifiers();
         await TickMobAsync();
         if (IsRemoved)
             return;
@@ -1532,16 +1538,11 @@ public partial class Mob : IMob
         NoActionTime = 0;
         var incoming = amount;
         var recentlyHurt = !ignoreHurtCooldown && AiTick - lastDamageTick < 10;
-        VectorD? knockback = null;
         if (recentlyHurt)
         {
             if (amount <= lastDamage)
                 return;
             amount -= lastDamage;
-        }
-        else if (!ignoreHurtCooldown && kind != CombatDamageKind.SonicBoom && attacker is not null)
-        {
-            knockback = KnockbackFrom(attacker, kind);
         }
 
         // Like vanilla, wolf armour takes the hit, or worn armour wears, before protection reduces what's left, so
@@ -1599,8 +1600,11 @@ public partial class Mob : IMob
         if (!TryCommitDamage(level, source, Settle, out var healthTaken))
             return;
 
-        if (!recentlyHurt && knockback is VectorD motion)
+        if (!recentlyHurt && !ignoreHurtCooldown && kind != CombatDamageKind.SonicBoom && attacker is not null
+            && KnockbackFrom(attacker, kind) is VectorD motion)
+        {
             Motion = motion;
+        }
 
         AcceptedDamageCount++;
         recentDamageKind = kind;
@@ -1645,7 +1649,9 @@ public partial class Mob : IMob
     private VectorD? KnockbackFrom(IEntity attacker, CombatDamageKind kind)
     {
         var overlapRandom = kind == CombatDamageKind.Melee && !ReferenceEquals(attacker, this) ? Random : null;
-        return CombatEffects.KnockbackMotion(this, Position - attacker.Position, 0.4f, overlapRandom);
+        // AI species can write a saved legacy key even when the canonical key also exists.
+        return CombatEffects.KnockbackMotion(this, Position - attacker.Position, 0.4f,
+            resistanceAttribute: "minecraft:generic.knockback_resistance", overlapRandom: overlapRandom);
     }
 
     public override async ValueTask RemoveAsync()

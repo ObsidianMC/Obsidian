@@ -9,6 +9,8 @@ namespace Obsidian.Entities;
 
 internal static class CombatEffects
 {
+    private const string KnockbackResistance = "minecraft:knockback_resistance";
+
     // The campfire enchantment effect reads feet only, including an armor stand's equipment. Avoid the armor
     // iterator and enchantment applicability/LINQ scans on this per-contact path.
     internal static bool HasFrostWalker(Living entity)
@@ -149,16 +151,15 @@ internal static class CombatEffects
     }
 
     internal static VectorD? KnockbackMotion(Living target, VectorD direction, double strength,
-        Random? overlapRandom = null)
+        string resistanceAttribute = KnockbackResistance, Random? overlapRandom = null)
     {
-        const string resistanceAttribute = "minecraft:knockback_resistance";
         // A player's worn items are in its attributes' modifiers; a mob's are added here.
-        var resistance = target.GetAttributeValueDouble("minecraft:generic.knockback_resistance");
+        var resistance = target.GetAttributeValueDouble(resistanceAttribute);
         if (target is not IPlayer)
         {
             var armorResistance = Armor(target)
                 .Sum(entry => CombatItems.Attribute(entry.Item, "knockback_resistance", entry.Slot));
-            resistance = VanillaAttributes.Sanitize(resistanceAttribute, resistance + armorResistance);
+            resistance = VanillaAttributes.Sanitize(KnockbackResistance, resistance + armorResistance);
         }
 
         strength *= 1 - resistance;

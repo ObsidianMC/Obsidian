@@ -459,8 +459,7 @@ public partial class Living : Entity, ILiving
                 else
                 {
                     activePotionEffects[potion] = new() { EffectData = hidden, CurrentDuration = hidden.Duration };
-                    if (potion == (int)PotionEffect.JumpBoost - 1)
-                        this.RefreshJumpBoostFallProtection();
+                    this.RefreshPotionEffectAttributes(potion);
                     this.UpdateInvisibilityStatus();
                     if (this is Mob && potion == (int)PotionEffect.Absorption - 1)
                         AbsorptionHealth = Math.Min(AbsorptionHealth, 4 * (hidden.Amplifier + 1));
@@ -584,8 +583,7 @@ public partial class Living : Entity, ILiving
                 CurrentDuration = duration,
                 EffectData = new() { Id = id, Duration = duration, Amplifier = amplifier }
             };
-            if (id == (int)PotionEffect.JumpBoost - 1)
-                this.RefreshJumpBoostFallProtection();
+            this.RefreshPotionEffectAttributes(id);
             this.UpdateInvisibilityStatus(broadcast: false);
         }
     }
@@ -640,8 +638,7 @@ public partial class Living : Entity, ILiving
             var merged = MergeEffect(current.EffectData with { Duration = current.CurrentDuration }, data.EffectData);
             return new() { EffectData = merged, CurrentDuration = merged.Duration };
         });
-        if (effectId == (int)PotionEffect.JumpBoost - 1)
-            this.RefreshJumpBoostFallProtection();
+        this.RefreshPotionEffectAttributes(effectId);
         this.UpdateInvisibilityStatus();
 
         if (this is Mob && effectId == (int)PotionEffect.Absorption - 1)
@@ -677,8 +674,7 @@ public partial class Living : Entity, ILiving
     {
         this.PacketBroadcaster.QueuePacketToLevel(this.Level, new RemoveMobEffectPacket(EntityId, effectId));
         activePotionEffects.TryRemove(effectId, out _);
-        if (effectId == (int)PotionEffect.JumpBoost - 1)
-            this.RefreshJumpBoostFallProtection();
+        this.RefreshPotionEffectAttributes(effectId);
         this.UpdateInvisibilityStatus();
         if (this is Mob && effectId == (int)PotionEffect.Absorption - 1)
             AbsorptionHealth = 0;

@@ -21,6 +21,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -44,6 +45,8 @@ import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.Vec3;
 
 /** Captures motion and interaction outcomes from native 26.3 gameplay on the server thread. */
@@ -107,6 +110,7 @@ public final class AttributeConsumerFixtures {
             case "ravager_melee" -> ravagerMelee(level, input);
             case "mob_melee" -> motion(mobMelee(level, input));
             case "walking_speed" -> walkingSpeed(level, input);
+            case "speed_lifecycle" -> speedLifecycle(level);
             case "ordinary" -> motion(ordinary(level, input));
             case "water" -> movement(level, input, false);
             case "lava" -> movement(level, input, true);
@@ -198,19 +202,38 @@ public final class AttributeConsumerFixtures {
         if (!attacker.doHurtTarget(level, target)) {
             throw new IllegalStateException("The zombie failed to land its melee attack");
         }
+        if (flag(input, "rejectedHit")) {
+            var second = EntityTypes.ZOMBIE.create(level, EntitySpawnReason.COMMAND);
+            second.setPos(position);
+            if (target.hurtServer(level, level.damageSources().mobAttack(second), 1)) {
+                throw new IllegalStateException("The smaller hit must be rejected by the hurt cooldown");
+            }
+        }
+
         return target.getDeltaMovement();
     }
 
     private static JsonObject walkingSpeed(ServerLevel level, JsonObject input) {
         var powderSnow = flag(input, "powderSnow");
-        setWalkway(level, Blocks.STONE.defaultBlockState(),
-            powderSnow ? Blocks.POWDER_SNOW.defaultBlockState() : Blocks.AIR.defaultBlockState());
+        var frostEdge = flag(input, "frostEdge");
+        var edge = new BlockPos(7, 63, 8);
+        if (frostEdge) {
+            level.setBlock(edge, Blocks.STONE.defaultBlockState(), 818);
+        } else {
+            setWalkway(level, Blocks.STONE.defaultBlockState(),
+                powderSnow ? Blocks.POWDER_SNOW.defaultBlockState() : Blocks.AIR.defaultBlockState());
+        }
         try {
             var cow = EntityTypes.COW.create(level, EntitySpawnReason.COMMAND);
             cow.removeFreeWill();
-            cow.setPos(ORIGIN);
+            var start = frostEdge ? ORIGIN.add(-0.4, 0, 0) : ORIGIN;
+            cow.setPos(start);
             cow.setOnGround(true);
             cow.setYRot(270);
+            cow.setTicksFrozen((int)optionalNumber(input, "initialFrozenTicks", 0));
+            if (frostEdge) {
+                cow.setDeltaMovement(0, -0.08, 0);
+            }
 
             var speed = cow.getAttribute(Attributes.MOVEMENT_SPEED);
             configureWalkingSpeed(input, cow, speed);
@@ -224,6 +247,9 @@ public final class AttributeConsumerFixtures {
                 cow.commonTick();
                 cow.tick();
 
+                if (frostEdge && (!cow.isSupportedBy(edge) || cow.getBlockX() != 8)) {
+                    throw new IllegalStateException("The thawing cow left the edge of its support at tick " + tick);
+                }
                 var row = new JsonObject();
                 row.addProperty("tick", tick);
                 row.addProperty("controlSpeed", cow.getSpeed());
@@ -237,6 +263,46 @@ public final class AttributeConsumerFixtures {
         } finally {
             setWalkway(level, Blocks.AIR.defaultBlockState(), Blocks.AIR.defaultBlockState());
         }
+    }
+
+    private static JsonObject speedLifecycle(ServerLevel level) {
+        var cow = EntityTypes.COW.create(level, EntitySpawnReason.COMMAND);
+        cow.setPos(ORIGIN);
+        cow.setNoAi(true);
+        var result = new JsonObject();
+
+        cow.addEffect(new MobEffectInstance(MobEffects.SPEED, 12));
+        recordSpeed(result, "added", cow);
+        cow.addEffect(new MobEffectInstance(MobEffects.SPEED, 1, 1));
+        recordSpeed(result, "strengthened", cow);
+        cow.tick();
+        recordSpeed(result, "hiddenResumed", cow);
+
+        var saved = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
+        cow.saveWithoutId(saved);
+        var restored = EntityTypes.COW.create(level, EntitySpawnReason.LOAD);
+        restored.load(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), saved.buildResult()));
+        recordSpeed(result, "restored", restored);
+        var speedModifier = restored.getAttribute(Attributes.MOVEMENT_SPEED).getModifier(
+            Identifier.withDefaultNamespace("effect.speed"));
+        result.addProperty("restoredModifierAmount", speedModifier.amount());
+
+        restored.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 10));
+        recordSpeed(result, "slowed", restored);
+        restored.removeEffect(MobEffects.SLOWNESS);
+        recordSpeed(result, "removedSlowness", restored);
+        restored.removeAllEffects();
+        recordSpeed(result, "cleared", restored);
+
+        restored.addEffect(new MobEffectInstance(MobEffects.SPEED, 1));
+        restored.setHealth(0);
+        restored.tick();
+        recordSpeed(result, "expiredWhileDead", restored);
+        return result;
+    }
+
+    private static void recordSpeed(JsonObject result, String key, LivingEntity entity) {
+        result.addProperty(key, entity.getAttributeValue(Attributes.MOVEMENT_SPEED));
     }
 
     private static void configureWalkingSpeed(JsonObject input, LivingEntity cow, AttributeInstance speed) {
