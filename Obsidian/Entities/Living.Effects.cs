@@ -10,6 +10,19 @@ public partial class Living
 {
     private int effectTicks;
 
+    private void RefreshPotionEffectAttributes(int effectId)
+    {
+        if (effectId == (int)PotionEffect.JumpBoost - 1)
+        {
+            this.RefreshJumpBoostFallProtection();
+        }
+        else if (this is Mob mob
+            && (effectId == (int)PotionEffect.Speed - 1 || effectId == (int)PotionEffect.Slowness - 1))
+        {
+            mob.RefreshMovementEffectModifier(effectId);
+        }
+    }
+
     /// <summary>Converts Bad Omen on a spawner's scan; an existing Trial Omen takes priority.</summary>
     internal void ConvertBadOmenForTrial()
     {
@@ -125,8 +138,7 @@ public partial class Living
         if (effect.Duration == -1 || effect.Duration > 0)
         {
             activePotionEffects[effect.Id] = new() { EffectData = effect, CurrentDuration = effect.Duration };
-            if (effect.Id == (int)PotionEffect.JumpBoost - 1)
-                this.RefreshJumpBoostFallProtection();
+            this.RefreshPotionEffectAttributes(effect.Id);
             this.UpdateInvisibilityStatus(broadcast: false);
         }
     }

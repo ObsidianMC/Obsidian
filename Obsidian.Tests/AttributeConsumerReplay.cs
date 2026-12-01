@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -15,6 +16,7 @@ using Obsidian.API.Registries;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
 using Obsidian.Entities.Factories;
+using Obsidian.Nbt;
 using Obsidian.Net.Packets.Play.Serverbound;
 using Obsidian.Registries;
 using Obsidian.Tests.Fakes;
@@ -28,9 +30,11 @@ namespace Obsidian.Tests;
 public sealed class AttributeConsumerReplay(ITestOutputHelper output)
 {
     private const string Resistance = "minecraft:knockback_resistance";
+    private const string LegacyResistance = "minecraft:generic.knockback_resistance";
     private const string ExplosionResistance = "minecraft:explosion_knockback_resistance";
     private const string Gravity = "minecraft:gravity";
     private const string InteractionRange = "minecraft:entity_interaction_range";
+    private const string MovementSpeed = "minecraft:movement_speed";
 
     private static readonly VectorD Origin = new(8.5, 64, 8.5);
 
@@ -99,6 +103,15 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
                 var (extraMotionZ, ravagerMotion) = await RavagerMeleeAsync(world, scenario);
                 Compare("extra melee motion Z", Number(observed, "extraMotionZ"), extraMotionZ, differences);
                 CompareMotion(observed.GetProperty("ravagerMotion"), ravagerMotion, differences);
+                break;
+            case "mob_melee":
+                CompareMotion(observed, await MobMeleeAsync(world, scenario), differences);
+                break;
+            case "walking_speed":
+                await ReplayWalkingSpeedAsync(world, chunk, scenario, observed.GetProperty("ticks"), differences);
+                break;
+            case "speed_lifecycle":
+                await ReplaySpeedLifecycleAsync(world, observed, differences);
                 break;
             case "ordinary":
                 var ordinary = Ordinary(world, scenario);
@@ -204,11 +217,185 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
         }
     }
 
+    private static async Task<VectorD> MobMeleeAsync(World world, JsonElement scenario)
+    {
+        var grounded = Flag(scenario, "grounded");
+        var position = grounded ? Origin : Origin + new VectorD(0, 2, 0);
+        var attackerOffset = new VectorD(Number(scenario, "attackerX"), 0, OptionalNumber(scenario, "attackerZ", 0));
+        var zombie = CreateMob<Zombie>(world, EntityType.Zombie, position + attackerOffset);
+        var cow = InitializeCow(new ReplayCow { Level = world }, position);
+        if (grounded)
+            cow.MovementFlags = MovementFlags.OnGround;
+        cow.Motion = new VectorD(Number(scenario, "motionX"), Number(scenario, "motionY"), Number(scenario, "motionZ"));
+        var resistance = Number(scenario, "resistance");
+        if (scenario.TryGetProperty("canonicalResistance", out var canonical))
+        {
+            SetAttribute(cow, Resistance, canonical.GetDouble());
+            cow.SetLegacyResistance(resistance);
+        }
+        else
+        {
+            SetAttribute(cow, Resistance, resistance);
+        }
+        Assert.IsType<MobRandom>(cow.Random).SetSeed(scenario.GetProperty("seed").GetInt64());
+        Assert.True(world.TryAddEntity(cow));
+        try
+        {
+            var health = cow.Health;
+            if (Flag(scenario, "rejectedHit"))
+            {
+                var other = CreateMob<Zombie>(world, EntityType.Zombie, position);
+                // Let the winning hit commit while the smaller hit is between its first cooldown check and commit.
+                cow.BeforeAbsorb = () => zombie.PerformMeleeAttackAsync(cow).AsTask().GetAwaiter().GetResult();
+                await Task.Run(() => cow.DamageCombatAsync(other, 1, CombatDamageKind.Melee).AsTask());
+            }
+            else
+            {
+                await zombie.PerformMeleeAttackAsync(cow);
+            }
+            Assert.True(cow.Health < health);
+            return cow.Motion;
+        }
+        finally
+        {
+            await world.DestroyEntityAsync(cow);
+        }
+    }
+
+    private static async Task ReplayWalkingSpeedAsync(World world, Chunk chunk, JsonElement scenario,
+        JsonElement observations, List<string> differences)
+    {
+        var powderSnow = Flag(scenario, "powderSnow");
+        var frostEdge = Flag(scenario, "frostEdge");
+        if (frostEdge)
+            chunk.SetBlock(7, 63, 8, BlocksRegistry.Stone);
+        else
+            SetWalkway(chunk, BlocksRegistry.Stone, powderSnow ? BlocksRegistry.PowderSnow : BlocksRegistry.Air);
+
+        var start = frostEdge ? Origin + new VectorD(-0.4, 0, 0) : Origin;
+        var cow = Flag(scenario, "privateSpeedProperty")
+            ? InitializeCow(new ShadowSpeedCow { Level = world }, start)
+            : CreateMob<Cow>(world, EntityType.Cow, start);
+        cow.MovementFlags = MovementFlags.OnGround;
+        cow.Yaw = 270;
+        cow.PowderedSnowTicks = (int)OptionalNumber(scenario, "initialFrozenTicks", 0);
+        if (frostEdge)
+            cow.Motion = new VectorD(0, -0.08, 0);
+
+        foreach (var entry in cow.ActionGoals.Entries)
+        {
+            cow.ActionGoals.Remove(entry.Id);
+        }
+        ConfigureWalkingSpeed(cow, scenario);
+
+        Assert.True(world.TryAddEntity(cow));
+        try
+        {
+            var destination = Origin + new VectorD(2, 0, 0);
+            var speedModifier = Number(scenario, "speedModifier");
+            Assert.Equal(scenario.GetProperty("ticks").GetInt32(), observations.GetArrayLength());
+            foreach (var row in observations.EnumerateArray())
+            {
+                cow.MoveControl.MoveTo(destination, speedModifier);
+                await cow.TickAsync();
+
+                var tick = row.GetProperty("tick").GetInt32();
+                var expectedSpeed = row.GetProperty("controlSpeed").GetSingle();
+                Compare($"tick {tick} control speed", expectedSpeed, cow.MoveControl.Speed, differences);
+                Compare($"tick {tick} movement speed attribute", Number(row, "movementSpeedAttribute"),
+                    cow.GetAttributeValueDouble(MovementSpeed), differences);
+                Compare($"tick {tick} frozen ticks", Number(row, "frozenTicks"), cow.PowderedSnowTicks, differences);
+            }
+        }
+        finally
+        {
+            await world.DestroyEntityAsync(cow);
+            SetWalkway(chunk, BlocksRegistry.Air, BlocksRegistry.Air);
+        }
+    }
+
+    private static async Task ReplaySpeedLifecycleAsync(World world, JsonElement observed, List<string> differences)
+    {
+        const int speed = (int)PotionEffect.Speed - 1;
+        const int slowness = (int)PotionEffect.Slowness - 1;
+        void Check(string phase, Cow mob) => Compare(phase, Number(observed, phase), mob.ControlSpeed, differences);
+
+        var cow = CreateMob<Cow>(world, EntityType.Cow, Origin);
+        cow.MobBitMask |= MobBitmask.NoAi;
+        cow.AddPotionEffect(speed, 12);
+        Check("added", cow);
+        cow.AddPotionEffect(speed, 1, 1);
+        Check("strengthened", cow);
+        await cow.TickAsync();
+        Check("hiddenResumed", cow);
+
+        using var writer = new RawNbtWriter("");
+        cow.WriteSave(writer, writeCompound: false);
+        writer.EndCompound();
+        var saved = Assert.IsType<NbtCompound>(NbtReader.ReadTag(writer.Data, true, out _));
+        var restored = Assert.IsType<Cow>(EntitySpawner.CreateMob(world, EntityType.Cow));
+        restored.ReadSave(saved);
+        Check("restored", restored);
+
+        Assert.True(VanillaAttributes.TryGetProtocolId(MovementSpeed, out var protocolId));
+        var packet = restored.CreateAttributesPacket(changedOnly: false);
+        var attribute = Assert.Single(packet!.Attributes, entry => entry.ProtocolId == protocolId);
+        var modifier = attribute.Modifiers.FirstOrDefault(entry => entry.Id == "minecraft:effect.speed");
+        Compare("restoredModifierAmount", Number(observed, "restoredModifierAmount"), modifier.Amount, differences);
+
+        restored.AddPotionEffect(slowness, 10);
+        Check("slowed", restored);
+        restored.RemovePotionEffect(slowness);
+        Check("removedSlowness", restored);
+        restored.ClearPotionEffects();
+        Check("cleared", restored);
+
+        restored.AddPotionEffect(speed, 1);
+        restored.Health = 0;
+        await restored.TickAsync();
+        Check("expiredWhileDead", restored);
+    }
+
+    private static void ConfigureWalkingSpeed(Cow cow, JsonElement scenario)
+    {
+        if (scenario.TryGetProperty("baseSpeed", out var baseSpeed))
+            Assert.True(cow.TryUpdateAttribute(MovementSpeed, baseSpeed.GetSingle()));
+        if (scenario.TryGetProperty("baseMultiplier", out var multiplier))
+        {
+            Assert.True(cow.SetAttributeModifier(MovementSpeed, "capture:base_multiplier",
+                multiplier.GetDouble(), AttributeOperation.MulBase));
+        }
+        if (scenario.TryGetProperty("speedAmplifier", out var speed))
+        {
+            cow.AddPotionEffect((int)PotionEffect.Speed - 1, scenario.GetProperty("duration").GetInt32(),
+                speed.GetInt32());
+        }
+        if (scenario.TryGetProperty("slownessAmplifier", out var slowness))
+        {
+            cow.AddPotionEffect((int)PotionEffect.Slowness - 1, scenario.GetProperty("duration").GetInt32(),
+                slowness.GetInt32());
+        }
+    }
+
+    private static void SetWalkway(Chunk chunk, IBlock floor, IBlock feet)
+    {
+        for (var x = 7; x <= 12; x++)
+        {
+            for (var z = 7; z <= 9; z++)
+            {
+                chunk.SetBlock(x, 63, z, floor);
+                chunk.SetBlock(x, 64, z, feet);
+            }
+        }
+    }
+
     private static VectorD Ordinary(World world, JsonElement scenario)
     {
-        var cow = CreateMob<Cow>(world, EntityType.Cow, Origin);
+        var cow = InitializeCow(new ReplayCow { Level = world }, Origin);
         cow.MovementFlags = MovementFlags.OnGround;
         Assert.True(cow.TryUpdateAttribute(Resistance, scenario.GetProperty("resistance").GetSingle()));
+        if (scenario.TryGetProperty("legacyResistance", out var legacy))
+            cow.SetLegacyResistance(legacy.GetDouble());
         if (scenario.TryGetProperty("bootResistance", out var bootResistance))
         {
             var modifier = new AttributeModifier
@@ -345,6 +532,34 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
         mob.Position = position;
         mob.InitializeAi(false);
         return mob;
+    }
+
+    private static T InitializeCow<T>(T mob, VectorD position) where T : Cow
+    {
+        mob.EntityId = Server.GetNextEntityId();
+        mob.Position = position;
+        mob.InitializeAi(false);
+        return mob;
+    }
+
+    private sealed class ReplayCow : Cow
+    {
+        internal Action? BeforeAbsorb { get; set; }
+
+        internal void SetLegacyResistance(double resistance) => Attributes[LegacyResistance] = resistance;
+
+        private protected override bool TryAbsorbDamage(float amount, CombatDamageKind kind)
+        {
+            var before = BeforeAbsorb;
+            BeforeAbsorb = null;
+            before?.Invoke();
+            return base.TryAbsorbDamage(amount, kind);
+        }
+    }
+
+    private sealed class ShadowSpeedCow : Cow
+    {
+        private new float MovementSpeed => 1;
     }
 
     private static void SetAttribute(Entity entity, string attribute, double value)
