@@ -27,7 +27,8 @@ from a mob random seeded before the mob exists. What's left:
 - **A reloaded plugin can't take its identifiers until the old copy is released.** `MemoryKey.Create` refuses an
   identifier the old copy's key still holds. A reload that doesn't wait for the release (one started inside a
   plugin's call, or a release past the 5-second drain timeout) fails to load a plugin that makes its keys while
-  loading, and stages it for the next plugin change.
+  loading: the failure is logged, the plugin stays unloaded until it's loaded again, and plugins depending on it are
+  staged.
 - **Unloading a plugin can reorder other plugins' queued additions.** A mob drops the unloading plugin's queued
   additions by taking the queue's entries off and queueing the others again, so an addition another thread queues
   meanwhile can join ahead of ones queued before it.
