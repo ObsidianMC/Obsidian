@@ -17,14 +17,13 @@ public sealed partial class Ravager : PathfinderMob
     private int attackTicks;
     private int stunTicks;
     private int roarTicks;
-    private float movementSpeed = 0.3f;
     public Ravager() => Type = EntityType.Ravager;
     protected override bool UsesAi => true;
     internal override bool Hostile => true;
     protected override string? SoundName => "ravager";
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
     protected override int GetExperienceReward() => 20;
-    internal override float MovementSpeed => attackTicks > 0 || stunTicks > 0 || roarTicks > 0 ? 0 : movementSpeed;
+    private protected override bool Immobile => attackTicks > 0 || stunTicks > 0 || roarTicks > 0;
 
     protected override void ConfigureAi(IAiBuilder ai)
     {
@@ -52,19 +51,13 @@ public sealed partial class Ravager : PathfinderMob
 
     internal bool CanAttack => stunTicks == 0 && roarTicks == 0;
 
-    protected override async ValueTask TickMobAsync()
+    private protected override async ValueTask AfterTravelAsync()
     {
-        if (MobBitMask.HasFlag(MobBitmask.NoAi))
-            return;
-        movementSpeed += ((AttackTarget == null ? 0.3f : 0.35f) - movementSpeed) * 0.1f;
-        if (attackTicks > 0)
-            attackTicks--;
-        if (stunTicks > 0 && --stunTicks == 0)
-        {
-            roarTicks = 20;
-            SendEntityEvent(69);
-            PlayMobSound("roar");
-        }
+        if (!Alive) return;
+
+        // Vanilla sets the base for the next movement step before advancing the attack, stun and roar timers.
+        UpdateMovementSpeed();
+
         if (roarTicks > 0 && --roarTicks == 10)
         {
             foreach (var target in GetEntitiesNear(4 + Dimension.Width).OfType<Living>().Where(target =>
@@ -76,14 +69,43 @@ public sealed partial class Ravager : PathfinderMob
                     PushWithRoar(target);
             }
         }
-        if (AiTick % 5 != 0 || Motion.MagnitudeSquared() < 0.0001)
+        if (attackTicks > 0)
+        {
+            attackTicks--;
+        }
+
+        if (stunTicks > 0 && --stunTicks == 0)
+        {
+            roarTicks = 20;
+            SendEntityEvent(69);
+            PlayMobSound("roar");
+        }
+    }
+
+    private void UpdateMovementSpeed()
+    {
+        var attribute = MovementSpeedAttributeKey;
+        if (!Attributes.TryGetValue(attribute, out var current))
             return;
+
+        var target = AttackTarget is null ? 0.3 : 0.35;
+        var speed = Immobile ? 0 : current + 0.1 * (target - current);
+        if (speed != current && Attributes.TryUpdate(attribute, speed, current))
+        {
+            OnAttributeChanged(attribute);
+        }
+    }
+
+    protected override ValueTask TickMobAsync()
+    {
+        if (!AiEnabled || AiTick % 5 != 0 || Motion.MagnitudeSquared() < 0.0001)
+            return default;
         // Vanilla only breaks leaves when mobGriefing is on.
         if (!Level.LevelData.GetBooleanRule("mob_griefing"))
-            return;
+            return default;
         var bounds = Dimension.CreateBBFromPosition(Position + new VectorD(Motion.X, 0, Motion.Z));
         if (Terrain.IsFree(bounds))
-            return;
+            return default;
         for (var x = (int)Math.Floor(bounds.Min.X); x <= (int)Math.Floor(bounds.Max.X); x++)
         {
             for (var y = (int)Math.Floor(bounds.Min.Y); y <= (int)Math.Floor(bounds.Max.Y); y++)
@@ -96,6 +118,8 @@ public sealed partial class Ravager : PathfinderMob
                 }
             }
         }
+
+        return default;
     }
 
     protected internal override async ValueTask PerformMeleeAttackAsync(IEntity target)

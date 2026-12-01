@@ -2,12 +2,15 @@ using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
+using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
 
 [MinecraftEntity("minecraft:strider")]
 public sealed partial class Strider : FarmAnimal, IItemSteerable
 {
+    private static readonly EntityAttributeModifier ColdSpeed = new("minecraft:suffocating", -0.34f, AttributeOperation.MulBase);
+
     // Vanilla's Strider.getAmbientSound: none while it panics or is tempted.
     protected internal override string? AmbientSound =>
         ActionGoals.Entries.Any(entry => entry.Running && entry.Goal is PanicGoal or TemptGoal) ? null : base.AmbientSound;
@@ -45,7 +48,6 @@ public sealed partial class Strider : FarmAnimal, IItemSteerable
     protected override bool WaterSensitive => true;
     protected override string? SoundName => "strider";
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0, Holder.Id: ItemIds.WarpedFungus };
-    internal override float MovementSpeed => base.MovementSpeed * (cold ? 0.66f : 1);
 
     protected override VectorD Travel()
     {
@@ -72,13 +74,13 @@ public sealed partial class Strider : FarmAnimal, IItemSteerable
 
     protected override async ValueTask TickMobAsync()
     {
-        await base.TickMobAsync();
-        var nowCold = !InLava && !TagsRegistry.Block.StriderWarmBlocks.Entries.Contains(Terrain.GetBlock((Vector)Position.Floor())?.RegistryId ?? -1);
-        if (cold != nowCold)
+        if (AiEnabled)
         {
-            cold = nowCold;
-            SynchronizeMetadata();
+            RefreshColdSpeed();
         }
+
+        await base.TickMobAsync();
+
         if (boostDuration > 0 && ++boostTicks > boostDuration)
         {
             boostTicks = boostDuration = 0;
@@ -89,6 +91,37 @@ public sealed partial class Strider : FarmAnimal, IItemSteerable
             var player = Level.GetPlayersInRange(Position, 10).FirstOrDefault(player => CanEat(player.GetHeldItem()) || CanEat(player.GetOffHandItem()));
             if (player != null)
                 MoveControl.MoveTo(player.Position, 1.4);
+        }
+    }
+
+    private void RefreshColdSpeed()
+    {
+        var feet = Terrain.GetBlock((Vector)Position.Floor());
+        var below = MovementFlags.HasFlag(MovementFlags.OnGround) && Level is IContactLevel level
+            ? EntityContactPass.SupportAt(level, this, Position)?.Item2
+            : Terrain.GetBlock((Vector)(Position - new VectorD(0, 0.2f, 0)).Floor());
+        var nowCold = !InLava && !IsWarmBlock(feet) && !IsWarmBlock(below) && Vehicle is not Strider { cold: false };
+        var changed = cold != nowCold;
+        cold = nowCold;
+        UpdateColdSpeed(cold);
+        if (changed)
+        {
+            SynchronizeMetadata();
+        }
+    }
+
+    private static bool IsWarmBlock(IBlock? block) =>
+        block is not null && TagsRegistry.Block.StriderWarmBlocks.Entries.Contains(block.RegistryId);
+
+    private void UpdateColdSpeed(bool isCold)
+    {
+        if (isCold)
+        {
+            SetModifier(MovementSpeedAttributeKey, ColdSpeed);
+        }
+        else
+        {
+            RemoveModifier(MovementSpeedAttributeKey, ColdSpeed.Id);
         }
     }
 
@@ -177,7 +210,8 @@ public sealed partial class Strider : FarmAnimal, IItemSteerable
         Yaw = Rider.Yaw;
         LookControl.SnapHeadYaw(Yaw);
         var boost = boostDuration > 0 ? 1 + 1.15f * MathF.Sin((float)boostTicks / boostDuration * MathF.PI) : 1;
-        MoveControl.Ride(MovementSpeed * 0.55f * boost);
+        var riddenFactor = cold ? 0.35f : 0.55f;
+        MoveControl.Ride((float)(ControlSpeed * riddenFactor * boost));
     }
 
     protected override ValueTask OnDeathAsync(IEntity source)
@@ -210,6 +244,11 @@ public sealed partial class Strider : FarmAnimal, IItemSteerable
     protected override void ReadAdditionalSave(NbtCompound tag)
     {
         cold = tag.TryGetBool("Suffocating", out var saved) && saved;
+        if (cold)
+        {
+            SetModifier(MovementSpeedAttributeKey, ColdSpeed);
+        }
+
         boostDuration = tag.TryGetNumber<int>("ObsidianBoostDuration", out var duration) ? Math.Clamp(duration, 0, 980) : 0;
         boostTicks = tag.TryGetNumber<int>("ObsidianBoostTicks", out var ticks) ? Math.Clamp(ticks, 0, boostDuration) : 0;
     }

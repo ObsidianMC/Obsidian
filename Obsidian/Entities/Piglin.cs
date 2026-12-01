@@ -13,10 +13,38 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:piglin")]
 public sealed partial class Piglin : PathfinderMob, IAgeable
 {
+    private static readonly EntityAttributeModifier BabySpeed = new("minecraft:baby", 0.2f, AttributeOperation.MulBase);
+    private volatile bool isBaby;
+
     internal override float GetWalkTargetValue(Vector position) =>
         -WalkLightValue(position);
 
-    public bool IsBaby { get; set; }
+    public bool IsBaby
+    {
+        get => isBaby;
+        set
+        {
+            isBaby = value;
+            // A modifier change can call plugins. Recheck the flag after the change without locking the callback.
+            var current = value;
+            bool applied;
+            do
+            {
+                applied = current;
+                if (applied)
+                {
+                    SetModifier(MovementSpeedAttributeKey, BabySpeed);
+                }
+                else
+                {
+                    RemoveModifier(MovementSpeedAttributeKey, BabySpeed.Id);
+                }
+                current = isBaby;
+            }
+            while (current != applied);
+        }
+    }
+
     public bool IsImmuneToZombification { get; set; }
     internal int TimeInOverworld { get; set; }
     private int admireTicks;
@@ -25,7 +53,6 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     protected override bool UsesAi => true;
     internal override bool Hostile => true;
     protected override float DimensionScale => IsBaby ? 0.5f : 1;
-    internal override float MovementSpeed => base.MovementSpeed * (IsBaby ? 1.2f : 1);
     protected override string? SoundName => "piglin";
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
     protected override int GetExperienceReward() => IsBaby ? 0 : 5;

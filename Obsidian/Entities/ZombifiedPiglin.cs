@@ -10,6 +10,8 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:zombified_piglin")]
 public sealed partial class ZombifiedPiglin : Zombie
 {
+    private static readonly EntityAttributeModifier AttackSpeed = new("minecraft:attacking", 0.05, AttributeOperation.Add);
+
     internal int AngerTicks { get; set; }
     internal Guid AngryAt { get; set; }
     private long nextAlert;
@@ -17,7 +19,6 @@ public sealed partial class ZombifiedPiglin : Zombie
     public ZombifiedPiglin() => Type = EntityType.ZombifiedPiglin;
     internal override bool Hostile => true;
     protected override string? SoundName => "zombified_piglin";
-    internal override float MovementSpeed => base.MovementSpeed + (AngerTicks > 0 && !IsBaby ? 0.05f : 0);
 
     // Vanilla's ZombifiedPiglin.addBehaviourGoals, after the turtle egg and look goals of every zombie
     // (Zombie.ConfigureAi). Vanilla's spear goal at 1 is left out until a mob's lowered spear hits (see
@@ -100,6 +101,19 @@ public sealed partial class ZombifiedPiglin : Zombie
     {
         if (!ReferenceEquals(source, this))
             await BecomeAngryAsync(source, TargetReason.HurtBy);
+    }
+
+    private protected override void TickSpeciesAi()
+    {
+        var attribute = MovementSpeedAttributeKey;
+        if (AngerTicks <= 0)
+        {
+            RemoveModifier(attribute, AttackSpeed.Id);
+        }
+        else if (!IsBaby && !HasModifier(attribute, AttackSpeed.Id))
+        {
+            SetModifier(attribute, AttackSpeed);
+        }
     }
 
     protected override async ValueTask TickMobAsync()

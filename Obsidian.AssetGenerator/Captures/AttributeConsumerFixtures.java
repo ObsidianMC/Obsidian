@@ -31,6 +31,7 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -38,6 +39,7 @@ import net.minecraft.world.entity.ai.behavior.warden.SonicBoom;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.monster.Ravager;
 import net.minecraft.world.entity.monster.warden.Warden;
+import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin;
 import net.minecraft.world.entity.projectile.hurtingprojectile.windcharge.BreezeWindCharge;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -56,7 +58,11 @@ public final class AttributeConsumerFixtures {
     public static void main(String[] args) throws Exception {
         var fixture = Path.of(args[0]);
         var root = JsonParser.parseString(Files.readString(fixture)).getAsJsonObject();
+        var kind = args.length > 2 ? args[2] : null;
         try {
+            if (kind != null && !args[1].equalsIgnoreCase(root.get("jarSha256").getAsString())) {
+                throw new IllegalArgumentException("Capture every case when replacing the vanilla jar");
+            }
             var server = startServer();
             var level = server.overworld();
             server.submit(() -> level.setChunkForced(0, 0, true)).join();
@@ -72,15 +78,24 @@ public final class AttributeConsumerFixtures {
                 Thread.sleep(50);
             }
             server.submit(() -> {
+                int captured = 0;
                 for (var entry : root.getAsJsonArray("cases")) {
                     var input = entry.getAsJsonObject();
+                    if (kind != null && !kind.equals(input.get("kind").getAsString())) {
+                        continue;
+                    }
+
                     var name = input.get("name").getAsString();
                     try {
                         input.add("observed", capture(level, input));
+                        captured++;
                         System.out.println("Captured " + name + ": " + input.get("observed"));
                     } catch (ReflectiveOperationException error) {
                         throw new IllegalStateException(name, error);
                     }
+                }
+                if (captured == 0) {
+                    throw new IllegalArgumentException("No capture cases of kind " + kind);
                 }
             }).join();
 
@@ -111,6 +126,7 @@ public final class AttributeConsumerFixtures {
             case "mob_melee" -> motion(mobMelee(level, input));
             case "walking_speed" -> walkingSpeed(level, input);
             case "speed_lifecycle" -> speedLifecycle(level);
+            case "species_speed" -> speciesSpeed(level, input);
             case "ordinary" -> motion(ordinary(level, input));
             case "water" -> movement(level, input, false);
             case "lava" -> movement(level, input, true);
@@ -305,7 +321,177 @@ public final class AttributeConsumerFixtures {
         result.addProperty(key, entity.getAttributeValue(Attributes.MOVEMENT_SPEED));
     }
 
-    private static void configureWalkingSpeed(JsonObject input, LivingEntity cow, AttributeInstance speed) {
+    private static JsonObject speciesSpeed(ServerLevel level, JsonObject input) throws ReflectiveOperationException {
+        var result = new JsonObject();
+        var species = input.get("species").getAsString();
+        switch (species) {
+            case "zombie", "husk", "drowned", "zombie_villager", "piglin" -> {
+                var mob = switch (species) {
+                    case "zombie" -> EntityTypes.ZOMBIE.create(level, EntitySpawnReason.COMMAND);
+                    case "husk" -> EntityTypes.HUSK.create(level, EntitySpawnReason.COMMAND);
+                    case "drowned" -> EntityTypes.DROWNED.create(level, EntitySpawnReason.COMMAND);
+                    case "zombie_villager" -> EntityTypes.ZOMBIE_VILLAGER.create(level, EntitySpawnReason.COMMAND);
+                    default -> EntityTypes.PIGLIN.create(level, EntitySpawnReason.COMMAND);
+                };
+                var speed = mob.getAttribute(Attributes.MOVEMENT_SPEED);
+                configureWalkingSpeed(input, mob, speed);
+                mob.setBaby(true);
+                result.add("baby", observeSpeed(speed, "baby"));
+                mob.setBaby(false);
+                result.add("adult", observeSpeed(speed, "baby"));
+            }
+            case "zombified_piglin" -> {
+                var mob = EntityTypes.ZOMBIFIED_PIGLIN.create(level, EntitySpawnReason.COMMAND);
+                var speed = mob.getAttribute(Attributes.MOVEMENT_SPEED);
+                configureWalkingSpeed(input, mob, speed);
+                mob.setBaby(flag(input, "baby"));
+                if (flag(input, "angerExpires")) {
+                    return captureAngerExpiry(level, mob, speed);
+                }
+
+                var aiStep = ZombifiedPiglin.class.getDeclaredMethod("customServerAiStep", ServerLevel.class);
+                aiStep.setAccessible(true);
+
+                mob.setTimeToRemainAngry(40);
+                aiStep.invoke(mob, level);
+                result.add("angry", observeSpeed(speed, "attacking"));
+                mob.setPersistentAngerEndTime(-1);
+                aiStep.invoke(mob, level);
+                result.add("calm", observeSpeed(speed, "attacking"));
+            }
+            case "witch" -> {
+                var mob = EntityTypes.WITCH.create(level, EntitySpawnReason.COMMAND);
+                var speed = mob.getAttribute(Attributes.MOVEMENT_SPEED);
+                configureWalkingSpeed(input, mob, speed);
+                mob.setPos(ORIGIN);
+                mob.removeFreeWill();
+                mob.setHealth(10);
+                mob.getRandom().setSeed(input.get("seed").getAsLong());
+
+                mob.aiStep();
+                result.add("drinking", observeSpeed(speed, "drinking"));
+                for (int tick = 0; tick < 32; tick++) {
+                    mob.aiStep();
+                }
+                result.add("lastDrinkingTick", observeSpeed(speed, "drinking"));
+                mob.aiStep();
+                result.add("finished", observeSpeed(speed, "drinking"));
+            }
+            case "strider" -> {
+                var mob = EntityTypes.STRIDER.create(level, EntitySpawnReason.COMMAND);
+                var speed = mob.getAttribute(Attributes.MOVEMENT_SPEED);
+                configureWalkingSpeed(input, mob, speed);
+                mob.removeFreeWill();
+                mob.setPos(ORIGIN);
+
+                var below = BlockPos.containing(ORIGIN).below();
+                level.setBlock(below, Blocks.STONE.defaultBlockState(), 818);
+                try {
+                    mob.tick();
+                    result.add("cold", observeSpeed(speed, "suffocating"));
+                    mob.setPos(ORIGIN);
+                    mob.setDeltaMovement(Vec3.ZERO);
+                    level.setBlock(below, Blocks.LAVA.defaultBlockState(), 818);
+                    mob.tick();
+                    result.add("warm", observeSpeed(speed, "suffocating"));
+                } finally {
+                    level.setBlock(below, Blocks.AIR.defaultBlockState(), 818);
+                }
+            }
+            case "ravager" -> {
+                var mob = EntityTypes.RAVAGER.create(level, EntitySpawnReason.COMMAND);
+                var speed = mob.getAttribute(Attributes.MOVEMENT_SPEED);
+                configureWalkingSpeed(input, mob, speed);
+                mob.removeFreeWill();
+                mob.setPos(ORIGIN);
+                if (flag(input, "hasTarget")) {
+                    var target = EntityTypes.COW.create(level, EntitySpawnReason.COMMAND);
+                    target.setPos(ORIGIN.add(3, 0, 0));
+                    mob.setTarget(target);
+                }
+                if (input.has("timer")) {
+                    var field = switch (input.get("timer").getAsString()) {
+                        case "attack" -> "attackTick";
+                        case "stun" -> "stunnedTick";
+                        case "roar" -> "roarTick";
+                        default -> throw new IllegalArgumentException("Unknown ravager timer");
+                    };
+                    var timer = Ravager.class.getDeclaredField(field);
+                    timer.setAccessible(true);
+                    timer.setInt(mob, 1);
+                }
+
+                var riding = flag(input, "riding");
+                if (riding) {
+                    var vehicle = EntityTypes.COW.create(level, EntitySpawnReason.COMMAND);
+                    vehicle.setPos(ORIGIN);
+                    if (!mob.startRiding(vehicle, true, false)) {
+                        throw new IllegalStateException("Ravager did not board its vehicle");
+                    }
+                }
+                for (var phase : new String[] {"firstTick", "secondTick"}) {
+                    if (riding) {
+                        mob.rideTick();
+                    } else {
+                        mob.aiStep();
+                    }
+                    result.add(phase, observeSpeed(speed, null));
+                }
+            }
+            default -> throw new IllegalArgumentException("Unknown species " + species);
+        }
+        return result;
+    }
+
+    private static JsonObject captureAngerExpiry(ServerLevel level, ZombifiedPiglin mob, AttributeInstance speed)
+        throws ReflectiveOperationException {
+        mob.setPos(ORIGIN);
+        mob.removeFreeWill();
+        var aiStep = Mob.class.getDeclaredMethod("serverAiStep");
+        aiStep.setAccessible(true);
+        var destination = ORIGIN.add(2, 0, 0);
+        var levelData = level.getServer().getWorldData().overworldData();
+        var initialTime = level.getGameTime();
+        mob.setTimeToRemainAngry(1);
+
+        var result = new JsonObject();
+        try {
+            for (var phase : new String[] {"angry", "calm"}) {
+                mob.getMoveControl().setWantedPosition(destination.x, destination.y, destination.z, 1);
+                aiStep.invoke(mob);
+                var observed = observeSpeed(speed, "attacking");
+                observed.addProperty("moveControlSpeed", mob.getSpeed());
+                result.add(phase, observed);
+                levelData.setGameTime(initialTime + 1);
+            }
+        } finally {
+            levelData.setGameTime(initialTime);
+        }
+        return result;
+    }
+
+    private static JsonObject observeSpeed(AttributeInstance speed, String modifierPath) {
+        var result = new JsonObject();
+        result.addProperty("base", speed.getBaseValue());
+        result.addProperty("value", speed.getValue());
+        if (modifierPath == null) {
+            return result;
+        }
+
+        var id = Identifier.withDefaultNamespace(modifierPath);
+        var modifier = speed.getModifier(id);
+        if (modifier != null) {
+            var observed = new JsonObject();
+            observed.addProperty("id", modifier.id().toString());
+            observed.addProperty("amount", modifier.amount());
+            observed.addProperty("operation", modifier.operation().getSerializedName());
+            result.add("modifier", observed);
+        }
+        result.addProperty("saved", speed.pack().modifiers().stream().anyMatch(entry -> entry.id().equals(id)));
+        return result;
+    }
+
+    private static void configureWalkingSpeed(JsonObject input, LivingEntity mob, AttributeInstance speed) {
         if (input.has("baseSpeed")) {
             speed.setBaseValue(number(input, "baseSpeed"));
         }
@@ -314,11 +500,11 @@ public final class AttributeConsumerFixtures {
                 number(input, "baseMultiplier"), AttributeModifier.Operation.ADD_MULTIPLIED_BASE));
         }
         if (input.has("speedAmplifier")) {
-            cow.addEffect(new MobEffectInstance(MobEffects.SPEED, input.get("duration").getAsInt(),
+            mob.addEffect(new MobEffectInstance(MobEffects.SPEED, input.get("duration").getAsInt(),
                 input.get("speedAmplifier").getAsInt()));
         }
         if (input.has("slownessAmplifier")) {
-            cow.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, input.get("duration").getAsInt(),
+            mob.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, input.get("duration").getAsInt(),
                 input.get("slownessAmplifier").getAsInt()));
         }
     }
