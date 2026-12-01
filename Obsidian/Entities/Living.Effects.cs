@@ -126,10 +126,11 @@ public partial class Living
         HiddenEffect = effect.HiddenEffect is { } hidden ? TickEffectDuration(hidden) : null
     };
 
-    private void SendActivePotionEffect(PotionEffectData effect)
+    private void SendActivePotionEffect(int key, PotionEffectData effect)
     {
-        // The refresh callbacks may have removed the effect before the update is sent.
-        if (!this.activePotionEffects.ContainsKey(effect.Id))
+        // The refresh callbacks may have removed the effect before the update is sent. Check the slot it was stored
+        // in: saved data can promote a hidden effect whose id differs from its slot's.
+        if (!this.activePotionEffects.ContainsKey(key))
         {
             return;
         }

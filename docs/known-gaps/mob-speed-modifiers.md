@@ -50,6 +50,9 @@ through subclasses. The vanilla references below are paths within the 26.3 decom
 - Removal between the active-effect check and the update enqueue can put `RemoveMobEffectPacket` first, leaving the
   client showing a cleared effect ([Living.Effects.cs](../../Obsidian/Entities/Living.Effects.cs#L132),
   [Living.cs](../../Obsidian/Entities/Living.cs#L667)).
+- An effect add sends the data it applied, after its refresh callbacks. If a callback synchronously adds the same
+  effect again (Jump Boost amplifier 0, then 2 from `OnAttributeChanged`), the outer add's amplifier 0 update follows
+  the inner add's amplifier 2, and the client shows 0 while the server keeps 2. The earlier locked version did the same.
 - A hit's knockback direction is taken from the attacker's position before the hit commits. Vanilla reads it after
   the damage is applied, from the direct source, so a projectile pushes along its own path. An attacker that moves
   while the hit waits for its level, and a projectile hit, can push the mob a different way than vanilla. Reading it

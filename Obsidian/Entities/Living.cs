@@ -460,7 +460,7 @@ public partial class Living : Entity, ILiving
                     this.UpdateInvisibilityStatus();
                     if (this is Mob && potion == (int)PotionEffect.Absorption - 1)
                         AbsorptionHealth = Math.Min(AbsorptionHealth, 4 * (hidden.Amplifier + 1));
-                    this.SendActivePotionEffect(hidden);
+                    this.SendActivePotionEffect(potion, hidden);
                 }
             }
         }
@@ -635,7 +635,7 @@ public partial class Living : Entity, ILiving
 
         if (this is Mob && effectId == (int)PotionEffect.Absorption - 1)
             AbsorptionHealth = Math.Min(4 * (updated.EffectData.Amplifier + 1), Math.Max(AbsorptionHealth, 4 * (amplifier + 1)));
-        this.SendActivePotionEffect(updated.EffectData with { Duration = updated.CurrentDuration });
+        this.SendActivePotionEffect(effectId, updated.EffectData with { Duration = updated.CurrentDuration });
     }
 
     internal override void WriteNbt(NbtCompound tag)
