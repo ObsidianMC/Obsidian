@@ -24,6 +24,12 @@ dropping draws that belong to another sound. The captured `mob_ai_ticks.json` ha
 - `pig_player_controls`: 2, at ticks 139 and 148.
 - `horse_player_controls`: 1, at tick 102.
 
+`CamelBrainReplay` has the same `StepSounds` exclusion for camels, which play `entity.camel.step` and, on the sand
+floor of their captures, `entity.camel.step_sand`. Its capture, `camel_ticks.json`, names the step sounds' draws
+itself: each row's `soundStepDraws` lists the indices of the tick's sound seed draws made within a step sound, heard
+by the player or not. The replay drops those draws and the heard step sounds from vanilla's row, and skips the same
+draws at the same points in Obsidian's sound stream.
+
 **Where to start:** keep `moveDist` and `nextStep` on the entity, add each travel's clipped horizontal distance
 (the full distance while climbing) times 0.6, and play the supporting block's step sound, or the mob's own, when it
-passes `nextStep`. Then remove the `StepSounds` exclusion from `MobAiTickReplay`.
+passes `nextStep`. Then remove the `StepSounds` exclusions from `MobAiTickReplay` and `CamelBrainReplay`.

@@ -1,6 +1,8 @@
 using Obsidian.API.AI;
 using Obsidian.API.Inventory;
+using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
+using Obsidian.Entities.AI.Brain;
 using System.Threading;
 
 namespace Obsidian.Entities;
@@ -12,9 +14,18 @@ public partial class Camel : AbstractHorse, IRideableJumping
     internal override int MaxHeadYawOffset => 30;
 
     internal const int DashCooldownTicks = 55;
+
+    // Vanilla's sitting down takes 40 ticks and standing up 52; a camel in either refuses to move.
+    private const int SitDownTicks = 40;
+    private const int StandUpTicks = 52;
+
     private int pendingDashCharge = -1;
     private int dashTicks;
     internal int DashCooldown { get; set; }
+
+    /// <summary>
+    /// Vanilla's <c>LAST_POSE_CHANGE_TICK</c>: the game time of the camel's last pose change, negated while it sits.
+    /// </summary>
     internal long LastPoseChangeTick { get; set; }
     public bool IsSitting => LastPoseChangeTick < 0;
     public bool Dashing { get; private set; }
@@ -25,7 +36,104 @@ public partial class Camel : AbstractHorse, IRideableJumping
         HorseMask = HorseMask.Tamed;
     }
 
+    // Vanilla's Camel.getDefaultDimensions: a sitting camel and a baby have their own sizes, which the scale attribute
+    // scales and age doesn't.
+    public sealed override EntityDimension Dimension
+    {
+        get
+        {
+            var (width, height, _) = PoseSize(IsBaby, IsSitting);
+            var scale = AttributeScale;
+            return new() { Width = width * scale, Height = height * scale };
+        }
+        protected set { }
+    }
+
+    internal override float EyeHeight => PoseSize(IsBaby, IsSitting).EyeHeight * AttributeScale;
+
+    private static (float Width, float Height, float EyeHeight) PoseSize(bool baby, bool sitting) => (baby, sitting) switch
+    {
+        (true, true) => (0.95f, 0.425f, 0.41f),
+        (true, false) => (0.95f, 1.4f, 1.38f),
+        (false, true) => (1.7f, 2.375f - 1.43f, 0.845f),
+        (false, false) => (1.7f, 2.375f, 2.275f)
+    };
+
+    /// <summary>Vanilla's <c>getPoseTime</c>: the ticks since the camel last sat down or stood up.</summary>
+    internal long PoseTime => Level.LevelData.GameTime - Math.Abs(LastPoseChangeTick);
+
+    /// <summary>Vanilla's <c>isInPoseTransition</c>: whether it's still sitting down or standing up.</summary>
+    internal bool InPoseTransition => PoseTime < (IsSitting ? SitDownTicks : StandUpTicks);
+
+    /// <summary>Vanilla's <c>refuseToMove</c>: a camel that sits or is changing its pose won't walk.</summary>
+    internal bool RefusesToMove => IsSitting || InPoseTransition;
+
+    /// <summary>Vanilla's <c>isMobControlled</c>: whether a mob riding the camel steers it.</summary>
+    internal virtual bool IsMobControlled => false;
+
+    /// <summary>
+    /// Vanilla's <c>canCamelChangePose</c>: whether the camel has room for the other pose where it stands.
+    /// </summary>
+    internal bool CanChangePose
+    {
+        get
+        {
+            var (width, height, _) = PoseSize(IsBaby, !IsSitting);
+            var scale = AttributeScale;
+            var bounds = new EntityDimension { Width = width * scale, Height = height * scale }.CreateBBFromPosition(Position);
+            var shrink = new VectorD(1.0E-7, 1.0E-7, 1.0E-7);
+            return Terrain.IsFreeFor(new BoundingBox(bounds.Min + shrink, bounds.Max - shrink), this);
+        }
+    }
+
+    /// <summary>Vanilla's <c>isFood</c>: what tempts the camel and what it eats.</summary>
+    internal bool IsFood(ItemStack? item) => CanEat(item);
+
+    /// <summary>Vanilla's <c>sitDown</c>: a standing camel sits, with its sit sound.</summary>
+    internal void SitDown()
+    {
+        if (IsSitting)
+            return;
+
+        PlayPoseSound("sit");
+        Pose = Pose.Sitting;
+        LastPoseChangeTick = -Level.LevelData.GameTime;
+        SynchronizeMetadata();
+    }
+
+    /// <summary>Vanilla's <c>standUp</c>: a sitting camel starts to stand, with its stand sound.</summary>
+    internal void StandUp()
+    {
+        if (!IsSitting)
+            return;
+
+        PlayPoseSound("stand");
+        Pose = Pose.Standing;
+        LastPoseChangeTick = Level.LevelData.GameTime;
+        SynchronizeMetadata();
+    }
+
+    /// <summary>Vanilla's <c>standUpInstantly</c>: the camel stands, as if it had stood up long ago.</summary>
+    internal void StandUpInstantly()
+    {
+        Pose = Pose.Standing;
+        ResetPoseToFullStand();
+        SynchronizeMetadata();
+    }
+
+    private void ResetPoseToFullStand() => LastPoseChangeTick = Math.Max(0, Level.LevelData.GameTime - StandUpTicks - 1);
+
+    // Vanilla's makeSound: the voice pitch is drawn from the mob's random even when the camel is silent.
+    private void PlayPoseSound(string kind)
+    {
+        var pitch = VoicePitch;
+        PlaySound($"minecraft:entity.{SoundName}.{kind}", SoundVolume, pitch);
+    }
+
     protected override bool UsesAi => true;
+
+    // Vanilla's Camel.canPerformRearing: a camel never rears.
+    protected internal override bool CanPerformRearing => false;
     protected override int MaximumPassengers => 2;
 
     private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount)
@@ -41,7 +149,11 @@ public partial class Camel : AbstractHorse, IRideableJumping
         var attributeScale = this.AttributeScale;
         var scale = (baby ? 0.6f : 1f) * attributeScale;
         var height = this.IsRemoved ? 0.01f : this.PassengerSeatHeight(front, baby, attributeScale, scale);
-        return this.RotatePassengerAttachment(height, forward * scale);
+
+        // Vec3.yRot by the camel's yaw, through vanilla's sine table at float precision.
+        var angle = -this.Yaw * 0.017453292f;
+        double seat = forward * scale;
+        return new VectorD(seat * Mth.Sin(angle), height, seat * Mth.Cos(angle));
     }
 
     // Vanilla's camel seats follow the body as it sits or rises. Each seat reaches its bend at a different height.
@@ -89,29 +201,100 @@ public partial class Camel : AbstractHorse, IRideableJumping
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0, Holder.Id: ItemIds.Cactus };
     protected override int GetExperienceReward() => IsBaby ? 0 : Random.Next(1, 4);
 
+    // Vanilla's camel has no goals: its brain (CamelAi) runs it, with its own move control, and its navigation floats.
     protected override void ConfigureAi(IAiBuilder ai)
     {
-        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
-        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.2));
-        ai.Goals.Add(2, "minecraft:breed", new BreedGoal(this));
-        ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, CanEat, 1.25));
-        ai.Goals.Add(4, "minecraft:follow_parent", new FollowParentGoal(this));
-        ai.Goals.Add(5, "minecraft:camel_sit", new CamelSitGoal(this));
-        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
-        ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
-        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        MoveControl = new CamelMoveControl(this);
+        NavigationBackend.CanFloat = true;
+        Brain = CamelAi.CreateBrain(this);
     }
 
-    internal void SetSitting(bool sitting)
+    private protected override void UpdateBrainActivity(MobBrain brain) => CamelAi.UpdateActivity(brain);
+
+    // Vanilla's Camel.finalizeSpawn: a new camel has stood long enough to sit down.
+    protected override void FinalizeSpawn()
     {
-        if (IsSitting == sitting || sitting && (HasRider || IsBaby || InWater || InLava))
+        ResetPoseToFullStand();
+        base.FinalizeSpawn();
+    }
+
+    /// <summary>
+    /// Vanilla's spawn finalization for a camel, drawing from the level's random (<paramref name="random"/>): its
+    /// pose is reset to a full stand, then <c>Mob</c>'s spawn draws.
+    /// </summary>
+    internal void FinalizeCamelSpawnFromLevel(IRandomSource random)
+    {
+        ResetPoseToFullStand();
+        FinalizeMobSpawnFromLevel(random);
+    }
+
+    // Vanilla's CamelLookControl doesn't turn the head while someone steers the camel.
+    private protected override void TickLook()
+    {
+        if (ControllingPassenger is null)
+            base.TickLook();
+    }
+
+    // Vanilla's CamelBodyRotationControl: the body stays still while the camel sits or changes its pose.
+    private protected override bool TurnsBody => !RefusesToMove;
+
+    // Vanilla's Camel.travel: on the ground, a camel that refuses to move keeps only its vertical motion and input.
+    protected override VectorD Travel()
+    {
+        if (!RefusesToMove || !MovementFlags.HasFlag(MovementFlags.OnGround))
+            return base.Travel();
+
+        Motion = new VectorD(0, Motion.Y, 0);
+        var input = MoveControl.Acceleration;
+        MoveControl.Acceleration = new VectorD(0, input.Y, 0);
+        try
+        {
+            return base.Travel();
+        }
+        finally
+        {
+            MoveControl.Acceleration = input;
+        }
+    }
+
+    // Vanilla's Camel.tick, after the rest of the mob's: a camel that refuses to move keeps its head within reach of
+    // its body, and a sitting one in water stands up.
+    public override async ValueTask TickAsync()
+    {
+        await base.TickAsync();
+        if (IsRemoved || !Alive || !UsesAi)
             return;
-        var time = Math.Max(1, Level.LevelData.GameTime);
-        LastPoseChangeTick = sitting ? -time : time;
-        Pose = sitting ? Pose.Sitting : Pose.Standing;
-        if (sitting)
-            (Navigator as Navigator)?.Stop();
-        SynchronizeMetadata();
+
+        if (RefusesToMove)
+            ClampHeadToBody();
+        if (IsSitting && InWater)
+            StandUpInstantly();
+    }
+
+    // Mob.clampHeadRotationToBody.
+    private void ClampHeadToBody()
+    {
+        var maximum = (float)MaxHeadYawOffset;
+        var head = LookControl.HeadYaw;
+        var offset = LookControl.WrapDegrees(LookControl.BodyYaw - head);
+        var clamped = Math.Clamp(LookControl.WrapDegrees(LookControl.BodyYaw - head), -maximum, maximum);
+        LookControl.HeadYaw = head + offset - clamped;
+    }
+
+    // Vanilla's Camel.canMate: two camels that can both parent, neither riding nor ridden, tamed, adult, at full
+    // health and in love.
+    internal override bool CanMateWith(Animal mate) =>
+        !ReferenceEquals(this, mate) && mate is Camel camel && CanParent && camel.CanParent;
+
+    private bool CanParent => Passengers.Count == 0 && Vehicle is null && HorseMask.HasFlag(HorseMask.Tamed) && !IsBaby
+        && Health >= GetAttributeValue("minecraft:generic.max_health") && LoveTicks > 0;
+
+    // Vanilla's Camel.getBreedOffspring: a new camel, bred without a spawn finalization or a bred flag.
+    protected override IEntity CreateOffspring(Animal mate)
+    {
+        var child = (Camel)Level.GetNewEntitySpawner().WithEntityType(EntityType.Camel).AtPosition(Position).AsBaby().Spawn();
+        child.InitializeAi(false);
+        return child;
     }
 
     // The raw attachment stays at the top of the posed dimensions. Riding applies its own seat animation.
@@ -137,11 +320,7 @@ public partial class Camel : AbstractHorse, IRideableJumping
         var item = hand == InteractionHand.OffHand ? player.GetOffHandItem() : player.GetHeldItem();
         // An adult's secondary click takes the inventory branch before its held item is used.
         if (secondaryAction && !IsBaby)
-        {
-            if (item == null || item.IsAir)
-                SetSitting(!IsSitting);
             return true;
-        }
 
         if (CanEat(item))
         {
@@ -174,14 +353,8 @@ public partial class Camel : AbstractHorse, IRideableJumping
         if (await Obsidian.Plugins.ItemBehaviors.UseOnEntityAsync(player, hand, this))
             return true;
 
-        if (Mount(player))
-        {
-            GoalController?.Pause();
-            SetSitting(false);
-            return true;
-        }
-
-        return false;
+        // A camel ridden while it sits stays sitting until its rider walks it on.
+        return Mount(player);
     }
 
     public bool RequestJump(IPlayer player, int charge)
@@ -207,32 +380,28 @@ public partial class Camel : AbstractHorse, IRideableJumping
         }
     }
 
+    // Vanilla's Camel.actuallyHurt: a hurt camel stands up at once.
     protected override ValueTask OnHurtAsync(IEntity source)
     {
-        SetSitting(false);
+        StandUpInstantly();
         return default;
     }
 
-    protected override void TickRidden()
+    // Camel controls replace the horse's taming and vertical jump behavior. Vanilla's Camel.tickRidden: a rider
+    // walking a camel that has sat down stands it up.
+    private protected override void TickRider()
     {
-        // Camel controls replace the horse's taming and vertical jump behavior.
-        DropInvalidPassengers();
         var charge = Interlocked.Exchange(ref pendingDashCharge, -1);
-        if (Rider == null)
+        if (Rider == null || !HasSaddle || MobBitMask.HasFlag(MobBitmask.NoAi))
+            return;
+        if (Rider.Input.HasFlag(PlayerInput.Forward) && !Rider.Input.HasFlag(PlayerInput.Backward) && IsSitting
+            && !InPoseTransition)
         {
-            if (GoalController is GoalSelector { IsPaused: true } goals)
-                goals.Resume();
-            if (IsSitting)
-            {
-                MoveControl.Stop();
-                Motion = new VectorD(0, Motion.Y, 0);
-            }
-            return;
+            StandUp();
         }
-        if (!HasSaddle || MobBitMask.HasFlag(MobBitmask.NoAi))
-            return;
-        SetSitting(false);
+        // AbstractHorse.tickRidden: the camel faces where its rider looks, head and body too.
         Yaw = Rider.Yaw;
+        LookControl.SnapHeadYaw(Yaw);
         Pitch = Rider.Pitch * 0.5f;
         var input = Rider.Input;
         var forward = (input.HasFlag(PlayerInput.Forward) ? 1f : 0) - (input.HasFlag(PlayerInput.Backward) ? 1f : 0);
@@ -260,21 +429,4 @@ public partial class Camel : AbstractHorse, IRideableJumping
         writer.WriteEntityMetadataType(HorseMetadataCount + 1, EntityMetadataType.VarLong);
         writer.WriteVarLong(LastPoseChangeTick);
     }
-}
-
-internal sealed class CamelSitGoal(Camel camel) : Goal
-{
-    private long endTick;
-    public override GoalControls Controls => GoalControls.Move | GoalControls.Look | GoalControls.Jump;
-    public override bool CanStart() => !camel.HasRider && !camel.IsBaby && !camel.InWater && !camel.InLava &&
-        camel.MovementFlags.HasFlag(MovementFlags.OnGround) && camel.AiTick - camel.LastHurtTick > 100 &&
-        (camel.IsSitting || camel.Random.Next(500) == 0);
-    public override bool CanContinue() => camel.IsSitting && !camel.HasRider && !camel.InWater && !camel.InLava && camel.AiTick < endTick;
-    public override ValueTask StartAsync()
-    {
-        endTick = camel.AiTick + camel.Random.Next(200, 601);
-        camel.SetSitting(true);
-        return default;
-    }
-    public override void Stop() => camel.SetSitting(false);
 }

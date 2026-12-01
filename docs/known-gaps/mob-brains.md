@@ -1,14 +1,17 @@
 # Mob brains
 
-**Status:** open. PR 1 of the [brains plan](../mob-ai-brains-plan.md) adds the brain core and PR 2 moves the tadpole
-onto it and lets plugins add behaviours and sensors. `TadpoleBrainReplay` replays whole vanilla tadpoles (`tadpole_ticks.json`), which proves the brain step's
-place in the mob tick, after navigation and before the move and look controls, and the brain's construction draws
-from a mob random seeded before the mob exists. What's left:
+**Status:** open. PR 1 of the [brains plan](../mob-ai-brains-plan.md) adds the brain core, PR 2 moves the tadpole
+onto it and lets plugins add behaviours and sensors, and PR 3 moves the camel and the camel husk. `TadpoleBrainReplay`
+replays whole vanilla tadpoles (`tadpole_ticks.json`), which proves the brain step's place in the mob tick, after
+navigation and before the move and look controls, and the brain's construction draws from a mob random seeded before
+the mob exists. `CamelBrainReplay` replays whole vanilla camels (`camel_ticks.json`) beside other camels in the
+level's entity storage, which proves the nearest-living scan over the level's mobs, breeding and the baby it makes,
+and the brain running under a passenger but skipped while a player steers. What's left:
 
 - **A mob's UUID and starting yaw don't come from its random.** Vanilla's constructor draws the UUID (four 32-bit
   draws) and the starting yaw (one 24-bit float) from the mob's random before it builds the brain, whose sensors then
-  draw their first delays. Obsidian draws neither from the mob's random, so `TadpoleBrainReplay` takes those five
-  draws itself before it builds the brain, and the sensor delays then line up with vanilla's. A mob Obsidian makes on
+  draw their first delays. Obsidian draws neither from the mob's random, so `TadpoleBrainReplay` and `CamelBrainReplay`
+  take those five draws themselves before they build the brain, and the sensor delays then line up with vanilla's. A mob Obsidian makes on
   its own starts its random five draws behind vanilla's.
 - **A plugin key is the plugin's only if it was made in the plugin's call or holds the plugin's types or codec.**
   `MemoryKey.Create` takes its owner from the plugin call it runs in, which covers registration, event handlers,

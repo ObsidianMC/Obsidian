@@ -31,6 +31,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.entity.animal.happyghast.HappyGhast;
@@ -53,9 +54,9 @@ public final class MobAiTickFixtures {
             }
             // A fixture names its scenarios under one key or both; a misspelt key must not pass as an empty capture.
             if (!hasArray(root, "scenarios") && !hasArray(root, "brainScenarios")
-                && !hasArray(root, "brainMobScenarios")) {
-                throw new IllegalArgumentException(
-                    fixture + " has no scenarios, brainScenarios or brainMobScenarios array");
+                && !hasArray(root, "brainMobScenarios") && !hasArray(root, "worldMobScenarios")) {
+                throw new IllegalArgumentException(fixture
+                    + " has no scenarios, brainScenarios, brainMobScenarios or worldMobScenarios array");
             }
             startServer();
             server.submit(() -> {
@@ -80,6 +81,11 @@ public final class MobAiTickFixtures {
                 if (root.has("brainMobScenarios")) {
                     for (var entry : root.getAsJsonArray("brainMobScenarios")) {
                         BrainMobTicks.capture(level, root, entry.getAsJsonObject());
+                    }
+                }
+                if (root.has("worldMobScenarios")) {
+                    for (var entry : root.getAsJsonArray("worldMobScenarios")) {
+                        WorldMobTicks.capture(level, root, entry.getAsJsonObject());
                     }
                 }
             }).join();
@@ -833,7 +839,7 @@ public final class MobAiTickFixtures {
                 mob.commonTick();
                 mob.tick();
                 var row = observe(mob, player);
-                row.add("brain", observeBrain(mob.getBrain()));
+                row.add("brain", observeBrain(mob.getBrain(), OBSERVED));
                 row.addProperty("tick", tick);
                 row.add("randomDraws", random.draws);
                 row.addProperty("nextRandom", random.peek());
@@ -918,7 +924,7 @@ public final class MobAiTickFixtures {
         // The activity, the running behaviours named priority:activity:index in the brain's own order, and the
         // observed memories with their times to live.
         @SuppressWarnings("unchecked")
-        private static JsonObject observeBrain(Brain<?> brain) {
+        static JsonObject observeBrain(Brain<?> brain, java.util.List<MemoryModuleType<?>> observed) {
             var row = new JsonObject();
             var activity = brain.getActiveNonCoreActivity();
             row.addProperty("activity", activity.map(net.minecraft.world.entity.schedule.Activity::getName).orElse(null));
@@ -939,7 +945,7 @@ public final class MobAiTickFixtures {
             }
             row.add("running", running);
             var memories = new JsonObject();
-            for (var type : OBSERVED) {
+            for (var type : observed) {
                 memories.add(BuiltInRegistries.MEMORY_MODULE_TYPE.getKey(type).toString(), memory(brain, type));
             }
             row.add("memories", memories);
@@ -996,6 +1002,368 @@ public final class MobAiTickFixtures {
                 }
                 default -> throw new IllegalArgumentException("Unobserved memory value " + value);
             };
+        }
+    }
+
+    /**
+     * Native whole-mob ticks of brain mobs registered in the level's entity storage and ticked by its entity loop,
+     * for mobs whose sensors query the level for other mobs. The observed mob and its actors are each built as
+     * BrainMobTicks builds its mob: a seeded random, the constructor's draws again (UUID, starting yaw, the brain's
+     * sensor delays), spawn finalization with COMMAND from the seeded level random at the scenario's spawn time, and
+     * each shuffled gate's random seeded, in the brain's order. Each tick runs ServerLevel.tick's entity loop over the
+     * mobs in the order they joined the level (despawn check, commonTick, tick, then passengers), as the level's tick
+     * list would hold them: the capture's chunks have no tickets, so the tick list itself stays empty. The player is
+     * placed by the capture and never ticked, and a player passenger is only positioned on its vehicle. A mob born
+     * in a tick (a bred child, whose own random vanilla never seeds) gets the scenario's child seed and a brain built
+     * from it before
+     * the next tick, and the level's entity counter is set when the scenario starts, so its id is the same each run.
+     */
+    private static final class WorldMobTicks {
+        private static final java.util.List<MemoryModuleType<?>> OBSERVED = java.util.List.of(
+            MemoryModuleType.WALK_TARGET, MemoryModuleType.LOOK_TARGET, MemoryModuleType.PATH,
+            MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE, MemoryModuleType.IS_PANICKING, MemoryModuleType.HURT_BY,
+            MemoryModuleType.HURT_BY_ENTITY, MemoryModuleType.TEMPTING_PLAYER,
+            MemoryModuleType.TEMPTATION_COOLDOWN_TICKS, MemoryModuleType.GAZE_COOLDOWN_TICKS,
+            MemoryModuleType.BREED_TARGET, MemoryModuleType.NEAREST_VISIBLE_ADULT,
+            MemoryModuleType.NEAREST_LIVING_ENTITIES);
+
+        static void capture(ServerLevel level, JsonObject root, JsonObject input) {
+            System.out.println("Capturing world mob ticks: " + input.get("name").getAsString());
+            buildArena(level);
+            var start = root.get("startGameTime").getAsLong();
+            var spawnTime = input.has("spawnGameTime") ? input.get("spawnGameTime").getAsLong() : start;
+            setTime(level, spawnTime);
+            var counter = (java.util.concurrent.atomic.AtomicInteger)staticField(ServerLevel.class, "ENTITY_COUNTER");
+            counter.set(root.get("entityCounter").getAsInt());
+
+            var random = new TickRandom(input.get("seed").getAsLong());
+            var mob = create(level, input.get("mob").getAsString(), root.get("entityId").getAsInt(), random);
+            input.add("constructionDraws", random.draws);
+
+            var levelRandom = new TickRandom(input.get("levelSeed").getAsLong());
+            var originalLevelRandom = get(level, "random");
+            set(level, "random", levelRandom);
+            place(mob, input.getAsJsonArray("position"));
+            finalizeSpawn(level, mob, input);
+            var gates = seedGates(mob, input.get("gateSeed").getAsLong());
+
+            // Actors are built and finalized after the observed mob, so their spawn draws follow its own.
+            var actors = new ArrayList<Mob>();
+            var actorRandoms = new ArrayList<TickRandom>();
+            if (input.has("actors")) {
+                for (var entry : input.getAsJsonArray("actors")) {
+                    var spec = entry.getAsJsonObject();
+                    var actorRandom = new TickRandom(spec.get("seed").getAsLong());
+                    var actor = create(level, spec.get("mob").getAsString(), spec.get("id").getAsInt(), actorRandom);
+                    place(actor, spec.getAsJsonArray("position"));
+                    finalizeSpawn(level, actor, spec);
+                    seedGates(actor, spec.get("gateSeed").getAsLong());
+                    actors.add(actor);
+                    actorRandoms.add(actorRandom);
+                }
+            }
+            input.add("spawnDraws", levelRandom.draws);
+
+            var profile = new com.mojang.authlib.GameProfile(new UUID(0, 1), "tick-player");
+            var player = new ServerPlayer(server, level, profile,
+                net.minecraft.server.level.ClientInformation.createDefault());
+            var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+            var listener = new TickListener(connection, player, profile);
+            player.connection = listener;
+            set(player.connection, "clientLoadedTimeoutTimer", 0);
+            player.setId(root.get("playerId").getAsInt());
+            var playerAt = input.getAsJsonArray("playerPosition");
+            player.setPos(playerAt.get(0).getAsDouble(), playerAt.get(1).getAsDouble(), playerAt.get(2).getAsDouble());
+            player.setYRot(0);
+            player.setXRot(0);
+            level.addNewPlayer(player);
+            server.getPlayerList().getPlayers().add(player);
+
+            // The mobs join the level's entity storage, and its tick list, in the scenario's order.
+            level.addFreshEntity(mob);
+            for (var actor : actors) {
+                level.addFreshEntity(actor);
+            }
+            var known = new java.util.HashSet<Entity>(actors);
+            known.add(mob);
+
+            var soundRandom = new SoundSeedRandom(root.get("soundSeed").getAsLong());
+            set(level, "soundSeedGenerator", soundRandom);
+            var observations = new JsonArray();
+            for (int tick = 1; tick <= input.get("ticks").getAsInt(); tick++) {
+                random.draws = new JsonArray();
+                levelRandom.draws = new JsonArray();
+                soundRandom.draws = new JsonArray();
+                soundRandom.stepDraws = new JsonArray();
+                for (var gate : gates) {
+                    gate.draws = new JsonArray();
+                }
+                listener.sounds = new JsonArray();
+                setTime(level, start + tick);
+                String saved = null;
+                for (var entry : input.getAsJsonArray("actions")) {
+                    var action = entry.getAsJsonObject();
+                    if (action.get("tick").getAsInt() != tick) {
+                        continue;
+                    }
+                    var kind = action.get("kind").getAsString();
+                    if (kind.equals("reload")) {
+                        // As BrainMobTicks reloads: the brain is saved and built again from the save, drawing the
+                        // sensor delays again; the new brain's gates are seeded again from the scenario's gate seed.
+                        saved = BrainMobTicks.save(mob.getBrain());
+                        var packed = Brain.Packed.CODEC.parse(NbtOps.INSTANCE, BrainMobTicks.pack(mob.getBrain()))
+                            .getOrThrow();
+                        BrainMobTicks.rebuildBrain(mob, packed);
+                        gates = seedGates(mob, input.get("gateSeed").getAsLong());
+                    } else {
+                        act(level, mob, actors, player, kind);
+                    }
+                }
+
+                var ticking = new ArrayList<Mob>();
+                ticking.add(mob);
+                ticking.addAll(actors);
+                tickEntities(ticking);
+
+                var born = new JsonArray();
+                for (var entity : level.getAllEntities()) {
+                    if (entity instanceof Mob child && !known.contains(child)) {
+                        var childRandom = new TickRandom(input.get("childSeed").getAsLong());
+                        set(child, "random", childRandom);
+                        BrainMobTicks.rebuildBrain(child, Brain.Packed.EMPTY);
+                        seedGates(child, input.get("childGateSeed").getAsLong());
+                        known.add(child);
+                        actors.add(child);
+                        actorRandoms.add(childRandom);
+                        born.add(child.getId());
+                    }
+                }
+
+                var row = observe(mob, player);
+                row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), OBSERVED));
+                row.add("camel", observeCamel(mob));
+                row.add("actors", observeActors(actors, actorRandoms));
+                row.addProperty("tick", tick);
+                row.add("randomDraws", random.draws);
+                row.addProperty("nextRandom", random.peek());
+                row.add("levelDraws", levelRandom.draws);
+                row.addProperty("nextLevel", levelRandom.peek());
+                var gateRows = new JsonArray();
+                for (var gate : gates) {
+                    var gateRow = new JsonObject();
+                    gateRow.add("draws", gate.draws);
+                    gateRow.addProperty("next", gate.peek());
+                    gateRows.add(gateRow);
+                }
+                row.add("gates", gateRows);
+                row.add("soundRandomDraws", soundRandom.draws);
+                row.add("soundStepDraws", soundRandom.stepDraws);
+                row.add("sounds", listener.sounds);
+                row.add("born", born);
+                row.add("playerPosition", vector(player.getX(), player.getY(), player.getZ()));
+                if (saved != null) {
+                    row.addProperty("saved", saved);
+                }
+                observations.add(row);
+            }
+            input.add("observations", observations);
+
+            player.stopRiding();
+            level.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+            server.getPlayerList().getPlayers().remove(player);
+            set(level, "random", originalLevelRandom);
+            for (var entity : level.getAllEntities()) {
+                if (!(entity instanceof Player)) {
+                    entity.discard();
+                }
+            }
+        }
+
+        // A sand floor 49 blocks across, topped at y 60 over sandstone, with air above.
+        private static void buildArena(ServerLevel level) {
+            for (var pos : BlockPos.betweenClosed(new BlockPos(-24, 56, -24), new BlockPos(24, 90, 24))) {
+                var block = pos.getY() < 60 ? Blocks.SANDSTONE.defaultBlockState()
+                    : pos.getY() == 60 ? Blocks.SAND.defaultBlockState() : Blocks.AIR.defaultBlockState();
+                level.setBlock(pos, block, 818);
+                level.getPathTypeCache().invalidate(pos);
+            }
+        }
+
+        // Builds a mob as BrainMobTicks does: its constructor's draws again from the seeded random.
+        private static Mob create(ServerLevel level, String name, int id, TickRandom random) {
+            var type = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:" + name));
+            var mob = (Mob)type.create(level, EntitySpawnReason.COMMAND);
+            mob.setId(id);
+            set(mob, "random", random);
+            mob.setUUID(net.minecraft.util.Mth.createInsecureUUID(random));
+            mob.setYRot(random.nextFloat() * (float)(Math.PI * 2));
+            BrainMobTicks.rebuildBrain(mob, Brain.Packed.EMPTY);
+            return mob;
+        }
+
+        private static void place(Mob mob, JsonArray position) {
+            mob.setPos(position.get(0).getAsDouble(), position.get(1).getAsDouble(), position.get(2).getAsDouble());
+            mob.setYRot(0);
+            mob.setXRot(0);
+            mob.setYHeadRot(0);
+            mob.yBodyRot = 0;
+            mob.setOnGround(true);
+            mob.setPersistenceRequired();
+        }
+
+        // /summon's finalization, then a baby's age when the scenario asks for one.
+        private static void finalizeSpawn(ServerLevel level, Mob mob, JsonObject spec) {
+            mob.finalizeSpawn(level, level.getCurrentDifficultyAt(mob.blockPosition()), EntitySpawnReason.COMMAND,
+                null);
+            if (spec.has("baby") && spec.get("baby").getAsBoolean()) {
+                ((net.minecraft.world.entity.AgeableMob)mob).setBaby(true);
+            }
+        }
+
+        // Each gate's ShufflingList random, in the brain's order (priority, activity, insertion), seeded from seed up.
+        @SuppressWarnings("unchecked")
+        private static java.util.List<TickRandom> seedGates(Mob mob, long seed) {
+            var randoms = new ArrayList<TickRandom>();
+            var byPriority = (Map<Integer, Map<net.minecraft.world.entity.schedule.Activity, java.util.Set<?>>>)get(
+                mob.getBrain(), "availableBehaviorsByPriority");
+            for (var activities : byPriority.values()) {
+                for (var behaviors : activities.values()) {
+                    for (var behavior : behaviors) {
+                        if (behavior instanceof GateBehavior<?> gate) {
+                            var gateRandom = new TickRandom(seed + randoms.size());
+                            set(get(gate, "behaviors"), "random", gateRandom);
+                            randoms.add(gateRandom);
+                        }
+                    }
+                }
+            }
+            return randoms;
+        }
+
+        // ServerLevel.tick's entity loop, over the mobs in the order they joined the level (as its tick list holds
+        // them), and tickNonPassenger with a player passenger placed on its vehicle rather than ticked.
+        private static void tickEntities(java.util.List<Mob> mobs) {
+            for (var entity : mobs) {
+                if (entity.isRemoved()) {
+                    continue;
+                }
+                entity.checkDespawn();
+                var vehicle = entity.getVehicle();
+                if (vehicle != null) {
+                    if (!vehicle.isRemoved() && vehicle.hasPassenger(entity)) {
+                        continue;
+                    }
+                    entity.stopRiding();
+                }
+                entity.commonTick();
+                entity.tick();
+                for (var passenger : entity.getPassengers()) {
+                    if (passenger instanceof Player) {
+                        entity.positionRider(passenger);
+                    } else {
+                        passenger.commonTick();
+                        passenger.rideTick();
+                    }
+                }
+            }
+        }
+
+        private static void act(ServerLevel level, Mob mob, java.util.List<Mob> actors, ServerPlayer player,
+            String kind) {
+            switch (kind) {
+                case "cactus" -> player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.CACTUS));
+                case "rabbit_foot" -> player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.RABBIT_FOOT));
+                case "empty_hand" -> player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+                case "hit" -> mob.hurtServer(level, mob.damageSources().playerAttack(player), 1);
+                case "love" -> {
+                    ((net.minecraft.world.entity.animal.Animal)mob).setInLove(player);
+                    for (var actor : actors) {
+                        ((net.minecraft.world.entity.animal.Animal)actor).setInLove(player);
+                    }
+                }
+                case "mount" -> player.startRiding(mob, true, false);
+                case "dismount" -> player.stopRiding();
+                case "saddle" -> mob.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
+                case "unsaddle" -> mob.setItemSlot(EquipmentSlot.SADDLE, ItemStack.EMPTY);
+                default -> throw new IllegalArgumentException("Unknown world mob action " + kind);
+            }
+        }
+
+        // The camel's pose and its breeding state.
+        private static JsonObject observeCamel(Mob mob) {
+            var row = new JsonObject();
+            row.addProperty("pose", mob.getPose().name());
+            var camel = (net.minecraft.world.entity.animal.camel.Camel)mob;
+            row.addProperty("lastPoseTick", camel.getEntityData().get(
+                net.minecraft.world.entity.animal.camel.Camel.LAST_POSE_CHANGE_TICK));
+            row.addProperty("dashing", camel.isDashing());
+            row.addProperty("age", camel.getAge());
+            row.addProperty("inLove", (Number)get(camel, "inLove"));
+            return row;
+        }
+
+        // Each actor's position, health and random continuation, so the replay checks the mobs the observed one sees.
+        private static JsonArray observeActors(java.util.List<Mob> actors, java.util.List<TickRandom> randoms) {
+            var rows = new JsonArray();
+            for (int index = 0; index < actors.size(); index++) {
+                var actor = actors.get(index);
+                var row = new JsonObject();
+                row.addProperty("id", actor.getId());
+                row.addProperty("removed", actor.isRemoved());
+                row.add("position", vector(actor.getX(), actor.getY(), actor.getZ()));
+                row.addProperty("age", ((net.minecraft.world.entity.AgeableMob)actor).getAge());
+                row.addProperty("nextRandom", randoms.get(index).peek());
+                rows.add(row);
+            }
+            return rows;
+        }
+
+        /**
+         * The level's sound seed random: records each draw as TickRandom does, and which of them seeded a step sound
+         * (drawn within a playStepSound call, or the muffled and combined step sounds), heard or not, by index.
+         */
+        private static final class SoundSeedRandom extends LegacyRandomSource {
+            JsonArray draws = new JsonArray();
+            JsonArray stepDraws = new JsonArray();
+
+            SoundSeedRandom(long seed) {
+                super(seed);
+            }
+
+            @Override
+            public int next(int bits) {
+                int value = super.next(bits);
+                if (inStepSound()) {
+                    stepDraws.add(draws.size());
+                }
+                var draw = new JsonArray();
+                draw.add(bits);
+                draw.add(value);
+                draws.add(draw);
+                return value;
+            }
+
+            private static boolean inStepSound() {
+                return StackWalker.getInstance().walk(frames -> frames.anyMatch(frame ->
+                    frame.getMethodName().equals("playStepSound")
+                        || frame.getMethodName().equals("playMuffledStepSound")
+                        || frame.getMethodName().equals("playCombinationStepSounds")));
+            }
+
+            int peek() {
+                long state = ((AtomicLong)get(this, "seed")).get();
+                return new java.util.Random(state ^ 0x5DEECE66DL).nextInt();
+            }
+        }
+
+        private static Object staticField(Class<?> type, String name) {
+            try {
+                var field = type.getDeclaredField(name);
+                field.setAccessible(true);
+                return field.get(null);
+            } catch (ReflectiveOperationException error) {
+                throw new RuntimeException(error);
+            }
         }
     }
 

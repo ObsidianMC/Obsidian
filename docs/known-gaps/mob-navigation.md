@@ -70,7 +70,7 @@ The following boundaries remain:
 - Ground searches approximate `BlockState.isPathfindable(LAND)` from each block's path type and collision shape,
   rather than from each block's own override, when finding an airborne mob's start. Path types themselves come from
   the generated vanilla table. `GroundPathNavigation.setCanWalkOverFences`, which camels use, isn't modeled: no
-  Obsidian mob walks over fences.
+  Obsidian mob walks over fences (see [camels](camels.md)).
 - `WalkNodeEvaluator.canReachWithoutCollision` and its other collision checks read block collision only. Vanilla's
   `Level.noCollision` also counts entities that act as collision, such as boats and shulkers.
 - Goals other than navigation's own callers (`MobGoals`, cats, parrots, breezes, skeletons and villagers) still use the

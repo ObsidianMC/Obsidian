@@ -147,6 +147,13 @@ internal sealed class TemptingSensor(string id, Func<ItemStack, bool> tempts) : 
         "minecraft:frog_temptations",
         stack => stack is { Count: > 0 } && TagsRegistry.Contains("item", "minecraft:frog_food", stack.Holder.Id));
 
+    /// <summary>
+    /// Vanilla's <c>food_temptations</c> sensor (<c>TemptingSensor.forAnimal</c>): the items the animal eats.
+    /// </summary>
+    public static TemptingSensor Food(Func<ItemStack?, bool> isFood) => new(
+        "minecraft:food_temptations",
+        stack => isFood(stack));
+
     protected override void Scan(in BrainContext context)
     {
         var mob = context.Mob;
@@ -159,5 +166,22 @@ internal sealed class TemptingSensor(string id, Func<ItemStack, bool> tempts) : 
             .MinBy(candidate => DistanceSquared(mob, candidate));
 
         context.Memories.Set(VanillaMemories.TemptingPlayer, player);
+    }
+}
+
+/// <summary>
+/// Vanilla's <c>nearest_adult</c> sensor: from the mob's last scan of visible living entities, the nearest of its own
+/// type that isn't a baby.
+/// </summary>
+internal sealed class AdultSensor() : VanillaSensor("minecraft:nearest_adult")
+{
+    protected override void Scan(in BrainContext context)
+    {
+        var mob = context.Mob;
+        if (!context.Memories.TryGet(VanillaMemories.VisibleMobs, out var visible))
+            return;
+
+        var adult = visible.FindClosest(entity => entity.Type == mob.Type && entity is not IAgeable { IsBaby: true });
+        context.Memories.Set(VanillaMemories.NearestVisibleAdult, adult);
     }
 }

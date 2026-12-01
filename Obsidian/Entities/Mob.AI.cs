@@ -930,6 +930,12 @@ public partial class Mob : IMob
     protected virtual ValueTask OnHurtAsync(IEntity source) => default;
 
     /// <summary>
+    /// The species' step once a hit that hurt the mob is done, its hurt sound played, as vanilla's overrides of
+    /// <c>hurtServer</c> act after the hit (the horse's rearing check).
+    /// </summary>
+    private protected virtual void OnHurtFinished() { }
+
+    /// <summary>
     /// The mob's own reaction to a player using it (right-clicking it), like vanilla's <c>mobInteract</c>.
     /// </summary>
     /// <returns>
@@ -1303,6 +1309,10 @@ public partial class Mob : IMob
         if (movementAccepted && usesBaseMovementSpeed)
             UpdateFrostMovementModifier();
 
+        // LivingEntity.aiStep pushes after the move, before a species finishes its own step after it.
+        if (movementAccepted && !IsRemoved)
+            PushEntities();
+
         // Species finish their movement step even if the level rejects the new position.
         if (!IsRemoved)
         {
@@ -1315,6 +1325,67 @@ public partial class Mob : IMob
         TickBodyRotation(tickStart);
         if (Level is AbstractLevel events) await events.EmitMovementGameEventsAsync(this, oldPosition, oldMovementFlags);
         SynchronizeMovement(oldPosition);
+    }
+
+    /// <summary>
+    /// Vanilla's <c>isPushable</c> for a mob that others push apart. Only a species that says so is: a horse, while no
+    /// one rides it. LivingEntity's own rule, that a mob is pushable where entities tick, isn't followed yet (see
+    /// docs/known-gaps/camels.md).
+    /// </summary>
+    internal virtual bool IsPushable => false;
+
+    // LivingEntity.pushEntities, after the mob's move: each pushable mob or player whose box meets the mob's, unless
+    // they ride the same vehicle, and the mob itself, are pushed apart (Entity.push(Entity)). A push only moves mobs,
+    // so an unpushable mob looks only for pushable ones (see docs/known-gaps/camels.md).
+    private void PushEntities()
+    {
+        if (Level is not AbstractLevel level)
+            return;
+
+        var bounds = BoundingBox;
+        var reach = (float)(Dimension.Width + Dimension.Height) + 4;
+        var pushable = IsPushable;
+        foreach (var entity in level.GetEntitiesInRange(Position, reach, entity => entity is Mob { IsPushable: true }
+            || pushable && entity is IPlayer))
+        {
+            if (ReferenceEquals(entity, this) || entity is not Entity other)
+                continue;
+
+            var box = other.CurrentBox;
+            if (!(box.Min.X < bounds.Max.X && box.Max.X > bounds.Min.X && box.Min.Y < bounds.Max.Y
+                && box.Max.Y > bounds.Min.Y && box.Min.Z < bounds.Max.Z && box.Max.Z > bounds.Min.Z))
+            {
+                continue;
+            }
+
+            var pushed = other is not IPlayer player || player.Alive && player.GameMode != GameMode.Spectator;
+            if (pushed && !ReferenceEquals(other.RootVehicle, RootVehicle))
+                PushApart(other);
+        }
+    }
+
+    // Entity.push(Entity), as the other entity takes this mob's push: both move apart along the axis they're furthest
+    // apart on, by up to 0.05 a tick, unless ridden or unpushable.
+    private void PushApart(Entity other)
+    {
+        var dx = Position.X - other.Position.X;
+        var dz = Position.Z - other.Position.Z;
+        var furthest = Math.Max(Math.Abs(dx), Math.Abs(dz));
+        if (furthest < 0.01f)
+            return;
+
+        furthest = Math.Sqrt(furthest);
+        dx /= furthest;
+        dz /= furthest;
+        var scale = Math.Min(1.0, 1.0 / furthest);
+        dx *= scale;
+        dz *= scale;
+        dx *= 0.05f;
+        dz *= 0.05f;
+        if (other is Mob mob && mob.Passengers.Count == 0 && mob.IsPushable)
+            mob.Motion += new VectorD(-dx, 0, -dz);
+        if (Passengers.Count == 0 && IsPushable)
+            Motion += new VectorD(dx, 0, dz);
     }
 
     // LivingEntity.aiStep, before the mob thinks: what's left of a move slower than 0.003 a tick on an axis stops.
@@ -1364,10 +1435,19 @@ public partial class Mob : IMob
     // LivingEntity.tick turns the head and body after the move; a mob counts as moving past 0.0005 blocks across.
     private void TickBodyRotation(VectorD tickStart)
     {
+        if (!TurnsBody)
+            return;
+
         var x = Position.X - tickStart.X;
         var z = Position.Z - tickStart.Z;
         LookControl.TickBody(x * x + z * z > 2.5000003E-7F);
     }
+
+    /// <summary>
+    /// Whether the mob's body turns after its move this tick, as a species' own body rotation control decides it
+    /// (vanilla's camel keeps its body still while it sits or changes pose).
+    /// </summary>
+    private protected virtual bool TurnsBody => true;
 
     private void SynchronizeMovement(VectorD oldPosition)
     {
@@ -1671,6 +1751,7 @@ public partial class Mob : IMob
         await OnHurtAsync(source);
         if (Alive && !absorbedByEquipment)
             PlayMobSound("hurt");
+        OnHurtFinished();
         SynchronizeMetadata();
         if (Alive)
             return;

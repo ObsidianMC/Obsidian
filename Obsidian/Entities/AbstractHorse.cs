@@ -86,6 +86,9 @@ public class AbstractHorse : Animal, IRideable
     /// <summary>Vanilla's <c>canPerformRearing</c>: whether the horse rears up.</summary>
     protected internal virtual bool CanPerformRearing => true;
 
+    // Vanilla's AbstractHorse.isPushable: a horse no one rides, whatever else LivingEntity's would ask.
+    internal override bool IsPushable => Passengers.Count == 0;
+
     // Vanilla's AbstractHorse.isImmobile: a grazing or rearing horse skips its AI step.
     private protected override bool Immobile => IsEating || IsStanding;
 
@@ -117,6 +120,14 @@ public class AbstractHorse : Animal, IRideable
 
     private static bool IsTemptItem(ItemStack? item) =>
         item is { Count: > 0 } && TagsRegistry.Item.HorseTemptItems.Entries.Contains(item.Holder.Id);
+
+    // Vanilla's AbstractHorse.hurtServer: after one hit in three, drawn from the mob's random, a horse that can rear
+    // stands up for 20 ticks (standIfPossible).
+    private protected override void OnHurtFinished()
+    {
+        if (Random.Next(3) == 0 && CanPerformRearing)
+            Stand(20);
+    }
 
     /// <summary>Vanilla's <c>setStanding</c>: the horse stops grazing and rears for the given ticks.</summary>
     internal void Stand(int ticks)
@@ -299,7 +310,10 @@ public class AbstractHorse : Animal, IRideable
         return Terrain.GetBlock(below)?.RegistryId == BlockIds.GrassBlock;
     }
 
-    private void TickRider()
+    /// <summary>
+    /// The riding step of the horse's tick: taming an untamed horse's rider, or a saddled horse's steering.
+    /// </summary>
+    private protected virtual void TickRider()
     {
         if (Rider == null)
             return;
