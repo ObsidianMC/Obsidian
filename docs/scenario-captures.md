@@ -1750,16 +1750,26 @@ script records it:
 
 Each scenario builds the camel oracle's sand floor (without water), its armadillo (entity ID 2000, built, placed and
 finalized as the camel oracle's camel is, at game time 1000) and its survival player (ID 2001), which is in the
-level's player list and entity storage and never ticks. No scenario has actors, a baby or a bred child. An armadillo's
-rows record the camel oracle's 13 memories and then `danger_detected_recently`, and an `armadillo` object in place of
-`camel`: its `state`, `stateTicks` (vanilla's `inStateTicks`), `age` and `inLove`. Actors carry `lastPoseTick` only
-when they are camels.
+level's player list and entity storage and never ticks. One scenario has an armadillo actor; none has a baby or a bred
+child. Vanilla's constructor draws the first scute time right after it builds the brain, so the capture draws it again
+from the seeded random after rebuilding the brain, and the construction draws end with it. An armadillo's rows record
+the camel oracle's 13 memories and then `danger_detected_recently`, and an `armadillo` object in place of `camel`: its
+`state`, `stateTicks` (vanilla's `inStateTicks`), `age`, `inLove` and `scuteTime`. A reload's row also has
+`savedState` and `loadedState`: the `state` and `scute_time` of the old armadillo's save and of the new one's save
+after loading, encoded as `saved` is. Actors carry `lastPoseTick` only when they are camels.
+
+Before the first tick and after the last, the capture checks that the level's entity query, which the nearest-living
+scans use, finds the player and every mob, and fails without writing the fixture if it doesn't.
 
 Actions, besides the camel oracle's `empty_hand`, `hit` and `reload`: `spider_eye` sets the player's main hand;
 `sprint` and `walk` set and clear its sprinting flag, which it keeps, as it never ticks; `approach` moves it to
-`[4.5,61,0.5]` and `retreat` to `[20.5,61,0.5]`, outside the armadillo's 16-block follow range.
+`[4.5,61,0.5]` and `retreat` to `[20.5,61,0.5]`, outside the armadillo's 16-block follow range; `burn` hurts the
+armadillo for 1 with `on_fire` damage; `die` sets the player's health to 0; `brush` puts a brush in the player's main
+hand and has it interact with the armadillo; `love_self` and `love_actors` put the armadillo, or the actors, in love
+from the player; `reload_danger` is a reload whose save gets a `danger_detected_recently` memory with no `ttl` before
+the load.
 
-The four scenarios:
+The eight scenarios:
 
 - `armadillo_sprinting_player_stale_scan`, seed 201, level seed 2011, 400 ticks: the player sprints at
   `[20.5,61,0.5]` from tick 1 and comes near at 30. The scare sensor finds it only after the nearest-living scan at
@@ -1773,11 +1783,27 @@ The four scenarios:
 - `armadillo_retreating_sprinter`, seed 204, level seed 2041, 200 ticks: the player sprints at `[4.5,61,0.5]` from
   tick 1 and retreats at 60, out of the follow range; the next nearest-living scan, at tick 61, drops it, and the
   danger runs out.
+- `armadillo_zero_damage_hits`, seed 205, level seed 2051, 280 ticks, the player at `[3.5,61,0.5]`: a hit at tick 20
+  rolls the armadillo up; a second at 50, once the hurt cooldown is over, takes nothing from the scared armadillo but
+  still refreshes its danger, with the reduced hurt sound; a fire hit at 170 also takes nothing and rolls it out,
+  and after it starts to roll back up at 171 it rolls out again at 176.
+- `armadillo_permanent_danger_and_brush`, seed 206, level seed 2061, 200 ticks, the player at `[3.5,61,0.5]`: a brush
+  at tick 20 (the brush sound at pitch 1, no mob draws), then a `reload_danger` at 60, after which the armadillo rolls
+  up and stays scared.
+- `armadillo_dead_attacker`, seed 207, level seed 2071, 200 ticks, the player at `[3.5,61,0.5]`: a hit at tick 20 and
+  the player's death at 25; the dead attacker no longer scares the armadillo, though the last scan still lists it,
+  so the danger from the hit runs out and it unrolls at 73.
+- `armadillo_love_runs_out`, seed 208, level seed 2081, 700 ticks, the player at `[20.5,61,0.5]` and an armadillo actor
+  (ID 2002, seed 209, gate seed 20907) at `[3.5,61,0.5]`: the armadillo falls in love at tick 1 and the actor at 560;
+  they walk to each other with a close-enough distance of 1, and the courtship stops at 601, when the armadillo's love
+  runs out, before they breed.
 
-`ArmadilloBrainReplay.ReplaysCapturedVanillaArmadilloTicks` builds the same floor, armadillo and player as
-`CamelBrainReplay` does, spawns the armadillo through the level's spawn path and reloads it through `EntityNbt`. It
-compares the construction and spawn draws, every field of every tick, and each `saved` and `loaded` compound as parsed
-NBT, each of which it also loads into a new armadillo and checks saves back equal. It leaves out two known gaps by
-name: step sounds and their draws ([mob step sounds](known-gaps/mob-step-sounds.md)) and sounds beyond vanilla's
-hearing range ([camels](known-gaps/camels.md)). What the cases don't reach is in
+`ArmadilloBrainReplay.ReplaysCapturedVanillaArmadilloTicks` builds the same floor, armadillo, actors and player as
+`CamelBrainReplay` does, spawns the armadillos through the level's spawn path and reloads the observed one through
+`EntityNbt`. It compares the construction and spawn draws, every field of every tick, and each `saved`, `loaded`,
+`savedState` and `loadedState` compound as parsed NBT; each `saved` and `loaded` Brain compound it also loads into a
+new armadillo and checks saves back equal. An armadillo Obsidian breeds shows in `born` as a
+difference. It leaves out two known gaps by name: step sounds and their draws ([mob step
+sounds](known-gaps/mob-step-sounds.md)) and sounds beyond vanilla's hearing range ([camels](known-gaps/camels.md)). What
+the cases don't reach is in
 [armadillos](known-gaps/armadillos.md).

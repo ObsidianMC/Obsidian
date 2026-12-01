@@ -672,11 +672,12 @@ internal sealed class RandomLookAroundBehavior(int minInterval, int maxInterval,
 
 /// <summary>
 /// Vanilla's <c>AnimalMakeLove</c>: an animal in love finds the nearest visible partner of a type it can mate with,
-/// and the two lock gazes and walk to each other. Between 60 and 109 ticks later, a time drawn from the mob's random,
-/// the pair breeds once within 3 blocks; it stops if either panics, the partner can't mate or goes out of sight, or
-/// that time passes.
+/// and the two lock gazes and walk to each other, each stopping within <paramref name="closeEnoughDistance"/> blocks of
+/// the other (vanilla's default of 2 unless a species names another). Between 60 and 109 ticks later, a time drawn from
+/// the mob's random, the pair breeds once within 3 blocks; it stops if either panics, this animal falls out of love,
+/// the partner can't mate or goes out of sight, or that time passes.
 /// </summary>
-internal sealed class AnimalMakeLoveBehavior(EntityType partnerType) : TimedBehavior(
+internal sealed class AnimalMakeLoveBehavior(EntityType partnerType, int closeEnoughDistance = 2) : TimedBehavior(
     "animal_make_love",
     [
         (VanillaMemories.VisibleMobs, MemoryState.Present),
@@ -690,8 +691,6 @@ internal sealed class AnimalMakeLoveBehavior(EntityType partnerType) : TimedBeha
 {
     private const float Speed = 1.0f;
 
-    private const int CloseEnoughDistance = 2;
-
     private long spawnChildAt;
 
     protected override bool CanStart(in BrainContext context) =>
@@ -703,7 +702,7 @@ internal sealed class AnimalMakeLoveBehavior(EntityType partnerType) : TimedBeha
         var partner = this.FindPartner(context, animal)!;
         animal.MemoryStore.Set(VanillaMemories.BreedTarget, partner);
         partner.MemoryStore.Set(VanillaMemories.BreedTarget, animal);
-        AnimalBehaviors.LockGazeAndWalkToEachOther(animal, partner, Speed, CloseEnoughDistance);
+        AnimalBehaviors.LockGazeAndWalkToEachOther(animal, partner, Speed, closeEnoughDistance);
         this.spawnChildAt = context.GameTime + 60 + animal.Random.Next(50);
     }
 
@@ -712,7 +711,9 @@ internal sealed class AnimalMakeLoveBehavior(EntityType partnerType) : TimedBeha
         if (Partner(context) is not Animal partner || context.Mob is not Animal animal)
             return false;
 
+        // Vanilla's canMate also asks that this animal is still in love.
         return Present(animal, partner)
+            && animal.LoveTicks > 0
             && animal.CanMateWith(partner)
             && context.Memories.TryGet(VanillaMemories.VisibleMobs, out var visible)
             && visible.Contains(partner)
@@ -727,7 +728,7 @@ internal sealed class AnimalMakeLoveBehavior(EntityType partnerType) : TimedBeha
         if (Partner(context) is not Animal partner || !Present(animal, partner))
             return;
 
-        AnimalBehaviors.LockGazeAndWalkToEachOther(animal, partner, Speed, CloseEnoughDistance);
+        AnimalBehaviors.LockGazeAndWalkToEachOther(animal, partner, Speed, closeEnoughDistance);
         if ((partner.Position - animal.Position).MagnitudeSquared() >= 9 || context.GameTime < this.spawnChildAt)
             return;
 

@@ -63,14 +63,18 @@ public sealed partial class Armadillo : FarmAnimal
 
     private int scuteTime;
 
+    // Whether the armadillo is being loaded from a save, which gives it its scute time.
+    private bool restoring;
+
     public Armadillo()
     {
         Type = EntityType.Armadillo;
-        // Vanilla's constructor draws the first scute drop's time, after the brain's sensor delays.
-        scuteTime = PickNextScuteDropTime();
     }
 
     protected override string? SoundName => "armadillo";
+
+    /// <summary>Vanilla's <c>scuteTime</c>: ticks until the armadillo next sheds a scute.</summary>
+    internal int ScuteTime => scuteTime;
 
     internal ArmadilloState State { get; private set; }
 
@@ -121,11 +125,28 @@ public sealed partial class Armadillo : FarmAnimal
         return default;
     }
 
-    // Vanilla's armadillo has no goals: its brain (ArmadilloAi) runs it, and its navigation floats.
+    // Vanilla's armadillo has no goals: its brain (ArmadilloAi) runs it, and its navigation floats. Vanilla's
+    // constructor draws the first scute time from the mob's random after the brain's sensor delays; a loaded armadillo
+    // reads its own instead.
     protected override void ConfigureAi(IAiBuilder ai)
     {
         NavigationBackend.CanFloat = true;
         Brain = ArmadilloAi.CreateBrain(this);
+        if (!restoring)
+            scuteTime = PickNextScuteDropTime();
+    }
+
+    internal override void ReadNbt(NbtCompound tag)
+    {
+        restoring = true;
+        try
+        {
+            base.ReadNbt(tag);
+        }
+        finally
+        {
+            restoring = false;
+        }
     }
 
     // Vanilla's Armadillo.customServerAiStep: the brain and its activity, then the scute countdown, which drops a scute
@@ -138,6 +159,9 @@ public sealed partial class Armadillo : FarmAnimal
 
         DropItem(ItemsRegistry.ArmadilloScute);
         PlayMobSound("scute_drop");
+        if (Level is AbstractLevel level)
+            level.EmitGameEvent(MobGameEvent.EntityPlace, Position, this);
+
         scuteTime = PickNextScuteDropTime();
     }
 
@@ -219,7 +243,8 @@ public sealed partial class Armadillo : FarmAnimal
         if (CombatEffects.IsUndead(entity.Type))
             return true;
 
-        if (ReferenceEquals(LastAttacker, entity) && AiTick - LastHurtTick <= 100)
+        // Vanilla forgets an attacker that has died (LivingEntity.baseTick), so only a living one still scares it.
+        if (ReferenceEquals(LastAttacker, entity) && entity.Alive && AiTick - LastHurtTick <= 100)
             return true;
 
         return entity is IPlayer player
@@ -227,9 +252,8 @@ public sealed partial class Armadillo : FarmAnimal
             && (player.Sprinting || player.Vehicle is not null);
     }
 
-    // Vanilla's Armadillo.hurtServer: a scared armadillo takes (damage - 1) / 2.
-    public override ValueTask DamageAsync(IEntity source, float amount = 1) =>
-        base.DamageAsync(source, IsScared ? (amount - 1) / 2 : amount);
+    // Vanilla's Armadillo.hurtServer: a scared armadillo takes (damage - 1) / 2, so a 1-point hit takes nothing.
+    private protected override float ReduceIncomingDamage(float amount) => IsScared ? (amount - 1) / 2 : amount;
 
     // Vanilla's Armadillo.getHurtSound: a quieter hurt while scared.
     private protected override string HurtSoundKind => IsScared ? "hurt_reduced" : "hurt";
@@ -273,8 +297,12 @@ public sealed partial class Armadillo : FarmAnimal
         var item = hand == InteractionHand.OffHand ? player.GetOffHandItem() : player.GetHeldItem();
         if (!IsBaby && item is { Count: > 0, Holder.Id: ItemIds.Brush })
         {
+            // Vanilla's brushOffScute plays the brush at pitch 1, drawing nothing from the mob's random.
             DropItem(ItemsRegistry.ArmadilloScute);
-            PlayMobSound("brush");
+            PlaySound("minecraft:entity.armadillo.brush");
+            if (Level is AbstractLevel level)
+                level.EmitGameEvent(MobGameEvent.EntityInteract, Position, this);
+
             await DamageInteractionToolAsync(player, hand, 16);
             return true;
         }
@@ -301,10 +329,15 @@ public sealed partial class Armadillo : FarmAnimal
     protected override void ReadAdditionalSave(NbtCompound tag)
     {
         SwitchToState(ArmadilloStates.FromSaveName(tag.TryGetTagValue<string>("state", out var state) ? state : null));
-        if (tag.TryGetNumber<int>("scute_time", out var ticks))
-            scuteTime = ticks;
 
-        // An older Obsidian save kept the danger as its own timer; it becomes the brain's danger memory, once.
+        // A save without one keeps a newly drawn time, as vanilla's constructor drew one.
+        scuteTime = tag.TryGetNumber<int>("scute_time", out var ticks) ? ticks : PickNextScuteDropTime();
+
+        // An older Obsidian save kept the danger as its own timer; it becomes the brain's danger memory, once. That tag
+        // and its state timer are consumed, so a later save doesn't bring them back: dropped from the tags the entity
+        // save carries over, and known to Mob.Persistence's saveFields, so its unknown-tag copy skips them too.
+        UnmodeledData.Remove("ObsidianScaredTicks");
+        UnmodeledData.Remove("ObsidianStateTicks");
         if (tag.TryGetNumber<long>("ObsidianScaredTicks", out var scared)
             && scared > 0
             && !MemoryStore.Has(VanillaMemories.DangerDetectedRecently))

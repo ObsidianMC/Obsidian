@@ -142,6 +142,13 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
         private readonly TickRandom levelRandom = new(input.GetProperty("levelSeed").GetInt64());
         private readonly SoundRandom soundRandom = new(root.GetProperty("soundSeed").GetInt64());
         private readonly Dictionary<IEntity, int> vanillaIds = new(ReferenceEqualityComparer.Instance);
+        private readonly List<Armadillo> actors = [];
+        private readonly List<TickRandom> actorRandoms = [];
+        private readonly HashSet<IEntity> known = new(ReferenceEqualityComparer.Instance);
+
+        // The level's tick list: the order the armadillos joined it. A reloaded one leaves it and its replacement
+        // joins at the end, as the capture's discard and addFreshEntity move it.
+        private readonly List<Armadillo> order = [];
         private Armadillo armadillo = null!;
         private Obsidian.Entities.Player player = null!;
         private List<TickRandom> gates = [];
@@ -166,10 +173,33 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
             Assert.True(this.world.TrySpawnEntity(this.armadillo));
             Compare(input.GetProperty("constructionDraws"), Draws(this.random), "construction draws", this.Differences);
             this.gates = SeedGates(this.armadillo, this.GateSeed);
+            this.known.Add(this.armadillo);
+            this.order.Add(this.armadillo);
+
+            // Actors are built and spawned after the observed armadillo, so their spawn draws follow its own.
+            if (input.TryGetProperty("actors", out var actorSpecs))
+            {
+                foreach (var spec in actorSpecs.EnumerateArray())
+                {
+                    this.SpawnActor(spec);
+                }
+            }
             Compare(input.GetProperty("spawnDraws"), Draws(this.levelRandom), "spawn draws", this.Differences);
 
             this.player = AddPlayer(context, root, input.GetProperty("playerPosition"));
             this.world.SoundSeedRandom = this.soundRandom;
+        }
+
+        private void SpawnActor(JsonElement spec)
+        {
+            var actorRandom = new TickRandom(spec.GetProperty("seed").GetInt64());
+            var actor = Create(this.world, spec, spec.GetProperty("id").GetInt32(), actorRandom);
+            Assert.True(this.world.TrySpawnEntity(actor));
+            SeedGates(actor, spec.GetProperty("gateSeed").GetInt64());
+            this.actors.Add(actor);
+            this.actorRandoms.Add(actorRandom);
+            this.known.Add(actor);
+            this.order.Add(actor);
         }
 
         public async Task TickAsync(int tick)
@@ -188,10 +218,14 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
                     $"tick {tick}.actionDraws: vanilla={vanillaActionDraws}, Obsidian={this.random.Draws.Count}");
             }
 
-            // Where the armadillo and the player are as the tick begins, which the sound range exclusion hears from.
-            var heardFrom = new Dictionary<int, VectorD> { [this.armadillo.EntityId] = this.armadillo.Position };
+            // Where each armadillo and the player are as the tick begins, which the sound range exclusion hears from.
+            var heardFrom = this.order.ToDictionary(mob => mob.EntityId, mob => mob.Position);
             var listener = this.player.Position;
-            await this.armadillo.TickAsync();
+            foreach (var mob in (List<Armadillo>)[.. this.order])
+            {
+                if (!mob.IsRemoved)
+                    await mob.TickAsync();
+            }
 
             // A step sound vanilla played after Obsidian's last draw of the tick is skipped now.
             this.soundRandom.FinishTick();
@@ -221,14 +255,15 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
         {
             foreach (var action in Actions(input, tick))
             {
-                if (action == "reload")
-                    await this.ReloadAsync(expected, $"tick {tick}");
+                if (action is "reload" or "reload_danger")
+                    await this.ReloadAsync(expected, $"tick {tick}", permanentDanger: action == "reload_danger");
                 else
                     await this.ActAsync(action);
             }
 
             if (expected.Remove("saved"))
                 this.Differences.Add($"tick {tick}.saved: vanilla reloaded, Obsidian didn't");
+            expected.Remove("savedState");
         }
 
         private async ValueTask ActAsync(string kind)
@@ -258,33 +293,112 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
                 case "retreat":
                     this.player.Position = new VectorD(20.5, 61, 0.5);
                     break;
+                case "burn":
+                    // A burning tick's damage, as Living deals it.
+                    await this.armadillo.DamageCombatAsync(this.armadillo, 1, CombatDamageKind.Fire);
+                    break;
+                case "die":
+                    this.player.Health = 0;
+                    break;
+                case "brush":
+                    this.player.Inventory.SetItem(
+                        this.player.CurrentHeldItemSlot,
+                        ItemsRegistry.GetSingleItem(ItemsRegistry.Brush));
+                    await this.armadillo.InteractAsync(this.player, InteractionHand.MainHand);
+                    break;
+                case "love_self":
+                    FallInLove(this.armadillo);
+                    break;
+                case "love_actors":
+                    foreach (var actor in this.actors)
+                    {
+                        FallInLove(actor);
+                    }
+                    break;
                 default:
                     throw new InvalidDataException($"Unknown captured tick action {kind}");
             }
+        }
+
+        // Vanilla's setInLove: 600 ticks in love, and the hearts show.
+        private static void FallInLove(Armadillo animal)
+        {
+            animal.LoveTicks = 600;
+            animal.SendEntityEvent(18);
         }
 
         // A reload as the capture makes one, through the server's entity save and load: the armadillo is saved whole
         // and its Brain compound compared with vanilla's. A new armadillo, given the scenario's random before it loads
         // as the capture gives vanilla's, loads the save, which builds its brain again (drawing the sensor delays) and
         // loads the saved memories; its own save's Brain compound is compared with vanilla's, and it takes the old
-        // armadillo's id and place in the level as a chunk load spawns it.
-        private async Task ReloadAsync(JsonObject expected, string field)
+        // armadillo's id and place in the level as a chunk load spawns it. The state and scute time each save holds
+        // are compared too. With permanentDanger, the save's brain gets a danger memory with no time to live before
+        // the load, as the capture's reload_danger gives vanilla's.
+        private async Task ReloadAsync(JsonObject expected, string field, bool permanentDanger)
         {
             var tag = Assert.IsType<NbtCompound>(EntityNbt.Save(this.armadillo));
             this.CompareSaved(expected, "saved", Assert.IsType<NbtCompound>(tag["Brain"]), field);
+            this.CompareSaved(expected, "savedState", StateOf(tag), field);
+            if (permanentDanger)
+                AddPermanentDanger(Assert.IsType<NbtCompound>(tag["Brain"]));
 
             var fresh = Assert.IsType<Armadillo>(EntitySpawner.Create(EntityType.Armadillo, this.world));
             fresh.Type = EntityType.Armadillo;
             SetRandom(fresh, this.random);
             Assert.Same(fresh, Restore.Invoke(null, [fresh, tag]));
             fresh.EntityId = this.armadillo.EntityId;
-            var loaded = Assert.IsType<NbtCompound>(EntityNbt.Save(fresh)!["Brain"]);
-            this.CompareSaved(expected, "loaded", loaded, field);
+            var freshTag = EntityNbt.Save(fresh)!;
+            this.CompareSaved(expected, "loaded", Assert.IsType<NbtCompound>(freshTag["Brain"]), field);
+            this.CompareSaved(expected, "loadedState", StateOf(freshTag), field);
 
             await this.armadillo.RemoveAsync();
             Assert.True(this.world.TrySpawnEntity(fresh));
+            this.order.Remove(this.armadillo);
+            this.known.Remove(this.armadillo);
+            this.order.Add(fresh);
+            this.known.Add(fresh);
             this.armadillo = fresh;
             this.gates = SeedGates(fresh, this.GateSeed);
+        }
+
+        // A save's state and scute time, as the capture's savedState and loadedState hold them.
+        private static NbtCompound StateOf(NbtCompound tag)
+        {
+            var state = new NbtCompound();
+            foreach (var key in (string[])["state", "scute_time"])
+            {
+                if (tag.TryGetTag(key, out var child))
+                    state.Add(child);
+            }
+            return state;
+        }
+
+        // The capture's reload_danger: a danger_detected_recently memory with no ttl.
+        private static void AddPermanentDanger(NbtCompound brain)
+        {
+            if (!brain.TryGetTag<NbtCompound>("memories", out var memories))
+            {
+                memories = new NbtCompound("memories");
+                brain.Add(memories);
+            }
+            memories.Remove("minecraft:danger_detected_recently");
+            memories.Add(new NbtCompound("minecraft:danger_detected_recently") { new NbtTag<bool>("value", true) });
+        }
+
+        // Any armadillo bred this tick, by id. No scenario breeds one, so a child Obsidian breeds shows as a
+        // difference rather than joining the actors.
+        private JsonArray Born()
+        {
+            var born = new JsonArray();
+            foreach (var entity in this.world.GetEntitiesInRange(VectorD.Zero, 200))
+            {
+                if (entity is Armadillo child && !this.known.Contains(child))
+                {
+                    this.known.Add(child);
+                    born.Add(child.EntityId);
+                }
+            }
+            return born;
         }
 
         // A Brain compound saved on a reload, compared with vanilla's in the row as parsed NBT.
@@ -305,7 +419,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
         {
             var actual = ObserveMob(this.armadillo, this.player, this.vanillaIds);
             actual["armadillo"] = ObserveArmadillo(this.armadillo);
-            actual["actors"] = new JsonArray();
+            actual["actors"] = ObserveActors(this.actors, this.actorRandoms, this.vanillaIds);
             actual["tick"] = tick;
             actual["randomDraws"] = Draws(this.random);
             actual["nextRandom"] = this.random.Peek();
@@ -319,7 +433,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
             actual["soundRandomDraws"] = new JsonArray([.. this.soundRandom.Draws
                 .Select(draw => (JsonNode)new JsonArray(draw[0], draw[1]))]);
             actual["sounds"] = Sounds(this.Client, heardFrom, listener);
-            actual["born"] = new JsonArray();
+            actual["born"] = this.Born();
             actual["events"] = this.Events();
             actual["playerPosition"] = Vector(this.player.Position);
             return actual;
@@ -502,14 +616,38 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
         };
     }
 
-    // The armadillo's state, the ticks it has been in it, and its breeding state.
+    // The armadillo's state, the ticks it has been in it, its breeding state and its scute time.
     private static JsonObject ObserveArmadillo(Armadillo armadillo) => new()
     {
         ["state"] = armadillo.State.SaveName(),
         ["stateTicks"] = armadillo.StateTicks,
         ["age"] = armadillo.Age,
-        ["inLove"] = armadillo.LoveTicks
+        ["inLove"] = armadillo.LoveTicks,
+        ["scuteTime"] = armadillo.ScuteTime
     };
+
+    // Each actor's position, age, pose and random continuation, as the capture's rows hold them.
+    private static JsonArray ObserveActors(
+        List<Armadillo> actors,
+        List<TickRandom> randoms,
+        Dictionary<IEntity, int> ids)
+    {
+        var rows = new JsonArray();
+        for (var index = 0; index < actors.Count; index++)
+        {
+            var actor = actors[index];
+            rows.Add(new JsonObject
+            {
+                ["id"] = Id(actor, ids),
+                ["removed"] = actor.IsRemoved,
+                ["position"] = Vector(actor.Position),
+                ["age"] = actor.Age,
+                ["pose"] = actor.Pose.ToString().ToUpperInvariant(),
+                ["nextRandom"] = randoms[index].Peek()
+            });
+        }
+        return rows;
+    }
 
     private static int Id(IEntity entity, Dictionary<IEntity, int> ids) =>
         ids.TryGetValue(entity, out var id) ? id : entity.EntityId;

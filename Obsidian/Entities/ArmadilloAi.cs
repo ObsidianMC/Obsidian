@@ -93,7 +93,7 @@ internal static class ArmadilloAi
             BrainActivity.Idle,
             [
                 (0, AnimalBehaviors.LookAtSometimes(EntityType.Player, 6, 30, 60)),
-                (1, new AnimalMakeLoveBehavior(EntityType.Armadillo)),
+                (1, new AnimalMakeLoveBehavior(EntityType.Armadillo, closeEnoughDistance: 1)),
                 (2, followSomeone),
                 (3, new RandomLookAroundBehavior(150, 250, 30, 0, 0)),
                 (4, idleAbout),
@@ -181,7 +181,8 @@ internal sealed class ArmadilloBallUpBehavior() : TimedBehavior("armadillo_ball_
             return;
         }
 
-        var dangerTicks = context.Memories.GetTimeToLive(VanillaMemories.DangerDetectedRecently) ?? 0;
+        // A danger memory without a time to live (one a save gave none) never runs out, as vanilla's Long.MAX_VALUE.
+        var dangerTicks = context.Memories.GetTimeToLive(VanillaMemories.DangerDetectedRecently) ?? long.MaxValue;
         var dangerIsAround = dangerTicks > DangerThreshold;
         if (dangerIsAround != this.dangerWasAround)
             this.nextPeekTimer = PickNextPeekTimer(armadillo);

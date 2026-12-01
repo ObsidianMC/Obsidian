@@ -1664,6 +1664,13 @@ public partial class Mob : IMob
     }
 
     /// <summary>
+    /// The species' reduction of a hit's damage before the hurt cooldown, as vanilla's overrides of <c>hurtServer</c>
+    /// make it: the damage it takes, which may be zero.
+    /// </summary>
+    /// <param name="amount">The hit's damage, more than zero.</param>
+    private protected virtual float ReduceIncomingDamage(float amount) => amount;
+
+    /// <summary>
     /// The species' step as a hit's damage is taken, as vanilla's overrides of <c>actuallyHurt</c> act: once the hit
     /// has committed, before its knockback, the attacker's memory and the hurt sound.
     /// </summary>
@@ -1724,6 +1731,11 @@ public partial class Mob : IMob
         amount = filtered;
         if (!float.IsFinite(amount) || amount <= 0 || IsRemoved || !Alive)
             return;
+
+        // The species' own reduction, as vanilla's overrides of hurtServer make before the hurt cooldown. A hit it
+        // leaves nothing of still goes through the cooldown and commits, as vanilla's actuallyHurt then runs with no
+        // damage.
+        amount = Math.Max(ReduceIncomingDamage(amount), 0);
 
         // A plugin's hook may have suspended the hit while the mob travelled: then it changes nothing.
         if (!IsStillHitIn(level, source))

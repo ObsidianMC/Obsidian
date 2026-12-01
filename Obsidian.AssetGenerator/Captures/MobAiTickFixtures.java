@@ -1104,6 +1104,7 @@ public final class MobAiTickFixtures {
             var order = new ArrayList<Mob>();
             order.add(mob);
             order.addAll(actors);
+            requireVisible(level, player, order, "before the first tick");
 
             var soundRandom = new SoundSeedRandom(root.get("soundSeed").getAsLong());
             set(level, "soundSeedGenerator", soundRandom);
@@ -1121,18 +1122,21 @@ public final class MobAiTickFixtures {
                 setTime(level, start + tick);
                 String saved = null;
                 String loaded = null;
+                String savedState = null;
+                String loadedState = null;
                 for (var entry : input.getAsJsonArray("actions")) {
                     var action = entry.getAsJsonObject();
                     if (action.get("tick").getAsInt() != tick) {
                         continue;
                     }
                     var kind = action.get("kind").getAsString();
-                    if (kind.equals("reload") || kind.equals("reload_extras")) {
+                    if (kind.equals("reload") || kind.equals("reload_extras") || kind.equals("reload_danger")) {
                         // A row holds one reload's compounds.
                         if (saved != null) {
                             throw new IllegalArgumentException("Two reloads at tick " + tick);
                         }
-                        var reloaded = reload(level, mob, random, kind.equals("reload_extras"));
+                        var reloaded = reload(level, mob, random, kind.equals("reload_extras"),
+                            kind.equals("reload_danger"));
                         known.remove(mob);
                         order.remove(mob);
                         mob = reloaded;
@@ -1140,6 +1144,8 @@ public final class MobAiTickFixtures {
                         order.add(mob);
                         saved = lastSave;
                         loaded = lastLoad;
+                        savedState = lastSaveState;
+                        loadedState = lastLoadState;
                         gates = seedGates(mob, input.get("gateSeed").getAsLong());
                     } else {
                         act(level, mob, actors, player, kind);
@@ -1198,8 +1204,13 @@ public final class MobAiTickFixtures {
                     row.addProperty("saved", saved);
                     row.addProperty("loaded", loaded);
                 }
+                if (savedState != null) {
+                    row.addProperty("savedState", savedState);
+                    row.addProperty("loadedState", loadedState);
+                }
                 observations.add(row);
             }
+            requireVisible(level, player, order, "after the last tick");
             input.add("observations", observations);
 
             player.stopRiding();
@@ -1246,6 +1257,11 @@ public final class MobAiTickFixtures {
         private static String lastSave;
         private static String lastLoad;
 
+        // The last reload's armadillo state and scute time, as the old armadillo saved them and as the new one saves
+        // them right after loading; null for other mobs.
+        private static String lastSaveState;
+        private static String lastLoadState;
+
         /*
          * A reload as a chunk load makes one: the mob is saved whole, and a new mob of its type, given the scenario's
          * random before it loads, loads the save, which builds its brain again from the saved Brain compound (drawing
@@ -1254,12 +1270,28 @@ public final class MobAiTickFixtures {
          * doesn't have, before the load.
          */
         private static Mob reload(ServerLevel level, Mob mob, TickRandom random, boolean extras) {
+            return reload(level, mob, random, extras, false);
+        }
+
+        // With permanentDanger, the save's brain also gets a danger_detected_recently memory with no time to live
+        // before the load, as a save may hold one.
+        private static Mob reload(ServerLevel level, Mob mob, TickRandom random, boolean extras,
+            boolean permanentDanger) {
             var output = net.minecraft.world.level.storage.TagValueOutput.createWithContext(
                 net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess());
             mob.saveWithoutId(output);
             var tag = output.buildResult();
             var brain = tag.getCompoundOrEmpty("Brain");
             lastSave = encode(brain);
+            lastSaveState = armadilloState(mob, tag);
+            if (permanentDanger) {
+                var memories = brain.getCompoundOrEmpty("memories");
+                var danger = new net.minecraft.nbt.CompoundTag();
+                danger.putBoolean("value", true);
+                memories.put("minecraft:danger_detected_recently", danger);
+                brain.put("memories", memories);
+                tag.put("Brain", brain);
+            }
             if (extras) {
                 var memories = brain.getCompoundOrEmpty("memories");
                 var gaze = new net.minecraft.nbt.CompoundTag();
@@ -1281,10 +1313,23 @@ public final class MobAiTickFixtures {
             var reloaded = net.minecraft.world.level.storage.TagValueOutput.createWithContext(
                 net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess());
             fresh.saveWithoutId(reloaded);
-            lastLoad = encode(reloaded.buildResult().getCompoundOrEmpty("Brain"));
+            var reloadedTag = reloaded.buildResult();
+            lastLoad = encode(reloadedTag.getCompoundOrEmpty("Brain"));
+            lastLoadState = armadilloState(fresh, reloadedTag);
             mob.discard();
             level.addFreshEntity(fresh);
             return fresh;
+        }
+
+        // An armadillo save's state and scute_time, encoded; null for other mobs.
+        private static String armadilloState(Mob mob, net.minecraft.nbt.CompoundTag tag) {
+            if (!(mob instanceof net.minecraft.world.entity.animal.armadillo.Armadillo)) {
+                return null;
+            }
+            var state = new net.minecraft.nbt.CompoundTag();
+            state.put("state", tag.get("state"));
+            state.put("scute_time", tag.get("scute_time"));
+            return encode(state);
         }
 
         // A compound as base64 of an unnamed root compound in NBT's binary form, as BrainMobTicks.save writes one.
@@ -1307,7 +1352,23 @@ public final class MobAiTickFixtures {
             mob.setUUID(net.minecraft.util.Mth.createInsecureUUID(random));
             mob.setYRot(random.nextFloat() * (float)(Math.PI * 2));
             BrainMobTicks.rebuildBrain(mob, Brain.Packed.EMPTY);
+            if (mob instanceof net.minecraft.world.entity.animal.armadillo.Armadillo) {
+                // Vanilla's constructor draws the first scute time right after it builds the brain, so it's drawn
+                // again here from the seeded random, after the sensor delays.
+                set(mob, "scuteTime", callPickNextScuteDropTime(mob));
+            }
             return mob;
+        }
+
+        private static int callPickNextScuteDropTime(Mob mob) {
+            try {
+                var pick = net.minecraft.world.entity.animal.armadillo.Armadillo.class
+                    .getDeclaredMethod("pickNextScuteDropTime");
+                pick.setAccessible(true);
+                return (int)pick.invoke(mob);
+            } catch (ReflectiveOperationException error) {
+                throw new RuntimeException(error);
+            }
         }
 
         private static void place(Mob mob, JsonArray position) {
@@ -1390,6 +1451,19 @@ public final class MobAiTickFixtures {
                 case "walk" -> player.setSprinting(false);
                 case "approach" -> player.setPos(4.5, 61, 0.5);
                 case "retreat" -> player.setPos(20.5, 61, 0.5);
+                case "burn" -> mob.hurtServer(level, mob.damageSources().onFire(), 1);
+                case "die" -> player.setHealth(0);
+                case "brush" -> {
+                    player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BRUSH));
+                    mob.interact(player, net.minecraft.world.InteractionHand.MAIN_HAND,
+                        new net.minecraft.world.phys.Vec3(mob.getX(), mob.getY(), mob.getZ()));
+                }
+                case "love_self" -> ((net.minecraft.world.entity.animal.Animal)mob).setInLove(player);
+                case "love_actors" -> {
+                    for (var actor : actors) {
+                        ((net.minecraft.world.entity.animal.Animal)actor).setInLove(player);
+                    }
+                }
                 case "empty_hand" -> player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
                 case "hit" -> mob.hurtServer(level, mob.damageSources().playerAttack(player), 1);
                 case "love" -> {
@@ -1454,7 +1528,26 @@ public final class MobAiTickFixtures {
             return row;
         }
 
-        // The armadillo's state, the ticks it has been in it, and its breeding state.
+        /*
+         * Fails the capture, before anything is written, unless the level's entity query finds the player and every
+         * mob around the arena. The mobs' nearest-living scans use that query: one earlier run recorded empty scans
+         * from the first tick, which a fixture must never keep.
+         */
+        private static void requireVisible(ServerLevel level, ServerPlayer player, java.util.List<Mob> mobs,
+            String when) {
+            var area = new net.minecraft.world.phys.AABB(-32, 40, -32, 32, 90, 32);
+            var found = level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, area, entity -> true);
+            var expected = new ArrayList<net.minecraft.world.entity.LivingEntity>(mobs);
+            expected.add(player);
+            for (var entity : expected) {
+                if (!found.contains(entity)) {
+                    throw new IllegalStateException("The level's entity query doesn't find " + entity
+                        + " " + when + "; it found " + found);
+                }
+            }
+        }
+
+        // The armadillo's state, the ticks it has been in it, its breeding state and its scute time.
         private static JsonObject observeArmadillo(Mob mob) {
             var armadillo = (net.minecraft.world.entity.animal.armadillo.Armadillo)mob;
             var row = new JsonObject();
@@ -1462,6 +1555,7 @@ public final class MobAiTickFixtures {
             row.addProperty("stateTicks", (Number)get(armadillo, "inStateTicks"));
             row.addProperty("age", armadillo.getAge());
             row.addProperty("inLove", (Number)get(armadillo, "inLove"));
+            row.addProperty("scuteTime", (Number)get(armadillo, "scuteTime"));
             return row;
         }
 
