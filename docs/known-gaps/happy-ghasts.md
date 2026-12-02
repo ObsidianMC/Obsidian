@@ -29,7 +29,10 @@ those captures:
 - **A set age grows the ghast up on its next tick.** Vanilla's `setAge` runs `adultGhastSetup` at once. Obsidian runs
   it at once only for the ghast's own aging; any other age change (a plugin's, which may be on another thread, or a
   feeding player's) is recorded, and the ghast grows up at the start of its next AI step, on its tick thread. A save in
-  between keeps the ghastling's brain memories.
+  between keeps the ghastling's brain memories. An age set to adult and back to a baby before the ghast's next tick
+  skips the brain reset that vanilla runs at the first crossing. Age writes from another thread aren't serialised with
+  the ghast's tick: one that lands while the tick grows the ghast up, or in the same tick as its own aging, can skip the
+  reset or apply it to a baby. Plugins that set the age from the ghast's tick thread avoid both.
 - **Mob sounds reach farther than vanilla's**, and step sounds aren't vanilla's. `HappyGhastBrainReplay` leaves these
   out as the camel replay does (its `SoundRange` and `StepSounds` exclusions; see [camels](camels.md) and
   [mob step sounds](mob-step-sounds.md)).
