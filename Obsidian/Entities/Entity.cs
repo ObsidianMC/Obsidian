@@ -335,8 +335,11 @@ public partial class Entity : IEquatable<Entity>, IEntity
             && rotation[0].TryGetNumber(out float yaw)
             && rotation[1].TryGetNumber(out float pitch))
         {
-            this.Yaw = yaw;
-            this.Pitch = pitch;
+            // Vanilla's setYRot and setXRot ignore a value that isn't finite, keeping the rotation the entity had.
+            if (float.IsFinite(yaw))
+                this.Yaw = yaw;
+            if (float.IsFinite(pitch))
+                this.Pitch = pitch;
         }
 
         if (tag.TryGetNumber<short>("Air", out var air))

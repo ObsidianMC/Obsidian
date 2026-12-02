@@ -1,3 +1,4 @@
+using System.Threading;
 using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.API.World.Generator.RandomSources;
@@ -122,20 +123,53 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
 
     private protected override void UpdateBrainActivity(MobBrain brain) => HappyGhastAi.UpdateActivity(brain);
 
-    // Vanilla's ageBoundaryReached: growing up, whether by aging or a set age, runs adultGhastSetup. A ghastling's
-    // controls, navigation and goals already follow its age, so becoming a baby needs nothing more.
+    private const int NoGrowUp = 0;
+
+    private const int GrowUpInPlace = 1;
+
+    private const int GrowUpAndFit = 2;
+
+    // A grow-up the age hook recorded, which the ghast runs on its own tick: none, one without the box fit (the age
+    // crossed before its first tick) or one with it. A plugin may set the age from any thread.
+    private int pendingGrowUp;
+
+    // Vanilla's ageBoundaryReached: growing up, whether by aging or a set age, runs adultGhastSetup. The age may change
+    // on a plugin's thread while the ghast ticks, so the hook only records it; the ghast's tick runs it right after its
+    // own aging, or else at the start of its next AI step. A ghastling's controls, navigation and goals already follow
+    // its age, so becoming a baby needs nothing more.
     private protected override void AgeBoundaryReached()
     {
         base.AgeBoundaryReached();
-        if (!IsBaby && Level is AbstractLevel level && AiTick > 0)
-            GrowUp(level);
+        if (IsBaby)
+            return;
+
+        // Vanilla's refreshDimensions skips the fit on the entity's first tick, so whether it fits is decided now.
+        var growUp = AiTick > 0 ? GrowUpAndFit : GrowUpInPlace;
+        Volatile.Write(ref pendingGrowUp, growUp);
+    }
+
+    // Natural growth: AgeableMob's aging, on the ghast's own tick.
+    private protected override async ValueTask AfterTravelAsync()
+    {
+        await base.AfterTravelAsync();
+        RunPendingGrowUp();
+    }
+
+    // The grow-up the age hook recorded, if the ghast is still grown. It runs only on the ghast's tick, after its AI
+    // is set up. A ghast being spawned or loaded starts grown, so only becoming a baby crosses its age boundary then.
+    private void RunPendingGrowUp()
+    {
+        var growUp = Interlocked.Exchange(ref pendingGrowUp, NoGrowUp);
+        if (growUp == NoGrowUp || IsBaby || Level is not AbstractLevel level)
+            return;
+
+        GrowUp(level, growUp == GrowUpAndFit);
     }
 
     // Vanilla's adultGhastSetup: a new move control, look control and navigation, the adult's goals, and the brain
     // stopped and its memories emptied. Its goals never ran while it was a ghastling, so they start fresh as vanilla's
-    // new ones do. A ghast that hasn't ticked yet, being spawned or loaded, has nothing to reset, and vanilla's first
-    // tick doesn't fit a resized box either.
-    private void GrowUp(AbstractLevel level)
+    // new ones do. Only a grow-up after the ghast's first tick fits its box to the blocks.
+    private void GrowUp(AbstractLevel level, bool fit)
     {
         // Vanilla's refreshDimensions, as the age changes, moves the grown box to the nearest place it fits.
         var baby = new EntityDimension
@@ -144,8 +178,12 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
             Height = 4.0F * BabyScale * AttributeScale,
         };
         // The fitted spot may be in another region, which the entity's entry moves to first, as any move's does.
-        if (FreePositions.FitAfterGrowing(this, baby) is VectorD fitted && level.TryMoveEntity(this, Position, fitted))
+        if (fit
+            && FreePositions.FitAfterGrowing(this, baby) is VectorD fitted
+            && level.TryMoveEntity(this, Position, fitted))
+        {
             Position = fitted;
+        }
         BoundingBox = Dimension.CreateBBFromPosition(Position);
 
         NavigationBackend.Replace();
@@ -182,6 +220,8 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
 
     protected override async ValueTask TickMobAsync()
     {
+        // A grow-up from an age a plugin set since the last tick, on the tick thread.
+        RunPendingGrowUp();
         await base.TickMobAsync();
 
         // Vanilla's addPassenger and removePassenger, seen once the passengers have changed: a rider who isn't

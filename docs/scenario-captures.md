@@ -1831,7 +1831,8 @@ class, on the camel oracle's sand floor, player and tick loop:
 
 The happy ghast is built, finalized and ticked as the camel is, with its `baby` or `age` set after its finalization.
 Its rows observe the camel rows' 13 memories and `nearest_visible_player`, and in place of the camel's fields a
-`ghast` object: its `age`, its `home` (or null) and `homeRadius`. An actor's row has `lastPoseTick` only for a camel.
+`ghast` object: its `age`, its `home` (or null), `homeRadius` and `noGravity`, the saved flag its flying move control
+sets. An actor's row has `lastPoseTick` only for a camel.
 Besides the camel oracle's actions, `snowball` puts a snowball in the player's main hand and `spectator` puts the
 player in spectator mode, where the ghastling's player sensor no longer sees it.
 
@@ -1853,7 +1854,9 @@ The six scenarios, each with the ghastling at `[0.5,61,0.5]`:
   grows up at tick 50 while following; the adult's tempt goal then takes over, and it reloads at 90.
 
 `HappyGhastBrainReplay.ReplaysCapturedVanillaHappyGhastTicks` builds them as `CamelBrainReplay` builds the camels and
-compares the construction and spawn draws, every field of every tick and each `saved` and `loaded` compound. It
+compares the construction and spawn draws, every field of every tick and each `saved` and `loaded` compound. Its
+`born` list holds the mobs in the level that aren't the scenario's own, leaving out the ghast's reload replacement as
+the capture does. It
 leaves out two known gaps by name: step sounds and their draws ([mob step sounds](known-gaps/mob-step-sounds.md)) and
 sounds beyond vanilla's hearing range ([camels](known-gaps/camels.md)). What the cases don't reach is in
 [happy ghasts](known-gaps/happy-ghasts.md).
