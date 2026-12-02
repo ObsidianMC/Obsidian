@@ -10,11 +10,15 @@ internal static class FreePositions
     /// <summary>
     /// Where <paramref name="mob"/>'s feet go once its box has grown from <paramref name="previous"/> to its size now:
     /// first with its center free to move by the growth on each axis, or else, when it grew both wider and taller,
-    /// sideways only, checking the old height. Null when neither fits, and it stays put.
+    /// sideways only, checking the old height. Null when neither fits, or when the grown box is over 4 blocks on a side,
+    /// which vanilla's refreshDimensions never fits; it then stays put.
     /// </summary>
     public static VectorD? FitAfterGrowing(Mob mob, EntityDimension previous)
     {
         var grown = mob.Dimension;
+        if (grown.Width > 4.0F || grown.Height > 4.0F)
+            return null;
+
         var oldCenter = mob.Position + new VectorD(0, previous.Height / 2.0, 0);
         var widthDelta = Math.Max(0.0F, grown.Width - previous.Width) + 1.0E-6;
         var heightDelta = Math.Max(0.0F, grown.Height - previous.Height) + 1.0E-6;

@@ -1837,8 +1837,9 @@ player in spectator mode, where the ghastling's player sensor no longer sees it.
 
 The six scenarios, each with the ghastling at `[0.5,61,0.5]`:
 
-- `ghastling_stroll_and_panic`, seed 201, level seed 2011, 240 ticks: flying strolls and flights to what it looks at,
-  with the player at `[0.5,61,24.5]` out of following range, then a hit at tick 140 and panic in the air.
+- `ghastling_stroll_and_panic`, seed 201, level seed 2011, 240 ticks: flying strolls, with the player at
+  `[0.5,61,24.5]` out of following range, then a hit at tick 140 and panic in the air. No row has a look target, so
+  the stroll gate's other branch, a flight to what the ghastling looks at, isn't captured.
 - `ghastling_prefers_player_then_adult`, seed 202, level seed 2021, 320 ticks: the player at `[0.5,61,-6.5]` and an
   adult camel (ID 2002, seed 203) at `[10.5,61,0.5]`; the ghastling follows the player, and once the player turns
   spectator at tick 220, the camel.

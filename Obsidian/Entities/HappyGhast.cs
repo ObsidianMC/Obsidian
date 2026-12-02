@@ -143,7 +143,8 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
             Width = 4.0F * BabyScale * AttributeScale,
             Height = 4.0F * BabyScale * AttributeScale,
         };
-        if (FreePositions.FitAfterGrowing(this, baby) is VectorD fitted)
+        // The fitted spot may be in another region, which the entity's entry moves to first, as any move's does.
+        if (FreePositions.FitAfterGrowing(this, baby) is VectorD fitted && level.TryMoveEntity(this, Position, fitted))
             Position = fitted;
         BoundingBox = Dimension.CreateBBFromPosition(Position);
 
@@ -491,6 +492,9 @@ internal sealed class HappyGhastMoveControl(HappyGhast ghast, GhastlingMoveContr
             Wait();
             ghastling.Tick();
             Acceleration = ghastling.Acceleration;
+
+            // The navigator's stuck check reads the speed of the ghast's control.
+            Speed = ghastling.Speed;
             return;
         }
 
