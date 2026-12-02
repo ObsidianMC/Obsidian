@@ -489,6 +489,12 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         mob?.MoveControl.Stop();
     }
 
+    /// <summary>
+    /// Drops the destination and path and leaves the move control as it is, as vanilla's mob does when it swaps in
+    /// a new navigation (a happy ghast growing up).
+    /// </summary>
+    internal void Replace() => ClearRequest();
+
     // Plugin eviction must not reach a custom MoveControl.Stop override.
     internal void ClearForUnload()
     {

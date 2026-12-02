@@ -14,7 +14,32 @@ public class AgeableMob : PathfinderMob, IAgeable, IAgeLockable
 
     private bool legacyBaby;
 
-    public int Age { get; internal set; }
+    /// <summary>
+    /// The mob's age in ticks, below 0 while it's a baby. Crossing 0 either way reaches vanilla's age boundary
+    /// (<see cref="AgeBoundaryReached"/>), as vanilla's <c>setAge</c> does, whether the mob grows, a load sets its age
+    /// or a plugin makes it a baby or an adult.
+    /// </summary>
+    public int Age
+    {
+        get => age;
+        internal set
+        {
+            var wasBaby = age < 0;
+            age = value;
+            if (wasBaby != value < 0)
+                AgeBoundaryReached();
+        }
+    }
+
+    private int age;
+
+    /// <summary>
+    /// Vanilla's <c>ageBoundaryReached</c>: the mob's age just crossed 0, so it became a baby or grew up. It runs on the
+    /// thread that set the age, under no lock.
+    /// </summary>
+    private protected virtual void AgeBoundaryReached()
+    {
+    }
 
     /// <summary>
     /// Vanilla's <c>forcedAge</c>: the growth feeding forced on a baby, which it keeps as its age once it's grown, and

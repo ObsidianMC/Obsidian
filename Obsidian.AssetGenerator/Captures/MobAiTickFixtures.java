@@ -1040,6 +1040,15 @@ public final class MobAiTickFixtures {
         private static final java.util.List<MemoryModuleType<?>> ARMADILLO_OBSERVED = java.util.stream.Stream.concat(
             OBSERVED.stream(), java.util.stream.Stream.of(MemoryModuleType.DANGER_DETECTED_RECENTLY)).toList();
 
+        // A happy ghast's rows add the nearest visible player, which a ghastling follows before an adult.
+        private static final java.util.List<MemoryModuleType<?>> GHAST_OBSERVED;
+
+        static {
+            var ghastObserved = new ArrayList<MemoryModuleType<?>>(OBSERVED);
+            ghastObserved.add(MemoryModuleType.NEAREST_VISIBLE_PLAYER);
+            GHAST_OBSERVED = java.util.List.copyOf(ghastObserved);
+        }
+
         static void capture(ServerLevel level, JsonObject root, JsonObject input) {
             System.out.println("Capturing world mob ticks: " + input.get("name").getAsString());
             buildArena(level, input.has("shallowWater") && input.get("shallowWater").getAsBoolean());
@@ -1175,6 +1184,9 @@ public final class MobAiTickFixtures {
                 if (mob instanceof net.minecraft.world.entity.animal.armadillo.Armadillo) {
                     row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), ARMADILLO_OBSERVED));
                     row.add("armadillo", observeArmadillo(mob));
+                } else if (mob instanceof HappyGhast) {
+                    row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), GHAST_OBSERVED));
+                    row.add("ghast", observeGhast(mob));
                 } else {
                     row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), OBSERVED));
                     row.add("camel", observeCamel(mob));
@@ -1498,6 +1510,8 @@ public final class MobAiTickFixtures {
                     joinHerd(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.PUSH_OWN_TEAM);
                 case "team_always" ->
                     joinHerd(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.ALWAYS);
+                case "snowball" -> player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.SNOWBALL));
+                case "spectator" -> player.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
                 case "teams_never" ->
                     splitTeams(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.NEVER);
                 case "teams_push_own_team" ->
@@ -1565,6 +1579,18 @@ public final class MobAiTickFixtures {
             row.addProperty("dashing", camel.isDashing());
             row.addProperty("age", camel.getAge());
             row.addProperty("inLove", (Number)get(camel, "inLove"));
+            return row;
+        }
+
+        // A happy ghast's age, the home it keeps itself and its saved NoGravity flag, which its flying move control
+        // sets.
+        private static JsonObject observeGhast(Mob mob) {
+            var row = new JsonObject();
+            row.addProperty("age", ((net.minecraft.world.entity.AgeableMob)mob).getAge());
+            var home = mob.hasHome() ? mob.getHomePosition() : null;
+            row.add("home", home == null ? JsonNull.INSTANCE : vector(home.getX(), home.getY(), home.getZ()));
+            row.addProperty("homeRadius", mob.getHomeRadius());
+            row.addProperty("noGravity", mob.isNoGravity());
             return row;
         }
 

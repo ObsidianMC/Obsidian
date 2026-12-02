@@ -1819,3 +1819,44 @@ difference. It leaves out two known gaps by name: step sounds and their draws ([
 sounds](known-gaps/mob-step-sounds.md)) and sounds beyond vanilla's hearing range ([camels](known-gaps/camels.md)). What
 the cases don't reach is in
 [armadillos](known-gaps/armadillos.md).
+
+## Happy ghast brain oracle
+
+`happy_ghast_ticks.json` records whole vanilla 26.3 baby happy ghasts (ghastlings) through the same `WorldMobTicks`
+class, on the camel oracle's sand floor, player and tick loop:
+
+```powershell
+./Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -Fixture Obsidian.Tests/Assets/happy_ghast_ticks.json
+```
+
+The happy ghast is built, finalized and ticked as the camel is, with its `baby` or `age` set after its finalization.
+Its rows observe the camel rows' 13 memories and `nearest_visible_player`, and in place of the camel's fields a
+`ghast` object: its `age`, its `home` (or null), `homeRadius` and `noGravity`, the saved flag its flying move control
+sets. An actor's row has `lastPoseTick` only for a camel.
+Besides the camel oracle's actions, `snowball` puts a snowball in the player's main hand and `spectator` puts the
+player in spectator mode, where the ghastling's player sensor no longer sees it.
+
+The six scenarios, each with the ghastling at `[0.5,61,0.5]`:
+
+- `ghastling_stroll_and_panic`, seed 201, level seed 2011, 240 ticks: flying strolls, with the player at
+  `[0.5,61,24.5]` out of following range, then a hit at tick 140 and panic in the air. No row has a look target, so
+  the stroll gate's other branch, a flight to what the ghastling looks at, isn't captured.
+- `ghastling_prefers_player_then_adult`, seed 202, level seed 2021, 320 ticks: the player at `[0.5,61,-6.5]` and an
+  adult camel (ID 2002, seed 203) at `[10.5,61,0.5]`; the ghastling follows the player, and once the player turns
+  spectator at tick 220, the camel.
+- `ghastling_tempted`, seed 204, level seed 2041, 200 ticks: the player at `[0.5,61,-8.5]` holds a snowball from tick
+  20 to 120; the ghastling flies to the player's eyes.
+- `ghastling_grows_up`, seed 205, level seed 2051, 140 ticks, age -60: it grows up at tick 60 a little above the
+  floor, so the grown box drops onto it, and drifts on the input it last had as a ghastling.
+- `ghastling_reload`, seed 206, level seed 2061, 180 ticks: reloads at 40 (where its saved yaw of 360 loads as 0) and
+  100, and a hit at 70.
+- `ghastling_grows_up_tempted`, seed 207, level seed 2071, 120 ticks, age -50: tempted by a snowball from tick 10, it
+  grows up at tick 50 while following; the adult's tempt goal then takes over, and it reloads at 90.
+
+`HappyGhastBrainReplay.ReplaysCapturedVanillaHappyGhastTicks` builds them as `CamelBrainReplay` builds the camels and
+compares the construction and spawn draws, every field of every tick and each `saved` and `loaded` compound. Its
+`born` list holds the mobs in the level that aren't the scenario's own, leaving out the ghast's reload replacement as
+the capture does. It
+leaves out two known gaps by name: step sounds and their draws ([mob step sounds](known-gaps/mob-step-sounds.md)) and
+sounds beyond vanilla's hearing range ([camels](known-gaps/camels.md)). What the cases don't reach is in
+[happy ghasts](known-gaps/happy-ghasts.md).

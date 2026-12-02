@@ -1,6 +1,9 @@
+using System.Threading;
 using Obsidian.API.AI;
 using Obsidian.API.Inventory;
+using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
+using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
 using Obsidian.WorldData;
@@ -26,6 +29,9 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
     /// Vanilla's <c>isOnStillTimeout</c>: a player stands on the ghast or just got off it, so it holds still.
     /// </summary>
     internal bool OnStillTimeout => stillTimeout > 0;
+
+    /// <summary>Vanilla's <c>serverStillTimeout</c>: the ticks the ghast still holds still for.</summary>
+    internal int StillTimeout => stillTimeout;
     protected override int MaximumPassengers => 4;
 
     private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount)
@@ -51,10 +57,21 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
     }
 
     internal override bool FlyingNavigation => true;
+
+    // A ghastling's plain LookControl keeps the pitch it turns to; an adult's look control turns it only as a rider
+    // steers.
+    internal override bool LevelsFlyingPitch => !IsBaby;
     protected override bool TakesFallDamage => false;
-    protected override float DimensionScale => IsBaby ? 0.2375f : 1;
+    protected override float DimensionScale => IsBaby ? BabyScale : 1;
+
+    private const float BabyScale = 0.2375f;
+
+    // Vanilla gives a ghastling's scaled-down size its own eye height rather than scaling the adult's.
+    internal override float EyeHeight => IsBaby ? BabyEyeHeight * AttributeScale : base.EyeHeight;
+
+    private const float BabyEyeHeight = 0.46875f;
     internal override bool CanBreed => false;
-    protected override string? SoundName => "happy_ghast";
+    protected override string? SoundName => IsBaby ? "ghastling" : "happy_ghast";
 
     // Vanilla's HappyGhast: an animal's interval, six times as long while it carries anyone, a loud adult voice and
     // a fixed pitch, which draws nothing.
@@ -64,25 +81,129 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
 
     protected internal override float VoicePitch => 1;
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0 } && TagsRegistry.Item.HappyGhastFood.Entries.Contains(item.Holder.Id);
+
+    // The memories the vanilla brain's own sensors and behaviours use, which growing up erases.
+    private IReadOnlyList<MemoryKey> brainMemories = [];
+
+    // Vanilla's HappyGhast.isFood, which its temptation sensor reads.
+    internal bool IsFood(ItemStack? item) => CanEat(item);
     protected override VectorD Travel() => VolumeMovement.Travel(this, true);
 
-    // An adult's goals are vanilla's HappyGhast.registerGoals. A ghastling's are brain-driven in vanilla; Obsidian
-    // approximates its brain with goals that only a ghastling runs.
+    // Vanilla builds the brain at any age (HappyGhastAi) and registers an adult's goals (HappyGhast.registerGoals); a
+    // ghastling drops the goals and runs the brain, an adult runs the goals and keeps the brain without ticking it.
     protected override void ConfigureAi(IAiBuilder ai)
     {
-        MoveControl = new HappyGhastMoveControl(this, MoveControl);
-
-        ai.Goals.Add(0, "minecraft:panic", new HappyGhastGoal(() => IsBaby, new PanicGoal(this, 2)));
-        ai.Goals.Add(
-            1,
-            "minecraft:baby_tempt",
-            new HappyGhastGoal(() => IsBaby, new TemptGoal(this, CanEat, 1)));
-        ai.Goals.Add(2, "minecraft:random_stroll", new HappyGhastGoal(() => IsBaby, new RandomStrollGoal(this, 1)));
-        ai.Goals.Add(3, "minecraft:look_at_player", new HappyGhastGoal(() => IsBaby, new LookAtPlayerGoal(this, 8)));
+        MoveControl = new HappyGhastMoveControl(this, new GhastlingMoveControl(this));
+        var brain = HappyGhastAi.CreateBrain(this);
+        brainMemories = HappyGhastAi.Memories(brain);
+        Brain = brain;
 
         ai.Goals.Add(3, "minecraft:float", new HappyGhastGoal(() => !IsBaby && !OnStillTimeout, new FloatGoal(this)));
         ai.Goals.Add(4, "minecraft:tempt", new HappyGhastTemptGoal(this));
         ai.Goals.Add(5, "minecraft:random_float_around", new RandomFloatAroundGoal(this, 16));
+    }
+
+    // A summoned or naturally spawned happy ghast finalizes from its level's random, as vanilla's finalizeSpawn does:
+    // Mob's spawn draws, and, as the first of its spawn group, nothing for AgeableMob's baby chance.
+    protected override void FinalizeSpawn()
+    {
+        if (Level is AbstractLevel level)
+            FinalizeMobSpawnFromLevel(level.GrowthRandom);
+    }
+
+    // A spawner's happy ghast from bare spawn data finalizes from the random the spawner draws from.
+    internal override SpawnCompanions FinalizeBareSpawn(AbstractLevel level, IRandomSource random)
+    {
+        FinalizeMobSpawnFromLevel(random);
+        return default;
+    }
+
+    // Vanilla's customServerAiStep ticks the brain, and then picks the activity, only for a ghastling.
+    private protected override bool BrainRuns => IsBaby;
+
+    private protected override void UpdateBrainActivity(MobBrain brain) => HappyGhastAi.UpdateActivity(brain);
+
+    private const int NoGrowUp = 0;
+
+    private const int GrowUpInPlace = 1;
+
+    private const int GrowUpAndFit = 2;
+
+    // A grow-up the age hook recorded, which the ghast runs on its own tick: none, one without the box fit (the age
+    // crossed before its first tick) or one with it. A plugin may set the age from any thread.
+    private int pendingGrowUp;
+
+    // Vanilla's ageBoundaryReached: growing up, whether by aging or a set age, runs adultGhastSetup. The age may change
+    // on a plugin's thread while the ghast ticks, so the hook only records it; the ghast's tick runs it right after its
+    // own aging, or else at the start of its next AI step. A ghastling's controls, navigation and goals already follow
+    // its age, so becoming a baby needs nothing more.
+    private protected override void AgeBoundaryReached()
+    {
+        base.AgeBoundaryReached();
+        if (IsBaby)
+            return;
+
+        // Vanilla's refreshDimensions skips the fit on the entity's first tick, so whether it fits is decided now.
+        var growUp = AiTick > 0 ? GrowUpAndFit : GrowUpInPlace;
+        Volatile.Write(ref pendingGrowUp, growUp);
+    }
+
+    // Natural growth: AgeableMob's aging, on the ghast's own tick.
+    private protected override async ValueTask AfterTravelAsync()
+    {
+        await base.AfterTravelAsync();
+        RunPendingGrowUp();
+    }
+
+    // The grow-up the age hook recorded, if the ghast is still grown. It runs only on the ghast's tick, after its AI
+    // is set up. A ghast being spawned or loaded starts grown, so only becoming a baby crosses its age boundary then.
+    private void RunPendingGrowUp()
+    {
+        var growUp = Interlocked.Exchange(ref pendingGrowUp, NoGrowUp);
+        if (growUp == NoGrowUp || IsBaby || Level is not AbstractLevel level)
+            return;
+
+        GrowUp(level, growUp == GrowUpAndFit);
+    }
+
+    // Vanilla's adultGhastSetup: a new move control, look control and navigation, the adult's goals, and the brain
+    // stopped and its memories emptied. Its goals never ran while it was a ghastling, so they start fresh as vanilla's
+    // new ones do. Only a grow-up after the ghast's first tick fits its box to the blocks.
+    private void GrowUp(AbstractLevel level, bool fit)
+    {
+        // Vanilla's refreshDimensions, as the age changes, moves the grown box to the nearest place it fits.
+        var baby = new EntityDimension
+        {
+            Width = 4.0F * BabyScale * AttributeScale,
+            Height = 4.0F * BabyScale * AttributeScale,
+        };
+        // The fitted spot may be in another region, which the entity's entry moves to first, as any move's does.
+        if (fit
+            && FreePositions.FitAfterGrowing(this, baby) is VectorD fitted
+            && level.TryMoveEntity(this, Position, fitted))
+        {
+            Position = fitted;
+        }
+        BoundingBox = Dimension.CreateBBFromPosition(Position);
+
+        NavigationBackend.Replace();
+        LookControl.Replace();
+        if (MoveControl is HappyGhastMoveControl control)
+            control.Reset();
+        if (Brain is not MobBrain brain)
+            return;
+
+        var context = new BrainContext(this, level, level.LevelData.GameTime);
+        foreach (var behavior in brain.Running.ToList())
+        {
+            behavior.Stop(context);
+        }
+
+        // Vanilla's clearMemories empties the memories its brain has, which plugin keys aren't among.
+        foreach (var key in brainMemories)
+        {
+            MemoryStore.Erase(key);
+        }
     }
 
     // The items that tempt an adult without a harness, or one with a harness and a ghastling.
@@ -99,6 +220,8 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
 
     protected override async ValueTask TickMobAsync()
     {
+        // A grow-up from an age a plugin set since the last tick, on the tick thread.
+        RunPendingGrowUp();
         await base.TickMobAsync();
 
         // Vanilla's addPassenger and removePassenger, seen once the passengers have changed: a rider who isn't
@@ -183,6 +306,15 @@ public sealed partial class HappyGhast : FarmAnimal, IRideable
             return;
         }
 
+        TurnAdult();
+
+        // Vanilla turns the input to the yaw as the ghast travels, after its look control has turned it.
+        if (MoveControl is HappyGhastMoveControl control)
+            control.Turned();
+    }
+
+    private void TurnAdult()
+    {
         if (OnStillTimeout)
         {
             Yaw -= WrapDegrees90(Yaw);
@@ -344,15 +476,28 @@ internal sealed class HappyGhastGoal(Func<bool> condition, Goal inner) : Goal
 
 /// <summary>
 /// Vanilla's GhastMoveControl, careful, for an adult: it holds a wanted position until it gets there or can't, and
-/// every few ticks pushes the ghast toward it, unless the still timeout holds the ghast in place. A ghastling's
-/// navigation keeps the volume control it had.
+/// every few ticks pushes the ghast toward it, unless the still timeout holds the ghast in place. A ghastling moves
+/// with its own flying control, whose input an adult keeps.
 /// </summary>
-internal sealed class HappyGhastMoveControl(HappyGhast ghast, MoveControl ghastling) : MoveControl(ghast)
+internal sealed class HappyGhastMoveControl(HappyGhast ghast, GhastlingMoveControl ghastling) : MoveControl(ghast)
 {
     private int floatDuration;
 
     // Vanilla's MoveControl state, kept by the base: the wanted position while it moves, and its speed modifier.
     internal VectorD? Wanted => ghast.IsBaby ? null : WantedPosition;
+
+    /// <summary>The control vanilla's ghast has at its age: the ghastling's flying control, or this one.</summary>
+    internal MoveControl Active => ghast.IsBaby ? ghastling : this;
+
+    /// <summary>
+    /// Vanilla's new controls on an age boundary: no move request, and an adult's float timer starting over.
+    /// </summary>
+    internal void Reset()
+    {
+        Wait();
+        floatDuration = 0;
+        ghastling.Reset();
+    }
 
     public override void MoveTo(VectorD position, double speed)
     {
@@ -370,6 +515,16 @@ internal sealed class HappyGhastMoveControl(HappyGhast ghast, MoveControl ghastl
         base.Stop();
     }
 
+    /// <summary>Vanilla's <c>setWait</c>: no move request, with the input left as it is.</summary>
+    internal void SetWait() => Wait();
+
+    /// <summary>An adult's kept input turned again to the yaw its look control left it at.</summary>
+    internal void Turned()
+    {
+        ghastling.Turned();
+        Acceleration = ghastling.Acceleration;
+    }
+
     internal override void Tick()
     {
         if (ghast.IsBaby)
@@ -377,16 +532,23 @@ internal sealed class HappyGhastMoveControl(HappyGhast ghast, MoveControl ghastl
             Wait();
             ghastling.Tick();
             Acceleration = ghastling.Acceleration;
+
+            // The navigator's stuck check reads the speed of the ghast's control.
+            Speed = ghastling.Speed;
             return;
         }
 
-        Acceleration = VectorD.Zero;
+        // The input a ghastling left, which vanilla's adult travels on as it fades.
+        ghastling.TickKeptInput();
+        Acceleration = ghastling.Acceleration;
 
         // Mob.stopInPlace: no path, no input and no motion.
         if (ghast.OnStillTimeout)
         {
             Wait();
             ((Navigator?)ghast.Navigator)?.Stop();
+            ghastling.StopInPlace();
+            Acceleration = VectorD.Zero;
             ghast.Motion = VectorD.Zero;
         }
 
@@ -533,10 +695,11 @@ internal sealed class HappyGhastTemptGoal(HappyGhast ghast) : Goal
         if (player is null)
             return default;
 
-        ghast.LookControl.LookAt(player);
+        // TemptGoal.ForNonPathfinders looks a little faster than the head's usual reach.
+        ghast.LookControl.LookAt(player, ghast.MaxHeadYawOffset + 20, ghast.MaxHeadPitch);
         if ((player.Position - ghast.Position).MagnitudeSquared() < 49)
         {
-            ghast.MoveControl.Stop();
+            StopMoving();
             return default;
         }
 
@@ -549,8 +712,15 @@ internal sealed class HappyGhastTemptGoal(HappyGhast ghast) : Goal
     public override void Stop()
     {
         player = null;
-        ghast.MoveControl.Stop();
+        StopMoving();
         calmDown = 50;
+    }
+
+    // ForNonPathfinders' stopNavigation drops the move request and leaves the input it was moving on.
+    private void StopMoving()
+    {
+        if (ghast.MoveControl is HappyGhastMoveControl control)
+            control.SetWait();
     }
 }
 

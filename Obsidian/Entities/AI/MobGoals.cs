@@ -125,6 +125,55 @@ internal static class RandomPosition
         return position;
     }
 
+    /// <summary>
+    /// AirAndWaterRandomPos.getPos, for a flier or swimmer: ten blocks within <paramref name="radians"/> either side of
+    /// a direction, up to <paramref name="horizontal"/> across and <paramref name="vertical"/> up or down, shifted by
+    /// <paramref name="flyingHeight"/>. Unlike a land position it needs no stable ground; a block in a solid rises out
+    /// of it. Each attempt draws as <see cref="FindTowards"/>'s do.
+    /// </summary>
+    internal static VectorD? FindInAir(
+        PathfinderMob mob,
+        int horizontal,
+        int vertical,
+        int flyingHeight,
+        double directionX,
+        double directionZ,
+        double radians)
+    {
+        VectorD? best = null;
+        var score = double.NegativeInfinity;
+        var restrict = Restricted(mob, horizontal);
+        var center = JavaMath.Atan2(directionZ, directionX) - (float)(Math.PI / 2);
+
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            var yaw = center + (2.0f * mob.Random.NextSingle() - 1.0f) * radians;
+            var distance = Math.Sqrt(mob.Random.NextDouble()) * horizontal * JavaMath.SqrtOfTwo;
+            var x = -distance * Math.Sin(yaw);
+            var z = distance * Math.Cos(yaw);
+            if (Math.Abs(x) > horizontal || Math.Abs(z) > horizontal)
+                continue;
+
+            var y = mob.Random.Next(2 * vertical + 1) - vertical + flyingHeight;
+            var sampled = TowardDirection(mob, horizontal, Math.Floor(x), y, Math.Floor(z));
+            if (mob.Level is AbstractLevel level && level.IsOutsideBuildHeight(sampled.Y))
+                continue;
+            if (restrict && !mob.IsWithinHome(sampled))
+                continue;
+
+            var candidate = RiseOutOfSolid(mob, sampled);
+            if (HasMalus(mob, candidate))
+                continue;
+
+            var weight = mob.GetWalkTargetValue(candidate);
+            if (!(weight > score))
+                continue;
+            score = weight;
+            best = new VectorD(candidate.X + 0.5, candidate.Y, candidate.Z + 0.5);
+        }
+        return best;
+    }
+
     private static VectorD? FindWithinRadians(
         PathfinderMob mob, int horizontal, int vertical, double directionX, double directionZ, double radians)
     {

@@ -31,7 +31,14 @@ public abstract record PositionTarget
     /// <summary>
     /// An entity, at its feet or, with <paramref name="TrackEyeHeight"/>, its eyes.
     /// </summary>
-    public sealed record Entity(IEntity Target, bool TrackEyeHeight) : PositionTarget;
+    public sealed record Entity(IEntity Target, bool TrackEyeHeight) : PositionTarget
+    {
+        /// <summary>
+        /// Whether a mob walking to the entity heads for the block at its eyes rather than the one at its feet, as a
+        /// flier does.
+        /// </summary>
+        public bool TargetEyeHeight { get; init; }
+    }
 }
 
 /// <summary>

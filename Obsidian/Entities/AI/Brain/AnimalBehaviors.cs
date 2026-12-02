@@ -25,11 +25,16 @@ internal static class AnimalBehaviors
 
     /// <summary>
     /// The block a target is in, vanilla's <c>currentBlockPosition</c>: an entity's is the block at its feet, even when
-    /// it's tracked at its eyes, as vanilla's <c>EntityTracker</c> gives it.
+    /// it's tracked at its eyes, unless it's targeted at its eyes, as vanilla's <c>EntityTracker</c> gives it.
     /// </summary>
     public static Vector CellOf(PositionTarget target)
     {
-        var position = target is PositionTarget.Entity entity ? entity.Target.Position : PositionOf(target);
+        var position = target switch
+        {
+            PositionTarget.Entity { TargetEyeHeight: true } entity => LookControl.EyePosition(entity.Target),
+            PositionTarget.Entity entity => entity.Target.Position,
+            _ => PositionOf(target),
+        };
         return (Vector)position.Floor();
     }
 
@@ -530,9 +535,13 @@ internal sealed class CountDownCooldownBehavior(MemoryKey<int> cooldown) : Timed
 /// <summary>
 /// Vanilla's <c>FollowTemptation</c>: follows the tempting player, looking at their eyes, and stops within 2.5 blocks,
 /// or the distance <paramref name="closeEnough"/> gives the mob. It runs until the player stops tempting or the mob
-/// breeds or panics, and then starts a 100-tick temptation cooldown.
+/// breeds or panics, and then starts a 100-tick temptation cooldown. With <paramref name="lookInTheEyes"/>, as a flier
+/// follows, it walks to the player's eyes rather than their feet.
 /// </summary>
-internal sealed class FollowTemptationBehavior(float speed, Func<Mob, double>? closeEnough = null) : TimedBehavior(
+internal sealed class FollowTemptationBehavior(
+    float speed,
+    Func<Mob, double>? closeEnough = null,
+    bool lookInTheEyes = false) : TimedBehavior(
     "follow_temptation",
     [
         (VanillaMemories.LookTarget, MemoryState.Registered),
@@ -569,7 +578,8 @@ internal sealed class FollowTemptationBehavior(float speed, Func<Mob, double>? c
             return;
         }
 
-        memories.Set(VanillaMemories.WalkTarget, new WalkTarget(new PositionTarget.Entity(player, false), speed, 2));
+        var tracker = new PositionTarget.Entity(player, lookInTheEyes) { TargetEyeHeight = lookInTheEyes };
+        memories.Set(VanillaMemories.WalkTarget, new WalkTarget(tracker, speed, 2));
     }
 
     protected override void Finish(in BrainContext context)

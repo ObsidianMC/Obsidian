@@ -157,6 +157,12 @@ public partial class Mob : IMob
     /// </summary>
     internal virtual bool ResetsPitchOnTick => true;
 
+    /// <summary>
+    /// Whether the look control levels a flier's pitch after its tick. Obsidian's own for most fliers; a mob whose look
+    /// control's pitch vanilla keeps, as the baby happy ghast's, turns it off.
+    /// </summary>
+    internal virtual bool LevelsFlyingPitch => FlyingNavigation;
+
     private const string LegacyMovementSpeedAttribute = "minecraft:generic.movement_speed";
     private const string MovementSpeedAttribute = "minecraft:movement_speed";
     private const string FrostSpeedModifier = "minecraft:powder_snow";
@@ -1486,7 +1492,7 @@ public partial class Mob : IMob
     // before the controls. A mob without a brain still expires the memories plugins registered on it.
     private void TickBrain()
     {
-        if (Brain is MobBrain brain)
+        if (Brain is MobBrain brain && BrainRuns)
         {
             brain.Tick(Level.LevelData.GameTime);
             UpdateBrainActivity(brain);
@@ -1496,6 +1502,13 @@ public partial class Mob : IMob
             MemoryStore.Tick();
         }
     }
+
+    /// <summary>
+    /// Whether the mob's brain ticks this AI step. A species whose brain runs only at some ages, as vanilla's happy
+    /// ghast runs its brain only as a baby, keeps it while it doesn't, and its memories still expire, so a plugin's
+    /// timed memory on the mob runs out.
+    /// </summary>
+    private protected virtual bool BrainRuns => true;
 
     /// <summary>
     /// The species' activity choice right after its brain ticks, as each brain mob's <c>customServerAiStep</c> makes
