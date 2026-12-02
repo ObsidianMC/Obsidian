@@ -1582,13 +1582,15 @@ public final class MobAiTickFixtures {
             return row;
         }
 
-        // A happy ghast's age and the home it keeps itself.
+        // A happy ghast's age, the home it keeps itself and its saved NoGravity flag, which its flying move control
+        // sets.
         private static JsonObject observeGhast(Mob mob) {
             var row = new JsonObject();
             row.addProperty("age", ((net.minecraft.world.entity.AgeableMob)mob).getAge());
             var home = mob.hasHome() ? mob.getHomePosition() : null;
             row.add("home", home == null ? JsonNull.INSTANCE : vector(home.getX(), home.getY(), home.getZ()));
             row.addProperty("homeRadius", mob.getHomeRadius());
+            row.addProperty("noGravity", mob.isNoGravity());
             return row;
         }
 

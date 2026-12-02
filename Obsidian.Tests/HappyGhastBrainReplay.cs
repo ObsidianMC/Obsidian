@@ -150,6 +150,10 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
         // joins at the end, as vanilla's discard and addFreshEntity move it.
         private readonly List<AgeableMob> order = [];
 
+        // The scenario's own mobs, which the capture's born list leaves out, as its known set does: the ghast (its
+        // reload replacement in its place) and the actors.
+        private readonly HashSet<IEntity> known = new(ReferenceEqualityComparer.Instance);
+
         public List<string> Differences { get; } = [];
 
         private long GateSeed => input.GetProperty("gateSeed").GetInt64();
@@ -172,6 +176,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
             Compare(input.GetProperty("constructionDraws"), Draws(this.random), "construction draws", this.Differences);
             this.gates = SeedGates(this.ghast, this.GateSeed);
             this.order.Add(this.ghast);
+            this.known.Add(this.ghast);
 
             if (input.TryGetProperty("actors", out var actorSpecs))
             {
@@ -184,6 +189,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
                     this.actors.Add(actor);
                     this.actorRandoms.Add(actorRandom);
                     this.order.Add(actor);
+                    this.known.Add(actor);
                 }
             }
             Compare(input.GetProperty("spawnDraws"), Draws(this.levelRandom), "spawn draws", this.Differences);
@@ -290,8 +296,10 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
             await this.ghast.RemoveAsync();
             Assert.True(this.world.TrySpawnEntity(fresh));
             this.order.Remove(this.ghast);
+            this.known.Remove(this.ghast);
             this.ghast = fresh;
             this.order.Add(fresh);
+            this.known.Add(fresh);
             this.gates = SeedGates(fresh, this.GateSeed);
         }
 
@@ -307,6 +315,22 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
             }
 
             CompareNbt(ParseSaved(vanilla), saved, $"{field}.{key}", this.Differences);
+        }
+
+        // Any mob that joined the level this tick, by id. No scenario has a mob born, so a mob Obsidian adds shows as a
+        // difference rather than joining the actors.
+        private JsonArray Born()
+        {
+            var born = new JsonArray();
+            foreach (var entity in this.world.GetEntitiesInRange(VectorD.Zero, 200))
+            {
+                if (entity is Mob child && !this.known.Contains(child))
+                {
+                    this.known.Add(child);
+                    born.Add(child.EntityId);
+                }
+            }
+            return born;
         }
 
         private JsonObject Observe(int tick, Dictionary<int, VectorD> heardFrom, VectorD listener)
@@ -327,7 +351,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
             actual["soundRandomDraws"] = new JsonArray([.. this.soundRandom.Draws
                 .Select(draw => (JsonNode)new JsonArray(draw[0], draw[1]))]);
             actual["sounds"] = Sounds(this.Client, heardFrom, listener);
-            actual["born"] = new JsonArray();
+            actual["born"] = this.Born();
             actual["events"] = new JsonArray([.. this.Client.SentPackets
                 .OfType<EntityEventPacket>()
                 .Select(packet => (JsonNode)new JsonArray(packet.EntityId, (int)packet.Event))]);
@@ -517,12 +541,13 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
         };
     }
 
-    // The ghast's age and the home it keeps itself.
+    // The ghast's age, the home it keeps itself and its saved NoGravity flag.
     private static JsonObject ObserveGhast(HappyGhast ghast) => new()
     {
         ["age"] = ghast.Age,
         ["home"] = ghast.HasHome ? Vector((VectorD)ghast.HomePosition) : null,
-        ["homeRadius"] = ghast.HomeRadius
+        ["homeRadius"] = ghast.HomeRadius,
+        ["noGravity"] = ghast.NoGravity
     };
 
     private static string PoseName(Mob mob) => mob.Pose switch

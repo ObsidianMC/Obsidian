@@ -122,6 +122,7 @@ internal static class HappyGhastAi
 /// toward the position and sets its forward and vertical input to its
 /// flying speed (its movement speed on the ground), or clears them once it's there. Without one it holds still. The
 /// input stays with the ghast as vanilla's entity keeps it, so a ghast that grows up mid-flight keeps drifting on it.
+/// A move request also sets the ghast's saved <see cref="Entity.NoGravity"/> flag, which hovering never clears.
 /// </summary>
 internal sealed class GhastlingMoveControl(HappyGhast ghast) : MoveControl(ghast)
 {
@@ -132,6 +133,10 @@ internal sealed class GhastlingMoveControl(HappyGhast ghast) : MoveControl(ghast
         if (WantedPosition is VectorD wanted)
         {
             Wait();
+
+            // Vanilla's FlyingMoveControl sets the persistent flag on every move request; one that hovers in place, as
+            // the ghastling's does, never clears it. Its travel flies without gravity either way.
+            ghast.NoGravity = true;
             this.MoveToward(wanted);
         }
         else
