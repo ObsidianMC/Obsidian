@@ -1,7 +1,8 @@
 # Mob brains
 
 **Status:** open. PR 1 of the [brains plan](../mob-ai-brains-plan.md) adds the brain core, PR 2 moves the tadpole
-onto it and lets plugins add behaviours and sensors, and PR 3 moves the camel and the camel husk. `TadpoleBrainReplay`
+onto it and lets plugins add behaviours and sensors, PR 3 moves the camel and the camel husk, and PR 5 adds the
+shared combat behaviours with the zoglin ([zoglins](zoglins.md)). `TadpoleBrainReplay`
 replays whole vanilla tadpoles (`tadpole_ticks.json`), which proves the brain step's place in the mob tick, after
 navigation and before the move and look controls, and the brain's construction draws from a mob random seeded before
 the mob exists. `CamelBrainReplay` replays whole vanilla camels (`camel_ticks.json`) beside other camels in the
@@ -53,10 +54,12 @@ and the brain running under a passenger but skipped while a player steers. What'
 - **Plugins can't add activities or switch them.** `IMobBrain.AddBehavior` takes only the activities the mob's brain
   has (`IMobBrain.Activities`), and only the species code picks the active one. Plugin behaviours can't join the
   brain's gates either.
-- **The attack-target memory can't be written yet.** `VanillaMemories.AttackTarget` reads the mob's `IMob.Target`,
-  and writing or erasing it throws, pointing at `IMob.SetTargetAsync`: a target changes only through that cancellable,
-  async path, which a memory write can't await. Vanilla's combat behaviours write and erase the memory directly; PR 5,
-  which adds them, gives the brain a way to change the target through the same path.
+- **Plugins can't write the attack-target memory.** `VanillaMemories.AttackTarget` reads the mob's `IMob.Target`
+  and its time to live, and a plugin's write or erase throws, pointing at `IMob.SetTargetAsync`. The brain's own
+  behaviours change it through the same cancellable path (`MobBrain.ChangeTarget`), which runs right after the
+  behaviour, before the brain goes on, so a plugin's handler that awaits holds the mob's tick until it's done. A
+  target set any other way (a plugin, a target goal) never expires, and any change of target ends a time to live the
+  brain gave the old one.
 - **Some memory keys take wider types than vanilla's.** The API has no type of its own for vanilla's `ItemEntity`,
   `Hoglin`, `AbstractPiglin` or `AgeableMob`, so `NearestVisibleWantedItem` takes any `IEntity`;
   `NearestVisibleHuntableHoglin`, `NearestVisibleBabyHoglin`, `NearestVisibleAdultPiglin`, `NearbyAdultPiglins`,
@@ -80,4 +83,4 @@ and the brain running under a passenger but skipped while a player steers. What'
   load's four draws and not the constructor's.
 
 **Where to start:** draw a new mob's UUID and starting yaw from its random, in vanilla's order, and drop
-`TakeUuidAndYawDraws` from `TadpoleBrainReplay`; attack-target writes go in with the shared combat behaviours (PR 5).
+`TakeUuidAndYawDraws` from `TadpoleBrainReplay`.

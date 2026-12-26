@@ -304,10 +304,47 @@ public partial class Mob : IMob
         {
             attackTarget = value;
             targetChanges++;
+            attackTargetTimeToLive = long.MaxValue;
         }
     }
 
     private IEntity? attackTarget;
+
+    // The attack-target memory's time to live, which is the target's: any change of target makes it permanent, and a
+    // brain's timed write (see SetAttackTargetTimeToLive) sets it after the change. long.MaxValue never expires.
+    private long attackTargetTimeToLive = long.MaxValue;
+
+    /// <summary>
+    /// The attack-target memory's time to live, or null while the mob has no target or the target never expires.
+    /// </summary>
+    internal long? AttackTargetTimeToLive =>
+        attackTarget is null || attackTargetTimeToLive == long.MaxValue ? null : attackTargetTimeToLive;
+
+    /// <summary>
+    /// Gives the current target a time to live, as vanilla's <c>setMemoryWithExpiry(ATTACK_TARGET, …)</c> does once
+    /// the brain's change of target went through the target path.
+    /// </summary>
+    internal void SetAttackTargetTimeToLive(long timeToLive)
+    {
+        if (attackTarget is not null)
+            attackTargetTimeToLive = timeToLive;
+    }
+
+    /// <summary>
+    /// Counts the attack-target memory's time to live down with the other memories (vanilla's <c>MemorySlot.tick</c>):
+    /// returns true when it has run out, and the brain then erases the target through the target path.
+    /// </summary>
+    internal bool CountDownAttackTarget()
+    {
+        if (attackTarget is null || attackTargetTimeToLive == long.MaxValue)
+            return false;
+
+        if (attackTargetTimeToLive <= 0)
+            return true;
+
+        attackTargetTimeToLive--;
+        return false;
+    }
 
     // Counts the changes to AttackTarget, so that a cancelled change can tell whether anything else changed it while
     // its event ran.
@@ -1269,7 +1306,7 @@ public partial class Mob : IMob
             {
                 navigator.CompleteTick();
             }
-            TickBrain();
+            await TickBrainAsync();
             TickSpeciesAi();
             MoveControl.Tick();
             TickLook();
@@ -1489,12 +1526,13 @@ public partial class Mob : IMob
     private protected virtual void TickSpeciesAi() { }
 
     // Vanilla's customServerAiStep, where a brain mob ticks its brain and then picks its activity: after navigation,
-    // before the controls. A mob without a brain still expires the memories plugins registered on it.
-    private void TickBrain()
+    // before the controls. A mob without a brain still expires the memories plugins registered on it. The brain's
+    // changes of target run their event within its tick, under no lock.
+    private async ValueTask TickBrainAsync()
     {
         if (Brain is MobBrain brain && BrainRuns)
         {
-            brain.Tick(Level.LevelData.GameTime);
+            await brain.TickAsync(Level.LevelData.GameTime);
             UpdateBrainActivity(brain);
         }
         else if (!MemoryStore.IsEmpty)

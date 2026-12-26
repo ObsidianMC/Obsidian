@@ -34,7 +34,8 @@ internal abstract class VanillaSensor(string id) : BrainSensor(VanillaSensorType
     /// <summary>
     /// Vanilla's <c>Sensor.isEntityAttackable</c>: targetable, and a target the mob may attack.
     /// </summary>
-    protected static bool IsAttackable(Mob mob, ILiving entity) => IsTargetable(mob, entity) && mob.IsValidTarget(entity);
+    internal static bool IsAttackable(Mob mob, ILiving entity) =>
+        IsTargetable(mob, entity) && mob.IsValidTarget(entity);
 
     protected static double DistanceSquared(Mob mob, IEntity entity) => (entity.Position - mob.Position).MagnitudeSquared();
 }

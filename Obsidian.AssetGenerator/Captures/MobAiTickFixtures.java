@@ -1043,15 +1043,24 @@ public final class MobAiTickFixtures {
         // A happy ghast's rows add the nearest visible player, which a ghastling follows before an adult.
         private static final java.util.List<MemoryModuleType<?>> GHAST_OBSERVED;
 
+        // A zoglin's rows add its attack target and its attack cooldown.
+        private static final java.util.List<MemoryModuleType<?>> ZOGLIN_OBSERVED;
+
         static {
             var ghastObserved = new ArrayList<MemoryModuleType<?>>(OBSERVED);
             ghastObserved.add(MemoryModuleType.NEAREST_VISIBLE_PLAYER);
             GHAST_OBSERVED = java.util.List.copyOf(ghastObserved);
+
+            var zoglinObserved = new ArrayList<MemoryModuleType<?>>(OBSERVED);
+            zoglinObserved.add(MemoryModuleType.ATTACK_TARGET);
+            zoglinObserved.add(MemoryModuleType.ATTACK_COOLING_DOWN);
+            ZOGLIN_OBSERVED = java.util.List.copyOf(zoglinObserved);
         }
 
         static void capture(ServerLevel level, JsonObject root, JsonObject input) {
             System.out.println("Capturing world mob ticks: " + input.get("name").getAsString());
             buildArena(level, input.has("shallowWater") && input.get("shallowWater").getAsBoolean());
+            buildBlocks(level, input);
             var start = root.get("startGameTime").getAsLong();
             var spawnTime = input.has("spawnGameTime") ? input.get("spawnGameTime").getAsLong() : start;
             setTime(level, spawnTime);
@@ -1079,6 +1088,9 @@ public final class MobAiTickFixtures {
                     var actor = create(level, spec.get("mob").getAsString(), spec.get("id").getAsInt(), actorRandom);
                     place(actor, spec.getAsJsonArray("position"));
                     finalizeSpawn(level, actor, spec);
+                    if (spec.has("noAi") && spec.get("noAi").getAsBoolean()) {
+                        actor.setNoAi(true);
+                    }
                     seedGates(actor, spec.get("gateSeed").getAsLong());
                     actors.add(actor);
                     actorRandoms.add(actorRandom);
@@ -1187,6 +1199,9 @@ public final class MobAiTickFixtures {
                 } else if (mob instanceof HappyGhast) {
                     row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), GHAST_OBSERVED));
                     row.add("ghast", observeGhast(mob));
+                } else if (mob instanceof net.minecraft.world.entity.monster.Zoglin) {
+                    row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), ZOGLIN_OBSERVED));
+                    row.add("zoglin", observeZoglin(mob, actors));
                 } else {
                     row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), OBSERVED));
                     row.add("camel", observeCamel(mob));
@@ -1229,8 +1244,11 @@ public final class MobAiTickFixtures {
             level.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
             server.getPlayerList().getPlayers().remove(player);
             set(level, "random", originalLevelRandom);
-            for (var entity : level.getAllEntities()) {
-                if (!(entity instanceof Player)) {
+            // A copy, as discarding changes the level's entities; a mob that died in the scenario leaves a gap.
+            var remaining = new ArrayList<Entity>();
+            level.getAllEntities().forEach(remaining::add);
+            for (var entity : remaining) {
+                if (entity != null && !(entity instanceof Player)) {
                     entity.discard();
                 }
             }
@@ -1262,6 +1280,21 @@ public final class MobAiTickFixtures {
                     block = Blocks.SANDSTONE.defaultBlockState();
                 }
                 level.setBlock(pos, block, 818);
+                level.getPathTypeCache().invalidate(pos);
+            }
+        }
+
+        // The scenario's extra sandstone blocks, each an [x, y, z] in its blocks array, such as a pillar a player
+        // stands on out of reach.
+        private static void buildBlocks(ServerLevel level, JsonObject input) {
+            if (!input.has("blocks")) {
+                return;
+            }
+
+            for (var entry : input.getAsJsonArray("blocks")) {
+                var at = entry.getAsJsonArray();
+                var pos = new BlockPos(at.get(0).getAsInt(), at.get(1).getAsInt(), at.get(2).getAsInt());
+                level.setBlock(pos, Blocks.SANDSTONE.defaultBlockState(), 818);
                 level.getPathTypeCache().invalidate(pos);
             }
         }
@@ -1520,6 +1553,8 @@ public final class MobAiTickFixtures {
                     splitTeams(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.PUSH_OTHER_TEAMS);
                 case "teams_always" ->
                     splitTeams(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.ALWAYS);
+                case "creative" -> player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+                case "hit_by_actor" -> mob.hurtServer(level, mob.damageSources().mobAttack(actors.get(0)), 1);
                 case "camel_to_rivals" -> {
                     // Joining a team takes the camel off the one it's on.
                     var board = level.getScoreboard();
@@ -1594,6 +1629,22 @@ public final class MobAiTickFixtures {
             return row;
         }
 
+        // A zoglin's baby flag, aggressive flag and attack damage, and each actor's health, which its hits take.
+        private static JsonObject observeZoglin(Mob mob, java.util.List<Mob> actors) {
+            var zoglin = (net.minecraft.world.entity.monster.Zoglin)mob;
+            var row = new JsonObject();
+            row.addProperty("baby", zoglin.isBaby());
+            row.addProperty("aggressive", zoglin.isAggressive());
+            row.addProperty("attackDamage", zoglin.getAttributeValue(
+                net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE));
+            var health = new JsonArray();
+            for (var actor : actors) {
+                health.add(actor.getHealth());
+            }
+            row.add("actorHealth", health);
+            return row;
+        }
+
         /*
          * Fails the capture, before anything is written, unless the level's entity query finds the player and every
          * mob around the arena. The mobs' nearest-living scans use that query: one earlier run recorded empty scans
@@ -1639,7 +1690,10 @@ public final class MobAiTickFixtures {
                 row.addProperty("id", actor.getId());
                 row.addProperty("removed", actor.isRemoved());
                 row.add("position", vector(actor.getX(), actor.getY(), actor.getZ()));
-                row.addProperty("age", ((net.minecraft.world.entity.AgeableMob)actor).getAge());
+                // A zoglin actor has no age.
+                if (actor instanceof net.minecraft.world.entity.AgeableMob ageable) {
+                    row.addProperty("age", ageable.getAge());
+                }
                 row.addProperty("pose", actor.getPose().name());
                 if (actor instanceof net.minecraft.world.entity.animal.camel.Camel) {
                     row.addProperty("lastPoseTick", actor.getEntityData().get(
