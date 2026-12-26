@@ -5,7 +5,7 @@ namespace Obsidian.Entities.AI.Brain;
 /// <summary>
 /// The brain behaviours fighting mobs share: picking a target, walking to it, hitting it on a cooldown and dropping it
 /// once it's no longer one. Each matches vanilla's behaviour of the same job and its memory conditions. They draw
-/// nothing themselves; a mob's attack draws what its own <see cref="Mob.PerformMeleeAttackAsync"/> draws.
+/// nothing themselves; a mob's attack draws what its own <see cref="Mob.PerformBrainMeleeAttackAsync"/> draws.
 /// </summary>
 /// <remarks>
 /// The attack-target memory is the mob's target, so a behaviour changes it through <see cref="MobBrain.ChangeTarget"/>,
@@ -67,11 +67,12 @@ internal static class CombatBehaviors
         });
 
     /// <summary>
-    /// Vanilla's <c>StopAttackingIfTargetInvalid</c> as the zoglin builds it: drops the target once the mob may no
-    /// longer attack it, it died or left the mob's level, or the mob has tried to reach its walk target for over 200
-    /// ticks.
+    /// Vanilla's <c>StopAttackingIfTargetInvalid</c>: drops the target once the mob may no longer attack it, it died
+    /// or left the mob's level, the mob has tried to reach its walk target for over 200 ticks, or the species' own
+    /// <paramref name="keepsTarget"/>, if any, no longer holds.
     /// </summary>
-    public static OneShotBehavior StopAttackingIfTargetInvalid() => new(
+    public static OneShotBehavior StopAttackingIfTargetInvalid(
+        Func<BrainContext, ILiving, bool>? keepsTarget = null) => new(
         "stop_attacking_if_target_invalid",
         [
             (VanillaMemories.AttackTarget, MemoryState.Present),
@@ -83,7 +84,8 @@ internal static class CombatBehaviors
             var valid = CanAttack(context.Mob, target!)
                 && !IsTiredOfReaching(context)
                 && target!.Health > 0
-                && target.Level == context.Mob.Level;
+                && target.Level == context.Mob.Level
+                && (keepsTarget is null || keepsTarget(context, target));
             if (!valid)
                 context.Mob.Brain!.ChangeTarget(null, TargetReason.Forgotten);
 
@@ -123,7 +125,7 @@ internal static class CombatBehaviors
 
     /// <summary>
     /// Vanilla's <c>MeleeAttack</c>: off cooldown, with the target seen and within melee reach, looks at its eyes,
-    /// swings the main hand and hits it (the mob's <see cref="Mob.PerformMeleeAttackAsync"/>, vanilla's
+    /// swings the main hand and hits it (the mob's <see cref="Mob.PerformBrainMeleeAttackAsync"/>, vanilla's
     /// <c>doHurtTarget</c>), then cools down for <paramref name="cooldown"/> ticks.
     /// </summary>
     /// <remarks>
@@ -134,8 +136,8 @@ internal static class CombatBehaviors
     /// </para>
     /// <para>
     /// The behaviour owns the arm swing, as vanilla's does: a species whose attack runs from it must override
-    /// <see cref="Mob.PerformMeleeAttackAsync"/> without swinging, since the base attack swings for the goals that
-    /// call it, and the mob would swing twice.
+    /// <see cref="Mob.PerformBrainMeleeAttackAsync"/> without swinging, or the <see cref="Mob.PerformMeleeAttackAsync"/>
+    /// it calls by default, since the base attack swings for the goals that call it, and the mob would swing twice.
     /// </para>
     /// <para>
     /// Vanilla skips a mob holding a non-melee weapon it can use; no brain mob that uses this behaviour can use one
@@ -165,7 +167,7 @@ internal static class CombatBehaviors
             {
                 try
                 {
-                    await mob.PerformMeleeAttackAsync(target!);
+                    await mob.PerformBrainMeleeAttackAsync(target!);
                 }
                 finally
                 {

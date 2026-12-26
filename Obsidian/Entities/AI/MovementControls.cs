@@ -44,9 +44,11 @@ internal sealed class MobControls(Mob mob) : IMobControls
 
 public class MoveControl(Mob mob)
 {
-    // Vanilla's MoveControl.Operation. A move request is consumed by the next tick; a jump it starts holds the
-    // speed until the mob lands.
-    private enum Operation
+    /// <summary>
+    /// What the control does on its next tick, as vanilla's <c>MoveControl.Operation</c>. A move request is consumed by
+    /// the next tick; a jump it starts holds the speed until the mob lands.
+    /// </summary>
+    internal enum Operation
     {
         Wait,
         MoveTo,
@@ -65,6 +67,9 @@ public class MoveControl(Mob mob)
     private protected float forward;
     private protected float sideways;
     private protected float vertical;
+
+    /// <summary>What the control was last asked to do.</summary>
+    internal Operation CurrentOperation => operation;
 
     internal VectorD Acceleration { get; set; }
     internal bool IsStrafing => operation == Operation.Strafe;
@@ -297,14 +302,26 @@ public sealed class JumpControl
     private bool requested;
     public void Jump() => requested = true;
 
+    /// <summary>Whether a jump request waits for the mob's next move.</summary>
+    internal bool Requested => requested;
+
     /// <summary>
     /// Vanilla's <c>LivingEntity.jumping</c>: whether the mob's last move took a jump request, kept until its next
     /// move takes or drops one.
     /// </summary>
     internal bool Jumping { get; private set; }
 
+    /// <summary>Whether the mob doesn't jump now and keeps a jump request for when it may again.</summary>
+    internal bool Held { get; set; }
+
     internal bool Consume()
     {
+        if (Held)
+        {
+            Jumping = false;
+            return false;
+        }
+
         Jumping = requested;
         requested = false;
         return Jumping;
@@ -335,6 +352,13 @@ public sealed partial class LookControl(Mob mob)
     private float pitchSpeed;
     private int headStableTime;
     private float lastStableHeadYaw;
+
+    /// <summary>The most the head turns a tick, in degrees, as the last look request asked.</summary>
+    internal float YawSpeed => yawSpeed;
+
+    /// <summary>The most the pitch turns a tick, in degrees, as the last look request asked.</summary>
+    internal float PitchSpeed => pitchSpeed;
+
     internal float HeadYaw { get; set; }
 
     /// <summary>The body's yaw, vanilla's <c>yBodyRot</c>: the head turns back to it and stays within reach of it.</summary>

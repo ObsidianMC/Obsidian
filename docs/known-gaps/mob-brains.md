@@ -2,7 +2,7 @@
 
 **Status:** open. PR 1 of the [brains plan](../mob-ai-brains-plan.md) adds the brain core, PR 2 moves the tadpole
 onto it and lets plugins add behaviours and sensors, PR 3 moves the camel and the camel husk, and PR 5 adds the
-shared combat behaviours with the zoglin ([zoglins](zoglins.md)). `TadpoleBrainReplay`
+shared combat behaviours with the zoglin ([zoglins](zoglins.md)) and the creaking ([creakings](creakings.md)). `TadpoleBrainReplay`
 replays whole vanilla tadpoles (`tadpole_ticks.json`), which proves the brain step's place in the mob tick, after
 navigation and before the move and look controls, and the brain's construction draws from a mob random seeded before
 the mob exists. `CamelBrainReplay` replays whole vanilla camels (`camel_ticks.json`) beside other camels in the
@@ -64,6 +64,9 @@ and the brain running under a passenger but skipped while a player steers. What'
   target makes it permanent even when it picks the one that was just dropped, since the goal now owns it. A brain asks
   to forget a target once a tick, but a target goal's own clear is a separate ask: on a brain mob with plugin target
   goals, a handler that vetoes the goal's clear of a target whose time ran out the same tick sees `Forgotten` twice.
+  So may one that vetoes a creaking's as it goes dormant: the creaking asks before its AI step
+  (`Creaking.DeactivateAsync`), outside the brain's tick, and its fight activity, if it's running that tick, then asks
+  to forget the same target.
 - **The player sensor's attackable memories follow vanilla for every brain mob.** `NearestPlayersSensor` fills the
   attackable-player memories through vanilla's `Sensor.isEntityAttackable`, which leaves out players on peaceful,
   invulnerable ones and teammates. That holds for the tadpole and the baby happy ghast too, whose brains register

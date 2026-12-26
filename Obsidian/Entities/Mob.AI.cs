@@ -371,6 +371,10 @@ public partial class Mob : IMob
     private float lastDamage;
     private long lastDamageTick = -100;
     private int deathTicks;
+
+    /// <summary>How many ticks the mob has been dead, vanilla's <c>deathTime</c>.</summary>
+    internal int DeathTicks => deathTicks;
+
     private bool deathStarted;
     private long lastPlayerHurtTick = -1000;
     private IPlayer? lastHurtByPlayer;
@@ -996,6 +1000,13 @@ public partial class Mob : IMob
             MobBitMask |= MobBitmask.LeftHanded;
     }
     protected virtual ValueTask TickMobAsync() => default;
+
+    /// <summary>
+    /// Whether the mob's tick stops after <see cref="TickMobAsync"/>, as for a creaking a plugin's handler took out of
+    /// its level there.
+    /// </summary>
+    private protected virtual bool TickEndedEarly => false;
+
     protected virtual int DeathDuration => 20;
     protected virtual ValueTask TickDeathAsync() => default;
     protected virtual ValueTask OnHurtAsync(IEntity source) => default;
@@ -1182,6 +1193,22 @@ public partial class Mob : IMob
     protected internal virtual async ValueTask PerformMeleeAttackAsync(IEntity target)
     {
         SwingForAttack(InteractionHand.MainHand);
+        await HurtTargetAsync(target);
+    }
+
+    /// <summary>
+    /// The attack of a brain's melee behaviour, which has already swung the arm. A species whose
+    /// <see cref="PerformMeleeAttackAsync"/> swings for the goals that call it overrides this without the swing.
+    /// </summary>
+    internal virtual ValueTask PerformBrainMeleeAttackAsync(IEntity target) => PerformMeleeAttackAsync(target);
+
+    /// <summary>
+    /// Hits <paramref name="target"/> with the mob's attack damage, its effects and its weapon, without swinging the
+    /// arm, for a species whose brain swings it.
+    /// </summary>
+    /// <returns>Whether the hit landed, absorption taking all of it included.</returns>
+    private protected async ValueTask<bool> HurtTargetAsync(IEntity target)
+    {
         var damage = AttackDamage;
         if (ActivePotionEffects.TryGetValue((int)PotionEffect.Strength - 1, out var stronger)) damage += 3 * (stronger.EffectData.Amplifier + 1);
         if (ActivePotionEffects.TryGetValue((int)PotionEffect.Weakness - 1, out var weaker)) damage = Math.Max(0, damage - 4 * (weaker.EffectData.Amplifier + 1));
@@ -1199,10 +1226,18 @@ public partial class Mob : IMob
         var weapon = GetEquipment(EquipmentSlot.MainHand);
         damage += CombatEffects.DamageBonus(weapon, target);
         var health = target.Health;
-        if (target is Living living) await living.DamageCombatAsync(this, damage, CombatDamageKind.Melee, weapon);
-        else await target.DamageAsync(this, damage);
-        if (target.Health < health && target is Living victim)
-            await CombatEffects.PostAttackAsync(this, victim, weapon);
+        if (target is not Living living)
+        {
+            await target.DamageAsync(this, damage);
+            return target.Health < health;
+        }
+
+        var result = new Living.HitResult();
+        await living.DamageCombatAsync(this, damage, CombatDamageKind.Melee, weapon, result: result);
+        if (living.Health < health)
+            await CombatEffects.PostAttackAsync(this, living, weapon);
+
+        return result.Accepted;
     }
 
     public override async ValueTask TickAsync()
@@ -1280,7 +1315,7 @@ public partial class Mob : IMob
         TickAmbientSound();
         UpdateWanderIdleness();
         await TickMobAsync();
-        if (IsRemoved)
+        if (IsRemoved || TickEndedEarly)
             return;
         await TickEnvironmentAsync();
         if (!Alive)
@@ -1328,7 +1363,8 @@ public partial class Mob : IMob
             var navigator = NavigationBackend;
             try
             {
-                navigator.Tick();
+                if (ControlsRun)
+                    navigator.Tick();
             }
             finally
             {
@@ -1338,8 +1374,11 @@ public partial class Mob : IMob
                 return;
 
             TickSpeciesAi();
-            MoveControl.Tick();
-            TickLook();
+            if (ControlsRun)
+            {
+                MoveControl.Tick();
+                TickLook();
+            }
         }
 
         if (AiTick % 5 == 0)
@@ -1596,6 +1635,15 @@ public partial class Mob : IMob
     private protected virtual void UpdateBrainActivity(MobBrain brain)
     {
     }
+
+    /// <summary>
+    /// Whether the mob's navigation, move and look controls tick this AI step. A creaking that can't move keeps their
+    /// requests, and they go on once it can.
+    /// </summary>
+    private protected virtual bool ControlsRun => true;
+
+    /// <summary>Whether nothing knocks the mob back now, as a creaking that can't move.</summary>
+    internal virtual bool RefusesKnockback => false;
 
     /// <summary>The look control's step after the move control's, as vanilla's <c>lookControl.tick()</c>.</summary>
     private protected virtual void TickLook() => LookControl.Tick();
