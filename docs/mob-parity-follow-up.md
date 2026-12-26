@@ -45,7 +45,7 @@ These are groups that cannot be brought to full parity with a small local correc
 | Enderman, Endermite, Silverfish | Exact staring/anger/teleport/placement, pearl-origin interactions, infestation wake-up and typed damage/block-break context. Enderman/Silverfish griefing checks already exist. |
 | Blaze, Ghast, Phantom, Bat, Breeze | Species flight, navigation/attack trajectories, spawn context and presentation. Breeze deflection and wind interactions span entity and block systems. |
 | Shulker | Attachment/teleport validity, projectile homing and reproduction interact with collision and entity lifecycle. |
-| Creaking | Heart spawning/home lifecycle, observation tests, resin and damage/deactivation behavior span blocks, world ticking and mob AI. |
+| Creaking | Heart spawning/home lifecycle, resin and heart-bound damage behavior span blocks, world ticking and mob AI. |
 | Sulfur Cube | The class currently exposes size/fuse/bucket metadata without enabling mob AI. A behavioral implementation and lifecycle/bucket handling are substantial new work, not a local parity patch. |
 | Giant | Vanilla does not supply attack AI. No invented combat behavior was added; shared physics, damage, spawning and presentation remain the parity scope. |
 

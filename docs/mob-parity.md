@@ -181,7 +181,7 @@ Source: `Entities/Fish.cs`, `Entities/Squid.cs`, `Entities/GlowSquid.cs`, `Entit
 | Mob(s) | Missing or approximate behavior |
 | --- | --- |
 | Breeze | Approximate jump destinations, trajectory, attack decisions and Brain state. Missing full projectile deflection and wind-triggered button/lever/door/bell interactions; complete wind particles and spawn context need parity work. |
-| Creaking | Missing natural heart spawning, resin production and the full heart lifecycle. Observation/activation uses a broad look-direction check; exact visibility, home restrictions, damage exceptions and teardown presentation remain incomplete. |
+| Creaking | Missing natural heart spawning, resin production and the full heart lifecycle; home restrictions, damage exceptions and teardown presentation remain incomplete. A creaking without a heart runs vanilla's brain and matches its captures (see [creakings](known-gaps/creakings.md)). |
 | Zombie, Husk, Drowned | Missing full jockey and spear attack behavior; reduced reinforcement, equipment/enchantment and conversion context. Drowned water/day-night hunting, beach navigation, equipment/loot probabilities and owner attribution remain approximate. |
 | Skeleton, Stray, Bogged, Parched | Approximate bow aiming/strafe/target behavior, equipment/enchantments and environmental conversion. Full tipped-arrow conditional drops and shearing/presentation need comparison. |
 | Wither Skeleton | Incomplete skull/conditional loot and Looting rules, equipment/enchantment initialization and structure-specific spawn context. |

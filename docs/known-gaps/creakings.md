@@ -1,0 +1,56 @@
+# Creakings
+
+**Status:** open.
+
+The creaking runs on vanilla's creaking brain (`CreakingAi.cs`) instead of goals: the nearest-living and nearest-player
+sensors; a core activity that swims while it can move, looks at its look target and walks to its walk target; an idle
+activity that, once active, picks the nearest player it may attack, glances at any entity within 8 blocks, and strolls,
+walks to what it looks at or waits; and a fight activity, while it has a target and can move, that walks to the target
+until it's in reach, hits it every 40 ticks and drops it once the last scan no longer has it. Before each AI step it
+goes through the players of its last scan (`Creaking.CheckCanMoveAsync`): one it may attack who looks at it, with
+nothing that blocks sight between them, wakes it within 12 blocks and freezes it while it's active; with none it may
+attack left, it goes dormant. Frozen, its navigation and controls don't tick and nothing knocks it back.
+
+`CreakingBrainReplay` replays 15 whole-creaking captures (`creaking_ticks.json`) and matches every field of every tick
+except what its five named exclusions leave out: step sounds ([mob step sounds](mob-step-sounds.md)), sounds beyond
+vanilla's hearing range ([camels](camels.md)), a dead creaking's movement, path, target and, once removed, memories
+([camels](camels.md), "A dying horse stops its AI step"), and the two below. These parts are still Obsidian's own, or
+not covered by those captures:
+
+- **A player's motion after the first hit isn't compared.** A vanilla mob pushes a player it touches, which Obsidian's
+  doesn't ([camels](camels.md), "Only horses are pushed"), and the capture's players aren't ticked, so each push stays
+  in their motion. The replay compares it through the first hit's knockback.
+- **The death event comes before the death sound.** Vanilla's `LivingEntity.hurtServer` plays the death sound, then
+  `die` sends entity event 3. `Mob.DieAsync` sends the event first, for every mob. The replay compares the two in
+  Obsidian's order.
+- **A creaking bound to a heart keeps Obsidian's own rules.** No capture has one. A creaking with a home position
+  shrugs off every hit but a creative player's (`CanTakeDamage`), walks straight home from over 32 blocks away, tears
+  down for 45 ticks and is removed once its heart is gone. Vanilla's `Creaking.hurtServer` lets damage that bypasses
+  invulnerability through, shows the invulnerable animation at most every 8 ticks and tells the heart; its
+  `HomeNodeEvaluator` keeps paths within 32 blocks of home, and its path costs change; it dies once the heart no longer
+  protects it, and its `tearDown` shows particles and plays the death sound. A player stuck in it
+  (`playerIsStuckInYou`) isn't noticed.
+- **Every creaking is immune to fire.** Vanilla's `Creaking.fireImmune` is true only for one bound to a heart, or if
+  its entity type is.
+- **A disguised player freezes it.** Vanilla's `checkCanMove` ignores the look of a player wearing a gaze disguise (a
+  carved pumpkin) once the creaking is active. Obsidian's doesn't read the helmet.
+- **A teammate's look counts.** Vanilla's `checkCanMove` skips a player allied to the creaking. Obsidian's look check
+  doesn't read teams, so a teammate wakes and freezes it, though its brain doesn't attack them.
+- **A dead creaking stops watching.** Vanilla's `aiStep` checks the players' looks until it's removed, so one that dies
+  can still freeze, unfreeze or wake. Obsidian's keeps the state it died in.
+- **It makes no game events as it wakes, goes dormant, freezes or unfreezes.** Vanilla sends `entity_action` each time,
+  which sculk hears. `MobGameEvent` has no such event.
+- **No other mob splashes.** Vanilla's `Entity.doWaterSplashEffect` runs for any entity that comes into water, and
+  draws from its random. `Creaking.Splash` does it for the creaking; Obsidian's other mobs make no splash. Its volume
+  comes from how far the creaking moved, where vanilla's comes from its velocity, which differs when a block stops it.
+  Water that flows onto a creaking splashes after its ambient sound draws, where vanilla's comes before.
+- **Other mobs' swimming measures the water 0.001 too low.** Vanilla's `EntityFluidInteraction` measures depth from
+  the feet; `MobTerrain.FluidHeight` starts 0.001 above them, so a mob within that of its 0.4 threshold doesn't swim.
+  The creaking's `SwimBehavior` makes up for it (`fromFeet`), which `creaking_swims_only_when_unfrozen` needs at tick
+  132; the camel, armadillo and ghastling don't.
+- **Melee reach** has the differences [zoglins](zoglins.md) lists.
+- **Rules no capture tells apart.** Taking any of these out leaves every scenario matching: dropping a jump request and
+  zeroing the walking speed while frozen, not hitting on the tick it freezes, and dropping a target the last scan no
+  longer has before the creaking itself goes dormant.
+- **Uncaptured paths.** Reloads, two players it could attack at different distances once it's active, and a creaking
+  with a plugin's goals or a plugin's target have no capture. `CreakingMobTargetEvents` checks the target events only.

@@ -2,7 +2,7 @@
 
 **Status:** open. PR 1 of the [brains plan](../mob-ai-brains-plan.md) adds the brain core, PR 2 moves the tadpole
 onto it and lets plugins add behaviours and sensors, PR 3 moves the camel and the camel husk, and PR 5 adds the
-shared combat behaviours with the zoglin ([zoglins](zoglins.md)). `TadpoleBrainReplay`
+shared combat behaviours with the zoglin ([zoglins](zoglins.md)) and the creaking ([creakings](creakings.md)). `TadpoleBrainReplay`
 replays whole vanilla tadpoles (`tadpole_ticks.json`), which proves the brain step's place in the mob tick, after
 navigation and before the move and look controls, and the brain's construction draws from a mob random seeded before
 the mob exists. `CamelBrainReplay` replays whole vanilla camels (`camel_ticks.json`) beside other camels in the

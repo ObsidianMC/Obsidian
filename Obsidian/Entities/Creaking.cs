@@ -294,7 +294,8 @@ public sealed partial class Creaking : PathfinderMob
         var speed = Math.Sqrt(moved.X * moved.X * 0.2f + moved.Y * moved.Y + moved.Z * moved.Z * 0.2f);
         var volume = Math.Min(1, (float)speed * 0.2f);
         var pitch = 1 + (Random.NextSingle() - Random.NextSingle()) * 0.4f;
-        PlaySound(volume < 0.25f ? "minecraft:entity.hostile.splash" : "minecraft:entity.generic.splash", volume, pitch);
+        var sound = volume < 0.25f ? "minecraft:entity.hostile.splash" : "minecraft:entity.generic.splash";
+        PlaySound(sound, volume, pitch);
 
         var particles = (int)Math.Ceiling(1 + Dimension.Width * 20);
         for (var draw = 0; draw < particles * 5; draw++)
