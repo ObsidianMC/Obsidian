@@ -74,7 +74,8 @@ public partial class PlayerBase
         CombatDamageKind kind,
         ItemStack? weapon = null,
         IEntity? directSource = null,
-        VectorD? sourcePosition = null)
+        VectorD? sourcePosition = null,
+        HitResult? result = null)
     {
         source ??= this;
 
@@ -157,6 +158,8 @@ public partial class PlayerBase
             return;
 
         AcceptedDamageCount++;
+        if (result is not null)
+            result.Accepted = true;
         LastDamageKind = kind;
         if (absorbed > 0)
             SyncFoodMetadata();

@@ -1,5 +1,6 @@
 using Obsidian.API.AI;
 using Obsidian.API.Inventory;
+using Obsidian.WorldData;
 
 namespace Obsidian.Entities.AI.Brain;
 
@@ -21,21 +22,37 @@ internal abstract class VanillaSensor(string id) : BrainSensor(VanillaSensorType
 
     /// <summary>
     /// Vanilla's <c>Sensor.isEntityTargetable</c>: a living, non-spectating entity other than the mob, within its
-    /// follow range (scaled by how visible it is) and in its line of sight.
+    /// follow range (scaled by how visible it is, unless it's the brain's attack target) and in its line of sight.
     /// </summary>
     protected static bool IsTargetable(Mob mob, ILiving entity)
     {
         if (ReferenceEquals(entity, mob) || entity.Health <= 0 || entity is IPlayer { GameMode: GameMode.Spectator })
             return false;
 
-        return TargetVisibility.InRange(mob, entity, FollowRange(mob)) && mob.CanSee(entity);
+        // Peek reads nothing for a brain without the attack-target memory, whatever target the mob has.
+        var isAttackTarget = ReferenceEquals(mob.MemoryStore.Peek(VanillaMemories.AttackTarget), entity);
+        return TargetVisibility.InRange(mob, entity, FollowRange(mob), ignoreVisibility: isAttackTarget)
+            && mob.CanSee(entity);
     }
 
     /// <summary>
-    /// Vanilla's <c>Sensor.isEntityAttackable</c>: targetable, and a target the mob may attack.
+    /// Vanilla's <c>Sensor.isEntityAttackable</c>: targetable, a target the mob may attack, and no ally of its team.
     /// </summary>
     internal static bool IsAttackable(Mob mob, ILiving entity) =>
-        IsTargetable(mob, entity) && mob.IsValidTarget(entity);
+        CombatBehaviors.CanAttack(mob, entity) && !IsTeammate(mob, entity) && IsTargetable(mob, entity);
+
+    // Vanilla's Entity.isAlliedTo for entities without an owner: both on the same scoreboard team.
+    private static bool IsTeammate(Mob mob, ILiving entity)
+    {
+        if (mob.Level is not AbstractLevel { OwningServer: { } server }
+            || server.ScoreboardManager.DefaultScoreboard is not Scoreboard { HasTeams: true } board)
+        {
+            return false;
+        }
+
+        var team = board.TeamOf(ScoreHolderArgument.NameOf(mob));
+        return team is not null && ReferenceEquals(team, board.TeamOf(ScoreHolderArgument.NameOf(entity)));
+    }
 
     protected static double DistanceSquared(Mob mob, IEntity entity) => (entity.Position - mob.Position).MagnitudeSquared();
 }

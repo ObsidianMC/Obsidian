@@ -4,6 +4,7 @@ using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
+using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
@@ -101,23 +102,21 @@ public sealed partial class Zoglin : PathfinderMob, IAgeable
 
     /// <summary>
     /// Vanilla's <c>Zoglin.hurtServer</c>: once a hit lands, a living attacker it may attack, and that isn't much
-    /// further than its target, becomes its target for 200 ticks, through the target path.
+    /// further than its target, becomes its target for 200 ticks, through the target path. A cancelled change, or one
+    /// a handler replaced, leaves since when it couldn't reach its walk target as it was.
     /// </summary>
     protected override async ValueTask OnHurtAsync(IEntity source)
     {
-        if (RecentDamageSource?.Attacker is not ILiving attacker
+        if (Brain is null
+            || RecentDamageSource?.Attacker is not ILiving attacker
             || !CombatBehaviors.CanAttack(this, attacker)
             || CombatBehaviors.IsMuchFurtherThanTarget(this, attacker, FurtherMargin))
         {
             return;
         }
 
-        if (Brain is null)
-            return;
-
-        MemoryStore.Erase(VanillaMemories.CantReachWalkTargetSince);
-        if (await ChangeTargetAsync(attacker, TargetReason.HurtBy))
-            SetAttackTargetTimeToLive(HurtTargetTicks);
+        if (await TryChangeTargetAsync(attacker, TargetReason.HurtBy, TargetRevision, HurtTargetTicks))
+            MemoryStore.Erase(VanillaMemories.CantReachWalkTargetSince);
     }
 
     // Vanilla's Zoglin.doHurtTarget: the attack event and sound, then HoglinBase.hurtAndThrowTarget.
@@ -158,7 +157,7 @@ internal static class ZoglinAttack
 {
     /// <summary>
     /// Hits <paramref name="target"/>: an adult for half its attack damage plus a level draw below it, a baby for its
-    /// attack damage, then an adult throws a target the hit hurt.
+    /// attack damage, then an adult throws a target that took this hit, absorption taking all of it included.
     /// </summary>
     public static async ValueTask HurtAndThrowAsync(Mob mob, ILiving target, bool baby)
     {
@@ -172,18 +171,33 @@ internal static class ZoglinAttack
         if (target is IPlayer)
             damage = ScaleForDifficulty(level.LevelData.Difficulty, damage);
 
-        var health = target.Health;
-        await target.DamageAsync(mob, damage);
-        if (baby || target.Health >= health || target is not Entity entity)
+        if (target is not Living living)
+        {
+            await target.DamageAsync(mob, damage);
+            return;
+        }
+
+        var result = new Living.HitResult();
+        await living.DamageCombatAsync(mob, damage, CombatDamageKind.Melee, result: result);
+        if (baby || !result.Accepted)
             return;
 
-        Throw(mob, entity, level);
+        // The hit's events may have taken either out of the level, where the throw has no meaning.
+        if (!ReferenceEquals(mob.Level, level)
+            || !ReferenceEquals(living.Level, level)
+            || !ReferenceEquals(level.FindEntity(living.Uuid), living))
+        {
+            return;
+        }
+
+        Throw(mob, living, level);
     }
 
     // Vanilla's HoglinBase.throwTarget: the knockback past the target's resistance pushes it away, turned by up to ten
     // radians either way (vanilla turns by a degree count as radians), and up. Each draw is from the level's random:
-    // the angle, the horizontal scale, the vertical scale. The turn uses vanilla's sine table (Mth).
-    private static void Throw(Mob mob, Entity target, AbstractLevel level)
+    // the angle, the horizontal scale, the vertical scale. The turn uses vanilla's sine table (Mth). The new velocity
+    // goes to the target's own client too (vanilla's syncVelocity), as only that client moves a player.
+    private static void Throw(Mob mob, Living target, AbstractLevel level)
     {
         var resistance = target.GetAttributeValueDouble("minecraft:generic.knockback_resistance");
         var power = mob.GetAttributeValueDouble("minecraft:generic.attack_knockback") - resistance;
@@ -202,6 +216,10 @@ internal static class ZoglinAttack
         var turnedZ = pushZ * cos - pushX * sin;
         var vertical = power * NextFloat(level) * 0.5;
         target.Motion += new VectorD(turnedX, vertical, turnedZ);
+
+        var velocity = new Velocity(target.Motion.X, target.Motion.Y, target.Motion.Z);
+        var packet = new SetEntityMotionPacket { EntityId = target.EntityId, Velocity = velocity };
+        target.PacketBroadcaster.QueuePacketToLevelInRange(level, target.Position, packet);
     }
 
     private static float ScaleForDifficulty(Difficulty difficulty, float damage) => difficulty switch

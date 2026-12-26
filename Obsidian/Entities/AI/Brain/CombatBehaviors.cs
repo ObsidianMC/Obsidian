@@ -17,8 +17,8 @@ internal static class CombatBehaviors
     private const long TiredOfReachingTicks = 200;
 
     /// <summary>
-    /// Vanilla's <c>Mob.canAttack</c>: a target the mob may attack, alive, in its level and seen as an enemy (not a
-    /// creative or spectating player), no ghast, and no player on peaceful.
+    /// Vanilla's <c>Mob.canAttack</c>: a target the mob may attack, alive, in its level and seen as an enemy (not
+    /// invulnerable, nor a creative or spectating player), no ghast, and no player on peaceful.
     /// </summary>
     public static bool CanAttack(Mob mob, ILiving target)
     {
@@ -28,12 +28,24 @@ internal static class CombatBehaviors
         if (target is IPlayer && mob.Level.LevelData.Difficulty == Difficulty.Peaceful)
             return false;
 
-        return mob.IsValidTarget(target);
+        return mob.IsValidTarget(target) && !IsInvulnerable(target);
+    }
+
+    // Vanilla's canBeSeenAsEnemy leaves out a player whose abilities make it invulnerable, and any entity with the
+    // saved Invulnerable flag, which Obsidian keeps as it was loaded.
+    private static bool IsInvulnerable(ILiving target)
+    {
+        if (target is IPlayer player && player.Abilities.HasFlag(PlayerAbility.Invulnerable))
+            return true;
+
+        return target is Entity entity
+            && entity.UnmodeledData.TryGetBool("Invulnerable", out var invulnerable)
+            && invulnerable;
     }
 
     /// <summary>
     /// Vanilla's <c>StartAttacking</c>: without a target, attacks the one <paramref name="findTarget"/> picks, if the
-    /// mob may attack it, and forgets since when it couldn't reach its walk target.
+    /// mob may attack it, and once the change went through forgets since when it couldn't reach its walk target.
     /// </summary>
     public static OneShotBehavior StartAttacking(Func<BrainContext, ILiving?> findTarget) => new(
         "start_attacking",
@@ -47,8 +59,10 @@ internal static class CombatBehaviors
             if (target is null || !CanAttack(context.Mob, target))
                 return false;
 
-            context.Mob.Brain!.ChangeTarget(target, TargetReason.NearestTarget);
-            context.Memories.Erase(VanillaMemories.CantReachWalkTargetSince);
+            context.Mob.Brain!.ChangeTarget(
+                target,
+                TargetReason.NearestTarget,
+                VanillaMemories.CantReachWalkTargetSince);
             return true;
         });
 
@@ -112,8 +126,22 @@ internal static class CombatBehaviors
     /// swings the main hand and hits it (the mob's <see cref="Mob.PerformMeleeAttackAsync"/>, vanilla's
     /// <c>doHurtTarget</c>), then cools down for <paramref name="cooldown"/> ticks.
     /// </summary>
-    /// <remarks>Vanilla skips a mob holding a non-melee weapon it can use; no brain mob that uses this behaviour can
-    /// use one yet.</remarks>
+    /// <remarks>
+    /// <para>
+    /// The cooldown starts once the hit is done, as in vanilla, so what the hit runs sees none. It starts even when
+    /// the hit throws, a plugin's damage override for one: the exception still ends the brain's tick, but the mob
+    /// doesn't repeat the failing hit every tick.
+    /// </para>
+    /// <para>
+    /// The behaviour owns the arm swing, as vanilla's does: a species whose attack runs from it must override
+    /// <see cref="Mob.PerformMeleeAttackAsync"/> without swinging, since the base attack swings for the goals that
+    /// call it, and the mob would swing twice.
+    /// </para>
+    /// <para>
+    /// Vanilla skips a mob holding a non-melee weapon it can use; no brain mob that uses this behaviour can use one
+    /// yet.
+    /// </para>
+    /// </remarks>
     public static OneShotBehavior MeleeAttack(int cooldown) => new(
         "melee_attack",
         [
@@ -133,8 +161,17 @@ internal static class CombatBehaviors
 
             memories.Set(VanillaMemories.LookTarget, new PositionTarget.Entity(target!, true));
             mob.SwingForAttack(InteractionHand.MainHand);
-            mob.Brain!.Defer(() => mob.PerformMeleeAttackAsync(target!));
-            memories.Set(VanillaMemories.AttackCoolingDown, true, cooldown);
+            mob.Brain!.Defer(async () =>
+            {
+                try
+                {
+                    await mob.PerformMeleeAttackAsync(target!);
+                }
+                finally
+                {
+                    memories.Set(VanillaMemories.AttackCoolingDown, true, cooldown);
+                }
+            });
             return true;
         });
 

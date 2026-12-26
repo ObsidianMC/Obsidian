@@ -14,13 +14,14 @@ public partial class Living : Entity, ILiving
 
     /// <summary>
     /// A hit <see cref="DamageCombatAsync"/> is dealing: who dealt it (null for none, or for the entity itself), its
-    /// kind, the weapon and the direct source (a projectile, say).
+    /// kind, the weapon and the direct source (a projectile, say), and where to report whether it was accepted.
     /// </summary>
     internal sealed class IncomingHit(
         IEntity? attacker,
         CombatDamageKind kind,
         ItemStack? weapon,
-        IEntity? directSource)
+        IEntity? directSource,
+        HitResult? result = null)
     {
         private volatile bool active = true;
 
@@ -28,6 +29,7 @@ public partial class Living : Entity, ILiving
         public CombatDamageKind Kind { get; } = kind;
         public ItemStack? Weapon { get; } = weapon;
         public IEntity? DirectSource { get; } = directSource;
+        public HitResult? Result { get; } = result;
 
         /// <summary>
         /// Whether the hit is still being dealt. A task the hit started keeps the flow's scope after the hit is done,
@@ -36,6 +38,19 @@ public partial class Living : Entity, ILiving
         public bool Active => this.active;
 
         internal void End() => this.active = false;
+    }
+
+    /// <summary>
+    /// What came of one hit, for its dealer: unlike <see cref="AcceptedDamageCount"/>, another hit landing meanwhile
+    /// doesn't show in it.
+    /// </summary>
+    internal sealed class HitResult
+    {
+        /// <summary>
+        /// Whether the entity took the hit, as vanilla's <c>hurtServer</c> returns, absorption taking all of it
+        /// included. A hit that was cancelled, that the hurt cooldown took or that a shield blocked isn't accepted.
+        /// </summary>
+        public bool Accepted { get; set; }
     }
 
     // The hits being dealt in the current async flow, innermost first. Hits can await (plugin hooks, armour wear) and
@@ -156,15 +171,18 @@ public partial class Living : Entity, ILiving
     /// Where the damage comes from when that isn't the direct source's position, like an explosion's centre; players
     /// block with shields facing it (vanilla's <c>DamageSource.getSourcePosition</c>).
     /// </param>
+    /// <param name="result">Filled in with what came of this hit, for a dealer that acts on it.</param>
     internal virtual async ValueTask DamageCombatAsync(
         IEntity? source,
         float amount,
         CombatDamageKind kind,
         ItemStack? weapon = null,
         IEntity? directSource = null,
-        VectorD? sourcePosition = null)
+        VectorD? sourcePosition = null,
+        HitResult? result = null)
     {
-        var hit = new IncomingHit(ReferenceEquals(source, this) ? null : source, kind, weapon, directSource);
+        var attacker = ReferenceEquals(source, this) ? null : source;
+        var hit = new IncomingHit(attacker, kind, weapon, directSource, result);
 
         // Through DamageAsync, which plugins may override, so they see every hit. A mob records the hit's kind when
         // the hit commits (see Mob.ApplyDamageAsync).
@@ -195,7 +213,13 @@ public partial class Living : Entity, ILiving
         if (this.IsDamageImmune || this is IPlayer { GameMode: GameMode.Creative or GameMode.Spectator })
             return;
 
-        if (this.TryCommitDamage(level, source, amount, out var healthTaken) && healthTaken)
+        if (!this.TryCommitDamage(level, source, amount, out var healthTaken))
+            return;
+
+        if (this.Incoming?.Result is HitResult result)
+            result.Accepted = true;
+
+        if (healthTaken)
             await this.ShowDamageAsync(level, source);
     }
 
