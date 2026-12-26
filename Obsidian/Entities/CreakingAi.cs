@@ -12,6 +12,8 @@ namespace Obsidian.Entities;
 /// </summary>
 internal static class CreakingAi
 {
+    private const float SwimChance = 0.8f;
+
     private const float IdleSpeed = 0.3f;
 
     private const float FightSpeed = 1.0f;
@@ -46,7 +48,7 @@ internal static class CreakingAi
     private static ActivityGraph Core() => new(
         BrainActivity.Core,
         [
-            (0, new SwimBehavior(0.8f, CanMove)),
+            (0, new SwimBehavior(SwimChance, CanMove, fromFeet: true)),
             (1, new LookAtTargetBehavior(45, 90)),
             (2, new MoveToTargetBehavior()),
         ],

@@ -400,7 +400,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
                 ["absorption"] = this.creaking.AbsorptionHealth,
                 ["deathTime"] = Get<int>(this.creaking, "deathTicks"),
                 ["removed"] = this.creaking.IsRemoved,
-                ["inWater"] = this.creaking.InWater,
+                ["inWater"] = this.creaking.TouchingWater,
                 ["air"] = this.creaking.Air,
                 ["swingTicks"] = this.SwingTicks(),
                 ["attackAnimationTicks"] = this.attackAnimation,

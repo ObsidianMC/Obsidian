@@ -41,6 +41,14 @@ public sealed partial class Creaking : PathfinderMob
 
     private int teardownTicks;
 
+    /// <summary>
+    /// Vanilla's <c>isInWater</c>, which a tick updates as it starts and, for a creaking then out of the water, again
+    /// after its move, so it stays true on the tick the creaking rises out.
+    /// </summary>
+    internal bool TouchingWater { get; private set; }
+
+    private bool checkedWater;
+
     public Creaking()
     {
         Type = EntityType.Creaking;
@@ -121,6 +129,7 @@ public sealed partial class Creaking : PathfinderMob
             await RemoveAsync();
             return;
         }
+        UpdateWaterContact();
         if (HomePosition is { } home && Terrain.GetBlock(home)?.RegistryId != BlockIds.CreakingHeart)
             TearingDown = true;
 
@@ -253,6 +262,48 @@ public sealed partial class Creaking : PathfinderMob
         MoveControl.ClearInput();
         MoveControl.Speed = 0;
         Motion = VectorD.Zero;
+    }
+
+    // Vanilla's Entity.move checks for water again after moving a mob that was out of it.
+    private protected override ValueTask AfterTravelAsync()
+    {
+        if (Alive && !TouchingWater)
+            UpdateWaterContact();
+
+        return default;
+    }
+
+    // A creaking coming into water splashes, but not on its first tick.
+    private void UpdateWaterContact()
+    {
+        var inWater = InWater;
+        if (inWater && !TouchingWater && checkedWater)
+            Splash();
+
+        TouchingWater = inWater;
+        checkedWater = true;
+    }
+
+    // Vanilla's Entity.doWaterSplashEffect: a splash as loud as the creaking moved (sideways counting a fifth), a
+    // generic one from a quarter on, then the bubbles and drops around it, which clients draw themselves. The draws
+    // are vanilla's from the mob's random, whose later draws depend on them: two floats for the pitch, three doubles a
+    // bubble and two a drop.
+    private void Splash()
+    {
+        var moved = Position - LastPosition;
+        var speed = Math.Sqrt(moved.X * moved.X * 0.2f + moved.Y * moved.Y + moved.Z * moved.Z * 0.2f);
+        var volume = Math.Min(1, (float)speed * 0.2f);
+        var pitch = 1 + (Random.NextSingle() - Random.NextSingle()) * 0.4f;
+        PlaySound(volume < 0.25f ? "minecraft:entity.hostile.splash" : "minecraft:entity.generic.splash", volume, pitch);
+
+        var particles = (int)Math.Ceiling(1 + Dimension.Width * 20);
+        for (var draw = 0; draw < particles * 5; draw++)
+        {
+            Random.NextDouble();
+        }
+
+        if (Level is AbstractLevel level)
+            level.EmitGameEvent(MobGameEvent.Splash, Position, this);
     }
 
     protected override VectorD Travel()
