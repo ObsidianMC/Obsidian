@@ -33,6 +33,13 @@ internal sealed class MobRandom(LegacyRandomSource source) : Random
             source = replacement;
     }
 
+    /// <summary>Java's nextBoolean, one bit of the stream.</summary>
+    internal bool NextBoolean()
+    {
+        lock (streamLock)
+            return source.NextBoolean();
+    }
+
     internal double NextGaussian()
     {
         lock (streamLock)

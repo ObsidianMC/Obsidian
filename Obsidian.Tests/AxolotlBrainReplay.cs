@@ -176,7 +176,14 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
     // tick of an actor's death the two are compared in Obsidian's order.
     private static readonly Exclusion DeathOrder = new("death event before its sound", "docs/known-gaps/creakings.md");
 
-    private static readonly Exclusion[] Exclusions = [StepSounds, SoundRange, DyingPose, DeathOrder];
+    // Vanilla's fish and drowned finalize from the level's random as they spawn; Obsidian's draw otherwise, so they
+    // spawn from a random of their own here, the replay takes vanilla's draws from the level's, and their own randoms
+    // start where vanilla's constructors leave them. Another axolotl's are compared.
+    private static readonly Exclusion ActorSpawnDraws =
+        new("fish and drowned spawn draws", "docs/known-gaps/axolotls.md");
+
+    private static readonly Exclusion[] Exclusions =
+        [StepSounds, SoundRange, DyingPose, DeathOrder, ActorSpawnDraws];
 
     [Fact]
     public async Task ReplaysCapturedVanillaAxolotlTicks()
@@ -303,6 +310,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
                 this.SpawnActor(spec);
             }
 
+            this.TakeActorSpawnDraws();
             Compare(input.GetProperty("spawnDraws"), Draws(this.levelRandom), "spawn draws", differences);
 
             var player = AddPlayer(
@@ -335,12 +343,40 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
             this.order.Add(mob);
         }
 
+        // The actor spawn draws exclusion: puts a fish's or drowned's random where vanilla's construction leaves it,
+        // after the UUID and yaw and, for a drowned, the seven draws a zombie's constructor takes.
+        private static void RestartRandom(Mob actor, TickRandom random, long seed)
+        {
+            random.SetSeed(seed);
+            TakeUuidAndYawDraws(random);
+            for (var draw = 0; actor is Drowned && draw < 7; draw++)
+            {
+                random.Next(32);
+            }
+        }
+
+        // The actor spawn draws exclusion: takes the draws vanilla's fish or drowned made as they spawned.
+        private void TakeActorSpawnDraws()
+        {
+            if (this.actors.All(actor => actor is Axolotl))
+                return;
+
+            foreach (var draw in input.GetProperty("spawnDraws").EnumerateArray().Skip(this.levelRandom.Draws.Count))
+            {
+                this.levelRandom.Next(draw[0].GetInt32());
+            }
+        }
+
         // A mob without AI loses it after its spawn, as the capture's does.
         private void SpawnActor(JsonElement spec)
         {
             var actorRandom = new TickRandom(spec.GetProperty("seed").GetInt64());
             var actor = Create(this.world, spec, spec.GetProperty("id").GetInt32(), actorRandom);
+            this.world.GrowthRandom = actor is Axolotl ? this.levelRandom : new TickRandom(0);
             Assert.True(this.world.TrySpawnEntity(actor));
+            this.world.GrowthRandom = this.levelRandom;
+            if (actor is not Axolotl)
+                RestartRandom(actor, actorRandom, spec.GetProperty("seed").GetInt64());
             GiveAge(actor, spec);
             if (spec.GetProperty("noAi").GetBoolean())
                 actor.AiEnabled = false;
@@ -470,7 +506,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
         private static async ValueTask HurtAsync(Mob mob, IEntity? attacker, float amount)
         {
             if (attacker is null)
-                await mob.DamageEnvironmentAsync(amount);
+                await mob.DamageCombatAsync(mob, amount, CombatDamageKind.Generic);
             else
                 await mob.DamageCombatAsync(attacker, amount, CombatDamageKind.Melee);
         }
@@ -544,6 +580,8 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
 
                 var childRandom = new TickRandom(input.GetProperty("childSeed").GetInt64());
                 ((MobRandom)child.Random).UseSource(childRandom);
+                child.MemoryStore = new MobMemories(child);
+                child.Brain = AxolotlAi.CreateBrain(child);
                 SeedGates(child, input.GetProperty("childGateSeed").GetInt64());
                 this.actors.Add(child);
                 this.actorRandoms.Add(childRandom);
@@ -614,7 +652,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
         {
             ["playingDead"] = this.axolotl.PlayingDead,
             ["air"] = this.axolotl.Air,
-            ["inWater"] = this.axolotl.InWater,
+            ["inWater"] = this.axolotl.TouchingWater,
             ["variant"] = this.axolotl.Variant,
             ["age"] = this.axolotl.Age,
             ["inLove"] = this.axolotl.LoveTicks,
@@ -643,7 +681,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
             ["alive"] = actor.Alive && !actor.IsRemoved,
             ["health"] = actor.Health,
             ["inWater"] = actor.InWater,
-            ["yaw"] = (double)actor.Yaw,
+            ["yaw"] = actor.Yaw,
             ["motion"] = Vector(actor.Motion),
             ["target"] = actor.Target is ILiving target ? Id(target, this.vanillaIds) : null
         };

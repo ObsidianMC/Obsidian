@@ -69,10 +69,12 @@ internal static class CombatBehaviors
     /// <summary>
     /// Vanilla's <c>StopAttackingIfTargetInvalid</c>: drops the target once the mob may no longer attack it, it died
     /// or left the mob's level, the mob has tried to reach its walk target for over 200 ticks, or the species' own
-    /// <paramref name="keepsTarget"/>, if any, no longer holds.
+    /// <paramref name="keepsTarget"/>, if any, no longer holds. <paramref name="onStopped"/>, if any, gets the target
+    /// once it's dropped, so not when a handler keeps it.
     /// </summary>
     public static OneShotBehavior StopAttackingIfTargetInvalid(
-        Func<BrainContext, ILiving, bool>? keepsTarget = null) => new(
+        Func<BrainContext, ILiving, bool>? keepsTarget = null,
+        Action<BrainContext, ILiving>? onStopped = null) => new(
         "stop_attacking_if_target_invalid",
         [
             (VanillaMemories.AttackTarget, MemoryState.Present),
@@ -86,9 +88,37 @@ internal static class CombatBehaviors
                 && target!.Health > 0
                 && target.Level == context.Mob.Level
                 && (keepsTarget is null || keepsTarget(context, target));
-            if (!valid)
-                context.Mob.Brain!.ChangeTarget(null, TargetReason.Forgotten);
+            if (valid)
+                return true;
 
+            var brain = context.Mob.Brain!;
+            brain.ChangeTarget(null, TargetReason.Forgotten);
+            if (onStopped is null)
+                return true;
+
+            var stopped = context;
+            brain.Defer(() =>
+            {
+                if (!ReferenceEquals(stopped.Mob.Target, target))
+                    onStopped(stopped, target!);
+
+                return default;
+            });
+            return true;
+        });
+
+    /// <summary>
+    /// Vanilla's <c>EraseMemoryIf</c> for the attack target: drops it once <paramref name="condition"/> holds.
+    /// </summary>
+    public static OneShotBehavior ForgetTargetIf(Func<Mob, bool> condition) => new(
+        "erase_memory_if",
+        [(VanillaMemories.AttackTarget, MemoryState.Present)],
+        context =>
+        {
+            if (!condition(context.Mob))
+                return false;
+
+            context.Mob.Brain!.ChangeTarget(null, TargetReason.Forgotten);
             return true;
         });
 
@@ -98,7 +128,13 @@ internal static class CombatBehaviors
     /// </summary>
     /// <remarks>Vanilla's reach for a mob with a usable projectile weapon is the weapon's range; no brain mob that
     /// uses this behaviour has one yet.</remarks>
-    public static OneShotBehavior WalkToAttackTargetOutOfReach(float speed) => new(
+    public static OneShotBehavior WalkToAttackTargetOutOfReach(float speed) =>
+        WalkToAttackTargetOutOfReach(_ => speed);
+
+    /// <summary>
+    /// <see cref="WalkToAttackTargetOutOfReach(float)"/> at a speed the mob's state decides, as an amphibian's.
+    /// </summary>
+    public static OneShotBehavior WalkToAttackTargetOutOfReach(Func<Mob, float> speedOf) => new(
         "set_walk_target_from_attack_target_if_target_out_of_reach",
         [
             (VanillaMemories.WalkTarget, MemoryState.Registered),
@@ -118,7 +154,7 @@ internal static class CombatBehaviors
             }
 
             memories.Set(VanillaMemories.LookTarget, new PositionTarget.Entity(target!, true));
-            var walk = new WalkTarget(new PositionTarget.Entity(target!, false), speed, 0);
+            var walk = new WalkTarget(new PositionTarget.Entity(target!, false), speedOf(context.Mob), 0);
             memories.Set(VanillaMemories.WalkTarget, walk);
             return true;
         });

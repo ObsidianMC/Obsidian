@@ -203,3 +203,27 @@ internal sealed class AdultSensor() : VanillaSensor("minecraft:nearest_adult")
         context.Memories.Set(VanillaMemories.NearestVisibleAdult, adult);
     }
 }
+
+/// <summary>
+/// Vanilla's <c>axolotl_attackables</c> sensor: from the mob's last scan of visible living entities, the nearest one
+/// within 8 blocks that is in water, that it may attack, and that is always hostile to it or, while it doesn't cool
+/// down from hunting, its prey.
+/// </summary>
+internal sealed class AxolotlAttackablesSensor() : VanillaSensor("minecraft:axolotl_attackables")
+{
+    private const double Reach = 8;
+
+    protected override void Scan(in BrainContext context)
+    {
+        var mob = context.Mob;
+        var hunts = !context.Memories.Has(VanillaMemories.HasHuntingCooldown);
+        context.Memories.TryGet(VanillaMemories.VisibleMobs, out var visible);
+        var target = visible?.FindClosest(entity =>
+            DistanceSquared(mob, entity) <= Reach * Reach
+            && entity is Mob { InWater: true } prey
+            && (TagsRegistry.EntityType.AxolotlAlwaysHostiles.Entries.Contains(prey.TypeId)
+                || hunts && TagsRegistry.EntityType.AxolotlHuntTargets.Entries.Contains(prey.TypeId))
+            && IsAttackable(mob, entity));
+        context.Memories.Set(VanillaMemories.NearestAttackable, target);
+    }
+}

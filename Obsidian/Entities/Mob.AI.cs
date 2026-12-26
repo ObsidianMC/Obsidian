@@ -482,6 +482,8 @@ public partial class Mob : IMob
             CombatDamageKind.Lightning => "lightning_bolt",
             CombatDamageKind.Cactus => "cactus",
             CombatDamageKind.Campfire => "campfire",
+            CombatDamageKind.DryOut => "dry_out",
+            CombatDamageKind.Generic => "generic",
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         });
 
@@ -505,6 +507,12 @@ public partial class Mob : IMob
     private protected virtual void OnHurtAttempted()
     {
     }
+
+    /// <summary>
+    /// <see cref="OnHurtAttempted()"/> for a species whose reaction depends on the hit: its attacker, or null when no
+    /// entity caused it, and its damage before anything reduces it.
+    /// </summary>
+    private protected virtual void OnHurtAttempted(IEntity? attacker, float amount) => OnHurtAttempted();
 
     internal bool ShouldDespawn(double nearestPlayerDistanceSquared)
     {
@@ -1315,6 +1323,7 @@ public partial class Mob : IMob
             Motion = VectorD.Zero;
             return;
         }
+        OnTickStarted();
         TickAmbientSound();
         UpdateWanderIdleness();
         await TickMobAsync();
@@ -1594,6 +1603,17 @@ public partial class Mob : IMob
     /// </summary>
     private protected virtual ValueTask AfterTravelAsync() => default;
 
+    /// <summary>
+    /// The species' step at the start of a living mob's tick, before its ambient sound draws, where vanilla's
+    /// <c>Entity.baseTick</c> looks for water.
+    /// </summary>
+    private protected virtual void OnTickStarted() { }
+
+    /// <summary>
+    /// Whether attackers may see the mob as an enemy (vanilla's <c>canBeSeenAsEnemy</c>); they drop it while not.
+    /// </summary>
+    internal virtual bool CanBeSeenAsEnemy => true;
+
     /// <summary>Updates species AI state after navigation and before the movement controls.</summary>
     private protected virtual void TickSpeciesAi() { }
 
@@ -1736,7 +1756,7 @@ public partial class Mob : IMob
     }
 
     internal bool IsValidTarget(IEntity entity) => entity.Level == Level && entity.Health > 0 &&
-        !ReferenceEquals(entity, this) && (entity is not Mob other || !other.IsRemoved) &&
+        !ReferenceEquals(entity, this) && (entity is not Mob other || !other.IsRemoved && other.CanBeSeenAsEnemy) &&
         (entity is not IPlayer player || player.GameMode is not GameMode.Creative and not GameMode.Spectator);
 
     // Call after the destination has been checked and the entity moved between region collections.
@@ -1851,7 +1871,7 @@ public partial class Mob : IMob
             return;
         }
 
-        OnHurtAttempted();
+        OnHurtAttempted(ReferenceEquals(attacker, this) ? null : attacker, amount);
 
         // The level the hit is dealt in: it lands there or nowhere, as the mob may travel while a hook suspends it.
         var level = Level;

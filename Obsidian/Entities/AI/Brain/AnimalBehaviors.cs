@@ -137,13 +137,19 @@ internal static class AnimalBehaviors
     /// <summary>
     /// Vanilla's <c>SetWalkTargetFromLookTarget</c>: without a walk target, walks to what the mob looks at.
     /// </summary>
-    public static OneShotBehavior WalkToLookTarget(float speed, int closeEnough) => new(
+    public static OneShotBehavior WalkToLookTarget(float speed, int closeEnough) =>
+        WalkToLookTarget(_ => speed, closeEnough);
+
+    /// <summary>
+    /// <see cref="WalkToLookTarget(float, int)"/> at a speed the mob's state decides, as an amphibian's.
+    /// </summary>
+    public static OneShotBehavior WalkToLookTarget(Func<Mob, float> speedOf, int closeEnough) => new(
         "walk_to_look_target",
         [(VanillaMemories.WalkTarget, MemoryState.Absent), (VanillaMemories.LookTarget, MemoryState.Present)],
         context =>
         {
             context.Memories.TryGet(VanillaMemories.LookTarget, out var look);
-            context.Memories.Set(VanillaMemories.WalkTarget, new WalkTarget(look!, speed, closeEnough));
+            context.Memories.Set(VanillaMemories.WalkTarget, new WalkTarget(look!, speedOf(context.Mob), closeEnough));
             return true;
         });
 
@@ -152,6 +158,22 @@ internal static class AnimalBehaviors
     /// </summary>
     public static OneShotBehavior TriggerIf(string name, Func<Mob, bool> condition) =>
         new(name, [], context => condition(context.Mob));
+
+    /// <summary>
+    /// Vanilla's <c>EraseMemoryIf</c>: forgets <paramref name="memory"/> once <paramref name="condition"/> holds. Not
+    /// for the attack target, which <see cref="CombatBehaviors.ForgetTargetIf"/> drops.
+    /// </summary>
+    public static OneShotBehavior EraseMemoryIf(Func<Mob, bool> condition, MemoryKey memory) => new(
+        "erase_memory_if",
+        [(memory, MemoryState.Present)],
+        context =>
+        {
+            if (!condition(context.Mob))
+                return false;
+
+            context.Memories.Erase(memory);
+            return true;
+        });
 
     /// <summary>
     /// Vanilla's <c>BehaviorBuilder.triggerIf(predicate, behavior)</c>: runs a one-shot only while
@@ -185,7 +207,13 @@ internal static class AnimalBehaviors
     /// than <paramref name="maxDistance"/> + 1 blocks and no nearer than <paramref name="minDistance"/>, stopping
     /// within <paramref name="minDistance"/> - 1.
     /// </summary>
-    public static OneShotBehavior FollowAdult(int minDistance, int maxDistance, float speed) => new(
+    public static OneShotBehavior FollowAdult(int minDistance, int maxDistance, float speed) =>
+        FollowAdult(minDistance, maxDistance, _ => speed);
+
+    /// <summary>
+    /// <see cref="FollowAdult(int, int, float)"/> at a speed the mob's state decides, as an amphibian's.
+    /// </summary>
+    public static OneShotBehavior FollowAdult(int minDistance, int maxDistance, Func<Mob, float> speedOf) => new(
         "baby_follow_adult",
         [
             (VanillaMemories.NearestVisibleAdult, MemoryState.Present),
@@ -206,7 +234,7 @@ internal static class AnimalBehaviors
             context.Memories.Set(VanillaMemories.LookTarget, new PositionTarget.Entity(adult, true));
             context.Memories.Set(
                 VanillaMemories.WalkTarget,
-                new WalkTarget(new PositionTarget.Entity(adult, false), speed, minDistance - 1));
+                new WalkTarget(new PositionTarget.Entity(adult, false), speedOf(context.Mob), minDistance - 1));
             return true;
         });
 
@@ -553,12 +581,14 @@ internal sealed class CountDownCooldownBehavior(MemoryKey<int> cooldown) : Timed
 /// Vanilla's <c>FollowTemptation</c>: follows the tempting player, looking at their eyes, and stops within 2.5 blocks,
 /// or the distance <paramref name="closeEnough"/> gives the mob. It runs until the player stops tempting or the mob
 /// breeds or panics, and then starts a 100-tick temptation cooldown. With <paramref name="lookInTheEyes"/>, as a flier
-/// follows, it walks to the player's eyes rather than their feet.
+/// follows, it walks to the player's eyes rather than their feet. <paramref name="speedOf"/>, if any, gives the speed
+/// instead of <paramref name="speed"/> from the mob's state, as an amphibian's.
 /// </summary>
 internal sealed class FollowTemptationBehavior(
     float speed,
     Func<Mob, double>? closeEnough = null,
-    bool lookInTheEyes = false) : TimedBehavior(
+    bool lookInTheEyes = false,
+    Func<Mob, float>? speedOf = null) : TimedBehavior(
     "follow_temptation",
     [
         (VanillaMemories.LookTarget, MemoryState.Registered),
@@ -596,7 +626,8 @@ internal sealed class FollowTemptationBehavior(
         }
 
         var tracker = new PositionTarget.Entity(player, lookInTheEyes) { TargetEyeHeight = lookInTheEyes };
-        memories.Set(VanillaMemories.WalkTarget, new WalkTarget(tracker, speed, 2));
+        var walkSpeed = speedOf?.Invoke(context.Mob) ?? speed;
+        memories.Set(VanillaMemories.WalkTarget, new WalkTarget(tracker, walkSpeed, 2));
     }
 
     protected override void Finish(in BrainContext context)
@@ -715,11 +746,14 @@ internal sealed class RandomLookAroundBehavior(int minInterval, int maxInterval,
 /// <summary>
 /// Vanilla's <c>AnimalMakeLove</c>: an animal in love finds the nearest visible partner of a type it can mate with,
 /// and the two lock gazes and walk to each other, each stopping within <paramref name="closeEnoughDistance"/> blocks of
-/// the other (vanilla's default of 2 unless a species names another). Between 60 and 109 ticks later, a time drawn from
+/// the other (vanilla's default of 2 unless a species names another), at <paramref name="speed"/>. Between 60 and 109 ticks later, a time drawn from
 /// the mob's random, the pair breeds once within 3 blocks; it stops if either panics, this animal falls out of love,
 /// the partner can't mate or goes out of sight, or that time passes.
 /// </summary>
-internal sealed class AnimalMakeLoveBehavior(EntityType partnerType, int closeEnoughDistance = 2) : TimedBehavior(
+internal sealed class AnimalMakeLoveBehavior(
+    EntityType partnerType,
+    int closeEnoughDistance = 2,
+    float speed = 1.0f) : TimedBehavior(
     "animal_make_love",
     [
         (VanillaMemories.VisibleMobs, MemoryState.Present),
@@ -731,8 +765,6 @@ internal sealed class AnimalMakeLoveBehavior(EntityType partnerType, int closeEn
     110,
     110)
 {
-    private const float Speed = 1.0f;
-
     private long spawnChildAt;
 
     protected override bool CanStart(in BrainContext context) =>
@@ -744,7 +776,7 @@ internal sealed class AnimalMakeLoveBehavior(EntityType partnerType, int closeEn
         var partner = this.FindPartner(context, animal)!;
         animal.MemoryStore.Set(VanillaMemories.BreedTarget, partner);
         partner.MemoryStore.Set(VanillaMemories.BreedTarget, animal);
-        AnimalBehaviors.LockGazeAndWalkToEachOther(animal, partner, Speed, closeEnoughDistance);
+        AnimalBehaviors.LockGazeAndWalkToEachOther(animal, partner, speed, closeEnoughDistance);
         this.spawnChildAt = context.GameTime + 60 + animal.Random.Next(50);
     }
 
@@ -770,7 +802,7 @@ internal sealed class AnimalMakeLoveBehavior(EntityType partnerType, int closeEn
         if (Partner(context) is not Animal partner || !Present(animal, partner))
             return;
 
-        AnimalBehaviors.LockGazeAndWalkToEachOther(animal, partner, Speed, closeEnoughDistance);
+        AnimalBehaviors.LockGazeAndWalkToEachOther(animal, partner, speed, closeEnoughDistance);
         if ((partner.Position - animal.Position).MagnitudeSquared() >= 9 || context.GameTime < this.spawnChildAt)
             return;
 
