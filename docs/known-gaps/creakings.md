@@ -7,11 +7,12 @@ sensors; a core activity that swims while it can move, looks at its look target 
 activity that, once active, picks the nearest player it may attack, glances at any entity within 8 blocks, and strolls,
 walks to what it looks at or waits; and a fight activity, while it has a target and can move, that walks to the target
 until it's in reach, hits it every 40 ticks and drops it once the last scan no longer has it. Before each AI step it
-goes through the players of its last scan (`Creaking.CheckCanMoveAsync`): one it may attack who looks at it, with
-nothing that blocks sight between them, wakes it within 12 blocks and freezes it while it's active; with none it may
-attack left, it goes dormant. Frozen, its navigation and controls don't tick and nothing knocks it back.
+goes through the players of its last scan (`Creaking.CheckCanMoveAsync`): one it may attack, not on its team, who looks
+at it with nothing that blocks sight between them wakes it within 12 blocks, and freezes it while it's active unless
+they wear a gaze disguise (a carved pumpkin); with no such player left, looking or not, it goes dormant. Frozen, its
+navigation and controls don't tick and nothing knocks it back.
 
-`CreakingBrainReplay` replays 15 whole-creaking captures (`creaking_ticks.json`) and matches every field of every tick
+`CreakingBrainReplay` replays 19 whole-creaking captures (`creaking_ticks.json`) and matches every field of every tick
 except what its five named exclusions leave out: step sounds ([mob step sounds](mob-step-sounds.md)), sounds beyond
 vanilla's hearing range ([camels](camels.md)), a dead creaking's movement, path, target and, once removed, memories
 ([camels](camels.md), "A dying horse stops its AI step"), and the two below. These parts are still Obsidian's own, or
@@ -34,10 +35,6 @@ not covered by those captures:
   sway sound (`Creaking.HurtSound`), where vanilla wouldn't let that hit through at all.
 - **Every creaking is immune to fire.** Vanilla's `Creaking.fireImmune` is true only for one bound to a heart, or if
   its entity type is.
-- **A disguised player freezes it.** Vanilla's `checkCanMove` ignores the look of a player wearing a gaze disguise (a
-  carved pumpkin) once the creaking is active. Obsidian's doesn't read the helmet.
-- **A teammate's look counts.** Vanilla's `checkCanMove` skips a player allied to the creaking. Obsidian's look check
-  doesn't read teams, so a teammate wakes and freezes it, though its brain doesn't attack them.
 - **A dead creaking stops watching.** Vanilla's `aiStep` checks the players' looks until it's removed, so one that dies
   can still freeze, unfreeze or wake. Obsidian's keeps the state it died in.
 - **A look from the player it already has as its target raises no `Provoked`.** When a plugin has set a dormant

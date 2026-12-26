@@ -13,8 +13,10 @@ using Obsidian.API;
 using Obsidian.API.AI;
 using Obsidian.API.BlockStates.Builders;
 using Obsidian.API.ChunkData;
+using Obsidian.API.Inventory;
 using Obsidian.API.Registries;
 using Obsidian.API.World.Generator.RandomSources;
+using Obsidian.Commands;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
@@ -30,12 +32,13 @@ namespace Obsidian.Tests;
 /// <summary>
 /// Replays <c>creaking_ticks.json</c>: whole vanilla creakings on a sand floor, run by their brain beside one or two
 /// players who look at them, look away, come near, leave, turn creative or hit them, with glass, stone or water between
-/// them (the WorldMobTicks class in <c>MobAiTickFixtures.java</c>). The creaking spawns through the level's spawn path,
-/// which finalizes it from the level's random. Each scenario checks its construction and spawn draws, then compares
-/// every tick's whole mob: whether it can move and is active, its activity, running behaviours and observed memories,
-/// its swing, death, air and absorption, each player's health and motion, the order of the sounds and entity events
-/// the first player was sent, and the mob, level, gate and sound random streams. One test runs it all and fails once,
-/// naming every differing case, tick and field.
+/// them; some wear a carved pumpkin or are on the creaking's team (the WorldMobTicks class in
+/// <c>MobAiTickFixtures.java</c>). The creaking spawns through the level's spawn path, which finalizes it from the
+/// level's random. Each scenario checks its construction and spawn draws, then compares every tick's whole mob:
+/// whether it can move and is active, its activity, running behaviours and observed memories, its swing, death, air and
+/// absorption, each player's health and motion, the order of the sounds and entity events the first player was sent,
+/// and the mob, level, gate and sound random streams. One test runs it all and fails once, naming every differing case,
+/// tick and field.
 /// </summary>
 public sealed class CreakingBrainReplay(ITestOutputHelper output)
 {
@@ -304,7 +307,29 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
                 this.players.Add(new PlayerTrack(other));
             }
 
+            if (input.TryGetProperty("team", out var team))
+                this.JoinTeam(team);
+
             this.world.SoundSeedRandom = this.soundRandom;
+        }
+
+        // Puts the players the scenario's team lists by index, and the creaking when its "mob" is true, on one
+        // scoreboard team.
+        private void JoinTeam(JsonElement spec)
+        {
+            var members = spec.GetProperty("players").EnumerateArray()
+                .Select(index => ScoreHolderArgument.NameOf(this.players[index.GetInt32()].Player))
+                .ToList();
+            if (spec.GetProperty("mob").GetBoolean())
+                members.Add(ScoreHolderArgument.NameOf(this.creaking));
+
+            context.Server.ScoreboardManager.DefaultScoreboard.CreateTeam(
+                "herd",
+                ChatMessage.Simple("herd"),
+                NameTagVisibility.Always,
+                CollisionRule.Always,
+                TeamColor.White,
+                [.. members]);
         }
 
         public async Task TickAsync(int tick)
@@ -383,6 +408,9 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
                 case "game_mode":
                     player.GameMode = Enum.Parse<GameMode>(action.GetProperty("mode").GetString()!, ignoreCase: true);
                     break;
+                case "equip":
+                    Equip(player, action);
+                    break;
                 case "absorb":
                     this.creaking.AbsorptionHealth = 4;
                     break;
@@ -408,6 +436,14 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
 
             if (spec.TryGetProperty("pitch", out var pitch))
                 player.Pitch = pitch.GetSingle();
+        }
+
+        // Puts one of an action's item on a player's head, the only slot the scenarios equip.
+        private static void Equip(Obsidian.Entities.Player player, JsonElement action)
+        {
+            Assert.Equal("head", action.GetProperty("slot").GetString());
+            Assert.True(ItemsRegistry.TryGet(action.GetProperty("item").GetString()!, out var item));
+            player.Inventory.SetItem(5, new ItemStack(item, 1));
         }
 
         // The later player motion exclusion: leaves a player's motion out of both rows from vanilla's second change of
