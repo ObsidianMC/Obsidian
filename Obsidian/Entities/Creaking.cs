@@ -57,8 +57,16 @@ public sealed partial class Creaking : PathfinderMob
     protected override string? SoundName => "creaking";
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
 
-    // Vanilla's creaking has no goals: its brain runs it.
-    protected override void ConfigureAi(IAiBuilder ai) => Brain = CreakingAi.CreateBrain(this);
+    // Vanilla's Creaking.getHurtSound: a monster's, or its sway while it's bound to a heart.
+    private protected override string HurtSound =>
+        HomePosition is null ? "minecraft:entity.hostile.hurt" : "minecraft:entity.creaking.sway";
+
+    // Vanilla's creaking has no goals: its brain runs it, and its navigation floats.
+    protected override void ConfigureAi(IAiBuilder ai)
+    {
+        NavigationBackend.CanFloat = true;
+        Brain = CreakingAi.CreateBrain(this);
+    }
 
     private protected override bool BrainRuns => !TearingDown;
 
