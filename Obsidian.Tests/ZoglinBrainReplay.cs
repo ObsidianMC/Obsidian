@@ -16,6 +16,7 @@ using Obsidian.API.BlockStates.Builders;
 using Obsidian.API.ChunkData;
 using Obsidian.API.Registries;
 using Obsidian.API.World.Generator.RandomSources;
+using Obsidian.Commands;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
@@ -32,11 +33,12 @@ namespace Obsidian.Tests;
 
 /// <summary>
 /// Replays <c>zoglin_ticks.json</c>: whole vanilla zoglins on a sand floor, run by their brain beside a player who
-/// is in survival or creative, dies, hits them or stands out of reach, and beside armadillos and zoglins without AI
-/// (the WorldMobTicks class in <c>MobAiTickFixtures.java</c>). The zoglin spawns through the level's spawn path,
+/// is in survival or creative, dies, turns invisible, holds absorption, hits them or stands out of reach, and beside
+/// mobs without AI: armadillos (a teammate and an invulnerable one among them), zoglins, a creeper and a ghast (the WorldMobTicks class in <c>MobAiTickFixtures.java</c>). The zoglin spawns through the level's spawn path,
 /// which finalizes it from the level's random. Each scenario checks its construction and spawn draws, then compares
 /// every tick's whole mob, its baby and aggressive flags and attack damage, its activity, running behaviours and
-/// observed memories (its target and attack cooldown among them), the actors' health, the entity events the player
+/// observed memories (its target and attack cooldown among them), the actors' health, the motion its hits and throws
+/// give the player and the actors, the entity events the player
 /// received, and the mob, level, gate and sound random streams. A reload saves the whole zoglin through the entity
 /// save and loads it into a new one; the Brain compounds before and after compare as parsed NBT, and each loads into a
 /// new mob and saves back equal. One test runs it all and fails once, naming every differing case, tick and field.
@@ -85,7 +87,14 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
     // removed. The replay leaves out the pose of an actor the zoglin killed, while it's dead in both.
     private static readonly Exclusion DyingPose = new("dying pose", "docs/known-gaps/camels.md");
 
-    private static readonly Exclusion[] Exclusions = [StepSounds, SoundRange, DyingPose];
+    // The capture's player isn't ticked, so every hit after the first lands within its hurt cooldown, where vanilla
+    // knocks no one back and Obsidian knocks a player back again; and a vanilla mob pushes a player it touches, which
+    // Obsidian's doesn't (docs/known-gaps/camels.md). So the player's motion is compared through the first hit, its
+    // knockback and throw, until vanilla's changes a second time; the actors' motion is compared on every tick.
+    private static readonly Exclusion LaterPlayerMotion =
+        new("player motion after the first hit", "docs/known-gaps/zoglins.md");
+
+    private static readonly Exclusion[] Exclusions = [StepSounds, SoundRange, DyingPose, LaterPlayerMotion];
 
     [Fact]
     public async Task ReplaysCapturedVanillaZoglinTicks()
@@ -159,6 +168,10 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
         private Obsidian.Entities.Player player = null!;
         private List<TickRandom> gates = [];
 
+        // Vanilla's player motion so far, and how often it changed (the later player motion exclusion).
+        private VectorD vanillaPlayerMotion = VectorD.Zero;
+        private int playerMotionChanges;
+
         public List<string> Differences { get; } = [];
 
         private long GateSeed => input.GetProperty("gateSeed").GetInt64();
@@ -203,6 +216,17 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
             var actorRandom = new TickRandom(spec.GetProperty("seed").GetInt64());
             var actor = Create(this.world, spec, spec.GetProperty("id").GetInt32(), actorRandom);
             Assert.True(this.world.TrySpawnEntity(actor));
+
+            // Vanilla finalizes every mob from the level's random; Obsidian's creeper and ghast don't draw from it
+            // (docs/known-gaps/zoglins.md), so the replay takes Mob.finalizeSpawn's draws for them: two doubles for
+            // the follow range bonus and one float for the main hand.
+            if (actor is Creeper or Ghast)
+            {
+                this.levelRandom.NextDouble();
+                this.levelRandom.NextDouble();
+                this.levelRandom.NextFloat();
+            }
+
             if (spec.TryGetProperty("noAi", out var noAi) && noAi.GetBoolean())
                 actor.AiEnabled = false;
 
@@ -243,6 +267,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
 
             var actual = this.Observe(tick, heardFrom, listener);
             this.DropDyingPoses(expected);
+            this.DropLaterPlayerMotion(expected, actual);
             Compare(
                 JsonSerializer.SerializeToElement(expected),
                 JsonSerializer.SerializeToElement(actual),
@@ -287,6 +312,18 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
                 case "die":
                     this.player.Health = 0;
                     break;
+                case "invisible":
+                    this.player.Invisible = true;
+                    break;
+                case "absorb_player":
+                    this.player.Absorption = 40;
+                    break;
+                case "ally_actor":
+                    this.AllyFirstActor();
+                    break;
+                case "invulnerable_actor":
+                    this.actors[0].UnmodeledData.Add(new NbtTag<bool>("Invulnerable", true));
+                    break;
                 case "hit":
                     await this.zoglin.DamageCombatAsync(this.player, 1, CombatDamageKind.Melee);
                     break;
@@ -296,6 +333,19 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
                 default:
                     throw new InvalidDataException($"Unknown captured tick action {kind}");
             }
+        }
+
+        // Puts the zoglin and the first actor on one scoreboard team.
+        private void AllyFirstActor()
+        {
+            string[] members = [ScoreHolderArgument.NameOf(this.zoglin), ScoreHolderArgument.NameOf(this.actors[0])];
+            context.Server.ScoreboardManager.DefaultScoreboard.CreateTeam(
+                "herd",
+                ChatMessage.Simple("herd"),
+                NameTagVisibility.Always,
+                CollisionRule.Always,
+                TeamColor.White,
+                members);
         }
 
         // A reload as the capture makes one, through the server's entity save and load: the zoglin is saved whole and
@@ -355,6 +405,24 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
             }
         }
 
+        // The later player motion exclusion: leaves the motion out of both rows from vanilla's second change on.
+        private void DropLaterPlayerMotion(JsonObject expected, JsonObject actual)
+        {
+            var row = expected["zoglin"]!.AsObject();
+            var motion = ReadVector(row["playerMotion"]!);
+            if (motion != this.vanillaPlayerMotion)
+            {
+                this.vanillaPlayerMotion = motion;
+                this.playerMotionChanges++;
+            }
+
+            if (this.playerMotionChanges < 2)
+                return;
+
+            row.Remove("playerMotion");
+            actual["zoglin"]!.AsObject().Remove("playerMotion");
+        }
+
         // A Brain compound saved on a reload, compared with vanilla's in the row as parsed NBT.
         private void CompareSaved(JsonObject expected, string key, NbtCompound saved, string field)
         {
@@ -372,7 +440,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
         private JsonObject Observe(int tick, Dictionary<int, VectorD> heardFrom, VectorD listener)
         {
             var actual = ObserveMob(this.zoglin, this.player, this.vanillaIds);
-            actual["zoglin"] = ObserveZoglin(this.zoglin, this.actors);
+            actual["zoglin"] = ObserveZoglin(this.zoglin, this.actors, this.player);
             actual["actors"] = ObserveActors(this.actors, this.actorRandoms, this.vanillaIds);
             actual["tick"] = tick;
             actual["randomDraws"] = Draws(this.random);
@@ -404,7 +472,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
     private static readonly MethodInfo Restore =
         typeof(EntityNbt).GetMethod("Restore", BindingFlags.NonPublic | BindingFlags.Static)!;
 
-    // Builds a zoglin or an armadillo as the capture does, before it spawns: the seeded random, the constructor's UUID
+    // Builds a zoglin or an actor as the capture does, before it spawns: the seeded random, the constructor's UUID
     // and yaw draws, and the capture's placement.
     private static Mob Create(World world, JsonElement spec, int id, TickRandom random)
     {
@@ -412,6 +480,8 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
         {
             "zoglin" => EntityType.Zoglin,
             "armadillo" => EntityType.Armadillo,
+            "creeper" => EntityType.Creeper,
+            "ghast" => EntityType.Ghast,
             var other => throw new InvalidDataException($"Unknown captured mob {other}")
         };
         var mob = Assert.IsAssignableFrom<Mob>(EntitySpawner.CreateMob(world, type));
@@ -431,7 +501,10 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
     private static List<TickRandom> SeedGates(Mob mob, long seed)
     {
         var randoms = new List<TickRandom>();
-        foreach (var behavior in mob.Brain!.Behaviors())
+        if (mob.Brain is null)
+            return randoms;
+
+        foreach (var behavior in mob.Brain.Behaviors())
         {
             if (behavior is not GateBehavior gate)
                 continue;
@@ -445,7 +518,6 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
 
     private static void SetRandom(Mob mob, TickRandom random) =>
         Field(typeof(MobRandom), "source").SetValue(Assert.IsType<MobRandom>(mob.Random), random);
-
 
     // Entity's UUID (Mth.createInsecureUUID: two longs of two 32-bit draws each), then the starting yaw (one float,
     // 24 bits).
@@ -578,13 +650,16 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
         };
     }
 
-    // The zoglin's baby and aggressive flags and attack damage, and each actor's health.
-    private static JsonObject ObserveZoglin(Zoglin zoglin, List<Mob> actors) => new()
+    // The zoglin's baby and aggressive flags and attack damage, each actor's health, and the player's and each actor's
+    // motion.
+    private static JsonObject ObserveZoglin(Zoglin zoglin, List<Mob> actors, Obsidian.Entities.Player player) => new()
     {
         ["baby"] = zoglin.IsBaby,
         ["aggressive"] = zoglin.IsAggressive,
         ["attackDamage"] = zoglin.GetAttributeValueDouble("minecraft:generic.attack_damage"),
-        ["actorHealth"] = new JsonArray([.. actors.Select(actor => (JsonNode)(double)actor.Health)])
+        ["actorHealth"] = new JsonArray([.. actors.Select(actor => (JsonNode)(double)actor.Health)]),
+        ["playerMotion"] = Vector(player.Motion),
+        ["actorMotion"] = new JsonArray([.. actors.Select(actor => (JsonNode)Vector(actor.Motion))])
     };
 
     // Each actor's position, age, pose and random continuation, as the capture's rows hold them.
@@ -604,7 +679,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
                 ["position"] = Vector(actor.Position)
             };
 
-            // A zoglin actor has no age.
+            // Only an ageable actor has an age.
             if (actor is Armadillo armadillo)
                 row["age"] = armadillo.Age;
 
@@ -746,7 +821,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
     // save.
     private static void CompareRoundTrips(World world, JsonElement input, List<string> differences)
     {
-                foreach (var row in input.GetProperty("observations").EnumerateArray())
+        foreach (var row in input.GetProperty("observations").EnumerateArray())
         {
             foreach (var key in (string[])["saved", "loaded"])
             {
@@ -778,7 +853,10 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
 
     // Parsed NBT equality: tag types and values, compounds by key in any order, lists in order.
     private static void CompareNbt(
-        INbtTag expected, INbtTag actual, string field, List<string> differences, ISet<string>? kept = null)
+        INbtTag expected,
+        INbtTag actual,
+        string field,
+        List<string> differences)
     {
         if (expected.Type != actual.Type)
         {
@@ -793,10 +871,6 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
             var actualKeys = actualCompound.Select(entry => entry.Key).ToHashSet();
             foreach (var key in expectedKeys.Union(actualKeys))
             {
-                var keptOnly = kept is not null && field.EndsWith(".memories") && kept.Contains(key);
-                if (!expectedKeys.Contains(key) && keptOnly)
-                    continue;
-
                 if (!expectedKeys.Contains(key) || !actualKeys.Contains(key))
                 {
                     var holder = expectedKeys.Contains(key) ? "vanilla" : "Obsidian";
@@ -804,7 +878,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
                     continue;
                 }
 
-                CompareNbt(expectedCompound[key], actualCompound[key], $"{field}.{key}", differences, kept);
+                CompareNbt(expectedCompound[key], actualCompound[key], $"{field}.{key}", differences);
             }
             return;
         }
@@ -844,6 +918,13 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
                 }
 
                 Compare(property.Value, value, $"{field}.{property.Name}", differences);
+            }
+
+            // A field Obsidian observes and the capture doesn't hold was dropped from the capture.
+            foreach (var property in actual.EnumerateObject())
+            {
+                if (!expected.TryGetProperty(property.Name, out _))
+                    differences.Add($"{field}.{property.Name}: the capture doesn't record it");
             }
             return;
         }

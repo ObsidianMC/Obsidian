@@ -1201,7 +1201,7 @@ public final class MobAiTickFixtures {
                     row.add("ghast", observeGhast(mob));
                 } else if (mob instanceof net.minecraft.world.entity.monster.Zoglin) {
                     row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), ZOGLIN_OBSERVED));
-                    row.add("zoglin", observeZoglin(mob, actors));
+                    row.add("zoglin", observeZoglin(mob, actors, player));
                 } else {
                     row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), OBSERVED));
                     row.add("camel", observeCamel(mob));
@@ -1554,6 +1554,21 @@ public final class MobAiTickFixtures {
                 case "teams_always" ->
                     splitTeams(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.ALWAYS);
                 case "creative" -> player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+                case "invisible" -> player.setInvisible(true);
+                case "absorb_player" -> {
+                    // More than the scenario's hits take, so none reaches the player's health.
+                    player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_ABSORPTION)
+                        .setBaseValue(40);
+                    player.setAbsorptionAmount(40);
+                }
+                case "ally_actor" -> {
+                    // Only the first actor joins the observed mob's team.
+                    var board = level.getScoreboard();
+                    var herd = teamWithRule(board, "herd", net.minecraft.world.scores.Team.CollisionRule.ALWAYS);
+                    board.addPlayerToTeam(mob.getScoreboardName(), herd);
+                    board.addPlayerToTeam(actors.get(0).getScoreboardName(), herd);
+                }
+                case "invulnerable_actor" -> actors.get(0).setPermanentlyInvulnerable(true);
                 case "hit_by_actor" -> mob.hurtServer(level, mob.damageSources().mobAttack(actors.get(0)), 1);
                 case "camel_to_rivals" -> {
                     // Joining a team takes the camel off the one it's on.
@@ -1629,8 +1644,9 @@ public final class MobAiTickFixtures {
             return row;
         }
 
-        // A zoglin's baby flag, aggressive flag and attack damage, and each actor's health, which its hits take.
-        private static JsonObject observeZoglin(Mob mob, java.util.List<Mob> actors) {
+        // A zoglin's baby flag, aggressive flag and attack damage, each actor's health, which its hits take, and the
+        // player's and each actor's motion, which its knockback and throws change.
+        private static JsonObject observeZoglin(Mob mob, java.util.List<Mob> actors, ServerPlayer player) {
             var zoglin = (net.minecraft.world.entity.monster.Zoglin)mob;
             var row = new JsonObject();
             row.addProperty("baby", zoglin.isBaby());
@@ -1638,10 +1654,16 @@ public final class MobAiTickFixtures {
             row.addProperty("attackDamage", zoglin.getAttributeValue(
                 net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE));
             var health = new JsonArray();
+            var motions = new JsonArray();
             for (var actor : actors) {
                 health.add(actor.getHealth());
+                var motion = actor.getDeltaMovement();
+                motions.add(vector(motion.x, motion.y, motion.z));
             }
             row.add("actorHealth", health);
+            var pushed = player.getDeltaMovement();
+            row.add("playerMotion", vector(pushed.x, pushed.y, pushed.z));
+            row.add("actorMotion", motions);
             return row;
         }
 
@@ -1690,7 +1712,7 @@ public final class MobAiTickFixtures {
                 row.addProperty("id", actor.getId());
                 row.addProperty("removed", actor.isRemoved());
                 row.add("position", vector(actor.getX(), actor.getY(), actor.getZ()));
-                // A zoglin actor has no age.
+                // Only an ageable actor has an age.
                 if (actor instanceof net.minecraft.world.entity.AgeableMob ageable) {
                     row.addProperty("age", ageable.getAge());
                 }
