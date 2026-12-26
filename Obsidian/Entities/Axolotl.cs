@@ -26,6 +26,9 @@ public sealed partial class Axolotl : FarmAnimal
     public int Variant { get; internal set; }
     public bool FromBucket { get; internal set; }
     public int PlayingDeadTicks { get; internal set; }
+
+    /// <summary>Whether it plays dead, which clients show and which hides it from attackers.</summary>
+    internal bool PlayingDead => PlayingDeadTicks > 0;
     private int huntingCooldown;
     private int dryTicks;
     internal override bool SwimmingNavigation => true;

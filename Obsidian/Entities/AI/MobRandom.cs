@@ -12,7 +12,7 @@ namespace Obsidian.Entities.AI;
 internal sealed class MobRandom(LegacyRandomSource source) : Random
 {
     private static long uniqueSeed = 8682522807148012L;
-    private readonly LegacyRandomSource source = source;
+    private LegacyRandomSource source = source;
 
     public MobRandom(long seed) : this(new LegacyRandomSource(seed)) { }
 
@@ -24,6 +24,13 @@ internal sealed class MobRandom(LegacyRandomSource source) : Random
     {
         lock (streamLock)
             source.SetSeed(seed);
+    }
+
+    /// <summary>Draws from another stream from now on, as the capture replays give a mob the scenario's.</summary>
+    internal void UseSource(LegacyRandomSource replacement)
+    {
+        lock (streamLock)
+            source = replacement;
     }
 
     internal double NextGaussian()

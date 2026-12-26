@@ -66,7 +66,7 @@ internal static class EntityNbt
     }
 
     // Gives a created entity an id and its saved fields.
-    private static Entity? Restore(Entity entity, NbtCompound tag)
+    internal static Entity? Restore(Entity entity, NbtCompound tag)
     {
         entity.EntityId = Server.GetNextEntityId();
 

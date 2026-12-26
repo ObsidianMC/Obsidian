@@ -370,6 +370,9 @@ public partial class Mob : IMob
     private readonly Dictionary<int, bool> visibility = [];
     private float lastDamage;
     private long lastDamageTick = -100;
+
+    /// <summary>Vanilla's <c>damageCooldownTime</c>: 20 at a hit, then down by one a tick.</summary>
+    internal int HurtCooldown => (int)Math.Clamp(20 - (AiTick - lastDamageTick), 0, 20);
     private int deathTicks;
 
     /// <summary>How many ticks the mob has been dead, vanilla's <c>deathTime</c>.</summary>
