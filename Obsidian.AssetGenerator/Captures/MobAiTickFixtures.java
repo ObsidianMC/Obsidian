@@ -1135,10 +1135,12 @@ public final class MobAiTickFixtures {
                 players.add(addSecondPlayer(level, input.getAsJsonObject("secondPlayer")));
             }
             if (input.has("playerSeed")) {
-                // A player's own random pitches the sounds others hear it make, so it's seeded where one may be hit.
+                // A player's own random pitches the sounds others hear it make, and its constructor turned its head by
+                // an unseeded draw, so each random is seeded and each head faces the way its body does.
                 for (int index = 0; index < players.size(); index++) {
-                    set(players.get(index), "random",
-                        new LegacyRandomSource(input.get("playerSeed").getAsLong() + index));
+                    var seeded = players.get(index);
+                    set(seeded, "random", new LegacyRandomSource(input.get("playerSeed").getAsLong() + index));
+                    seeded.setYHeadRot(seeded.getYRot());
                 }
             }
             var playerCooldowns = input.has("playerCooldowns") && input.get("playerCooldowns").getAsBoolean();
