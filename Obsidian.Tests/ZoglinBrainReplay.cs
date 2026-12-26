@@ -34,7 +34,8 @@ namespace Obsidian.Tests;
 /// <summary>
 /// Replays <c>zoglin_ticks.json</c>: whole vanilla zoglins on a sand floor, run by their brain beside a player who
 /// is in survival or creative, dies, turns invisible, holds absorption, hits them or stands out of reach, and beside
-/// mobs without AI: armadillos (a teammate and an invulnerable one among them), zoglins, a creeper and a ghast (the WorldMobTicks class in <c>MobAiTickFixtures.java</c>). The zoglin spawns through the level's spawn path,
+/// mobs without AI: armadillos (a teammate and an invulnerable one among them), zoglins, a creeper and a ghast (the
+/// WorldMobTicks class in <c>MobAiTickFixtures.java</c>). The zoglin spawns through the level's spawn path,
 /// which finalizes it from the level's random. Each scenario checks its construction and spawn draws, then compares
 /// every tick's whole mob, its baby and aggressive flags and attack damage, its activity, running behaviours and
 /// observed memories (its target and attack cooldown among them), the actors' health, the motion its hits and throws
@@ -408,8 +409,11 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
         // The later player motion exclusion: leaves the motion out of both rows from vanilla's second change on.
         private void DropLaterPlayerMotion(JsonObject expected, JsonObject actual)
         {
-            var row = expected["zoglin"]!.AsObject();
-            var motion = ReadVector(row["playerMotion"]!);
+            // A row without the field is left for the comparison to report.
+            if (expected["zoglin"] is not JsonObject row || row["playerMotion"] is not JsonNode captured)
+                return;
+
+            var motion = ReadVector(captured);
             if (motion != this.vanillaPlayerMotion)
             {
                 this.vanillaPlayerMotion = motion;

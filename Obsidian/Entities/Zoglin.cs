@@ -182,8 +182,11 @@ internal static class ZoglinAttack
         if (baby || !result.Accepted)
             return;
 
-        // The hit's events may have taken either out of the level, where the throw has no meaning.
+        // The hit's events may have taken either out of the level, where the throw has no meaning. A removed mob keeps
+        // its level, so each is looked up in it. An attacker the hit killed (by thorns, for one) still throws, as in
+        // vanilla, where the throw's draws follow the hit whatever became of the attacker.
         if (!ReferenceEquals(mob.Level, level)
+            || !ReferenceEquals(level.FindEntity(mob.Uuid), mob)
             || !ReferenceEquals(living.Level, level)
             || !ReferenceEquals(level.FindEntity(living.Uuid), living))
         {

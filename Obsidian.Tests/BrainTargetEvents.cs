@@ -241,6 +241,7 @@ public sealed class BrainTargetEvents
     [InlineData("nothing")]
     [InlineData("removed")]
     [InlineData("transferred")]
+    [InlineData("attacker removed")]
     public async Task AThrowReachesOnlyAVictimStillInTheHitsLevel(string change)
     {
         await using var context = CreateServer("taken-victim");
@@ -257,6 +258,8 @@ public sealed class BrainTargetEvents
                 await victim.RemoveAsync();
             else if (change == "transferred")
                 victim.Level = destination.World;
+            else if (change == "attacker removed")
+                await zoglin.RemoveAsync();
         });
 
         await zoglin.PerformMeleeAttackAsync(victim);

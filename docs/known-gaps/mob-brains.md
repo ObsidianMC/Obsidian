@@ -60,7 +60,14 @@ and the brain running under a passenger but skipped while a player steers. What'
   behaviour, before the brain goes on, so a plugin's handler that awaits holds the mob's tick until it's done. The
   brain's change is dropped if anything else changed the target meanwhile, such as the handler setting another one. A
   target set any other way (a plugin, a target goal) never expires, and any change of target ends a time to live the
-  brain gave the old one; a target an interrupted goal dropped keeps its time if it comes back.
+  brain gave the old one; a target an interrupted goal dropped keeps its time if it comes back. A goal that sets the
+  target makes it permanent even when it picks the one that was just dropped, since the goal now owns it. A brain asks
+  to forget a target once a tick, but a target goal's own clear is a separate ask: on a brain mob with plugin target
+  goals, a handler that vetoes the goal's clear of a target whose time ran out the same tick sees `Forgotten` twice.
+- **The player sensor's attackable memories follow vanilla for every brain mob.** `NearestPlayersSensor` fills the
+  attackable-player memories through vanilla's `Sensor.isEntityAttackable`, which leaves out players on peaceful,
+  invulnerable ones and teammates. That holds for the tadpole and the baby happy ghast too, whose brains register
+  those memories and whose behaviours don't read them; no capture covers it for them.
 - **A mob taken away during its brain's tick ends that tick.** When a target event or an attack returns and the mob is
   dead, removed, in another level or without its AI, no later behaviour runs and the mob's AI tick stops there, without
   its species step, controls or travel. Vanilla has no such events: a mob its own attack kills (by thorns, for one)
