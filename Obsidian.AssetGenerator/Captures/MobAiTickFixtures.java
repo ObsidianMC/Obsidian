@@ -384,6 +384,9 @@ public final class MobAiTickFixtures {
         JsonArray sounds = new JsonArray();
         JsonArray events = new JsonArray();
 
+        // The ids of both, in the order the level sent them.
+        JsonArray order = new JsonArray();
+
         TickListener(net.minecraft.network.Connection connection, ServerPlayer player,
             com.mojang.authlib.GameProfile profile) {
             super(MobAiTickFixtures.server, connection, player,
@@ -401,6 +404,7 @@ public final class MobAiTickFixtures {
                 row.add((Number)get(event, "entityId"));
                 row.add(event.getEventId());
                 events.add(row);
+                order.add("event:" + event.getEventId());
             }
         }
 
@@ -411,6 +415,7 @@ public final class MobAiTickFixtures {
             row.addProperty("pitch", pitch);
             row.addProperty("seed", seed);
             sounds.add(row);
+            order.add("sound:" + sound.location());
         }
     }
 
@@ -1046,6 +1051,9 @@ public final class MobAiTickFixtures {
         // A zoglin's rows add its attack target and its attack cooldown.
         private static final java.util.List<MemoryModuleType<?>> ZOGLIN_OBSERVED;
 
+        // A creaking's rows add its attack target, its attack cooldown and the four player memories.
+        private static final java.util.List<MemoryModuleType<?>> CREAKING_OBSERVED;
+
         static {
             var ghastObserved = new ArrayList<MemoryModuleType<?>>(OBSERVED);
             ghastObserved.add(MemoryModuleType.NEAREST_VISIBLE_PLAYER);
@@ -1055,12 +1063,20 @@ public final class MobAiTickFixtures {
             zoglinObserved.add(MemoryModuleType.ATTACK_TARGET);
             zoglinObserved.add(MemoryModuleType.ATTACK_COOLING_DOWN);
             ZOGLIN_OBSERVED = java.util.List.copyOf(zoglinObserved);
+
+            var creakingObserved = new ArrayList<MemoryModuleType<?>>(zoglinObserved);
+            creakingObserved.add(MemoryModuleType.NEAREST_PLAYERS);
+            creakingObserved.add(MemoryModuleType.NEAREST_VISIBLE_PLAYER);
+            creakingObserved.add(MemoryModuleType.NEAREST_VISIBLE_ATTACKABLE_PLAYER);
+            creakingObserved.add(MemoryModuleType.NEAREST_VISIBLE_ATTACKABLE_PLAYERS);
+            CREAKING_OBSERVED = java.util.List.copyOf(creakingObserved);
         }
 
         static void capture(ServerLevel level, JsonObject root, JsonObject input) {
             System.out.println("Capturing world mob ticks: " + input.get("name").getAsString());
             buildArena(level, input.has("shallowWater") && input.get("shallowWater").getAsBoolean());
             buildBlocks(level, input);
+            buildFills(level, input);
             var start = root.get("startGameTime").getAsLong();
             var spawnTime = input.has("spawnGameTime") ? input.get("spawnGameTime").getAsLong() : start;
             setTime(level, spawnTime);
@@ -1113,6 +1129,20 @@ public final class MobAiTickFixtures {
             level.addNewPlayer(player);
             server.getPlayerList().getPlayers().add(player);
 
+            var players = new ArrayList<ServerPlayer>();
+            players.add(player);
+            if (input.has("secondPlayer")) {
+                players.add(addSecondPlayer(level, input.getAsJsonObject("secondPlayer")));
+            }
+            if (input.has("playerSeed")) {
+                // A player's own random pitches the sounds others hear it make, so it's seeded where one may be hit.
+                for (int index = 0; index < players.size(); index++) {
+                    set(players.get(index), "random",
+                        new LegacyRandomSource(input.get("playerSeed").getAsLong() + index));
+                }
+            }
+            var playerCooldowns = input.has("playerCooldowns") && input.get("playerCooldowns").getAsBoolean();
+
             // The mobs join the level's entity storage, and its tick list, in the scenario's order.
             level.addFreshEntity(mob);
             for (var actor : actors) {
@@ -1140,7 +1170,15 @@ public final class MobAiTickFixtures {
                 }
                 listener.sounds = new JsonArray();
                 listener.events = new JsonArray();
+                listener.order = new JsonArray();
                 setTime(level, start + tick);
+                if (playerCooldowns) {
+                    // The one step of a player's tick the scenario needs: without it, one hit makes a player immune
+                    // to every later hit that isn't harder.
+                    for (var target : players) {
+                        target.damageCooldownTime = Math.max(0, target.damageCooldownTime - 1);
+                    }
+                }
                 String saved = null;
                 String loaded = null;
                 String savedState = null;
@@ -1168,7 +1206,7 @@ public final class MobAiTickFixtures {
                         savedState = lastSaveState;
                         loadedState = lastLoadState;
                         gates = seedGates(mob, input.get("gateSeed").getAsLong());
-                    } else {
+                    } else if (!actOnPlayer(players, action)) {
                         act(level, mob, actors, player, kind);
                     }
                 }
@@ -1202,6 +1240,9 @@ public final class MobAiTickFixtures {
                 } else if (mob instanceof net.minecraft.world.entity.monster.Zoglin) {
                     row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), ZOGLIN_OBSERVED));
                     row.add("zoglin", observeZoglin(mob, actors, player));
+                } else if (mob instanceof net.minecraft.world.entity.monster.creaking.Creaking creaking) {
+                    row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), CREAKING_OBSERVED));
+                    row.add("creaking", observeCreaking(creaking, players, listener));
                 } else {
                     row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), OBSERVED));
                     row.add("camel", observeCamel(mob));
@@ -1241,8 +1282,10 @@ public final class MobAiTickFixtures {
             input.add("observations", observations);
 
             player.stopRiding();
-            level.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
-            server.getPlayerList().getPlayers().remove(player);
+            for (var leaving : players) {
+                level.removePlayerImmediately(leaving, Entity.RemovalReason.DISCARDED);
+                server.getPlayerList().getPlayers().remove(leaving);
+            }
             set(level, "random", originalLevelRandom);
             // A copy, as discarding changes the level's entities; a mob that died in the scenario leaves a gap.
             var remaining = new ArrayList<Entity>();
@@ -1297,6 +1340,29 @@ public final class MobAiTickFixtures {
                 level.setBlock(pos, Blocks.SANDSTONE.defaultBlockState(), 818);
                 level.getPathTypeCache().invalidate(pos);
             }
+        }
+
+        // The scenario's fills, in order: each puts a block's default state in every position from one corner to the
+        // other, such as a glass wall or a pool. Nothing ticks a fluid.
+        private static void buildFills(ServerLevel level, JsonObject input) {
+            if (!input.has("fills")) {
+                return;
+            }
+
+            for (var entry : input.getAsJsonArray("fills")) {
+                var fill = entry.getAsJsonObject();
+                var block = BuiltInRegistries.BLOCK.getValue(Identifier.parse(fill.get("block").getAsString()));
+                var from = corner(fill.getAsJsonArray("from"));
+                var to = corner(fill.getAsJsonArray("to"));
+                for (var pos : BlockPos.betweenClosed(from, to)) {
+                    level.setBlock(pos, block.defaultBlockState(), 818);
+                    level.getPathTypeCache().invalidate(pos);
+                }
+            }
+        }
+
+        private static BlockPos corner(JsonArray at) {
+            return new BlockPos(at.get(0).getAsInt(), at.get(1).getAsInt(), at.get(2).getAsInt());
         }
 
         // The last reload's Brain compound as the old mob saved it, before any extras, and as the new mob saves it
@@ -1579,6 +1645,53 @@ public final class MobAiTickFixtures {
             }
         }
 
+        // Another survival player, with the scenario's id, position and rotation. Only the first player's listener is
+        // recorded: this one's sounds and events aren't.
+        private static ServerPlayer addSecondPlayer(ServerLevel level, JsonObject spec) {
+            var profile = new com.mojang.authlib.GameProfile(new UUID(0, 2), "second-player");
+            var player = new ServerPlayer(server, level, profile,
+                net.minecraft.server.level.ClientInformation.createDefault());
+            var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+            player.connection = new TickListener(connection, player, profile);
+            set(player.connection, "clientLoadedTimeoutTimer", 0);
+            player.setId(spec.get("id").getAsInt());
+            place(player, spec);
+            level.addNewPlayer(player);
+            server.getPlayerList().getPlayers().add(player);
+            return player;
+        }
+
+        // Moves and turns a player to an action's or a spec's position, yaw and pitch, each kept when it's absent.
+        // The head turns too: a player's view reads its head's yaw, which only its own tick would copy.
+        private static void place(ServerPlayer player, JsonObject spec) {
+            if (spec.has("position")) {
+                var at = spec.getAsJsonArray("position");
+                player.setPos(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble());
+            }
+            if (spec.has("yaw")) {
+                player.setYRot(spec.get("yaw").getAsFloat());
+                player.setYHeadRot(spec.get("yaw").getAsFloat());
+            }
+            if (spec.has("pitch")) {
+                player.setXRot(spec.get("pitch").getAsFloat());
+            }
+        }
+
+        // The actions that carry values and name a player by index (the first by default): place, with a position,
+        // yaw and pitch, and game_mode, with a mode. False for any other kind.
+        private static boolean actOnPlayer(java.util.List<ServerPlayer> players, JsonObject action) {
+            var player = players.get(action.has("player") ? action.get("player").getAsInt() : 0);
+            switch (action.get("kind").getAsString()) {
+                case "place" -> place(player, action);
+                case "game_mode" -> player.setGameMode(
+                    net.minecraft.world.level.GameType.byName(action.get("mode").getAsString(), null));
+                default -> {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         // Puts the camels on the scoreboard team "herd", made on first use, and sets its collision rule.
         private static void joinHerd(ServerLevel level, Mob mob, java.util.List<Mob> actors,
             net.minecraft.world.scores.Team.CollisionRule rule) {
@@ -1664,6 +1777,45 @@ public final class MobAiTickFixtures {
             var pushed = player.getDeltaMovement();
             row.add("playerMotion", vector(pushed.x, pushed.y, pushed.z));
             row.add("actorMotion", motions);
+            return row;
+        }
+
+        // A creaking's own flags, its death and swing, each player's place, rotation, health and motion, which its
+        // hits change, and the sounds and entity events the first player was sent, in one order.
+        private static JsonObject observeCreaking(net.minecraft.world.entity.monster.creaking.Creaking creaking,
+            java.util.List<ServerPlayer> players, TickListener listener) {
+            var row = new JsonObject();
+            row.addProperty("canMove", creaking.canMove());
+            row.addProperty("active", creaking.isActive());
+            row.addProperty("tearingDown", creaking.isTearingDown());
+            row.addProperty("aggressive", creaking.isAggressive());
+            row.addProperty("absorption", creaking.getAbsorptionAmount());
+            row.addProperty("deathTime", creaking.deathTime);
+            row.addProperty("removed", creaking.isRemoved());
+            row.addProperty("inWater", creaking.isInWater());
+            row.addProperty("air", creaking.getAirSupply());
+
+            var swing = get(creaking, "swingState");
+            var swinging = get(swing, "currentSwing") != null;
+            row.add("swingTicks", swinging
+                ? new com.google.gson.JsonPrimitive((Number)get(swing, "ticks")) : JsonNull.INSTANCE);
+            row.addProperty("attackAnimationTicks", (Number)get(creaking, "attackAnimationRemainingTicks"));
+
+            var playerRows = new JsonArray();
+            for (var player : players) {
+                var playerRow = new JsonObject();
+                playerRow.addProperty("id", player.getId());
+                playerRow.add("position", vector(player.getX(), player.getY(), player.getZ()));
+                playerRow.addProperty("yaw", player.getYHeadRot());
+                playerRow.addProperty("pitch", player.getXRot());
+                playerRow.addProperty("gameMode", player.gameMode().getName());
+                playerRow.addProperty("health", player.getHealth());
+                var motion = player.getDeltaMovement();
+                playerRow.add("motion", vector(motion.x, motion.y, motion.z));
+                playerRows.add(playerRow);
+            }
+            row.add("players", playerRows);
+            row.add("broadcastOrder", listener.order);
             return row;
         }
 
