@@ -64,6 +64,8 @@ and the brain running under a passenger but skipped while a player steers. What'
   target makes it permanent even when it picks the one that was just dropped, since the goal now owns it. A brain asks
   to forget a target once a tick, but a target goal's own clear is a separate ask: on a brain mob with plugin target
   goals, a handler that vetoes the goal's clear of a target whose time ran out the same tick sees `Forgotten` twice.
+  So does one that vetoes a creaking's as it goes dormant: the creaking asks before its AI step
+  (`Creaking.DeactivateAsync`), outside the brain's tick, and its fight activity then asks to forget the same target.
 - **The player sensor's attackable memories follow vanilla for every brain mob.** `NearestPlayersSensor` fills the
   attackable-player memories through vanilla's `Sensor.isEntityAttackable`, which leaves out players on peaceful,
   invulnerable ones and teammates. That holds for the tadpole and the baby happy ghast too, whose brains register

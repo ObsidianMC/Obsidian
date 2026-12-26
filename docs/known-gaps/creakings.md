@@ -19,7 +19,8 @@ not covered by those captures:
 
 - **A player's motion after the first hit isn't compared.** A vanilla mob pushes a player it touches, which Obsidian's
   doesn't ([camels](camels.md), "Only horses are pushed"), and the capture's players aren't ticked, so each push stays
-  in their motion. The replay compares it through the first hit's knockback.
+  in their motion. The replay compares it through the first hit's knockback, so the knockback later hits give the
+  player isn't compared.
 - **The death event comes before the death sound.** Vanilla's `LivingEntity.hurtServer` plays the death sound, then
   `die` sends entity event 3. `Mob.DieAsync` sends the event first, for every mob. The replay compares the two in
   Obsidian's order.
@@ -29,7 +30,8 @@ not covered by those captures:
   invulnerability through, shows the invulnerable animation at most every 8 ticks and tells the heart; its
   `HomeNodeEvaluator` keeps paths within 32 blocks of home, and its path costs change; it dies once the heart no longer
   protects it, and its `tearDown` shows particles and plays the death sound. A player stuck in it
-  (`playerIsStuckInYou`) isn't noticed.
+  (`playerIsStuckInYou`) isn't noticed. A creative player's hit that gets through to a heart-bound creaking plays the
+  sway sound (`Creaking.HurtSound`), where vanilla wouldn't let that hit through at all.
 - **Every creaking is immune to fire.** Vanilla's `Creaking.fireImmune` is true only for one bound to a heart, or if
   its entity type is.
 - **A disguised player freezes it.** Vanilla's `checkCanMove` ignores the look of a player wearing a gaze disguise (a
@@ -38,6 +40,11 @@ not covered by those captures:
   doesn't read teams, so a teammate wakes and freezes it, though its brain doesn't attack them.
 - **A dead creaking stops watching.** Vanilla's `aiStep` checks the players' looks until it's removed, so one that dies
   can still freeze, unfreeze or wake. Obsidian's keeps the state it died in.
+- **A look from the player it already has as its target raises no `Provoked`.** When a plugin has set a dormant
+  creaking's target to a player who then looks at it, it wakes without the event, since the target path raises none for
+  a change to the same target (`Mob.ChangeTargetAsync`). Setting the target raised one for the plugin's own reason.
+- **A handler that cancels the `Forgotten` of a creaking going dormant keeps it awake.** It asks again each tick until
+  one goes through, and its fight activity may ask a second time the same tick ([mob brains](mob-brains.md)).
 - **It makes no game events as it wakes, goes dormant, freezes or unfreezes.** Vanilla sends `entity_action` each time,
   which sculk hears. `MobGameEvent` has no such event.
 - **No other mob splashes.** Vanilla's `Entity.doWaterSplashEffect` runs for any entity that comes into water, and
@@ -49,8 +56,12 @@ not covered by those captures:
   The creaking's `SwimBehavior` makes up for it (`fromFeet`), which `creaking_swims_only_when_unfrozen` needs at tick
   132; the camel, armadillo and ghastling don't.
 - **Melee reach** has the differences [zoglins](zoglins.md) lists.
-- **Rules no capture tells apart.** Taking any of these out leaves every scenario matching: dropping a jump request and
-  zeroing the walking speed while frozen, not hitting on the tick it freezes, and dropping a target the last scan no
-  longer has before the creaking itself goes dormant.
+- **Rules no capture tells apart.** Taking any of these out leaves every scenario matching: keeping a jump request made
+  while frozen for when it can move, zeroing the walking speed while frozen, refusing a hit's knockback before the
+  random draws that pick a direction for an attacker almost on top of it, not hitting on the tick it freezes, and
+  dropping a target the last scan no longer has before the creaking itself goes dormant.
 - **Uncaptured paths.** Reloads, two players it could attack at different distances once it's active, and a creaking
-  with a plugin's goals or a plugin's target have no capture. `CreakingMobTargetEvents` checks the target events only.
+  with a plugin's goals or a plugin's target have no capture. A dormant creaking given a target fights it, as vanilla's
+  would: vanilla's fight activity needs only the attack-target memory, and `Creaking.doHurtTarget` doesn't check that
+  it's active. `CreakingMobTargetEvents` checks the target events, that a plugin's goals pause while it's frozen, and
+  that an attack swings its arm once, from a plugin's melee goal or its brain.
