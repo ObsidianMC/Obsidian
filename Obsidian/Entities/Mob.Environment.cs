@@ -5,6 +5,10 @@ namespace Obsidian.Entities;
 public partial class Mob
 {
     private int ambientSoundTime;
+
+    /// <summary>Counts up each tick towards the next ambient sound, from minus the interval after one.</summary>
+    internal int AmbientSoundTime => ambientSoundTime;
+
     protected virtual string? SoundName => null;
     protected virtual SoundCategory MobSoundCategory => SoundCategory.Neutral;
 

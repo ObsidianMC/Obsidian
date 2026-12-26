@@ -9,10 +9,12 @@ namespace Obsidian.Entities.AI;
 /// nextInt and NextInt64() is signed nextLong. Long/byte/float/double/Gaussian operations share the existing
 /// Java LCG under one per-instance lock, including their caches and compound draws.
 /// </summary>
-internal sealed class MobRandom(long seed) : Random
+internal sealed class MobRandom(LegacyRandomSource source) : Random
 {
     private static long uniqueSeed = 8682522807148012L;
-    private readonly LegacyRandomSource source = new(seed);
+    private readonly LegacyRandomSource source = source;
+
+    public MobRandom(long seed) : this(new LegacyRandomSource(seed)) { }
 
     public MobRandom() : this(CreateSeed()) { }
 

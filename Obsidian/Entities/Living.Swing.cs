@@ -13,6 +13,12 @@ public partial class Living
     private int swingDuration;
     private long swingStart = -1;
 
+    /// <summary>The length in ticks of the last swing.</summary>
+    internal int SwingDurationTicks => this.swingDuration;
+
+    /// <summary>The level time the last swing started at, or -1 before the first.</summary>
+    internal long SwingStart => this.swingStart;
+
     /// <summary>
     /// Swings the arm in <paramref name="hand"/> for an attack, with the held item's attack animation, and shows the
     /// swing to the players around, but not to this entity's own client, which swung first.

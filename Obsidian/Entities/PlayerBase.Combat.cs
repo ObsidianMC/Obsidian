@@ -12,6 +12,14 @@ namespace Obsidian.Entities;
 public partial class PlayerBase
 {
     private int damageCooldown;
+
+    /// <summary>The ticks left in which only a stronger hit hurts the player, which each player tick counts down.</summary>
+    internal int DamageCooldown
+    {
+        get => damageCooldown;
+        set => damageCooldown = value;
+    }
+
     private float lastIncomingDamage;
     private int attackTicks = 1000;
     private Item? lastAttackItem;

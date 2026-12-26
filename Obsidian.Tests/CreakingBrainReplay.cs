@@ -5,7 +5,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -19,7 +18,6 @@ using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
-using Obsidian.Entities.Factories;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.Registries;
 using Obsidian.Tests.Fakes;
@@ -64,6 +62,76 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
         VanillaMemories.NearestVisibleTargetablePlayer,
         VanillaMemories.NearestVisibleTargetablePlayers,
     ];
+
+    // The fields every row records besides its memories, by where they are in it.
+    private static readonly string[] RowFields =
+    [
+        "actionDraws",
+        "actors",
+        "ai",
+        "ambientTime",
+        "arrows",
+        "bodyYaw",
+        "born",
+        "brain.activity",
+        "brain.memories",
+        "brain.running",
+        "controller",
+        "creaking.absorption",
+        "creaking.active",
+        "creaking.aggressive",
+        "creaking.air",
+        "creaking.attackAnimationTicks",
+        "creaking.broadcastOrder",
+        "creaking.canMove",
+        "creaking.deathTime",
+        "creaking.inWater",
+        "creaking.players",
+        "creaking.removed",
+        "creaking.swingTicks",
+        "creaking.tearingDown",
+        "events",
+        "gates",
+        "goals",
+        "health",
+        "jumpRequested",
+        "jumping",
+        "levelDraws",
+        "look.pitchSpeed",
+        "look.wanted",
+        "look.yawSpeed",
+        "meleePathDelay",
+        "motion",
+        "move.operation",
+        "move.speed",
+        "move.wanted",
+        "navigation.done",
+        "navigation.next",
+        "navigation.nodes",
+        "navigation.reached",
+        "navigation.target",
+        "nextLevel",
+        "nextRandom",
+        "onGround",
+        "passengers",
+        "playerHealth",
+        "playerPosition",
+        "position",
+        "randomDraws",
+        "rotation",
+        "soundRandomDraws",
+        "soundStepDraws",
+        "sounds",
+        "stillTimeout",
+        "target",
+        "targetGoals",
+        "tick",
+    ];
+
+    private static readonly string[] PlayerFields =
+        ["id", "position", "yaw", "pitch", "gameMode", "health", "motion"];
+
+    private static readonly string[] SoundFields = ["id", "volume", "pitch", "seed"];
 
     // How long clients play the attack's arm swing after its event, vanilla's Creaking.ATTACK_ANIMATION_DURATION.
     private const int AttackAnimationTicks = 15;
@@ -120,7 +188,17 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
         foreach (var scenario in scenarios.EnumerateArray())
         {
             var name = scenario.GetProperty("name").GetString()!;
-            var differences = await ReplayAsync(root, scenario);
+            var differences = new List<string>();
+            try
+            {
+                await ReplayAsync(root, scenario, differences);
+            }
+            catch (Exception exception)
+            {
+                // A scenario that can't go on fails with what it found so far, and the others still run.
+                differences.Add($"stopped by {exception.GetType().Name}: {exception.Message}");
+            }
+
             if (differences.Count == 0)
             {
                 output.WriteLine($"MATCH: {name}");
@@ -140,24 +218,26 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
         Assert.True(differing.Count == 0, $"Scenarios differing from vanilla: {string.Join("; ", differing)}");
     }
 
-    private static async Task<List<string>> ReplayAsync(JsonElement root, JsonElement input)
+    private static async Task ReplayAsync(JsonElement root, JsonElement input, List<string> differences)
     {
         var ticks = input.GetProperty("ticks").GetInt32();
         Assert.Equal(ticks, input.GetProperty("observations").GetArrayLength());
 
         await using var context = TestServerFactory.CreateServer($"creaking-ticks-{Guid.NewGuid():N}");
-        var run = new ScenarioRun(context, root, input);
+        var run = new ScenarioRun(context, root, input, differences);
         run.Spawn();
         for (var tick = 1; tick <= ticks; tick++)
         {
             await run.TickAsync(tick);
         }
-
-        return run.Differences;
     }
 
     /// <summary>One scenario's level, its creaking and players, and the random streams the rows compare.</summary>
-    private sealed class ScenarioRun(RealServerContext context, JsonElement root, JsonElement input)
+    private sealed class ScenarioRun(
+        RealServerContext context,
+        JsonElement root,
+        JsonElement input,
+        List<string> differences)
     {
         private readonly World world = context.World;
         private readonly long start = root.GetProperty("startGameTime").GetInt64();
@@ -176,8 +256,6 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
         // What's left of the attack animation clients play from the attack's event.
         private int attackAnimation;
 
-        public List<string> Differences { get; } = [];
-
         private TestClient Client => Assert.IsType<TestClient>(this.players[0].Player.Client);
 
         // Spawns the creaking as /summon does, through the level's spawn path, which builds its brain (drawing its
@@ -192,8 +270,8 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
 
             this.creaking = Create(this.world, input, root.GetProperty("entityId").GetInt32(), this.random);
             Assert.True(this.world.TrySpawnEntity(this.creaking));
-            Compare(input.GetProperty("constructionDraws"), Draws(this.random), "construction draws", this.Differences);
-            Compare(input.GetProperty("spawnDraws"), Draws(this.levelRandom), "spawn draws", this.Differences);
+            Compare(input.GetProperty("constructionDraws"), Draws(this.random), "construction draws", differences);
+            Compare(input.GetProperty("spawnDraws"), Draws(this.levelRandom), "spawn draws", differences);
             this.gates = SeedGates(this.creaking, input.GetProperty("gateSeed").GetInt64());
 
             var player = AddPlayer(
@@ -221,8 +299,12 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
         public async Task TickAsync(int tick)
         {
             var expected = JsonNode.Parse(input.GetProperty("observations")[tick - 1].GetRawText())!.AsObject();
-            Assert.Equal(tick, expected["tick"]!.GetValue<int>());
-            this.StartTick(tick, expected);
+
+            // Checked before an exclusion reads or drops a field. A row missing one isn't compared, but its tick runs.
+            var missing = MissingFields(expected, this.players.Count);
+            differences.AddRange(missing.Select(field => $"tick {tick}.{field}: the capture doesn't record it"));
+            var complete = missing.Count == 0;
+            this.StartTick(tick, complete ? DropStepSounds(expected) : []);
             foreach (var action in input.GetProperty("actions").EnumerateArray())
             {
                 if (action.GetProperty("tick").GetInt32() == tick)
@@ -244,20 +326,23 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
 
             var actual = this.Observe(tick, heardFrom, listener);
             actual["actionDraws"] = actionDraws;
+            if (!complete)
+                return;
+
             this.DropLaterPlayerMotion(expected, actual);
             this.DropDeadMobState(expected, actual);
             Compare(
                 JsonSerializer.SerializeToElement(expected),
                 JsonSerializer.SerializeToElement(actual),
                 $"tick {tick}",
-                this.Differences);
+                differences);
         }
 
-        private void StartTick(int tick, JsonObject expected)
+        private void StartTick(int tick, List<int> stepDraws)
         {
             this.random.Draws.Clear();
             this.levelRandom.Draws.Clear();
-            this.soundRandom.StartTick(DropStepSounds(expected));
+            this.soundRandom.StartTick(stepDraws);
             foreach (var gate in this.gates)
             {
                 gate.Draws.Clear();
@@ -290,6 +375,9 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
                 case "absorb":
                     this.creaking.AbsorptionHealth = 4;
                     break;
+                case "hit" when action.TryGetProperty("player", out _):
+                    throw new InvalidDataException(
+                        "A captured hit names a player, but the capture tool's hit is always the first player's");
                 case "hit":
                     await this.creaking.DamageCombatAsync(player, 1, CombatDamageKind.Melee);
                     break;
@@ -319,11 +407,8 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
             var observed = actual["creaking"]!["players"]!.AsArray();
             for (var index = 0; index < this.players.Count && index < vanilla.Count; index++)
             {
-                // A row without the field is left for the comparison to report.
-                if (vanilla[index]!["motion"] is not JsonNode motion)
-                    continue;
-
-                if (!this.players[index].HasLaterMotion(motion.ToJsonString()))
+                var motion = vanilla[index]!["motion"]!.ToJsonString();
+                if (!this.players[index].HasLaterMotion(motion))
                     continue;
 
                 vanilla[index]!.AsObject().Remove("motion");
@@ -398,7 +483,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
                 ["tearingDown"] = this.creaking.TearingDown,
                 ["aggressive"] = this.creaking.IsAggressive,
                 ["absorption"] = this.creaking.AbsorptionHealth,
-                ["deathTime"] = Get<int>(this.creaking, "deathTicks"),
+                ["deathTime"] = this.creaking.DeathTicks,
                 ["removed"] = this.creaking.IsRemoved,
                 ["inWater"] = this.creaking.TouchingWater,
                 ["air"] = this.creaking.Air,
@@ -412,9 +497,9 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
         // How long the swing has run, or null without one: vanilla ends a swing two ticks past its duration.
         private JsonNode? SwingTicks()
         {
-            var swingStart = Get<long>(this.creaking, "swingStart");
+            var swingStart = this.creaking.SwingStart;
             var elapsed = this.world.LevelData.GameTime - swingStart;
-            var swinging = swingStart >= 0 && elapsed <= Get<int>(this.creaking, "swingDuration") + 1;
+            var swinging = swingStart >= 0 && elapsed <= this.creaking.SwingDurationTicks + 1;
             return swinging ? JsonValue.Create(elapsed) : null;
         }
 
@@ -433,11 +518,8 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
         public Obsidian.Entities.Player Player => player;
 
         // The one step of a player's tick a scenario may ask for: their hit cooldown drops by one.
-        public void PassHitCooldown()
-        {
-            var cooldown = Field(player.GetType(), "damageCooldown");
-            cooldown.SetValue(player, Math.Max(0, (int)cooldown.GetValue(player)! - 1));
-        }
+        public void PassHitCooldown() =>
+            player.DamageCooldown = Math.Max(0, player.DamageCooldown - 1);
 
         // Whether vanilla's motion, given for each tick in turn, has changed twice since the first tick.
         public bool HasLaterMotion(string motion)
@@ -486,9 +568,12 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
     private static Creaking Create(World world, JsonElement input, int id, TickRandom random)
     {
         Assert.Equal("creaking", input.GetProperty("mob").GetString());
-        var creaking = Assert.IsType<Creaking>(EntitySpawner.CreateMob(world, EntityType.Creaking));
-        creaking.EntityId = id;
-        SetRandom(creaking, random);
+        var creaking = new Creaking
+        {
+            Level = world,
+            Random = new MobRandom(random),
+            EntityId = id
+        };
         TakeUuidAndYawDraws(random);
         creaking.Position = ReadVector(input.GetProperty("position"));
         creaking.Yaw = 0;
@@ -517,9 +602,6 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
         }
         return randoms;
     }
-
-    private static void SetRandom(Mob mob, TickRandom random) =>
-        Field(typeof(MobRandom), "source").SetValue(Assert.IsType<MobRandom>(mob.Random), random);
 
     // Entity's UUID (Mth.createInsecureUUID: two longs of two 32-bit draws each), then the starting yaw (one float,
     // 24 bits).
@@ -576,17 +658,17 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
         world.LevelData.Difficulty = Difficulty.Easy;
     }
 
-    // A box of one block's default state.
+    // A box of one block's default state, between two opposite corners in either order, as the capture tool fills it.
     private static void Fill(World world, JsonElement fill)
     {
         var block = BlocksRegistry.Get(fill.GetProperty("block").GetString()!);
-        var from = fill.GetProperty("from");
-        var to = fill.GetProperty("to");
-        for (var x = from[0].GetInt32(); x <= to[0].GetInt32(); x++)
+        var from = ReadBlock(fill.GetProperty("from"));
+        var to = ReadBlock(fill.GetProperty("to"));
+        for (var x = Math.Min(from.X, to.X); x <= Math.Max(from.X, to.X); x++)
         {
-            for (var y = from[1].GetInt32(); y <= to[1].GetInt32(); y++)
+            for (var y = Math.Min(from.Y, to.Y); y <= Math.Max(from.Y, to.Y); y++)
             {
-                for (var z = from[2].GetInt32(); z <= to[2].GetInt32(); z++)
+                for (var z = Math.Min(from.Z, to.Z); z <= Math.Max(from.Z, to.Z); z++)
                 {
                     world.GetLoadedChunk(x >> 4, z >> 4)!.SetBlock(x, y, z, block);
                 }
@@ -620,7 +702,6 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
     private static JsonObject ObserveMob(Mob mob, Obsidian.Entities.Player player, Dictionary<IEntity, int> ids)
     {
         var path = mob.NavigationBackend.CurrentPath;
-        var operation = Field(typeof(MoveControl), "operation").GetValue(mob.MoveControl)!.ToString()!;
         var wantedMove = mob.MoveControl.WantedPosition;
         var wantedLook = mob.LookControl.WantedPosition;
         var targetCell = mob.NavigationBackend.TargetCell;
@@ -641,17 +722,17 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
             },
             ["move"] = new JsonObject
             {
-                ["operation"] = OperationName(operation),
+                ["operation"] = OperationName(mob.MoveControl.CurrentOperation),
                 ["wanted"] = wantedMove is VectorD move ? Vector(move) : null,
                 ["speed"] = mob.MoveControl.SpeedModifier
             },
             ["look"] = new JsonObject
             {
                 ["wanted"] = wantedLook is VectorD look ? Vector(look) : null,
-                ["yawSpeed"] = Get<float>(mob.LookControl, "yawSpeed"),
-                ["pitchSpeed"] = Get<float>(mob.LookControl, "pitchSpeed")
+                ["yawSpeed"] = mob.LookControl.YawSpeed,
+                ["pitchSpeed"] = mob.LookControl.PitchSpeed
             },
-            ["jumpRequested"] = Get<bool>(mob.JumpControl, "requested"),
+            ["jumpRequested"] = mob.JumpControl.Requested,
             ["jumping"] = mob.JumpControl.Jumping,
             ["position"] = Vector(mob.Position),
             ["motion"] = Vector(mob.Motion),
@@ -661,7 +742,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
             ["ai"] = mob.AiEnabled,
             ["controller"] = mob.ControllingPassenger?.EntityId,
             ["passengers"] = mob.Passengers.Count,
-            ["ambientTime"] = Get<int>(mob, "ambientSoundTime"),
+            ["ambientTime"] = mob.AmbientSoundTime,
             ["health"] = mob.Health,
             ["playerHealth"] = player.Health,
             ["arrows"] = 0,
@@ -739,12 +820,12 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
     }
 
     // Vanilla's MoveControl.Operation names for Obsidian's move control operations.
-    private static string OperationName(string operation) => operation switch
+    private static string OperationName(MoveControl.Operation operation) => operation switch
     {
-        "Wait" => "WAIT",
-        "MoveTo" => "MOVE_TO",
-        "Strafe" => "STRAFE",
-        "Jumping" => "JUMPING",
+        MoveControl.Operation.Wait => "WAIT",
+        MoveControl.Operation.MoveTo => "MOVE_TO",
+        MoveControl.Operation.Strafe => "STRAFE",
+        MoveControl.Operation.Jumping => "JUMPING",
         _ => throw new InvalidDataException($"Unknown move control operation {operation}")
     };
 
@@ -861,18 +942,59 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
 
     private static string Format(JsonElement value) => JsonSerializer.Serialize(value);
 
-    private static T Get<T>(object target, string name) => (T)Field(target.GetType(), name).GetValue(target)!;
-
-    private static FieldInfo Field(Type type, string name)
+    // The fields a row should record and doesn't, which the exclusions and the comparison need.
+    private static List<string> MissingFields(JsonObject row, int players)
     {
-        for (Type? current = type; current is not null; current = current.BaseType)
+        var missing = RowFields.Where(field => !Has(row, field.Split('.'))).ToList();
+        if (row["brain"] is JsonObject brain && brain["memories"] is JsonObject memories)
         {
-            var flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
-            var field = current.GetField(name, flags);
-            if (field is not null)
-                return field;
+            missing.AddRange(Observed
+                .Where(key => !memories.ContainsKey(key.Identifier))
+                .Select(key => $"brain.memories.{key.Identifier}"));
         }
-        throw new MissingFieldException(type.FullName, name);
+
+        if (row["creaking"] is JsonObject creaking && creaking["players"] is JsonArray observed)
+        {
+            AddMissing(observed, PlayerFields, "creaking.players", missing);
+            for (var index = observed.Count; index < players; index++)
+            {
+                missing.Add($"creaking.players[{index}]");
+            }
+        }
+
+        if (row["gates"] is JsonArray gates)
+            AddMissing(gates, ["draws", "next"], "gates", missing);
+
+        if (row["sounds"] is JsonArray sounds)
+            AddMissing(sounds, SoundFields, "sounds", missing);
+
+        return missing;
+    }
+
+    private static void AddMissing(JsonArray items, string[] fields, string name, List<string> missing)
+    {
+        for (var index = 0; index < items.Count; index++)
+        {
+            var item = items[index] as JsonObject;
+            missing.AddRange(fields
+                .Where(field => item is null || !item.ContainsKey(field))
+                .Select(field => $"{name}[{index}].{field}"));
+        }
+    }
+
+    // Whether the row has the field at the path, null included.
+    private static bool Has(JsonObject row, string[] path)
+    {
+        var parent = row;
+        foreach (var name in path[..^1])
+        {
+            if (parent[name] is not JsonObject child)
+                return false;
+
+            parent = child;
+        }
+
+        return parent.ContainsKey(path[^1]);
     }
 
     // The step sounds exclusion: removes the step sounds the player heard from vanilla's row, and the sound seed draws
@@ -905,6 +1027,9 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
 
     private static VectorD ReadVector(JsonElement values) =>
         new(values[0].GetDouble(), values[1].GetDouble(), values[2].GetDouble());
+
+    private static Vector ReadBlock(JsonElement values) =>
+        new(values[0].GetInt32(), values[1].GetInt32(), values[2].GetInt32());
 
     private static bool IsStepSound(string id) =>
         id.EndsWith(".step", StringComparison.Ordinal)
