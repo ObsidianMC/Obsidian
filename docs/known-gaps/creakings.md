@@ -60,8 +60,7 @@ not covered by those captures:
   while frozen for when it can move, zeroing the walking speed while frozen, refusing a hit's knockback before the
   random draws that pick a direction for an attacker almost on top of it, not hitting on the tick it freezes, and
   dropping a target the last scan no longer has before the creaking itself goes dormant.
-- **Uncaptured paths.** Reloads, two players it could attack at different distances once it's active, and a creaking
-  with a plugin's goals or a plugin's target have no capture. A dormant creaking given a target fights it, as vanilla's
-  would: vanilla's fight activity needs only the attack-target memory, and `Creaking.doHurtTarget` doesn't check that
+- **Uncaptured paths.** Reloads, a helmet or a team that changes partway through, and a creaking with a plugin's goals
+  or a plugin's target have no capture. A dormant creaking given a target fights it, as vanilla's would: vanilla's fight activity needs only the attack-target memory, and `Creaking.doHurtTarget` doesn't check that
   it's active. `CreakingMobTargetEvents` checks the target events, that a plugin's goals pause while it's frozen, and
   that an attack swings its arm once, from a plugin's melee goal or its brain.
