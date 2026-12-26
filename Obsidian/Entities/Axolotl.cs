@@ -21,12 +21,17 @@ public sealed partial class Axolotl : FarmAnimal
 
     internal override int MaxHeadYawOffset => 1;
 
+    // Vanilla's Axolotl.BABY_DIMENSIONS sets a baby's eyes lower than half an adult's.
+    internal override float EyeHeight => IsBaby ? BabyEyeHeight * AttributeScale : base.EyeHeight;
+
     internal override float GetWalkTargetValue(Vector position) =>
         0;
 
     // Vanilla's Axolotl.getMaxAirSupply, which it breathes down out of water, and where drying out begins to hurt.
     private const short MaxAir = 6000;
     private const short DryAir = -20;
+
+    private const float BabyEyeHeight = 0.09375f;
 
     private const int PlayDeadDuration = 200;
 
@@ -40,7 +45,7 @@ public sealed partial class Axolotl : FarmAnimal
     private readonly WaterMovementSounds waterSounds;
 
     // This tick's move from out of the water, whose sound waits until the water it may have ended in was checked.
-    private VectorD? landMove;
+    private (VectorD Moved, VectorD Velocity)? landMove;
 
     public Axolotl()
     {
@@ -139,20 +144,26 @@ public sealed partial class Axolotl : FarmAnimal
             LookControl.TickSmoothSwimming(20);
     }
 
-    private protected override void OnTickStarted() => waterSounds.UpdateContact();
+    private protected override void OnTickStarted() => waterSounds.UpdateContact(Motion);
 
     protected override VectorD Travel()
     {
         if (InWater)
             return SwimInWater();
 
+        // The velocity it moves with, before gravity and friction, less what it bumps into.
+        var velocity = Motion + MoveControl.Acceleration;
         var next = VolumeMovement.Travel(this, weightless: false);
+        velocity = new VectorD(
+            Motion.X == 0 ? 0 : velocity.X,
+            MovementFlags.HasFlag(MovementFlags.OnGround) ? 0 : velocity.Y,
+            Motion.Z == 0 ? 0 : velocity.Z);
 
         // Vanilla's Entity.move leaves a mob whose fall the ground stopped where it is when it moved less than this.
         if (MovementFlags.HasFlag(MovementFlags.OnGround) && (next - Position).MagnitudeSquared() <= 1.0E-7)
             next = Position;
 
-        landMove = next - Position;
+        landMove = (next - Position, velocity);
         return next;
     }
 
@@ -166,7 +177,7 @@ public sealed partial class Axolotl : FarmAnimal
 
         Motion += MoveControl.RelativeInput(MoveControl.Speed);
         var next = EntityMovement.Displace(this, Terrain, Motion);
-        waterSounds.AddMove(next - Position, next);
+        waterSounds.AddMove(next - Position, next, Motion);
         Motion *= 0.9;
         return next;
     }
@@ -175,11 +186,11 @@ public sealed partial class Axolotl : FarmAnimal
     private protected override async ValueTask AfterTravelAsync()
     {
         if (Alive && !TouchingWater)
-            waterSounds.UpdateContact();
+            waterSounds.UpdateContact(landMove?.Velocity ?? Motion);
 
-        if (landMove is VectorD moved)
+        if (landMove is var (moved, velocity))
         {
-            waterSounds.AddMove(moved, Position);
+            waterSounds.AddMove(moved, Position, velocity);
             landMove = null;
         }
 
@@ -273,7 +284,7 @@ public sealed partial class Axolotl : FarmAnimal
     internal override async ValueTask PerformBrainMeleeAttackAsync(IEntity target)
     {
         if (target is ILiving && await HurtTargetAsync(target))
-            PlayMobSound("attack");
+            PlaySound("minecraft:entity.axolotl.attack");
     }
 
     /// <summary>

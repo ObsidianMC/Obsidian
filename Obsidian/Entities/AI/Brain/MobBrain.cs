@@ -207,8 +207,9 @@ internal sealed partial class MobBrain : IMobBrain
     public void Defer(Func<ValueTask> work) => this.deferred.Enqueue(work);
 
     // Runs the deferred work, and returns whether the mob may go on with the tick it began in level. Only deferred work
-    // can await a plugin, so without any the mob is as the tick last saw it.
-    private async ValueTask<bool> RunDeferredAsync(AbstractLevel level)
+    // can await a plugin, so without any the mob is as the tick last saw it. The mob runs what its activity choice
+    // deferred, too.
+    internal async ValueTask<bool> RunDeferredAsync(AbstractLevel level)
     {
         while (this.deferred.TryDequeue(out var work))
         {

@@ -50,7 +50,8 @@ internal static class AxolotlAi
 
     /// <summary>
     /// Vanilla's <c>AxolotlAi.updateActivity</c>: unless it plays dead, the first activity of play dead, fight and idle
-    /// that it can run. Leaving a fight starts the hunting cooldown.
+    /// that it can run. Leaving a fight starts the hunting cooldown and drops a target it still has, which is the mob's
+    /// target, so it changes through <see cref="MobBrain.ChangeTarget"/> rather than as a memory the activity erases.
     /// </summary>
     public static void UpdateActivity(MobBrain brain)
     {
@@ -59,8 +60,12 @@ internal static class AxolotlAi
 
         var fought = brain.IsActive(Fight);
         brain.SetFirstValidActivity(Activities);
-        if (fought && !brain.IsActive(Fight))
-            brain.Mob.MemoryStore.Set(VanillaMemories.HasHuntingCooldown, true, HuntingCooldownTicks);
+        if (!fought || brain.IsActive(Fight))
+            return;
+
+        brain.Mob.MemoryStore.Set(VanillaMemories.HasHuntingCooldown, true, HuntingCooldownTicks);
+        if (brain.Mob.Target is not null)
+            brain.ChangeTarget(null, TargetReason.Forgotten);
     }
 
     private static ActivityGraph Core() => new(
@@ -84,7 +89,7 @@ internal static class AxolotlAi
             shuffled: true,
             runOne: true,
             [
-                (new FollowTemptationBehavior(FollowSpeedInWater, speedOf: FollowSpeed), 1),
+                (new FollowTemptationBehavior(IdleSpeedInWater, speedOf: IdleSpeed), 1),
                 (AnimalBehaviors.FollowAdult(5, 16, FollowSpeed), 1),
             ]);
 
@@ -127,7 +132,7 @@ internal static class AxolotlAi
             (3, CombatBehaviors.ForgetTargetIf(IsBreeding)),
         ],
         [(VanillaMemories.AttackTarget, MemoryState.Present)],
-        [VanillaMemories.AttackTarget]);
+        []);
 
     private static ActivityGraph PlayingDead() => new(
         PlayDead,

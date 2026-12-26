@@ -21,12 +21,15 @@ internal sealed class WaterMovementSounds(Mob mob, string swim, string splash)
     /// <summary>Whether the mob was in water when that was last checked.</summary>
     public bool TouchingWater { get; private set; }
 
-    /// <summary>Checks for water; a mob coming into it splashes, but not on its first tick.</summary>
-    public void UpdateContact()
+    /// <summary>
+    /// Checks for water; a mob coming into it splashes, but not on its first tick, as loud as <paramref name="motion"/>
+    /// is fast.
+    /// </summary>
+    public void UpdateContact(VectorD motion)
     {
         var inWater = mob.InWater;
         if (inWater && !TouchingWater && checkedContact)
-            Splash();
+            Splash(motion);
 
         TouchingWater = inWater;
         checkedContact = true;
@@ -38,7 +41,7 @@ internal sealed class WaterMovementSounds(Mob mob, string swim, string splash)
     /// water plays its swim sound, as loud as it moves fast. Obsidian's mobs step silently
     /// (docs/known-gaps/mob-step-sounds.md).
     /// </summary>
-    public void AddMove(VectorD moved, VectorD next)
+    public void AddMove(VectorD moved, VectorD next, VectorD motion)
     {
         distance += (float)(Math.Sqrt(moved.X * moved.X + moved.Z * moved.Z) * 0.6F);
         if (distance <= nextSound)
@@ -54,14 +57,14 @@ internal sealed class WaterMovementSounds(Mob mob, string swim, string splash)
 
         nextSound = (int)distance + 1;
         if (!steps)
-            Play(swim, WeightedSpeed() * 0.35F);
+            Play(swim, WeightedSpeed(motion) * 0.35F);
     }
 
     // Vanilla's Entity.doWaterSplashEffect: the sound, then the bubbles and drops around the mob, which clients draw
     // themselves: three doubles a bubble and two a drop.
-    private void Splash()
+    private void Splash(VectorD motion)
     {
-        Play(splash, WeightedSpeed() * 0.2F);
+        Play(splash, WeightedSpeed(motion) * 0.2F);
 
         var particles = (int)Math.Ceiling(1 + mob.Dimension.Width * 20);
         for (var draw = 0; draw < particles * 5; draw++)
@@ -79,10 +82,7 @@ internal sealed class WaterMovementSounds(Mob mob, string swim, string splash)
         mob.PlaySound(sound, Math.Min(1, volume), pitch);
     }
 
-    // The mob's speed, sideways counting a fifth as much as up and down.
-    private float WeightedSpeed()
-    {
-        var motion = mob.Motion;
-        return (float)Math.Sqrt(motion.X * motion.X * 0.2F + motion.Y * motion.Y + motion.Z * motion.Z * 0.2F);
-    }
+    // A speed, sideways counting a fifth as much as up and down.
+    private static float WeightedSpeed(VectorD motion) =>
+        (float)Math.Sqrt(motion.X * motion.X * 0.2F + motion.Y * motion.Y + motion.Z * motion.Z * 0.2F);
 }

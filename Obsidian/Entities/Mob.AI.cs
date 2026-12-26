@@ -1629,6 +1629,8 @@ public partial class Mob : IMob
                 return false;
 
             UpdateBrainActivity(brain);
+            if (Level is AbstractLevel level && !await brain.RunDeferredAsync(level))
+                return false;
         }
         else if (!MemoryStore.IsEmpty)
         {

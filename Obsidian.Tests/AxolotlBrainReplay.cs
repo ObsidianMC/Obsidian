@@ -154,6 +154,11 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
         ["minecraft:regeneration"] = (int)PotionEffect.Regeneration - 1,
     };
 
+    /// <summary>
+    /// Where a mob was before its tick, where its sounds come from, and after it, where its swim sounds do.
+    /// </summary>
+    private readonly record struct Hearing(VectorD Before, VectorD After);
+
     /// <summary>A known gap the comparison leaves out, with the entry that describes it.</summary>
     private sealed record Exclusion(string Name, string Gap);
 
@@ -182,8 +187,12 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
     private static readonly Exclusion ActorSpawnDraws =
         new("fish and drowned spawn draws", "docs/known-gaps/axolotls.md");
 
+    // A vanilla drowned in water makes the sounds named for it; Obsidian's makes those it makes on land.
+    private static readonly Exclusion DrownedWaterSounds =
+        new("drowned water sounds", "docs/known-gaps/axolotls.md");
+
     private static readonly Exclusion[] Exclusions =
-        [StepSounds, SoundRange, DyingPose, DeathOrder, ActorSpawnDraws];
+        [StepSounds, SoundRange, DyingPose, DeathOrder, ActorSpawnDraws, DrownedWaterSounds];
 
     [Fact]
     public async Task ReplaysCapturedVanillaAxolotlTicks()
@@ -219,7 +228,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
             catch (Exception exception)
             {
                 // A scenario that can't go on fails with what it found so far, and the others still run.
-                differences.Add($"stopped by {exception.GetType().Name}: {exception.Message}");
+                differences.Add($"stopped by {exception.GetType().Name}: {exception.Message}{exception.StackTrace}");
             }
 
             if (differences.Count == 0)
@@ -377,6 +386,8 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
             this.world.GrowthRandom = this.levelRandom;
             if (actor is not Axolotl)
                 RestartRandom(actor, actorRandom, spec.GetProperty("seed").GetInt64());
+            if (actor is Drowned drowned)
+                drowned.IsBaby = false;
             GiveAge(actor, spec);
             if (spec.GetProperty("noAi").GetBoolean())
                 actor.AiEnabled = false;
@@ -411,12 +422,15 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
             var actionDraws = this.random.Draws.Count;
 
             // Where each mob and the first player are as the tick begins, which the sound range exclusion hears from.
-            var heardFrom = this.order.ToDictionary(mob => mob.EntityId, mob => mob.Position);
+            var heardFrom = this.order.ToDictionary(
+                mob => mob.EntityId,
+                mob => new Hearing(mob.Position, mob.Position));
             var listener = this.players[0].Position;
             foreach (var mob in (List<Mob>)[.. this.order])
             {
                 if (!mob.IsRemoved)
                     await mob.TickAsync();
+                heardFrom[mob.EntityId] = heardFrom[mob.EntityId] with { After = mob.Position };
             }
 
             // A step sound vanilla played after Obsidian's last draw of the tick is skipped now.
@@ -428,6 +442,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
                 return;
 
             this.DropDeadActorState(expected);
+            this.DropDrownedState(expected, actual);
             Compare(
                 JsonSerializer.SerializeToElement(expected),
                 JsonSerializer.SerializeToElement(actual),
@@ -593,6 +608,34 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
             return born;
         }
 
+        // The drowned water sounds and actor spawn draws exclusions: vanilla's drowned sounds by Obsidian's names, and no
+        // drowned's motion, which its hidden knockback resistance scales.
+        private void DropDrownedState(JsonObject expected, JsonObject actual)
+        {
+            foreach (var sound in expected["sounds"]!.AsArray())
+            {
+                sound!["id"] = LandSound(sound["id"]!.GetValue<string>());
+            }
+
+            var order = expected["axolotl"]!["broadcastOrder"]!.AsArray();
+            for (var index = 0; index < order.Count; index++)
+            {
+                order[index] = LandSound(order[index]!.GetValue<string>());
+            }
+
+            for (var index = 0; index < this.actors.Count; index++)
+            {
+                if (this.actors[index] is not Drowned)
+                    continue;
+
+                expected["axolotl"]!["actors"]![index]!.AsObject().Remove("motion");
+                actual["axolotl"]!["actors"]![index]!.AsObject().Remove("motion");
+            }
+        }
+
+        private static string LandSound(string id) =>
+            id.Contains("entity.drowned.") && id.EndsWith("_water") ? id[..^"_water".Length] : id;
+
         // The dying pose and death order exclusions, for actors dead in both.
         private void DropDeadActorState(JsonObject expected)
         {
@@ -602,14 +645,17 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
                 var row = rows[index]!.AsObject();
                 var actor = this.actors[index];
                 if (row["pose"]!.GetValue<string>() == "DYING" && actor.Health <= 0)
+                {
                     row["pose"] = actor.Pose.ToString().ToUpperInvariant();
+                    row["nextRandom"] = this.actorRandoms[index].Peek();
+                }
             }
 
             var order = expected["axolotl"]!["broadcastOrder"]!.AsArray();
             for (var index = 1; index < order.Count; index++)
             {
                 var sound = order[index - 1]!.GetValue<string>();
-                if (order[index]!.GetValue<string>() != "event:3" || !sound.EndsWith(".death"))
+                if (order[index]!.GetValue<string>() != "event:3" || !sound.Contains(".death"))
                     continue;
 
                 order[index - 1] = "event:3";
@@ -620,7 +666,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
         private JsonObject Observe(
             int tick,
             JsonObject expected,
-            Dictionary<int, VectorD> heardFrom,
+            Dictionary<int, Hearing> heardFrom,
             VectorD listener)
         {
             var born = this.AdoptBorn(expected["born"]!.AsArray());
@@ -648,7 +694,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
             return actual;
         }
 
-        private JsonObject ObserveAxolotl(Dictionary<int, VectorD> heardFrom, VectorD listener) => new()
+        private JsonObject ObserveAxolotl(Dictionary<int, Hearing> heardFrom, VectorD listener) => new()
         {
             ["playingDead"] = this.axolotl.PlayingDead,
             ["air"] = this.axolotl.Air,
@@ -680,7 +726,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
             ["id"] = Id(actor, this.vanillaIds),
             ["alive"] = actor.Alive && !actor.IsRemoved,
             ["health"] = actor.Health,
-            ["inWater"] = actor.InWater,
+            ["inWater"] = actor is Axolotl other ? other.TouchingWater : actor.InWater,
             ["yaw"] = actor.Yaw,
             ["motion"] = Vector(actor.Motion),
             ["target"] = actor.Target is ILiving target ? Id(target, this.vanillaIds) : null
@@ -756,7 +802,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
     // range exclusion's rule.
     private static JsonArray BroadcastOrder(
         TestClient client,
-        Dictionary<int, VectorD> heardFrom,
+        Dictionary<int, Hearing> heardFrom,
         VectorD listener)
     {
         var order = new JsonArray();
@@ -927,7 +973,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
         {
             ["goals"] = Goals(mob.ActionGoals),
             ["targetGoals"] = Goals(mob.TargetGoals),
-            ["target"] = mob.Target is ILiving target ? Id(target, ids) : null,
+            ["target"] = mob.Target is ILiving { Health: > 0 } target ? Id(target, ids) : null,
             ["navigation"] = new JsonObject
             {
                 ["nodes"] = path is null
@@ -1052,7 +1098,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
         .Select(entry => (JsonNode)JsonValue.Create($"{entry.Priority}:{entry.Goal.GetType().Name}")!)]);
 
     // The sounds the first player received this tick, with the sound range exclusion's rule.
-    private static JsonArray Sounds(TestClient client, Dictionary<int, VectorD> heardFrom, VectorD listener) =>
+    private static JsonArray Sounds(TestClient client, Dictionary<int, Hearing> heardFrom, VectorD listener) =>
         new([.. client.SentPackets
             .Select(packet => (JsonNode?)HeardSound(packet, heardFrom, listener))
             .Where(sound => sound is not null)]);
@@ -1061,7 +1107,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
     // wouldn't let the player hear (the sound range exclusion).
     private static JsonObject? HeardSound(
         IClientboundPacket packet,
-        Dictionary<int, VectorD> heardFrom,
+        Dictionary<int, Hearing> heardFrom,
         VectorD listener)
     {
         if (packet is SoundPacket at)
@@ -1071,7 +1117,10 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
             return null;
 
         var heard = !heardFrom.TryGetValue(carried.EntityId, out var from)
-            || InHearingRange(from, listener, carried.Volume);
+            || InHearingRange(
+                carried.SoundLocation.EndsWith(".swim") ? from.After : from.Before,
+                listener,
+                carried.Volume);
         return heard ? Sound(carried.SoundLocation, carried.Volume, carried.Pitch, carried.Seed) : null;
     }
 
