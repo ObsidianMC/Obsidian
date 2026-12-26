@@ -371,6 +371,10 @@ public partial class Mob : IMob
     private float lastDamage;
     private long lastDamageTick = -100;
     private int deathTicks;
+
+    /// <summary>How many ticks the mob has been dead, vanilla's <c>deathTime</c>.</summary>
+    internal int DeathTicks => deathTicks;
+
     private bool deathStarted;
     private long lastPlayerHurtTick = -1000;
     private IPlayer? lastHurtByPlayer;
@@ -996,6 +1000,13 @@ public partial class Mob : IMob
             MobBitMask |= MobBitmask.LeftHanded;
     }
     protected virtual ValueTask TickMobAsync() => default;
+
+    /// <summary>
+    /// Whether the mob's tick stops after <see cref="TickMobAsync"/>, as for a creaking a plugin's handler took out of
+    /// its level there.
+    /// </summary>
+    private protected virtual bool TickEndedEarly => false;
+
     protected virtual int DeathDuration => 20;
     protected virtual ValueTask TickDeathAsync() => default;
     protected virtual ValueTask OnHurtAsync(IEntity source) => default;
@@ -1186,6 +1197,12 @@ public partial class Mob : IMob
     }
 
     /// <summary>
+    /// The attack of a brain's melee behaviour, which has already swung the arm. A species whose
+    /// <see cref="PerformMeleeAttackAsync"/> swings for the goals that call it overrides this without the swing.
+    /// </summary>
+    internal virtual ValueTask PerformBrainMeleeAttackAsync(IEntity target) => PerformMeleeAttackAsync(target);
+
+    /// <summary>
     /// Hits <paramref name="target"/> with the mob's attack damage, its effects and its weapon, without swinging the
     /// arm, for a species whose brain swings it.
     /// </summary>
@@ -1298,7 +1315,7 @@ public partial class Mob : IMob
         TickAmbientSound();
         UpdateWanderIdleness();
         await TickMobAsync();
-        if (IsRemoved)
+        if (IsRemoved || TickEndedEarly)
             return;
         await TickEnvironmentAsync();
         if (!Alive)

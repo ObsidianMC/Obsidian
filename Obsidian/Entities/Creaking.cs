@@ -1,5 +1,6 @@
 using Obsidian.API.AI;
 using Obsidian.API.World.Generator.RandomSources;
+using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
@@ -49,6 +50,10 @@ public sealed partial class Creaking : PathfinderMob
 
     private bool checkedWater;
 
+    // Whether a target event's handler took the creaking out of the level this tick began in, killed it or disabled its
+    // AI, as its look check changed its target: the rest of the tick then leaves it alone.
+    private bool takenAway;
+
     public Creaking()
     {
         Type = EntityType.Creaking;
@@ -87,12 +92,11 @@ public sealed partial class Creaking : PathfinderMob
 
     private protected override bool TurnsBody => CanMove;
 
-    // Vanilla's CreakingJumpControl: a creaking that can't move stops jumping.
-    private protected override void TickSpeciesAi()
-    {
-        if (!CanMove)
-            JumpControl.Cancel();
-    }
+    private protected override bool TickEndedEarly => takenAway;
+
+    // Vanilla's CreakingJumpControl: a creaking that can't move doesn't jump, and jumps once it can if it was asked to.
+    private protected override void TickSpeciesAi() =>
+        JumpControl.Held = !CanMove;
 
     // Vanilla's Mob.finalizeSpawn, from the level's random.
     protected override void FinalizeSpawn()
@@ -124,6 +128,7 @@ public sealed partial class Creaking : PathfinderMob
 
     protected override async ValueTask TickMobAsync()
     {
+        takenAway = false;
         if (Level.LevelData.Difficulty == Difficulty.Peaceful)
         {
             await RemoveAsync();
@@ -148,6 +153,9 @@ public sealed partial class Creaking : PathfinderMob
             return;
 
         await UpdateWatchedAsync();
+        if (takenAway)
+            return;
+
         if (HomePosition is { } position && (Position - (VectorD)position).MagnitudeSquared() > 1024)
             MoveControl.MoveTo((VectorD)position, 1);
     }
@@ -158,6 +166,9 @@ public sealed partial class Creaking : PathfinderMob
     {
         var wasActive = Active;
         var canMove = await CheckCanMoveAsync();
+        if (takenAway)
+            return;
+
         if (canMove != CanMove)
         {
             if (!canMove)
@@ -171,11 +182,22 @@ public sealed partial class Creaking : PathfinderMob
         {
             SynchronizeMetadata();
         }
+
+        PauseGoalsWhileFrozen();
+    }
+
+    // The creaking has no goals of its own, so this stops the ones plugins gave it, as its brain's controls stop.
+    private void PauseGoalsWhileFrozen()
+    {
+        if (!CanMove)
+            GoalController?.Pause();
+        else if (GoalController is GoalSelector { IsPaused: true } goals)
+            goals.Resume();
     }
 
     // Vanilla's Creaking.checkCanMove, over the players of the last scan (up to 20 ticks old) in their order, nearest
     // first: a player it may attack who looks at it freezes it while it's active, and wakes it within 12 blocks. It
-    // goes dormant once none of them is a player it may attack.
+    // goes dormant once none of them is a player it may attack. A player who left the level since the scan is skipped.
     private async ValueTask<bool> CheckCanMoveAsync()
     {
         if (!MemoryStore.TryGet(VanillaMemories.NearestPlayers, out var players))
@@ -184,7 +206,7 @@ public sealed partial class Creaking : PathfinderMob
         var hasPotentialTarget = false;
         foreach (var player in players)
         {
-            if (!CombatBehaviors.CanAttack(this, player))
+            if (!IsStillInLevel(player) || !CombatBehaviors.CanAttack(this, player))
                 continue;
 
             hasPotentialTarget = true;
@@ -194,8 +216,8 @@ public sealed partial class Creaking : PathfinderMob
             if (Active)
                 return false;
 
-            // A handler cancelling the target leaves the creaking dormant this tick; a player still looking at it
-            // wakes it next tick.
+            // A handler that cancels the target or sets another leaves the creaking dormant this tick; a player still
+            // looking at it asks again next tick.
             if ((player.Position - Position).MagnitudeSquared() < WakeDistance * WakeDistance)
                 return !await TryActivateAsync(player);
         }
@@ -206,9 +228,13 @@ public sealed partial class Creaking : PathfinderMob
         return true;
     }
 
+    private bool IsStillInLevel(IPlayer player) =>
+        Level is AbstractLevel level && ReferenceEquals(level.FindEntity(player.Uuid), player);
+
+    // Wakes for a player once they're its target.
     private async ValueTask<bool> TryActivateAsync(IPlayer player)
     {
-        if (!await ChangeTargetAsync(player, TargetReason.Provoked))
+        if (!await TryChangeWatchedTargetAsync(player, TargetReason.Provoked))
             return false;
 
         PlayMobSound("activate");
@@ -216,11 +242,26 @@ public sealed partial class Creaking : PathfinderMob
         return true;
     }
 
+    // Goes dormant once its target is gone; a handler that keeps the target, or sets another, keeps it awake.
     private async ValueTask DeactivateAsync()
     {
-        await ChangeTargetAsync(null, TargetReason.Forgotten);
+        if (!await TryChangeWatchedTargetAsync(null, TargetReason.Forgotten))
+            return;
+
         PlayMobSound("deactivate");
         Active = false;
+    }
+
+    // Changes the target unless a handler cancels it or sets another one, and notes whether a handler took the
+    // creaking away meanwhile.
+    private async ValueTask<bool> TryChangeWatchedTargetAsync(IPlayer? target, TargetReason reason)
+    {
+        var level = Level;
+        if (await TryChangeTargetAsync(target, reason, TargetRevision))
+            return true;
+
+        takenAway = !CanGoOnIn(level);
+        return false;
     }
 
     // Vanilla's isLookingAtMe as the creaking asks it: the player's look is within 60 degrees of the creaking's eyes,
@@ -317,13 +358,24 @@ public sealed partial class Creaking : PathfinderMob
         return base.Travel();
     }
 
-    /// <summary>
-    /// Vanilla's <c>Creaking.doHurtTarget</c>: the attack event, the hit, and the attack sound when the hit landed.
-    /// The brain's melee behaviour swings the arm.
-    /// </summary>
+    // A plugin's melee goal attacks through this: the swing, then the hit.
     protected internal override async ValueTask PerformMeleeAttackAsync(IEntity target)
     {
-        if (!CanMove || TearingDown || target is not ILiving)
+        if (!CanAttackNow(target))
+            return;
+
+        SwingForAttack(InteractionHand.MainHand);
+        await PerformBrainMeleeAttackAsync(target);
+    }
+
+    private bool CanAttackNow(IEntity target) => CanMove && !TearingDown && target is ILiving;
+
+    /// <summary>
+    /// Vanilla's <c>Creaking.doHurtTarget</c>: the attack event, the hit, and the attack sound when the hit landed.
+    /// </summary>
+    internal override async ValueTask PerformBrainMeleeAttackAsync(IEntity target)
+    {
+        if (!CanAttackNow(target))
             return;
 
         SendEntityEvent(4);

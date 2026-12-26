@@ -153,6 +153,9 @@ internal static class CombatEffects
     internal static VectorD? KnockbackMotion(Living target, VectorD direction, double strength,
         string resistanceAttribute = KnockbackResistance, Random? overlapRandom = null)
     {
+        if (target is Mob { RefusesKnockback: true })
+            return null;
+
         // A player's worn items are in its attributes' modifiers; a mob's are added here.
         var resistance = target.GetAttributeValueDouble(resistanceAttribute);
         if (target is not IPlayer)
@@ -178,7 +181,7 @@ internal static class CombatEffects
         }
 
         var horizontal = Math.Sqrt(squared);
-        if (horizontal < 0.00001 || target is Mob { RefusesKnockback: true })
+        if (horizontal < 0.00001)
             return null;
 
         var motion = target.Motion;
