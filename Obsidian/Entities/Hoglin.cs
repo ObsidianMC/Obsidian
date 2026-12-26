@@ -83,8 +83,8 @@ public sealed partial class Hoglin : FarmAnimal
                 this,
                 target => IsBaby && ReferenceEquals(target, LastAttacker) && AiTick - LastHurtTick < 100, 8, 1.3f));
         ai.Goals.Add(3, "minecraft:hoglin_melee", new HoglinMeleeGoal(this));
-        // Vanilla's hoglins and zoglins have no HurtByTargetGoal; Obsidian's stands in for their own targeting and
-        // alerts their type, as it always has.
+        // Vanilla's hoglins have no HurtByTargetGoal; Obsidian's stands in for their own targeting and alerts their
+        // type, as it always has.
         ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this) { AlertsOthers = true });
         ai.TargetGoals.Add(
             2,
@@ -187,57 +187,6 @@ internal sealed class HoglinAvoidFungusGoal(Hoglin hoglin) : NavigationGoal(hogl
     }
 
     public override bool CanContinue() => Navigation.IsNavigating;
-}
-
-[MinecraftEntity("minecraft:zoglin")]
-public sealed partial class Zoglin : PathfinderMob, IAgeable
-{
-    internal override float GetWalkTargetValue(Vector position) => -WalkLightValue(position);
-
-    public Zoglin() => Type = EntityType.Zoglin;
-    public bool IsBaby { get; set; }
-    protected override float DimensionScale => IsBaby ? 0.5f : 1;
-    protected override bool UsesAi => true;
-    internal override bool Hostile => true;
-    protected override string? SoundName => "zoglin";
-    protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
-    protected override int GetExperienceReward() => 5;
-
-    protected override void ConfigureAi(IAiBuilder ai)
-    {
-        ai.Goals.Add(1, "minecraft:float", new FloatGoal(this));
-        ai.Goals.Add(2, "minecraft:melee_attack", new MeleeAttackGoal(this));
-        ai.Goals.Add(7, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
-        ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
-        ai.Goals.Add(9, "minecraft:random_look_around", new RandomLookAroundGoal(this));
-        // Vanilla's hoglins and zoglins have no HurtByTargetGoal; Obsidian's stands in for their own targeting and
-        // alerts their type, as it always has.
-        ai.TargetGoals.Add(1, "minecraft:hurt_by_target", new HurtByTargetGoal(this) { AlertsOthers = true });
-        ai.TargetGoals.Add(
-            2,
-            "minecraft:nearest_attackable_target",
-            new NearestAttackableTargetGoal(
-                this,
-                target => target is Living && target.Type is not (EntityType.Zoglin or EntityType.Creeper)));
-    }
-
-    protected internal override ValueTask PerformMeleeAttackAsync(IEntity target) => HoglinAttack.PerformAsync(this, target, IsBaby);
-
-    protected override ValueTask OnDeathAsync(IEntity source)
-    {
-        this.DropVanillaLoot(source);
-        return default;
-    }
-
-    public override void Write(INetStreamWriter writer)
-    {
-        base.Write(writer);
-        writer.WriteEntityMetadataType(16, EntityMetadataType.Boolean);
-        writer.WriteBoolean(IsBaby);
-    }
-
-    protected override void WriteAdditionalSave(INbtWriter writer) => writer.WriteBool("IsBaby", IsBaby);
-    protected override void ReadAdditionalSave(NbtCompound tag) => IsBaby = tag.TryGetBool("IsBaby", out var baby) && baby;
 }
 
 internal static class HoglinAttack

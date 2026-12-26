@@ -19,7 +19,8 @@ namespace Obsidian.Entities.AI.Brain;
 /// </para>
 /// <para>
 /// <see cref="VanillaMemories.AttackTarget"/> is the owning mob's <see cref="IMob.Target"/>: reading it reads the
-/// target, and writing it throws, since a target changes only through the mob's cancellable target path.
+/// target and its time to live, and writing it throws, since a target changes only through the mob's cancellable
+/// target path; the brain writes it through <see cref="MobBrain.ChangeTarget"/>.
 /// </para>
 /// </remarks>
 internal sealed class MobMemories(Mob? owner = null) : IMobMemories
@@ -149,6 +150,9 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
     public long? GetTimeToLive(MemoryKey key)
     {
         var slot = this.GetSlot(key);
+        if (IsAttackTarget(key))
+            return owner?.AttackTargetTimeToLive;
+
         return slot.Value is null || slot.TimeToLive == Permanent ? null : slot.TimeToLive;
     }
 
@@ -220,10 +224,15 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
 
     /// <summary>
     /// Expires values whose time ran out and counts the others down, like vanilla's MemorySlot.tick: a value is
-    /// checked before it's counted, so one with a tick left stays this tick and goes on the next.
+    /// checked before it's counted, so one with a tick left stays this tick and goes on the next. The attack target,
+    /// the mob's own, is counted down too; it isn't erased here.
     /// </summary>
-    public void Tick()
+    /// <returns>Whether a registered attack target's time ran out, for the brain to erase it.</returns>
+    public bool Tick()
     {
+        var targetExpired = owner is not null
+            && this.slots.ContainsKey(VanillaMemories.AttackTarget)
+            && owner.CountDownAttackTarget();
         var savedChanged = false;
         foreach (var (key, slot) in this.slots)
         {
@@ -240,6 +249,8 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
 
         if (savedChanged)
             this.Publish();
+
+        return targetExpired;
     }
 
     /// <summary>

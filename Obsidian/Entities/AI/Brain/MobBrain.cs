@@ -27,6 +27,9 @@ internal sealed partial class MobBrain : IMobBrain
     // The running behaviours a tick collects before ticking them, reused across ticks.
     private readonly List<BrainBehavior> running = [];
 
+    // The work a behaviour deferred (a change of target, an attack), which runs before the next behaviour does.
+    private readonly Queue<Func<ValueTask>> deferred = new();
+
     // Vanilla's TreeMap of priorities, each a HashMap of activities to their behaviours in insertion order.
     private readonly SortedDictionary<int, List<(BrainActivity Activity, List<BrainBehavior> Behaviors)>> byPriority =
         [];
@@ -36,6 +39,9 @@ internal sealed partial class MobBrain : IMobBrain
     private readonly HashSet<BrainActivity> active = [];
 
     private BrainActivity defaultActivity = BrainActivity.Idle;
+
+    // The target this tick already asked to forget, so a vetoed clear isn't asked for again in the same tick.
+    private ILiving? askedToForget;
 
     public MobBrain(Mob mob, IEnumerable<BrainSensor> sensors, IEnumerable<ActivityGraph> activities)
     {
@@ -105,29 +111,113 @@ internal sealed partial class MobBrain : IMobBrain
     /// <summary>
     /// Runs one brain tick, like vanilla's Brain.tick, after the queued additions join: memories expire, sensors tick
     /// in order, every stopped behaviour of the active activities tries to start, then every running behaviour ticks,
-    /// those that started this tick included, whichever activity they belong to.
+    /// those that started this tick included, whichever activity they belong to. An attack target whose time ran out
+    /// is erased, and the work a behaviour deferred runs, before anything after it, so the rest of the tick sees it
+    /// as vanilla's sees its memory write. Without such work it completes synchronously.
     /// </summary>
-    public void Tick(long gameTime)
+    /// <returns>
+    /// Whether the tick ran to its end. A plugin's code in a behaviour's deferred work may kill the mob, remove it,
+    /// move it to another level or disable its AI: nothing after that work runs, and the caller must end the mob's AI
+    /// tick too.
+    /// </returns>
+    public async ValueTask<bool> TickAsync(long gameTime)
     {
         this.ApplyPendingAdds();
 
         var context = new BrainContext(this.Mob, (AbstractLevel)this.Mob.Level, gameTime);
-        this.Mob.MemoryStore.Tick();
-        foreach (var sensor in this.sensors)
+        try
         {
-            sensor.Tick(context);
+            if (this.Mob.MemoryStore.Tick())
+                this.ChangeTarget(null, TargetReason.Forgotten);
+
+            if (!await this.RunDeferredAsync(context.Level))
+                return false;
+
+            foreach (var sensor in this.sensors)
+            {
+                sensor.Tick(context);
+            }
+
+            if (!await this.StartStoppedAsync(context))
+                return false;
+
+            // Vanilla collects the running behaviours before ticking any of them.
+            this.CollectRunning();
+            foreach (var behavior in this.running)
+            {
+                behavior.TickOrStop(context);
+                if (!await this.RunDeferredAsync(context.Level))
+                    return false;
+            }
+
+            return true;
+        }
+        finally
+        {
+            this.running.Clear();
+            this.deferred.Clear();
+            this.askedToForget = null;
+        }
+    }
+
+    /// <summary>
+    /// Runs one brain tick, as <see cref="TickAsync"/> does, for a brain whose behaviours defer nothing that awaits.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The tick didn't complete synchronously.</exception>
+    public void Tick(long gameTime)
+    {
+        var tick = this.TickAsync(gameTime);
+        if (!tick.IsCompleted)
+            throw new InvalidOperationException("The brain's tick awaited work; run it with TickAsync.");
+
+        tick.GetAwaiter().GetResult();
+    }
+
+    /// <summary>
+    /// Changes the mob's target from a behaviour, as vanilla's behaviours write the attack-target memory: through the
+    /// mob's cancellable target path, right after the behaviour, before the brain goes on. It's dropped when anything
+    /// else changed the target since this call, such as the event's handler setting another one. A tick asks to forget
+    /// the same target once: if a handler cancels that, the mob keeps the target until the next tick asks again.
+    /// </summary>
+    /// <param name="erasedOnChange">A memory to erase once the change went through; a dropped change leaves it.</param>
+    public void ChangeTarget(ILiving? target, TargetReason reason, MemoryKey? erasedOnChange = null)
+    {
+        var mob = this.Mob;
+        if (target is null)
+        {
+            if (mob.Target is ILiving current && ReferenceEquals(current, this.askedToForget))
+                return;
+
+            this.askedToForget = mob.Target;
         }
 
-        this.StartStopped(context);
-
-        // Vanilla collects the running behaviours before ticking any of them.
-        this.CollectRunning();
-        foreach (var behavior in this.running)
+        var revision = mob.TargetRevision;
+        this.Defer(async () =>
         {
-            behavior.TickOrStop(context);
+            var changed = await mob.TryChangeTargetAsync(target, reason, revision);
+            if (changed && erasedOnChange is not null)
+                mob.MemoryStore.Erase(erasedOnChange);
+        });
+    }
+
+    /// <summary>
+    /// Runs <paramref name="work"/>, which may await a plugin's event, once the behaviour that asks for it returns and
+    /// before the brain goes on, as vanilla's behaviours act within their own call.
+    /// </summary>
+    public void Defer(Func<ValueTask> work) => this.deferred.Enqueue(work);
+
+    // Runs the deferred work, and returns whether the mob may go on with the tick it began in level. Only deferred work
+    // can await a plugin, so without any the mob is as the tick last saw it.
+    private async ValueTask<bool> RunDeferredAsync(AbstractLevel level)
+    {
+        while (this.deferred.TryDequeue(out var work))
+        {
+            await work();
+            if (!this.Mob.CanGoOnIn(level))
+                return false;
         }
 
-        this.running.Clear();
+        return true;
     }
 
     // Fills the reused list with the running behaviours in Running's order, without an iterator.
@@ -252,8 +342,8 @@ internal sealed partial class MobBrain : IMobBrain
 
     // Vanilla's startEachNonRunningBehavior checks whether an activity is active once for each priority it has
     // behaviours at, then tries every stopped one of them, so a behaviour that switches activity as it starts doesn't
-    // stop the rest of its priority's behaviours from trying.
-    private void StartStopped(in BrainContext context)
+    // stop the rest of its priority's behaviours from trying. Returns whether the mob may go on with the tick.
+    private async ValueTask<bool> StartStoppedAsync(BrainContext context)
     {
         foreach (var activities in this.byPriority.Values)
         {
@@ -264,11 +354,17 @@ internal sealed partial class MobBrain : IMobBrain
 
                 foreach (var behavior in behaviors)
                 {
-                    if (!behavior.IsRunning)
-                        behavior.TryStart(context);
+                    if (behavior.IsRunning)
+                        continue;
+
+                    behavior.TryStart(context);
+                    if (!await this.RunDeferredAsync(context.Level))
+                        return false;
                 }
             }
         }
+
+        return true;
     }
 
     // Leaving an activity erases its exit memories; its running behaviours stop through their own checks.

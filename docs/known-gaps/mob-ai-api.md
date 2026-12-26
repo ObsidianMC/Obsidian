@@ -18,7 +18,7 @@
     admiring gold, a shulker teleporting, a wither charging after it spawns, a guardian after its beam hits, an owned
     zombie nautilus, or a plugin unloading.
 - The hurt-by goal's alerts skip vanilla's team and owner checks: an alerted mob on the attacker's team, or a tamed
-  one whose owner is the attacker, still turns on it. Axolotls, breezes, foxes, hoglins, zoglins, piglins, piglin
+  one whose owner is the attacker, still turns on it. Axolotls, breezes, foxes, hoglins, piglins, piglin
   brutes and zombie nautiluses, whose vanilla targeting is brain-driven, keep Obsidian's hurt-by goal alerting their
   own type.
 - A NoAI mob travels only while a player steers it, as vanilla's does, by its species' rule for a steering rider:

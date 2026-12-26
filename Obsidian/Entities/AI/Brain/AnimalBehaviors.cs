@@ -65,7 +65,24 @@ internal static class AnimalBehaviors
     /// level's random, between <paramref name="minInterval"/> and <paramref name="maxInterval"/>; when it runs out, the
     /// mob looks.
     /// </summary>
-    public static OneShotBehavior LookAtSometimes(EntityType type, float maxDistance, int minInterval, int maxInterval)
+    public static OneShotBehavior LookAtSometimes(
+        EntityType type,
+        float maxDistance,
+        int minInterval,
+        int maxInterval) =>
+        LookAtSometimes(entity => entity.Type == type, maxDistance, minInterval, maxInterval);
+
+    /// <summary>
+    /// Vanilla's <c>SetEntityLookTargetSometimes</c> for any living entity, as the zoglin's idle activity builds it.
+    /// </summary>
+    public static OneShotBehavior LookAtSometimes(float maxDistance, int minInterval, int maxInterval) =>
+        LookAtSometimes(_ => true, maxDistance, minInterval, maxInterval);
+
+    private static OneShotBehavior LookAtSometimes(
+        Func<ILiving, bool> accepts,
+        float maxDistance,
+        int minInterval,
+        int maxInterval)
     {
         var maxDistanceSquared = maxDistance * maxDistance;
         var ticksUntilNextStart = 0;
@@ -77,7 +94,7 @@ internal static class AnimalBehaviors
                 var mob = context.Mob;
                 context.Memories.TryGet(VanillaMemories.VisibleMobs, out var visible);
                 var target = visible!.FindClosest(entity =>
-                    entity.Type == type
+                    accepts(entity)
                     && (entity.Position - mob.Position).MagnitudeSquared() <= maxDistanceSquared);
                 if (target is null)
                     return false;
