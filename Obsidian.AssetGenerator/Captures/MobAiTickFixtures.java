@@ -1072,6 +1072,15 @@ public final class MobAiTickFixtures {
             CREAKING_OBSERVED = java.util.List.copyOf(creakingObserved);
         }
 
+        // An axolotl's rows add every other memory its brain registers but the nearest visible mobs, whose line of
+        // sight answers are cached on the first question: asking here would change what the brain sees later.
+        private static final java.util.List<MemoryModuleType<?>> AXOLOTL_OBSERVED = java.util.stream.Stream.concat(
+            OBSERVED.stream(),
+            java.util.stream.Stream.of(
+                MemoryModuleType.ATTACK_TARGET, MemoryModuleType.ATTACK_COOLING_DOWN,
+                MemoryModuleType.NEAREST_ATTACKABLE, MemoryModuleType.PLAY_DEAD_TICKS,
+                MemoryModuleType.HAS_HUNTING_COOLDOWN)).toList();
+
         static void capture(ServerLevel level, JsonObject root, JsonObject input) {
             System.out.println("Capturing world mob ticks: " + input.get("name").getAsString());
             buildArena(level, input.has("shallowWater") && input.get("shallowWater").getAsBoolean());
@@ -1208,6 +1217,8 @@ public final class MobAiTickFixtures {
                         savedState = lastSaveState;
                         loadedState = lastLoadState;
                         gates = seedGates(mob, input.get("gateSeed").getAsLong());
+                    } else if (actOnAxolotl(level, mob, actors, players, action)) {
+                        continue;
                     } else if (!actOnPlayer(players, action)) {
                         act(level, mob, actors, player, kind);
                     }
@@ -1245,6 +1256,9 @@ public final class MobAiTickFixtures {
                 } else if (mob instanceof net.minecraft.world.entity.monster.creaking.Creaking creaking) {
                     row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), CREAKING_OBSERVED));
                     row.add("creaking", observeCreaking(creaking, players, listener));
+                } else if (mob instanceof net.minecraft.world.entity.animal.axolotl.Axolotl axolotl) {
+                    row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), AXOLOTL_OBSERVED));
+                    row.add("axolotl", observeAxolotl(axolotl, actors, players, listener));
                 } else {
                     row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), OBSERVED));
                     row.add("camel", observeCamel(mob));
@@ -1694,6 +1708,61 @@ public final class MobAiTickFixtures {
             return true;
         }
 
+        // An axolotl scenario's actions that carry values. An actor and a player are named by index. False for any
+        // other kind, and for any other observed mob:
+        //   mob_health   health, and an actor when it isn't the axolotl's
+        //   mob_air      air
+        //   mob_hurt     amount, by an actor or a player, or by no entity (generic damage) when neither is named
+        //   actor_hurt   actor, amount, by the player (the first by default)
+        //   actor_place  actor, position
+        //   player_hold  item in the player's main hand
+        //   player_effect  effect, duration, amplifier
+        private static boolean actOnAxolotl(ServerLevel level, Mob mob, java.util.List<Mob> actors,
+            java.util.List<ServerPlayer> players, JsonObject action) {
+            if (!(mob instanceof net.minecraft.world.entity.animal.axolotl.Axolotl)) {
+                return false;
+            }
+
+            var actor = action.has("actor") ? actors.get(action.get("actor").getAsInt()) : null;
+            var player = players.get(action.has("player") ? action.get("player").getAsInt() : 0);
+            switch (action.get("kind").getAsString()) {
+                case "mob_health" -> {
+                    var healed = actor == null ? mob : actor;
+                    healed.setHealth(action.get("health").getAsFloat());
+                }
+                case "mob_air" -> mob.setAirSupply(action.get("air").getAsInt());
+                case "mob_hurt" -> {
+                    var source = mob.damageSources().generic();
+                    if (actor != null) {
+                        source = mob.damageSources().mobAttack(actor);
+                    } else if (action.has("player")) {
+                        source = mob.damageSources().playerAttack(player);
+                    }
+                    mob.hurtServer(level, source, action.get("amount").getAsFloat());
+                }
+                case "actor_hurt" -> actor.hurtServer(level, actor.damageSources().playerAttack(player),
+                    action.get("amount").getAsFloat());
+                case "actor_place" -> {
+                    var at = action.getAsJsonArray("position");
+                    actor.setPos(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble());
+                }
+                case "player_hold" -> {
+                    var item = BuiltInRegistries.ITEM.getValue(Identifier.parse(action.get("item").getAsString()));
+                    player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(item));
+                }
+                case "player_effect" -> {
+                    var id = Identifier.parse(action.get("effect").getAsString());
+                    var effect = BuiltInRegistries.MOB_EFFECT.get(id).orElseThrow();
+                    player.addEffect(new net.minecraft.world.effect.MobEffectInstance(effect,
+                        action.get("duration").getAsInt(), action.get("amplifier").getAsInt()));
+                }
+                default -> {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         // Puts the camels on the scoreboard team "herd", made on first use, and sets its collision rule.
         private static void joinHerd(ServerLevel level, Mob mob, java.util.List<Mob> actors,
             net.minecraft.world.scores.Team.CollisionRule rule) {
@@ -1819,6 +1888,88 @@ public final class MobAiTickFixtures {
             row.add("players", playerRows);
             row.add("broadcastOrder", listener.order);
             return row;
+        }
+
+        // An axolotl's own state, its move input, its swing and effects, every active activity, what each actor and
+        // player has that the axolotl or its attackers change, and the sounds and entity events the first player was
+        // sent, in one order.
+        private static JsonObject observeAxolotl(net.minecraft.world.entity.animal.axolotl.Axolotl axolotl,
+            java.util.List<Mob> actors, java.util.List<ServerPlayer> players, TickListener listener) {
+            var row = new JsonObject();
+            row.addProperty("playingDead", axolotl.isPlayingDead());
+            row.addProperty("air", axolotl.getAirSupply());
+            row.addProperty("inWater", axolotl.isInWater());
+            row.addProperty("variant", axolotl.getVariant().getId());
+            row.addProperty("age", axolotl.getAge());
+            row.addProperty("inLove", (Number)get(axolotl, "inLove"));
+            row.addProperty("deathTime", axolotl.deathTime);
+            row.addProperty("removed", axolotl.isRemoved());
+            row.add("input", vector(axolotl.xxa, axolotl.yya, axolotl.zza));
+            row.addProperty("speed", axolotl.getSpeed());
+            row.addProperty("damageCooldown", axolotl.damageCooldownTime);
+
+            var swing = get(axolotl, "swingState");
+            var swinging = get(swing, "currentSwing") != null;
+            row.add("swingTicks", swinging
+                ? new com.google.gson.JsonPrimitive((Number)get(swing, "ticks")) : JsonNull.INSTANCE);
+
+            var activities = new ArrayList<String>();
+            for (var activity : (java.util.Set<?>)get(axolotl.getBrain(), "activeActivities")) {
+                activities.add(((net.minecraft.world.entity.schedule.Activity)activity).getName());
+            }
+            // The set has no order of its own.
+            java.util.Collections.sort(activities);
+            var activityRows = new JsonArray();
+            activities.forEach(activityRows::add);
+            row.add("activities", activityRows);
+            row.add("effects", observeEffects(axolotl));
+
+            var actorRows = new JsonArray();
+            for (var actor : actors) {
+                var actorRow = new JsonObject();
+                actorRow.addProperty("id", actor.getId());
+                actorRow.addProperty("alive", actor.isAlive());
+                actorRow.addProperty("health", actor.getHealth());
+                actorRow.addProperty("inWater", actor.isInWater());
+                actorRow.addProperty("yaw", actor.getYRot());
+                var motion = actor.getDeltaMovement();
+                actorRow.add("motion", vector(motion.x, motion.y, motion.z));
+                var target = actor.getTarget();
+                actorRow.add("target", target == null
+                    ? JsonNull.INSTANCE : new com.google.gson.JsonPrimitive(target.getId()));
+                actorRows.add(actorRow);
+            }
+            row.add("actors", actorRows);
+
+            var playerRows = new JsonArray();
+            for (var player : players) {
+                var playerRow = new JsonObject();
+                playerRow.addProperty("id", player.getId());
+                playerRow.add("position", vector(player.getX(), player.getY(), player.getZ()));
+                playerRow.addProperty("health", player.getHealth());
+                playerRow.add("effects", observeEffects(player));
+                playerRows.add(playerRow);
+            }
+            row.add("players", playerRows);
+            row.add("broadcastOrder", listener.order);
+            return row;
+        }
+
+        // A mob's effects as [id, duration, amplifier], by id.
+        private static JsonArray observeEffects(LivingEntity entity) {
+            var effects = new java.util.TreeMap<String, JsonArray>();
+            for (var instance : entity.getActiveEffects()) {
+                var id = instance.getEffect().unwrapKey().orElseThrow().identifier().toString();
+                var effect = new JsonArray();
+                effect.add(id);
+                effect.add(instance.getDuration());
+                effect.add(instance.getAmplifier());
+                effects.put(id, effect);
+            }
+
+            var rows = new JsonArray();
+            effects.values().forEach(rows::add);
+            return rows;
         }
 
         /*
