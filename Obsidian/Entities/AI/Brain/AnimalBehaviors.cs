@@ -633,13 +633,17 @@ internal sealed class ConditionalBehavior(Func<Mob, bool> condition, OneShotBeha
 
 /// <summary>
 /// Vanilla's <c>Swim</c>: while the mob is in water deeper than its fluid jump threshold, or in lava, it jumps on a
-/// tick with the given chance, a float drawn from the mob's random.
+/// tick with the given chance, a float drawn from the mob's random. A species' own <paramref name="condition"/>, if
+/// any, must hold too, for it to start and to go on.
 /// </summary>
-internal sealed class SwimBehavior(float chance) : TimedBehavior("swim", [], 60, 60)
+internal sealed class SwimBehavior(float chance, Func<Mob, bool>? condition = null)
+    : TimedBehavior("swim", [], 60, 60)
 {
-    protected override bool CanStart(in BrainContext context) => ShouldSwim(context.Mob);
+    protected override bool CanStart(in BrainContext context) => this.CanSwim(context.Mob);
 
-    protected override bool CanContinue(in BrainContext context) => ShouldSwim(context.Mob);
+    protected override bool CanContinue(in BrainContext context) => this.CanSwim(context.Mob);
+
+    private bool CanSwim(Mob mob) => (condition is null || condition(mob)) && ShouldSwim(mob);
 
     protected override void Tick(in BrainContext context)
     {

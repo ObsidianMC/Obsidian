@@ -1,23 +1,44 @@
 using Obsidian.API.AI;
-using Obsidian.Entities.AI;
+using Obsidian.API.World.Generator.RandomSources;
+using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
+using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
 
+/// <summary>
+/// A creaking, run by vanilla's creaking brain (<see cref="CreakingAi"/>) rather than goals; plugin goals still run on
+/// it. A player's look wakes it, and while it's awake it stands frozen as long as a player looks at it.
+/// </summary>
 [MinecraftEntity("minecraft:creaking")]
 public sealed partial class Creaking : PathfinderMob
 {
+    // How near a player's look wakes it.
+    private const double WakeDistance = 12;
+
+    // The least cosine between a player's look and the creaking that counts as looking at it, and how far a look
+    // reaches.
+    private const double GazeCone = 0.5;
+    private const double SightDistance = 128;
+
     // Vanilla's Creaking.getAmbientSound: none while active.
     protected internal override string? AmbientSound => Active ? null : base.AmbientSound;
 
     internal override float GetWalkTargetValue(Vector position) =>
         0;
 
+    /// <summary>Whether it may move: false while it's active and a player looks at it.</summary>
     public bool CanMove { get; private set; } = true;
+
+    /// <summary>Whether a player's look woke it; it goes dormant once no player it may attack is near.</summary>
     public bool Active { get; private set; }
+
     public bool TearingDown { get; private set; }
-    public Vector? HomePosition { get; set; }
+
+    /// <summary>The creaking heart it's bound to, if any.</summary>
+    public new Vector? HomePosition { get; set; }
+
     private int teardownTicks;
 
     public Creaking()
@@ -36,15 +57,39 @@ public sealed partial class Creaking : PathfinderMob
     protected override string? SoundName => "creaking";
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
 
-    protected override void ConfigureAi(IAiBuilder ai)
+    // Vanilla's creaking has no goals: its brain runs it.
+    protected override void ConfigureAi(IAiBuilder ai) => Brain = CreakingAi.CreateBrain(this);
+
+    private protected override bool BrainRuns => !TearingDown;
+
+    private protected override void UpdateBrainActivity(MobBrain brain) => CreakingAi.UpdateActivity(this, brain);
+
+    // Vanilla's creaking controls tick only while it can move, and it refuses knockback while it can't.
+    private protected override bool ControlsRun => CanMove && !TearingDown;
+
+    internal override bool RefusesKnockback => !CanMove;
+
+    private protected override bool TurnsBody => CanMove;
+
+    // Vanilla's CreakingJumpControl: a creaking that can't move stops jumping.
+    private protected override void TickSpeciesAi()
     {
-        ai.Goals.Add(1, "minecraft:melee_attack", new MeleeAttackGoal(this));
-        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 0.3));
-        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
-        ai.TargetGoals.Add(
-            2,
-            "minecraft:nearest_attackable_target",
-            new NearestAttackableTargetGoal(this, entity => Active && entity is IPlayer));
+        if (!CanMove)
+            JumpControl.Cancel();
+    }
+
+    // Vanilla's Mob.finalizeSpawn, from the level's random.
+    protected override void FinalizeSpawn()
+    {
+        if (Level is AbstractLevel level)
+            FinalizeMobSpawnFromLevel(level.GrowthRandom);
+    }
+
+    // A spawner's creaking from bare spawn data finalizes from the random the spawner draws from.
+    internal override SpawnCompanions FinalizeBareSpawn(AbstractLevel level, IRandomSource random)
+    {
+        FinalizeMobSpawnFromLevel(random);
+        return default;
     }
 
     protected override bool CanTakeDamage(IEntity? source)
@@ -84,65 +129,127 @@ public sealed partial class Creaking : PathfinderMob
         }
         if (MobBitMask.HasFlag(MobBitmask.NoAi))
             return;
-        var oldActive = Active;
-        var oldCanMove = CanMove;
-        var players = Level.GetPlayersInRange(Position, 32).Where(player => IsValidTarget(player) && CanSee(player)).ToArray();
-        if (players.Length == 0)
-            Active = false;
-        var observed = false;
-        foreach (var player in players)
-        {
-            var eye = player.Position + new VectorD(0, player.Dimension.Height * 0.85f, 0);
-            var look = (VectorD)player.GetLookDirection();
-            for (var height = 0.5f; height <= 1; height += 0.25f)
-            {
-                var direction = Position + new VectorD(0, Dimension.Height * height, 0) - eye;
-                var distance = direction.Magnitude;
-                if (distance < 0.001f || (look.X * direction.X + look.Y * direction.Y + look.Z * direction.Z) / distance > 0.5f)
-                {
-                    observed = true;
-                    break;
-            }
-            }
-            if (observed && !Active && IsInRange(player, 12))
-            {
-                // A handler cancelling the target leaves the creaking inactive this tick; a player still looking at
-                // it wakes it next tick.
-                if (!await ChangeTargetAsync(player, TargetReason.Provoked))
-                    break;
 
-                Active = true;
-                PlayMobSound("activate");
-            }
-            if (observed && Active)
-                break;
-        }
-        CanMove = !Active || !observed;
-        if (!CanMove)
-        {
-            GoalController?.Pause();
-            (Navigator as Navigator)?.Stop();
-            MoveControl.Stop();
-        }
-        else if (GoalController is GoalSelector { IsPaused: true } goals)
-        {
-            goals.Resume();
-        }
-
-        if (oldActive && !Active)
-        {
-            await ChangeTargetAsync(null, TargetReason.Forgotten);
-            PlayMobSound("deactivate");
-        }
-        if (oldActive != Active || oldCanMove != CanMove)
-            SynchronizeMetadata();
+        await UpdateWatchedAsync();
         if (HomePosition is { } position && (Position - (VectorD)position).MagnitudeSquared() > 1024)
             MoveControl.MoveTo((VectorD)position, 1);
     }
 
+    // The head of vanilla's Creaking.aiStep: whether the players its last scan found let it move, and the sound of
+    // each change. Freezing stops it in place, falling included.
+    private async ValueTask UpdateWatchedAsync()
+    {
+        var wasActive = Active;
+        var canMove = await CheckCanMoveAsync();
+        if (canMove != CanMove)
+        {
+            if (!canMove)
+                StopInPlace();
+
+            PlayMobSound(canMove ? "unfreeze" : "freeze");
+            CanMove = canMove;
+            SynchronizeMetadata();
+        }
+        else if (Active != wasActive)
+        {
+            SynchronizeMetadata();
+        }
+    }
+
+    // Vanilla's Creaking.checkCanMove, over the players of the last scan (up to 20 ticks old) in their order, nearest
+    // first: a player it may attack who looks at it freezes it while it's active, and wakes it within 12 blocks. It
+    // goes dormant once none of them is a player it may attack.
+    private async ValueTask<bool> CheckCanMoveAsync()
+    {
+        if (!MemoryStore.TryGet(VanillaMemories.NearestPlayers, out var players))
+            players = [];
+
+        var hasPotentialTarget = false;
+        foreach (var player in players)
+        {
+            if (!CombatBehaviors.CanAttack(this, player))
+                continue;
+
+            hasPotentialTarget = true;
+            if (!IsWatchedBy(player))
+                continue;
+
+            if (Active)
+                return false;
+
+            // A handler cancelling the target leaves the creaking dormant this tick; a player still looking at it
+            // wakes it next tick.
+            if ((player.Position - Position).MagnitudeSquared() < WakeDistance * WakeDistance)
+                return !await TryActivateAsync(player);
+        }
+
+        if (!hasPotentialTarget && Active)
+            await DeactivateAsync();
+
+        return true;
+    }
+
+    private async ValueTask<bool> TryActivateAsync(IPlayer player)
+    {
+        if (!await ChangeTargetAsync(player, TargetReason.Provoked))
+            return false;
+
+        PlayMobSound("activate");
+        Active = true;
+        return true;
+    }
+
+    private async ValueTask DeactivateAsync()
+    {
+        await ChangeTargetAsync(null, TargetReason.Forgotten);
+        PlayMobSound("deactivate");
+        Active = false;
+    }
+
+    // Vanilla's isLookingAtMe as the creaking asks it: the player's look is within 60 degrees of the creaking's eyes,
+    // its feet or the point between them, at any distance, and nothing with a visual shape is in the way within 128
+    // blocks.
+    private bool IsWatchedBy(IPlayer player)
+    {
+        var eyes = PlayerBase.EyePosition(player);
+        var look = (VectorD)player.GetLookDirection();
+        var lookLength = look.Magnitude;
+        double[] heights =
+        [
+            EyePosition.Y,
+            Position.Y + 0.5 * AttributeScale,
+            (EyePosition.Y + Position.Y) / 2,
+        ];
+
+        foreach (var height in heights)
+        {
+            var gazed = new VectorD(Position.X, height, Position.Z);
+            var direction = gazed - eyes;
+            var along = look.X * direction.X + look.Y * direction.Y + look.Z * direction.Z;
+            if (along / (lookLength * direction.Magnitude) > GazeCone && IsInPlainSight(eyes, gazed))
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool IsInPlainSight(VectorD eyes, VectorD gazed) =>
+        (gazed - eyes).MagnitudeSquared() <= SightDistance * SightDistance
+        && Terrain.RaycastVisual(eyes, gazed, out var unloaded) is null
+        && !unloaded;
+
+    // Vanilla's Mob.stopInPlace.
+    private void StopInPlace()
+    {
+        NavigationBackend.Stop();
+        MoveControl.ClearInput();
+        MoveControl.Speed = 0;
+        Motion = VectorD.Zero;
+    }
+
     protected override VectorD Travel()
     {
-        if (!CanMove || TearingDown)
+        if (TearingDown)
         {
             MoveControl.Stop();
             Motion = new VectorD(0, Motion.Y, 0);
@@ -150,13 +257,18 @@ public sealed partial class Creaking : PathfinderMob
         return base.Travel();
     }
 
+    /// <summary>
+    /// Vanilla's <c>Creaking.doHurtTarget</c>: the attack event, the hit, and the attack sound when the hit landed.
+    /// The brain's melee behaviour swings the arm.
+    /// </summary>
     protected internal override async ValueTask PerformMeleeAttackAsync(IEntity target)
     {
-        if (!CanMove || !Active || TearingDown)
+        if (!CanMove || TearingDown || target is not ILiving)
             return;
+
         SendEntityEvent(4);
-        PlayMobSound("attack");
-        await base.PerformMeleeAttackAsync(target);
+        if (await HurtTargetAsync(target))
+            PlayMobSound("attack");
     }
 
     public override void Write(INetStreamWriter writer)

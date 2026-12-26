@@ -178,7 +178,7 @@ internal static class CombatEffects
         }
 
         var horizontal = Math.Sqrt(squared);
-        if (horizontal < 0.00001)
+        if (horizontal < 0.00001 || target is Mob { RefusesKnockback: true })
             return null;
 
         var motion = target.Motion;

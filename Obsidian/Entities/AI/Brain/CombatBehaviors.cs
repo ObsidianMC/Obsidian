@@ -67,11 +67,12 @@ internal static class CombatBehaviors
         });
 
     /// <summary>
-    /// Vanilla's <c>StopAttackingIfTargetInvalid</c> as the zoglin builds it: drops the target once the mob may no
-    /// longer attack it, it died or left the mob's level, or the mob has tried to reach its walk target for over 200
-    /// ticks.
+    /// Vanilla's <c>StopAttackingIfTargetInvalid</c>: drops the target once the mob may no longer attack it, it died
+    /// or left the mob's level, the mob has tried to reach its walk target for over 200 ticks, or the species' own
+    /// <paramref name="keepsTarget"/>, if any, no longer holds.
     /// </summary>
-    public static OneShotBehavior StopAttackingIfTargetInvalid() => new(
+    public static OneShotBehavior StopAttackingIfTargetInvalid(
+        Func<BrainContext, ILiving, bool>? keepsTarget = null) => new(
         "stop_attacking_if_target_invalid",
         [
             (VanillaMemories.AttackTarget, MemoryState.Present),
@@ -83,7 +84,8 @@ internal static class CombatBehaviors
             var valid = CanAttack(context.Mob, target!)
                 && !IsTiredOfReaching(context)
                 && target!.Health > 0
-                && target.Level == context.Mob.Level;
+                && target.Level == context.Mob.Level
+                && (keepsTarget is null || keepsTarget(context, target));
             if (!valid)
                 context.Mob.Brain!.ChangeTarget(null, TargetReason.Forgotten);
 
