@@ -185,10 +185,18 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
         Assert.True(scenarios.GetArrayLength() > 0, "The fixture has no world mob scenarios");
 
         var differing = new List<string>();
+        var index = 0;
         foreach (var scenario in scenarios.EnumerateArray())
         {
-            var name = scenario.GetProperty("name").GetString()!;
+            // A scenario without a name is reported by its place, so the others still run.
+            var named = scenario.TryGetProperty("name", out var label) && label.ValueKind == JsonValueKind.String;
+            var name = named ? label.GetString()! : $"scenario {index}";
+            index++;
+
             var differences = new List<string>();
+            if (!named)
+                differences.Add("the scenario has no name");
+
             try
             {
                 await ReplayAsync(root, scenario, differences);
@@ -951,6 +959,11 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
             missing.AddRange(Observed
                 .Where(key => !memories.ContainsKey(key.Identifier))
                 .Select(key => $"brain.memories.{key.Identifier}"));
+        }
+        else if (Has(row, ["brain", "memories"]))
+        {
+            // Present but not an object: an exclusion would drop it before the comparison saw it.
+            missing.Add("brain.memories (not an object)");
         }
 
         if (row["creaking"] is JsonObject creaking && creaking["players"] is JsonArray observed)

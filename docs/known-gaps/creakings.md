@@ -45,6 +45,9 @@ not covered by those captures:
   a change to the same target (`Mob.ChangeTargetAsync`). Setting the target raised one for the plugin's own reason.
 - **A handler that cancels the `Forgotten` of a creaking going dormant keeps it awake.** It asks again each tick until
   one goes through, and its fight activity may ask a second time the same tick ([mob brains](mob-brains.md)).
+- **Freezing and unfreezing override a plugin's own pause of its goals.** The creaking pauses the goals plugins gave it
+  while it's frozen and resumes them once it can move, as it did before it had a brain, so goals a plugin paused itself
+  resume on the next tick it can move.
 - **It makes no game events as it wakes, goes dormant, freezes or unfreezes.** Vanilla sends `entity_action` each time,
   which sculk hears. `MobGameEvent` has no such event.
 - **No other mob splashes.** Vanilla's `Entity.doWaterSplashEffect` runs for any entity that comes into water, and

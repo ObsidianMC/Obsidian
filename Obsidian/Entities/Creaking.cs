@@ -354,6 +354,10 @@ public sealed partial class Creaking : PathfinderMob
         {
             MoveControl.Stop();
             Motion = new VectorD(0, Motion.Y, 0);
+
+            // It doesn't jump as it tears down, whether the request was held while it was frozen or made this tick.
+            JumpControl.Held = false;
+            JumpControl.Cancel();
         }
         return base.Travel();
     }
