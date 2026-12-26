@@ -654,11 +654,12 @@ internal static class TargetVisibility
 
     /// <summary>
     /// TargetingConditions' range test: whether <paramref name="target"/> is within <paramref name="range"/> of
-    /// <paramref name="from"/>, scaled by how visible it is.
+    /// <paramref name="from"/>, scaled by how visible it is unless <paramref name="ignoreVisibility"/>.
     /// </summary>
-    internal static bool InRange(IEntity from, IEntity target, double range)
+    internal static bool InRange(IEntity from, IEntity target, double range, bool ignoreVisibility = false)
     {
-        var reach = Math.Max(range * Percent(target), 2.0);
+        var visibility = ignoreVisibility ? 1 : Percent(target);
+        var reach = Math.Max(range * visibility, 2.0);
         return (target.Position - from.Position).MagnitudeSquared() <= reach * reach;
     }
 }

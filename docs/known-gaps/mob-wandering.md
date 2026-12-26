@@ -177,7 +177,7 @@ capture. Context-adapter and caller ordering remain in the inventory.
 
 - `PathfinderMob`: zero; `Animal`: grass or light.
 - Negative Monster light: `Blaze`, `Breeze`, `Creeper`, `Endermite`, `Evoker`, `Piglin`, `PiglinBrute`, `Ravager`,
-  `Skeleton`, `Spider`, `Vex`, `Vindicator`, `Witch`, `Wither`, `Zombie` and `Zoglin` (in Hoglin.cs).
+  `Skeleton`, `Spider`, `Vex`, `Vindicator`, `Witch`, `Wither`, `Zombie` and `Zoglin`.
   Existing subclass inheritance supplies Illusioner, Stray, Bogged, Parched, WitherSkeleton, Husk, Drowned,
   ZombieVillager, ZombifiedPiglin and CaveSpider. No Hostile-based fallback is used: hostile classification differs
   from vanilla Monster inheritance (notably Phantom, Slime and Ghast), and Shulker is a vanilla golem.

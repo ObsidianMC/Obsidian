@@ -300,18 +300,57 @@ public partial class Mob : IMob
     internal IEntity? AttackTarget
     {
         get => attackTarget;
-        set
-        {
-            attackTarget = value;
-            targetChanges++;
-        }
+        set => SetAttackTarget(value, NeverExpires);
     }
 
+    // The time to live of a target that never expires, vanilla's Long.MAX_VALUE.
+    private const long NeverExpires = long.MaxValue;
+
     private IEntity? attackTarget;
+
+    // The attack-target memory's time to live, which is the target's: it's written with the target, and only a brain's
+    // timed change, or a dropped timed target coming back, gives one.
+    private long attackTargetTimeToLive = NeverExpires;
+
+    private void SetAttackTarget(IEntity? target, long timeToLive)
+    {
+        attackTarget = target;
+        attackTargetTimeToLive = timeToLive;
+        targetChanges++;
+    }
+
+    /// <summary>
+    /// The attack-target memory's time to live, or null while the mob has no target or the target never expires.
+    /// </summary>
+    internal long? AttackTargetTimeToLive =>
+        attackTarget is null || attackTargetTimeToLive == NeverExpires ? null : attackTargetTimeToLive;
+
+    /// <summary>
+    /// Counts the attack-target memory's time to live down with the other memories (vanilla's <c>MemorySlot.tick</c>):
+    /// returns true when it has run out, and the brain then erases the target through the target path.
+    /// </summary>
+    internal bool CountDownAttackTarget()
+    {
+        if (attackTarget is null || attackTargetTimeToLive == NeverExpires)
+            return false;
+
+        if (attackTargetTimeToLive <= 0)
+            return true;
+
+        attackTargetTimeToLive--;
+        return false;
+    }
 
     // Counts the changes to AttackTarget, so that a cancelled change can tell whether anything else changed it while
     // its event ran.
     private int targetChanges;
+
+    /// <summary>
+    /// The count of target changes so far, which a brain takes when it decides on a change of its own (see
+    /// <see cref="TryChangeTargetAsync"/>).
+    /// </summary>
+    internal int TargetRevision => targetChanges;
+
     internal IEntity? AlertedTarget { get; set; }
     public GoalSelector TargetGoals { get; }
     public MoveControl MoveControl { get; protected set; }
@@ -651,6 +690,9 @@ public partial class Mob : IMob
     private IEntity? droppedTarget;
     private int droppedAt;
 
+    // The dropped target's remaining time to live, which it keeps if it comes back.
+    private long droppedTimeToLive = NeverExpires;
+
     // A goal's Stop asked to clear the target (see ClearTarget): the count of target changes when it asked. The clear
     // waits for the selector's tick to end, then raises the event if nothing changed the target or level since.
     // The pending clear holds no target entity.
@@ -681,7 +723,7 @@ public partial class Mob : IMob
                 && mob.IsResidentIn(level)
                 && mob.IsValidTarget(dropped))
             {
-                mob.AttackTarget = dropped;
+                mob.SetAttackTarget(dropped, mob.droppedTimeToLive);
                 mob.clearRequestedAt = (mob.targetChanges, level);
             }
 
@@ -713,6 +755,7 @@ public partial class Mob : IMob
             if (droppedTarget is null)
             {
                 droppedTarget = AttackTarget;
+                droppedTimeToLive = attackTargetTimeToLive;
                 AttackTarget = null;
                 droppedAt = targetChanges;
             }
@@ -795,6 +838,26 @@ public partial class Mob : IMob
     internal ValueTask<bool> ChangeTargetAsync(IEntity? target, TargetReason reason) =>
         ChangeTargetAsync(target, reason, null, null);
 
+    /// <summary>
+    /// Changes the target as <see cref="ChangeTargetAsync(IEntity?, TargetReason)"/> does, for the mob's own decision:
+    /// it's dropped when anything else changed the target since <paramref name="revision"/>, such as the event's
+    /// handler setting another one. <paramref name="timeToLive"/> is the target's from the moment it's set; without
+    /// one it never expires.
+    /// </summary>
+    /// <param name="revision">The <see cref="TargetRevision"/> the mob decided at.</param>
+    /// <returns>Whether the target was set: false if a handler cancelled the event or changed the target.</returns>
+    internal ValueTask<bool> TryChangeTargetAsync(
+        IEntity? target,
+        TargetReason reason,
+        int revision,
+        long? timeToLive = null)
+    {
+        if (revision != targetChanges)
+            return ValueTask.FromResult(false);
+
+        return ChangeTargetAsync(target, reason, revision, Level, timeToLive ?? NeverExpires);
+    }
+
     private bool IsResidentIn(ILevel level) => Alive && !IsRemoved && ReferenceEquals(Level, level)
         && level is AbstractLevel resident && ReferenceEquals(resident.FindEntity(Uuid), this);
 
@@ -802,7 +865,8 @@ public partial class Mob : IMob
         IEntity? target,
         TargetReason reason,
         int? expectedRevision,
-        ILevel? expectedLevel)
+        ILevel? expectedLevel,
+        long timeToLive = NeverExpires)
     {
         // A target goal starting stopped the one it interrupts, which cleared the target: the change is from the target
         // that goal dropped, used once.
@@ -812,17 +876,18 @@ public partial class Mob : IMob
         var previous = AttackTarget ?? dropped;
         if (ReferenceEquals(previous, target))
         {
-            AttackTarget = target;
+            SetAttackTarget(target, timeToLive);
             return true;
         }
 
         if (target is not null and not ILiving || Level is not AbstractLevel { OwningServer: { } server } level)
         {
-            AttackTarget = target;
+            SetAttackTarget(target, timeToLive);
             return true;
         }
 
         var changes = targetChanges;
+        var remaining = droppedTimeToLive;
         var aiEnabled = AiEnabled;
         var targeting = new MobTargetEventArgs(this, target as ILiving, previous as ILiving, reason, server);
         await level.EventDispatcher.ExecuteEventAsync(targeting);
@@ -837,7 +902,7 @@ public partial class Mob : IMob
                 && IsValidTarget(dropped)
                 && ReferenceEquals(level.FindEntity(dropped.Uuid), dropped))
             {
-                AttackTarget = dropped;
+                SetAttackTarget(dropped, remaining);
             }
 
             return false;
@@ -857,7 +922,7 @@ public partial class Mob : IMob
             return false;
         }
 
-        AttackTarget = target;
+        SetAttackTarget(target, timeToLive);
         return true;
     }
 
@@ -1269,7 +1334,9 @@ public partial class Mob : IMob
             {
                 navigator.CompleteTick();
             }
-            TickBrain();
+            if (!await TickBrainAsync())
+                return;
+
             TickSpeciesAi();
             MoveControl.Tick();
             TickLook();
@@ -1489,19 +1556,31 @@ public partial class Mob : IMob
     private protected virtual void TickSpeciesAi() { }
 
     // Vanilla's customServerAiStep, where a brain mob ticks its brain and then picks its activity: after navigation,
-    // before the controls. A mob without a brain still expires the memories plugins registered on it.
-    private void TickBrain()
+    // before the controls. A mob without a brain still expires the memories plugins registered on it. The brain's
+    // changes of target run their event within its tick, under no lock. False when the brain stopped because the mob
+    // no longer runs its AI in the level (see CanGoOnIn): the rest of the AI tick must then leave it alone.
+    private async ValueTask<bool> TickBrainAsync()
     {
         if (Brain is MobBrain brain && BrainRuns)
         {
-            brain.Tick(Level.LevelData.GameTime);
+            if (!await brain.TickAsync(Level.LevelData.GameTime))
+                return false;
+
             UpdateBrainActivity(brain);
         }
         else if (!MemoryStore.IsEmpty)
         {
             MemoryStore.Tick();
         }
+
+        return true;
     }
+
+    /// <summary>
+    /// Whether the mob may go on with an AI tick it began in <paramref name="level"/> after awaiting work a plugin may
+    /// have run in: it's alive, still among that level's entities, and still has its AI.
+    /// </summary>
+    internal bool CanGoOnIn(ILevel level) => AiEnabled && IsResidentIn(level);
 
     /// <summary>
     /// Whether the mob's brain ticks this AI step. A species whose brain runs only at some ages, as vanilla's happy
@@ -1838,6 +1917,8 @@ public partial class Mob : IMob
         }
 
         AcceptedDamageCount++;
+        if (hit?.Result is HitResult result)
+            result.Accepted = true;
         recentDamageKind = kind;
         recentDamageType = damageType;
         recentDamageSource = new Obsidian.API.Entities.DamageSource(damageType, attacker, hit?.DirectSource ?? attacker);
