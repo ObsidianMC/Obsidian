@@ -191,8 +191,8 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
     private static readonly Exclusion DrownedWaterSounds =
         new("drowned water sounds", "docs/known-gaps/axolotls.md");
 
-    // Obsidian's cod and drowned don't run vanilla's AI, so one with AI swims and walks elsewhere from its first tick (its
-    // motion and position at tick 1). The replay moves it along vanilla's rows and lets it bite when vanilla's did; the
+    // Obsidian's cod and drowned don't run vanilla's AI, so one with AI swims and walks elsewhere from its first tick
+    // (its motion and position at tick 1). The replay moves it along vanilla's rows and lets it bite when vanilla's did; the
     // axolotl's part of the scenario, its bites on it included, is compared.
     private static readonly Exclusion LiveActors = new("live cod and drowned", "docs/known-gaps/axolotls.md");
 
@@ -201,8 +201,22 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
     private static readonly Exclusion PlayerKills =
         new("loot draws and death sound of a mob a player kills", "docs/known-gaps/axolotls.md");
 
+    // Vanilla's getTarget gives none once the target died, while the memory still holds it; Obsidian's target is the
+    // memory. The memory itself is compared.
+    private static readonly Exclusion DeadTarget = new("dead target", "docs/known-gaps/axolotls.md");
+
     private static readonly Exclusion[] Exclusions =
-        [StepSounds, SoundRange, DyingPose, DeathOrder, ActorSpawnDraws, DrownedWaterSounds, LiveActors, PlayerKills];
+    [
+        StepSounds,
+        SoundRange,
+        DyingPose,
+        DeathOrder,
+        ActorSpawnDraws,
+        DrownedWaterSounds,
+        LiveActors,
+        PlayerKills,
+        DeadTarget,
+    ];
 
     [Fact]
     public async Task ReplaysCapturedVanillaAxolotlTicks()
@@ -238,7 +252,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
             catch (Exception exception)
             {
                 // A scenario that can't go on fails with what it found so far, and the others still run.
-                differences.Add($"stopped by {exception.GetType().Name}: {exception.Message}{exception.StackTrace}");
+                differences.Add($"stopped by {exception.GetType().Name}: {exception.Message}");
             }
 
             if (differences.Count == 0)
@@ -274,7 +288,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
         }
     }
 
-    /// <summary>One scenario's level, its axolotl, the other mobs and players, and the random streams the rows compare.</summary>
+    /// <summary>One scenario's level, its mobs and players, and the random streams the rows compare.</summary>
     private sealed class ScenarioRun(
         RealServerContext context,
         JsonElement root,
@@ -709,8 +723,8 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
             }
         }
 
-        // The drowned water sounds and actor spawn draws exclusions: vanilla's drowned sounds by Obsidian's names, and no
-        // drowned's motion, which its hidden knockback resistance scales.
+        // The drowned water sounds and actor spawn draws exclusions: vanilla's drowned sounds by Obsidian's names, and
+        // no drowned's motion, which its hidden knockback resistance scales.
         private void DropDrownedState(JsonObject expected, JsonObject actual)
         {
             foreach (var sound in expected["sounds"]!.AsArray())
@@ -1093,6 +1107,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
         {
             ["goals"] = Goals(mob.ActionGoals),
             ["targetGoals"] = Goals(mob.TargetGoals),
+            // The dead target exclusion: vanilla's getTarget gives no target that died.
             ["target"] = mob.Target is ILiving { Health: > 0 } target ? Id(target, ids) : null,
             ["navigation"] = new JsonObject
             {

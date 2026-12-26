@@ -131,7 +131,7 @@ Source: `Entities/Villager*.cs`, `Entities/ZombieVillager.cs`, `Entities/Wanderi
 | --- | --- |
 | Allay | Reduced inventory/item matching, Brain memories and delivery/throw trajectories; complete note-block/music memory and duplication behavior need validation. |
 | Armadillo | Explicit threat list instead of full threat tags/context; exact shell timing, sounds and damage exceptions remain incomplete. Riding-player checks exist, but full mounted/leashed/environment and brushing/baby interaction parity is unverified. |
-| Axolotl | Approximate play-dead trigger/healing, hunting categories/cooldowns and player-assistance rewards; reduced aquatic Brain/navigation and dry-state handling. |
+| Axolotl | Runs vanilla's brain and matches its captures; buckets don't keep the hunting cooldown, and rain, guardians and group spawns aren't captured (see [axolotls](known-gaps/axolotls.md)). |
 | Bat | Approximate flight/roost selection, support checks and wake-up rules; full ambient presentation and spawn predicate equivalence unverified. |
 | Bee | Missing crop growth while carrying nectar; reduced hive/flower search, pollination and anger/sting timing. Complete smoke/fire/hive harvesting/release interactions and saved anger targets need parity work. |
 | Cat | Missing bed/chest/furnace sitting, owner-sleep relaxation and morning gifts. Lying/relaxation metadata is always false; owner following lacks the distant teleport behavior. Full village/moon/variant selection is incomplete. |
