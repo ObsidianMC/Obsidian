@@ -188,8 +188,11 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
         var index = 0;
         foreach (var scenario in scenarios.EnumerateArray())
         {
-            // A scenario without a name is reported by its place, so the others still run.
-            var named = scenario.TryGetProperty("name", out var label) && label.ValueKind == JsonValueKind.String;
+            // An entry that isn't a scenario, or has no name, is reported by its place, so the others still run.
+            JsonElement label = default;
+            var named = scenario.ValueKind == JsonValueKind.Object
+                && scenario.TryGetProperty("name", out label)
+                && label.ValueKind == JsonValueKind.String;
             var name = named ? label.GetString()! : $"scenario {index}";
             index++;
 
