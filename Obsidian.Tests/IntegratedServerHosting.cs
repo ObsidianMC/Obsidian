@@ -36,7 +36,11 @@ public sealed class IntegratedServerHosting : IDisposable
     // Mojang's structure templates, shared with the other tests that need them.
     private static readonly string SharedCache = Path.Combine(Path.GetTempPath(), "obsidian-tests", "cache");
 
-    private readonly string root = Path.Combine(Path.GetTempPath(), $"obsidian-integrated-{Guid.NewGuid():N}");
+    // Each test's root goes under this one folder, so a root that couldn't be deleted at the end (a file held by a
+    // virus scanner, say) is easy to find and remove.
+    private static readonly string IntegratedRoots = Path.Combine(Path.GetTempPath(), "obsidian-tests", "integrated");
+
+    private readonly string root = Path.Combine(IntegratedRoots, Guid.NewGuid().ToString("N"));
 
     [Fact]
     public void PathsResolveUnderTheConfiguredRoot()
@@ -311,6 +315,19 @@ public sealed class IntegratedServerHosting : IDisposable
         builder.AddObsidian();
         builder.Services.AddSingleton(new IntegratedEventWriter(output));
 
+        // AddObsidian adds its log writers as instances, which no host disposes: the log file under the root would stay
+        // open for the rest of the test process and block deleting the root. No test reads the log, so the writers are
+        // taken out and closed here, before any logger can hold one.
+        var writers = builder.Services
+            .Where(service => !service.IsKeyedService && service.ImplementationInstance is StreamLoggerProvider)
+            .ToList();
+
+        foreach (var writer in writers)
+        {
+            builder.Services.Remove(writer);
+            ((StreamLoggerProvider)writer.ImplementationInstance!).Dispose();
+        }
+
         var host = builder.Build();
 
         return new RunningServer(host, host.RunAsync(), input, output);
@@ -322,11 +339,13 @@ public sealed class IntegratedServerHosting : IDisposable
 
         try
         {
-            Directory.Delete(this.root, recursive: true);
+            if (Directory.Exists(this.root))
+                Directory.Delete(this.root, recursive: true);
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // A file still held by a finishing logger; the temporary folder goes eventually.
+            // Something else holds a file: a virus scanner, or a server that a failed test left running. The test's
+            // result doesn't depend on it; the root stays under IntegratedRoots.
         }
     }
 
