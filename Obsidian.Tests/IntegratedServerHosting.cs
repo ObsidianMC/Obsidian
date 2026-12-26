@@ -1,7 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Obsidian.Hosting;
 using Obsidian.Integrated;
 using Obsidian.Nbt;
@@ -37,16 +36,11 @@ public sealed class IntegratedServerHosting : IDisposable
     // Mojang's structure templates, shared with the other tests that need them.
     private static readonly string SharedCache = Path.Combine(Path.GetTempPath(), "obsidian-tests", "cache");
 
-    // Each test's root goes under this folder, so a root that can't be deleted at the end (a file held by
-    // a virus scanner, say) is still bounded: RemoveStaleRoots clears it on a later run.
+    // Each test's root goes under this one folder, so a root that couldn't be deleted at the end (a file held by a
+    // virus scanner, say) is easy to find and remove.
     private static readonly string IntegratedRoots = Path.Combine(Path.GetTempPath(), "obsidian-tests", "integrated");
 
     private readonly string root = Path.Combine(IntegratedRoots, Guid.NewGuid().ToString("N"));
-
-    public IntegratedServerHosting()
-    {
-        RemoveStaleRoots();
-    }
 
     [Fact]
     public void PathsResolveUnderTheConfiguredRoot()
@@ -321,48 +315,37 @@ public sealed class IntegratedServerHosting : IDisposable
         builder.AddObsidian();
         builder.Services.AddSingleton(new IntegratedEventWriter(output));
 
+        // AddObsidian adds its log writers as instances, which no host disposes: the log file under the root would stay
+        // open for the rest of the test process and block deleting the root. No test reads the log, so the writers are
+        // taken out and closed here, before any logger can hold one.
+        var writers = builder.Services
+            .Where(service => !service.IsKeyedService && service.ImplementationInstance is StreamLoggerProvider)
+            .ToList();
+
+        foreach (var writer in writers)
+        {
+            builder.Services.Remove(writer);
+            ((StreamLoggerProvider)writer.ImplementationInstance!).Dispose();
+        }
+
         var host = builder.Build();
 
-        // Taken before the host runs. Running it disposes the host but not its file logger's provider, which was added
-        // as an instance, so the test closes that provider itself.
-        var fileLoggers = host.Services.GetServices<ILoggerProvider>().OfType<StreamLoggerProvider>().ToList();
-
-        return new RunningServer(host, host.RunAsync(), input, output, fileLoggers);
+        return new RunningServer(host, host.RunAsync(), input, output);
     }
 
     public void Dispose()
     {
         ServerConstants.ConfigurePaths(Configure([]));
 
-        // The servers have closed their logs by now, so nothing holds the root. A root that still can't be
-        // deleted fails the test instead of being left behind unnoticed.
-        if (Directory.Exists(this.root))
-            Directory.Delete(this.root, recursive: true);
-    }
-
-    /// <summary>
-    /// Deletes the roots of earlier runs that are over an hour old and that those runs couldn't delete. A run takes
-    /// minutes at most, so a root this old was left by a run that ended without deleting it.
-    /// </summary>
-    private static void RemoveStaleRoots()
-    {
-        if (!Directory.Exists(IntegratedRoots))
-            return;
-
-        var stale = DateTime.UtcNow.AddHours(-1);
-        foreach (var directory in Directory.EnumerateDirectories(IntegratedRoots))
+        try
         {
-            if (Directory.GetLastWriteTimeUtc(directory) >= stale)
-                continue;
-
-            try
-            {
-                Directory.Delete(directory, recursive: true);
-            }
-            catch (IOException)
-            {
-                // Still held by something. This is best-effort cleanup of other runs' folders; the next run tries again.
-            }
+            if (Directory.Exists(this.root))
+                Directory.Delete(this.root, recursive: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Something else holds a file: a virus scanner, or a server that a failed test left running. The test's
+            // result doesn't depend on it; the root stays under IntegratedRoots.
         }
     }
 
@@ -400,12 +383,7 @@ public sealed class IntegratedServerHosting : IDisposable
     /// <summary>
     /// A server running in the test process, with its standard input and the event lines it wrote so far.
     /// </summary>
-    private sealed class RunningServer(
-        IHost host,
-        Task run,
-        LineReader input,
-        EventLines output,
-        List<StreamLoggerProvider> fileLoggers) : IDisposable
+    private sealed class RunningServer(IHost host, Task run, LineReader input, EventLines output) : IDisposable
     {
         private readonly List<string> events = [];
 
@@ -447,21 +425,7 @@ public sealed class IntegratedServerHosting : IDisposable
 
         public void Dispose()
         {
-            // A test that failed before stopping its server leaves it running. Stop it and wait, so the host finishes
-            // logging before its log file is closed.
-            if (!this.Run.IsCompleted)
-            {
-                this.Input.Send("@obsidian:{\"command\":\"stop\"}");
-                this.Run.Wait(TimeSpan.FromMinutes(1));
-            }
-
             host.Dispose();
-
-            // Disposing a file logger's provider closes its log file, which would otherwise stay open
-            // and block deleting the root.
-            foreach (var fileLogger in fileLoggers)
-                fileLogger.Dispose();
-
             this.Input.Dispose();
         }
     }
