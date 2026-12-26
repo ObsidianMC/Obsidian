@@ -57,9 +57,14 @@ and the brain running under a passenger but skipped while a player steers. What'
 - **Plugins can't write the attack-target memory.** `VanillaMemories.AttackTarget` reads the mob's `IMob.Target`
   and its time to live, and a plugin's write or erase throws, pointing at `IMob.SetTargetAsync`. The brain's own
   behaviours change it through the same cancellable path (`MobBrain.ChangeTarget`), which runs right after the
-  behaviour, before the brain goes on, so a plugin's handler that awaits holds the mob's tick until it's done. A
+  behaviour, before the brain goes on, so a plugin's handler that awaits holds the mob's tick until it's done. The
+  brain's change is dropped if anything else changed the target meanwhile, such as the handler setting another one. A
   target set any other way (a plugin, a target goal) never expires, and any change of target ends a time to live the
-  brain gave the old one.
+  brain gave the old one; a target an interrupted goal dropped keeps its time if it comes back.
+- **A mob taken away during its brain's tick ends that tick.** When a target event or an attack returns and the mob is
+  dead, removed, in another level or without its AI, no later behaviour runs and the mob's AI tick stops there, without
+  its species step, controls or travel. Vanilla has no such events: a mob its own attack kills (by thorns, for one)
+  finishes its tick there.
 - **Some memory keys take wider types than vanilla's.** The API has no type of its own for vanilla's `ItemEntity`,
   `Hoglin`, `AbstractPiglin` or `AgeableMob`, so `NearestVisibleWantedItem` takes any `IEntity`;
   `NearestVisibleHuntableHoglin`, `NearestVisibleBabyHoglin`, `NearestVisibleAdultPiglin`, `NearbyAdultPiglins`,
