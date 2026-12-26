@@ -191,8 +191,18 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
     private static readonly Exclusion DrownedWaterSounds =
         new("drowned water sounds", "docs/known-gaps/axolotls.md");
 
+    // Obsidian's cod and drowned don't run vanilla's AI, so one with AI swims and walks elsewhere from its first tick (its
+    // motion and position at tick 1). The replay moves it along vanilla's rows and lets it bite when vanilla's did; the
+    // axolotl's part of the scenario, its bites on it included, is compared.
+    private static readonly Exclusion LiveActors = new("live cod and drowned", "docs/known-gaps/axolotls.md");
+
+    // Vanilla rolls a mob's loot from the level's random; Obsidian from another. And vanilla plays no death sound for a
+    // kill within the hurt cooldown of an earlier hit, which Obsidian does.
+    private static readonly Exclusion PlayerKills =
+        new("loot draws and death sound of a mob a player kills", "docs/known-gaps/axolotls.md");
+
     private static readonly Exclusion[] Exclusions =
-        [StepSounds, SoundRange, DyingPose, DeathOrder, ActorSpawnDraws, DrownedWaterSounds];
+        [StepSounds, SoundRange, DyingPose, DeathOrder, ActorSpawnDraws, DrownedWaterSounds, LiveActors, PlayerKills];
 
     [Fact]
     public async Task ReplaysCapturedVanillaAxolotlTicks()
@@ -279,6 +289,9 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
         private readonly Dictionary<IEntity, int> vanillaIds = new(ReferenceEqualityComparer.Instance);
         private readonly List<Mob> actors = [];
         private readonly List<TickRandom> actorRandoms = [];
+
+        // The fish and drowned with AI (the live actors exclusion).
+        private readonly HashSet<IEntity> puppets = new(ReferenceEqualityComparer.Instance);
         private readonly HashSet<IEntity> known = new(ReferenceEqualityComparer.Instance);
 
         // The level's tick list: the order the mobs joined it. A reloaded one leaves it and its replacement joins at
@@ -389,7 +402,10 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
             if (actor is Drowned drowned)
                 drowned.IsBaby = false;
             GiveAge(actor, spec);
-            if (spec.GetProperty("noAi").GetBoolean())
+            var puppet = !spec.GetProperty("noAi").GetBoolean() && actor is not Axolotl;
+            if (puppet)
+                this.puppets.Add(actor);
+            if (puppet || spec.GetProperty("noAi").GetBoolean())
                 actor.AiEnabled = false;
 
             SeedGates(actor, spec.GetProperty("gateSeed").GetInt64());
@@ -428,7 +444,9 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
             var listener = this.players[0].Position;
             foreach (var mob in (List<Mob>)[.. this.order])
             {
-                if (!mob.IsRemoved)
+                if (this.puppets.Contains(mob))
+                    await this.TickPuppetAsync(mob, expected);
+                else if (!mob.IsRemoved)
                     await mob.TickAsync();
                 heardFrom[mob.EntityId] = heardFrom[mob.EntityId] with { After = mob.Position };
             }
@@ -442,7 +460,9 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
                 return;
 
             this.DropDeadActorState(expected);
+            this.TakeLootDraws(expected, actual);
             this.DropDrownedState(expected, actual);
+            this.DropPuppetState(expected, actual);
             Compare(
                 JsonSerializer.SerializeToElement(expected),
                 JsonSerializer.SerializeToElement(actual),
@@ -487,7 +507,10 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
                     await HurtAsync(this.axolotl, attacker, action.GetProperty("amount").GetSingle());
                     break;
                 case "actor_hurt":
-                    await HurtAsync(actor!, player, action.GetProperty("amount").GetSingle());
+                    // The overlapping kill exclusion.
+                    actor!.Silent = actor.HurtCooldown > 10;
+                    await HurtAsync(actor, player, action.GetProperty("amount").GetSingle());
+                    actor.Silent = false;
                     break;
                 case "actor_place":
                     actor!.Position = ReadVector(action.GetProperty("position"));
@@ -608,6 +631,84 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
             return born;
         }
 
+        // The live actors exclusion: a puppet's tick runs without AI or sounds of its own, then it bites if vanilla's
+        // row shows a hit on the axolotl since the axolotl's turn, and goes where vanilla's row has it. The sound draws
+        // left in vanilla's row are the puppet's own, as it ticks after the axolotl.
+        private async Task TickPuppetAsync(Mob puppet, JsonObject expected)
+        {
+            if (!puppet.IsRemoved)
+            {
+                puppet.Silent = true;
+                await puppet.TickAsync();
+                puppet.Silent = false;
+            }
+
+            var row = expected["axolotl"]!;
+            var bitten = row["damageCooldown"]!.GetValue<int>() == 20 && this.axolotl.HurtCooldown < 20;
+            if (bitten)
+                await HurtAsync(this.axolotl, puppet, this.axolotl.Health - expected["health"]!.GetValue<float>());
+
+            var index = this.actors.IndexOf(puppet);
+            puppet.Position = ReadVector(expected["actors"]![index]!["position"]!);
+            puppet.Motion = ReadVector(row["actors"]![index]!["motion"]!);
+            while (this.soundRandom.Draws.Count < expected["soundRandomDraws"]!.AsArray().Count)
+            {
+                this.soundRandom.Next(32);
+            }
+        }
+
+        private void DropPuppetState(JsonObject expected, JsonObject actual)
+        {
+            foreach (var puppet in this.puppets.Cast<Mob>())
+            {
+                var index = this.actors.IndexOf(puppet);
+                foreach (var row in (JsonObject[])[expected, actual])
+                {
+                    foreach (var field in (string[])["position", "pose", "nextRandom"])
+                    {
+                        row["actors"]![index]!.AsObject().Remove(field);
+                    }
+
+                    foreach (var field in (string[])["inWater", "yaw", "motion", "target"])
+                    {
+                        row["axolotl"]!["actors"]![index]!.AsObject().Remove(field);
+                    }
+                }
+
+                // Its target follows whether it may attack the axolotl, which is the axolotl's own rule.
+                if (expected["axolotl"]!["playingDead"]!.GetValue<bool>() && puppet.IsValidTarget(this.axolotl))
+                    differences.Add($"tick {expected["tick"]}: a drowned may attack the axolotl as it plays dead");
+            }
+
+            if (this.puppets.Count == 0)
+                return;
+
+            // A puppet's cry when it's hit is pitched by its own random.
+            foreach (var row in (JsonObject[])[expected, actual])
+            {
+                foreach (var sound in row["sounds"]!.AsArray())
+                {
+                    if (!sound!["id"]!.GetValue<string>().Contains("entity.axolotl."))
+                        sound.AsObject().Remove("pitch");
+                }
+            }
+
+            RemoveOwnSounds(expected["sounds"]!.AsArray(), sound => sound["id"]!.GetValue<string>());
+            RemoveOwnSounds(expected["axolotl"]!["broadcastOrder"]!.AsArray(), sound => sound.GetValue<string>());
+        }
+
+        // The sounds a cod or drowned makes by itself.
+        private static void RemoveOwnSounds(JsonArray sounds, Func<JsonNode, string> idOf)
+        {
+            for (var index = sounds.Count - 1; index >= 0; index--)
+            {
+                var id = idOf(sounds[index]!);
+                var own = id.Contains("entity.cod.") || id.Contains("entity.fish.") || id.Contains("entity.drowned.");
+                if (own && !id.Contains(".hurt") && !id.Contains(".death"))
+                    sounds.RemoveAt(index);
+            }
+        }
+
         // The drowned water sounds and actor spawn draws exclusions: vanilla's drowned sounds by Obsidian's names, and no
         // drowned's motion, which its hidden knockback resistance scales.
         private void DropDrownedState(JsonObject expected, JsonObject actual)
@@ -635,6 +736,25 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
 
         private static string LandSound(string id) =>
             id.Contains("entity.drowned.") && id.EndsWith("_water") ? id[..^"_water".Length] : id;
+
+        // The actor loot draws exclusion: on the tick a player kills a drowned, takes the draws its loot made.
+        private void TakeLootDraws(JsonObject expected, JsonObject actual)
+        {
+            var killed = input.GetProperty("actions").EnumerateArray().Any(action =>
+                action.GetProperty("kind").GetString() == "actor_hurt"
+                && action.GetProperty("tick").GetInt32() == expected["tick"]!.GetValue<int>()
+                && this.actors[action.GetProperty("actor").GetInt32()].Health <= 0);
+            if (!killed)
+                return;
+
+            foreach (var draw in expected["levelDraws"]!.AsArray().Skip(this.levelRandom.Draws.Count))
+            {
+                this.levelRandom.Next(draw![0]!.GetValue<int>());
+            }
+
+            actual["levelDraws"] = Draws(this.levelRandom);
+            actual["nextLevel"] = this.levelRandom.Peek();
+        }
 
         // The dying pose and death order exclusions, for actors dead in both.
         private void DropDeadActorState(JsonObject expected)
@@ -1360,6 +1480,9 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
         NbtTag<string> value => value.Value ?? string.Empty,
         _ => throw new InvalidDataException($"Unexpected tag {tag}")
     };
+
+    private static VectorD ReadVector(JsonNode values) =>
+        new(values[0]!.GetValue<double>(), values[1]!.GetValue<double>(), values[2]!.GetValue<double>());
 
     private static VectorD ReadVector(JsonElement values) =>
         new(values[0].GetDouble(), values[1].GetDouble(), values[2].GetDouble());

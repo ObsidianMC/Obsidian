@@ -296,7 +296,7 @@ public sealed partial class Axolotl : FarmAnimal
         if (target is not Mob { Health: <= 0, RecentDamageSource.Attacker: PlayerBase player } || player.Level != Level)
             return;
 
-        if (!(BoundingBox + ThanksRange).Intersects(player.BoundingBox))
+        if (!(BoundingBox + ThanksRange).Intersects(player.Dimension.CreateBBFromPosition(player.Position)))
             return;
 
         const int regeneration = (int)PotionEffect.Regeneration - 1;
