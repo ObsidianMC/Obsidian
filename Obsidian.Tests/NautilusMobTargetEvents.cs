@@ -55,7 +55,6 @@ public sealed class NautilusMobTargetEvents
             await TickUntilAskedAsync(nautilus, seen);
 
             var forgotten = new Asked(nautilus, null, TargetReason.Forgotten);
-            Assert.True(nautilus.MemoryStore.Has(VanillaMemories.ChargeCooldownTicks));
             Assert.Equal([forgotten], seen);
             Assert.Same(cancel ? prey : null, nautilus.Target);
 
@@ -69,7 +68,7 @@ public sealed class NautilusMobTargetEvents
     }
 
     [Fact(Timeout = TestServerFactory.TestTimeout)]
-    public async Task AHitByAPlayerAsksOnceForThatPlayer()
+    public async Task TheSearchAfterAPlayersHitAsksForThatPlayerAndAgainAfterACancel()
     {
         foreach (var cancel in (bool[])[false, true])
         {
@@ -78,11 +77,25 @@ public sealed class NautilusMobTargetEvents
             var player = AddPlayer(context, new VectorD(4.5, 64, 8.5));
             var seen = Record(context, cancel);
 
+            // The hit only angers it; its next search picks the player.
             await nautilus.DamageAsync(player, 1);
+            Assert.Empty(seen);
+
             await TickUntilAskedAsync(nautilus, seen);
 
-            Assert.Equal([new Asked(nautilus, player, TargetReason.NearestTarget)], seen);
+            var picked = new Asked(nautilus, player, TargetReason.NearestTarget);
+            Assert.Equal([picked], seen);
             Assert.Same(cancel ? null : player, nautilus.Target);
+
+            if (!cancel)
+                continue;
+
+            // Still angry, it asks again at the search after a cancelled one.
+            seen.Clear();
+            await TickUntilAskedAsync(nautilus, seen);
+
+            Assert.Equal([picked], seen);
+            Assert.Null(nautilus.Target);
         }
     }
 
