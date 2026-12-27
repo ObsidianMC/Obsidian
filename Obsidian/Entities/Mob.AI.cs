@@ -697,7 +697,14 @@ public partial class Mob : IMob
         }
     }
 
-    public ValueTask<bool> SetTargetAsync(ILiving? target, TargetReason reason) => ChangeTargetAsync(target, reason);
+    public ValueTask<bool> SetTargetAsync(ILiving? target, TargetReason reason) =>
+        ChangeTargetAsync(target, reason, null, null, byPlugin: true);
+
+    // Whether the mob's tick runs, and the target it asked plugins to forget in it, unless that clear went through: a
+    // vetoed clear isn't asked for again until the next tick, whichever of the brain, a goal or the species asks.
+    // Nothing outlives the tick.
+    private bool ticking;
+    private IEntity? askedToForget;
 
     // While a target goal starts (see OpenTargetGoalStart): whether it does, and the target a goal it interrupted
     // dropped as it stopped, which the starting goal's change is from. Nothing outlives the start.
@@ -848,8 +855,10 @@ public partial class Mob : IMob
     /// <summary>
     /// Sets <see cref="AttackTarget"/> through a cancellable <see cref="MobTargetEventArgs"/>, as
     /// <see cref="SetTargetAsync"/> does; a target that isn't living, or a mob in no server's level, is set without it.
+    /// It's for the mob's own changes: once a handler cancelled a <see cref="TargetReason.Forgotten"/> clear in the
+    /// mob's tick, another one of the same target in that tick raises no event and leaves the target too.
     /// </summary>
-    /// <returns>Whether the target was set: false if a handler cancelled the event.</returns>
+    /// <returns>Whether the target was set: false if a handler cancelled the event, now or earlier in the tick.</returns>
     internal ValueTask<bool> ChangeTargetAsync(IEntity? target, TargetReason reason) =>
         ChangeTargetAsync(target, reason, null, null);
 
@@ -881,7 +890,8 @@ public partial class Mob : IMob
         TargetReason reason,
         int? expectedRevision,
         ILevel? expectedLevel,
-        long timeToLive = NeverExpires)
+        long timeToLive = NeverExpires,
+        bool byPlugin = false)
     {
         // A target goal starting stopped the one it interrupts, which cleared the target: the change is from the target
         // that goal dropped, used once.
@@ -904,10 +914,20 @@ public partial class Mob : IMob
         var changes = targetChanges;
         var remaining = droppedTimeToLive;
         var aiEnabled = AiEnabled;
-        var targeting = new MobTargetEventArgs(this, target as ILiving, previous as ILiving, reason, server);
-        await level.EventDispatcher.ExecuteEventAsync(targeting);
+        var forgets = !byPlugin && target is null && reason == TargetReason.Forgotten;
+        var cancelled = forgets && ReferenceEquals(previous, askedToForget);
+        if (!cancelled)
+        {
+            if (forgets && ticking)
+                askedToForget = previous;
+
+            var targeting = new MobTargetEventArgs(this, target as ILiving, previous as ILiving, reason, server);
+            await level.EventDispatcher.ExecuteEventAsync(targeting);
+            cancelled = targeting.IsCancelled;
+        }
+
         var canCommit = IsResidentIn(level) && (!aiEnabled || AiEnabled);
-        if (targeting.IsCancelled)
+        if (cancelled)
         {
             // Cancelled, the dropped target comes back, unless something else changed the target meanwhile or it's
             // no longer a valid one: dead, removed, or out of the mob's level.
@@ -936,6 +956,10 @@ public partial class Mob : IMob
         {
             return false;
         }
+
+        // The clear went through, so the same target taken up again this tick is a new one to ask about.
+        if (forgets)
+            askedToForget = null;
 
         SetAttackTarget(target, timeToLive);
         return true;
@@ -1252,6 +1276,20 @@ public partial class Mob : IMob
     }
 
     public override async ValueTask TickAsync()
+    {
+        ticking = true;
+        try
+        {
+            await RunTickAsync();
+        }
+        finally
+        {
+            ticking = false;
+            askedToForget = null;
+        }
+    }
+
+    private async ValueTask RunTickAsync()
     {
         // Where the mob was as its tick began, vanilla's previous position, which turning the body compares with.
         var tickStart = Position;
@@ -1625,19 +1663,12 @@ public partial class Mob : IMob
     {
         if (Brain is MobBrain brain && BrainRuns)
         {
-            try
-            {
-                if (!await brain.TickAsync(Level.LevelData.GameTime))
-                    return false;
+            if (!await brain.TickAsync(Level.LevelData.GameTime))
+                return false;
 
-                UpdateBrainActivity(brain);
-                if (Level is AbstractLevel level && !await brain.RunDeferredAsync(level))
-                    return false;
-            }
-            finally
-            {
-                brain.EndTick();
-            }
+            UpdateBrainActivity(brain);
+            if (Level is AbstractLevel level && !await brain.RunDeferredAsync(level))
+                return false;
         }
         else if (!MemoryStore.IsEmpty)
         {

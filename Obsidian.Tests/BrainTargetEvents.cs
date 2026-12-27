@@ -132,11 +132,45 @@ public sealed class BrainTargetEvents
         });
 
         // Its time ran out and it's dead, so the expiry and the behaviour both want it gone.
-        await zoglin.Brain.TickAsync(10);
+        await zoglin.TickAsync();
         Assert.Equal(1, asked);
 
-        await zoglin.Brain.TickAsync(11);
+        await zoglin.TickAsync();
         Assert.Equal(2, asked);
+        Assert.Same(pig, zoglin.Target);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task AVetoedClearOfAGoalIsNotAskedForAgainByTheBrain()
+    {
+        await using var context = CreateServer("vetoed-goal-clear");
+        var zoglin = Spawn(context, EntityType.Zoglin, 0);
+        var pig = Spawn(context, EntityType.Pig, 4);
+        zoglin.Brain = new MobBrain(zoglin, [], [Idle(CombatBehaviors.StopAttackingIfTargetInvalid())]);
+        var goal = new HoldingGoal(zoglin);
+        zoglin.TargetGoals.Add(1, "test:holding", goal);
+        await zoglin.TargetGoals.TickAsync();
+        Assert.True(await zoglin.TryChangeTargetAsync(pig, TargetReason.Custom, zoglin.TargetRevision, 0));
+        var seen = new List<TargetReason>();
+        Handle(context, targeting =>
+        {
+            seen.Add(targeting.Reason);
+            targeting.Cancel();
+            return ValueTask.CompletedTask;
+        });
+
+        // The goal stops in the tick the target's time runs out, so the goal and the brain both want it gone.
+        goal.Holds = false;
+        await zoglin.TickAsync();
+
+        Assert.False(zoglin.TargetGoals.IsExecuting);
+        Assert.Equal([TargetReason.Forgotten], seen);
+        Assert.Same(pig, zoglin.Target);
+
+        // The goal has stopped, so this is the brain's ask alone.
+        await zoglin.TickAsync();
+
+        Assert.Equal([TargetReason.Forgotten, TargetReason.Forgotten], seen);
         Assert.Same(pig, zoglin.Target);
     }
 
@@ -348,11 +382,13 @@ public sealed class BrainTargetEvents
     /// <summary>A target goal that drops the mob's target as it stops, as vanilla's do.</summary>
     private sealed class HoldingGoal(Mob mob) : MobGoal
     {
+        public bool Holds { get; set; } = true;
+
         public override GoalControls Controls => GoalControls.Target;
 
-        public override bool CanStart() => true;
+        public override bool CanStart() => this.Holds;
 
-        public override bool CanContinue() => true;
+        public override bool CanContinue() => this.Holds;
 
         public override void Stop() => mob.ClearTarget();
     }

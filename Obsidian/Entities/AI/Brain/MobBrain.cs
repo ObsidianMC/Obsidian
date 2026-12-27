@@ -40,10 +40,6 @@ internal sealed partial class MobBrain : IMobBrain
 
     private BrainActivity defaultActivity = BrainActivity.Idle;
 
-    // The target already asked to be forgotten since the last tick began, so a vetoed clear isn't asked for again in the
-    // same tick, nor by the activity choice that follows it.
-    private ILiving? askedToForget;
-
     public MobBrain(Mob mob, IEnumerable<BrainSensor> sensors, IEnumerable<ActivityGraph> activities)
     {
         this.Mob = mob;
@@ -123,7 +119,6 @@ internal sealed partial class MobBrain : IMobBrain
     /// </returns>
     public async ValueTask<bool> TickAsync(long gameTime)
     {
-        this.askedToForget = null;
         this.ApplyPendingAdds();
 
         var context = new BrainContext(this.Mob, (AbstractLevel)this.Mob.Level, gameTime);
@@ -177,22 +172,13 @@ internal sealed partial class MobBrain : IMobBrain
     /// <summary>
     /// Changes the mob's target from a behaviour, as vanilla's behaviours write the attack-target memory: through the
     /// mob's cancellable target path, right after the behaviour, before the brain goes on. It's dropped when anything
-    /// else changed the target since this call, such as the event's handler setting another one. A tick and the activity
-    /// choice after it ask to forget the same target once: if a handler cancels that, the mob keeps the target until the
-    /// next tick asks again.
+    /// else changed the target since this call, such as the event's handler setting another one. If a handler cancels
+    /// a <see cref="TargetReason.Forgotten"/> clear, the mob keeps the target and isn't asked again until its next tick.
     /// </summary>
     /// <param name="erasedOnChange">A memory to erase once the change went through; a dropped change leaves it.</param>
     public void ChangeTarget(ILiving? target, TargetReason reason, MemoryKey? erasedOnChange = null)
     {
         var mob = this.Mob;
-        if (target is null)
-        {
-            if (mob.Target is ILiving current && ReferenceEquals(current, this.askedToForget))
-                return;
-
-            this.askedToForget = mob.Target;
-        }
-
         var revision = mob.TargetRevision;
         this.Defer(async () =>
         {
@@ -207,10 +193,6 @@ internal sealed partial class MobBrain : IMobBrain
     /// before the brain goes on, as vanilla's behaviours act within their own call.
     /// </summary>
     public void Defer(Func<ValueTask> work) => this.deferred.Enqueue(work);
-
-    // Ends the mob's brain step, after its activity choice and what that deferred: a brain that then stops ticking, as
-    // when a handler disabled the mob's AI, holds on to no former target.
-    internal void EndTick() => this.askedToForget = null;
 
     // Runs the deferred work, and returns whether the mob may go on with the tick it began in level. Only deferred work
     // can await a plugin, so without any the mob is as the tick last saw it. The mob runs what its activity choice
