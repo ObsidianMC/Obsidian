@@ -14,11 +14,11 @@
   do on their own (see [the plugin guide](../plugin-content.md#ai)). These target changes still bypass it:
   - Cleanup of a target that's no longer valid: it died or left, the mob can't target it any more (creative or
     spectator, out of sight or range, peaceful difficulty), or a ghast's or the dragon's search finds no one.
-  - A mob entering a state that allows no target: an axolotl playing dead, a wolf tamed or ordered to sit, a piglin
+  - A mob entering a state that allows no target: a wolf tamed or ordered to sit, a piglin
     admiring gold, a shulker teleporting, a wither charging after it spawns, a guardian after its beam hits, an owned
     zombie nautilus, or a plugin unloading.
 - The hurt-by goal's alerts skip vanilla's team and owner checks: an alerted mob on the attacker's team, or a tamed
-  one whose owner is the attacker, still turns on it. Axolotls, breezes, foxes, hoglins, piglins, piglin
+  one whose owner is the attacker, still turns on it. Breezes, foxes, hoglins, piglins, piglin
   brutes and zombie nautiluses, whose vanilla targeting is brain-driven, keep Obsidian's hurt-by goal alerting their
   own type.
 - A NoAI mob travels only while a player steers it, as vanilla's does, by its species' rule for a steering rider:
