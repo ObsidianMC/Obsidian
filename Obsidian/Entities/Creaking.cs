@@ -10,7 +10,8 @@ namespace Obsidian.Entities;
 
 /// <summary>
 /// A creaking, run by vanilla's creaking brain (<see cref="CreakingAi"/>) rather than goals; plugin goals still run on
-/// it. A player's look wakes it, and while it's awake it stands frozen as long as a player looks at it.
+/// it. A player's look wakes it, and while it's awake it stands frozen as long as a player without a gaze disguise looks
+/// at it. Its teammates' looks do neither.
 /// </summary>
 [MinecraftEntity("minecraft:creaking")]
 public sealed partial class Creaking : PathfinderMob
@@ -22,6 +23,9 @@ public sealed partial class Creaking : PathfinderMob
     // reaches.
     private const double GazeCone = 0.5;
     private const double SightDistance = 128;
+
+    // The player inventory's slot for what's on the head.
+    private const int HelmetSlot = 5;
 
     // Vanilla's Creaking.getAmbientSound: none while active.
     protected internal override string? AmbientSound => Active ? null : base.AmbientSound;
@@ -196,8 +200,9 @@ public sealed partial class Creaking : PathfinderMob
     }
 
     // Vanilla's Creaking.checkCanMove, over the players of the last scan (up to 20 ticks old) in their order, nearest
-    // first: a player it may attack who looks at it freezes it while it's active, and wakes it within 12 blocks. It
-    // goes dormant once none of them is a player it may attack. A player who left the level since the scan is skipped.
+    // first: a player it may attack, not on its team, who looks at it wakes it within 12 blocks, and freezes it while
+    // it's active unless they wear a gaze disguise. It goes dormant once none of them is such a player, looking or not.
+    // A player who left the level since the scan is skipped.
     private async ValueTask<bool> CheckCanMoveAsync()
     {
         if (!MemoryStore.TryGet(VanillaMemories.NearestPlayers, out var players))
@@ -206,11 +211,16 @@ public sealed partial class Creaking : PathfinderMob
         var hasPotentialTarget = false;
         foreach (var player in players)
         {
-            if (!IsStillInLevel(player) || !CombatBehaviors.CanAttack(this, player))
+            if (!IsStillInLevel(player)
+                || !CombatBehaviors.CanAttack(this, player)
+                || VanillaSensor.IsTeammate(this, player))
+            {
                 continue;
+            }
 
             hasPotentialTarget = true;
-            if (!IsWatchedBy(player))
+            var lookCounts = !Active || !WearsGazeDisguise(player);
+            if (!lookCounts || !IsWatchedBy(player))
                 continue;
 
             if (Active)
@@ -230,6 +240,11 @@ public sealed partial class Creaking : PathfinderMob
 
     private bool IsStillInLevel(IPlayer player) =>
         Level is AbstractLevel level && ReferenceEquals(level.FindEntity(player.Uuid), player);
+
+    // Whether the item on the player's head hides their look from an active creaking, as a carved pumpkin does.
+    private static bool WearsGazeDisguise(IPlayer player) =>
+        player.Inventory.GetItem(HelmetSlot) is { Count: > 0 } helmet
+        && TagsRegistry.Item.GazeDisguiseEquipment.Entries.Contains(helmet.Holder.Id);
 
     // Wakes for a player once they're its target.
     private async ValueTask<bool> TryActivateAsync(IPlayer player)

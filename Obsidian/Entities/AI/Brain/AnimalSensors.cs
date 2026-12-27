@@ -42,7 +42,7 @@ internal abstract class VanillaSensor(string id) : BrainSensor(VanillaSensorType
         CombatBehaviors.CanAttack(mob, entity) && !IsTeammate(mob, entity) && IsTargetable(mob, entity);
 
     // Vanilla's Entity.isAlliedTo for entities without an owner: both on the same scoreboard team.
-    private static bool IsTeammate(Mob mob, ILiving entity)
+    internal static bool IsTeammate(Mob mob, ILiving entity)
     {
         if (mob.Level is not AbstractLevel { OwningServer: { } server }
             || server.ScoreboardManager.DefaultScoreboard is not Scoreboard { HasTeams: true } board)
