@@ -907,6 +907,9 @@ public partial class Mob : IMob
 
         if (target is not null and not ILiving || Level is not AbstractLevel { OwningServer: { } server } level)
         {
+            if (ReferenceEquals(previous, askedToForget))
+                askedToForget = null;
+
             SetAttackTarget(target, timeToLive);
             return true;
         }
