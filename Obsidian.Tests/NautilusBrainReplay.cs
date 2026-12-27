@@ -173,8 +173,13 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
     // left out.
     private static readonly Exclusion DyingPose = new("dying pose", "docs/known-gaps/zoglins.md");
 
-    // Vanilla plays a dying mob's death sound before it sends the death event; Obsidian sends the event first. On the
-    // tick of an actor's death the two are compared in Obsidian's order.
+    // Obsidian's fish rolls its bone meal from its own random as it dies; vanilla's loot doesn't draw from the fish's,
+    // which stays one draw behind. A dead fish's random continuation is left out while vanilla's next draw is the last one
+    // Obsidian made, so any other difference in what a dying fish draws still shows.
+    private static readonly Exclusion FishLootDraw = new("dead fish's bone meal draw", "docs/known-gaps/axolotls.md");
+
+    // Vanilla plays a dying mob's death sound before it sends the death event; Obsidian sends the event first. When an
+    // actor dies, its own death sound and event are compared in Obsidian's order.
     private static readonly Exclusion DeathOrder = new("death event before its sound", "docs/known-gaps/creakings.md");
 
     // Vanilla's fish finalize from the level's random as they spawn; Obsidian's draw otherwise, so they spawn from a
@@ -196,6 +201,7 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
         StepSounds,
         SoundRange,
         DyingPose,
+        FishLootDraw,
         DeathOrder,
         ActorSpawnDraws,
         PlayerPushes,
@@ -641,7 +647,7 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
             return born;
         }
 
-        // The dying pose and death order exclusions, for actors dead in both.
+        // The dying pose, fish loot draw and death order exclusions, for actors dead in both.
         private void DropDeadActorState(JsonObject expected)
         {
             var rows = expected["actors"]!.AsArray();
@@ -649,23 +655,52 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
             {
                 var row = rows[index]!.AsObject();
                 var actor = this.actors[index];
-                if (row["pose"]!.GetValue<string>() == "DYING" && actor.Health <= 0)
-                {
-                    row["pose"] = actor.Pose.ToString().ToUpperInvariant();
-                    row["nextRandom"] = this.actorRandoms[index].Peek();
-                }
-            }
-
-            var order = expected["nautilus"]!["broadcastOrder"]!.AsArray();
-            for (var index = 1; index < order.Count; index++)
-            {
-                var sound = order[index - 1]!.GetValue<string>();
-                if (order[index]!.GetValue<string>() != "event:3" || !sound.Contains(".death"))
+                if (row["pose"]!.GetValue<string>() != "DYING" || actor.Health > 0)
                     continue;
 
-                order[index - 1] = "event:3";
+                row["pose"] = actor.Pose.ToString().ToUpperInvariant();
+                if (actor is Fish && IsNextDraw(row["nextRandom"]!.GetValue<int>(), this.actorRandoms[index].Draws[^1]))
+                    row["nextRandom"] = this.actorRandoms[index].Peek();
+            }
+
+            // The order names no entity, but its entity events are the row's events, which do, in the same order.
+            var order = expected["nautilus"]!["broadcastOrder"]!.AsArray();
+            var events = expected["events"]!.AsArray();
+            var eventIndex = 0;
+            for (var index = 0; index < order.Count; index++)
+            {
+                var entry = order[index]!.GetValue<string>();
+                if (!entry.StartsWith("event:", StringComparison.Ordinal))
+                    continue;
+
+                var entityId = events[eventIndex]![0]!.GetValue<int>();
+                eventIndex++;
+                if (entry != "event:3" || index == 0)
+                    continue;
+
+                var sound = order[index - 1]!.GetValue<string>();
+                if (!this.IsDeathSoundOf(entityId, sound))
+                    continue;
+
+                order[index - 1] = entry;
                 order[index] = sound;
             }
+        }
+
+        // Whether a random whose next int is given would make a draw next: a draw is the high bits of the same step.
+        private static bool IsNextDraw(int nextInt, (int Bits, int Value) draw) =>
+            nextInt >>> (32 - draw.Bits) == draw.Value;
+
+        // Whether an entry of vanilla's order is the death sound Obsidian's actor of that id made this tick.
+        private bool IsDeathSoundOf(int entityId, string entry)
+        {
+            var actor = this.actors.Find(actor => Id(actor, this.vanillaIds) == entityId);
+            if (actor is null || actor.Health > 0 || !entry.EndsWith(".death", StringComparison.Ordinal))
+                return false;
+
+            return this.Client.SentPackets
+                .OfType<SoundEntityPacket>()
+                .Any(packet => packet.EntityId == actor.EntityId && entry == $"sound:{packet.SoundLocation}");
         }
 
         // The player pushes exclusion: a mob pushes the players its box meets once it has moved.
