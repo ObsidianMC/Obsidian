@@ -177,7 +177,7 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
     // Obsidian's fish rolls its bone meal from its own random as it dies; vanilla's loot doesn't draw from the fish's,
     // which stays one draw behind. A dead fish's random continuation is left out while vanilla's next draw is the last
     // one Obsidian made, so any other difference in what a dying fish draws still shows.
-    private static readonly Exclusion FishLootDraw = new("dead fish's bone meal draw", "docs/known-gaps/axolotls.md");
+    private static readonly Exclusion FishLootDraw = new("dead fish's bone meal draw", "docs/known-gaps/nautiluses.md");
 
     // Vanilla plays a dying mob's death sound before it sends the death event; Obsidian sends the event first. When an
     // actor dies, its own death sound and event are compared in Obsidian's order.

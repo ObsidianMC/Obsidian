@@ -27,14 +27,30 @@ and keeps a home where it is: within 32 blocks, or 16 with a saddle or as a baby
 
 The replay matches every field of every tick except what its named exclusions leave out: step sounds
 ([mob step sounds](mob-step-sounds.md)), a dead mob's pose ([zoglins](zoglins.md)), the order of a death's event and
-sound ([creakings](creakings.md)), the draws a fish makes as it spawns ([axolotls](axolotls.md)), and these two:
+sound ([creakings](creakings.md)), the draws a fish makes as it spawns ([axolotls](axolotls.md)), and these three:
 
-- **A mob's push doesn't move a player.** Vanilla adds it to the player's motion ([camels](camels.md)). In the two
-  scenarios where a player hits the nautilus, the player's motion along X and Z isn't compared from the first tick they
-  touch. Its Y motion, and everything else, still is.
+- **A mob's push doesn't move a player.** Vanilla adds it to the player's motion ([camels](camels.md)). In the three
+  scenarios where a player hits the nautilus (both hit scenarios and the reload), the player's motion along X and Z
+  isn't compared from the first tick they touch, at tick 20 or 21. Vanilla's push lands on the same tick as each hit,
+  so this also leaves out the sideways throw of the ten charges that hit a player. The player's health and Y motion
+  are compared on every tick. No scenario compares a charge's sideways throw: the fish it hits die of the hit, and an
+  actor's row records no motion.
 - **Sounds reach too far.** Vanilla sends a sound at a volume of 1 or less to players within 16 blocks; Obsidian sends
   it further ([camels](camels.md)). That includes sounds played at a position, such as the saddle's as it's put on. The
   replay leaves out the ones vanilla's player was too far away to get.
+- **A dying fish draws once more.** Obsidian rolls a fish's bone meal from the fish's own random as it dies; vanilla
+  doesn't draw from it. The replay accepts exactly that one extra draw in a dead cod's or pufferfish's random, and
+  nothing else.
+
+What the replay can't show, because the capture works the same way:
+
+- **Clicks.** The capture calls the mob's interaction directly, and so does the replay. No scenario shows how far a
+  real click reaches: in the breeding scenario the taming click comes from about 31 blocks away.
+- **The newborn.** The capture rebuilds a newborn's brain to seed its sensors, and the replay does the same, so the
+  child is shown after that, not as breeding left it.
+- **Fields a brain mob never fills.** The rows' `target`, `arrows`, `meleePathDelay` and `stillTimeout` are the same
+  in every captured row, and the replay writes them as fixed values. The target itself is the `attack_target` memory,
+  which is compared.
 
 These differ from vanilla, and no capture covers them:
 
@@ -47,11 +63,31 @@ These differ from vanilla, and no capture covers them:
   healing do play it.
 - **Leads.** Vanilla refuses a lead on a nautilus that is angry or has a target, and on a zombie nautilus a mob rides.
   Obsidian checks none of these.
+- **Whom a charge hits.** Vanilla takes the first living entity whose box overlaps the nautilus's, and leaves out one
+  outside the level's world border. Obsidian looks only among entities standing within four blocks, players first,
+  so it can miss a very large one, and it tests against the fixed world limit, not a border that was moved.
+- **A charge's damage.** Vanilla's charge deals the attack-damage attribute and runs the weapon's after-hit effects
+  whenever the hit is accepted. Obsidian's goes through its ordinary mob attack: an item in the main hand adds its
+  damage, and the after-hit effects run only when health goes down.
+- **An owner's allies.** Vanilla's tamed nautilus isn't angered by its owner or by anyone on its owner's team.
+  Obsidian leaves out the owner and the nautilus's own teammates, not the owner's.
+- **Feeding from afar.** Food for breeding or for growing a baby must come from within 4 blocks and in sight
+  (`Animal.FeedAsync`); taming and healing have only the click's own reach. Vanilla has no such check for either.
+- **Inventory and mounting.** Vanilla opens a tamed nautilus's inventory, and lets a player mount a tamed adult
+  without a saddle. Obsidian opens no screen and asks for a saddle.
+- **Poison.** Vanilla's nautiluses can't be poisoned. Obsidian's nautilus can.
+- **Despawning.** Vanilla's untamed nautilus despawns far from players. Obsidian's never does.
+- **The rider's effect.** Vanilla gives Breath of the Nautilus for 60 ticks, renewed every 40 ticks or when it's gone.
+  Obsidian gives 200 ticks every 20 ticks, and only in water.
+- **Air under water.** Vanilla gives no air back to a mob under water that has Breath of the Nautilus but neither
+  Water Breathing nor Conduit Power. Obsidian's shared air step still adds 4 a tick.
+- **Daylight.** Vanilla's zombie nautilus burns on a random draw that depends on brightness, under open sky, and the
+  armor that shields it wears down. Obsidian's ignites without a draw, and its armor never wears.
 
 These follow vanilla's rules as we read them, or are Obsidian's own, but no capture shows whether they match:
 
 - drying out: a nautilus loses 1 air a tick out of water, which a capture shows, and then takes 2 damage every 20 ticks,
-  which none stays dry long enough to show; a zombie nautilus keeps its air and takes none;
+  which none stays dry long enough to show; a zombie nautilus doesn't dry out, and gets its air back as any mob does;
 - a warm zombie nautilus, which Obsidian picks by the biome it spawns in;
 - riding, the rider's dash, and a mob riding a zombie nautilus;
 - armor, and a zombie nautilus burning in daylight;
@@ -89,4 +125,7 @@ No test loads such a save.
   keeps the target. After a hit the charge stops twice, on that tick and the next, so a kept target is asked about on
   both.
 
-`NautilusMobTargetEvents` checks these events, except that an attacker is asked about again after a cancel.
+- **A held item's hook can run twice.** On an adult, the held item's `UseOnEntityAsync` runs before saddling and
+  mounting. If it declines and the mount declines too, the general interaction path calls it again for the same click.
+
+`NautilusMobTargetEvents` and `NautilusChargeEvents` check these target events.
