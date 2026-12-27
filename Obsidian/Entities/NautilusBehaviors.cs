@@ -1,5 +1,7 @@
 using Obsidian.API.AI;
+using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI.Brain;
+using Obsidian.WorldData;
 using Obsidian.WorldData.Portals;
 
 namespace Obsidian.Entities;
@@ -23,15 +25,17 @@ internal sealed class ChargeAttackBehavior(
     60,
     60)
 {
-    private const int QuarterTurn = 16384;
-
     private VectorD startPosition;
     private VectorD velocity;
+
+    // The target of the charge's latest step, which its end forgets.
+    private ILiving? chargeTarget;
 
     protected override void Start(in BrainContext context)
     {
         var mob = context.Mob;
         context.Memories.TryGet(VanillaMemories.AttackTarget, out var target);
+        this.chargeTarget = target;
         this.startPosition = mob.Position;
 
         // Vanilla's Vec3.normalize gives zero below a length of 1.0E-5.
@@ -58,6 +62,7 @@ internal sealed class ChargeAttackBehavior(
     {
         var mob = context.Mob;
         context.Memories.TryGet(VanillaMemories.AttackTarget, out var target);
+        this.chargeTarget = target;
         mob.TurnTowards(target!, 360, 360);
         mob.Motion = this.velocity;
 
@@ -68,22 +73,41 @@ internal sealed class ChargeAttackBehavior(
         if (hit is null || mob.Passengers.Contains(hit))
             return;
 
-        // As in vanilla, the hit ends the charge but not the behaviour, which stops, and so rests, again next tick.
+        // As in vanilla, the hit ends the charge but not the behaviour, which stops, and so rests, again next tick. A
+        // plugin's code in the hit may take either of them out of the level.
         var charge = context;
         mob.Brain!.Defer(async () =>
         {
             await mob.PerformBrainMeleeAttackAsync(hit);
-            this.PushAway(mob, hit);
-            this.Finish(charge);
+            if (!mob.Alive || !IsIn(charge.Level, mob))
+                return;
+
+            if (IsIn(charge.Level, hit))
+                this.PushAway(mob, hit);
+
+            this.Rest(charge);
         });
     }
 
     protected override void Finish(in BrainContext context)
     {
-        context.Memories.Set(VanillaMemories.ChargeCooldownTicks, cooldown);
-        if (context.Memories.Has(VanillaMemories.AttackTarget))
-            context.Mob.Brain!.ChangeTarget(null, TargetReason.Forgotten);
+        this.Rest(context);
+        this.chargeTarget = null;
     }
+
+    // Forgets only the target it charged at: one a plugin set since, as from the hit, stays.
+    private void Rest(in BrainContext context)
+    {
+        context.Memories.Set(VanillaMemories.ChargeCooldownTicks, cooldown);
+        if (context.Memories.TryGet(VanillaMemories.AttackTarget, out var target)
+            && ReferenceEquals(target, this.chargeTarget))
+        {
+            context.Mob.Brain!.ChangeTarget(null, TargetReason.Forgotten);
+        }
+    }
+
+    private static bool IsIn(AbstractLevel level, Living entity) =>
+        ReferenceEquals(entity.Level, level) && ReferenceEquals(level.FindEntity(entity.Uuid), entity);
 
     // Vanilla's NautilusAi.ATTACK_TARGET_CONDITIONS.
     private static bool CanHit(Mob mob, Living entity)
@@ -111,18 +135,9 @@ internal sealed class ChargeAttackBehavior(
             return;
 
         var yaw = mob.Yaw * (float)(Math.PI / 180);
-        var facing = new VectorD(-TableSine(yaw, 0), 0, TableSine(yaw, QuarterTurn));
+        var facing = new VectorD(-Mth.Sin(yaw), 0, Mth.Cos(yaw));
         CombatEffects.Knockback(target, facing, strength);
         mob.Motion = new VectorD(mob.Motion.X * 0.6, mob.Motion.Y, mob.Motion.Z * 0.6);
-    }
-
-    // Vanilla's Mth.sin and Mth.cos read a table of 65536 steps a turn, so the angle is cut down to a step. Clients see
-    // the motion this decides.
-    private static float TableSine(float radians, int offset)
-    {
-        const double stepsPerRadian = 65536 / (Math.PI * 2);
-        var step = (long)(radians * stepsPerRadian + offset) & 65535;
-        return (float)Math.Sin(step / stepsPerRadian);
     }
 
     private static int EffectLevel(Mob mob, PotionEffect effect) =>

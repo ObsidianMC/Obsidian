@@ -1,5 +1,6 @@
 using Obsidian.API.AI;
 using Obsidian.API.Inventory;
+using Obsidian.API.Inventory.DataComponents;
 using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.Entities.Factories;
@@ -12,8 +13,8 @@ using System.Threading;
 namespace Obsidian.Entities;
 
 /// <summary>
-/// A nautilus, run by vanilla's nautilus brain (<see cref="NautilusAi"/>) rather than goals; plugin goals still run on
-/// it. The zombie nautilus still has goals of its own.
+/// A nautilus, run by vanilla's nautilus brain (<see cref="NautilusAi"/>) rather than goals, as the zombie nautilus is by
+/// its own version of that brain; plugin goals still run on both.
 /// </summary>
 [MinecraftEntity("minecraft:nautilus")]
 public partial class Nautilus : FarmAnimal, IRideableJumping
@@ -24,7 +25,7 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
     protected const byte NautilusMetadataCount = AgeableMetadataCount + 3;
 
     // The air it breathes down out of water, and where drying out begins to hurt.
-    private protected const short MaxAir = 300;
+    private const short MaxAir = 300;
     private const short DryAir = -20;
 
     public Guid Owner { get; private set; }
@@ -83,8 +84,12 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
         if (Level is not AbstractLevel level)
             return;
 
-        NautilusAi.InitMemories(this, level.GrowthRandom);
-        FinalizeMobSpawnFromLevel(level.GrowthRandom);
+        var random = level.GrowthRandom;
+        lock (random)
+        {
+            NautilusAi.InitMemories(this, random);
+            FinalizeMobSpawnFromLevel(random);
+        }
     }
 
     // Vanilla's Nautilus.getBreedOffspring: a tame parent's child has its owner. It isn't finalized as a spawn is, so it
@@ -117,13 +122,14 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
     // when it has none, is 8 blocks or more outside it, or its radius changed, as it does with a saddle.
     private void UpdateHome()
     {
-        if (Owner == Guid.Empty || LeashHolder is not null || Rider is not null)
+        if (Owner == Guid.Empty || LeashHolder is not null || Passengers.Count > 0)
             return;
 
         var radius = !IsBaby && GetEquipment(EquipmentSlot.Saddle).IsAir ? 32 : 16;
         var block = (Vector)Position.Floor();
         var reach = radius + 8;
-        if (HomeRadius != radius || (HomePosition - block).MagnitudeSquared() >= reach * reach)
+        VectorD fromHome = HomePosition - block;
+        if (HomeRadius != radius || fromHome.MagnitudeSquared() >= reach * reach)
             SetHomeTo(block, radius);
     }
 
@@ -260,11 +266,17 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
     private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount) =>
         new(0, (this.IsBaby ? 0.5f : 1.1375f) * (double)this.AttributeScale, 0);
 
-    // Vanilla's Nautilus.handleAirSupply: out of water it loses a tick of air each tick, and dries out from -20 on, by 2
-    // damage no entity caused each time it gets there.
+    /// <summary>Whether it loses air out of water, as vanilla's zombie nautilus doesn't.</summary>
+    private protected virtual bool DriesOut => true;
+
+    // Vanilla's Nautilus.baseTick: the air any living entity gets, then, unless its AI is off, its own from what it had
+    // before. Out of water it loses a tick of air each tick, and dries out from -20 on, by 2 damage no entity caused each
+    // time it gets there.
     protected override async ValueTask TickAirSupplyAsync()
     {
-        if (MobBitMask.HasFlag(MobBitmask.NoAi))
+        var airBefore = Air;
+        await base.TickAirSupplyAsync();
+        if (!DriesOut || MobBitMask.HasFlag(MobBitmask.NoAi))
             return;
 
         if (InWater)
@@ -273,7 +285,7 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
             return;
         }
 
-        Air--;
+        Air = (short)(airBefore - 1);
         if (Air > DryAir)
             return;
 
@@ -315,13 +327,17 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
             return false;
         }
 
-        if (Owner != Guid.Empty && !IsBaby && secondaryAction)
+        // Vanilla's AbstractNautilus.mobInteract: a baby eats to grow, even when it's hurt, and takes nothing else.
+        if (IsBaby)
+            return await base.FeedAsync(player, hand);
+
+        if (Owner != Guid.Empty && secondaryAction)
             return true;
 
         var held = hand == InteractionHand.OffHand ? player.GetOffHandItem() : player.GetHeldItem();
         if (CanEat(held))
         {
-            if (Owner == Guid.Empty && !IsBaby)
+            if (Owner == Guid.Empty)
             {
                 await ConsumeInteractionItemAsync(player, hand);
                 if (Random.Next(3) == 0)
@@ -342,7 +358,7 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
             else if (Health < GetAttributeValue("minecraft:generic.max_health"))
             {
                 // Vanilla's TamableAnimal.feed: twice the food's nutrition, or 1 for an item that isn't food.
-                var healed = PlayerBase.GetFood(held) is { } food ? 2 * food.Nutrition : 1;
+                var healed = NutritionOf(held!) is { } nutrition ? 2 * nutrition : 1;
                 await ConsumeInteractionItemAsync(player, hand);
                 Health = Math.Min(GetAttributeValue("minecraft:generic.max_health"), Health + healed);
                 PlayMobSound("eat");
@@ -360,10 +376,10 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
         }
 
         // Like vanilla's, an adult nautilus gives the held item its use before the player equips or mounts it.
-        if (!IsBaby && await Obsidian.Plugins.ItemBehaviors.UseOnEntityAsync(player, hand, this))
+        if (await Obsidian.Plugins.ItemBehaviors.UseOnEntityAsync(player, hand, this))
             return true;
 
-        if (Owner == Guid.Empty || IsBaby)
+        if (Owner == Guid.Empty)
             return false;
         if (held is { Count: > 0, Holder.Id: ItemIds.Saddle } && GetEquipment(EquipmentSlot.Saddle).IsAir)
         {
@@ -389,6 +405,17 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
         }
 
         return true;
+    }
+
+    // The nutrition of the stack's food component, its own or its item's. A stack that lost only its consumable component
+    // still has it, but a player can't eat it, so GetFood is asked about the plain item.
+    private static int? NutritionOf(ItemStack item)
+    {
+        if (item.RemoveComponents.Contains(DataComponentType.Food))
+            return null;
+
+        return item.GetComponent<FoodDataComponent>(DataComponentType.Food)?.Nutrition
+            ?? PlayerBase.GetFood(new ItemStack(item.Holder))?.Nutrition;
     }
 
     // Like vanilla's AbstractNautilus.getControllingPassenger: a player on a saddled nautilus.

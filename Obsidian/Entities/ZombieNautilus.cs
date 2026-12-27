@@ -21,36 +21,36 @@ public sealed partial class ZombieNautilus : Nautilus
     // conditions share the highest priority, which is only ever one, but still draws for it from the level's random.
     protected override void FinalizeSpawn()
     {
-        if (Level is AbstractLevel level)
-        {
-            Variant = SpawnsWarm(level) ? 1 : 0;
-            level.GrowthRandom.NextInt(1);
-        }
+        if (Level is not AbstractLevel level)
+            return;
 
-        base.FinalizeSpawn();
+        Variant = SpawnsWarm(level) ? 1 : 0;
+
+        // Held through the base's draws too, so no other thread's come between them.
+        var random = level.GrowthRandom;
+        lock (random)
+        {
+            random.NextInt(1);
+            base.FinalizeSpawn();
+        }
     }
 
     private bool SpawnsWarm(AbstractLevel level)
     {
         var block = (Vector)Position.Floor();
         var (x, z) = Position.ToChunkCoord();
-        var biome = level.GetLoadedChunk(x, z)?.GetBiome(block.X, block.Y, block.Z);
-        return biome is not null
-            && TagsRegistry.Worldgen.Biome.SpawnsCoralVariantZombieNautilus.Entries.Contains(biome.Id);
+        if (level.GetLoadedChunk(x, z) is not IChunk chunk)
+            return false;
+
+        var biome = level.BiomeAt(chunk, block.X, block.Y, block.Z);
+        return TagsRegistry.Worldgen.Biome.SpawnsCoralVariantZombieNautilus.Entries.Contains(biome.Id);
     }
 
-    // Vanilla's zombie nautilus breathes in water and out of it, and doesn't dry out.
-    protected override ValueTask TickAirSupplyAsync()
-    {
-        Air = MaxAir;
-        return default;
-    }
+    private protected override bool DriesOut => false;
 
     protected override async ValueTask TickMobAsync()
     {
         await base.TickMobAsync();
-        if (Owner != Guid.Empty)
-            AttackTarget = null;
         if (Level.LevelData.Difficulty == Difficulty.Peaceful && Owner == Guid.Empty)
         {
             await RemoveAsync();

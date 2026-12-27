@@ -54,11 +54,11 @@ internal static class NautilusAi
 
     /// <summary>
     /// Vanilla's <c>NautilusAi.setAngerTarget</c>: makes <paramref name="attacker"/>, if the nautilus may attack it,
-    /// what it goes for in the next 400 ticks.
+    /// what it goes for in the next 400 ticks. It never attacks its owner, vanilla's <c>TamableAnimal.canAttack</c>.
     /// </summary>
     public static void SetAngerTarget(Nautilus nautilus, ILiving attacker)
     {
-        if (!VanillaSensor.IsAttackableIgnoringSight(nautilus, attacker))
+        if (attacker.Uuid == nautilus.Owner || !VanillaSensor.IsAttackableIgnoringSight(nautilus, attacker))
             return;
 
         nautilus.MemoryStore.Erase(VanillaMemories.CantReachWalkTargetSince);
