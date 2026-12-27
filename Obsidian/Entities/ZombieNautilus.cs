@@ -34,9 +34,11 @@ public sealed partial class ZombieNautilus : Nautilus
     {
         var block = (Vector)Position.Floor();
         var (x, z) = Position.ToChunkCoord();
-        var biome = level.GetLoadedChunk(x, z)?.GetBiome(block.X, block.Y, block.Z);
-        return biome is not null
-            && TagsRegistry.Worldgen.Biome.SpawnsCoralVariantZombieNautilus.Entries.Contains(biome.Id);
+        if (level.GetLoadedChunk(x, z) is not IChunk chunk)
+            return false;
+
+        var biome = level.BiomeAt(chunk, block.X, block.Y, block.Z);
+        return TagsRegistry.Worldgen.Biome.SpawnsCoralVariantZombieNautilus.Entries.Contains(biome.Id);
     }
 
     // Vanilla's zombie nautilus breathes in water and out of it, and doesn't dry out.
