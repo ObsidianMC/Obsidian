@@ -27,7 +27,7 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
     private int dashTicks;
     private int pendingDashCharge = -1;
     private bool eyesInWater;
-    private bool underwaterForEquipment;
+    private bool underWater;
     private readonly WaterMovementSounds waterSounds;
 
     // This tick's move from out of the water, whose sound waits until the water it may have ended in was checked.
@@ -131,7 +131,19 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
             NautilusAi.SetAngerTarget(this, attacker);
     }
 
-    private protected override void OnTickStarted() => waterSounds.UpdateContact(Motion);
+    // Vanilla's getAmbientSound for both nautiluses: another sound while not under water.
+    protected internal override string? AmbientSound => underWater ? base.AmbientSound : $"{base.AmbientSound}_land";
+
+    private protected override void OnTickStarted()
+    {
+        waterSounds.UpdateContact(Motion);
+
+        // Vanilla's Entity.isUnderWater uses last tick's eyes and this tick's body water contact. The ambient sound,
+        // which comes next in the tick, already goes by it.
+        var inWater = InWater;
+        underWater = eyesInWater && inWater;
+        eyesInWater = inWater && EyesInWater();
+    }
 
     // A ridden nautilus and one without a brain take their controls' acceleration.
     protected override VectorD Travel()
@@ -203,7 +215,7 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
         if (slot != EquipmentSlot.Saddle)
             return base.GetEquipSound(slot, item);
 
-        return underwaterForEquipment
+        return underWater
             ? "minecraft:item.nautilus_saddle_underwater_equip"
             : "minecraft:item.nautilus_saddle_equip";
     }
@@ -238,11 +250,6 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
 
     protected override async ValueTask TickMobAsync()
     {
-        // Vanilla's Entity.isUnderWater uses last tick's eyes and this tick's body water contact.
-        var inWater = InWater;
-        underwaterForEquipment = eyesInWater && inWater;
-        eyesInWater = inWater && EyesInWater();
-
         await base.TickMobAsync();
         if (dashCooldown > 0 && --dashCooldown == 0)
             PlayMobSound("dash_ready");
