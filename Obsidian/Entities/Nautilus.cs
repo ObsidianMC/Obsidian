@@ -121,13 +121,14 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
     // when it has none, is 8 blocks or more outside it, or its radius changed, as it does with a saddle.
     private void UpdateHome()
     {
-        if (Owner == Guid.Empty || LeashHolder is not null || Rider is not null)
+        if (Owner == Guid.Empty || LeashHolder is not null || Passengers.Count > 0)
             return;
 
         var radius = !IsBaby && GetEquipment(EquipmentSlot.Saddle).IsAir ? 32 : 16;
         var block = (Vector)Position.Floor();
         var reach = radius + 8;
-        if (HomeRadius != radius || (HomePosition - block).MagnitudeSquared() >= reach * reach)
+        VectorD fromHome = HomePosition - block;
+        if (HomeRadius != radius || fromHome.MagnitudeSquared() >= reach * reach)
             SetHomeTo(block, radius);
     }
 
