@@ -539,6 +539,44 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     }
 
     /// <summary>
+    /// Probes a cell as vanilla's <c>PathNavigation.createPath</c> does for a jump or a ram.
+    /// A found path records its destination and reach without installing a route.
+    /// </summary>
+    internal MobPath? ProbePath(Vector to, int reach)
+    {
+        if (mob is null || mob.Position.Y < mob.Level.DimensionType.Element.MinY || !CanUpdatePath())
+            return null;
+
+        var level = mob.Level;
+        var cell = NavigationTarget((VectorD)to);
+        long version;
+        lock (completionGate)
+        {
+            if (cell is not null && cell == targetCell && path is not null && nextNode < path.Nodes.Count)
+                return path;
+
+            version = requestVersion;
+        }
+
+        // Path costs may call a plugin's path rules, so the search runs outside the navigation lock.
+        var found = SearchCell(cell, reach);
+        if (found is null)
+            return null;
+
+        lock (completionGate)
+        {
+            if (version == requestVersion && ReferenceEquals(level, mob.Level))
+            {
+                targetCell = cell;
+                this.reach = reach;
+                ResetStuckTimeoutLocked();
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
     /// Finds a path from the mob to <paramref name="to"/> for a goal deciding whether it can start, like vanilla's
     /// <c>createPath</c> in <c>canUse</c>. If the goal starts navigating there, this tick's navigation uses the path rather
     /// than finding it again.

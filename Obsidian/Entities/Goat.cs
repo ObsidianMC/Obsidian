@@ -39,7 +39,18 @@ public sealed partial class Goat : FarmAnimal, ILongJumpMob
 
     internal override int MaxHeadYawOffset => 15;
 
-    internal override float EyeHeight => IsBaby && Pose != Pose.LongJumper ? 0.59375f * AttributeScale : base.EyeHeight;
+    internal override float EyeHeight
+    {
+        get
+        {
+            // The long-jump pose scales the standing dimensions' eye height independently of the hitbox height.
+            var eyeHeight = IsBaby ? 0.59375f : 1.3f * 0.85f;
+            if (Pose == Pose.LongJumper)
+                eyeHeight *= JumpPoseScale;
+
+            return eyeHeight * AttributeScale;
+        }
+    }
 
     public override EntityDimension Dimension
     {

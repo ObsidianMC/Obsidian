@@ -125,7 +125,7 @@ internal sealed class PrepareGoatRamBehavior() : TimedBehavior(
         var goatCell = goat.Position.Floor();
         foreach (var cell in endpoints.OrderBy(cell => ((VectorD)cell - goatCell).MagnitudeSquared()))
         {
-            if (goat.NavigationBackend.FindPath((VectorD)cell, reach: 0) is { ReachedTarget: true })
+            if (goat.NavigationBackend.ProbePath(cell, reach: 0) is { ReachedTarget: true })
                 return new RunUp(target, victimCell, cell);
         }
         return null;

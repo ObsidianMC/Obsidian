@@ -132,10 +132,10 @@ internal static class LongJumpFlight
     internal static void PlaySound(in BrainContext context, string sound, float volume = 1, float pitch = 1)
     {
         var mob = context.Mob;
-        var packet = new SoundPacket
+        var packet = new SoundEntityPacket
         {
             SoundLocation = sound,
-            SoundPosition = new SoundPosition(mob.Position.X, mob.Position.Y, mob.Position.Z),
+            EntityId = mob.EntityId,
             Category = SoundCategory.Neutral,
             Volume = volume,
             Pitch = pitch,

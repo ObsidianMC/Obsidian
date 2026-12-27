@@ -169,7 +169,7 @@ internal class LongJumpSearchBehavior(
                 continue;
 
             context.Memories.Set(VanillaMemories.LookTarget, new PositionTarget.Block(cell));
-            if (mob.NavigationBackend.FindPath((VectorD)cell, reach: 0) is { ReachedTarget: true })
+            if (mob.NavigationBackend.ProbePath(cell, reach: 0) is { ReachedTarget: true })
                 continue;
 
             this.launch = vector;
