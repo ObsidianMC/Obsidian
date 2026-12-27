@@ -35,9 +35,15 @@ These parts are Obsidian's own, or no capture covers them:
   gives a group two variants to share and makes some members babies). Buckets don't keep the hunting cooldown; vanilla
   saves it as `HuntingCooldown`.
 - **Old saves lose their timers.** The `ObsidianPlayDead`, `ObsidianHuntingCooldown` and `ObsidianDryTicks` tags are no
-  longer read or written. The brain's memories and `Air` are saved as vanilla saves them.
-- **The play-dead goal is gone.** A plugin that looked up, removed or replaced `minecraft:axolotl_play_dead` through
-  `IGoalSet` no longer finds it: the brain's play-dead activity took its place.
+  longer read; an old save's stay in it, unread. The brain's memories and `Air` are saved as vanilla saves them. An old
+  save's `Air` was at most 300 and is now the axolotl's whole air supply, so one saved out of water dries out about 320
+  ticks after loading unless it reaches water or rain first, which fills it to 6000.
+- **Its goals are gone.** A plugin that looked up, removed or replaced `minecraft:axolotl_play_dead`, or the axolotl's
+  `minecraft:melee_attack`, `minecraft:seek_water` or target goals, through `IGoalSet` no longer finds them: the
+  brain's activities took their place, and a plugin can't remove or replace the brain's own behaviours.
+- **Who is thanked after a death no hit caused.** The player thanked is the one whose hit the dead target last took.
+  `/kill` ends a mob without a hit, so a player who hit the target in the 40 ticks before it is thanked; vanilla's
+  `/kill` is itself the last damage and thanks nobody.
 - **A plugin that keeps its target.** Starting to play dead drops the target through the cancellable target event. If a
   handler cancels that, the axolotl keeps the target and fights on afterwards. A player is thanked only once the target
   was dropped.
