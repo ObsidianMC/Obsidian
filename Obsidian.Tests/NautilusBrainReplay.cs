@@ -1152,10 +1152,11 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
         Dictionary<int, Hearing> heardFrom,
         VectorD listener)
     {
-        // A mob's equip sound is played where the mob is rather than from it.
+        // A mob's equip sound is played where the mob is rather than from it. The packet holds that position in
+        // eighths of a block.
         if (packet is SoundPacket at)
         {
-            var position = new VectorD(at.SoundPosition.X, at.SoundPosition.Y, at.SoundPosition.Z);
+            var position = new VectorD(at.SoundPosition.X, at.SoundPosition.Y, at.SoundPosition.Z) / 8;
             return InHearingRange(position, listener, at.Volume)
                 ? Sound(at.SoundLocation, at.Volume, at.Pitch, at.Seed)
                 : null;
