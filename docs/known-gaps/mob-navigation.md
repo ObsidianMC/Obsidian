@@ -95,7 +95,7 @@ The following boundaries remain:
 
 Entity-following callers were audited without changing their goal cadence: `TemptGoal`, `FollowParentGoal`,
 `BreedGoal`, `BlazeAttackGoal`, `BreezeAttackGoal`, `CatFollowOwnerGoal`, `LlamaSpitGoal`, `DrownedTridentGoal`,
-`FollowSchoolGoal`, `NautilusFollowOwnerGoal`, `ParrotFollowGoal`, `PiglinCrossbowGoal`, `PillagerCrossbowGoal`,
+`FollowSchoolGoal`, `ParrotFollowGoal`, `PiglinCrossbowGoal`, `PillagerCrossbowGoal`,
 `BowAttackGoal`, `SkeletonHorseRiderGoal`, `SnowGolemAttackGoal`, `TraderLlamaFollowGoal`, `WitchThrowPotionGoal`
 and `WolfFollowOwnerGoal` already request fresh movement from their ticks or their existing path timers.
 `NavigationGoal` sends entity requests through the internal snapshot entry point; `MeleeAttackGoal` also supplies
