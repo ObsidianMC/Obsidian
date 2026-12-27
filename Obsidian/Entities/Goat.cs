@@ -1,44 +1,130 @@
 using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
+using Obsidian.Entities.AI.Brain;
+using Obsidian.Entities.Factories;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
+using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
 
 [MinecraftEntity("minecraft:goat")]
-public sealed partial class Goat : FarmAnimal
+public sealed partial class Goat : FarmAnimal, ILongJumpMob
 {
-    // Vanilla's Goat.getMaxHeadYRot.
+    private const float JumpPoseScale = 0.7f;
+    private const string AttackDamageAttribute = "minecraft:attack_damage";
+
+    public Goat()
+    {
+        Type = EntityType.Goat;
+        SetPathfindingMalus(PathType.POWDER_SNOW, -1);
+        SetPathfindingMalus(PathType.ON_TOP_OF_POWDER_SNOW, -1);
+    }
+
+    public bool Screaming { get; internal set; }
+
+    public bool HasLeftHorn { get; internal set; } = true;
+
+    public bool HasRightHorn { get; internal set; } = true;
+
+    internal bool DiscardJumpFriction { get; private set; }
+
+    protected override string? SoundName => Screaming ? "goat.screaming" : "goat";
+
+    protected override float SafeFallDistance => 10;
+
     internal override int MaxHeadYawOffset => 15;
 
-    private int ramCooldown = 600;
-    private int longJumpCooldown = 600;
-    private IEntity? ramTarget;
-    private VectorD ramDestination;
-    private int ramTicks;
-    public Goat() => Type = EntityType.Goat;
-    public bool Screaming { get; internal set; }
-    public bool HasLeftHorn { get; internal set; } = true;
-    public bool HasRightHorn { get; internal set; } = true;
-    protected override string? SoundName => Screaming ? "goat.screaming" : "goat";
-    protected override float SafeFallDistance => 10;
+    internal override float EyeHeight => IsBaby && Pose != Pose.LongJumper ? 0.59375f * AttributeScale : base.EyeHeight;
+
+    public override EntityDimension Dimension
+    {
+        get => Pose == Pose.LongJumper ? this.JumpDimensions : ScaleDimensions(0.9f, 1.3f);
+        protected set => base.Dimension = value;
+    }
+
+    private EntityDimension JumpDimensions => ScaleDimensions(0.9f * JumpPoseScale, 1.3f * JumpPoseScale);
+
+    EntityDimension ILongJumpMob.JumpDimensions => this.JumpDimensions;
+
+    void ILongJumpMob.SetJumpFriction(bool discard) => this.DiscardJumpFriction = discard;
+
+    void ILongJumpMob.SetJumpPose(bool jumping)
+    {
+        this.Pose = jumping ? Pose.LongJumper : Pose.Standing;
+        this.BoundingBox = this.Dimension.CreateBBFromPosition(this.Position);
+        this.SynchronizeMetadata();
+    }
+
+    protected override VectorD Travel() => this.DiscardJumpFriction
+        ? LongJumpFlight.Travel(this)
+        : base.Travel();
+
+    protected override void ConfigureAi(IAiBuilder ai)
+    {
+        NavigationBackend.CanFloat = true;
+        Brain = GoatAi.CreateBrain(this);
+    }
+
+    private protected override void UpdateBrainActivity(MobBrain brain) => GoatAi.UpdateActivity(brain);
+
+    internal bool IsFood(ItemStack? stack) => CanEat(stack);
+
+    internal string GoatSound(string kind) => $"minecraft:entity.{SoundName}.{kind}";
+
+    private protected override void AgeBoundaryReached()
+    {
+        base.AgeBoundaryReached();
+        this.RefreshAttackDamage();
+        this.BoundingBox = this.Dimension.CreateBBFromPosition(this.Position);
+    }
+
+    private void RefreshAttackDamage() => TryUpdateAttribute(AttackDamageAttribute, IsBaby ? 1 : 2);
 
     protected override void FinalizeSpawn()
     {
-        Screaming = Random.NextSingle() < 0.02f;
-        ramCooldown = Screaming ? Random.Next(100, 301) : Random.Next(600, 6001);
-        longJumpCooldown = Random.Next(600, 1201);
+        if (Level is not AbstractLevel level)
+            return;
+
+        var random = level.GrowthRandom;
+        lock (random)
+        {
+            GoatAi.InitializeCooldowns(this, random);
+            Screaming = random.NextDouble() < 0.02;
+            if (!IsBaby && random.NextFloat() < 0.1f)
+            {
+                var removeLeft = random.NextBoolean();
+                HasLeftHorn = !removeLeft;
+                HasRightHorn = removeLeft;
+            }
+        }
+
+        this.RefreshAttackDamage();
+        FinalizeMobSpawnFromLevel(random);
     }
 
     protected override IEntity CreateOffspring(Animal mate)
     {
-        var child = (Goat)base.CreateOffspring(mate);
-        child.Screaming = Random.Next(2) == 0 ? Screaming : ((Goat)mate).Screaming;
-        if (Random.NextSingle() < 0.02f)
-            child.Screaming = true;
-        child.SynchronizeMetadata();
-        return child;
+        var child = (Goat)EntitySpawner.Create(EntityType.Goat, Level);
+        child.EntityId = Server.GetNextEntityId();
+        child.Position = Position;
+        child.IsBaby = true;
+        child.InitializeAi(false);
+
+        if (Level is AbstractLevel level)
+        {
+            var random = level.GrowthRandom;
+            lock (random)
+            {
+                GoatAi.InitializeCooldowns(child, random);
+                var parent = random.NextBoolean() ? this : (Goat)mate;
+                child.Screaming = parent.Screaming || random.NextDouble() < 0.02;
+            }
+        }
+
+        child.PersistenceRequired = true;
+        return Level.SpawnEntity(child);
     }
 
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
@@ -62,105 +148,6 @@ public sealed partial class Goat : FarmAnimal
         return await base.InteractAsync(player, hand);
     }
 
-    protected override void ConfigureAi(IAiBuilder ai)
-    {
-        base.ConfigureAi(ai);
-        // Vanilla's Goat constructor sets canFloat.
-        ((Navigator)Navigator!).CanFloat = true;
-        ai.Goals.Add(1, "minecraft:goat_ram", new GoatRamGoal(this));
-    }
-
-    internal bool StartRam()
-    {
-        if (ramCooldown > 0 || InWater || IsBaby || !MovementFlags.HasFlag(MovementFlags.OnGround))
-            return false;
-        ramTarget = GetEntitiesNear(8).FirstOrDefault(entity => entity.Type != Type && IsValidTarget(entity) && CanSee(entity));
-        if (ramTarget == null)
-            return false;
-        ramDestination = ramTarget.Position;
-        ramTicks = 40;
-        SendEntityEvent(58);
-        return true;
-    }
-
-    internal bool IsRamming => ramTicks > 0 && ramTarget is { Health: > 0 } && ramTarget.Level == Level;
-
-    internal async ValueTask RamAsync()
-    {
-        ((Navigator)Navigator!).Stop();
-        if (--ramTicks > 20)
-        {
-            LookControl.LookAt(ramDestination);
-            return;
-        }
-        var delta = ramDestination - Position;
-        delta.Y = 0;
-        if (delta.Magnitude > 0.01f)
-            Motion = delta / delta.Magnitude * 0.6f + new VectorD(0, Motion.Y, 0);
-        if (ramTarget != null && IsWithinMeleeRange(ramTarget))
-        {
-            await ramTarget.DamageAsync(this, 2);
-            var away = ramTarget.Position - Position;
-            away.Y = 0;
-            if (away.Magnitude > 0.01f && ramTarget is Entity victim)
-            {
-                victim.Motion += away / away.Magnitude * 1.5f + new VectorD(0, 0.2f, 0);
-                PacketBroadcaster.QueuePacketToLevelInRange(Level, victim.Position, new Obsidian.Net.Packets.Play.Clientbound.SetEntityMotionPacket
-                { EntityId = victim.EntityId, Velocity = new Velocity(victim.Motion.X, victim.Motion.Y, victim.Motion.Z) });
-            }
-            ramTicks = 0;
-            PlayMobSound("ram_impact");
-        }
-        else if (MovementFlags.HasFlag(MovementFlags.HorizontalCollision))
-        {
-            var hit = Terrain.GetBlock((Vector)(Position + (delta.Magnitude > 0.01f ? delta / delta.Magnitude : VectorD.Zero)).Floor());
-            if ((HasLeftHorn || HasRightHorn) && hit != null && TagsRegistry.Block.SnapsGoatHorn.Entries.Contains(hit.RegistryId))
-            {
-                if (HasLeftHorn)
-                    HasLeftHorn = false;
-                else
-                    HasRightHorn = false;
-                var horn = ItemsRegistry.GetSingleItem(ItemsRegistry.GoatHorn);
-                string[] instruments = ["ponder", "sing", "seek", "feel", "admire", "call", "yearn", "dream"];
-                var instrumentName = $"minecraft:{instruments[Random.Next(4) + (Screaming ? 4 : 0)]}";
-                var instrument = InstrumentsRegistry.All.FirstOrDefault(entry => entry.Identifier == instrumentName);
-                if (instrument != null)
-                    horn[DataComponentType.Instrument] = Obsidian.API.Inventory.DataComponents.ComponentBuilder.Instrument with { Value = instrument.ToInstrumentData() };
-                DropItem(horn);
-                SynchronizeMetadata();
-                PlayMobSound("horn_break");
-            }
-            ramTicks = 0;
-        }
-    }
-
-    internal void FinishRam()
-    {
-        ramTicks = 0;
-        ramTarget = null;
-        ramCooldown = Screaming ? Random.Next(100, 301) : Random.Next(600, 6001);
-        SendEntityEvent(59);
-    }
-
-    protected override async ValueTask TickMobAsync()
-    {
-        await base.TickMobAsync();
-        if (MobBitMask.HasFlag(MobBitmask.NoAi))
-            return;
-        if (ramCooldown > 0)
-            ramCooldown--;
-        if (--longJumpCooldown <= 0 && !IsRamming && !InWater && MovementFlags.HasFlag(MovementFlags.OnGround))
-        {
-            var landing = RandomPosition.Find(this, 5);
-            if (landing is VectorD target && (target - Position).MagnitudeSquared() > 4)
-            {
-                var delta = target - Position;
-                Motion = new VectorD(delta.X / 20, 0.9f, delta.Z / 20);
-                PlayMobSound("long_jump");
-            }
-            longJumpCooldown = Random.Next(600, 1201);
-        }
-    }
 
     public override void Write(INetStreamWriter writer)
     {
@@ -168,9 +155,9 @@ public sealed partial class Goat : FarmAnimal
         writer.WriteEntityMetadataType(AgeableMetadataCount, EntityMetadataType.Boolean);
         writer.WriteBoolean(Screaming);
         writer.WriteEntityMetadataType(AgeableMetadataCount + 1, EntityMetadataType.Boolean);
-        writer.WriteBoolean(!IsBaby && HasLeftHorn);
+        writer.WriteBoolean(HasLeftHorn);
         writer.WriteEntityMetadataType(AgeableMetadataCount + 2, EntityMetadataType.Boolean);
-        writer.WriteBoolean(!IsBaby && HasRightHorn);
+        writer.WriteBoolean(HasRightHorn);
     }
 
     protected override void WriteAdditionalSave(INbtWriter writer)
@@ -178,8 +165,6 @@ public sealed partial class Goat : FarmAnimal
         writer.WriteBool("IsScreamingGoat", Screaming);
         writer.WriteBool("HasLeftHorn", HasLeftHorn);
         writer.WriteBool("HasRightHorn", HasRightHorn);
-        writer.WriteInt("ObsidianRamCooldown", ramCooldown);
-        writer.WriteInt("ObsidianLongJumpCooldown", longJumpCooldown);
     }
 
     protected override void ReadAdditionalSave(NbtCompound tag)
@@ -187,22 +172,17 @@ public sealed partial class Goat : FarmAnimal
         Screaming = tag.TryGetBool("IsScreamingGoat", out var screaming) && screaming;
         HasLeftHorn = !tag.TryGetBool("HasLeftHorn", out var left) || left;
         HasRightHorn = !tag.TryGetBool("HasRightHorn", out var right) || right;
-        ramCooldown = Math.Clamp((tag.TryGetNumber<int>("ObsidianRamCooldown", out var savedObsidianRamCooldown) ? savedObsidianRamCooldown : 0), 0, 6000);
-        longJumpCooldown = Math.Clamp((tag.TryGetNumber<int>("ObsidianLongJumpCooldown", out var savedObsidianLongJumpCooldown) ? savedObsidianLongJumpCooldown : 0), 0, 1200);
-    }
-}
 
-internal sealed class GoatRamGoal(Goat goat) : Goal
-{
-    public override GoalControls Controls => GoalControls.Move | GoalControls.Look | GoalControls.Jump;
-    public override bool TickEveryTick => true;
-    public override bool CanStart() => goat.StartRam();
-    public override bool CanContinue() => goat.IsRamming;
-    public override ValueTask StartAsync()
-    {
-        ((Navigator)goat.Navigator!).Stop();
-        return default;
+        if (!MemoryStore.Has(VanillaMemories.RamCooldownTicks)
+            && tag.TryGetNumber<int>("ObsidianRamCooldown", out var ram))
+        {
+            MemoryStore.Set(VanillaMemories.RamCooldownTicks, Math.Clamp(ram, 0, 6000));
+        }
+
+        if (!MemoryStore.Has(VanillaMemories.LongJumpCoolingDown)
+            && tag.TryGetNumber<int>("ObsidianLongJumpCooldown", out var jump))
+        {
+            MemoryStore.Set(VanillaMemories.LongJumpCoolingDown, Math.Clamp(jump, 0, 1200));
+        }
     }
-    public override ValueTask TickAsync() => goat.RamAsync();
-    public override void Stop() => goat.FinishRam();
 }
