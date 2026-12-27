@@ -144,6 +144,39 @@ public sealed class CreakingMobTargetEvents
         Assert.Equal(1, Sounds(player, "deactivate"));
     }
 
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task ACancelledForgettingIsNotAskedForAgainByItsFight()
+    {
+        await using var context = CreateServer("kept-fighting");
+        var (creaking, player) = SpawnWatched(context);
+        await TickUntilAsync(creaking, () => creaking.Active);
+
+        // Looked away from, it can move and its fight activity runs.
+        player.Yaw = -90;
+        await TickUntilAsync(creaking, () => creaking.Brain!.Activity == CreakingAi.Fight);
+        Assert.Same(player, creaking.Target);
+        var seen = new List<TargetReason>();
+        Handle(context, targeting =>
+        {
+            seen.Add(targeting.Reason);
+            targeting.Cancel();
+            return ValueTask.CompletedTask;
+        });
+
+        // Going dormant and the fight both want a player it can't attack gone.
+        player.GameMode = GameMode.Creative;
+        await creaking.TickAsync();
+
+        Assert.Equal([TargetReason.Forgotten], seen);
+        Assert.True(creaking.Active);
+        Assert.Same(player, creaking.Target);
+
+        await creaking.TickAsync();
+
+        Assert.Equal([TargetReason.Forgotten, TargetReason.Forgotten], seen);
+        Assert.Same(player, creaking.Target);
+    }
+
     [Theory(Timeout = TestServerFactory.TestTimeout)]
     [InlineData(TargetReason.Provoked, "nothing")]
     [InlineData(TargetReason.Provoked, "removed")]

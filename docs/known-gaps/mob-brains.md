@@ -61,12 +61,9 @@ and the brain running under a passenger but skipped while a player steers. What'
   brain's change is dropped if anything else changed the target meanwhile, such as the handler setting another one. A
   target set any other way (a plugin, a target goal) never expires, and any change of target ends a time to live the
   brain gave the old one; a target an interrupted goal dropped keeps its time if it comes back. A goal that sets the
-  target makes it permanent even when it picks the one that was just dropped, since the goal now owns it. A brain asks
-  to forget a target once a tick, but a target goal's own clear is a separate ask: on a brain mob with plugin target
-  goals, a handler that vetoes the goal's clear of a target whose time ran out the same tick sees `Forgotten` twice.
-  So may one that vetoes a creaking's as it goes dormant: the creaking asks before its AI step
-  (`Creaking.DeactivateAsync`), outside the brain's tick, and its fight activity, if it's running that tick, then asks
-  to forget the same target.
+  target makes it permanent even when it picks the one that was just dropped, since the goal now owns it. A handler that
+  cancels a `Forgotten` clear keeps the target for the rest of the mob's tick: the brain, the goals and the species
+  don't ask again about it until the next tick (`Mob.ChangeTargetAsync`).
 - **The player sensor's attackable memories follow vanilla for every brain mob.** `NearestPlayersSensor` fills the
   attackable-player memories through vanilla's `Sensor.isEntityAttackable`, which leaves out players on peaceful,
   invulnerable ones and teammates. Vanilla 26.3 captures for the tadpole and baby happy ghast record a visible
