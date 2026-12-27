@@ -21,13 +21,18 @@ public sealed partial class ZombieNautilus : Nautilus
     // conditions share the highest priority, which is only ever one, but still draws for it from the level's random.
     protected override void FinalizeSpawn()
     {
-        if (Level is AbstractLevel level)
-        {
-            Variant = SpawnsWarm(level) ? 1 : 0;
-            level.GrowthRandom.NextInt(1);
-        }
+        if (Level is not AbstractLevel level)
+            return;
 
-        base.FinalizeSpawn();
+        Variant = SpawnsWarm(level) ? 1 : 0;
+
+        // Held through the base's draws too, so no other thread's come between them.
+        var random = level.GrowthRandom;
+        lock (random)
+        {
+            random.NextInt(1);
+            base.FinalizeSpawn();
+        }
     }
 
     private bool SpawnsWarm(AbstractLevel level)

@@ -83,8 +83,12 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
         if (Level is not AbstractLevel level)
             return;
 
-        NautilusAi.InitMemories(this, level.GrowthRandom);
-        FinalizeMobSpawnFromLevel(level.GrowthRandom);
+        var random = level.GrowthRandom;
+        lock (random)
+        {
+            NautilusAi.InitMemories(this, random);
+            FinalizeMobSpawnFromLevel(random);
+        }
     }
 
     // Vanilla's Nautilus.getBreedOffspring: a tame parent's child has its owner. It isn't finalized as a spawn is, so it
