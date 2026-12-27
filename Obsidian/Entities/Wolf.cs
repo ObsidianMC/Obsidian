@@ -160,7 +160,8 @@ public sealed partial class Wolf : Animal
         if (AngerTicks > 0 && --AngerTicks == 0)
         {
             // Its anger ran out: cancelled, the wolf keeps its target and stays aggressive. An untamed wolf's
-            // retaliate goal then stops with its anger, and that stop's clear raises the event again.
+            // retaliate goal then stops with its anger; that stop's clear raises the event again only in a later tick,
+            // as a mob asks about a target once a tick.
             if (await ForgetTargetAsync())
             {
                 AngryAt = Guid.Empty;

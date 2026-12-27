@@ -957,8 +957,9 @@ public partial class Mob : IMob
             return false;
         }
 
-        // The clear went through, so the same target taken up again this tick is a new one to ask about.
-        if (forgets)
+        // The remembered target goes, by this clear or by any other change such as a plugin's own, so the same target
+        // taken up again this tick is a new one to ask about.
+        if (ReferenceEquals(previous, askedToForget))
             askedToForget = null;
 
         SetAttackTarget(target, timeToLive);

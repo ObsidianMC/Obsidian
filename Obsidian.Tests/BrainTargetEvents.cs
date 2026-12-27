@@ -174,6 +174,39 @@ public sealed class BrainTargetEvents
         Assert.Same(pig, zoglin.Target);
     }
 
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task ATargetAHandlerClearedAndTookAgainIsAskedAboutAgain()
+    {
+        await using var context = CreateServer("retaken-target");
+        var zoglin = Spawn(context, EntityType.Zoglin, 0);
+        var pig = Spawn(context, EntityType.Pig, 4);
+        zoglin.Brain = new MobBrain(zoglin, [], [Idle(CombatBehaviors.StopAttackingIfTargetInvalid())]);
+        var goal = new HoldingGoal(zoglin);
+        zoglin.TargetGoals.Add(1, "test:holding", goal);
+        await zoglin.TargetGoals.TickAsync();
+        Assert.True(await zoglin.TryChangeTargetAsync(pig, TargetReason.Custom, zoglin.TargetRevision, 0));
+        var seen = new List<TargetReason>();
+        Handle(context, async targeting =>
+        {
+            seen.Add(targeting.Reason);
+            if (seen.Count > 1)
+                return;
+
+            // Asked the first time, the handler clears the target itself and gives it back; the target then dies.
+            await zoglin.SetTargetAsync(null, TargetReason.Forgotten);
+            await zoglin.SetTargetAsync(pig, TargetReason.Custom);
+            pig.Health = 0;
+        });
+
+        goal.Holds = false;
+        await zoglin.TickAsync();
+
+        // The first ask is out of date once the handler changed the target; the dead one is a new target to drop.
+        Assert.Equal(
+            [TargetReason.Forgotten, TargetReason.Forgotten, TargetReason.Custom, TargetReason.Forgotten], seen);
+        Assert.Null(zoglin.Target);
+    }
+
     [Theory(Timeout = TestServerFactory.TestTimeout)]
     [InlineData(true)]
     [InlineData(false)]
