@@ -27,6 +27,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -80,12 +81,14 @@ public final class MobAiTickFixtures {
                 }
                 if (root.has("brainMobScenarios")) {
                     for (var entry : root.getAsJsonArray("brainMobScenarios")) {
-                        BrainMobTicks.capture(level, root, entry.getAsJsonObject());
+                        var input = entry.getAsJsonObject();
+                        withDifficulty(level, input, () -> BrainMobTicks.capture(level, root, input));
                     }
                 }
                 if (root.has("worldMobScenarios")) {
                     for (var entry : root.getAsJsonArray("worldMobScenarios")) {
-                        WorldMobTicks.capture(level, root, entry.getAsJsonObject());
+                        var input = entry.getAsJsonObject();
+                        withDifficulty(level, input, () -> WorldMobTicks.capture(level, root, input));
                     }
                 }
             }).join();
@@ -761,6 +764,21 @@ public final class MobAiTickFixtures {
         }
     }
 
+    private static void withDifficulty(ServerLevel level, JsonObject input, Runnable capture) {
+        if (!input.has("difficulty")) {
+            capture.run();
+            return;
+        }
+
+        var original = level.getDifficulty();
+        server.setDifficulty(Difficulty.byName(input.get("difficulty").getAsString()), true);
+        try {
+            capture.run();
+        } finally {
+            server.setDifficulty(original, true);
+        }
+    }
+
     /**
      * Native whole-mob ticks of a brain mob in a pool of water. Unlike the goal scenarios, the mob's random is seeded
      * as if before construction: the capture replaces it, then makes the constructor's draws again in the
@@ -779,6 +797,7 @@ public final class MobAiTickFixtures {
 
         static void capture(ServerLevel level, JsonObject root, JsonObject input) {
             System.out.println("Capturing brain mob ticks: " + input.get("name").getAsString());
+            var observed = withAttackablePlayers(input, OBSERVED);
             buildPool(level);
             var type = BuiltInRegistries.ENTITY_TYPE.getValue(
                 Identifier.parse("minecraft:" + input.get("mob").getAsString()));
@@ -821,6 +840,10 @@ public final class MobAiTickFixtures {
             player.setXRot(0);
             level.addNewPlayer(player);
             server.getPlayerList().getPlayers().add(player);
+            var players = java.util.List.of(player);
+            if (input.has("team")) {
+                WorldMobTicks.joinTeam(level, mob, players, input.getAsJsonObject("team"));
+            }
 
             var soundRandom = new TickRandom(root.get("soundSeed").getAsLong());
             set(level, "soundSeedGenerator", soundRandom);
@@ -845,7 +868,7 @@ public final class MobAiTickFixtures {
                         saved = save(mob.getBrain());
                         var packed = Brain.Packed.CODEC.parse(NbtOps.INSTANCE, pack(mob.getBrain())).getOrThrow();
                         rebuildBrain(mob, packed);
-                    } else {
+                    } else if (!WorldMobTicks.actOnPlayer(players, action)) {
                         act(level, mob, player, kind);
                     }
                 }
@@ -853,7 +876,7 @@ public final class MobAiTickFixtures {
                 mob.commonTick();
                 mob.tick();
                 var row = observe(mob, player);
-                row.add("brain", observeBrain(mob.getBrain(), OBSERVED));
+                row.add("brain", observeBrain(mob.getBrain(), observed));
                 row.addProperty("tick", tick);
                 row.add("randomDraws", random.draws);
                 row.addProperty("nextRandom", random.peek());
@@ -871,6 +894,9 @@ public final class MobAiTickFixtures {
             server.getPlayerList().getPlayers().remove(player);
             set(level, "random", originalLevelRandom);
             mob.discard();
+            if (input.has("team")) {
+                level.getScoreboard().removePlayerTeam(level.getScoreboard().getPlayerTeam("herd"));
+            }
         }
 
         // A pool 25 blocks across and 6 deep, walled and floored with grass, open to the air above.
@@ -937,6 +963,18 @@ public final class MobAiTickFixtures {
 
         // The activity, the running behaviours named priority:activity:index in the brain's own order, and the
         // observed memories with their times to live.
+        static java.util.List<MemoryModuleType<?>> withAttackablePlayers(
+            JsonObject input, java.util.List<MemoryModuleType<?>> observed) {
+            if (!input.has("observeAttackablePlayers") || !input.get("observeAttackablePlayers").getAsBoolean()) {
+                return observed;
+            }
+
+            var extended = new ArrayList<>(observed);
+            extended.add(MemoryModuleType.NEAREST_VISIBLE_ATTACKABLE_PLAYER);
+            extended.add(MemoryModuleType.NEAREST_VISIBLE_ATTACKABLE_PLAYERS);
+            return extended;
+        }
+
         @SuppressWarnings("unchecked")
         static JsonObject observeBrain(Brain<?> brain, java.util.List<MemoryModuleType<?>> observed) {
             var row = new JsonObject();
@@ -1083,6 +1121,7 @@ public final class MobAiTickFixtures {
 
         static void capture(ServerLevel level, JsonObject root, JsonObject input) {
             System.out.println("Capturing world mob ticks: " + input.get("name").getAsString());
+            var ghastObserved = BrainMobTicks.withAttackablePlayers(input, GHAST_OBSERVED);
             buildArena(level, input.has("shallowWater") && input.get("shallowWater").getAsBoolean());
             buildBlocks(level, input);
             buildFills(level, input);
@@ -1253,7 +1292,7 @@ public final class MobAiTickFixtures {
                     row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), ARMADILLO_OBSERVED));
                     row.add("armadillo", observeArmadillo(mob));
                 } else if (mob instanceof HappyGhast) {
-                    row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), GHAST_OBSERVED));
+                    row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), ghastObserved));
                     row.add("ghast", observeGhast(mob));
                 } else if (mob instanceof net.minecraft.world.entity.monster.Zoglin) {
                     row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), ZOGLIN_OBSERVED));
