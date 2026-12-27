@@ -166,7 +166,8 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
 
     // Vanilla sends a mob's sound to the players within 16 blocks (more for a louder sound); Obsidian sends it to
     // every player in entity broadcast range. The replay keeps only the sounds of Obsidian's mobs that vanilla's
-    // rule would let the player hear, from where each mob was as the tick began, or where a positioned sound was played.
+    // rule would let the player hear, from where each mob was as the tick began, or where a positioned sound was
+    // played.
     private static readonly Exclusion SoundRange = new("mob sound range", "docs/known-gaps/camels.md");
 
     // A vanilla mob turns to the dying pose as it dies; Obsidian's keeps its pose. The pose of an actor dead in both is
@@ -582,10 +583,10 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
         }
 
         // A reload as the capture makes one, through the server's entity save and load: the nautilus is saved whole and
-        // its Brain compound compared with vanilla's. A new nautilus, given the scenario's random before it loads as the
-        // capture gives vanilla's, loads the save, which builds its brain again (drawing the sensor delays) and loads
-        // the saved memories; its own save's Brain compound is compared with vanilla's, and it takes the old nautilus's
-        // id and place in the level as a chunk load spawns it.
+        // its Brain compound compared with vanilla's. A new nautilus, given the scenario's random before it loads as
+        // the capture gives vanilla's, loads the save, which builds its brain again (drawing the sensor delays) and
+        // loads the saved memories; its own save's Brain compound is compared with vanilla's, and it takes the old
+        // nautilus's id and place in the level as a chunk load spawns it.
         private async Task ReloadAsync(JsonObject expected, string field)
         {
             var tag = Assert.IsType<NbtCompound>(EntityNbt.Save(this.nautilus));
@@ -716,7 +717,8 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
             }
         }
 
-        // The player pushes exclusion: blanks the X and Z of a touched player's motion, in vanilla's row and Obsidian's.
+        // The player pushes exclusion: blanks the X and Z of a touched player's motion, in vanilla's row and
+        // Obsidian's.
         private void DropPushedMotion(JsonObject row)
         {
             var rows = row["nautilus"]!["players"]!.AsArray();
@@ -791,7 +793,9 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
                 ["motion"] = Vector(player.Motion),
                 ["health"] = player.Health,
                 ["inWater"] = this.wetPlayers.Contains(player),
-                ["held"] = player.GetHeldItem() is { IsAir: false } item ? item.Holder.UnlocalizedName : "minecraft:air",
+                ["held"] = player.GetHeldItem() is { IsAir: false } item
+                    ? item.Holder.UnlocalizedName
+                    : "minecraft:air",
                 ["heldCount"] = player.GetHeldItem() is { IsAir: false } stack ? stack.Count : 0,
                 ["effects"] = Effects(player)
             })]),
@@ -800,7 +804,8 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
 
         // Obsidian doesn't track whether a player is in water, so this reads the block at its feet.
         private bool StandsInWater(Obsidian.Entities.Player player) =>
-            this.nautilus.Terrain.GetBlock((Vector)player.Position.Floor()) is IBlock block && FluidState.Of(block).IsWater;
+            this.nautilus.Terrain.GetBlock((Vector)player.Position.Floor()) is IBlock block
+            && FluidState.Of(block).IsWater;
 
         // Only a nautilus records its owner.
         private JsonObject ObserveActorState(Mob actor)
