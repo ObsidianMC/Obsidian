@@ -183,9 +183,13 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
     private static readonly Exclusion ActorSpawnDraws = new("fish spawn draws", "docs/known-gaps/axolotls.md");
 
     // A vanilla mob pushes a player it touches away from it; Obsidian's doesn't move a player. A push stays in the
-    // player's motion, so its X and Z are left out from the first tick a mob's box meets the player's. Its Y, and all
-    // of it until then, are compared.
-    private static readonly Exclusion PlayerPushes = new("player pushes", "docs/known-gaps/camels.md");
+    // player's motion, so its X and Z are left out from the first tick a mob's box meets the player's to the end of the
+    // scenario. That drops the horizontal knockback of every hit the player takes from then on too: vanilla also pushes
+    // on the tick of a hit, so even the change a hit makes to X and Z differs. The player's health and Y motion are
+    // compared on every tick, so a hit must still land on vanilla's tick, for vanilla's damage and vertical knockback.
+    private static readonly Exclusion PlayerPushes = new(
+        "X and Z motion of a player from a mob's first touch, hits' knockback included",
+        "docs/known-gaps/camels.md");
 
     private static readonly Exclusion[] Exclusions =
     [
