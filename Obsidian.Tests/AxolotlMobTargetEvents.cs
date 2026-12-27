@@ -54,6 +54,32 @@ public sealed class AxolotlMobTargetEvents
         }
     }
 
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task ATargetThatDiesAsTheAxolotlPlaysDeadIsForgottenOnceWhenAHandlerKeepsIt()
+    {
+        await using var context = TestServerFactory.CreateServer($"axolotl-target-{Guid.NewGuid():N}");
+        var (axolotl, prey) = SpawnInWater(context.World);
+        await axolotl.SetTargetAsync(prey, TargetReason.NearestTarget);
+        await axolotl.TickAsync();
+
+        var seen = new List<(TargetReason Reason, ILiving? Target)>();
+        context.EventDispatcher.RegisterEvent(null, (Func<MobTargetEventArgs, ValueTask>)(targeting =>
+        {
+            seen.Add((targeting.Reason, targeting.Target));
+            targeting.Cancel();
+            return ValueTask.CompletedTask;
+        }));
+
+        // The fight asks to forget the dead target within the brain's tick, the activity choice right after it.
+        prey.Health = 0;
+        axolotl.MemoryStore.Set(VanillaMemories.PlayDeadTicks, 50);
+        await axolotl.TickAsync();
+
+        Assert.True(axolotl.PlayingDead);
+        Assert.Equal([(TargetReason.Forgotten, null)], seen);
+        Assert.Same(prey, axolotl.Target);
+    }
+
     // A water-filled chunk with an axolotl and, out of its reach, a cod that holds still.
     private static (Axolotl Axolotl, Cod Prey) SpawnInWater(World world)
     {

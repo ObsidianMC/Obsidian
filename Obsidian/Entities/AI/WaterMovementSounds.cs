@@ -9,9 +9,13 @@ namespace Obsidian.Entities.AI;
 /// </summary>
 /// <param name="mob">The mob.</param>
 /// <param name="swim">The species' swim sound.</param>
-/// <param name="splash">The species' splash sound.</param>
+/// <param name="splash">The species' splash sound, for a slow entry; a fast one makes the generic splash.</param>
 internal sealed class WaterMovementSounds(Mob mob, string swim, string splash)
 {
+    // Vanilla's getSwimHighSpeedSplashSound, and the volume from which it replaces the species' splash.
+    private const string FastSplash = "minecraft:entity.generic.splash";
+    private const float FastSplashVolume = 0.25F;
+
     // Vanilla's moveDist and nextStep.
     private float distance;
     private float nextSound = 1;
@@ -64,7 +68,8 @@ internal sealed class WaterMovementSounds(Mob mob, string swim, string splash)
     // themselves: three doubles a bubble and two a drop.
     private void Splash(VectorD motion)
     {
-        Play(splash, WeightedSpeed(motion) * 0.2F);
+        var volume = WeightedSpeed(motion) * 0.2F;
+        Play(volume < FastSplashVolume ? splash : FastSplash, volume);
 
         var particles = (int)Math.Ceiling(1 + mob.Dimension.Width * 20);
         for (var draw = 0; draw < particles * 5; draw++)

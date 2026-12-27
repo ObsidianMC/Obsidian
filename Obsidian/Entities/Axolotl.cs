@@ -269,12 +269,15 @@ public sealed partial class Axolotl : FarmAnimal
 
     // The head of vanilla's Axolotl.hurtServer, which every hit reaches, whether or not it then hurts: one hit in three,
     // if it's hard or the axolotl is under half its health, makes it play dead, when an entity dealt it in water and it
-    // doesn't kill it. The draws are the mob's, taken before the other conditions.
+    // doesn't kill it. The draws are the mob's, taken before the other conditions, but not without AI.
     private protected override void OnHurtAttempted(IEntity? attacker, float amount)
     {
+        if (!AiEnabled)
+            return;
+
         var maxHealth = GetAttributeValue("minecraft:generic.max_health");
         var plays = Random.Next(3) == 0 && (Random.Next(3) < amount || Health / maxHealth < 0.5f);
-        if (plays && amount < Health && InWater && attacker is not null && !PlayingDead)
+        if (plays && amount < Health && TouchingWater && attacker is not null && !PlayingDead)
             MemoryStore.Set(VanillaMemories.PlayDeadTicks, PlayDeadDuration);
     }
 
@@ -289,20 +292,35 @@ public sealed partial class Axolotl : FarmAnimal
 
     /// <summary>
     /// Vanilla's <c>Axolotl.onStopAttacking</c>: once its target died, a player who struck the last blow and is near
-    /// gets Regeneration, added to what they have left up to two minutes, and loses Mining Fatigue.
+    /// gets Regeneration, added to what they have left up to two minutes, and loses Mining Fatigue. Spectators don't
+    /// count as near.
     /// </summary>
     internal void ThankHelper(ILiving target)
     {
         if (target is not Mob { Health: <= 0, RecentDamageSource.Attacker: PlayerBase player } || player.Level != Level)
             return;
 
-        if (!(BoundingBox + ThanksRange).Intersects(player.Dimension.CreateBBFromPosition(player.Position)))
+        if (player.GameMode == GameMode.Spectator)
+            return;
+
+        // Vanilla's AABB.intersects: boxes that only touch don't count, as they do for BoundingBox.Intersects.
+        var range = BoundingBox + ThanksRange;
+        var helper = player.Dimension.CreateBBFromPosition(player.Position);
+        var near = range.Min.X < helper.Max.X && range.Max.X > helper.Min.X
+            && range.Min.Y < helper.Max.Y && range.Max.Y > helper.Min.Y
+            && range.Min.Z < helper.Max.Z && range.Max.Z > helper.Min.Z;
+        if (!near)
             return;
 
         const int regeneration = (int)PotionEffect.Regeneration - 1;
         var left = player.ActivePotionEffects.TryGetValue(regeneration, out var active) ? active.CurrentDuration : 0;
         if (left is >= 0 and < MaxThanksTicks)
-            player.AddPotionEffect(regeneration, Math.Min(MaxThanksTicks, ThanksTicks + left));
+        {
+            player.AddPotionEffect(
+                regeneration,
+                Math.Min(MaxThanksTicks, ThanksTicks + left),
+                effect: EntityEffectFlags.ShowParticles | EntityEffectFlags.ShowIcon);
+        }
 
         player.RemovePotionEffect((int)PotionEffect.MiningFatigue - 1);
     }

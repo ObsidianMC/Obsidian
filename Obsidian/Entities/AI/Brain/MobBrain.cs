@@ -40,7 +40,8 @@ internal sealed partial class MobBrain : IMobBrain
 
     private BrainActivity defaultActivity = BrainActivity.Idle;
 
-    // The target this tick already asked to forget, so a vetoed clear isn't asked for again in the same tick.
+    // The target already asked to be forgotten since the last tick began, so a vetoed clear isn't asked for again in the
+    // same tick, nor by the activity choice that follows it.
     private ILiving? askedToForget;
 
     public MobBrain(Mob mob, IEnumerable<BrainSensor> sensors, IEnumerable<ActivityGraph> activities)
@@ -122,6 +123,7 @@ internal sealed partial class MobBrain : IMobBrain
     /// </returns>
     public async ValueTask<bool> TickAsync(long gameTime)
     {
+        this.askedToForget = null;
         this.ApplyPendingAdds();
 
         var context = new BrainContext(this.Mob, (AbstractLevel)this.Mob.Level, gameTime);
@@ -156,7 +158,6 @@ internal sealed partial class MobBrain : IMobBrain
         {
             this.running.Clear();
             this.deferred.Clear();
-            this.askedToForget = null;
         }
     }
 
@@ -176,8 +177,9 @@ internal sealed partial class MobBrain : IMobBrain
     /// <summary>
     /// Changes the mob's target from a behaviour, as vanilla's behaviours write the attack-target memory: through the
     /// mob's cancellable target path, right after the behaviour, before the brain goes on. It's dropped when anything
-    /// else changed the target since this call, such as the event's handler setting another one. A tick asks to forget
-    /// the same target once: if a handler cancels that, the mob keeps the target until the next tick asks again.
+    /// else changed the target since this call, such as the event's handler setting another one. A tick and the activity
+    /// choice after it ask to forget the same target once: if a handler cancels that, the mob keeps the target until the
+    /// next tick asks again.
     /// </summary>
     /// <param name="erasedOnChange">A memory to erase once the change went through; a dropped change leaves it.</param>
     public void ChangeTarget(ILiving? target, TargetReason reason, MemoryKey? erasedOnChange = null)

@@ -128,7 +128,10 @@ internal sealed class PlayDeadBehavior() : TimedBehavior(
     {
         context.Memories.Erase(VanillaMemories.WalkTarget);
         context.Memories.Erase(VanillaMemories.LookTarget);
-        context.Mob.AddPotionEffect((int)PotionEffect.Regeneration - 1, RegenerationTicks);
+        context.Mob.AddPotionEffect(
+            (int)PotionEffect.Regeneration - 1,
+            RegenerationTicks,
+            effect: EntityEffectFlags.ShowParticles | EntityEffectFlags.ShowIcon);
     }
 
     protected override bool CanContinue(in BrainContext context) =>

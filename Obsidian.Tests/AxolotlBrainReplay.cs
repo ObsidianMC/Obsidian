@@ -459,7 +459,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
             foreach (var mob in (List<Mob>)[.. this.order])
             {
                 if (this.puppets.Contains(mob))
-                    await this.TickPuppetAsync(mob, expected);
+                    await this.TickPuppetAsync(mob, expected, tick);
                 else if (!mob.IsRemoved)
                     await mob.TickAsync();
                 heardFrom[mob.EntityId] = heardFrom[mob.EntityId] with { After = mob.Position };
@@ -646,9 +646,10 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
         }
 
         // The live actors exclusion: a puppet's tick runs without AI or sounds of its own, then it bites if vanilla's
-        // row shows a hit on the axolotl since the axolotl's turn, and goes where vanilla's row has it. The sound draws
-        // left in vanilla's row are the puppet's own, as it ticks after the axolotl.
-        private async Task TickPuppetAsync(Mob puppet, JsonObject expected)
+        // row shows a hit on the axolotl since the axolotl's turn, and goes where vanilla's row has it. The bite takes
+        // what the axolotl's health fell by between vanilla's rows, as nothing else changes it on the captured bite's
+        // tick. The sound draws left in vanilla's row are the puppet's own, as it ticks after the axolotl.
+        private async Task TickPuppetAsync(Mob puppet, JsonObject expected, int tick)
         {
             if (!puppet.IsRemoved)
             {
@@ -660,7 +661,10 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
             var row = expected["axolotl"]!;
             var bitten = row["damageCooldown"]!.GetValue<int>() == 20 && this.axolotl.HurtCooldown < 20;
             if (bitten)
-                await HurtAsync(this.axolotl, puppet, this.axolotl.Health - expected["health"]!.GetValue<float>());
+            {
+                var healthBefore = input.GetProperty("observations")[tick - 2].GetProperty("health").GetSingle();
+                await HurtAsync(this.axolotl, puppet, healthBefore - expected["health"]!.GetValue<float>());
+            }
 
             var index = this.actors.IndexOf(puppet);
             puppet.Position = ReadVector(expected["actors"]![index]!["position"]!);

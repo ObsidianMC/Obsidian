@@ -36,13 +36,19 @@ These parts are Obsidian's own, or no capture covers them:
   saves it as `HuntingCooldown`.
 - **Old saves lose their timers.** The `ObsidianPlayDead`, `ObsidianHuntingCooldown` and `ObsidianDryTicks` tags are no
   longer read or written. The brain's memories and `Air` are saved as vanilla saves them.
+- **The play-dead goal is gone.** A plugin that looked up, removed or replaced `minecraft:axolotl_play_dead` through
+  `IGoalSet` no longer finds it: the brain's play-dead activity took its place.
 - **A plugin that keeps its target.** Starting to play dead drops the target through the cancellable target event. If a
   handler cancels that, the axolotl keeps the target and fights on afterwards. A player is thanked only once the target
   was dropped.
 - **Rules no scenario tells apart.** With each of these turned off, all 20 scenarios still pass:
   - a second hit doesn't restart playing dead, and a hit that would kill doesn't start it;
   - while it plays dead no other activity takes over;
-  - the 20-block range for thanking a player;
+  - the 20-block range for thanking a player, which a box that only touches it is out of, and that spectators get none;
+  - its Regeneration and the helper's show particles and an icon;
+  - coming into water fast makes the generic splash rather than the axolotl's own;
+  - a hit takes no play-dead draws without AI;
+  - whether a hit finds it in water is what its last tick found, not where it is, which differ as it crosses the shore;
   - breeding stops it picking a target, drops the one it has and ends playing dead;
   - it walks to what it looks at only when both are in water or both out of it;
   - its slower chase and follow speed on land;
