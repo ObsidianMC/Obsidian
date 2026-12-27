@@ -208,6 +208,10 @@ internal sealed partial class MobBrain : IMobBrain
     /// </summary>
     public void Defer(Func<ValueTask> work) => this.deferred.Enqueue(work);
 
+    // Ends the mob's brain step, after its activity choice and what that deferred: a brain that then stops ticking, as
+    // when a handler disabled the mob's AI, holds on to no former target.
+    internal void EndTick() => this.askedToForget = null;
+
     // Runs the deferred work, and returns whether the mob may go on with the tick it began in level. Only deferred work
     // can await a plugin, so without any the mob is as the tick last saw it. The mob runs what its activity choice
     // deferred, too.

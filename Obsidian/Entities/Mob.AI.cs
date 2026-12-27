@@ -1625,12 +1625,19 @@ public partial class Mob : IMob
     {
         if (Brain is MobBrain brain && BrainRuns)
         {
-            if (!await brain.TickAsync(Level.LevelData.GameTime))
-                return false;
+            try
+            {
+                if (!await brain.TickAsync(Level.LevelData.GameTime))
+                    return false;
 
-            UpdateBrainActivity(brain);
-            if (Level is AbstractLevel level && !await brain.RunDeferredAsync(level))
-                return false;
+                UpdateBrainActivity(brain);
+                if (Level is AbstractLevel level && !await brain.RunDeferredAsync(level))
+                    return false;
+            }
+            finally
+            {
+                brain.EndTick();
+            }
         }
         else if (!MemoryStore.IsEmpty)
         {
