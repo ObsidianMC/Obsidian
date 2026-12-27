@@ -175,8 +175,8 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
     private static readonly Exclusion DyingPose = new("dying pose", "docs/known-gaps/zoglins.md");
 
     // Obsidian's fish rolls its bone meal from its own random as it dies; vanilla's loot doesn't draw from the fish's,
-    // which stays one draw behind. A dead fish's random continuation is left out while vanilla's next draw is the last one
-    // Obsidian made, so any other difference in what a dying fish draws still shows.
+    // which stays one draw behind. A dead fish's random continuation is left out while vanilla's next draw is the last
+    // one Obsidian made, so any other difference in what a dying fish draws still shows.
     private static readonly Exclusion FishLootDraw = new("dead fish's bone meal draw", "docs/known-gaps/axolotls.md");
 
     // Vanilla plays a dying mob's death sound before it sends the death event; Obsidian sends the event first. When an
@@ -1056,8 +1056,9 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
         {
             ["goals"] = Goals(mob.ActionGoals),
             ["targetGoals"] = Goals(mob.TargetGoals),
-            // Vanilla's nautilus doesn't read its target from its brain, so its own is always null; Obsidian's target
-            // is the attack_target memory, which is compared.
+            // target, arrows, meleePathDelay and stillTimeout are literals, not read from Obsidian's mob: vanilla's
+            // rows always hold these values for this brain mob, which keeps its target in its brain and runs no goals.
+            // Obsidian's target is the attack_target memory, which is compared.
             ["target"] = null,
             ["navigation"] = new JsonObject
             {
