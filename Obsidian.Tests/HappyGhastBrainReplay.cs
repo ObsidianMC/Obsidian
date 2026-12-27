@@ -15,6 +15,7 @@ using Obsidian.API.AI;
 using Obsidian.API.ChunkData;
 using Obsidian.API.Registries;
 using Obsidian.API.World.Generator.RandomSources;
+using Obsidian.Commands;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
@@ -60,6 +61,13 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
         VanillaMemories.NearestVisibleAdult,
         VanillaMemories.Mobs,
         VanillaMemories.NearestVisiblePlayer,
+    ];
+
+    private static readonly MemoryKey[] PlayerSensorObserved =
+    [
+        .. Observed,
+        VanillaMemories.NearestVisibleTargetablePlayer,
+        VanillaMemories.NearestVisibleTargetablePlayers,
     ];
 
     // The capture's player: new UUID(0, 1).
@@ -140,6 +148,10 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
         private readonly TickRandom random = new(input.GetProperty("seed").GetInt64());
         private readonly TickRandom levelRandom = new(input.GetProperty("levelSeed").GetInt64());
         private readonly SoundRandom soundRandom = new(root.GetProperty("soundSeed").GetInt64());
+        private readonly MemoryKey[] observed =
+            input.TryGetProperty("observeAttackablePlayers", out var attackable) && attackable.GetBoolean()
+                ? PlayerSensorObserved
+                : Observed;
         private readonly List<AgeableMob> actors = [];
         private readonly List<TickRandom> actorRandoms = [];
         private HappyGhast ghast = null!;
@@ -167,6 +179,10 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
         public void Spawn()
         {
             PrepareArena(this.world);
+            if (input.TryGetProperty("difficulty", out var difficulty))
+            {
+                this.world.LevelData.Difficulty = Enum.Parse<Difficulty>(difficulty.GetString()!, ignoreCase: true);
+            }
             this.world.LevelData.GameTime = this.start;
             this.world.GrowthRandom = this.levelRandom;
 
@@ -195,7 +211,27 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
             Compare(input.GetProperty("spawnDraws"), Draws(this.levelRandom), "spawn draws", this.Differences);
 
             this.player = AddPlayer(context, root, input.GetProperty("playerPosition"));
+            if (input.TryGetProperty("team", out var team))
+            {
+                this.JoinTeam(team);
+            }
             this.world.SoundSeedRandom = this.soundRandom;
+        }
+
+        private void JoinTeam(JsonElement spec)
+        {
+            var players = new[] { this.player };
+            var members = spec.GetProperty("players").EnumerateArray()
+                .Select(index => ScoreHolderArgument.NameOf(players[index.GetInt32()]))
+                .ToList();
+            if (spec.GetProperty("mob").GetBoolean())
+            {
+                members.Add(ScoreHolderArgument.NameOf(this.ghast));
+            }
+
+            context.Server.ScoreboardManager.DefaultScoreboard.CreateTeam(
+                "herd", ChatMessage.Simple("herd"), NameTagVisibility.Always, CollisionRule.Always, TeamColor.White,
+                [.. members]);
         }
 
         public async Task TickAsync(int tick)
@@ -246,7 +282,8 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
         {
             foreach (var action in Actions(input, tick))
             {
-                switch (action)
+                var kind = action.GetProperty("kind").GetString()!;
+                switch (kind)
                 {
                     case "reload":
                         await this.ReloadAsync(expected, $"tick {tick}");
@@ -265,8 +302,12 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
                     case "spectator":
                         this.player.GameMode = GameMode.Spectator;
                         break;
+                    case "game_mode":
+                        var mode = action.GetProperty("mode").GetString()!;
+                        this.player.GameMode = Enum.Parse<GameMode>(mode, ignoreCase: true);
+                        break;
                     default:
-                        throw new InvalidDataException($"Unknown captured tick action {action}");
+                        throw new InvalidDataException($"Unknown captured tick action {kind}");
                 }
             }
 
@@ -335,7 +376,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
 
         private JsonObject Observe(int tick, Dictionary<int, VectorD> heardFrom, VectorD listener)
         {
-            var actual = ObserveMob(this.ghast, this.player);
+            var actual = ObserveMob(this.ghast, this.player, this.observed);
             actual["ghast"] = ObserveGhast(this.ghast);
             actual["actors"] = ObserveActors(this.actors, this.actorRandoms);
             actual["tick"] = tick;
@@ -479,14 +520,11 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
         return player;
     }
 
-    private static IEnumerable<string> Actions(JsonElement input, int tick) =>
-        input.GetProperty("actions")
-            .EnumerateArray()
-            .Where(action => action.GetProperty("tick").GetInt32() == tick)
-            .Select(action => action.GetProperty("kind").GetString()!);
+    private static IEnumerable<JsonElement> Actions(JsonElement input, int tick) =>
+        input.GetProperty("actions").EnumerateArray().Where(action => action.GetProperty("tick").GetInt32() == tick);
 
     // The whole mob, with the move control vanilla's ghast has at its age: a ghastling's flying control, or an adult's.
-    private static JsonObject ObserveMob(HappyGhast ghast, Obsidian.Entities.Player player)
+    private static JsonObject ObserveMob(HappyGhast ghast, Obsidian.Entities.Player player, MemoryKey[] observed)
     {
         var path = ghast.NavigationBackend.CurrentPath;
         var move = Assert.IsType<HappyGhastMoveControl>(ghast.MoveControl).Active;
@@ -537,7 +575,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
             ["arrows"] = 0,
             ["meleePathDelay"] = null,
             ["stillTimeout"] = ghast.StillTimeout,
-            ["brain"] = ObserveBrain(ghast.Brain!)
+            ["brain"] = ObserveBrain(ghast.Brain!, observed)
         };
     }
 
@@ -580,7 +618,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
         return rows;
     }
 
-    private static JsonObject ObserveBrain(MobBrain brain)
+    private static JsonObject ObserveBrain(MobBrain brain, MemoryKey[] observed)
     {
         var running = new JsonArray();
         foreach (var (priority, activity, index) in brain.RunningSlots())
@@ -589,7 +627,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
         }
 
         var memories = new JsonObject();
-        foreach (var key in Observed)
+        foreach (var key in observed)
         {
             memories[key.Identifier] = Memory(brain.Mob.MemoryStore, key, []);
         }

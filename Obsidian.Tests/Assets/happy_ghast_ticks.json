@@ -261942,6 +261942,2327 @@
           ]
         }
       ]
+    },
+    {
+      "name": "ghastling_player_sensor_survival",
+      "mob": "happy_ghast",
+      "seed": 207,
+      "levelSeed": 2071,
+      "gateSeed": 2077,
+      "ticks": 2,
+      "position": [
+        0.5,
+        61,
+        0.5
+      ],
+      "playerPosition": [
+        0.5,
+        61,
+        -8.5
+      ],
+      "age": -50,
+      "observeAttackablePlayers": true,
+      "actions": [],
+      "constructionDraws": [
+        [
+          32,
+          -1135092885
+        ],
+        [
+          32,
+          -1835095782
+        ],
+        [
+          32,
+          1093856949
+        ],
+        [
+          32,
+          637082862
+        ],
+        [
+          24,
+          6906409
+        ],
+        [
+          31,
+          1649815869
+        ],
+        [
+          31,
+          192403743
+        ],
+        [
+          31,
+          855542758
+        ],
+        [
+          31,
+          2096764909
+        ],
+        [
+          31,
+          1146046922
+        ]
+      ],
+      "spawnDraws": [
+        [
+          26,
+          61444534
+        ],
+        [
+          27,
+          47786963
+        ],
+        [
+          26,
+          54327020
+        ],
+        [
+          27,
+          73875207
+        ],
+        [
+          24,
+          4268656
+        ]
+      ],
+      "observations": [
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": null,
+            "next": null,
+            "reached": null,
+            "done": true,
+            "target": null
+          },
+          "move": {
+            "operation": "WAIT",
+            "wanted": null,
+            "speed": 0.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            0.5,
+            61.0,
+            0.5
+          ],
+          "motion": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "bodyYaw": 0.0,
+          "onGround": false,
+          "ai": true,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 1,
+          "health": 20.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": 0,
+          "brain": {
+            "activity": "idle",
+            "running": [],
+            "memories": {
+              "minecraft:walk_target": {
+                "value": [
+                  -5.5,
+                  55.5,
+                  0.5,
+                  1.0,
+                  0
+                ],
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:path": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:tempting_player": "absent",
+              "minecraft:temptation_cooldown_ticks": "absent",
+              "minecraft:gaze_cooldown_ticks": null,
+              "minecraft:breed_target": "absent",
+              "minecraft:nearest_visible_adult": "absent",
+              "minecraft:mobs": "absent",
+              "minecraft:nearest_visible_player": "absent",
+              "minecraft:nearest_visible_targetable_player": "absent",
+              "minecraft:nearest_visible_targetable_players": "absent"
+            }
+          },
+          "ghast": {
+            "age": -49,
+            "home": [
+              0.0,
+              61.0,
+              0.0
+            ],
+            "homeRadius": 32,
+            "noGravity": false
+          },
+          "actors": [],
+          "tick": 1,
+          "randomDraws": [
+            [
+              31,
+              1437918006
+            ],
+            [
+              24,
+              9309588
+            ],
+            [
+              26,
+              48577495
+            ],
+            [
+              27,
+              86744105
+            ],
+            [
+              24,
+              6183698
+            ],
+            [
+              26,
+              47407133
+            ],
+            [
+              27,
+              36846192
+            ],
+            [
+              24,
+              16207527
+            ],
+            [
+              26,
+              10878492
+            ],
+            [
+              27,
+              92223205
+            ],
+            [
+              31,
+              1712134338
+            ],
+            [
+              24,
+              7692524
+            ],
+            [
+              26,
+              36372331
+            ],
+            [
+              27,
+              57135797
+            ],
+            [
+              24,
+              5561083
+            ],
+            [
+              26,
+              35051048
+            ],
+            [
+              27,
+              55193952
+            ],
+            [
+              31,
+              554785307
+            ],
+            [
+              24,
+              6336603
+            ],
+            [
+              26,
+              61564339
+            ],
+            [
+              27,
+              32734142
+            ],
+            [
+              24,
+              8078715
+            ],
+            [
+              26,
+              44841032
+            ],
+            [
+              27,
+              55549591
+            ],
+            [
+              24,
+              7555101
+            ],
+            [
+              26,
+              4704316
+            ],
+            [
+              27,
+              18560558
+            ],
+            [
+              31,
+              1579512188
+            ],
+            [
+              24,
+              8614114
+            ],
+            [
+              26,
+              9445317
+            ],
+            [
+              27,
+              89494654
+            ],
+            [
+              31,
+              650877807
+            ],
+            [
+              24,
+              10628388
+            ],
+            [
+              26,
+              40095079
+            ],
+            [
+              27,
+              4120652
+            ],
+            [
+              31,
+              1721422384
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": -583910884,
+          "levelDraws": [],
+          "nextLevel": -1798960073,
+          "gates": [
+            {
+              "draws": [
+                [
+                  24,
+                  15346104
+                ],
+                [
+                  24,
+                  777838
+                ]
+              ],
+              "next": -2126096192
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            0.5,
+            61.0,
+            -8.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": [
+              [
+                0.0,
+                61.0,
+                0.0
+              ],
+              [
+                -1.0,
+                62.0,
+                0.0
+              ],
+              [
+                -2.0,
+                62.0,
+                0.0
+              ],
+              [
+                -3.0,
+                62.0,
+                0.0
+              ],
+              [
+                -4.0,
+                62.0,
+                0.0
+              ],
+              [
+                -5.0,
+                62.0,
+                0.0
+              ],
+              [
+                -6.0,
+                61.0,
+                0.0
+              ]
+            ],
+            "next": 0,
+            "reached": false,
+            "done": false,
+            "target": [
+              -6.0,
+              55.0,
+              0.0
+            ]
+          },
+          "move": {
+            "operation": "WAIT",
+            "wanted": null,
+            "speed": 0.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            0.5,
+            61.0,
+            0.5
+          ],
+          "motion": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "bodyYaw": 0.0,
+          "onGround": false,
+          "ai": true,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 2,
+          "health": 20.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": 0,
+          "brain": {
+            "activity": "idle",
+            "running": [
+              "3:core:0"
+            ],
+            "memories": {
+              "minecraft:walk_target": {
+                "value": [
+                  -5.5,
+                  55.5,
+                  0.5,
+                  1.0,
+                  0
+                ],
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:path": {
+                "value": [
+                  [
+                    0.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -1.0,
+                    62.0,
+                    0.0
+                  ],
+                  [
+                    -2.0,
+                    62.0,
+                    0.0
+                  ],
+                  [
+                    -3.0,
+                    62.0,
+                    0.0
+                  ],
+                  [
+                    -4.0,
+                    62.0,
+                    0.0
+                  ],
+                  [
+                    -5.0,
+                    62.0,
+                    0.0
+                  ],
+                  [
+                    -6.0,
+                    61.0,
+                    0.0
+                  ]
+                ],
+                "ttl": null
+              },
+              "minecraft:cant_reach_walk_target_since": {
+                "value": 1002,
+                "ttl": null
+              },
+              "minecraft:is_panicking": "absent",
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:tempting_player": "absent",
+              "minecraft:temptation_cooldown_ticks": "absent",
+              "minecraft:gaze_cooldown_ticks": null,
+              "minecraft:breed_target": "absent",
+              "minecraft:nearest_visible_adult": "absent",
+              "minecraft:mobs": "absent",
+              "minecraft:nearest_visible_player": {
+                "value": 2001,
+                "ttl": null
+              },
+              "minecraft:nearest_visible_targetable_player": {
+                "value": 2001,
+                "ttl": null
+              },
+              "minecraft:nearest_visible_targetable_players": {
+                "value": [
+                  2001
+                ],
+                "ttl": null
+              }
+            }
+          },
+          "ghast": {
+            "age": -48,
+            "home": [
+              0.0,
+              61.0,
+              0.0
+            ],
+            "homeRadius": 32,
+            "noGravity": false
+          },
+          "actors": [],
+          "tick": 2,
+          "randomDraws": [
+            [
+              31,
+              1855528206
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": -1972698762,
+          "levelDraws": [
+            [
+              31,
+              1248003611
+            ]
+          ],
+          "nextLevel": 1165128509,
+          "gates": [
+            {
+              "draws": [
+                [
+                  24,
+                  8472152
+                ],
+                [
+                  24,
+                  9418041
+                ]
+              ],
+              "next": -182939931
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            0.5,
+            61.0,
+            -8.5
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ghastling_player_sensor_creative",
+      "mob": "happy_ghast",
+      "seed": 207,
+      "levelSeed": 2071,
+      "gateSeed": 2077,
+      "ticks": 2,
+      "position": [
+        0.5,
+        61,
+        0.5
+      ],
+      "playerPosition": [
+        0.5,
+        61,
+        -8.5
+      ],
+      "age": -50,
+      "observeAttackablePlayers": true,
+      "actions": [
+        {
+          "tick": 1,
+          "kind": "game_mode",
+          "mode": "creative"
+        }
+      ],
+      "constructionDraws": [
+        [
+          32,
+          -1135092885
+        ],
+        [
+          32,
+          -1835095782
+        ],
+        [
+          32,
+          1093856949
+        ],
+        [
+          32,
+          637082862
+        ],
+        [
+          24,
+          6906409
+        ],
+        [
+          31,
+          1649815869
+        ],
+        [
+          31,
+          192403743
+        ],
+        [
+          31,
+          855542758
+        ],
+        [
+          31,
+          2096764909
+        ],
+        [
+          31,
+          1146046922
+        ]
+      ],
+      "spawnDraws": [
+        [
+          26,
+          61444534
+        ],
+        [
+          27,
+          47786963
+        ],
+        [
+          26,
+          54327020
+        ],
+        [
+          27,
+          73875207
+        ],
+        [
+          24,
+          4268656
+        ]
+      ],
+      "observations": [
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": null,
+            "next": null,
+            "reached": null,
+            "done": true,
+            "target": null
+          },
+          "move": {
+            "operation": "WAIT",
+            "wanted": null,
+            "speed": 0.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            0.5,
+            61.0,
+            0.5
+          ],
+          "motion": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "bodyYaw": 0.0,
+          "onGround": false,
+          "ai": true,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 1,
+          "health": 20.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": 0,
+          "brain": {
+            "activity": "idle",
+            "running": [],
+            "memories": {
+              "minecraft:walk_target": {
+                "value": [
+                  -5.5,
+                  55.5,
+                  0.5,
+                  1.0,
+                  0
+                ],
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:path": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:tempting_player": "absent",
+              "minecraft:temptation_cooldown_ticks": "absent",
+              "minecraft:gaze_cooldown_ticks": null,
+              "minecraft:breed_target": "absent",
+              "minecraft:nearest_visible_adult": "absent",
+              "minecraft:mobs": "absent",
+              "minecraft:nearest_visible_player": "absent",
+              "minecraft:nearest_visible_targetable_player": "absent",
+              "minecraft:nearest_visible_targetable_players": "absent"
+            }
+          },
+          "ghast": {
+            "age": -49,
+            "home": [
+              0.0,
+              61.0,
+              0.0
+            ],
+            "homeRadius": 32,
+            "noGravity": false
+          },
+          "actors": [],
+          "tick": 1,
+          "randomDraws": [
+            [
+              31,
+              1437918006
+            ],
+            [
+              24,
+              9309588
+            ],
+            [
+              26,
+              48577495
+            ],
+            [
+              27,
+              86744105
+            ],
+            [
+              24,
+              6183698
+            ],
+            [
+              26,
+              47407133
+            ],
+            [
+              27,
+              36846192
+            ],
+            [
+              24,
+              16207527
+            ],
+            [
+              26,
+              10878492
+            ],
+            [
+              27,
+              92223205
+            ],
+            [
+              31,
+              1712134338
+            ],
+            [
+              24,
+              7692524
+            ],
+            [
+              26,
+              36372331
+            ],
+            [
+              27,
+              57135797
+            ],
+            [
+              24,
+              5561083
+            ],
+            [
+              26,
+              35051048
+            ],
+            [
+              27,
+              55193952
+            ],
+            [
+              31,
+              554785307
+            ],
+            [
+              24,
+              6336603
+            ],
+            [
+              26,
+              61564339
+            ],
+            [
+              27,
+              32734142
+            ],
+            [
+              24,
+              8078715
+            ],
+            [
+              26,
+              44841032
+            ],
+            [
+              27,
+              55549591
+            ],
+            [
+              24,
+              7555101
+            ],
+            [
+              26,
+              4704316
+            ],
+            [
+              27,
+              18560558
+            ],
+            [
+              31,
+              1579512188
+            ],
+            [
+              24,
+              8614114
+            ],
+            [
+              26,
+              9445317
+            ],
+            [
+              27,
+              89494654
+            ],
+            [
+              31,
+              650877807
+            ],
+            [
+              24,
+              10628388
+            ],
+            [
+              26,
+              40095079
+            ],
+            [
+              27,
+              4120652
+            ],
+            [
+              31,
+              1721422384
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": -583910884,
+          "levelDraws": [],
+          "nextLevel": -1798960073,
+          "gates": [
+            {
+              "draws": [
+                [
+                  24,
+                  15346104
+                ],
+                [
+                  24,
+                  777838
+                ]
+              ],
+              "next": -2126096192
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            0.5,
+            61.0,
+            -8.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": [
+              [
+                0.0,
+                61.0,
+                0.0
+              ],
+              [
+                -1.0,
+                62.0,
+                0.0
+              ],
+              [
+                -2.0,
+                62.0,
+                0.0
+              ],
+              [
+                -3.0,
+                62.0,
+                0.0
+              ],
+              [
+                -4.0,
+                62.0,
+                0.0
+              ],
+              [
+                -5.0,
+                62.0,
+                0.0
+              ],
+              [
+                -6.0,
+                61.0,
+                0.0
+              ]
+            ],
+            "next": 0,
+            "reached": false,
+            "done": false,
+            "target": [
+              -6.0,
+              55.0,
+              0.0
+            ]
+          },
+          "move": {
+            "operation": "WAIT",
+            "wanted": null,
+            "speed": 0.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            0.5,
+            61.0,
+            0.5
+          ],
+          "motion": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "bodyYaw": 0.0,
+          "onGround": false,
+          "ai": true,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 2,
+          "health": 20.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": 0,
+          "brain": {
+            "activity": "idle",
+            "running": [
+              "3:core:0"
+            ],
+            "memories": {
+              "minecraft:walk_target": {
+                "value": [
+                  -5.5,
+                  55.5,
+                  0.5,
+                  1.0,
+                  0
+                ],
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:path": {
+                "value": [
+                  [
+                    0.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -1.0,
+                    62.0,
+                    0.0
+                  ],
+                  [
+                    -2.0,
+                    62.0,
+                    0.0
+                  ],
+                  [
+                    -3.0,
+                    62.0,
+                    0.0
+                  ],
+                  [
+                    -4.0,
+                    62.0,
+                    0.0
+                  ],
+                  [
+                    -5.0,
+                    62.0,
+                    0.0
+                  ],
+                  [
+                    -6.0,
+                    61.0,
+                    0.0
+                  ]
+                ],
+                "ttl": null
+              },
+              "minecraft:cant_reach_walk_target_since": {
+                "value": 1002,
+                "ttl": null
+              },
+              "minecraft:is_panicking": "absent",
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:tempting_player": "absent",
+              "minecraft:temptation_cooldown_ticks": "absent",
+              "minecraft:gaze_cooldown_ticks": null,
+              "minecraft:breed_target": "absent",
+              "minecraft:nearest_visible_adult": "absent",
+              "minecraft:mobs": "absent",
+              "minecraft:nearest_visible_player": {
+                "value": 2001,
+                "ttl": null
+              },
+              "minecraft:nearest_visible_targetable_player": "absent",
+              "minecraft:nearest_visible_targetable_players": "absent"
+            }
+          },
+          "ghast": {
+            "age": -48,
+            "home": [
+              0.0,
+              61.0,
+              0.0
+            ],
+            "homeRadius": 32,
+            "noGravity": false
+          },
+          "actors": [],
+          "tick": 2,
+          "randomDraws": [
+            [
+              31,
+              1855528206
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": -1972698762,
+          "levelDraws": [
+            [
+              31,
+              1248003611
+            ]
+          ],
+          "nextLevel": 1165128509,
+          "gates": [
+            {
+              "draws": [
+                [
+                  24,
+                  8472152
+                ],
+                [
+                  24,
+                  9418041
+                ]
+              ],
+              "next": -182939931
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            0.5,
+            61.0,
+            -8.5
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ghastling_player_sensor_teammate",
+      "mob": "happy_ghast",
+      "seed": 207,
+      "levelSeed": 2071,
+      "gateSeed": 2077,
+      "ticks": 2,
+      "position": [
+        0.5,
+        61,
+        0.5
+      ],
+      "playerPosition": [
+        0.5,
+        61,
+        -8.5
+      ],
+      "age": -50,
+      "observeAttackablePlayers": true,
+      "team": {
+        "mob": true,
+        "players": [
+          0
+        ]
+      },
+      "actions": [],
+      "constructionDraws": [
+        [
+          32,
+          -1135092885
+        ],
+        [
+          32,
+          -1835095782
+        ],
+        [
+          32,
+          1093856949
+        ],
+        [
+          32,
+          637082862
+        ],
+        [
+          24,
+          6906409
+        ],
+        [
+          31,
+          1649815869
+        ],
+        [
+          31,
+          192403743
+        ],
+        [
+          31,
+          855542758
+        ],
+        [
+          31,
+          2096764909
+        ],
+        [
+          31,
+          1146046922
+        ]
+      ],
+      "spawnDraws": [
+        [
+          26,
+          61444534
+        ],
+        [
+          27,
+          47786963
+        ],
+        [
+          26,
+          54327020
+        ],
+        [
+          27,
+          73875207
+        ],
+        [
+          24,
+          4268656
+        ]
+      ],
+      "observations": [
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": null,
+            "next": null,
+            "reached": null,
+            "done": true,
+            "target": null
+          },
+          "move": {
+            "operation": "WAIT",
+            "wanted": null,
+            "speed": 0.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            0.5,
+            61.0,
+            0.5
+          ],
+          "motion": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "bodyYaw": 0.0,
+          "onGround": false,
+          "ai": true,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 1,
+          "health": 20.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": 0,
+          "brain": {
+            "activity": "idle",
+            "running": [],
+            "memories": {
+              "minecraft:walk_target": {
+                "value": [
+                  -5.5,
+                  55.5,
+                  0.5,
+                  1.0,
+                  0
+                ],
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:path": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:tempting_player": "absent",
+              "minecraft:temptation_cooldown_ticks": "absent",
+              "minecraft:gaze_cooldown_ticks": null,
+              "minecraft:breed_target": "absent",
+              "minecraft:nearest_visible_adult": "absent",
+              "minecraft:mobs": "absent",
+              "minecraft:nearest_visible_player": "absent",
+              "minecraft:nearest_visible_targetable_player": "absent",
+              "minecraft:nearest_visible_targetable_players": "absent"
+            }
+          },
+          "ghast": {
+            "age": -49,
+            "home": [
+              0.0,
+              61.0,
+              0.0
+            ],
+            "homeRadius": 32,
+            "noGravity": false
+          },
+          "actors": [],
+          "tick": 1,
+          "randomDraws": [
+            [
+              31,
+              1437918006
+            ],
+            [
+              24,
+              9309588
+            ],
+            [
+              26,
+              48577495
+            ],
+            [
+              27,
+              86744105
+            ],
+            [
+              24,
+              6183698
+            ],
+            [
+              26,
+              47407133
+            ],
+            [
+              27,
+              36846192
+            ],
+            [
+              24,
+              16207527
+            ],
+            [
+              26,
+              10878492
+            ],
+            [
+              27,
+              92223205
+            ],
+            [
+              31,
+              1712134338
+            ],
+            [
+              24,
+              7692524
+            ],
+            [
+              26,
+              36372331
+            ],
+            [
+              27,
+              57135797
+            ],
+            [
+              24,
+              5561083
+            ],
+            [
+              26,
+              35051048
+            ],
+            [
+              27,
+              55193952
+            ],
+            [
+              31,
+              554785307
+            ],
+            [
+              24,
+              6336603
+            ],
+            [
+              26,
+              61564339
+            ],
+            [
+              27,
+              32734142
+            ],
+            [
+              24,
+              8078715
+            ],
+            [
+              26,
+              44841032
+            ],
+            [
+              27,
+              55549591
+            ],
+            [
+              24,
+              7555101
+            ],
+            [
+              26,
+              4704316
+            ],
+            [
+              27,
+              18560558
+            ],
+            [
+              31,
+              1579512188
+            ],
+            [
+              24,
+              8614114
+            ],
+            [
+              26,
+              9445317
+            ],
+            [
+              27,
+              89494654
+            ],
+            [
+              31,
+              650877807
+            ],
+            [
+              24,
+              10628388
+            ],
+            [
+              26,
+              40095079
+            ],
+            [
+              27,
+              4120652
+            ],
+            [
+              31,
+              1721422384
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": -583910884,
+          "levelDraws": [],
+          "nextLevel": -1798960073,
+          "gates": [
+            {
+              "draws": [
+                [
+                  24,
+                  15346104
+                ],
+                [
+                  24,
+                  777838
+                ]
+              ],
+              "next": -2126096192
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            0.5,
+            61.0,
+            -8.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": [
+              [
+                0.0,
+                61.0,
+                0.0
+              ],
+              [
+                -1.0,
+                62.0,
+                0.0
+              ],
+              [
+                -2.0,
+                62.0,
+                0.0
+              ],
+              [
+                -3.0,
+                62.0,
+                0.0
+              ],
+              [
+                -4.0,
+                62.0,
+                0.0
+              ],
+              [
+                -5.0,
+                62.0,
+                0.0
+              ],
+              [
+                -6.0,
+                61.0,
+                0.0
+              ]
+            ],
+            "next": 0,
+            "reached": false,
+            "done": false,
+            "target": [
+              -6.0,
+              55.0,
+              0.0
+            ]
+          },
+          "move": {
+            "operation": "WAIT",
+            "wanted": null,
+            "speed": 0.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            0.5,
+            61.0,
+            0.5
+          ],
+          "motion": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "bodyYaw": 0.0,
+          "onGround": false,
+          "ai": true,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 2,
+          "health": 20.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": 0,
+          "brain": {
+            "activity": "idle",
+            "running": [
+              "3:core:0"
+            ],
+            "memories": {
+              "minecraft:walk_target": {
+                "value": [
+                  -5.5,
+                  55.5,
+                  0.5,
+                  1.0,
+                  0
+                ],
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:path": {
+                "value": [
+                  [
+                    0.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -1.0,
+                    62.0,
+                    0.0
+                  ],
+                  [
+                    -2.0,
+                    62.0,
+                    0.0
+                  ],
+                  [
+                    -3.0,
+                    62.0,
+                    0.0
+                  ],
+                  [
+                    -4.0,
+                    62.0,
+                    0.0
+                  ],
+                  [
+                    -5.0,
+                    62.0,
+                    0.0
+                  ],
+                  [
+                    -6.0,
+                    61.0,
+                    0.0
+                  ]
+                ],
+                "ttl": null
+              },
+              "minecraft:cant_reach_walk_target_since": {
+                "value": 1002,
+                "ttl": null
+              },
+              "minecraft:is_panicking": "absent",
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:tempting_player": "absent",
+              "minecraft:temptation_cooldown_ticks": "absent",
+              "minecraft:gaze_cooldown_ticks": null,
+              "minecraft:breed_target": "absent",
+              "minecraft:nearest_visible_adult": "absent",
+              "minecraft:mobs": "absent",
+              "minecraft:nearest_visible_player": {
+                "value": 2001,
+                "ttl": null
+              },
+              "minecraft:nearest_visible_targetable_player": "absent",
+              "minecraft:nearest_visible_targetable_players": "absent"
+            }
+          },
+          "ghast": {
+            "age": -48,
+            "home": [
+              0.0,
+              61.0,
+              0.0
+            ],
+            "homeRadius": 32,
+            "noGravity": false
+          },
+          "actors": [],
+          "tick": 2,
+          "randomDraws": [
+            [
+              31,
+              1855528206
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": -1972698762,
+          "levelDraws": [
+            [
+              31,
+              1248003611
+            ]
+          ],
+          "nextLevel": 1165128509,
+          "gates": [
+            {
+              "draws": [
+                [
+                  24,
+                  8472152
+                ],
+                [
+                  24,
+                  9418041
+                ]
+              ],
+              "next": -182939931
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            0.5,
+            61.0,
+            -8.5
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ghastling_player_sensor_peaceful",
+      "mob": "happy_ghast",
+      "seed": 207,
+      "levelSeed": 2071,
+      "gateSeed": 2077,
+      "ticks": 2,
+      "position": [
+        0.5,
+        61,
+        0.5
+      ],
+      "playerPosition": [
+        0.5,
+        61,
+        -8.5
+      ],
+      "age": -50,
+      "observeAttackablePlayers": true,
+      "difficulty": "peaceful",
+      "actions": [],
+      "constructionDraws": [
+        [
+          32,
+          -1135092885
+        ],
+        [
+          32,
+          -1835095782
+        ],
+        [
+          32,
+          1093856949
+        ],
+        [
+          32,
+          637082862
+        ],
+        [
+          24,
+          6906409
+        ],
+        [
+          31,
+          1649815869
+        ],
+        [
+          31,
+          192403743
+        ],
+        [
+          31,
+          855542758
+        ],
+        [
+          31,
+          2096764909
+        ],
+        [
+          31,
+          1146046922
+        ]
+      ],
+      "spawnDraws": [
+        [
+          26,
+          61444534
+        ],
+        [
+          27,
+          47786963
+        ],
+        [
+          26,
+          54327020
+        ],
+        [
+          27,
+          73875207
+        ],
+        [
+          24,
+          4268656
+        ]
+      ],
+      "observations": [
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": null,
+            "next": null,
+            "reached": null,
+            "done": true,
+            "target": null
+          },
+          "move": {
+            "operation": "WAIT",
+            "wanted": null,
+            "speed": 0.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            0.5,
+            61.0,
+            0.5
+          ],
+          "motion": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "bodyYaw": 0.0,
+          "onGround": false,
+          "ai": true,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 1,
+          "health": 20.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": 0,
+          "brain": {
+            "activity": "idle",
+            "running": [],
+            "memories": {
+              "minecraft:walk_target": {
+                "value": [
+                  -5.5,
+                  55.5,
+                  0.5,
+                  1.0,
+                  0
+                ],
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:path": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:tempting_player": "absent",
+              "minecraft:temptation_cooldown_ticks": "absent",
+              "minecraft:gaze_cooldown_ticks": null,
+              "minecraft:breed_target": "absent",
+              "minecraft:nearest_visible_adult": "absent",
+              "minecraft:mobs": "absent",
+              "minecraft:nearest_visible_player": "absent",
+              "minecraft:nearest_visible_targetable_player": "absent",
+              "minecraft:nearest_visible_targetable_players": "absent"
+            }
+          },
+          "ghast": {
+            "age": -49,
+            "home": [
+              0.0,
+              61.0,
+              0.0
+            ],
+            "homeRadius": 32,
+            "noGravity": false
+          },
+          "actors": [],
+          "tick": 1,
+          "randomDraws": [
+            [
+              31,
+              1437918006
+            ],
+            [
+              24,
+              9309588
+            ],
+            [
+              26,
+              48577495
+            ],
+            [
+              27,
+              86744105
+            ],
+            [
+              24,
+              6183698
+            ],
+            [
+              26,
+              47407133
+            ],
+            [
+              27,
+              36846192
+            ],
+            [
+              24,
+              16207527
+            ],
+            [
+              26,
+              10878492
+            ],
+            [
+              27,
+              92223205
+            ],
+            [
+              31,
+              1712134338
+            ],
+            [
+              24,
+              7692524
+            ],
+            [
+              26,
+              36372331
+            ],
+            [
+              27,
+              57135797
+            ],
+            [
+              24,
+              5561083
+            ],
+            [
+              26,
+              35051048
+            ],
+            [
+              27,
+              55193952
+            ],
+            [
+              31,
+              554785307
+            ],
+            [
+              24,
+              6336603
+            ],
+            [
+              26,
+              61564339
+            ],
+            [
+              27,
+              32734142
+            ],
+            [
+              24,
+              8078715
+            ],
+            [
+              26,
+              44841032
+            ],
+            [
+              27,
+              55549591
+            ],
+            [
+              24,
+              7555101
+            ],
+            [
+              26,
+              4704316
+            ],
+            [
+              27,
+              18560558
+            ],
+            [
+              31,
+              1579512188
+            ],
+            [
+              24,
+              8614114
+            ],
+            [
+              26,
+              9445317
+            ],
+            [
+              27,
+              89494654
+            ],
+            [
+              31,
+              650877807
+            ],
+            [
+              24,
+              10628388
+            ],
+            [
+              26,
+              40095079
+            ],
+            [
+              27,
+              4120652
+            ],
+            [
+              31,
+              1721422384
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": -583910884,
+          "levelDraws": [],
+          "nextLevel": -1798960073,
+          "gates": [
+            {
+              "draws": [
+                [
+                  24,
+                  15346104
+                ],
+                [
+                  24,
+                  777838
+                ]
+              ],
+              "next": -2126096192
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            0.5,
+            61.0,
+            -8.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": [
+              [
+                0.0,
+                61.0,
+                0.0
+              ],
+              [
+                -1.0,
+                62.0,
+                0.0
+              ],
+              [
+                -2.0,
+                62.0,
+                0.0
+              ],
+              [
+                -3.0,
+                62.0,
+                0.0
+              ],
+              [
+                -4.0,
+                62.0,
+                0.0
+              ],
+              [
+                -5.0,
+                62.0,
+                0.0
+              ],
+              [
+                -6.0,
+                61.0,
+                0.0
+              ]
+            ],
+            "next": 0,
+            "reached": false,
+            "done": false,
+            "target": [
+              -6.0,
+              55.0,
+              0.0
+            ]
+          },
+          "move": {
+            "operation": "WAIT",
+            "wanted": null,
+            "speed": 0.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            0.5,
+            61.0,
+            0.5
+          ],
+          "motion": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "bodyYaw": 0.0,
+          "onGround": false,
+          "ai": true,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 2,
+          "health": 20.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": 0,
+          "brain": {
+            "activity": "idle",
+            "running": [
+              "3:core:0"
+            ],
+            "memories": {
+              "minecraft:walk_target": {
+                "value": [
+                  -5.5,
+                  55.5,
+                  0.5,
+                  1.0,
+                  0
+                ],
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:path": {
+                "value": [
+                  [
+                    0.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -1.0,
+                    62.0,
+                    0.0
+                  ],
+                  [
+                    -2.0,
+                    62.0,
+                    0.0
+                  ],
+                  [
+                    -3.0,
+                    62.0,
+                    0.0
+                  ],
+                  [
+                    -4.0,
+                    62.0,
+                    0.0
+                  ],
+                  [
+                    -5.0,
+                    62.0,
+                    0.0
+                  ],
+                  [
+                    -6.0,
+                    61.0,
+                    0.0
+                  ]
+                ],
+                "ttl": null
+              },
+              "minecraft:cant_reach_walk_target_since": {
+                "value": 1002,
+                "ttl": null
+              },
+              "minecraft:is_panicking": "absent",
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:tempting_player": "absent",
+              "minecraft:temptation_cooldown_ticks": "absent",
+              "minecraft:gaze_cooldown_ticks": null,
+              "minecraft:breed_target": "absent",
+              "minecraft:nearest_visible_adult": "absent",
+              "minecraft:mobs": "absent",
+              "minecraft:nearest_visible_player": {
+                "value": 2001,
+                "ttl": null
+              },
+              "minecraft:nearest_visible_targetable_player": "absent",
+              "minecraft:nearest_visible_targetable_players": "absent"
+            }
+          },
+          "ghast": {
+            "age": -48,
+            "home": [
+              0.0,
+              61.0,
+              0.0
+            ],
+            "homeRadius": 32,
+            "noGravity": false
+          },
+          "actors": [],
+          "tick": 2,
+          "randomDraws": [
+            [
+              31,
+              1855528206
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": -1972698762,
+          "levelDraws": [
+            [
+              31,
+              1248003611
+            ]
+          ],
+          "nextLevel": 1165128509,
+          "gates": [
+            {
+              "draws": [
+                [
+                  24,
+                  8472152
+                ],
+                [
+                  24,
+                  9418041
+                ]
+              ],
+              "next": -182939931
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            0.5,
+            61.0,
+            -8.5
+          ]
+        }
+      ]
     }
   ],
   "version": "26.3",
