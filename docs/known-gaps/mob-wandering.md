@@ -254,9 +254,9 @@ the replay checks its removal decision, idle counter and next signed integer tog
   elastic distance less one (`whenLeashedTo`) and dropping the lead clears it, so a mob loaded with a lead and home
   and then let go saves neither; the adult happy ghast's
   `checkRestriction` homes it within 64 blocks, or 32 harnessed or as a baby; the elder guardian homes within 16 of
-  its block once it has none. Not wired: the wandering trader spawner's 16-block home, the nautilus, and the
-  brain-driven mobs. Obsidian's lead breaks past 10 blocks, where vanilla's snaps past 12. The elder guardian sets
-  its home at the start of its tick rather than after its goals run.
+  its block once it has none; a tamed nautilus homes within 32 blocks, or 16 saddled or as a baby. Not wired: the
+  wandering trader spawner's 16-block home, and the other brain-driven mobs. Obsidian's lead breaks past 10 blocks, where
+  vanilla's snaps past 12. The elder guardian sets its home at the start of its tick rather than after its goals run.
 - A mob loaded with a lead to a fence that's gone drops the lead at once and keeps its saved home. Vanilla's
   `restoreLeashFromSave` ties it to a new knot anyway. The knot first checks its fence on its 101st tick, and only
   then breaks, dropping the lead and clearing the home. A fence put back before that keeps both. Matching it needs a
