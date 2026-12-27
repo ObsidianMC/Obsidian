@@ -1,11 +1,14 @@
 using Obsidian.API.AI;
 using Obsidian.API.Inventory;
+using Obsidian.API.Inventory.DataComponents;
+using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.Entities.Factories;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
 using Obsidian.WorldData;
+using System.Buffers.Binary;
 
 namespace Obsidian.Entities;
 
@@ -57,7 +60,7 @@ public sealed partial class Goat : FarmAnimal, ILongJumpMob
         this.SynchronizeMetadata();
     }
 
-    protected override VectorD Travel() => this.DiscardJumpFriction
+    protected override VectorD Travel() => this.DiscardJumpFriction && !this.InWater && !this.InLava
         ? LongJumpFlight.Travel(this)
         : base.Travel();
 
@@ -72,6 +75,60 @@ public sealed partial class Goat : FarmAnimal, ILongJumpMob
     internal bool IsFood(ItemStack? stack) => CanEat(stack);
 
     internal string GoatSound(string kind) => $"minecraft:entity.{SoundName}.{kind}";
+
+    internal bool TryDropHorn()
+    {
+        if (IsBaby || (!HasLeftHorn && !HasRightHorn) || Level is not AbstractLevel level)
+            return false;
+
+        var random = (MobRandom)this.Random;
+        var left = HasLeftHorn && (!HasRightHorn || random.NextBoolean());
+        var stack = ItemsRegistry.GetSingleItem(ItemsRegistry.GoatHorn);
+        var tag = Screaming ? "minecraft:screaming_goat_horns" : "minecraft:regular_goat_horns";
+        if (TagsRegistry.TryGet("instrument", tag, out var instruments) && instruments.Count != 0)
+        {
+            var hornRandom = new LegacyRandomSource(this.HornInstrumentSeed());
+            var id = instruments.Entries[hornRandom.NextInt(instruments.Count)];
+            var instrument = InstrumentsRegistry.All.FirstOrDefault(definition => definition.Id == id);
+            if (instrument is not null)
+                stack[DataComponentType.Instrument] = ComponentBuilder.Instrument with { Value = instrument.ToInstrumentData() };
+        }
+
+        var velocity = new Velocity(
+            -0.2f + random.NextSingle() * 0.4f,
+            0.3f + random.NextSingle() * (0.7f - 0.3f),
+            -0.2f + random.NextSingle() * 0.4f);
+        var item = new ItemEntity
+        {
+            EntityId = Server.GetNextEntityId(),
+            Level = level,
+            Position = this.Position,
+            Item = stack,
+            CanPickup = true,
+            Motion = new VectorD(velocity.X, velocity.Y, velocity.Z)
+        };
+        if (!level.TryAddEntity(item))
+            return false;
+
+        if (left)
+            HasLeftHorn = false;
+        else
+            HasRightHorn = false;
+        item.SpawnEntity(velocity);
+        SynchronizeMetadata();
+        return true;
+    }
+
+    private int HornInstrumentSeed()
+    {
+        // Java UUID.hashCode folds the four words in network order, then promotes the signed int to a seed.
+        Span<byte> bytes = stackalloc byte[16];
+        this.Uuid.TryWriteBytes(bytes, bigEndian: true, out _);
+        return BinaryPrimitives.ReadInt32BigEndian(bytes)
+            ^ BinaryPrimitives.ReadInt32BigEndian(bytes[4..])
+            ^ BinaryPrimitives.ReadInt32BigEndian(bytes[8..])
+            ^ BinaryPrimitives.ReadInt32BigEndian(bytes[12..]);
+    }
 
     private protected override void AgeBoundaryReached()
     {

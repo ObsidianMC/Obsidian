@@ -11,6 +11,7 @@ using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Obsidian.API;
 using Obsidian.API.AI;
+using Obsidian.API.Blocks;
 using Obsidian.API.BlockStates.Builders;
 using Obsidian.API.ChunkData;
 using Obsidian.API.Inventory;
@@ -45,7 +46,6 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
         "goat_ram_replans_then_misses",
         "goat_ram_snaps_a_horn",
         "goat_panic_during_ram_preparation",
-        "goat_wheat_temptation_then_breeding",
         "goat_baby_follows_adult_then_reloads",
     };
 
@@ -131,7 +131,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
         }
 
         output.WriteLine($"Excluded: {StepSounds.Name} ({StepSounds.Gap}), {SoundRange.Name} ({SoundRange.Gap})");
-        Assert.Empty(differing);
+        Assert.True(differing.Count == 0, $"Scenarios differing from vanilla: {string.Join("; ", differing)}");
     }
 
     private sealed class ScenarioRun(
@@ -193,10 +193,6 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
         {
             this.entityCounter++;
             var mob = Create(this.world, spec, id, rng);
-            // Cow finalization currently only sets its variant. Take the base finalization draws independently
-            // of the captured results, just as the capture's COMMAND cow takes them following the goat.
-            if (mob is Cow)
-                mob.FinalizeMobSpawnFromLevel(this.levelRandom);
             Assert.True(this.world.TrySpawnEntity(mob));
             if (spec.TryGetProperty("age", out var age))
                 ((AgeableMob)mob).Age = age.GetInt32();
@@ -284,8 +280,12 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 case "set_block":
                     var cell = ReadBlock(action.GetProperty("position"));
                     var block = BlocksRegistry.Get(action.GetProperty("block").GetString()!);
-                    // The classifier's cache is scoped to a single search. Quiet writes are seen by the next one.
-                    this.world.GetLoadedChunk(cell.X >> 4, cell.Z >> 4)!.SetBlock(cell.X, cell.Y, cell.Z, block);
+                    // The capture uses flags 818 and invalidates the path type. Our classifier caches per search.
+                    const BlockUpdateFlags flags = BlockUpdateFlags.Clients | BlockUpdateFlags.KnownShape
+                        | BlockUpdateFlags.SuppressDrops | BlockUpdateFlags.SkipBlockEntitySideEffects
+                        | BlockUpdateFlags.SkipOnPlace;
+                    Assert.True(this.world.BlockUpdates.SetBlock(cell, block, flags));
+                    await this.world.RunQueuedEntityActionsAsync();
                     break;
                 case "actor_place":
                     this.actors[action.GetProperty("actor").GetInt32()].Mob.Position =
@@ -455,7 +455,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
         private void ObserveNewEntities(JsonArray born, JsonArray births, JsonArray horns)
         {
             // The native counter is local to each scenario; Obsidian's is shared by the test process.
-            var spawned = this.world.GetEntitiesInRange(VectorD.Zero, 200)
+            var spawned = this.world.SnapshotEntities()
                 .Where(entity => entity is not IPlayer && this.known.Add(entity))
                 .OrderBy(entity => entity.EntityId);
             foreach (var entity in spawned)
@@ -466,7 +466,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 {
                     var childRandom = new TickRandom(input.GetProperty("childSeed").GetInt64());
                     ((MobRandom)child.Random).UseSource(childRandom);
-                    child.Brain = GoatAi.CreateBrain(child);
+                    RebuildChildBrain(child);
                     SeedGates(child, input.GetProperty("childGateSeed").GetInt64());
                     this.actors.Add((child, childRandom));
                     this.order.Add(child);
@@ -479,13 +479,24 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                     horns.Add(new JsonObject
                     {
                         ["id"] = id,
-                        ["item"] = "minecraft:goat_horn",
+                        ["item"] = item.Item.Holder.UnlocalizedName,
                         ["instrument"] = instrument?.Value.Identifier,
                         ["position"] = Vector(item.Position),
                         ["motion"] = Vector(item.Motion)
                     });
                 }
             }
+        }
+
+        private static void RebuildChildBrain(Goat child)
+        {
+            var oldMemories = child.MemoryStore;
+            child.MemoryStore = new MobMemories(child);
+            child.Brain = GoatAi.CreateBrain(child);
+            if (oldMemories.TryGet(VanillaMemories.LongJumpCoolingDown, out var jump))
+                child.MemoryStore.Set(VanillaMemories.LongJumpCoolingDown, jump);
+            if (oldMemories.TryGet(VanillaMemories.RamCooldownTicks, out var ram))
+                child.MemoryStore.Set(VanillaMemories.RamCooldownTicks, ram);
         }
     }
 
@@ -666,8 +677,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
         {
             ["goals"] = Goals(mob.ActionGoals),
             ["targetGoals"] = Goals(mob.TargetGoals),
-            // The dead target exclusion: vanilla's getTarget gives no target that died.
-            ["target"] = mob.Target is ILiving { Health: > 0 } target ? Id(target, ids) : null,
+            ["target"] = mob.Target is ILiving target ? Id(target, ids) : null,
             ["navigation"] = new JsonObject
             {
                 ["nodes"] = path is null
@@ -969,9 +979,6 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
         NbtTag<string> value => value.Value ?? string.Empty,
         _ => throw new InvalidDataException($"Unexpected tag {tag}")
     };
-
-    private static VectorD ReadVector(JsonNode values) =>
-        new(values[0]!.GetValue<double>(), values[1]!.GetValue<double>(), values[2]!.GetValue<double>());
 
     private static VectorD ReadVector(JsonElement values) =>
         new(values[0].GetDouble(), values[1].GetDouble(), values[2].GetDouble());

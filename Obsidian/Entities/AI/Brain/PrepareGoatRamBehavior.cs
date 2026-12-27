@@ -13,5 +13,121 @@ internal sealed class PrepareGoatRamBehavior() : TimedBehavior(
     160,
     160)
 {
-    protected override bool CanStart(in BrainContext context) => false;
+    internal const int LowerHead = 58;
+    internal const int RaiseHead = 59;
+    private const int MinRunUp = 4;
+    private const int MaxRunUp = 7;
+    private const int HoldTicks = 20;
+
+    private static readonly Vector[] Directions =
+        [new(0, 0, -1), new(1, 0, 0), new(0, 0, 1), new(-1, 0, 0)];
+
+    private sealed record RunUp(ILiving Target, Vector VictimCell, Vector StartCell);
+
+    private RunUp? runUp;
+    private long? arrivedAt;
+
+    protected override void Start(in BrainContext context)
+    {
+        var goat = (Goat)context.Mob;
+        context.Memories.TryGet(VanillaMemories.VisibleMobs, out var visible);
+        var target = visible?.FindClosest(entity => CanRam(goat, entity));
+        this.runUp = target is null ? null : FindRunUp(goat, target);
+        this.arrivedAt = null;
+    }
+
+    protected override bool CanContinue(in BrainContext context) => this.runUp is { Target.Health: > 0 };
+
+    protected override void Tick(in BrainContext context)
+    {
+        var goat = (Goat)context.Mob;
+        var plan = this.runUp!;
+        var destination = new PositionTarget.Block(plan.StartCell);
+        context.Memories.Set(VanillaMemories.WalkTarget, new WalkTarget(destination, 1.25f, 0));
+        context.Memories.Set(VanillaMemories.LookTarget, new PositionTarget.Entity(plan.Target, true));
+
+        if ((Vector)plan.Target.Position.Floor() != plan.VictimCell)
+        {
+            goat.SendEntityEvent(RaiseHead);
+            goat.NavigationBackend.Stop();
+            this.runUp = FindRunUp(goat, plan.Target);
+            this.arrivedAt = null;
+            return;
+        }
+
+        if ((Vector)goat.Position.Floor() != plan.StartCell)
+            return;
+
+        goat.SendEntityEvent(LowerHead);
+        this.arrivedAt ??= context.GameTime;
+        if (context.GameTime - this.arrivedAt < HoldTicks)
+            return;
+
+        var x = 0.5 + Math.Sign(plan.VictimCell.X - plan.StartCell.X) * 0.5;
+        var z = 0.5 + Math.Sign(plan.VictimCell.Z - plan.StartCell.Z) * 0.5;
+        var ramDestination = (VectorD)plan.VictimCell + new VectorD(x, 0, z);
+        context.Memories.Set(VanillaMemories.RamTarget, ramDestination);
+        goat.PlaySound(goat.GoatSound("prepare_ram"), pitch: goat.VoicePitch);
+        this.runUp = null;
+    }
+
+    protected override void Finish(in BrainContext context)
+    {
+        this.runUp = null;
+        this.arrivedAt = null;
+        if (context.Memories.Has(VanillaMemories.RamTarget))
+            return;
+
+        var goat = (Goat)context.Mob;
+        goat.SendEntityEvent(RaiseHead);
+        context.Memories.Set(VanillaMemories.RamCooldownTicks, GoatAi.RamCooldown(goat).Min);
+    }
+
+    internal static bool CanRam(Goat goat, ILiving target)
+    {
+        if (target.Type == EntityType.Goat
+            || target.Type == EntityType.ArmorStand && !goat.Level.LevelData.GetBooleanRule("mob_griefing")
+            || !CombatBehaviors.CanAttack(goat, target)
+            || VanillaSensor.IsTeammate(goat, target)
+            || !goat.CanSee(target))
+        {
+            return false;
+        }
+
+        var bounds = target.Dimension.CreateBBFromPosition(target.Position);
+        var border = goat.Level.LevelData;
+        var half = border.BorderSize * 0.5;
+        return bounds.Max.X > border.BorderCenterX - half && bounds.Min.X < border.BorderCenterX + half
+            && bounds.Max.Z > border.BorderCenterZ - half && bounds.Min.Z < border.BorderCenterZ + half;
+    }
+
+    private static RunUp? FindRunUp(Goat goat, ILiving target)
+    {
+        var victimCell = (Vector)target.Position.Floor();
+        if (!LongJumpSearchBehavior.DefaultLanding(goat, victimCell))
+            return null;
+
+        var endpoints = new List<Vector>(Directions.Length);
+        foreach (var direction in Directions)
+        {
+            var cell = victimCell;
+            var distance = 0;
+            while (distance < MaxRunUp && LongJumpSearchBehavior.DefaultLanding(goat, cell + direction))
+            {
+                cell += direction;
+                distance++;
+            }
+
+            if (distance >= MinRunUp)
+                endpoints.Add(cell);
+        }
+
+        var goatCell = goat.Position.Floor();
+        foreach (var cell in endpoints.OrderBy(cell => ((VectorD)cell - goatCell).MagnitudeSquared()))
+        {
+            if (goat.NavigationBackend.FindPath((VectorD)cell, reach: 0) is { ReachedTarget: true })
+                return new RunUp(target, victimCell, cell);
+        }
+        return null;
+    }
 }
