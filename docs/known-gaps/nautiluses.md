@@ -8,7 +8,7 @@ now and then for a pufferfish it sees. It swims at its target in a straight line
 first living entity in its way and rests for 80 ticks. Only the nautilus panics and breeds. A tamed one picks no target
 and keeps a home where it is: within 32 blocks, or 16 with a saddle or as a baby.
 
-`NautilusBrainReplay` replays 11 of the 12 captured scenarios (`nautilus_ticks.json`):
+`NautilusBrainReplay` replays the 12 captured scenarios (`nautilus_ticks.json`):
 
 | Scenario | What it shows |
 |---|---|
@@ -22,10 +22,8 @@ and keeps a home where it is: within 32 blocks, or 16 with a saddle or as a baby
 | `nautilus_tamed_keeps_a_home` | Taming, the home and its radius, saddling, healing with food, no revenge once tamed |
 | `nautilus_follows_held_cod` | Temptation and its cooldown |
 | `nautilus_tempted_does_not_charge` | Temptation holding a charge back |
-| `tamed_nautilus_breeds` | Breeding, and a child that has its tame parent's owner |
-
-`nautilus_reloads_while_angry` is captured but doesn't replay yet, so nothing proves what a save keeps of a nautilus's
-anger and cooldowns.
+| `tamed_nautilus_breeds` | Breeding, a child that has its tame parent's owner, and air running down out of water |
+| `nautilus_reloads_while_angry` | A save and load keeping the anger and the cooldowns |
 
 The replay matches every field of every tick except what its named exclusions leave out: step sounds
 ([mob step sounds](mob-step-sounds.md)), a dead mob's pose ([zoglins](zoglins.md)), the order of a death's event and
@@ -52,8 +50,8 @@ These differ from vanilla, and no capture covers them:
 
 These follow vanilla's rules as we read them, or are Obsidian's own, but no capture shows whether they match:
 
-- drying out: a nautilus has 300 ticks of air out of water and then takes 2 damage every 20 ticks, and a zombie nautilus
-  takes none;
+- drying out: a nautilus loses 1 air a tick out of water, which a capture shows, and then takes 2 damage every 20 ticks,
+  which none stays dry long enough to show; a zombie nautilus keeps its air and takes none;
 - a warm zombie nautilus, which Obsidian picks by the biome it spawns in;
 - riding, the rider's dash, and a mob riding a zombie nautilus;
 - armor, and a zombie nautilus burning in daylight;
