@@ -1,5 +1,6 @@
 using Obsidian.API.AI;
 using Obsidian.Entities.AI.Brain;
+using Obsidian.WorldData;
 using Obsidian.WorldData.Portals;
 
 namespace Obsidian.Entities;
@@ -28,10 +29,14 @@ internal sealed class ChargeAttackBehavior(
     private VectorD startPosition;
     private VectorD velocity;
 
+    // The target of the charge's latest step, which its end forgets.
+    private ILiving? chargeTarget;
+
     protected override void Start(in BrainContext context)
     {
         var mob = context.Mob;
         context.Memories.TryGet(VanillaMemories.AttackTarget, out var target);
+        this.chargeTarget = target;
         this.startPosition = mob.Position;
 
         // Vanilla's Vec3.normalize gives zero below a length of 1.0E-5.
@@ -58,6 +63,7 @@ internal sealed class ChargeAttackBehavior(
     {
         var mob = context.Mob;
         context.Memories.TryGet(VanillaMemories.AttackTarget, out var target);
+        this.chargeTarget = target;
         mob.TurnTowards(target!, 360, 360);
         mob.Motion = this.velocity;
 
@@ -68,22 +74,41 @@ internal sealed class ChargeAttackBehavior(
         if (hit is null || mob.Passengers.Contains(hit))
             return;
 
-        // As in vanilla, the hit ends the charge but not the behaviour, which stops, and so rests, again next tick.
+        // As in vanilla, the hit ends the charge but not the behaviour, which stops, and so rests, again next tick. A
+        // plugin's code in the hit may take either of them out of the level.
         var charge = context;
         mob.Brain!.Defer(async () =>
         {
             await mob.PerformBrainMeleeAttackAsync(hit);
-            this.PushAway(mob, hit);
-            this.Finish(charge);
+            if (!mob.Alive || !IsIn(charge.Level, mob))
+                return;
+
+            if (IsIn(charge.Level, hit))
+                this.PushAway(mob, hit);
+
+            this.Rest(charge);
         });
     }
 
     protected override void Finish(in BrainContext context)
     {
-        context.Memories.Set(VanillaMemories.ChargeCooldownTicks, cooldown);
-        if (context.Memories.Has(VanillaMemories.AttackTarget))
-            context.Mob.Brain!.ChangeTarget(null, TargetReason.Forgotten);
+        this.Rest(context);
+        this.chargeTarget = null;
     }
+
+    // Forgets only the target it charged at: one a plugin set since, as from the hit, stays.
+    private void Rest(in BrainContext context)
+    {
+        context.Memories.Set(VanillaMemories.ChargeCooldownTicks, cooldown);
+        if (context.Memories.TryGet(VanillaMemories.AttackTarget, out var target)
+            && ReferenceEquals(target, this.chargeTarget))
+        {
+            context.Mob.Brain!.ChangeTarget(null, TargetReason.Forgotten);
+        }
+    }
+
+    private static bool IsIn(AbstractLevel level, Living entity) =>
+        ReferenceEquals(entity.Level, level) && ReferenceEquals(level.FindEntity(entity.Uuid), entity);
 
     // Vanilla's NautilusAi.ATTACK_TARGET_CONDITIONS.
     private static bool CanHit(Mob mob, Living entity)
