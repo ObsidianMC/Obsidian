@@ -51,8 +51,6 @@ public sealed partial class ZombieNautilus : Nautilus
     protected override async ValueTask TickMobAsync()
     {
         await base.TickMobAsync();
-        if (Owner != Guid.Empty)
-            AttackTarget = null;
         if (Level.LevelData.Difficulty == Difficulty.Peaceful && Owner == Guid.Empty)
         {
             await RemoveAsync();
