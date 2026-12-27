@@ -38,17 +38,10 @@ namespace Obsidian.Tests;
 /// spawn draws, then compares every tick's whole nautilus: its movement and air, its activity, running behaviours and
 /// observed memories, the other mobs' and the players' state, the order of the sounds and entity events the first
 /// player was sent, and the mob, level, gate and sound random streams. One test runs it all and fails once, naming
-/// every differing case, tick and field. The scenarios in <see cref="NotYetReplayed"/> don't run.
+/// every differing case, tick and field.
 /// </summary>
 public sealed class NautilusBrainReplay(ITestOutputHelper output)
 {
-    // NOT YET REPLAYED: captured scenarios whose behaviour Obsidian's nautilus doesn't have yet. Take a name out when
-    // its scenario matches; the array goes once it's empty.
-    private static readonly string[] NotYetReplayed =
-    [
-        "nautilus_reloads_while_angry",
-    ];
-
     // The memories each row records, in the capture's order.
     private static readonly MemoryKey[] Observed =
     [
@@ -226,11 +219,6 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
                 && label.ValueKind == JsonValueKind.String;
             var name = named ? label.GetString()! : $"scenario {index}";
             index++;
-            if (NotYetReplayed.Contains(name))
-            {
-                output.WriteLine($"NOT YET REPLAYED: {name}");
-                continue;
-            }
 
             var differences = new List<string>();
             if (!named)
@@ -1418,6 +1406,7 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
         NbtTag<int> value => value.Value.ToString(),
         NbtTag<long> value => value.Value.ToString(),
         NbtTag<string> value => value.Value ?? string.Empty,
+        NbtArray<int> values => $"[{string.Join(", ", values.GetArray())}]",
         _ => throw new InvalidDataException($"Unexpected tag {tag}")
     };
 
