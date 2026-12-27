@@ -25,7 +25,7 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
     protected const byte NautilusMetadataCount = AgeableMetadataCount + 3;
 
     // The air it breathes down out of water, and where drying out begins to hurt.
-    private protected const short MaxAir = 300;
+    private const short MaxAir = 300;
     private const short DryAir = -20;
 
     public Guid Owner { get; private set; }
@@ -266,11 +266,17 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
     private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount) =>
         new(0, (this.IsBaby ? 0.5f : 1.1375f) * (double)this.AttributeScale, 0);
 
-    // Vanilla's Nautilus.handleAirSupply: out of water it loses a tick of air each tick, and dries out from -20 on, by 2
-    // damage no entity caused each time it gets there.
+    /// <summary>Whether it loses air out of water, as vanilla's zombie nautilus doesn't.</summary>
+    private protected virtual bool DriesOut => true;
+
+    // Vanilla's Nautilus.baseTick: the air any living entity gets, then, unless its AI is off, its own from what it had
+    // before. Out of water it loses a tick of air each tick, and dries out from -20 on, by 2 damage no entity caused each
+    // time it gets there.
     protected override async ValueTask TickAirSupplyAsync()
     {
-        if (MobBitMask.HasFlag(MobBitmask.NoAi))
+        var airBefore = Air;
+        await base.TickAirSupplyAsync();
+        if (!DriesOut || MobBitMask.HasFlag(MobBitmask.NoAi))
             return;
 
         if (InWater)
@@ -279,7 +285,7 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
             return;
         }
 
-        Air--;
+        Air = (short)(airBefore - 1);
         if (Air > DryAir)
             return;
 
