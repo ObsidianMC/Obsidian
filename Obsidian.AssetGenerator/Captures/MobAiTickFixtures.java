@@ -7,6 +7,7 @@ import net.minecraft.world.entity.ai.ActivityData;
 import net.minecraft.world.entity.ai.Brain;
 import net.minecraft.world.entity.ai.behavior.Behavior;
 import net.minecraft.world.entity.ai.behavior.GateBehavior;
+import net.minecraft.world.entity.ai.behavior.LongJumpToRandomPos;
 import net.minecraft.world.entity.ai.behavior.declarative.BehaviorBuilder;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.MemoryStatus;
@@ -18,7 +19,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Map;
+import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.core.BlockPos;
@@ -35,6 +38,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
+import net.minecraft.world.entity.animal.goat.Goat;
 import net.minecraft.world.entity.animal.happyghast.HappyGhast;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -1023,6 +1027,7 @@ public final class MobAiTickFixtures {
             return switch (value) {
                 case Boolean flag -> new com.google.gson.JsonPrimitive(flag);
                 case Number number -> new com.google.gson.JsonPrimitive(number);
+                case Vec3 point -> vector(point.x, point.y, point.z);
                 case Entity entity -> new com.google.gson.JsonPrimitive(entity.getId());
                 case java.util.Collection<?> collection -> {
                     var elements = new JsonArray();
@@ -1119,7 +1124,35 @@ public final class MobAiTickFixtures {
                 MemoryModuleType.NEAREST_ATTACKABLE, MemoryModuleType.PLAY_DEAD_TICKS,
                 MemoryModuleType.HAS_HUNTING_COOLDOWN)).toList();
 
+        private static final java.util.List<MemoryModuleType<?>> GOAT_OBSERVED = java.util.stream.Stream.concat(
+            OBSERVED.stream(),
+            java.util.stream.Stream.of(
+                MemoryModuleType.LONG_JUMP_COOLDOWN_TICKS, MemoryModuleType.LONG_JUMP_MID_JUMP,
+                MemoryModuleType.RAM_COOLDOWN_TICKS, MemoryModuleType.RAM_TARGET)).toList();
+
         static void capture(ServerLevel level, JsonObject root, JsonObject input) {
+            if (!input.has("longJumpShuffleSeed")) {
+                capture(level, root, input, null);
+                return;
+            }
+
+            try {
+                var field = Collections.class.getDeclaredField("r");
+                field.setAccessible(true);
+                var original = (Random)field.get(null);
+                var shuffle = new LongJumpShuffle(input.get("longJumpShuffleSeed").getAsLong(), original);
+                field.set(null, shuffle);
+                try {
+                    capture(level, root, input, shuffle);
+                } finally {
+                    field.set(null, original);
+                }
+            } catch (ReflectiveOperationException error) {
+                throw new IllegalStateException("Cannot install the long-jump shuffle random", error);
+            }
+        }
+
+        private static void capture(ServerLevel level, JsonObject root, JsonObject input, LongJumpShuffle shuffle) {
             System.out.println("Capturing world mob ticks: " + input.get("name").getAsString());
             var ghastObserved = BrainMobTicks.withAttackablePlayers(input, GHAST_OBSERVED);
             buildArena(level, input.has("shallowWater") && input.get("shallowWater").getAsBoolean());
@@ -1140,6 +1173,10 @@ public final class MobAiTickFixtures {
             set(level, "random", levelRandom);
             place(mob, input.getAsJsonArray("position"));
             finalizeSpawn(level, mob, input);
+            if (mob instanceof Goat goat) {
+                input.add("spawnGoat", observeGoat(goat));
+                input.add("spawnBrain", BrainMobTicks.observeBrain(goat.getBrain(), GOAT_OBSERVED));
+            }
             var gates = seedGates(mob, input.get("gateSeed").getAsLong());
 
             // Actors are built and finalized after the observed mob, so their spawn draws follow its own.
@@ -1221,6 +1258,9 @@ public final class MobAiTickFixtures {
                 for (var gate : gates) {
                     gate.draws = new JsonArray();
                 }
+                if (shuffle != null) {
+                    shuffle.draws = new JsonArray();
+                }
                 listener.sounds = new JsonArray();
                 listener.events = new JsonArray();
                 listener.order = new JsonArray();
@@ -1261,6 +1301,8 @@ public final class MobAiTickFixtures {
                         gates = seedGates(mob, input.get("gateSeed").getAsLong());
                     } else if (actOnAxolotl(level, mob, actors, players, action)) {
                         continue;
+                    } else if (kind.equals("goat_cooldown") && mob instanceof Goat goat) {
+                        actOnGoatCooldown(goat, action);
                     } else if (!actOnPlayer(players, action)) {
                         act(level, mob, actors, player, kind);
                     }
@@ -1301,6 +1343,9 @@ public final class MobAiTickFixtures {
                 } else if (mob instanceof net.minecraft.world.entity.animal.axolotl.Axolotl axolotl) {
                     row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), AXOLOTL_OBSERVED));
                     row.add("axolotl", observeAxolotl(axolotl, actors, players, listener));
+                } else if (mob instanceof Goat goat) {
+                    row.add("brain", BrainMobTicks.observeBrain(goat.getBrain(), GOAT_OBSERVED));
+                    row.add("goat", observeGoat(goat));
                 } else {
                     row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), OBSERVED));
                     row.add("camel", observeCamel(mob));
@@ -1312,6 +1357,9 @@ public final class MobAiTickFixtures {
                 row.addProperty("nextRandom", random.peek());
                 row.add("levelDraws", levelRandom.draws);
                 row.addProperty("nextLevel", levelRandom.peek());
+                if (shuffle != null) {
+                    row.add("longJumpShuffleDraws", shuffle.draws);
+                }
                 var gateRows = new JsonArray();
                 for (var gate : gates) {
                     var gateRow = new JsonObject();
@@ -1751,6 +1799,22 @@ public final class MobAiTickFixtures {
             return true;
         }
 
+        // Set one counter before the mob ticks. A null value clears it so the native activity can become eligible.
+        private static void actOnGoatCooldown(Goat goat, JsonObject action) {
+            var name = action.get("memory").getAsString();
+            var type = switch (name) {
+                case "long_jump_cooling_down" -> MemoryModuleType.LONG_JUMP_COOLDOWN_TICKS;
+                case "ram_cooldown_ticks" -> MemoryModuleType.RAM_COOLDOWN_TICKS;
+                default -> throw new IllegalArgumentException("Unknown goat cooldown " + name);
+            };
+            var value = action.get("value");
+            if (value.isJsonNull()) {
+                goat.getBrain().eraseMemory(type);
+            } else {
+                goat.getBrain().setMemory(type, value.getAsInt());
+            }
+        }
+
         // An axolotl scenario's actions that carry values. An actor and a player are named by index. False for any
         // other kind, and for any other observed mob:
         //   mob_health   health, and an actor when it isn't the axolotl's
@@ -1953,6 +2017,19 @@ public final class MobAiTickFixtures {
             return row;
         }
 
+        private static JsonObject observeGoat(Goat goat) {
+            var row = new JsonObject();
+            row.addProperty("screaming", goat.isScreamingGoat());
+            row.addProperty("leftHorn", goat.hasLeftHorn());
+            row.addProperty("rightHorn", goat.hasRightHorn());
+            row.addProperty("age", goat.getAge());
+            row.addProperty("pose", goat.getPose().name());
+            row.addProperty("width", goat.getBbWidth());
+            row.addProperty("height", goat.getBbHeight());
+            row.addProperty("discardFriction", goat.shouldDiscardFriction());
+            return row;
+        }
+
         // An axolotl's own state, its move input, its swing and effects, every active activity, what each actor and
         // player has that the axolotl or its attackers change, and the sounds and entity events the first player was
         // sent, in one order.
@@ -2141,6 +2218,36 @@ public final class MobAiTickFixtures {
             } catch (ReflectiveOperationException error) {
                 throw new RuntimeException(error);
             }
+        }
+    }
+
+    /** Records the JDK's bounded swaps from each native long-jump vector calculation. */
+    private static final class LongJumpShuffle extends Random {
+        private static final StackWalker STACK = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
+
+        private final Thread captureThread = Thread.currentThread();
+        private final Random original;
+        private JsonArray draws = new JsonArray();
+
+        LongJumpShuffle(long seed, Random original) {
+            super(seed);
+            this.original = original == null ? new Random() : original;
+        }
+
+        @Override
+        public int nextInt(int bound) {
+            if (Thread.currentThread() != captureThread || !STACK.walk(frames -> frames.anyMatch(frame ->
+                frame.getDeclaringClass() == LongJumpToRandomPos.class
+                    && frame.getMethodName().equals("calculateOptimalJumpVector")))) {
+                return original.nextInt(bound);
+            }
+
+            var result = super.nextInt(bound);
+            var draw = new JsonArray();
+            draw.add(bound);
+            draw.add(result);
+            draws.add(draw);
+            return result;
         }
     }
 

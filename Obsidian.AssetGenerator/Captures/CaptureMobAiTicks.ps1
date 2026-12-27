@@ -18,7 +18,8 @@ try {
     Push-Location $scratch
     try {
         $runtimeClasspath = @($scratch, $classpath) -join [IO.Path]::PathSeparator
-        & java '--add-opens=java.base/java.lang=ALL-UNNAMED' -Xmx1G -cp $runtimeClasspath `
+        & java '--add-opens=java.base/java.lang=ALL-UNNAMED' '--add-opens=java.base/java.util=ALL-UNNAMED' `
+            -Xmx1G -cp $runtimeClasspath `
             MobAiTickFixtures $fixturePath $hash
         if ($LASTEXITCODE -ne 0) { throw "capture exited $LASTEXITCODE; scratch: $scratch" }
         $completed = $true
