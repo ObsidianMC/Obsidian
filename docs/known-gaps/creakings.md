@@ -40,8 +40,8 @@ not covered by those captures:
 - **A look from the player it already has as its target raises no `Provoked`.** When a plugin has set a dormant
   creaking's target to a player who then looks at it, it wakes without the event, since the target path raises none for
   a change to the same target (`Mob.ChangeTargetAsync`). Setting the target raised one for the plugin's own reason.
-- **A handler that cancels the `Forgotten` of a creaking going dormant keeps it awake.** It asks again each tick until
-  one goes through, and its fight activity may ask a second time the same tick ([mob brains](mob-brains.md)).
+- **A handler that cancels the `Forgotten` of a creaking going dormant keeps it awake.** It asks again, once
+  each tick, until one goes through.
 - **Freezing and unfreezing override a plugin's own pause of its goals.** The creaking pauses the goals plugins gave it
   while it's frozen and resumes them once it can move, as it did before it had a brain, so goals a plugin paused itself
   resume on the next tick it can move.
