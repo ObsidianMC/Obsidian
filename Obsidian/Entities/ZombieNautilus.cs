@@ -17,6 +17,28 @@ public sealed partial class ZombieNautilus : Nautilus
     protected override string? SoundName => "zombie_nautilus";
     private protected override string SwimSound => "minecraft:entity.zombie_nautilus.swim";
 
+    // Vanilla's ZombieNautilus.finalizeSpawn picks the variant before the rest. It picks among the variants whose
+    // conditions share the highest priority, which is only ever one, but still draws for it from the level's random.
+    protected override void FinalizeSpawn()
+    {
+        if (Level is AbstractLevel level)
+        {
+            Variant = SpawnsWarm(level) ? 1 : 0;
+            level.GrowthRandom.NextInt(1);
+        }
+
+        base.FinalizeSpawn();
+    }
+
+    private bool SpawnsWarm(AbstractLevel level)
+    {
+        var block = (Vector)Position.Floor();
+        var (x, z) = Position.ToChunkCoord();
+        var biome = level.GetLoadedChunk(x, z)?.GetBiome(block.X, block.Y, block.Z);
+        return biome is not null
+            && TagsRegistry.Worldgen.Biome.SpawnsCoralVariantZombieNautilus.Entries.Contains(biome.Id);
+    }
+
     protected override async ValueTask TickMobAsync()
     {
         await base.TickMobAsync();
