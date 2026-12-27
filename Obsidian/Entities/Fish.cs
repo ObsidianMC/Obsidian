@@ -345,6 +345,11 @@ public sealed partial class Pufferfish : Fish
     public int PuffState { get; private set; }
     public Pufferfish() => Type = EntityType.Pufferfish;
     protected override float DimensionScale => PuffState switch { 0 => 0.5f, 1 => 0.7f, _ => 1 };
+
+    // Vanilla's Pufferfish.getDefaultDimensions scales its eyes along with its box, so what looks or aims at a
+    // deflated one looks lower.
+    internal override float EyeHeight => base.EyeHeight * DimensionScale;
+
     protected override string? SoundName => "puffer_fish";
     protected override Item BucketItem => ItemsRegistry.PufferfishBucket;
     protected override Item FishItem => ItemsRegistry.Pufferfish;
