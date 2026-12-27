@@ -224,6 +224,15 @@ public sealed partial class Goat : FarmAnimal, ILongJumpMob
         writer.WriteBool("HasRightHorn", HasRightHorn);
     }
 
+    internal override void ReadNbt(NbtCompound tag)
+    {
+        // Entity.load sets the head before the body. Goat.setYHeadRot clamps against the previous body yaw.
+        var previousBodyYaw = LookControl.BodyYaw;
+        base.ReadNbt(tag);
+        var headOffset = LookControl.WrapDegrees(LookControl.BodyYaw - previousBodyYaw);
+        LookControl.HeadYaw = previousBodyYaw + Math.Clamp(headOffset, -MaxHeadYawOffset, MaxHeadYawOffset);
+    }
+
     protected override void ReadAdditionalSave(NbtCompound tag)
     {
         Screaming = tag.TryGetBool("IsScreamingGoat", out var screaming) && screaming;

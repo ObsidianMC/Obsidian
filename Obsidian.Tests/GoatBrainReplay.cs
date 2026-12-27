@@ -46,7 +46,6 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
         "goat_ram_replans_then_misses",
         "goat_ram_snaps_a_horn",
         "goat_panic_during_ram_preparation",
-        "goat_baby_follows_adult_then_reloads",
     };
 
     private sealed record Exclusion(string Name, string Gap);
