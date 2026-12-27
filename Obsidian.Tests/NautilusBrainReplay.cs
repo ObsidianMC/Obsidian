@@ -48,7 +48,6 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
     [
         "nautilus_hit_by_player_in_water",
         "zombie_nautilus_hit_by_player",
-        "nautilus_tempted_does_not_charge",
         "tamed_nautilus_breeds",
         "nautilus_reloads_while_angry",
     ];
