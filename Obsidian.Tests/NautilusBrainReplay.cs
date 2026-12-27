@@ -46,8 +46,6 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
     // its scenario matches; the array goes once it's empty.
     private static readonly string[] NotYetReplayed =
     [
-        "nautilus_hit_by_player_in_water",
-        "zombie_nautilus_hit_by_player",
         "tamed_nautilus_breeds",
         "nautilus_reloads_while_angry",
     ];
@@ -192,6 +190,11 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
     // vanilla's constructors leave them. Another nautilus's are compared.
     private static readonly Exclusion ActorSpawnDraws = new("fish spawn draws", "docs/known-gaps/axolotls.md");
 
+    // A vanilla mob pushes a player it touches away from it; Obsidian's doesn't move a player. A push stays in the
+    // player's motion, so its X and Z are left out from the first tick a mob's box meets the player's. Its Y, and all
+    // of it until then, are compared.
+    private static readonly Exclusion PlayerPushes = new("player pushes", "docs/known-gaps/camels.md");
+
     private static readonly Exclusion[] Exclusions =
     [
         StepSounds,
@@ -199,6 +202,7 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
         DyingPose,
         DeathOrder,
         ActorSpawnDraws,
+        PlayerPushes,
     ];
 
     [Fact]
@@ -262,13 +266,13 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
         Assert.True(differing.Count == 0, $"Scenarios differing from vanilla: {string.Join("; ", differing)}");
     }
 
-    private static async Task ReplayAsync(JsonElement root, JsonElement input, List<string> differences)
+    private async Task ReplayAsync(JsonElement root, JsonElement input, List<string> differences)
     {
         var ticks = input.GetProperty("ticks").GetInt32();
         Assert.Equal(ticks, input.GetProperty("observations").GetArrayLength());
 
         await using var context = TestServerFactory.CreateServer($"nautilus-ticks-{Guid.NewGuid():N}");
-        var run = new ScenarioRun(context, root, input, differences);
+        var run = new ScenarioRun(context, root, input, differences, output);
         run.Spawn();
         for (var tick = 1; tick <= ticks; tick++)
         {
@@ -281,7 +285,8 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
         RealServerContext context,
         JsonElement root,
         JsonElement input,
-        List<string> differences)
+        List<string> differences,
+        ITestOutputHelper output)
     {
         private readonly World world = context.World;
         private readonly long start = root.GetProperty("startGameTime").GetInt64();
@@ -303,6 +308,9 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
         // The players in water when they last looked for it. The capture doesn't tick its players, so vanilla's look
         // only on a player_fluids action.
         private readonly HashSet<Obsidian.Entities.Player> wetPlayers = [];
+
+        // The players a mob has touched, whose horizontal motion the player pushes exclusion leaves out.
+        private readonly HashSet<Obsidian.Entities.Player> touchedPlayers = [];
         private Nautilus nautilus = null!;
         private List<TickRandom> gates = [];
 
@@ -441,6 +449,7 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
                 if (!mob.IsRemoved)
                     await mob.TickAsync();
                 heardFrom[mob.EntityId] = heardFrom[mob.EntityId] with { After = mob.Position };
+                this.NoteTouchedPlayers(mob, tick);
             }
 
             // A step sound vanilla played after Obsidian's last draw of the tick is skipped now.
@@ -452,6 +461,8 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
                 return;
 
             this.DropDeadActorState(expected);
+            this.DropPushedMotion(expected);
+            this.DropPushedMotion(actual);
             Compare(
                 JsonSerializer.SerializeToElement(expected),
                 JsonSerializer.SerializeToElement(actual),
@@ -663,6 +674,34 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
 
                 order[index - 1] = "event:3";
                 order[index] = sound;
+            }
+        }
+
+        // The player pushes exclusion: a mob pushes the players its box meets once it has moved.
+        private void NoteTouchedPlayers(Mob mob, int tick)
+        {
+            if (mob.IsRemoved)
+                return;
+
+            foreach (var player in this.players)
+            {
+                if (MobTerrain.Overlaps(mob.CurrentBox, player.CurrentBox) && this.touchedPlayers.Add(player))
+                    output.WriteLine($"player {player.EntityId}'s horizontal motion left out from tick {tick}");
+            }
+        }
+
+        // The player pushes exclusion: blanks the X and Z of a touched player's motion, in vanilla's row and Obsidian's.
+        private void DropPushedMotion(JsonObject row)
+        {
+            var rows = row["nautilus"]!["players"]!.AsArray();
+            for (var index = 0; index < rows.Count && index < this.players.Count; index++)
+            {
+                if (!this.touchedPlayers.Contains(this.players[index]))
+                    continue;
+
+                var motion = rows[index]!["motion"]!.AsArray();
+                motion[0] = null;
+                motion[2] = null;
             }
         }
 
