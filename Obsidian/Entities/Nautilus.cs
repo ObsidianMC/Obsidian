@@ -1,6 +1,7 @@
 using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
+using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
 using Obsidian.WorldData;
@@ -9,6 +10,10 @@ using System.Threading;
 
 namespace Obsidian.Entities;
 
+/// <summary>
+/// A nautilus, run by vanilla's nautilus brain (<see cref="NautilusAi"/>) rather than goals; plugin goals still run on
+/// it. The zombie nautilus still has goals of its own.
+/// </summary>
 [MinecraftEntity("minecraft:nautilus")]
 public partial class Nautilus : FarmAnimal, IRideableJumping
 {
@@ -23,16 +28,134 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
     private int pendingDashCharge = -1;
     private bool eyesInWater;
     private bool underwaterForEquipment;
+    private readonly WaterMovementSounds waterSounds;
+
+    // This tick's move from out of the water, whose sound waits until the water it may have ended in was checked.
+    private (VectorD Moved, VectorD Velocity)? landMove;
+
     public Nautilus()
     {
         Type = EntityType.Nautilus;
         SetPathfindingMalus(AI.PathType.WATER, 0);
+        waterSounds = new WaterMovementSounds(this, SwimSound, "minecraft:entity.generic.splash");
     }
+
+    private protected virtual string SwimSound => "minecraft:entity.nautilus.swim";
+
+    /// <summary>
+    /// Vanilla's <c>isInWater</c>, which a tick updates as it starts and, for a nautilus then out of the water, again
+    /// after its move, so it stays true on the tick the nautilus leaves the water.
+    /// </summary>
+    internal bool TouchingWater => waterSounds.TouchingWater;
+
+    internal int DashCooldown => dashCooldown;
+
+    internal bool Dashing => dashTicks > 0;
+
     internal override bool SwimmingNavigation => true;
     protected override bool UsesFloatGoal => false;
     protected override string? SoundName => "nautilus";
     protected override bool CanEat(ItemStack? item) => item is { Count: > 0 } && TagsRegistry.Item.NautilusFood.Entries.Contains(item.Holder.Id);
-    protected override VectorD Travel() => VolumeMovement.Travel(this, InWater);
+
+    /// <summary>Whether the nautilus is tempted by the item, vanilla's <c>nautilus_food</c>.</summary>
+    internal static bool IsFood(ItemStack item) =>
+        item is { Count: > 0 } && TagsRegistry.Item.NautilusFood.Entries.Contains(item.Holder.Id);
+
+    // Vanilla's AbstractNautilus.finalizeSpawn: the attack cooldown, then Mob.finalizeSpawn's draws, all from the
+    // level's random.
+    protected override void FinalizeSpawn()
+    {
+        if (Level is not AbstractLevel level)
+            return;
+
+        NautilusAi.InitMemories(this, level.GrowthRandom);
+        FinalizeMobSpawnFromLevel(level.GrowthRandom);
+    }
+
+    // Vanilla's nautilus has no goals: its brain runs it.
+    protected override void ConfigureAi(IAiBuilder ai)
+    {
+        MoveControl = new SmoothSwimmingMoveControl(this, 85, 10, 0.011f, 0, buoyant: true);
+        Brain = NautilusAi.CreateBrain(this);
+    }
+
+    private protected override void UpdateBrainActivity(MobBrain brain) => NautilusAi.UpdateActivity(brain);
+
+    // Vanilla's SmoothSwimmingLookControl, which turns the head at most 10 degrees from the body.
+    private protected override void TickLook()
+    {
+        if (Brain is null)
+            base.TickLook();
+        else
+            LookControl.TickSmoothSwimming(10);
+    }
+
+    private protected override void OnTickStarted() => waterSounds.UpdateContact(Motion);
+
+    // A ridden nautilus and one without a brain take their controls' acceleration.
+    protected override VectorD Travel()
+    {
+        if (Brain is null || SteeringPlayer is not null)
+            return VolumeMovement.Travel(this, InWater);
+
+        if (InWater)
+            return SwimInWater();
+
+        // The velocity it moves with, before gravity and friction, less what it bumps into.
+        var velocity = Motion + MoveControl.Acceleration;
+        var next = VolumeMovement.Travel(this, weightless: false);
+        velocity = new VectorD(
+            Motion.X == 0 ? 0 : velocity.X,
+            MovementFlags.HasFlag(MovementFlags.OnGround) ? 0 : velocity.Y,
+            Motion.Z == 0 ? 0 : velocity.Z);
+        landMove = (next - Position, velocity);
+        return next;
+    }
+
+    // Vanilla's AbstractNautilus.travelInWater: its input pushes it at its speed, it moves, and its velocity slows to
+    // nine tenths.
+    private VectorD SwimInWater()
+    {
+        // LivingEntity.aiStep's jump in water, before the travel: a lift of 0.04.
+        if (JumpControl.Consume())
+            Motion += new VectorD(0, 0.04f, 0);
+
+        Motion += MoveControl.RelativeInput(MoveControl.Speed);
+        var next = EntityMovement.Displace(this, Terrain, Motion);
+        waterSounds.AddMove(next - Position, next, Motion);
+        Motion *= 0.9;
+        return next;
+    }
+
+    // Vanilla's Entity.move checks for water again after moving a mob that was out of it.
+    private protected override async ValueTask AfterTravelAsync()
+    {
+        if (Alive && !TouchingWater)
+            waterSounds.UpdateContact(landMove?.Velocity ?? Motion);
+
+        if (landMove is var (moved, velocity))
+        {
+            waterSounds.AddMove(moved, Position, velocity);
+            landMove = null;
+        }
+
+        await base.AfterTravelAsync();
+        DrawBubbles();
+    }
+
+    // Vanilla's AbstractNautilus.tick: in water, more often the faster it moves, a bubble at its mouth. Vanilla's
+    // server shows it to nobody, but its draws are part of the mob's random sequence.
+    private void DrawBubbles()
+    {
+        if (!TouchingWater || Random.NextSingle() >= Math.Clamp(Motion.Magnitude * 2, 0.15f, 1))
+            return;
+
+        Random.NextDouble();
+        for (var draw = 0; draw < 3; draw++)
+        {
+            Random.NextSingle();
+        }
+    }
 
     protected override string? GetEquipSound(EquipmentSlot slot, ItemStack item)
     {
@@ -70,12 +193,6 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
     {
         Air = 300;
         return default;
-    }
-
-    protected override void ConfigureAi(IAiBuilder ai)
-    {
-        base.ConfigureAi(ai);
-        ai.Goals.Add(5, "minecraft:nautilus_follow_owner", new NautilusFollowOwnerGoal(this));
     }
 
     protected override async ValueTask TickMobAsync()
@@ -259,31 +376,5 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
         if (tag.TryGetTag<NbtArray<int>>("Owner", out var owner) && owner.Count == 4)
             Owner = EntityNbt.UuidFromInts(owner.GetArray());
         dashCooldown = Math.Clamp(tag.TryGetNumber<int>("ObsidianDashCooldown", out var cooldown) ? cooldown : 0, 0, 40);
-    }
-}
-
-internal sealed class NautilusFollowOwnerGoal(Nautilus nautilus) : NavigationGoal(nautilus, 1)
-{
-    private IPlayer? owner;
-
-    public override bool CanStart()
-    {
-        owner = nautilus.Owner == Guid.Empty ? null : nautilus.Level.GetPlayersInRange(nautilus.Position, 32).FirstOrDefault(player => player.Uuid == nautilus.Owner);
-        return owner != null && !nautilus.IsInRange(owner, 8);
-    }
-
-    public override bool CanContinue() => owner != null && owner.Level == nautilus.Level && !nautilus.IsInRange(owner, 3);
-
-    public override ValueTask TickAsync()
-    {
-        if (owner != null)
-            MoveTo(owner);
-        return default;
-}
-
-    public override void Stop()
-    {
-        base.Stop();
-        owner = null;
     }
 }

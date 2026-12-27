@@ -166,6 +166,13 @@ internal sealed class TemptingSensor(string id, Func<ItemStack, bool> tempts) : 
         stack => stack is { Count: > 0 } && TagsRegistry.Contains("item", "minecraft:frog_food", stack.Holder.Id));
 
     /// <summary>
+    /// Vanilla's <c>nautilus_temptations</c> sensor: items tagged <c>minecraft:nautilus_food</c>.
+    /// </summary>
+    public static TemptingSensor Nautilus() => new(
+        "minecraft:nautilus_temptations",
+        Obsidian.Entities.Nautilus.IsFood);
+
+    /// <summary>
     /// Vanilla's <c>food_temptations</c> sensor (<c>TemptingSensor.forAnimal</c>): the items the animal eats.
     /// </summary>
     public static TemptingSensor Food(Func<ItemStack?, bool> isFood) => new(

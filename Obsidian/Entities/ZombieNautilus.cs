@@ -17,6 +17,7 @@ public sealed partial class ZombieNautilus : Nautilus
     internal override bool Hostile => true;
     internal override bool PanicsWhenHurt => false;
     protected override string? SoundName => "zombie_nautilus";
+    private protected override string SwimSound => "minecraft:entity.zombie_nautilus.swim";
 
     protected override void ConfigureAi(IAiBuilder ai)
     {
