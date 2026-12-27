@@ -1,5 +1,6 @@
 using Obsidian.API.AI;
 using Obsidian.API.Inventory;
+using Obsidian.API.Inventory.DataComponents;
 using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.Entities.Factories;
@@ -320,13 +321,17 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
             return false;
         }
 
-        if (Owner != Guid.Empty && !IsBaby && secondaryAction)
+        // Vanilla's AbstractNautilus.mobInteract: a baby eats to grow, even when it's hurt, and takes nothing else.
+        if (IsBaby)
+            return await base.FeedAsync(player, hand);
+
+        if (Owner != Guid.Empty && secondaryAction)
             return true;
 
         var held = hand == InteractionHand.OffHand ? player.GetOffHandItem() : player.GetHeldItem();
         if (CanEat(held))
         {
-            if (Owner == Guid.Empty && !IsBaby)
+            if (Owner == Guid.Empty)
             {
                 await ConsumeInteractionItemAsync(player, hand);
                 if (Random.Next(3) == 0)
@@ -347,7 +352,7 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
             else if (Health < GetAttributeValue("minecraft:generic.max_health"))
             {
                 // Vanilla's TamableAnimal.feed: twice the food's nutrition, or 1 for an item that isn't food.
-                var healed = PlayerBase.GetFood(held) is { } food ? 2 * food.Nutrition : 1;
+                var healed = NutritionOf(held!) is { } nutrition ? 2 * nutrition : 1;
                 await ConsumeInteractionItemAsync(player, hand);
                 Health = Math.Min(GetAttributeValue("minecraft:generic.max_health"), Health + healed);
                 PlayMobSound("eat");
@@ -365,10 +370,10 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
         }
 
         // Like vanilla's, an adult nautilus gives the held item its use before the player equips or mounts it.
-        if (!IsBaby && await Obsidian.Plugins.ItemBehaviors.UseOnEntityAsync(player, hand, this))
+        if (await Obsidian.Plugins.ItemBehaviors.UseOnEntityAsync(player, hand, this))
             return true;
 
-        if (Owner == Guid.Empty || IsBaby)
+        if (Owner == Guid.Empty)
             return false;
         if (held is { Count: > 0, Holder.Id: ItemIds.Saddle } && GetEquipment(EquipmentSlot.Saddle).IsAir)
         {
@@ -394,6 +399,17 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
         }
 
         return true;
+    }
+
+    // The nutrition of the stack's food component, its own or its item's. A stack that lost only its consumable component
+    // still has it, but a player can't eat it, so GetFood is asked about the plain item.
+    private static int? NutritionOf(ItemStack item)
+    {
+        if (item.RemoveComponents.Contains(DataComponentType.Food))
+            return null;
+
+        return item.GetComponent<FoodDataComponent>(DataComponentType.Food)?.Nutrition
+            ?? PlayerBase.GetFood(new ItemStack(item.Holder))?.Nutrition;
     }
 
     // Like vanilla's AbstractNautilus.getControllingPassenger: a player on a saddled nautilus.
