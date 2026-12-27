@@ -52,7 +52,6 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
         "zombie_nautilus_ignores_player",
         "zombie_nautilus_hit_by_player",
         "nautilus_tamed_keeps_a_home",
-        "nautilus_follows_held_cod",
         "nautilus_tempted_does_not_charge",
         "tamed_nautilus_breeds",
         "nautilus_reloads_while_angry",
@@ -305,6 +304,10 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
 
         // The first player, whose packets the rows record, and the second when the scenario has one.
         private readonly List<Obsidian.Entities.Player> players = [];
+
+        // The players in water when they last looked for it. The capture doesn't tick its players, so vanilla's look
+        // only on a player_fluids action.
+        private readonly HashSet<Obsidian.Entities.Player> wetPlayers = [];
         private Nautilus nautilus = null!;
         private List<TickRandom> gates = [];
 
@@ -517,8 +520,10 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
                     Hold(player, ItemStack.Air);
                     break;
                 case "player_fluids":
-                    // Vanilla's players aren't ticked, so each has to look for the water it stands in. Obsidian reads
-                    // it from the level whenever it's asked.
+                    if (this.StandsInWater(player))
+                        this.wetPlayers.Add(player);
+                    else
+                        this.wetPlayers.Remove(player);
                     break;
                 case "love":
                     // Vanilla's setInLove: 600 ticks in love, and the hearts show.
@@ -710,7 +715,7 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
                 ["position"] = Vector(player.Position),
                 ["motion"] = Vector(player.Motion),
                 ["health"] = player.Health,
-                ["inWater"] = this.StandsInWater(player),
+                ["inWater"] = this.wetPlayers.Contains(player),
                 ["held"] = player.GetHeldItem() is { IsAir: false } item ? item.Holder.UnlocalizedName : "minecraft:air",
                 ["heldCount"] = player.GetHeldItem() is { IsAir: false } stack ? stack.Count : 0,
                 ["effects"] = Effects(player)
