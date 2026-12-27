@@ -46,7 +46,6 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
     // its scenario matches; the array goes once it's empty.
     private static readonly string[] NotYetReplayed =
     [
-        "nautilus_charges_pufferfish_twice",
         "nautilus_charge_hits_a_cod_in_the_way",
         "nautilus_hit_by_player_in_water",
         "zombie_nautilus_hit_by_player",
@@ -472,6 +471,15 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
 
             this.Client.ClearPackets();
             this.world.LevelData.GameTime = this.start + tick;
+
+            // The capture ticks no player, but in a scenario that asks for it counts their hurt cooldown down.
+            if (input.TryGetProperty("playerCooldowns", out var cooldowns) && cooldowns.GetBoolean())
+            {
+                foreach (var player in this.players)
+                {
+                    player.DamageCooldown = Math.Max(0, player.DamageCooldown - 1);
+                }
+            }
         }
 
         private async ValueTask ActAsync(JsonElement action)
