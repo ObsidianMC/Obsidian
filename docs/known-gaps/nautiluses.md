@@ -8,7 +8,7 @@ now and then for a pufferfish it sees. It swims at its target in a straight line
 first living entity in its way and rests for 80 ticks. Only the nautilus panics and breeds. A tamed one picks no target
 and keeps a home where it is: within 32 blocks, or 16 with a saddle or as a baby.
 
-`NautilusBrainReplay` replays 10 of the 12 captured scenarios (`nautilus_ticks.json`):
+`NautilusBrainReplay` replays 11 of the 12 captured scenarios (`nautilus_ticks.json`):
 
 | Scenario | What it shows |
 |---|---|
@@ -22,9 +22,10 @@ and keeps a home where it is: within 32 blocks, or 16 with a saddle or as a baby
 | `nautilus_tamed_keeps_a_home` | Taming, the home and its radius, saddling, healing with food, no revenge once tamed |
 | `nautilus_follows_held_cod` | Temptation and its cooldown |
 | `nautilus_tempted_does_not_charge` | Temptation holding a charge back |
+| `tamed_nautilus_breeds` | Breeding, and a child that has its tame parent's owner |
 
-`tamed_nautilus_breeds` and `nautilus_reloads_while_angry` are captured but don't replay yet, so nothing proves breeding,
-the child's owner, or what a save keeps of a nautilus's anger and cooldowns.
+`nautilus_reloads_while_angry` is captured but doesn't replay yet, so nothing proves what a save keeps of a nautilus's
+anger and cooldowns.
 
 The replay matches every field of every tick except what its named exclusions leave out: step sounds
 ([mob step sounds](mob-step-sounds.md)), a dead mob's pose ([zoglins](zoglins.md)), the order of a death's event and
@@ -39,9 +40,6 @@ sound ([creakings](creakings.md)), the draws a fish makes as it spawns ([axolotl
 
 These differ from vanilla, and no capture covers them:
 
-- **Drying out.** Vanilla's nautilus has 300 ticks of air, loses one each tick out of water, and then takes 2 damage
-  every 20 ticks. The zombie nautilus doesn't dry out. In Obsidian both take 1 damage every 20 ticks from the moment
-  they leave the water, and their air stays at 300.
 - **Baby sounds.** Vanilla's baby nautilus has its own (`baby_nautilus.*`); Obsidian's makes the adult's.
 - **Sounds out of water.** Vanilla has `_land` versions of the hurt, death, dash and dash-ready sounds. In Obsidian only
   the ambient sound switches.
@@ -54,11 +52,13 @@ These differ from vanilla, and no capture covers them:
 
 These follow vanilla's rules as we read them, or are Obsidian's own, but no capture shows whether they match:
 
+- drying out: a nautilus has 300 ticks of air out of water and then takes 2 damage every 20 ticks, and a zombie nautilus
+  takes none;
 - a warm zombie nautilus, which Obsidian picks by the biome it spawns in;
 - riding, the rider's dash, and a mob riding a zombie nautilus;
 - armor, and a zombie nautilus burning in daylight;
 - leads, and Speed and Slowness changing how far a charge throws its target;
-- a baby;
+- how a baby behaves: the captured one is born four ticks before its scenario ends;
 - a charge that misses: 12 blocks from its start, its target 11 blocks away, or out of sight;
 - an armor stand or a passenger in a charge's way, and a pufferfish that swims;
 - an owner hitting its nautilus, and an attacker out of water;
@@ -80,8 +80,8 @@ No test loads such a save.
 - **The goals are gone.** `NautilusFollowOwnerGoal` (`minecraft:nautilus_follow_owner`) was removed: vanilla's nautilus
   doesn't follow its owner, and a tamed one keeps a home instead. The other goals of both kinds went too, such as the
   nautilus's `minecraft:panic`, `breed` and `tempt`, and the zombie nautilus's `minecraft:melee_attack`,
-  `hurt_by_target` and `nearest_attackable_target`. A plugin that looked one up, removed or replaced it through `IGoalSet` no longer finds
-  it, and can't remove or replace the brain's own behaviours.
+  `hurt_by_target` and `nearest_attackable_target`. A plugin that looked one up, removed or replaced it through
+  `IGoalSet` no longer finds it, and can't remove or replace the brain's own behaviours.
 - **Every target it picks is `TargetReason.NearestTarget`**, including a player that hit it. The hit itself raises no
   target event; the nautilus's next search does. The zombie nautilus used to give `HurtBy` for that, and alerted others
   of its kind, which it no longer does.
