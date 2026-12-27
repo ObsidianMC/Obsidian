@@ -38,7 +38,6 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
 {
     private static readonly HashSet<string> NotYetReplayed = new(StringComparer.Ordinal)
     {
-        "goat_screaming_ram_cooldown",
         "goat_ram_replans_then_misses",
         "goat_ram_snaps_a_horn",
         "goat_panic_during_ram_preparation",
