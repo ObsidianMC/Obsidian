@@ -15,6 +15,7 @@ using Obsidian.API.AI;
 using Obsidian.API.ChunkData;
 using Obsidian.API.Registries;
 using Obsidian.API.World.Generator.RandomSources;
+using Obsidian.Commands;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
@@ -53,6 +54,13 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
         VanillaMemories.NearestPlayers,
         VanillaMemories.NearestVisiblePlayer,
         VanillaMemories.Mobs,
+    ];
+
+    private static readonly MemoryKey[] PlayerSensorObserved =
+    [
+        .. Observed,
+        VanillaMemories.NearestVisibleTargetablePlayer,
+        VanillaMemories.NearestVisibleTargetablePlayers,
     ];
 
     // The capture's player: new UUID(0, 1).
@@ -96,9 +104,16 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
         var ticks = input.GetProperty("ticks").GetInt32();
         var observations = input.GetProperty("observations");
         Assert.Equal(ticks, observations.GetArrayLength());
+        var observed = input.TryGetProperty("observeAttackablePlayers", out var attackable) && attackable.GetBoolean()
+            ? PlayerSensorObserved
+            : Observed;
 
         await using var context = TestServerFactory.CreateServer($"tadpole-ticks-{Guid.NewGuid():N}");
         PreparePool(context.World);
+        if (input.TryGetProperty("difficulty", out var difficulty))
+        {
+            context.World.LevelData.Difficulty = Enum.Parse<Difficulty>(difficulty.GetString()!, ignoreCase: true);
+        }
         var differences = new List<string>();
 
         // Construction: vanilla's constructor draws the UUID and the starting yaw from the mob's random, then builds
@@ -122,6 +137,10 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
 
         Assert.True(context.World.TryAddEntity(tadpole));
         var player = AddPlayer(context, root);
+        if (input.TryGetProperty("team", out var team))
+        {
+            JoinTeam(context, tadpole, player, team);
+        }
         var soundRandom = new TickRandom(root.GetProperty("soundSeed").GetInt64());
         context.World.SoundSeedRandom = soundRandom;
 
@@ -138,16 +157,26 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
             NbtCompound? saved = null;
             foreach (var action in Actions(input, tick))
             {
-                if (action == "reload")
+                var kind = action.GetProperty("kind").GetString()!;
+                if (kind == "reload")
+                {
                     saved = Reload(tadpole);
+                }
+                else if (kind == "game_mode")
+                {
+                    var mode = action.GetProperty("mode").GetString()!;
+                    player.GameMode = Enum.Parse<GameMode>(mode, ignoreCase: true);
+                }
                 else
-                    await Act(tadpole, player, action);
+                {
+                    await Act(tadpole, player, kind);
+                }
             }
 
             await tadpole.TickAsync();
 
             CompareSaved(expected, saved, $"tick {tick}", differences);
-            var actual = Observe(tadpole, player, random, levelRandom, soundRandom, tick);
+            var actual = Observe(tadpole, player, random, levelRandom, soundRandom, tick, observed);
             Compare(
                 JsonSerializer.SerializeToElement(expected),
                 JsonSerializer.SerializeToElement(actual),
@@ -226,11 +255,24 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
         return player;
     }
 
-    private static IEnumerable<string> Actions(JsonElement input, int tick) =>
-        input.GetProperty("actions")
-            .EnumerateArray()
-            .Where(action => action.GetProperty("tick").GetInt32() == tick)
-            .Select(action => action.GetProperty("kind").GetString()!);
+    private static void JoinTeam(RealServerContext context, Tadpole mob, Obsidian.Entities.Player player, JsonElement spec)
+    {
+        var players = new[] { player };
+        var members = spec.GetProperty("players").EnumerateArray()
+            .Select(index => ScoreHolderArgument.NameOf(players[index.GetInt32()]))
+            .ToList();
+        if (spec.GetProperty("mob").GetBoolean())
+        {
+            members.Add(ScoreHolderArgument.NameOf(mob));
+        }
+
+        context.Server.ScoreboardManager.DefaultScoreboard.CreateTeam(
+            "herd", ChatMessage.Simple("herd"), NameTagVisibility.Always, CollisionRule.Always, TeamColor.White,
+            [.. members]);
+    }
+
+    private static IEnumerable<JsonElement> Actions(JsonElement input, int tick) =>
+        input.GetProperty("actions").EnumerateArray().Where(action => action.GetProperty("tick").GetInt32() == tick);
 
     private static async ValueTask Act(Tadpole tadpole, Obsidian.Entities.Player player, string kind)
     {
@@ -267,7 +309,8 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
         TickRandom random,
         TickRandom levelRandom,
         TickRandom soundRandom,
-        int tick)
+        int tick,
+        MemoryKey[] observed)
     {
         var path = tadpole.NavigationBackend.CurrentPath;
         var operation = Field(typeof(MoveControl), "operation").GetValue(tadpole.MoveControl)!.ToString()!;
@@ -315,7 +358,7 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
             ["arrows"] = 0,
             ["meleePathDelay"] = null,
             ["stillTimeout"] = null,
-            ["brain"] = ObserveBrain(tadpole.Brain!),
+            ["brain"] = ObserveBrain(tadpole.Brain!, observed),
             ["tick"] = tick,
             ["randomDraws"] = Draws(random),
             ["nextRandom"] = random.Peek(),
@@ -326,7 +369,7 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
         };
     }
 
-    private static JsonObject ObserveBrain(MobBrain brain)
+    private static JsonObject ObserveBrain(MobBrain brain, MemoryKey[] observed)
     {
         var running = new JsonArray();
         foreach (var (priority, activity, index) in brain.RunningSlots())
@@ -335,7 +378,7 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
         }
 
         var memories = new JsonObject();
-        foreach (var key in Observed)
+        foreach (var key in observed)
         {
             memories[key.Identifier] = Memory(brain.Mob.MemoryStore, key);
         }

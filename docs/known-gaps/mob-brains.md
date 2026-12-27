@@ -69,8 +69,9 @@ and the brain running under a passenger but skipped while a player steers. What'
   to forget the same target.
 - **The player sensor's attackable memories follow vanilla for every brain mob.** `NearestPlayersSensor` fills the
   attackable-player memories through vanilla's `Sensor.isEntityAttackable`, which leaves out players on peaceful,
-  invulnerable ones and teammates. That holds for the tadpole and the baby happy ghast too, whose brains register
-  those memories and whose behaviours don't read them; no capture covers it for them.
+  invulnerable ones and teammates. Vanilla 26.3 captures for the tadpole and baby happy ghast record a visible
+  survival player in both attackable memories. Both memories are absent when the visible player is creative, is on
+  the mob's scoreboard team, or is in survival on peaceful difficulty.
 - **A mob taken away during its brain's tick ends that tick.** When a target event or an attack returns and the mob is
   dead, removed, in another level or without its AI, no later behaviour runs and the mob's AI tick stops there, without
   its species step, controls or travel. Vanilla has no such events: a mob its own attack kills (by thorns, for one)
