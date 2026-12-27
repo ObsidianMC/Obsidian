@@ -47,7 +47,6 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
     private static readonly string[] NotYetReplayed =
     [
         "nautilus_charges_pufferfish_twice",
-        "nautilus_skips_a_pufferfish",
         "nautilus_charge_hits_a_cod_in_the_way",
         "nautilus_hit_by_player_in_water",
         "zombie_nautilus_ignores_player",
@@ -516,6 +515,10 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
                     break;
                 case "empty_hand":
                     Hold(player, ItemStack.Air);
+                    break;
+                case "player_fluids":
+                    // Vanilla's players aren't ticked, so each has to look for the water it stands in. Obsidian reads
+                    // it from the level whenever it's asked.
                     break;
                 case "love":
                     // Vanilla's setInLove: 600 ticks in love, and the hearts show.

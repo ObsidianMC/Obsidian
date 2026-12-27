@@ -1,24 +1,29 @@
 using Obsidian.API.AI;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI.Brain;
+using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
 
 /// <summary>
-/// The nautilus's brain, as vanilla's <c>NautilusAi</c> lays it out: a core activity that panics, looks, swims and
-/// counts its cooldowns down, and an idle one that breeds, follows food and wanders. Vanilla's search for a target and
-/// its fight activity aren't here yet, so a nautilus attacks nothing.
+/// The nautilus's and zombie nautilus's brains, as vanilla's <c>NautilusAi</c> and <c>ZombieNautilusAi</c> lay them
+/// out: a core activity that looks, swims and counts its cooldowns down, an idle one that follows food, picks targets
+/// and wanders, and a fight that charges. Only the nautilus panics and breeds.
 /// </summary>
 internal static class NautilusAi
 {
+    private const int AngerTicks = 400;
+
     // UniformInt.of(2400, 3600), both ends included.
     private const int MinAttackCooldown = 2400;
     private const int MaxAttackCooldown = 3600;
 
-    private static readonly BrainActivity[] Activities = [BrainActivity.Idle];
+    private static readonly BrainActivity Fight = new("fight");
+
+    private static readonly BrainActivity[] Activities = [Fight, BrainActivity.Idle];
 
     /// <summary>
-    /// Builds the nautilus's brain on its memory store, drawing its five sensors' first delays from its random.
+    /// Builds the brain of either kind on its memory store, drawing its five sensors' first delays from its random.
     /// </summary>
     public static MobBrain CreateBrain(Nautilus nautilus)
     {
@@ -30,10 +35,10 @@ internal static class NautilusAi
             new HurtBySensor(),
             TemptingSensor.Nautilus(),
         ];
-        var brain = new MobBrain(nautilus, sensors, [Core(), Idle()]);
+        var undead = nautilus is ZombieNautilus;
+        var brain = new MobBrain(nautilus, sensors, [Core(undead), Idle(undead), Fighting(undead)]);
 
-        // Vanilla registers these for the search and the fight.
-        nautilus.MemoryStore.Register(VanillaMemories.AttackTarget);
+        // No behaviour or sensor names it, but the search for a target reads it.
         nautilus.MemoryStore.Register(VanillaMemories.AngryAt);
         return brain;
     }
@@ -47,28 +52,112 @@ internal static class NautilusAi
         VanillaMemories.AttackTargetCooldown,
         MinAttackCooldown + random.NextInt(MaxAttackCooldown - MinAttackCooldown + 1));
 
-    private static ActivityGraph Core() => new(
-        BrainActivity.Core,
+    /// <summary>
+    /// Vanilla's <c>NautilusAi.setAngerTarget</c>: makes <paramref name="attacker"/>, if the nautilus may attack it,
+    /// what it goes for in the next 400 ticks.
+    /// </summary>
+    public static void SetAngerTarget(Nautilus nautilus, ILiving attacker)
+    {
+        if (!VanillaSensor.IsAttackableIgnoringSight(nautilus, attacker))
+            return;
+
+        nautilus.MemoryStore.Erase(VanillaMemories.CantReachWalkTargetSince);
+        nautilus.MemoryStore.Set(VanillaMemories.AngryAt, attacker.Uuid, AngerTicks);
+    }
+
+    private static ActivityGraph Core(bool undead)
+    {
+        List<BrainBehavior> behaviors = undead ? [] : [new AnimalPanicBehavior(1.6f)];
+        behaviors.Add(new LookAtTargetBehavior(45, 90));
+        behaviors.Add(new MoveToTargetBehavior());
+        behaviors.Add(new CountDownCooldownBehavior(VanillaMemories.TemptationCooldownTicks));
+        behaviors.Add(new CountDownCooldownBehavior(VanillaMemories.ChargeCooldownTicks));
+        behaviors.Add(new CountDownCooldownBehavior(VanillaMemories.AttackTargetCooldown));
+
+        return new ActivityGraph(BrainActivity.Core, InOrder(behaviors, first: 0), [], []);
+    }
+
+    private static ActivityGraph Idle(bool undead)
+    {
+        List<BrainBehavior> behaviors = undead ? [] : [new AnimalMakeLoveBehavior(EntityType.Nautilus, speed: 0.4f)];
+        behaviors.Add(new FollowTemptationBehavior(
+            undead ? 0.9f : 1.3f,
+            mob => mob is AgeableMob { IsBaby: true } ? 2.5 : 3.5));
+        behaviors.Add(CombatBehaviors.StartAttacking(FindTarget));
+        behaviors.Add(Wander());
+
+        return new ActivityGraph(BrainActivity.Idle, InOrder(behaviors, first: 1), [], []);
+    }
+
+    private static ActivityGraph Fighting(bool undead) => new(
+        Fight,
         [
-            (0, new AnimalPanicBehavior(1.6f)),
-            (1, new LookAtTargetBehavior(45, 90)),
-            (2, new MoveToTargetBehavior()),
-            (3, new CountDownCooldownBehavior(VanillaMemories.TemptationCooldownTicks)),
-            (4, new CountDownCooldownBehavior(VanillaMemories.ChargeCooldownTicks)),
-            (5, new CountDownCooldownBehavior(VanillaMemories.AttackTargetCooldown)),
+            (0, new ChargeAttackBehavior(
+                cooldown: 80,
+                speed: undead ? 0.5f : 0.6f,
+                knockback: 2,
+                maxChargeDistance: 12,
+                maxTargetDistance: 11,
+                sound: undead ? "minecraft:entity.zombie_nautilus.dash" : "minecraft:entity.nautilus.dash")),
         ],
-        [],
+        [
+            (VanillaMemories.AttackTarget, MemoryState.Present),
+            (VanillaMemories.TemptingPlayer, MemoryState.Absent),
+            (VanillaMemories.BreedTarget, MemoryState.Absent),
+            (VanillaMemories.ChargeCooldownTicks, MemoryState.Absent),
+        ],
         []);
 
-    private static ActivityGraph Idle() => new(
-        BrainActivity.Idle,
-        [
-            (1, new AnimalMakeLoveBehavior(EntityType.Nautilus, speed: 0.4f)),
-            (2, new FollowTemptationBehavior(1.3f, mob => mob is AgeableMob { IsBaby: true } ? 2.5 : 3.5)),
-            (4, Wander()),
-        ],
-        [],
-        []);
+    // Each behaviour at the priority after the one before it.
+    private static (int, BrainBehavior)[] InOrder(List<BrainBehavior> behaviors, int first) =>
+        [.. behaviors.Select((behavior, index) => (first + index, behavior))];
+
+    // Vanilla's findNearestValidAttackTarget: whoever angered it, or else, once its cooldown is over and one time in
+    // two, the nearest prey it sees. Both draws are the level's, the new cooldown first, and the cooldown restarts
+    // whether or not a target comes out of it.
+    private static ILiving? FindTarget(BrainContext context)
+    {
+        var nautilus = (Nautilus)context.Mob;
+        var memories = context.Memories;
+        var mayHunt = !memories.Has(VanillaMemories.BreedTarget)
+            && nautilus.InWater
+            && !nautilus.IsBaby
+            && nautilus.Owner == Guid.Empty;
+        if (!mayHunt)
+            return null;
+
+        if (memories.TryGet(VanillaMemories.AngryAt, out var uuid)
+            && context.Level.FindEntity(uuid) is ILiving attacker
+            && IsInWater(nautilus, attacker)
+            && VanillaSensor.IsAttackableIgnoringSight(nautilus, attacker))
+        {
+            return attacker;
+        }
+
+        if (memories.Has(VanillaMemories.AttackTargetCooldown))
+            return null;
+
+        float chance;
+        var random = context.Level.GrowthRandom;
+        lock (random)
+        {
+            InitMemories(nautilus, random);
+            chance = random.NextFloat();
+        }
+
+        if (chance < 0.5f || !memories.TryGet(VanillaMemories.VisibleMobs, out var visible))
+            return null;
+
+        return visible.FindClosest(entity =>
+            entity is Mob prey
+            && TagsRegistry.EntityType.NautilusHostiles.Entries.Contains(prey.TypeId)
+            && prey.InWater);
+    }
+
+    // Obsidian doesn't track a player's contact with water, so its box is checked against the level's.
+    private static bool IsInWater(Nautilus nautilus, ILiving entity) => entity is Mob mob
+        ? mob.InWater
+        : nautilus.Terrain.ContainsFluid(entity.Dimension.CreateBBFromPosition(entity.Position), water: true);
 
     // Tries a stroll and then a walk to what it looks at, in that order, while it has nowhere to go.
     private static GateBehavior Wander() => new(

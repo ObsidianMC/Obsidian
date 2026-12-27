@@ -1,6 +1,4 @@
-using Obsidian.API.AI;
 using Obsidian.API.Inventory;
-using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
 using Obsidian.WorldData;
@@ -18,27 +16,6 @@ public sealed partial class ZombieNautilus : Nautilus
     internal override bool PanicsWhenHurt => false;
     protected override string? SoundName => "zombie_nautilus";
     private protected override string SwimSound => "minecraft:entity.zombie_nautilus.swim";
-
-    protected override void ConfigureAi(IAiBuilder ai)
-    {
-        ai.Goals.Add(1, "minecraft:melee_attack", new MeleeAttackGoal(this, 1.2));
-        ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, CanEat, 1.25));
-        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 0.5));
-        ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
-        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
-        // Vanilla's ZombieNautilus has no HurtByTargetGoal; Obsidian's stands in for its own targeting and
-        // alerts its type, as it always has.
-        ai.TargetGoals.Add(
-            1,
-            "minecraft:hurt_by_target",
-            new HurtByTargetGoal(this) { AlertsOthers = true });
-        ai.TargetGoals.Add(
-            2,
-            "minecraft:nearest_attackable_target",
-            new NearestAttackableTargetGoal(
-                this,
-                entity => Owner == Guid.Empty && entity is IPlayer && IsInRange(entity, 16)));
-    }
 
     protected override async ValueTask TickMobAsync()
     {

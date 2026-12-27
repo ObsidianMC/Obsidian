@@ -90,6 +90,19 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
             LookControl.TickSmoothSwimming(10);
     }
 
+    /// <summary>
+    /// The hit of a charge: vanilla's <c>ChargeAttack</c> swings no arm.
+    /// </summary>
+    internal override async ValueTask PerformBrainMeleeAttackAsync(IEntity target) => await HurtTargetAsync(target);
+
+    // Vanilla's AbstractNautilus.hurtServer: a hit that landed angers it at whoever dealt it.
+    protected override async ValueTask OnHurtAsync(IEntity source)
+    {
+        await base.OnHurtAsync(source);
+        if (source is ILiving attacker)
+            NautilusAi.SetAngerTarget(this, attacker);
+    }
+
     private protected override void OnTickStarted() => waterSounds.UpdateContact(Motion);
 
     // A ridden nautilus and one without a brain take their controls' acceleration.
