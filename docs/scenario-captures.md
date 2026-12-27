@@ -1877,3 +1877,16 @@ calculation for the duration of the scenario. Each tick's `longJumpShuffleDraws`
 call order. Each calculation takes three pairs with bounds 4, 3 and 2. Starting with `[65, 70, 75, 80]`, swap
 positions `bound - 1` and `index` for each pair to recover the angle order. The pairs are present even when every
 angle fails or navigation rejects the candidate after vanilla finds a vector.
+
+Goat scenarios also accept `actor_place`, with an actor index and a `position`, and `mob_hurt`, with an
+`amount` and an optional actor or player index identifying the attacker. A `set_block` action takes a block
+`position` and a `block` ID, with `minecraft:air` for removal. It applies the default block state and
+invalidates the path-type cache before the tick.
+
+`observeGoatDetails` appends `attackDamage` and `inLove` to goat state. It adds each actor's `health` and
+`motion`, plus `goat` and `brain` for goat actors. On a birth row, `goatBirths` links the newborn ID to
+the sensor draws made while applying `childSeed`. The actor's brain on that row retains the two cooldowns
+that vanilla gave it at birth. `hornDrops` records each new horn on its spawn tick with its entity `id`,
+item ID, instrument ID, `position`, and initial `motion`. `broadcastOrder` orders the sounds and entity
+events received by the player. On reload, `savedState` and `loadedState` record the goat's screaming and horn
+tags as binary NBT in base64, alongside the existing brain save fields.
