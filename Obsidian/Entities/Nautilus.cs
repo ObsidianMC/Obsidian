@@ -13,8 +13,8 @@ using System.Threading;
 namespace Obsidian.Entities;
 
 /// <summary>
-/// A nautilus, run by vanilla's nautilus brain (<see cref="NautilusAi"/>) rather than goals; plugin goals still run on
-/// it. The zombie nautilus still has goals of its own.
+/// A nautilus, run by vanilla's nautilus brain (<see cref="NautilusAi"/>) rather than goals, as the zombie nautilus is by
+/// its own version of that brain; plugin goals still run on both.
 /// </summary>
 [MinecraftEntity("minecraft:nautilus")]
 public partial class Nautilus : FarmAnimal, IRideableJumping

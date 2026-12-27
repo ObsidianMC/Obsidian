@@ -1,4 +1,5 @@
 using Obsidian.API.AI;
+using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.WorldData;
 using Obsidian.WorldData.Portals;
@@ -24,8 +25,6 @@ internal sealed class ChargeAttackBehavior(
     60,
     60)
 {
-    private const int QuarterTurn = 16384;
-
     private VectorD startPosition;
     private VectorD velocity;
 
@@ -136,18 +135,9 @@ internal sealed class ChargeAttackBehavior(
             return;
 
         var yaw = mob.Yaw * (float)(Math.PI / 180);
-        var facing = new VectorD(-TableSine(yaw, 0), 0, TableSine(yaw, QuarterTurn));
+        var facing = new VectorD(-Mth.Sin(yaw), 0, Mth.Cos(yaw));
         CombatEffects.Knockback(target, facing, strength);
         mob.Motion = new VectorD(mob.Motion.X * 0.6, mob.Motion.Y, mob.Motion.Z * 0.6);
-    }
-
-    // Vanilla's Mth.sin and Mth.cos read a table of 65536 steps a turn, so the angle is cut down to a step. Clients see
-    // the motion this decides.
-    private static float TableSine(float radians, int offset)
-    {
-        const double stepsPerRadian = 65536 / (Math.PI * 2);
-        var step = (long)(radians * stepsPerRadian + offset) & 65535;
-        return (float)Math.Sin(step / stepsPerRadian);
     }
 
     private static int EffectLevel(Mob mob, PotionEffect effect) =>
