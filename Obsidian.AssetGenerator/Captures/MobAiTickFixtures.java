@@ -1222,6 +1222,8 @@ public final class MobAiTickFixtures {
                         gates = seedGates(mob, input.get("gateSeed").getAsLong());
                     } else if (actOnAxolotl(level, mob, actors, players, action)) {
                         continue;
+                    } else if (actOnNautilus(level, mob, actors, players, action)) {
+                        continue;
                     } else if (!actOnPlayer(players, action)) {
                         act(level, mob, actors, player, kind);
                     }
@@ -1262,6 +1264,9 @@ public final class MobAiTickFixtures {
                 } else if (mob instanceof net.minecraft.world.entity.animal.axolotl.Axolotl axolotl) {
                     row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), AXOLOTL_OBSERVED));
                     row.add("axolotl", observeAxolotl(axolotl, actors, players, listener));
+                } else if (mob instanceof net.minecraft.world.entity.animal.nautilus.AbstractNautilus nautilus) {
+                    row.add("brain", observeNautilusBrain(nautilus));
+                    row.add("nautilus", observeNautilus(nautilus, actors, players, listener));
                 } else {
                     row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), OBSERVED));
                     row.add("camel", observeCamel(mob));
@@ -1971,6 +1976,167 @@ public final class MobAiTickFixtures {
                 playerRow.addProperty("id", player.getId());
                 playerRow.add("position", vector(player.getX(), player.getY(), player.getZ()));
                 playerRow.addProperty("health", player.getHealth());
+                playerRow.add("effects", observeEffects(player));
+                playerRows.add(playerRow);
+            }
+            row.add("players", playerRows);
+            row.add("broadcastOrder", listener.order);
+            return row;
+        }
+
+        // A nautilus's rows, and a zombie nautilus's, add its attack target and its two attack cooldowns. As for an
+        // axolotl, the nearest visible mobs are left out: asking for them would change what the brain sees later.
+        private static final java.util.List<MemoryModuleType<?>> NAUTILUS_OBSERVED = java.util.stream.Stream.concat(
+            OBSERVED.stream(),
+            java.util.stream.Stream.of(
+                MemoryModuleType.ATTACK_TARGET, MemoryModuleType.ATTACK_TARGET_COOLDOWN,
+                MemoryModuleType.CHARGE_COOLDOWN_TICKS)).toList();
+
+        // The observed memories and angry_at, whose value is the attacker's UUID as text.
+        private static JsonObject observeNautilusBrain(
+            net.minecraft.world.entity.animal.nautilus.AbstractNautilus nautilus) {
+            var brain = nautilus.getBrain();
+            var row = BrainMobTicks.observeBrain(brain, NAUTILUS_OBSERVED);
+            var angryAt = brain.getMemory(MemoryModuleType.ANGRY_AT);
+            com.google.gson.JsonElement memory = new com.google.gson.JsonPrimitive("absent");
+            if (angryAt.isPresent()) {
+                var held = new JsonObject();
+                held.addProperty("value", angryAt.get().toString());
+                held.addProperty("ttl", brain.getTimeUntilExpiry(MemoryModuleType.ANGRY_AT));
+                memory = held;
+            }
+            row.getAsJsonObject("memories").add("minecraft:angry_at", memory);
+            return row;
+        }
+
+        // A nautilus scenario's actions that carry values, for either species. An actor and a player are named by
+        // index. False for any other kind, and for any other observed mob:
+        //   attack_cooldown  ticks to hold in attack_target_cooldown
+        //   mob_health       health
+        //   mob_hurt         amount, by an actor or a player, or by no entity (generic damage) when neither is named
+        //   mob_place        position
+        //   actor_place      actor, position
+        //   player_hold      item in the player's main hand, and count (1 by default)
+        //   player_interact  the player uses its main hand on the mob
+        //   player_fluids    the player looks for the fluid it stands in, as its tick would: no player here is
+        //                    ticked, so until then none is in water
+        private static boolean actOnNautilus(ServerLevel level, Mob mob, java.util.List<Mob> actors,
+            java.util.List<ServerPlayer> players, JsonObject action) {
+            if (!(mob instanceof net.minecraft.world.entity.animal.nautilus.AbstractNautilus nautilus)) {
+                return false;
+            }
+
+            var actor = action.has("actor") ? actors.get(action.get("actor").getAsInt()) : null;
+            var player = players.get(action.has("player") ? action.get("player").getAsInt() : 0);
+            switch (action.get("kind").getAsString()) {
+                case "attack_cooldown" -> nautilus.getBrain().setMemory(MemoryModuleType.ATTACK_TARGET_COOLDOWN,
+                    action.get("ticks").getAsInt());
+                case "mob_health" -> mob.setHealth(action.get("health").getAsFloat());
+                case "mob_hurt" -> {
+                    var source = mob.damageSources().generic();
+                    if (actor != null) {
+                        source = mob.damageSources().mobAttack(actor);
+                    } else if (action.has("player")) {
+                        source = mob.damageSources().playerAttack(player);
+                    }
+                    mob.hurtServer(level, source, action.get("amount").getAsFloat());
+                }
+                case "mob_place", "actor_place" -> {
+                    var at = action.getAsJsonArray("position");
+                    var moved = actor == null ? mob : actor;
+                    moved.setPos(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble());
+                }
+                case "player_hold" -> {
+                    var item = BuiltInRegistries.ITEM.getValue(Identifier.parse(action.get("item").getAsString()));
+                    var count = action.has("count") ? action.get("count").getAsInt() : 1;
+                    player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(item, count));
+                }
+                case "player_interact" -> mob.interact(player, net.minecraft.world.InteractionHand.MAIN_HAND,
+                    new net.minecraft.world.phys.Vec3(mob.getX(), mob.getY(), mob.getZ()));
+                case "player_fluids" -> {
+                    try {
+                        var update = Entity.class.getDeclaredMethod("updateFluidInteraction");
+                        update.setAccessible(true);
+                        update.invoke(player);
+                    } catch (ReflectiveOperationException error) {
+                        throw new RuntimeException(error);
+                    }
+                }
+                default -> {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        // A nautilus's own state, its owner and home, its move input, every active activity, what each actor and player
+        // has that a charge changes, and the sounds and entity events the first player was sent, in one order.
+        private static JsonObject observeNautilus(
+            net.minecraft.world.entity.animal.nautilus.AbstractNautilus nautilus, java.util.List<Mob> actors,
+            java.util.List<ServerPlayer> players, TickListener listener) {
+            var row = new JsonObject();
+            row.addProperty("tame", nautilus.isTame());
+            var owner = nautilus.getOwnerReference();
+            row.add("owner", owner == null
+                ? JsonNull.INSTANCE : new com.google.gson.JsonPrimitive(owner.getUUID().toString()));
+            var home = nautilus.getHomePosition();
+            row.add("home", nautilus.hasHome() ? vector(home.getX(), home.getY(), home.getZ()) : JsonNull.INSTANCE);
+            row.addProperty("homeRadius", nautilus.getHomeRadius());
+            row.addProperty("saddled", nautilus.isSaddled());
+            row.addProperty("persistent", nautilus.isPersistenceRequired());
+            row.addProperty("dashing", nautilus.isDashing());
+            row.addProperty("dashCooldown", nautilus.getJumpCooldown());
+            row.addProperty("air", nautilus.getAirSupply());
+            row.addProperty("inWater", nautilus.isInWater());
+            row.addProperty("age", nautilus.getAge());
+            row.addProperty("inLove", (Number)get(nautilus, "inLove"));
+            row.addProperty("removed", nautilus.isRemoved());
+            row.add("input", vector(nautilus.xxa, nautilus.yya, nautilus.zza));
+            row.addProperty("speed", nautilus.getSpeed());
+            row.addProperty("damageCooldown", nautilus.damageCooldownTime);
+
+            var activities = new ArrayList<String>();
+            for (var activity : (java.util.Set<?>)get(nautilus.getBrain(), "activeActivities")) {
+                activities.add(((net.minecraft.world.entity.schedule.Activity)activity).getName());
+            }
+            // The set has no order of its own.
+            java.util.Collections.sort(activities);
+            var activityRows = new JsonArray();
+            activities.forEach(activityRows::add);
+            row.add("activities", activityRows);
+            row.add("effects", observeEffects(nautilus));
+
+            var actorRows = new JsonArray();
+            for (var actor : actors) {
+                var actorRow = new JsonObject();
+                actorRow.addProperty("id", actor.getId());
+                actorRow.addProperty("alive", actor.isAlive());
+                actorRow.addProperty("health", actor.getHealth());
+                actorRow.addProperty("inWater", actor.isInWater());
+                var motion = actor.getDeltaMovement();
+                actorRow.add("motion", vector(motion.x, motion.y, motion.z));
+                if (actor instanceof net.minecraft.world.entity.TamableAnimal tamable) {
+                    var actorOwner = tamable.getOwnerReference();
+                    actorRow.add("owner", actorOwner == null
+                        ? JsonNull.INSTANCE : new com.google.gson.JsonPrimitive(actorOwner.getUUID().toString()));
+                }
+                actorRows.add(actorRow);
+            }
+            row.add("actors", actorRows);
+
+            var playerRows = new JsonArray();
+            for (var player : players) {
+                var playerRow = new JsonObject();
+                playerRow.addProperty("id", player.getId());
+                playerRow.addProperty("uuid", player.getUUID().toString());
+                playerRow.add("position", vector(player.getX(), player.getY(), player.getZ()));
+                var motion = player.getDeltaMovement();
+                playerRow.add("motion", vector(motion.x, motion.y, motion.z));
+                playerRow.addProperty("health", player.getHealth());
+                playerRow.addProperty("inWater", player.isInWater());
+                playerRow.addProperty("held", BuiltInRegistries.ITEM.getKey(player.getMainHandItem().getItem())
+                    .toString());
+                playerRow.addProperty("heldCount", player.getMainHandItem().getCount());
                 playerRow.add("effects", observeEffects(player));
                 playerRows.add(playerRow);
             }
