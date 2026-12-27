@@ -81,6 +81,8 @@ These differ from vanilla, and no capture covers them:
   Obsidian gives 200 ticks every 20 ticks, and only in water.
 - **Air under water.** Vanilla gives no air back to a mob under water that has Breath of the Nautilus but neither
   Water Breathing nor Conduit Power. Obsidian's shared air step still adds 4 a tick.
+- **A variant picked without its chunk.** A zombie nautilus a plugin spawns where the chunk isn't loaded is the
+  temperate kind whatever the biome, and stays so once saved.
 - **Daylight.** Vanilla's zombie nautilus burns on a random draw that depends on brightness, under open sky, and the
   armor that shields it wears down. Obsidian's ignites without a draw, and its armor never wears.
 
