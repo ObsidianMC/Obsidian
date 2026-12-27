@@ -1143,6 +1143,9 @@ public final class MobAiTickFixtures {
                     seeded.setYHeadRot(seeded.getYRot());
                 }
             }
+            if (input.has("team")) {
+                joinTeam(level, mob, players, input.getAsJsonObject("team"));
+            }
             var playerCooldowns = input.has("playerCooldowns") && input.get("playerCooldowns").getAsBoolean();
 
             // The mobs join the level's entity storage, and its tick list, in the scenario's order.
@@ -1680,18 +1683,39 @@ public final class MobAiTickFixtures {
         }
 
         // The actions that carry values and name a player by index (the first by default): place, with a position,
-        // yaw and pitch, and game_mode, with a mode. False for any other kind.
+        // yaw and pitch, game_mode, with a mode, and equip, with a slot and an item. False for any other kind.
         private static boolean actOnPlayer(java.util.List<ServerPlayer> players, JsonObject action) {
             var player = players.get(action.has("player") ? action.get("player").getAsInt() : 0);
             switch (action.get("kind").getAsString()) {
                 case "place" -> place(player, action);
                 case "game_mode" -> player.setGameMode(
                     net.minecraft.world.level.GameType.byName(action.get("mode").getAsString(), null));
+                case "equip" -> equip(player, action);
                 default -> {
                     return false;
                 }
             }
             return true;
+        }
+
+        // Puts one of an action's item in its slot, named as commands name it ("head"). A player that never ticked
+        // makes no equip sound.
+        private static void equip(ServerPlayer player, JsonObject action) {
+            var item = BuiltInRegistries.ITEM.getValue(Identifier.parse(action.get("item").getAsString()));
+            player.setItemSlot(EquipmentSlot.byName(action.get("slot").getAsString()), new ItemStack(item));
+        }
+
+        // Puts the players a scenario's team lists by index, and the observed mob when its "mob" is true, on the
+        // scoreboard team "herd", which the scenario's end removes.
+        private static void joinTeam(ServerLevel level, Mob mob, java.util.List<ServerPlayer> players, JsonObject spec) {
+            var board = level.getScoreboard();
+            var team = teamWithRule(board, "herd", net.minecraft.world.scores.Team.CollisionRule.ALWAYS);
+            if (spec.get("mob").getAsBoolean()) {
+                board.addPlayerToTeam(mob.getScoreboardName(), team);
+            }
+            for (var member : spec.getAsJsonArray("players")) {
+                board.addPlayerToTeam(players.get(member.getAsInt()).getScoreboardName(), team);
+            }
         }
 
         // Puts the camels on the scoreboard team "herd", made on first use, and sets its collision rule.
