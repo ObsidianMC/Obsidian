@@ -51,7 +51,6 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
         "nautilus_hit_by_player_in_water",
         "zombie_nautilus_ignores_player",
         "zombie_nautilus_hit_by_player",
-        "nautilus_tamed_keeps_a_home",
         "nautilus_tempted_does_not_charge",
         "tamed_nautilus_breeds",
         "nautilus_reloads_while_angry",
@@ -181,7 +180,7 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
 
     // Vanilla sends a mob's sound to the players within 16 blocks (more for a louder sound); Obsidian sends it to
     // every player in entity broadcast range. The replay keeps only the sounds of Obsidian's mobs that vanilla's
-    // rule would let the player hear, from where each mob was as the tick began.
+    // rule would let the player hear, from where each mob was as the tick began, or where a positioned sound was played.
     private static readonly Exclusion SoundRange = new("mob sound range", "docs/known-gaps/camels.md");
 
     // A vanilla mob turns to the dying pose as it dies; Obsidian's keeps its pose. The pose of an actor dead in both is
@@ -525,6 +524,12 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
                     else
                         this.wetPlayers.Remove(player);
                     break;
+                case "player_interact":
+                    await Obsidian.Events.MainEventHandler.InteractWithEntityAsync(
+                        player,
+                        this.nautilus,
+                        InteractionHand.MainHand);
+                    break;
                 case "love":
                     // Vanilla's setInLove: 600 ticks in love, and the hearts show.
                     foreach (var animal in this.order.OfType<Animal>())
@@ -830,7 +835,7 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
         var mob = Assert.IsAssignableFrom<Mob>(EntitySpawner.CreateMob(world, type));
         mob.EntityId = id;
         ((MobRandom)mob.Random).UseSource(random);
-        TakeUuidAndYawDraws(random);
+        mob.Uuid = TakeUuidAndYawDraws(random);
         mob.Position = ReadVector(spec.GetProperty("position"));
         mob.Yaw = 0;
         mob.Pitch = 0;
@@ -868,13 +873,17 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
 
     // Entity's UUID (Mth.createInsecureUUID: two longs of two 32-bit draws each), then the starting yaw (one float,
     // 24 bits).
-    private static void TakeUuidAndYawDraws(TickRandom random)
+    // Returns the UUID, which angry_at names an attacker by.
+    private static Guid TakeUuidAndYawDraws(TickRandom random)
     {
-        for (var draw = 0; draw < 4; draw++)
-        {
-            random.Next(32);
-        }
+        var most = ((long)random.Next(32) << 32) + random.Next(32);
+        var least = ((long)random.Next(32) << 32) + random.Next(32);
         random.Next(24);
+
+        // A random UUID's version (4) and variant.
+        most = (most & ~0xF000L) | 0x4000L;
+        least = (least & long.MaxValue >> 1) | long.MinValue;
+        return Guid.ParseExact($"{most:x16}{least:x16}", "N");
     }
 
     // The capture's arena: sandstone below y 60, a sand floor at y 60 and air above, 49 blocks across, and the
@@ -1112,8 +1121,14 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
         Dictionary<int, Hearing> heardFrom,
         VectorD listener)
     {
+        // A mob's equip sound is played where the mob is rather than from it.
         if (packet is SoundPacket at)
-            return Sound(at.SoundLocation, at.Volume, at.Pitch, at.Seed);
+        {
+            var position = new VectorD(at.SoundPosition.X, at.SoundPosition.Y, at.SoundPosition.Z);
+            return InHearingRange(position, listener, at.Volume)
+                ? Sound(at.SoundLocation, at.Volume, at.Pitch, at.Seed)
+                : null;
+        }
 
         if (packet is not SoundEntityPacket carried)
             return null;

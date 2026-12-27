@@ -55,7 +55,17 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
     internal override bool SwimmingNavigation => true;
     protected override bool UsesFloatGoal => false;
     protected override string? SoundName => "nautilus";
-    protected override bool CanEat(ItemStack? item) => item is { Count: > 0 } && TagsRegistry.Item.NautilusFood.Entries.Contains(item.Holder.Id);
+
+    // Vanilla's AbstractNautilus.isFood: an untamed adult takes only what tames it.
+    protected override bool CanEat(ItemStack? item)
+    {
+        if (item is not { Count: > 0 })
+            return false;
+
+        return Owner == Guid.Empty && !IsBaby
+            ? TagsRegistry.Item.NautilusTamingItems.Entries.Contains(item.Holder.Id)
+            : IsFood(item);
+    }
 
     /// <summary>Whether the nautilus is tempted by the item, vanilla's <c>nautilus_food</c>.</summary>
     internal static bool IsFood(ItemStack item) =>
@@ -79,7 +89,25 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
         Brain = NautilusAi.CreateBrain(this);
     }
 
-    private protected override void UpdateBrainActivity(MobBrain brain) => NautilusAi.UpdateActivity(brain);
+    private protected override void UpdateBrainActivity(MobBrain brain)
+    {
+        NautilusAi.UpdateActivity(brain);
+        UpdateHome();
+    }
+
+    // Vanilla's AbstractNautilus.checkRestriction: a tamed nautilus, unleashed and unridden, makes its home where it is
+    // when it has none, is 8 blocks or more outside it, or its radius changed, as it does with a saddle.
+    private void UpdateHome()
+    {
+        if (Owner == Guid.Empty || LeashHolder is not null || Rider is not null)
+            return;
+
+        var radius = !IsBaby && GetEquipment(EquipmentSlot.Saddle).IsAir ? 32 : 16;
+        var block = (Vector)Position.Floor();
+        var reach = radius + 8;
+        if (HomeRadius != radius || (HomePosition - block).MagnitudeSquared() >= reach * reach)
+            SetHomeTo(block, radius);
+    }
 
     // Vanilla's SmoothSwimmingLookControl, which turns the head at most 10 degrees from the body.
     private protected override void TickLook()
@@ -244,9 +272,7 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
         if (!Alive
             || IsRemoved
             || player.Level != Level
-            || player.GameMode == GameMode.Spectator
-            || !IsInRange(player, 4)
-            || !CanSee(player))
+            || player.GameMode == GameMode.Spectator)
         {
             return false;
         }
@@ -264,6 +290,7 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
                 {
                     Owner = player.Uuid;
                     PersistenceRequired = true;
+                    Navigation.Stop();
                     SendEntityEvent(7);
                     SynchronizeMetadata();
                 }
@@ -271,11 +298,16 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
                 {
                     SendEntityEvent(6);
                 }
+
+                PlayMobSound("eat");
             }
             else if (Health < GetAttributeValue("minecraft:generic.max_health"))
             {
-                Health = Math.Min(GetAttributeValue("minecraft:generic.max_health"), Health + 2);
+                // Vanilla's TamableAnimal.feed: twice the food's nutrition, or 1 for an item that isn't food.
+                var healed = PlayerBase.GetFood(held) is { } food ? 2 * food.Nutrition : 1;
                 await ConsumeInteractionItemAsync(player, hand);
+                Health = Math.Min(GetAttributeValue("minecraft:generic.max_health"), Health + healed);
+                PlayMobSound("eat");
             }
             else if (Type == EntityType.Nautilus)
             {
