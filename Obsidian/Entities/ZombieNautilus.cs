@@ -39,6 +39,13 @@ public sealed partial class ZombieNautilus : Nautilus
             && TagsRegistry.Worldgen.Biome.SpawnsCoralVariantZombieNautilus.Entries.Contains(biome.Id);
     }
 
+    // Vanilla's zombie nautilus breathes in water and out of it, and doesn't dry out.
+    protected override ValueTask TickAirSupplyAsync()
+    {
+        Air = MaxAir;
+        return default;
+    }
+
     protected override async ValueTask TickMobAsync()
     {
         await base.TickMobAsync();

@@ -2,6 +2,7 @@ using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
+using Obsidian.Entities.Factories;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
 using Obsidian.WorldData;
@@ -21,6 +22,10 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
         0;
 
     protected const byte NautilusMetadataCount = AgeableMetadataCount + 3;
+
+    // The air it breathes down out of water, and where drying out begins to hurt.
+    private protected const short MaxAir = 300;
+    private const short DryAir = -20;
 
     public Guid Owner { get; private set; }
     private int dashCooldown;
@@ -80,6 +85,19 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
 
         NautilusAi.InitMemories(this, level.GrowthRandom);
         FinalizeMobSpawnFromLevel(level.GrowthRandom);
+    }
+
+    // Vanilla's Nautilus.getBreedOffspring: a tame parent's child has its owner. It isn't finalized as a spawn is, so it
+    // takes no draws.
+    protected override IEntity CreateOffspring(Animal mate)
+    {
+        var child = (Nautilus)EntitySpawner.Create(EntityType.Nautilus, Level);
+        child.EntityId = Server.GetNextEntityId();
+        child.Position = Position;
+        child.IsBaby = true;
+        child.InitializeAi(false);
+        child.Owner = Owner;
+        return Level.SpawnEntity(child);
     }
 
     // Vanilla's nautilus has no goals: its brain runs it.
@@ -242,10 +260,25 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
     private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount) =>
         new(0, (this.IsBaby ? 0.5f : 1.1375f) * (double)this.AttributeScale, 0);
 
-    protected override ValueTask TickAirSupplyAsync()
+    // Vanilla's Nautilus.handleAirSupply: out of water it loses a tick of air each tick, and dries out from -20 on, by 2
+    // damage no entity caused each time it gets there.
+    protected override async ValueTask TickAirSupplyAsync()
     {
-        Air = 300;
-        return default;
+        if (MobBitMask.HasFlag(MobBitmask.NoAi))
+            return;
+
+        if (InWater)
+        {
+            Air = MaxAir;
+            return;
+        }
+
+        Air--;
+        if (Air > DryAir)
+            return;
+
+        Air = 0;
+        await DamageCombatAsync(this, 2, CombatDamageKind.DryOut);
     }
 
     protected override async ValueTask TickMobAsync()
@@ -255,8 +288,6 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
             PlayMobSound("dash_ready");
         if (dashTicks > 0 && --dashTicks == 0)
             SynchronizeMetadata();
-        if (!InWater && AiTick % 20 == 0)
-            await DamageEnvironmentAsync(1);
         if (Rider != null && InWater && AiTick % 20 == 0)
             Rider.AddPotionEffect((int)PotionEffect.BreathOfTheNautilus - 1, 200, 0, EntityEffectFlags.ShowIcon);
     }

@@ -46,7 +46,6 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
     // its scenario matches; the array goes once it's empty.
     private static readonly string[] NotYetReplayed =
     [
-        "tamed_nautilus_breeds",
         "nautilus_reloads_while_angry",
     ];
 
