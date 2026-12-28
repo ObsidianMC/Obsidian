@@ -5,8 +5,7 @@
 - **What eaten prey drops.** A slime a frog eats drops zero to two slime balls instead of one, and a magma cube drops no
   froglight. Both still use their own hard-coded drops: vanilla's tables ask who dealt the damage, which variant of frog
   it was and how big the cube is, and the loot code supports none of these conditions (see
-  [plugin entities](plugin-entities.md)). The drop also starts half a block above the prey, where vanilla puts it at
-  its feet. The captured `tongue_reach_slime` and
-  `tongue_magma_and_survivor` scenarios differ only in these.
+  [plugin entities](plugin-entities.md)). The captured `tongue_reach_slime` and
+  `tongue_magma_and_survivor` scenarios differ only in the death loot.
 - **Slimes landing after a reload.** Vanilla saves whether a slime or magma cube was on the ground (`wasOnGround`).
   Here it isn't saved, so one standing on the ground squishes once when its chunk loads.

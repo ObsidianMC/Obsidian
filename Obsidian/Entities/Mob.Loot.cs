@@ -48,7 +48,7 @@ public partial class Mob
 
         var context = this.CreateEntityLootContext(table, attacker, direct, resolve);
         foreach (var item in table.GetRandomItems(context))
-            this.DropItem(item);
+            this.DropItem(item, height: 0);
     }
 
     // A supplied seed is used by fixture replays; normal deaths use the level's shared named random sequence,

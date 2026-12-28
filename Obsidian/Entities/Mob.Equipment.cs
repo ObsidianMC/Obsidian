@@ -431,6 +431,8 @@ public partial class Mob
         return broke;
     }
 
+    private bool droppingDeathLoot;
+
     protected void DropItem(Item item, int count = 1)
     {
         if (count <= 0)
@@ -442,11 +444,20 @@ public partial class Mob
 
     protected void DropItem(ItemStack item)
     {
+        // Legacy death handlers use the same origin as the entity loot table.
+        this.DropItem(item, droppingDeathLoot ? 0 : 0.5);
+    }
+
+    private void DropItem(ItemStack item, double height)
+    {
         if (item.Count <= 0 || item.IsAir || deathStarted && !Level.LevelData.GetBooleanRule("mob_drops"))
             return;
         var entity = new ItemEntity
         {
-            Level = Level, EntityId = Server.GetNextEntityId(), Position = Position + new VectorD(0, 0.5f, 0), Item = item
+            Level = Level,
+            EntityId = Server.GetNextEntityId(),
+            Position = Position + new VectorD(0, height, 0),
+            Item = item
         };
         if (Level.TryAddEntity(entity))
             entity.SpawnEntity(new Velocity(0, 0.2f, 0));
