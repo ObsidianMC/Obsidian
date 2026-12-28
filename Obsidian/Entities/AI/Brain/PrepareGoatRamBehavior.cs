@@ -36,7 +36,11 @@ internal sealed class PrepareGoatRamBehavior() : TimedBehavior(
         this.arrivedAt = null;
     }
 
-    protected override bool CanContinue(in BrainContext context) => this.runUp is { Target.Health: > 0 };
+    protected override bool CanContinue(in BrainContext context) =>
+        this.runUp?.Target is ILiving { Health: > 0 } target
+        && target is not (Mob { IsRemoved: true } or ArmorStand { IsRemoved: true })
+        && ReferenceEquals(target.Level, context.Level)
+        && ReferenceEquals(context.Level.FindEntity(target.Uuid), target);
 
     protected override void Tick(in BrainContext context)
     {
