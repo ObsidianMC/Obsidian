@@ -168,7 +168,7 @@ internal class LongJumpSearchBehavior(
             if (!acceptable || this.FindLaunch(mob, (VectorD)cell + 0.5) is not VectorD vector)
                 continue;
 
-            var path = mob.NavigationBackend.ProbePath(cell, reach: 0);
+            var path = mob.NavigationBackend.ProbePath(cell, reach: 0, maxPathLength: 8);
             if (!mob.CanGoOnIn(context.Level))
                 return;
 

@@ -73,8 +73,6 @@ These differ from vanilla, and no capture covers them:
   finalizes the spawn. Obsidian's spawner makes the draw afterwards, from its own random.
 - **Simultaneous ram hits.** Obsidian takes players first and then the lowest entity ID. Vanilla takes the first
   eligible victim in the order returned by its bounds query.
-- **Walking reach for long jumps.** Vanilla probes with a maximum path length of eight blocks. Obsidian probes
-  with its ordinary navigation range, which is at least 16 blocks.
 - **Long jump clearance.** Vanilla checks blocks, collidable entities and the world border along the arc.
   Obsidian checks blocks.
 - **Levitation during a long jump.** Vanilla applies Levitation before discarding friction. Obsidian's long jump
@@ -85,6 +83,7 @@ These follow vanilla's rules as we read them, but no capture shows whether they 
 - ramming a player or an armor stand (with `mob_griefing` on);
 - leaving out teammates, other goats and victims whose current hitbox extends beyond the world border;
 - abandoning a run-up when a victim dies, is removed or leaves the level;
+- rejecting a walking route to a long-jump landing at the eight-block path search limit;
 - an arc clearance check where multiplying the stride in double precision changes the result;
 - picking a cow's coat where the level's block-position biome differs from the raw quart cell;
 - a ram that reaches its victim on the first tick of the charge, one that times out after 200 ticks, or one stopped by

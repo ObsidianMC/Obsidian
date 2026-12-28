@@ -273,7 +273,7 @@ internal sealed class PathFinder(IPathBody body)
     internal int VisitBudget => (int)(MathF.Floor(Math.Max(RequiredPathLength, body.FollowRange) * 16)
         * MaxVisitedNodesMultiplier);
 
-    public MobPath? FindPath(VectorD target, int reach = 1)
+    public MobPath? FindPath(VectorD target, int reach = 1, float? maxPathLength = null)
     {
         // Terrain and a plugin body's abilities can be a plugin's: read them before taking anything, so a throwing
         // getter leaves nothing held.
@@ -289,7 +289,7 @@ internal sealed class PathFinder(IPathBody body)
         try
         {
             var search = new Search(open, neighbors, EvaluatorFor(kind, retained));
-            var found = Run(search, (Vector)target.Floor(), reach, out var visited);
+            var found = Run(search, (Vector)target.Floor(), reach, maxPathLength, out var visited);
             VisitedNodes = visited;
             return found;
         }
@@ -321,13 +321,13 @@ internal sealed class PathFinder(IPathBody body)
 
     private readonly record struct Search(SearchQueue Open, List<PathNode> Neighbors, INodeEvaluator Evaluator);
 
-    private MobPath? Run(Search search, Vector target, int reach, out int visited)
+    private MobPath? Run(Search search, Vector target, int reach, float? maxPathLength, out int visited)
     {
         visited = 0;
         search.Evaluator.Prepare();
         var first = search.Evaluator.Start();
 
-        var range = Math.Max(RequiredPathLength, body.FollowRange);
+        var range = maxPathLength ?? Math.Max(RequiredPathLength, body.FollowRange);
         var targetCenter = new VectorD(target.X + 0.5, target.Y, target.Z + 0.5);
         first.Cost = 0;
         first.Estimate = Distance(first.Position, targetCenter);

@@ -334,7 +334,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
 
     private MobPath? Search(VectorD to, int reach) => SearchCell(NavigationTarget(to), reach);
 
-    private MobPath? SearchCell(Vector? cell, int reach)
+    private MobPath? SearchCell(Vector? cell, int reach, float? maxPathLength = null)
     {
         if (cell is not Vector target || mob is null)
             return null;
@@ -347,7 +347,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         {
             finder.RequiredPathLength = RequiredPathLength;
             finder.MaxVisitedNodesMultiplier = MaxVisitedNodesMultiplier;
-            return finder.FindPath((VectorD)target, reach);
+            return finder.FindPath((VectorD)target, reach, maxPathLength);
         }
         finally
         {
@@ -542,7 +542,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     /// Probes a cell as vanilla's <c>PathNavigation.createPath</c> does for a jump or a ram.
     /// A found path records its destination and reach without installing a route.
     /// </summary>
-    internal MobPath? ProbePath(Vector to, int reach)
+    internal MobPath? ProbePath(Vector to, int reach, float? maxPathLength = null)
     {
         if (mob is null || mob.Position.Y < mob.Level.DimensionType.Element.MinY || !CanUpdatePath())
             return null;
@@ -559,7 +559,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         }
 
         // Path costs may call a plugin's path rules, so the search runs outside the navigation lock.
-        var found = SearchCell(cell, reach);
+        var found = SearchCell(cell, reach, maxPathLength);
         if (found is null)
             return null;
 
