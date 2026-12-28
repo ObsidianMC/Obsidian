@@ -47,6 +47,10 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
         "piglin_brute_oak_and_copper_doors",
         "piglin_brute_hold_door_for_brute",
         "piglin_brute_target_priority_and_melee",
+        "piglin_brute_retaliation_and_nearby_alert",
+        "piglin_brute_universal_anger_and_forgiveness",
+        "piglin_brute_reload_home_and_expiring_anger",
+        "piglin_brute_exposure_reset_and_conversion",
     ];
 
     // The memories each row records.
@@ -158,7 +162,16 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
         run.Spawn();
         for (var tick = 1; tick <= ticks; tick++)
         {
-            await run.TickAsync(tick);
+            try
+            {
+                await run.TickAsync(tick);
+            }
+            catch (Exception error)
+            {
+                run.Report.TickError(tick, "replay", error);
+            }
+
+            run.Report.LastTick = tick;
         }
         return run.Report;
     }
@@ -167,7 +180,12 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
     private void Write(string name, Report report)
     {
         output.WriteLine(report.Matches ? $"MATCH: {name}" : $"DIFF: {name}: {report.Summary}");
-        output.WriteLine($"  Compared spawn and ticks 1–{report.LastTick}");
+        output.WriteLine($"  Scene: {report.SceneSummary}");
+        foreach (var rule in report.GameRules)
+        {
+            output.WriteLine($"  {rule}");
+        }
+        output.WriteLine($"  Ran through tick {report.LastTick}");
         foreach (var field in report.Differences.GroupBy(difference => AnyIndex(difference.Field)))
         {
             output.WriteLine($"  {field.Count()}x {field.First()}");
@@ -203,6 +221,14 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
         public int SoundsOutOfRange { get; set; }
 
         public int LastTick { get; set; }
+
+        public string SceneSummary { get; set; } = "";
+
+        public List<string> GameRules { get; } = [];
+
+        public void TickError(int tick, string field, Exception error) =>
+            this.Differences.Add(new Difference($"tick {tick}", field, "completed",
+                $"{error.GetType().Name}: {error.Message}"));
 
         public bool Matches => this.Differences.Count == 0 && this.Unobserved.Count == 0;
 
@@ -338,10 +364,9 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
         // mob's random) and finalizes it from the level's random, and compares what vanilla recorded of the spawn.
         public void Spawn()
         {
-            if (input.TryGetProperty("childSeed", out _))
-                throw new InvalidDataException("The replay doesn't set up the input childSeed");
-
             PrepareArena(this.world, input);
+            this.SetGameRule(0, "universal_anger", false);
+            this.SetGameRule(0, "forgive_dead_players", true);
             this.BuildDoors();
             this.world.LevelData.GameTime = this.start;
             this.world.GrowthRandom = this.levelRandom;
@@ -365,6 +390,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             }
 
             this.SpawnPlayers();
+            this.CheckScene();
             this.world.SoundSeedRandom = this.soundRandom;
         }
 
@@ -405,10 +431,11 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
         {
             var expected = JsonNode.Parse(input.GetProperty("observations")[tick - 1].GetRawText())!.AsObject();
             this.StartTick(tick, expected);
-            var actionResults = await this.ActAsync(tick);
+            var reload = new JsonObject();
+            var actionResults = await this.ActAsync(tick, expected, reload);
 
             var actionDraws = this.random.Draws.Count;
-            var actorActionDraws = this.actors.Select(actor => actor.Random.Draws.Count).ToArray();
+            var actorActionDraws = this.actors.Select(actor => actor.Random.Draws.Count).ToList();
             var playerActionDraws = this.players.Select(player => player.Random.Draws.Count).ToArray();
             var levelOffsets = new JsonArray(this.levelRandom.Draws.Count);
 
@@ -417,8 +444,15 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             this.ObservePackets();
             foreach (var mob in (List<Mob>)[.. this.order])
             {
-                if (!mob.IsRemoved)
-                    await mob.TickAsync();
+                try
+                {
+                    if (!mob.IsRemoved)
+                        await mob.TickAsync();
+                }
+                catch (Exception error)
+                {
+                    this.Report.TickError(tick, $"mob {mob.EntityId}", error);
+                }
 
                 levelOffsets.Add(this.levelRandom.Draws.Count);
             }
@@ -427,6 +461,12 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             this.soundRandom.FinishTick();
 
             var actual = ObserveMob(this.brute, this.Player);
+            actual["born"] = this.ObserveBirths(actual, actorActionDraws);
+            foreach (var (name, value) in reload)
+            {
+                actual[name] = value?.DeepClone();
+            }
+
             actual["tick"] = (int)(this.world.LevelData.GameTime - this.start);
             actual["brute"] = ObserveBrute(this.brute);
             actual["brain"] = ObserveBrain(this.brute);
@@ -435,7 +475,6 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             actual["players"] = new JsonArray([.. this.players
                 .Select((player, index) => (JsonNode)this.ObservePlayer(player, playerActionDraws[index]))]);
             actual["playerPosition"] = Vector(this.Player.Position);
-            actual["born"] = this.Born();
             actual["actionResults"] = actionResults;
             actual["actionDraws"] = actionDraws;
             actual["levelDrawOffsets"] = levelOffsets;
@@ -443,8 +482,8 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             this.AddEvents(actual);
 
             this.ApplyExclusions(expected, actual);
+            this.NormalizeSuccessorEvents(actual);
             this.Report.Compare($"tick {tick}", expected, actual, string.Empty);
-            this.Report.LastTick = tick;
         }
 
         private void StartTick(int tick, JsonObject expected)
@@ -470,18 +509,6 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
 
             this.StartEvents();
             this.world.LevelData.GameTime = this.start + tick;
-        }
-
-        // Any mob that joined the level this tick, by id.
-        private JsonArray Born()
-        {
-            var born = new JsonArray();
-            foreach (var mob in this.world.SnapshotEntities().OfType<Mob>())
-            {
-                if (this.known.Add(mob))
-                    born.Add(mob.EntityId);
-            }
-            return born;
         }
 
         // The player tick count exclusion: leaves out vanilla's 0, and nothing else.
@@ -1134,6 +1161,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             NbtTag<byte> value => JsonValue.Create(value.Value),
             NbtTag<int> value => JsonValue.Create(value.Value),
             NbtTag<long> value => JsonValue.Create(value.Value),
+            NbtTag<float> value => JsonValue.Create(value.Value),
             NbtTag<string> value => JsonValue.Create(value.Value),
             _ => throw new InvalidDataException($"The replay can't write the tag {tag}")
         };

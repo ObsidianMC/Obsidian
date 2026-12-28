@@ -103,9 +103,11 @@ public sealed partial class PiglinBruteBrainReplay
             MatchSoundAddresses(expected, actual, this.order);
             MatchDeathOrder(actual);
             this.DropPushedMotion(expected, actual);
-            for (var index = 0; index < this.actors.Count; index++)
+            var recordedActors = expected["actors"]!.AsArray();
+            var count = Math.Min(recordedActors.Count, this.actors.Count);
+            for (var index = 0; index < count; index++)
             {
-                var recorded = expected["actors"]![index]!;
+                var recorded = recordedActors[index]!;
                 DropUnusedNavigationSpeed(recorded, actual["actors"]![index]!, this.actors[index].Mob);
             }
         }
