@@ -45,6 +45,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -72,9 +73,10 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.WeatheringCopper.WeatherState;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
-import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.entity.CopperGolemStatueBlockEntity;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.entity.PersistentEntitySectionManager;
 import net.minecraft.world.level.gameevent.BlockPositionSource;
@@ -2849,6 +2851,7 @@ public final class MobAiTickFixtures {
             private final Map<BlockEntity, Integer> containerIds = new IdentityHashMap<>();
             private final Map<ItemEntity, TickRandom> itemRandoms = new LinkedHashMap<>();
             private final java.lang.reflect.Method tickBlock;
+            private final BlockPos statuePosition;
             private TickListener listener;
             private JsonArray packets;
             private JsonArray gameEvents;
@@ -2863,6 +2866,7 @@ public final class MobAiTickFixtures {
             CopperGolemCapture(ServerLevel level, JsonObject input) {
                 this.level = level;
                 this.input = input;
+                statuePosition = input.has("statuePosition") ? corner(input.getAsJsonArray("statuePosition")) : null;
                 itemOps = level.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE);
                 try {
                     tickBlock = ServerLevel.class.getDeclaredMethod("tickBlock", BlockPos.class, Block.class);
@@ -2882,7 +2886,9 @@ public final class MobAiTickFixtures {
                 level.getChunkSource().tick(() -> false, false);
                 var deadline = System.nanoTime() + 60_000_000_000L;
                 server.managedBlock(() -> {
-                    if (requiredChunks.stream().allMatch(chunk -> level.isPositionTickingWithEntitiesLoaded(chunk.pack()))) {
+                    var ready = requiredChunks.stream()
+                        .allMatch(chunk -> level.isPositionTickingWithEntitiesLoaded(chunk.pack()));
+                    if (ready) {
                         return true;
                     }
                     if (System.nanoTime() >= deadline) {
@@ -2942,6 +2948,18 @@ public final class MobAiTickFixtures {
             }
 
             void observeSpawn(CopperGolem golem, SoundSeedRandom sounds) {
+                if (input.has("noAi")) {
+                    golem.setNoAi(input.get("noAi").getAsBoolean());
+                }
+                if (input.has("customName")) {
+                    golem.setCustomName(Component.literal(input.get("customName").getAsString()));
+                }
+                if (input.has("yaw")) {
+                    var yaw = input.get("yaw").getAsFloat();
+                    golem.setYRot(yaw);
+                    golem.setYHeadRot(yaw);
+                    golem.yBodyRot = yaw;
+                }
                 if (input.has("mainHand")) {
                     golem.setItemSlot(EquipmentSlot.MAINHAND, readStack(input.get("mainHand")));
                     golem.setGuaranteedDrop(EquipmentSlot.MAINHAND);
@@ -2980,6 +2998,10 @@ public final class MobAiTickFixtures {
                 switch (kind) {
                     case "golem_cooldown" -> golem.getBrain().setMemory(
                         MemoryModuleType.TRANSPORT_ITEMS_COOLDOWN_TICKS, action.get("value").getAsInt());
+                    case "golem_weather" -> {
+                        golem.setWeatherState(WeatherState.valueOf(action.get("state").getAsString()));
+                        set(golem, "nextWeatheringTick", action.get("deadline").getAsLong());
+                    }
                     case "golem_set_block" -> placeBlock(corner(action.getAsJsonArray("position")), action,
                         Block.UPDATE_ALL);
                     case "golem_break" -> {
@@ -3026,6 +3048,9 @@ public final class MobAiTickFixtures {
                         interaction.addProperty("hand", hand.name());
                         interaction.addProperty("result", result.getClass().getSimpleName());
                         interaction.add("mainHand", observeStack(golem.getMainHandItem()));
+                        interaction.add("playerHand", observeStack(player.getItemInHand(hand)));
+                        interaction.addProperty("weatherState", golem.getWeatherState().getSerializedName());
+                        interaction.addProperty("nextWeatheringTick", (Number)get(golem, "nextWeatheringTick"));
                         interactions.add(interaction);
                     }
                     default -> throw new IllegalArgumentException("Unknown copper golem action " + kind);
@@ -3178,6 +3203,16 @@ public final class MobAiTickFixtures {
             void observeTick(JsonObject row, CopperGolem golem, List<ServerPlayer> players, TickListener listener) {
                 row.add("golem", observeGolem(golem));
                 row.add("brain", observeBrain(golem));
+                if (statuePosition != null) {
+                    var statue = new JsonObject();
+                    statue.add("position", point(statuePosition));
+                    statue.addProperty("state", level.getBlockState(statuePosition).toString());
+                    if (level.getBlockEntity(statuePosition) instanceof CopperGolemStatueBlockEntity entity) {
+                        var name = entity.components().get(DataComponents.CUSTOM_NAME);
+                        statue.addProperty("customName", name == null ? null : name.getString());
+                    }
+                    row.add("statue", statue);
+                }
                 row.addProperty("gameTime", level.getGameTime());
                 row.add("containers", observeContainers(false));
                 row.add("scheduledBlocks", scheduledBlocks);
@@ -3211,6 +3246,9 @@ public final class MobAiTickFixtures {
                 row.addProperty("id", golem.getId());
                 row.addProperty("tickCount", golem.tickCount);
                 row.addProperty("removed", golem.isRemoved());
+                if (golem.hasCustomName()) {
+                    row.addProperty("customName", golem.getCustomName().getString());
+                }
                 row.addProperty("pose", golem.getPose().name());
                 row.addProperty("state", golem.getState().getSerializedName());
                 row.addProperty("weatherState", golem.getWeatherState().getSerializedName());

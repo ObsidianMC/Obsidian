@@ -123991,7 +123991,10 @@
               "player": 2001,
               "hand": "MAIN_HAND",
               "result": "Success",
-              "mainHand": null
+              "mainHand": null,
+              "playerHand": null,
+              "weatherState": "unaffected",
+              "nextWeatheringTick": 532612
             }
           ],
           "levelDrawOffsets": {
@@ -158901,6 +158904,2427 @@
             4.5,
             61.0,
             5.5
+          ]
+        }
+      ]
+    },
+    {
+      "name": "copper_golem_weather_deadline_wax_scrape_and_statue",
+      "mob": "copper_golem",
+      "seed": 331,
+      "levelSeed": 303,
+      "gateSeed": 33001,
+      "playerSeed": 33100,
+      "itemSeed": 33200,
+      "ticks": 10,
+      "position": [
+        1.5,
+        61,
+        2.5
+      ],
+      "playerPosition": [
+        3.5,
+        61,
+        2.5
+      ],
+      "blockTickChunks": [
+        [
+          0,
+          0
+        ]
+      ],
+      "customName": "Copper Clock",
+      "noAi": true,
+      "yaw": 90,
+      "statuePosition": [
+        1,
+        61,
+        2
+      ],
+      "containers": [],
+      "actions": [
+        {
+          "tick": 1,
+          "kind": "golem_weather",
+          "state": "UNAFFECTED",
+          "deadline": 900
+        },
+        {
+          "tick": 2,
+          "kind": "equip",
+          "slot": "mainhand",
+          "item": "minecraft:honeycomb"
+        },
+        {
+          "tick": 2,
+          "kind": "golem_interact"
+        },
+        {
+          "tick": 4,
+          "kind": "equip",
+          "slot": "mainhand",
+          "item": "minecraft:iron_axe"
+        },
+        {
+          "tick": 4,
+          "kind": "golem_interact"
+        },
+        {
+          "tick": 5,
+          "kind": "golem_interact"
+        },
+        {
+          "tick": 6,
+          "kind": "golem_weather",
+          "state": "WEATHERED",
+          "deadline": 1006
+        }
+      ],
+      "constructionDraws": [
+        [
+          32,
+          -1084306030
+        ],
+        [
+          32,
+          259762848
+        ],
+        [
+          32,
+          -537630654
+        ],
+        [
+          32,
+          1734512591
+        ],
+        [
+          24,
+          2221210
+        ],
+        [
+          31,
+          1674736186
+        ],
+        [
+          31,
+          1779469138
+        ],
+        [
+          31,
+          1874301849
+        ]
+      ],
+      "spawnGolem": {
+        "id": 2000,
+        "tickCount": 0,
+        "removed": false,
+        "customName": "Copper Clock",
+        "pose": "STANDING",
+        "state": "idle",
+        "weatherState": "unaffected",
+        "nextWeatheringTick": -1,
+        "mainHand": null,
+        "antenna": null,
+        "mainHandDropChance": 0.085,
+        "openedChest": null,
+        "idleGate": [
+          {
+            "behavior": "RandomStroll",
+            "status": "STOPPED"
+          },
+          {
+            "behavior": "DoNothing",
+            "status": "STOPPED"
+          }
+        ],
+        "transport": {
+          "status": "STOPPED",
+          "mode": "TRAVELLING",
+          "interaction": null,
+          "frame": 0
+        }
+      },
+      "spawnBrain": {
+        "activity": "idle",
+        "running": [],
+        "memories": {
+          "minecraft:mobs": "absent",
+          "minecraft:hurt_by": "absent",
+          "minecraft:hurt_by_entity": "absent",
+          "minecraft:cant_reach_walk_target_since": "absent",
+          "minecraft:gaze_cooldown_ticks": "absent",
+          "minecraft:is_panicking": "absent",
+          "minecraft:transport_items_cooldown_ticks": {
+            "value": 69,
+            "ttl": null
+          },
+          "minecraft:look_target": "absent",
+          "minecraft:walk_target": "absent",
+          "minecraft:path": "absent",
+          "minecraft:visible_mobs": "absent",
+          "minecraft:doors_to_close": "absent",
+          "minecraft:visited_block_positions": "absent",
+          "minecraft:unreachable_transport_block_positions": "absent"
+        },
+        "activities": [
+          "core",
+          "idle"
+        ],
+        "sensors": {
+          "minecraft:nearest_living_entities": 6,
+          "minecraft:hurt_by": 18
+        }
+      },
+      "activityOrder": {
+        "0": [
+          "core",
+          "idle"
+        ],
+        "1": [
+          "core",
+          "idle"
+        ],
+        "2": [
+          "core",
+          "idle"
+        ],
+        "3": [
+          "core"
+        ],
+        "4": [
+          "core"
+        ],
+        "5": [
+          "core"
+        ]
+      },
+      "spawnContainers": [],
+      "spawnSoundDraws": [
+        [
+          32,
+          1314001072
+        ],
+        [
+          32,
+          -327325441
+        ]
+      ],
+      "spawnDraws": [
+        [
+          26,
+          50334909
+        ],
+        [
+          27,
+          70810409
+        ],
+        [
+          26,
+          8561749
+        ],
+        [
+          27,
+          130620613
+        ],
+        [
+          24,
+          2752581
+        ]
+      ],
+      "observations": [
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": null,
+            "next": null,
+            "reached": null,
+            "done": true,
+            "target": null
+          },
+          "move": {
+            "operation": "WAIT",
+            "wanted": null,
+            "speed": 0.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            1.5,
+            61.0,
+            2.5
+          ],
+          "motion": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            90.0,
+            0.0,
+            90.0
+          ],
+          "bodyYaw": 90.0,
+          "onGround": true,
+          "ai": false,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 1,
+          "health": 12.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": null,
+          "golem": {
+            "id": 2000,
+            "tickCount": 1,
+            "removed": false,
+            "customName": "Copper Clock",
+            "pose": "STANDING",
+            "state": "idle",
+            "weatherState": "exposed",
+            "nextWeatheringTick": 517338,
+            "mainHand": null,
+            "antenna": null,
+            "mainHandDropChance": 0.085,
+            "openedChest": null,
+            "idleGate": [
+              {
+                "behavior": "RandomStroll",
+                "status": "STOPPED"
+              },
+              {
+                "behavior": "DoNothing",
+                "status": "STOPPED"
+              }
+            ],
+            "transport": {
+              "status": "STOPPED",
+              "mode": "TRAVELLING",
+              "interaction": null,
+              "frame": 0
+            }
+          },
+          "brain": {
+            "activity": "idle",
+            "running": [],
+            "memories": {
+              "minecraft:mobs": "absent",
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:gaze_cooldown_ticks": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:transport_items_cooldown_ticks": {
+                "value": 69,
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:walk_target": "absent",
+              "minecraft:path": "absent",
+              "minecraft:visible_mobs": "absent",
+              "minecraft:doors_to_close": "absent",
+              "minecraft:visited_block_positions": "absent",
+              "minecraft:unreachable_transport_block_positions": "absent"
+            },
+            "activities": [
+              "core",
+              "idle"
+            ],
+            "sensors": {
+              "minecraft:nearest_living_entities": 6,
+              "minecraft:hurt_by": 18
+            }
+          },
+          "statue": {
+            "position": [
+              1.0,
+              61.0,
+              2.0
+            ],
+            "state": "Block{minecraft:air}"
+          },
+          "gameTime": 1001,
+          "containers": [],
+          "scheduledBlocks": [],
+          "pendingBlockEvents": {
+            "beforeScheduledBlocks": [],
+            "beforeBlockEvents": [],
+            "end": []
+          },
+          "gameEvents": [],
+          "golemPackets": [],
+          "broadcastOrder": [],
+          "interactions": [],
+          "levelDrawOffsets": {
+            "actions": 0,
+            "scheduledBlocks": 0,
+            "blockEvents": 0,
+            "entities": 1
+          },
+          "itemBirths": [],
+          "items": [],
+          "players": [
+            {
+              "id": 2001,
+              "mode": "survival",
+              "position": [
+                3.5,
+                61.0,
+                2.5
+              ],
+              "rotation": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "mainHand": null,
+              "offHand": null,
+              "menu": "InventoryMenu",
+              "inventory": {}
+            }
+          ],
+          "actors": [],
+          "tick": 1,
+          "randomDraws": [
+            [
+              31,
+              233173720
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": -521366927,
+          "levelDraws": [
+            [
+              31,
+              899119169
+            ]
+          ],
+          "nextLevel": -323029597,
+          "gates": [
+            {
+              "draws": [],
+              "next": -869185422
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            3.5,
+            61.0,
+            2.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": null,
+            "next": null,
+            "reached": null,
+            "done": true,
+            "target": null
+          },
+          "move": {
+            "operation": "WAIT",
+            "wanted": null,
+            "speed": 0.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            1.5,
+            61.0,
+            2.5
+          ],
+          "motion": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            90.0,
+            0.0,
+            90.0
+          ],
+          "bodyYaw": 90.0,
+          "onGround": true,
+          "ai": false,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 2,
+          "health": 12.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": null,
+          "golem": {
+            "id": 2000,
+            "tickCount": 2,
+            "removed": false,
+            "customName": "Copper Clock",
+            "pose": "STANDING",
+            "state": "idle",
+            "weatherState": "exposed",
+            "nextWeatheringTick": -2,
+            "mainHand": null,
+            "antenna": null,
+            "mainHandDropChance": 0.085,
+            "openedChest": null,
+            "idleGate": [
+              {
+                "behavior": "RandomStroll",
+                "status": "STOPPED"
+              },
+              {
+                "behavior": "DoNothing",
+                "status": "STOPPED"
+              }
+            ],
+            "transport": {
+              "status": "STOPPED",
+              "mode": "TRAVELLING",
+              "interaction": null,
+              "frame": 0
+            }
+          },
+          "brain": {
+            "activity": "idle",
+            "running": [],
+            "memories": {
+              "minecraft:mobs": "absent",
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:gaze_cooldown_ticks": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:transport_items_cooldown_ticks": {
+                "value": 69,
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:walk_target": "absent",
+              "minecraft:path": "absent",
+              "minecraft:visible_mobs": "absent",
+              "minecraft:doors_to_close": "absent",
+              "minecraft:visited_block_positions": "absent",
+              "minecraft:unreachable_transport_block_positions": "absent"
+            },
+            "activities": [
+              "core",
+              "idle"
+            ],
+            "sensors": {
+              "minecraft:nearest_living_entities": 6,
+              "minecraft:hurt_by": 18
+            }
+          },
+          "statue": {
+            "position": [
+              1.0,
+              61.0,
+              2.0
+            ],
+            "state": "Block{minecraft:air}"
+          },
+          "gameTime": 1002,
+          "containers": [],
+          "scheduledBlocks": [],
+          "pendingBlockEvents": {
+            "beforeScheduledBlocks": [],
+            "beforeBlockEvents": [],
+            "end": []
+          },
+          "gameEvents": [
+            {
+              "event": "minecraft:entity_interact",
+              "position": [
+                1.5,
+                61.0,
+                2.5
+              ],
+              "actor": 2001
+            }
+          ],
+          "golemPackets": [
+            {
+              "kind": "levelEvent",
+              "event": 3003,
+              "data": 0,
+              "position": [
+                1.0,
+                61.0,
+                2.0
+              ]
+            }
+          ],
+          "broadcastOrder": [
+            "levelEvent:0",
+            "sound:minecraft:item.honeycomb.wax_on",
+            "gameEvent:0"
+          ],
+          "interactions": [
+            {
+              "kind": "golem_interact",
+              "player": 2001,
+              "hand": "MAIN_HAND",
+              "result": "Success",
+              "mainHand": null,
+              "playerHand": null,
+              "weatherState": "exposed",
+              "nextWeatheringTick": -2
+            }
+          ],
+          "levelDrawOffsets": {
+            "actions": 0,
+            "scheduledBlocks": 0,
+            "blockEvents": 0,
+            "entities": 0
+          },
+          "itemBirths": [],
+          "items": [],
+          "players": [
+            {
+              "id": 2001,
+              "mode": "survival",
+              "position": [
+                3.5,
+                61.0,
+                2.5
+              ],
+              "rotation": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "mainHand": null,
+              "offHand": null,
+              "menu": "InventoryMenu",
+              "inventory": {}
+            }
+          ],
+          "actors": [],
+          "tick": 2,
+          "randomDraws": [
+            [
+              31,
+              1886800184
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": -657374798,
+          "levelDraws": [],
+          "nextLevel": -323029597,
+          "gates": [
+            {
+              "draws": [],
+              "next": -869185422
+            }
+          ],
+          "soundRandomDraws": [
+            [
+              32,
+              -778345979
+            ],
+            [
+              32,
+              844640243
+            ]
+          ],
+          "soundStepDraws": [],
+          "sounds": [
+            {
+              "id": "minecraft:item.honeycomb.wax_on",
+              "volume": 1.0,
+              "pitch": 1.0,
+              "seed": -3342970523933462541,
+              "position": [
+                1.5,
+                61.5,
+                2.5
+              ],
+              "source": "block"
+            }
+          ],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            3.5,
+            61.0,
+            2.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": null,
+            "next": null,
+            "reached": null,
+            "done": true,
+            "target": null
+          },
+          "move": {
+            "operation": "WAIT",
+            "wanted": null,
+            "speed": 0.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            1.5,
+            61.0,
+            2.5
+          ],
+          "motion": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            90.0,
+            0.0,
+            90.0
+          ],
+          "bodyYaw": 90.0,
+          "onGround": true,
+          "ai": false,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 3,
+          "health": 12.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": null,
+          "golem": {
+            "id": 2000,
+            "tickCount": 3,
+            "removed": false,
+            "customName": "Copper Clock",
+            "pose": "STANDING",
+            "state": "idle",
+            "weatherState": "exposed",
+            "nextWeatheringTick": -2,
+            "mainHand": null,
+            "antenna": null,
+            "mainHandDropChance": 0.085,
+            "openedChest": null,
+            "idleGate": [
+              {
+                "behavior": "RandomStroll",
+                "status": "STOPPED"
+              },
+              {
+                "behavior": "DoNothing",
+                "status": "STOPPED"
+              }
+            ],
+            "transport": {
+              "status": "STOPPED",
+              "mode": "TRAVELLING",
+              "interaction": null,
+              "frame": 0
+            }
+          },
+          "brain": {
+            "activity": "idle",
+            "running": [],
+            "memories": {
+              "minecraft:mobs": "absent",
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:gaze_cooldown_ticks": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:transport_items_cooldown_ticks": {
+                "value": 69,
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:walk_target": "absent",
+              "minecraft:path": "absent",
+              "minecraft:visible_mobs": "absent",
+              "minecraft:doors_to_close": "absent",
+              "minecraft:visited_block_positions": "absent",
+              "minecraft:unreachable_transport_block_positions": "absent"
+            },
+            "activities": [
+              "core",
+              "idle"
+            ],
+            "sensors": {
+              "minecraft:nearest_living_entities": 6,
+              "minecraft:hurt_by": 18
+            }
+          },
+          "statue": {
+            "position": [
+              1.0,
+              61.0,
+              2.0
+            ],
+            "state": "Block{minecraft:air}"
+          },
+          "gameTime": 1003,
+          "containers": [],
+          "scheduledBlocks": [],
+          "pendingBlockEvents": {
+            "beforeScheduledBlocks": [],
+            "beforeBlockEvents": [],
+            "end": []
+          },
+          "gameEvents": [],
+          "golemPackets": [],
+          "broadcastOrder": [],
+          "interactions": [],
+          "levelDrawOffsets": {
+            "actions": 0,
+            "scheduledBlocks": 0,
+            "blockEvents": 0,
+            "entities": 0
+          },
+          "itemBirths": [],
+          "items": [],
+          "players": [
+            {
+              "id": 2001,
+              "mode": "survival",
+              "position": [
+                3.5,
+                61.0,
+                2.5
+              ],
+              "rotation": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "mainHand": null,
+              "offHand": null,
+              "menu": "InventoryMenu",
+              "inventory": {}
+            }
+          ],
+          "actors": [],
+          "tick": 3,
+          "randomDraws": [
+            [
+              31,
+              1818796249
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": -1030057639,
+          "levelDraws": [],
+          "nextLevel": -323029597,
+          "gates": [
+            {
+              "draws": [],
+              "next": -869185422
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            3.5,
+            61.0,
+            2.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": null,
+            "next": null,
+            "reached": null,
+            "done": true,
+            "target": null
+          },
+          "move": {
+            "operation": "WAIT",
+            "wanted": null,
+            "speed": 0.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            1.5,
+            61.0,
+            2.5
+          ],
+          "motion": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            90.0,
+            0.0,
+            90.0
+          ],
+          "bodyYaw": 90.0,
+          "onGround": true,
+          "ai": false,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 4,
+          "health": 12.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": null,
+          "golem": {
+            "id": 2000,
+            "tickCount": 4,
+            "removed": false,
+            "customName": "Copper Clock",
+            "pose": "STANDING",
+            "state": "idle",
+            "weatherState": "exposed",
+            "nextWeatheringTick": 528480,
+            "mainHand": null,
+            "antenna": null,
+            "mainHandDropChance": 0.085,
+            "openedChest": null,
+            "idleGate": [
+              {
+                "behavior": "RandomStroll",
+                "status": "STOPPED"
+              },
+              {
+                "behavior": "DoNothing",
+                "status": "STOPPED"
+              }
+            ],
+            "transport": {
+              "status": "STOPPED",
+              "mode": "TRAVELLING",
+              "interaction": null,
+              "frame": 0
+            }
+          },
+          "brain": {
+            "activity": "idle",
+            "running": [],
+            "memories": {
+              "minecraft:mobs": "absent",
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:gaze_cooldown_ticks": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:transport_items_cooldown_ticks": {
+                "value": 69,
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:walk_target": "absent",
+              "minecraft:path": "absent",
+              "minecraft:visible_mobs": "absent",
+              "minecraft:doors_to_close": "absent",
+              "minecraft:visited_block_positions": "absent",
+              "minecraft:unreachable_transport_block_positions": "absent"
+            },
+            "activities": [
+              "core",
+              "idle"
+            ],
+            "sensors": {
+              "minecraft:nearest_living_entities": 6,
+              "minecraft:hurt_by": 18
+            }
+          },
+          "statue": {
+            "position": [
+              1.0,
+              61.0,
+              2.0
+            ],
+            "state": "Block{minecraft:air}"
+          },
+          "gameTime": 1004,
+          "containers": [],
+          "scheduledBlocks": [],
+          "pendingBlockEvents": {
+            "beforeScheduledBlocks": [],
+            "beforeBlockEvents": [],
+            "end": []
+          },
+          "gameEvents": [
+            {
+              "event": "minecraft:entity_interact",
+              "position": [
+                1.5,
+                61.0,
+                2.5
+              ],
+              "actor": 2001
+            }
+          ],
+          "golemPackets": [
+            {
+              "kind": "levelEvent",
+              "event": 3004,
+              "data": 0,
+              "position": [
+                1.0,
+                61.0,
+                2.0
+              ]
+            }
+          ],
+          "broadcastOrder": [
+            "sound:minecraft:item.axe.scrape",
+            "levelEvent:0",
+            "gameEvent:0"
+          ],
+          "interactions": [
+            {
+              "kind": "golem_interact",
+              "player": 2001,
+              "hand": "MAIN_HAND",
+              "result": "Success",
+              "mainHand": null,
+              "playerHand": {
+                "id": "minecraft:iron_axe",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 1
+                }
+              },
+              "weatherState": "exposed",
+              "nextWeatheringTick": -1
+            }
+          ],
+          "levelDrawOffsets": {
+            "actions": 0,
+            "scheduledBlocks": 0,
+            "blockEvents": 0,
+            "entities": 1
+          },
+          "itemBirths": [],
+          "items": [],
+          "players": [
+            {
+              "id": 2001,
+              "mode": "survival",
+              "position": [
+                3.5,
+                61.0,
+                2.5
+              ],
+              "rotation": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "mainHand": {
+                "id": "minecraft:iron_axe",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 1
+                }
+              },
+              "offHand": null,
+              "menu": "InventoryMenu",
+              "inventory": {
+                "0": {
+                  "id": "minecraft:iron_axe",
+                  "count": 1,
+                  "components": {
+                    "minecraft:damage": 1
+                  }
+                }
+              }
+            }
+          ],
+          "actors": [],
+          "tick": 4,
+          "randomDraws": [
+            [
+              31,
+              1632454828
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": 1545323462,
+          "levelDraws": [
+            [
+              31,
+              1985968849
+            ]
+          ],
+          "nextLevel": -1285517488,
+          "gates": [
+            {
+              "draws": [],
+              "next": -869185422
+            }
+          ],
+          "soundRandomDraws": [
+            [
+              32,
+              196174297
+            ],
+            [
+              32,
+              718889602
+            ]
+          ],
+          "soundStepDraws": [],
+          "sounds": [
+            {
+              "id": "minecraft:item.axe.scrape",
+              "volume": 1.0,
+              "pitch": 1.0,
+              "seed": 842562190649680514,
+              "entity": 2000,
+              "source": "neutral"
+            }
+          ],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            3.5,
+            61.0,
+            2.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": null,
+            "next": null,
+            "reached": null,
+            "done": true,
+            "target": null
+          },
+          "move": {
+            "operation": "WAIT",
+            "wanted": null,
+            "speed": 0.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            1.5,
+            61.0,
+            2.5
+          ],
+          "motion": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            90.0,
+            0.0,
+            90.0
+          ],
+          "bodyYaw": 90.0,
+          "onGround": true,
+          "ai": false,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 5,
+          "health": 12.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": null,
+          "golem": {
+            "id": 2000,
+            "tickCount": 5,
+            "removed": false,
+            "customName": "Copper Clock",
+            "pose": "STANDING",
+            "state": "idle",
+            "weatherState": "unaffected",
+            "nextWeatheringTick": 542562,
+            "mainHand": null,
+            "antenna": null,
+            "mainHandDropChance": 0.085,
+            "openedChest": null,
+            "idleGate": [
+              {
+                "behavior": "RandomStroll",
+                "status": "STOPPED"
+              },
+              {
+                "behavior": "DoNothing",
+                "status": "STOPPED"
+              }
+            ],
+            "transport": {
+              "status": "STOPPED",
+              "mode": "TRAVELLING",
+              "interaction": null,
+              "frame": 0
+            }
+          },
+          "brain": {
+            "activity": "idle",
+            "running": [],
+            "memories": {
+              "minecraft:mobs": "absent",
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:gaze_cooldown_ticks": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:transport_items_cooldown_ticks": {
+                "value": 69,
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:walk_target": "absent",
+              "minecraft:path": "absent",
+              "minecraft:visible_mobs": "absent",
+              "minecraft:doors_to_close": "absent",
+              "minecraft:visited_block_positions": "absent",
+              "minecraft:unreachable_transport_block_positions": "absent"
+            },
+            "activities": [
+              "core",
+              "idle"
+            ],
+            "sensors": {
+              "minecraft:nearest_living_entities": 6,
+              "minecraft:hurt_by": 18
+            }
+          },
+          "statue": {
+            "position": [
+              1.0,
+              61.0,
+              2.0
+            ],
+            "state": "Block{minecraft:air}"
+          },
+          "gameTime": 1005,
+          "containers": [],
+          "scheduledBlocks": [],
+          "pendingBlockEvents": {
+            "beforeScheduledBlocks": [],
+            "beforeBlockEvents": [],
+            "end": []
+          },
+          "gameEvents": [
+            {
+              "event": "minecraft:entity_interact",
+              "position": [
+                1.5,
+                61.0,
+                2.5
+              ],
+              "actor": 2001
+            }
+          ],
+          "golemPackets": [
+            {
+              "kind": "levelEvent",
+              "event": 3005,
+              "data": 0,
+              "position": [
+                1.0,
+                61.0,
+                2.0
+              ]
+            }
+          ],
+          "broadcastOrder": [
+            "sound:minecraft:item.axe.scrape",
+            "levelEvent:0",
+            "gameEvent:0"
+          ],
+          "interactions": [
+            {
+              "kind": "golem_interact",
+              "player": 2001,
+              "hand": "MAIN_HAND",
+              "result": "Success",
+              "mainHand": null,
+              "playerHand": {
+                "id": "minecraft:iron_axe",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 2
+                }
+              },
+              "weatherState": "unaffected",
+              "nextWeatheringTick": -1
+            }
+          ],
+          "levelDrawOffsets": {
+            "actions": 0,
+            "scheduledBlocks": 0,
+            "blockEvents": 0,
+            "entities": 1
+          },
+          "itemBirths": [],
+          "items": [],
+          "players": [
+            {
+              "id": 2001,
+              "mode": "survival",
+              "position": [
+                3.5,
+                61.0,
+                2.5
+              ],
+              "rotation": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "mainHand": {
+                "id": "minecraft:iron_axe",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 2
+                }
+              },
+              "offHand": null,
+              "menu": "InventoryMenu",
+              "inventory": {
+                "0": {
+                  "id": "minecraft:iron_axe",
+                  "count": 1,
+                  "components": {
+                    "minecraft:damage": 2
+                  }
+                }
+              }
+            }
+          ],
+          "actors": [],
+          "tick": 5,
+          "randomDraws": [
+            [
+              31,
+              772661731
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": -2135841763,
+          "levelDraws": [
+            [
+              31,
+              1504724904
+            ]
+          ],
+          "nextLevel": -1105170148,
+          "gates": [
+            {
+              "draws": [],
+              "next": -869185422
+            }
+          ],
+          "soundRandomDraws": [
+            [
+              32,
+              -1263573517
+            ],
+            [
+              32,
+              1109483429
+            ]
+          ],
+          "soundStepDraws": [],
+          "sounds": [
+            {
+              "id": "minecraft:item.axe.scrape",
+              "volume": 1.0,
+              "pitch": 1.0,
+              "seed": -5427006930497216603,
+              "entity": 2000,
+              "source": "neutral"
+            }
+          ],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            3.5,
+            61.0,
+            2.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": null,
+            "next": null,
+            "reached": null,
+            "done": true,
+            "target": null
+          },
+          "move": {
+            "operation": "WAIT",
+            "wanted": null,
+            "speed": 0.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            1.5,
+            61.0,
+            2.5
+          ],
+          "motion": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            90.0,
+            0.0,
+            90.0
+          ],
+          "bodyYaw": 90.0,
+          "onGround": true,
+          "ai": false,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 6,
+          "health": 12.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": null,
+          "golem": {
+            "id": 2000,
+            "tickCount": 6,
+            "removed": false,
+            "customName": "Copper Clock",
+            "pose": "STANDING",
+            "state": "idle",
+            "weatherState": "oxidized",
+            "nextWeatheringTick": 0,
+            "mainHand": null,
+            "antenna": null,
+            "mainHandDropChance": 0.085,
+            "openedChest": null,
+            "idleGate": [
+              {
+                "behavior": "RandomStroll",
+                "status": "STOPPED"
+              },
+              {
+                "behavior": "DoNothing",
+                "status": "STOPPED"
+              }
+            ],
+            "transport": {
+              "status": "STOPPED",
+              "mode": "TRAVELLING",
+              "interaction": null,
+              "frame": 0
+            }
+          },
+          "brain": {
+            "activity": "idle",
+            "running": [],
+            "memories": {
+              "minecraft:mobs": "absent",
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:gaze_cooldown_ticks": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:transport_items_cooldown_ticks": {
+                "value": 69,
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:walk_target": "absent",
+              "minecraft:path": "absent",
+              "minecraft:visible_mobs": "absent",
+              "minecraft:doors_to_close": "absent",
+              "minecraft:visited_block_positions": "absent",
+              "minecraft:unreachable_transport_block_positions": "absent"
+            },
+            "activities": [
+              "core",
+              "idle"
+            ],
+            "sensors": {
+              "minecraft:nearest_living_entities": 6,
+              "minecraft:hurt_by": 18
+            }
+          },
+          "statue": {
+            "position": [
+              1.0,
+              61.0,
+              2.0
+            ],
+            "state": "Block{minecraft:air}"
+          },
+          "gameTime": 1006,
+          "containers": [],
+          "scheduledBlocks": [],
+          "pendingBlockEvents": {
+            "beforeScheduledBlocks": [],
+            "beforeBlockEvents": [],
+            "end": []
+          },
+          "gameEvents": [],
+          "golemPackets": [],
+          "broadcastOrder": [],
+          "interactions": [],
+          "levelDrawOffsets": {
+            "actions": 0,
+            "scheduledBlocks": 0,
+            "blockEvents": 0,
+            "entities": 0
+          },
+          "itemBirths": [],
+          "items": [],
+          "players": [
+            {
+              "id": 2001,
+              "mode": "survival",
+              "position": [
+                3.5,
+                61.0,
+                2.5
+              ],
+              "rotation": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "mainHand": {
+                "id": "minecraft:iron_axe",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 2
+                }
+              },
+              "offHand": null,
+              "menu": "InventoryMenu",
+              "inventory": {
+                "0": {
+                  "id": "minecraft:iron_axe",
+                  "count": 1,
+                  "components": {
+                    "minecraft:damage": 2
+                  }
+                }
+              }
+            }
+          ],
+          "actors": [],
+          "tick": 6,
+          "randomDraws": [
+            [
+              31,
+              1079562766
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": 1311803869,
+          "levelDraws": [],
+          "nextLevel": -1105170148,
+          "gates": [
+            {
+              "draws": [],
+              "next": -869185422
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            3.5,
+            61.0,
+            2.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": null,
+            "next": null,
+            "reached": null,
+            "done": true,
+            "target": null
+          },
+          "move": {
+            "operation": "WAIT",
+            "wanted": null,
+            "speed": 0.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            1.5,
+            61.0,
+            2.5
+          ],
+          "motion": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            90.0,
+            0.0,
+            90.0
+          ],
+          "bodyYaw": 90.0,
+          "onGround": true,
+          "ai": false,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 7,
+          "health": 12.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": null,
+          "golem": {
+            "id": 2000,
+            "tickCount": 7,
+            "removed": false,
+            "customName": "Copper Clock",
+            "pose": "STANDING",
+            "state": "idle",
+            "weatherState": "oxidized",
+            "nextWeatheringTick": 0,
+            "mainHand": null,
+            "antenna": null,
+            "mainHandDropChance": 0.085,
+            "openedChest": null,
+            "idleGate": [
+              {
+                "behavior": "RandomStroll",
+                "status": "STOPPED"
+              },
+              {
+                "behavior": "DoNothing",
+                "status": "STOPPED"
+              }
+            ],
+            "transport": {
+              "status": "STOPPED",
+              "mode": "TRAVELLING",
+              "interaction": null,
+              "frame": 0
+            }
+          },
+          "brain": {
+            "activity": "idle",
+            "running": [],
+            "memories": {
+              "minecraft:mobs": "absent",
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:gaze_cooldown_ticks": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:transport_items_cooldown_ticks": {
+                "value": 69,
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:walk_target": "absent",
+              "minecraft:path": "absent",
+              "minecraft:visible_mobs": "absent",
+              "minecraft:doors_to_close": "absent",
+              "minecraft:visited_block_positions": "absent",
+              "minecraft:unreachable_transport_block_positions": "absent"
+            },
+            "activities": [
+              "core",
+              "idle"
+            ],
+            "sensors": {
+              "minecraft:nearest_living_entities": 6,
+              "minecraft:hurt_by": 18
+            }
+          },
+          "statue": {
+            "position": [
+              1.0,
+              61.0,
+              2.0
+            ],
+            "state": "Block{minecraft:air}"
+          },
+          "gameTime": 1007,
+          "containers": [],
+          "scheduledBlocks": [],
+          "pendingBlockEvents": {
+            "beforeScheduledBlocks": [],
+            "beforeBlockEvents": [],
+            "end": []
+          },
+          "gameEvents": [],
+          "golemPackets": [],
+          "broadcastOrder": [],
+          "interactions": [],
+          "levelDrawOffsets": {
+            "actions": 0,
+            "scheduledBlocks": 0,
+            "blockEvents": 0,
+            "entities": 1
+          },
+          "itemBirths": [],
+          "items": [],
+          "players": [
+            {
+              "id": 2001,
+              "mode": "survival",
+              "position": [
+                3.5,
+                61.0,
+                2.5
+              ],
+              "rotation": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "mainHand": {
+                "id": "minecraft:iron_axe",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 2
+                }
+              },
+              "offHand": null,
+              "menu": "InventoryMenu",
+              "inventory": {
+                "0": {
+                  "id": "minecraft:iron_axe",
+                  "count": 1,
+                  "components": {
+                    "minecraft:damage": 2
+                  }
+                }
+              }
+            }
+          ],
+          "actors": [],
+          "tick": 7,
+          "randomDraws": [
+            [
+              31,
+              655901934
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": 1293009710,
+          "levelDraws": [
+            [
+              24,
+              12460145
+            ]
+          ],
+          "nextLevel": -597559539,
+          "gates": [
+            {
+              "draws": [],
+              "next": -869185422
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            3.5,
+            61.0,
+            2.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": null,
+            "next": null,
+            "reached": null,
+            "done": true,
+            "target": null
+          },
+          "move": {
+            "operation": "WAIT",
+            "wanted": null,
+            "speed": 0.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            1.5,
+            61.0,
+            2.5
+          ],
+          "motion": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            90.0,
+            0.0,
+            90.0
+          ],
+          "bodyYaw": 90.0,
+          "onGround": true,
+          "ai": false,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 8,
+          "health": 12.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": null,
+          "golem": {
+            "id": 2000,
+            "tickCount": 8,
+            "removed": false,
+            "customName": "Copper Clock",
+            "pose": "STANDING",
+            "state": "idle",
+            "weatherState": "oxidized",
+            "nextWeatheringTick": 0,
+            "mainHand": null,
+            "antenna": null,
+            "mainHandDropChance": 0.085,
+            "openedChest": null,
+            "idleGate": [
+              {
+                "behavior": "RandomStroll",
+                "status": "STOPPED"
+              },
+              {
+                "behavior": "DoNothing",
+                "status": "STOPPED"
+              }
+            ],
+            "transport": {
+              "status": "STOPPED",
+              "mode": "TRAVELLING",
+              "interaction": null,
+              "frame": 0
+            }
+          },
+          "brain": {
+            "activity": "idle",
+            "running": [],
+            "memories": {
+              "minecraft:mobs": "absent",
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:gaze_cooldown_ticks": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:transport_items_cooldown_ticks": {
+                "value": 69,
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:walk_target": "absent",
+              "minecraft:path": "absent",
+              "minecraft:visible_mobs": "absent",
+              "minecraft:doors_to_close": "absent",
+              "minecraft:visited_block_positions": "absent",
+              "minecraft:unreachable_transport_block_positions": "absent"
+            },
+            "activities": [
+              "core",
+              "idle"
+            ],
+            "sensors": {
+              "minecraft:nearest_living_entities": 6,
+              "minecraft:hurt_by": 18
+            }
+          },
+          "statue": {
+            "position": [
+              1.0,
+              61.0,
+              2.0
+            ],
+            "state": "Block{minecraft:air}"
+          },
+          "gameTime": 1008,
+          "containers": [],
+          "scheduledBlocks": [],
+          "pendingBlockEvents": {
+            "beforeScheduledBlocks": [],
+            "beforeBlockEvents": [],
+            "end": []
+          },
+          "gameEvents": [],
+          "golemPackets": [],
+          "broadcastOrder": [],
+          "interactions": [],
+          "levelDrawOffsets": {
+            "actions": 0,
+            "scheduledBlocks": 0,
+            "blockEvents": 0,
+            "entities": 1
+          },
+          "itemBirths": [],
+          "items": [],
+          "players": [
+            {
+              "id": 2001,
+              "mode": "survival",
+              "position": [
+                3.5,
+                61.0,
+                2.5
+              ],
+              "rotation": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "mainHand": {
+                "id": "minecraft:iron_axe",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 2
+                }
+              },
+              "offHand": null,
+              "menu": "InventoryMenu",
+              "inventory": {
+                "0": {
+                  "id": "minecraft:iron_axe",
+                  "count": 1,
+                  "components": {
+                    "minecraft:damage": 2
+                  }
+                }
+              }
+            }
+          ],
+          "actors": [],
+          "tick": 8,
+          "randomDraws": [
+            [
+              31,
+              646504855
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": 1275129642,
+          "levelDraws": [
+            [
+              24,
+              14442999
+            ]
+          ],
+          "nextLevel": 24812008,
+          "gates": [
+            {
+              "draws": [],
+              "next": -869185422
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            3.5,
+            61.0,
+            2.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": null,
+            "next": null,
+            "reached": null,
+            "done": true,
+            "target": null
+          },
+          "move": {
+            "operation": "WAIT",
+            "wanted": null,
+            "speed": 0.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            1.5,
+            61.0,
+            2.5
+          ],
+          "motion": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            90.0,
+            0.0,
+            90.0
+          ],
+          "bodyYaw": 90.0,
+          "onGround": true,
+          "ai": false,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 9,
+          "health": 12.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": null,
+          "golem": {
+            "id": 2000,
+            "tickCount": 9,
+            "removed": true,
+            "customName": "Copper Clock",
+            "pose": "STANDING",
+            "state": "idle",
+            "weatherState": "oxidized",
+            "nextWeatheringTick": 0,
+            "mainHand": null,
+            "antenna": null,
+            "mainHandDropChance": 0.085,
+            "openedChest": null,
+            "idleGate": [
+              {
+                "behavior": "RandomStroll",
+                "status": "STOPPED"
+              },
+              {
+                "behavior": "DoNothing",
+                "status": "STOPPED"
+              }
+            ],
+            "transport": {
+              "status": "STOPPED",
+              "mode": "TRAVELLING",
+              "interaction": null,
+              "frame": 0
+            }
+          },
+          "brain": {
+            "activity": "idle",
+            "running": [],
+            "memories": {
+              "minecraft:mobs": "absent",
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:gaze_cooldown_ticks": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:transport_items_cooldown_ticks": "absent",
+              "minecraft:look_target": "absent",
+              "minecraft:walk_target": "absent",
+              "minecraft:path": "absent",
+              "minecraft:visible_mobs": "absent",
+              "minecraft:doors_to_close": "absent",
+              "minecraft:visited_block_positions": "absent",
+              "minecraft:unreachable_transport_block_positions": "absent"
+            },
+            "activities": [
+              "core",
+              "idle"
+            ],
+            "sensors": {
+              "minecraft:nearest_living_entities": 6,
+              "minecraft:hurt_by": 18
+            }
+          },
+          "statue": {
+            "position": [
+              1.0,
+              61.0,
+              2.0
+            ],
+            "state": "Block{minecraft:oxidized_copper_golem_statue}[copper_golem_pose\u003dstar,facing\u003dwest,waterlogged\u003dfalse]",
+            "customName": "Copper Clock"
+          },
+          "gameTime": 1009,
+          "containers": [],
+          "scheduledBlocks": [],
+          "pendingBlockEvents": {
+            "beforeScheduledBlocks": [],
+            "beforeBlockEvents": [],
+            "end": []
+          },
+          "gameEvents": [],
+          "golemPackets": [],
+          "broadcastOrder": [
+            "sound:minecraft:entity.copper_golem_become_statue"
+          ],
+          "interactions": [],
+          "levelDrawOffsets": {
+            "actions": 0,
+            "scheduledBlocks": 0,
+            "blockEvents": 0,
+            "entities": 1
+          },
+          "itemBirths": [],
+          "items": [],
+          "players": [
+            {
+              "id": 2001,
+              "mode": "survival",
+              "position": [
+                3.5,
+                61.0,
+                2.5
+              ],
+              "rotation": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "mainHand": {
+                "id": "minecraft:iron_axe",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 2
+                }
+              },
+              "offHand": null,
+              "menu": "InventoryMenu",
+              "inventory": {
+                "0": {
+                  "id": "minecraft:iron_axe",
+                  "count": 1,
+                  "components": {
+                    "minecraft:damage": 2
+                  }
+                }
+              }
+            }
+          ],
+          "actors": [],
+          "tick": 9,
+          "randomDraws": [
+            [
+              31,
+              637564821
+            ],
+            [
+              31,
+              1647943336
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": -1236301578,
+          "levelDraws": [
+            [
+              24,
+              96921
+            ]
+          ],
+          "nextLevel": -1884244080,
+          "gates": [
+            {
+              "draws": [],
+              "next": -869185422
+            }
+          ],
+          "soundRandomDraws": [
+            [
+              32,
+              41718436
+            ],
+            [
+              32,
+              1550604365
+            ]
+          ],
+          "soundStepDraws": [],
+          "sounds": [
+            {
+              "id": "minecraft:entity.copper_golem_become_statue",
+              "volume": 1.0,
+              "pitch": 1.0,
+              "seed": 179179319810873421,
+              "position": [
+                1.5,
+                61.0,
+                2.5
+              ],
+              "source": "neutral"
+            }
+          ],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            3.5,
+            61.0,
+            2.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": null,
+            "next": null,
+            "reached": null,
+            "done": true,
+            "target": null
+          },
+          "move": {
+            "operation": "WAIT",
+            "wanted": null,
+            "speed": 0.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            1.5,
+            61.0,
+            2.5
+          ],
+          "motion": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            90.0,
+            0.0,
+            90.0
+          ],
+          "bodyYaw": 90.0,
+          "onGround": true,
+          "ai": false,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 9,
+          "health": 12.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": null,
+          "golem": {
+            "id": 2000,
+            "tickCount": 9,
+            "removed": true,
+            "customName": "Copper Clock",
+            "pose": "STANDING",
+            "state": "idle",
+            "weatherState": "oxidized",
+            "nextWeatheringTick": 0,
+            "mainHand": null,
+            "antenna": null,
+            "mainHandDropChance": 0.085,
+            "openedChest": null,
+            "idleGate": [
+              {
+                "behavior": "RandomStroll",
+                "status": "STOPPED"
+              },
+              {
+                "behavior": "DoNothing",
+                "status": "STOPPED"
+              }
+            ],
+            "transport": {
+              "status": "STOPPED",
+              "mode": "TRAVELLING",
+              "interaction": null,
+              "frame": 0
+            }
+          },
+          "brain": {
+            "activity": "idle",
+            "running": [],
+            "memories": {
+              "minecraft:mobs": "absent",
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:gaze_cooldown_ticks": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:transport_items_cooldown_ticks": "absent",
+              "minecraft:look_target": "absent",
+              "minecraft:walk_target": "absent",
+              "minecraft:path": "absent",
+              "minecraft:visible_mobs": "absent",
+              "minecraft:doors_to_close": "absent",
+              "minecraft:visited_block_positions": "absent",
+              "minecraft:unreachable_transport_block_positions": "absent"
+            },
+            "activities": [
+              "core",
+              "idle"
+            ],
+            "sensors": {
+              "minecraft:nearest_living_entities": 6,
+              "minecraft:hurt_by": 18
+            }
+          },
+          "statue": {
+            "position": [
+              1.0,
+              61.0,
+              2.0
+            ],
+            "state": "Block{minecraft:oxidized_copper_golem_statue}[copper_golem_pose\u003dstar,facing\u003dwest,waterlogged\u003dfalse]",
+            "customName": "Copper Clock"
+          },
+          "gameTime": 1010,
+          "containers": [],
+          "scheduledBlocks": [],
+          "pendingBlockEvents": {
+            "beforeScheduledBlocks": [],
+            "beforeBlockEvents": [],
+            "end": []
+          },
+          "gameEvents": [],
+          "golemPackets": [],
+          "broadcastOrder": [],
+          "interactions": [],
+          "levelDrawOffsets": {
+            "actions": 0,
+            "scheduledBlocks": 0,
+            "blockEvents": 0,
+            "entities": 0
+          },
+          "itemBirths": [],
+          "items": [],
+          "players": [
+            {
+              "id": 2001,
+              "mode": "survival",
+              "position": [
+                3.5,
+                61.0,
+                2.5
+              ],
+              "rotation": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "mainHand": {
+                "id": "minecraft:iron_axe",
+                "count": 1,
+                "components": {
+                  "minecraft:damage": 2
+                }
+              },
+              "offHand": null,
+              "menu": "InventoryMenu",
+              "inventory": {
+                "0": {
+                  "id": "minecraft:iron_axe",
+                  "count": 1,
+                  "components": {
+                    "minecraft:damage": 2
+                  }
+                }
+              }
+            }
+          ],
+          "actors": [],
+          "tick": 10,
+          "randomDraws": [],
+          "actionDraws": 0,
+          "nextRandom": -1236301578,
+          "levelDraws": [],
+          "nextLevel": -1884244080,
+          "gates": [
+            {
+              "draws": [],
+              "next": -869185422
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            3.5,
+            61.0,
+            2.5
           ]
         }
       ]

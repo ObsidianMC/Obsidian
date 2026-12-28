@@ -1936,8 +1936,8 @@ depositing it in a trapped chest, retrying a deposit when matching chests are fu
 part of the needed space, retrying sources after obstruction or a failed path, and queueing for a
 double chest while a player has it open. The reload case follows a held stack, a chest stack and a
 loose remainder through native save and load. The panic case records the idle gate and the hurt
-sensor interrupting an open chest interaction. Re-record the fixture from the vanilla server jar
-with this command.
+sensor interrupting an open chest interaction. The weathering case records waxing, scraping and
+conversion into a named statue. Re-record the fixture from the vanilla server jar with this command.
 
 ```powershell
 pwsh Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -Fixture Obsidian.Tests/Assets/copper_golem_ticks.json
