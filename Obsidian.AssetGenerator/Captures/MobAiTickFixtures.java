@@ -57,6 +57,9 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.entity.PersistentEntitySectionManager;
+import net.minecraft.world.level.gameevent.BlockPositionSource;
+import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.level.gameevent.GameEventListener;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.phys.Vec3;
 
@@ -438,6 +441,48 @@ public final class MobAiTickFixtures {
             row.addProperty("seed", seed);
             sounds.add(row);
             order.add("sound:" + sound.location());
+        }
+    }
+
+    // Reads the synchronous placement event and its already-queued block tick in the loaded arena.
+    private static final class FrogspawnEvents implements GameEventListener {
+        private final BlockPositionSource source;
+        private JsonArray events = new JsonArray();
+
+        FrogspawnEvents(BlockPos at) {
+            source = new BlockPositionSource(at);
+        }
+
+        @Override
+        public BlockPositionSource getListenerSource() {
+            return source;
+        }
+
+        @Override
+        public int getListenerRadius() {
+            return 16;
+        }
+
+        @Override
+        public boolean handleGameEvent(ServerLevel level, net.minecraft.core.Holder<GameEvent> event,
+            GameEvent.Context context, Vec3 position) {
+            if (event != GameEvent.BLOCK_PLACE || context.affectedState() == null
+                || !context.affectedState().is(Blocks.FROGSPAWN)) {
+                return false;
+            }
+            var pos = BlockPos.containing(position);
+            var chunk = level.getChunkAt(pos);
+            var ticks = (net.minecraft.world.ticks.LevelChunkTicks<?>)chunk.getBlockTicks();
+            var hatch = ticks.getAll().filter(tick -> tick.pos().equals(pos) && tick.type() == Blocks.FROGSPAWN)
+                .findFirst().orElseThrow();
+            var row = new JsonObject();
+            row.addProperty("event", event.unwrapKey().orElseThrow().identifier().toString());
+            row.addProperty("source", context.sourceEntity().getId());
+            row.addProperty("block", level.getBlockState(pos).toString());
+            row.add("position", vector(pos.getX(), pos.getY(), pos.getZ()));
+            row.addProperty("hatchDelay", hatch.triggerTick() - level.getGameTime());
+            events.add(row);
+            return true;
         }
     }
 
@@ -1306,6 +1351,15 @@ public final class MobAiTickFixtures {
             order.addAll(actors);
             requireVisible(level, player, order, "before the first tick");
 
+            FrogspawnEvents frogspawn = null;
+            net.minecraft.world.level.gameevent.GameEventListenerRegistry frogspawnRegistry = null;
+            if (frogScenario && input.has("frogspawnListener")) {
+                var at = corner(input.getAsJsonArray("frogspawnListener"));
+                frogspawn = new FrogspawnEvents(at);
+                var section = net.minecraft.core.SectionPos.blockToSectionCoord(at.getY());
+                frogspawnRegistry = level.getChunkAt(at).getListenerRegistry(section);
+                frogspawnRegistry.register(frogspawn);
+            }
             var soundRandom = new SoundSeedRandom(root.get("soundSeed").getAsLong());
             set(level, "soundSeedGenerator", soundRandom);
             var observations = new JsonArray();
@@ -1333,6 +1387,9 @@ public final class MobAiTickFixtures {
                 listener.sounds = new JsonArray();
                 listener.events = new JsonArray();
                 listener.order = new JsonArray();
+                if (frogspawn != null) {
+                    frogspawn.events = new JsonArray();
+                }
                 setTime(level, start + tick);
                 if (playerCooldowns) {
                     // The one step of a player's tick the scenario needs: without it, one hit makes a player immune
@@ -1345,19 +1402,23 @@ public final class MobAiTickFixtures {
                 String loaded = null;
                 String savedState = null;
                 String loadedState = null;
+                JsonObject frogReload = null;
                 for (var entry : input.getAsJsonArray("actions")) {
                     var action = entry.getAsJsonObject();
                     if (action.get("tick").getAsInt() != tick) {
                         continue;
                     }
                     var kind = action.get("kind").getAsString();
-                    if (kind.equals("reload") || kind.equals("reload_extras") || kind.equals("reload_danger")) {
+                    var savedPregnancy = frogScenario && kind.equals("frog_load_pregnant");
+                    if (kind.equals("reload") || kind.equals("reload_extras") || kind.equals("reload_danger")
+                        || savedPregnancy) {
                         // A row holds one reload's compounds.
                         if (saved != null) {
                             throw new IllegalArgumentException("Two reloads at tick " + tick);
                         }
+                        var firstReloadDraw = random.draws.size();
                         var reloaded = reload(level, mob, random, kind.equals("reload_extras"),
-                            kind.equals("reload_danger"));
+                            kind.equals("reload_danger"), savedPregnancy);
                         known.remove(mob);
                         order.remove(mob);
                         mob = reloaded;
@@ -1368,6 +1429,16 @@ public final class MobAiTickFixtures {
                         savedState = lastSaveState;
                         loadedState = lastLoadState;
                         gates = seedGates(mob, input.get("gateSeed").getAsLong());
+                        if (reloaded instanceof Frog frog) {
+                            frogReload = new JsonObject();
+                            frogReload.add("frog", observeFrog(frog));
+                            frogReload.add("brain", observeFrogBrain(frog));
+                            var draws = new JsonArray();
+                            for (int index = firstReloadDraw; index < random.draws.size(); index++) {
+                                draws.add(random.draws.get(index));
+                            }
+                            frogReload.add("loadDraws", draws);
+                        }
                     } else if (actOnMob(level, mob, actors, players, action)) {
                         continue;
                     } else if (kind.equals("goat_cooldown") && mob instanceof Goat goat) {
@@ -1470,6 +1541,12 @@ public final class MobAiTickFixtures {
                     row.add("drops", frogDrops);
                     row.add("experience", frogExperience);
                     row.add("broadcastOrder", listener.order);
+                    if (frogspawn != null) {
+                        row.add("frogspawn", frogspawn.events);
+                    }
+                    if (frogReload != null) {
+                        row.add("frogReload", frogReload);
+                    }
                 } else {
                     row.add("actors", observeActors(actors, actorRandoms, goatDetails));
                 }
@@ -1510,6 +1587,9 @@ public final class MobAiTickFixtures {
             }
             requireVisible(level, player, order, "after the last tick");
             input.add("observations", observations);
+            if (frogspawnRegistry != null) {
+                frogspawnRegistry.unregister(frogspawn);
+            }
 
             player.stopRiding();
             for (var leaving : players) {
@@ -1648,11 +1728,24 @@ public final class MobAiTickFixtures {
         // before the load, as a save may hold one.
         private static Mob reload(ServerLevel level, Mob mob, TickRandom random, boolean extras,
             boolean permanentDanger) {
+            return reload(level, mob, random, extras, permanentDanger, false);
+        }
+
+        private static Mob reload(ServerLevel level, Mob mob, TickRandom random, boolean extras,
+            boolean permanentDanger, boolean savedPregnancy) {
             var output = net.minecraft.world.level.storage.TagValueOutput.createWithContext(
                 net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess());
             mob.saveWithoutId(output);
             var tag = output.buildResult();
             var brain = tag.getCompoundOrEmpty("Brain");
+            if (savedPregnancy) {
+                var memories = brain.getCompoundOrEmpty("memories");
+                var unit = new CompoundTag();
+                unit.put("value", new CompoundTag());
+                memories.put("minecraft:is_pregnant", unit);
+                brain.put("memories", memories);
+                tag.put("Brain", brain);
+            }
             lastSave = encode(brain);
             lastSaveState = savedSpeciesState(mob, tag);
             if (permanentDanger) {
@@ -1693,6 +1786,15 @@ public final class MobAiTickFixtures {
         }
 
         private static String savedSpeciesState(Mob mob, net.minecraft.nbt.CompoundTag tag) {
+            if (mob instanceof Frog) {
+                var state = new CompoundTag();
+                for (var key : java.util.List.of("variant", "Age", "ForcedAge", "AgeLocked", "InLove", "LoveCause")) {
+                    if (tag.contains(key)) {
+                        state.put(key, tag.get(key));
+                    }
+                }
+                return encode(state);
+            }
             if (mob instanceof Goat) {
                 var state = new net.minecraft.nbt.CompoundTag();
                 state.put("IsScreamingGoat", tag.get("IsScreamingGoat"));
@@ -2244,6 +2346,7 @@ public final class MobAiTickFixtures {
                     }
                 }
                 case "frog_cooldown" -> actOnFrogCooldown(frog, action);
+                case "set_block" -> setBlock(level, action);
                 case "frog_feed" -> {
                     var player = players.get(action.has("player") ? action.get("player").getAsInt() : 0);
                     var target = action.has("actor") ? actors.get(action.get("actor").getAsInt()) : frog;
