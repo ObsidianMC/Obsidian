@@ -192,9 +192,9 @@ public abstract partial class AbstractLevel
         }
     }
 
-    private IEnumerable<(Vector Position, IPlayer Viewer)> ViewedContainerPositions()
+    // The windows that players who count as viewers have open in this level.
+    private IEnumerable<(IPlayer Viewer, BaseContainer Window)> OpenWindows()
     {
-        this.ContainerLidViewerScans++;
         foreach (var (_, viewer) in this.Players)
         {
             if (!viewer.Alive || viewer is PlayerBase { Connected: false }
@@ -203,21 +203,34 @@ public abstract partial class AbstractLevel
 
             var window = viewer is PlayerBase player
                 ? player.ContainerWindow : (viewer.OpenedContainer, this);
-            if (window.Item2 != this)
+            if (window.Item2 == this && window.Item1 is not null)
+                yield return (viewer, window.Item1);
+        }
+    }
+
+    private bool IsWindowGone(BaseContainer window) => window.ShowsRetired || !this.IsContainerWindowValid(window);
+
+    // Closes the windows whose container is gone. Only the simulation path's reconciliation does it: a scheduled
+    // recheck holds the tick lock, and a container still being removed closes its own windows, with their close event.
+    private void CloseGoneContainerWindows()
+    {
+        foreach (var (viewer, window) in this.OpenWindows())
+        {
+            if (viewer is PlayerBase player && this.IsWindowGone(window))
+                player.CloseInvalidContainerWindow(window);
+        }
+    }
+
+    // Who views each container position. It only reads: a recheck can ask while other containers are being removed.
+    private IEnumerable<(Vector Position, IPlayer Viewer)> ViewedContainerPositions()
+    {
+        this.ContainerLidViewerScans++;
+        foreach (var (viewer, window) in this.OpenWindows())
+        {
+            if (this.IsWindowGone(window))
                 continue;
 
-            if (window.Item1 is not null
-                && (window.Item1.ShowsRetired || !this.IsContainerWindowValid(window.Item1)))
-            {
-                if (viewer is PlayerBase invalid)
-                {
-                    invalid.CloseInvalidContainerWindow(window.Item1);
-                }
-
-                continue;
-            }
-
-            foreach (var position in ContainerLidPositions(window.Item1).Distinct())
+            foreach (var position in ContainerLidPositions(window).Distinct())
             {
                 if (!this.inactiveContainerLids.Contains(position))
                 {
@@ -288,6 +301,9 @@ public abstract partial class AbstractLevel
         {
             this.inactiveContainerLids.Remove(position);
         }
+
+        if (!copperOnly)
+            this.CloseGoneContainerWindows();
 
         var counts = new Dictionary<Vector, int>();
         var firstViewers = new Dictionary<Vector, IPlayer>();
