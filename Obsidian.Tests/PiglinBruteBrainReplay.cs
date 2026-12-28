@@ -12,10 +12,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Obsidian.API;
 using Obsidian.API.AI;
-using Obsidian.API.BlockStates.Builders;
-using Obsidian.API.ChunkData;
 using Obsidian.API.Inventory;
-using Obsidian.API.Registries;
 using Obsidian.API.Utilities;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities;
@@ -24,31 +21,32 @@ using Obsidian.Entities.AI.Brain;
 using Obsidian.Entities.Factories;
 using Obsidian.Nbt;
 using Obsidian.Net.Packets.Play.Clientbound;
-using Obsidian.Registries;
 using Obsidian.Tests.Fakes;
 using Obsidian.WorldData;
 using Xunit;
 using Xunit.Abstractions;
+using GamePlayer = Obsidian.Entities.Player;
 
 namespace Obsidian.Tests;
 
 /// <summary>
 /// Replays the cases of <c>piglin_brute_ticks.json</c> named in <see cref="Cases"/>: whole vanilla piglin brutes on a
-/// sand floor, run by their brain beside a survival player who stands still (the WorldMobTicks class in
-/// <c>MobAiTickFixtures.java</c>). The brute spawns through the level's spawn path. Each case compares its construction
-/// and spawn draws, its state, brain and saved Brain compound at the spawn, and then every tick's whole mob, brain,
-/// player, random streams, sounds and entity events. One test runs every case and fails once, naming for each the
-/// first tick and field that differ. A recorded field Obsidian has no way to read yet fails its case too, listed with
-/// the accessor it needs.
+/// sand floor, with the players, actors and actions declared by WorldMobTicks in <c>MobAiTickFixtures.java</c>.
+/// Each case compares the construction and spawn draws, mob state, brain and saved Brain compound at spawn,
+/// and then every tick's mobs, brains, players, random streams, sounds and events. One test runs every case and
+/// fails once, naming each case's first differing tick and field. A recorded field with no accessor fails its
+/// case too, listed with the accessor it needs.
 /// </summary>
 public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
 {
-    // The fixture's cases this test replays. The other seven need inputs ScenarioRun.RequireSupportedInputs names.
     private static readonly string[] Cases =
     [
         "piglin_brute_spawn_and_idle",
         "piglin_brute_stroll_home",
         "piglin_brute_stroll_around_home",
+        "piglin_brute_oak_and_copper_doors",
+        "piglin_brute_hold_door_for_brute",
+        "piglin_brute_target_priority_and_melee",
     ];
 
     // The memories each row records.
@@ -97,9 +95,8 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
     // same draws at the same points in Obsidian's sound stream, so the seeds of the sounds around them still compare.
     private static readonly Exclusion StepSounds = new("step sounds and their seed draws", GapPage);
 
-    // Vanilla sends a mob's sound to the players within 16 blocks (more for a louder sound); Obsidian sends it to every
-    // player in entity broadcast range. The replay leaves out the sounds vanilla's rule would keep from the player, and
-    // prints how many it left out.
+    // Vanilla sends a mob's sound to players within 16 blocks (more for a louder sound); Obsidian sends it to
+    // players in entity broadcast range. The replay counts the sounds vanilla would keep from the player.
     private static readonly Exclusion SoundRange = new("mob sounds beyond vanilla's hearing range", GapPage);
 
     // Vanilla's Entity constructor draws the UUID and the starting yaw from the mob's random; Obsidian draws neither
@@ -158,6 +155,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
     private void Write(string name, Report report)
     {
         output.WriteLine(report.Matches ? $"MATCH: {name}" : $"DIFF: {name}: {report.Summary}");
+        output.WriteLine($"  Compared spawn and ticks 1–{report.LastTick}");
         foreach (var field in report.Differences.GroupBy(difference => AnyIndex(difference.Field)))
         {
             output.WriteLine($"  {field.Count()}x {field.First()}");
@@ -191,6 +189,8 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
         public Dictionary<string, Difference> Unobserved { get; } = [];
 
         public int SoundsOutOfRange { get; set; }
+
+        public int LastTick { get; set; }
 
         public bool Matches => this.Differences.Count == 0 && this.Unobserved.Count == 0;
 
@@ -303,93 +303,122 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
     /// <summary>A gate, its random and its children as the brain declared them, before any shuffle.</summary>
     private sealed record Gate(GateBehavior Behavior, TickRandom Random, BrainBehavior[] Declared);
 
-    /// <summary>One case's level, its brute and player, and the random streams the rows compare.</summary>
-    private sealed class ScenarioRun(RealServerContext context, JsonElement root, JsonElement input)
+    /// <summary>One case's level, its mobs and players, and the random streams the rows compare.</summary>
+    private sealed partial class ScenarioRun(RealServerContext context, JsonElement root, JsonElement input)
     {
         private readonly World world = context.World;
         private readonly long start = root.GetProperty("startGameTime").GetInt64();
         private readonly TickRandom random = new(input.GetProperty("seed").GetInt64());
         private readonly TickRandom levelRandom = new(input.GetProperty("levelSeed").GetInt64());
-        private readonly TickRandom playerRandom = new(input.GetProperty("playerSeed").GetInt64());
         private readonly SoundRandom soundRandom = new(root.GetProperty("soundSeed").GetInt64());
         private readonly HashSet<IEntity> known = new(ReferenceEqualityComparer.Instance);
 
         // The level's tick list: the order the mobs joined it.
         private readonly List<Mob> order = [];
         private PiglinBrute brute = null!;
-        private Obsidian.Entities.Player player = null!;
         private List<Gate> gates = [];
 
         public Report Report { get; } = new();
 
-        private TestClient Client => Assert.IsType<TestClient>(this.player.Client);
+        private GamePlayer Player => this.players[0].Player;
 
         // Spawns the brute through the level's spawn path, which builds its brain (drawing its sensor delays from the
         // mob's random) and finalizes it from the level's random, and compares what vanilla recorded of the spawn.
         public void Spawn()
         {
-            RequireSupportedInputs(input);
+            if (input.TryGetProperty("childSeed", out _))
+                throw new InvalidDataException("The replay doesn't set up the input childSeed");
+
             PrepareArena(this.world, input);
+            this.BuildDoors();
             this.world.LevelData.GameTime = this.start;
             this.world.GrowthRandom = this.levelRandom;
 
-            this.brute = CreateBrute(this.world, input, root.GetProperty("entityId").GetInt32(), this.random);
+            this.brute = Assert.IsType<PiglinBrute>(
+                CreateMob(this.world, input, root.GetProperty("entityId").GetInt32(), this.random));
             Assert.True(this.world.TrySpawnEntity(this.brute));
             this.brute.IsImmuneToZombification = input.GetProperty("immune").GetBoolean();
             this.gates = SeedGates(this.brute, input.GetProperty("gateSeed").GetInt64());
             this.known.Add(this.brute);
             this.order.Add(this.brute);
-            this.CompareSpawn();
+            this.CompareSpawn(input, this.brute, this.random, string.Empty);
+            this.SpawnActors();
+            this.Report.Compare("spawn", input.GetProperty("spawnDraws"),
+                JsonSerializer.SerializeToElement(Draws(this.levelRandom)), "spawnDraws");
+            if (this.doorPositions.Count > 0)
+            {
+                this.Report.Compare("spawn", JsonNode.Parse(input.GetProperty("spawnDoors").GetRawText()),
+                    this.ObserveDoors(), "spawnDoors");
+                this.world.GameEventQueued = this.ObserveDoorEvent;
+            }
 
-            this.player = AddPlayer(context, root, input.GetProperty("playerPosition"));
-            this.player.ContactEffectRandom = new MobRandom(this.playerRandom);
+            this.SpawnPlayers();
             this.world.SoundSeedRandom = this.soundRandom;
         }
 
-        private void CompareSpawn()
+        private void CompareSpawn(JsonElement spec, Mob mob, TickRandom mobRandom, string field)
         {
-            var saved = Assert.IsType<NbtCompound>(EntityNbt.Save(this.brute));
-            var savedBrain = saved.HasTag("Brain") ? saved["Brain"] : null;
             var actual = new JsonObject
             {
-                ["constructionDraws"] = Draws(this.random),
-                ["nextSpawnRandom"] = this.random.Peek(),
-                ["spawnDraws"] = Draws(this.levelRandom),
+                ["constructionDraws"] = Draws(mobRandom),
+                ["nextSpawnRandom"] = mobRandom.Peek(),
                 ["spawnLevelDrawsEnd"] = this.levelRandom.Draws.Count,
                 ["nextSpawnLevel"] = this.levelRandom.Peek(),
-                ["spawnState"] = ObserveBrute(this.brute),
-                ["spawnBrain"] = ObserveBrain(this.brute),
-                ["savedSpawnBrain"] = PlainNbt(savedBrain),
-                ["spawnBrainNbt"] = TypedNbt(savedBrain)
+                ["spawnState"] = mob is PiglinBrute piglin ? ObserveBrute(piglin) : ObserveLiving(mob),
             };
 
-            var expected = new JsonObject();
-            foreach (var (field, _) in actual)
+            if (mob is PiglinBrute)
             {
-                expected[field] = JsonNode.Parse(input.GetProperty(field).GetRawText());
+                var saved = Assert.IsType<NbtCompound>(EntityNbt.Save(mob));
+                var savedBrain = saved.HasTag("Brain") ? saved["Brain"] : null;
+                actual["spawnBrain"] = ObserveBrain(mob);
+                actual["savedSpawnBrain"] = PlainNbt(savedBrain);
+                actual["spawnBrainNbt"] = TypedNbt(savedBrain);
             }
-            expected["spawnBrainNbt"] = TypedNbt(ParseSaved(input.GetProperty("spawnBrainNbt").GetString()!));
 
-            this.Report.Compare("spawn", expected, actual, string.Empty);
+            var expected = new JsonObject();
+            foreach (var (name, _) in actual)
+            {
+                var value = spec.GetProperty(name);
+                expected[name] = name == "spawnBrainNbt"
+                    ? TypedNbt(ParseSaved(value.GetString()!))
+                    : JsonNode.Parse(value.GetRawText());
+            }
+
+            this.Report.Compare("spawn", expected, actual, field);
         }
 
         public async Task TickAsync(int tick)
         {
             var expected = JsonNode.Parse(input.GetProperty("observations")[tick - 1].GetRawText())!.AsObject();
             this.StartTick(tick, expected);
-            this.Act(tick);
+            var actionResults = await this.ActAsync(tick);
 
             var actionDraws = this.random.Draws.Count;
-            var playerActionDraws = this.playerRandom.Draws.Count;
+            var actorActionDraws = this.actors.Select(actor => actor.Random.Draws.Count).ToArray();
+            var playerActionDraws = this.players.Select(player => player.Random.Draws.Count).ToArray();
             var levelOffsets = new JsonArray(this.levelRandom.Draws.Count);
 
             // Where each mob and the player are as the tick begins, which the sound range exclusion hears from.
-            var heardFrom = this.order.ToDictionary(mob => mob.EntityId, mob => mob.Position);
-            var listener = this.player.Position;
+            this.RecordSoundPositions();
+            this.ObservePackets();
             foreach (var mob in (List<Mob>)[.. this.order])
             {
                 if (!mob.IsRemoved)
-                    await mob.TickAsync();
+                {
+                    try
+                    {
+                        await mob.TickAsync();
+                    }
+                    catch (InvalidOperationException error) when (error.Message.StartsWith(
+                        "The attack target memory is the mob's target:", StringComparison.Ordinal))
+                    {
+                        // The current FIGHT exit can throw while clearing the attack target. Record the failed tick
+                        // and observe the resulting state so the capture still reports the remaining ticks.
+                        this.Report.Differences.Add(new Difference(
+                            $"tick {tick}", $"mobs[{mob.EntityId}].tickException", "nothing", error.Message));
+                    }
+                }
 
                 levelOffsets.Add(this.levelRandom.Draws.Count);
             }
@@ -397,55 +426,50 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             // A step sound vanilla played after Obsidian's last draw of the tick is skipped now.
             this.soundRandom.FinishTick();
 
-            var actual = ObserveMob(this.brute, this.player);
+            var actual = ObserveMob(this.brute, this.Player);
             actual["tick"] = (int)(this.world.LevelData.GameTime - this.start);
             actual["brute"] = ObserveBrute(this.brute);
             actual["brain"] = ObserveBrain(this.brute);
-            actual["actors"] = new JsonArray([.. this.order
-                .Where(mob => mob != this.brute)
-                .Select(mob => (JsonNode)ObserveLiving(mob))]);
-            actual["players"] = new JsonArray(this.ObservePlayer(playerActionDraws));
-            actual["playerPosition"] = Vector(this.player.Position);
+            actual["actors"] = new JsonArray([.. this.actors
+                .Select((actor, index) => (JsonNode)ObserveActor(actor, actorActionDraws[index]))]);
+            actual["players"] = new JsonArray([.. this.players
+                .Select((player, index) => (JsonNode)this.ObservePlayer(player, playerActionDraws[index]))]);
+            actual["playerPosition"] = Vector(this.Player.Position);
             actual["born"] = this.Born();
-            actual["actionResults"] = new JsonArray();
+            actual["actionResults"] = actionResults;
             actual["actionDraws"] = actionDraws;
             actual["levelDrawOffsets"] = levelOffsets;
             this.ObserveRandoms(actual);
-            this.ObservePackets(actual, heardFrom, listener);
+            this.AddEvents(actual);
 
             DropPlayerTickCount(expected);
             this.Report.Compare($"tick {tick}", expected, actual, string.Empty);
+            this.Report.LastTick = tick;
         }
 
         private void StartTick(int tick, JsonObject expected)
         {
             this.random.Draws.Clear();
             this.levelRandom.Draws.Clear();
-            this.playerRandom.Draws.Clear();
             this.soundRandom.StartTick(DropStepSounds(expected));
-            foreach (var gate in this.gates)
-            {
+            foreach (var gate in this.gates.Concat(this.actors.SelectMany(actor => actor.Gates)))
                 gate.Random.Draws.Clear();
-            }
-            this.Client.ClearPackets();
-            this.world.LevelData.GameTime = this.start + tick;
-        }
 
-        private void Act(int tick)
-        {
-            foreach (var action in input.GetProperty("actions").EnumerateArray())
+            foreach (var actor in this.actors)
+                actor.Random.Draws.Clear();
+
+            foreach (var player in this.players)
             {
-                if (action.GetProperty("tick").GetInt32() != tick)
-                    continue;
+                player.Random.Draws.Clear();
+                Assert.IsType<TestClient>(player.Player.Client).ClearPackets();
 
-                var kind = action.GetProperty("kind").GetString();
-                if (kind != "brute_place")
-                    throw new InvalidDataException($"The replay has no action {kind}");
-
-                this.brute.Position = ReadVector(action.GetProperty("position"));
-                this.brute.Motion = VectorD.Zero;
-                this.brute.MovementFlags |= MovementFlags.OnGround;
+                // The capture advances only the damage cooldown for these otherwise unticked players.
+                if (input.TryGetProperty("playerCooldowns", out var cooldowns) && cooldowns.GetBoolean())
+                    player.Player.DamageCooldown = Math.Max(0, player.Player.DamageCooldown - 1);
             }
+
+            this.StartEvents();
+            this.world.LevelData.GameTime = this.start + tick;
         }
 
         // Any mob that joined the level this tick, by id.
@@ -470,41 +494,40 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             }
         }
 
-        private JsonObject ObservePlayer(int actionDraws)
+        private JsonObject ObservePlayer(SeededPlayer participant, int actionDraws)
         {
-            var row = ObserveLiving(this.player);
-            row["absorption"] = this.player.Absorption;
-            row["maxHealth"] = this.player.MaxHealth;
-            row["alive"] = this.player.Alive;
-            row["removed"] = !this.world.Players.ContainsKey(this.player.Uuid);
-            row["hurtTime"] = (int)this.player.HurtTime;
-            row["damageCooldown"] = this.player.DamageCooldown;
-            row["mode"] = this.player.GameMode.ToString().ToLowerInvariant();
-            row["equipment"] = this.PlayerEquipment();
-            row["randomDraws"] = Draws(this.playerRandom);
-            row["actionDraws"] = actionDraws;
-            row["nextRandom"] = this.playerRandom.Peek();
+            var player = participant.Player;
+            var row = ObserveLiving(player);
+            row["absorption"] = player.Absorption;
+            row["maxHealth"] = player.MaxHealth;
+            row["alive"] = player.Alive;
+            row["removed"] = !this.world.Players.ContainsKey(player.Uuid);
+            row["hurtTime"] = (int)player.HurtTime;
+            row["damageCooldown"] = player.DamageCooldown;
+            row["mode"] = player.GameMode.ToString().ToLowerInvariant();
+            row["equipment"] = PlayerEquipment(player);
+            AddMobRandom(row, participant.Random, actionDraws);
             return row;
         }
 
         // The player's occupied slots: the armour slots of the inventory menu (5 to 8, from the head down) and hands.
-        private JsonObject PlayerEquipment()
+        private static JsonObject PlayerEquipment(GamePlayer player)
         {
             var slots = new (string Name, ItemStack? Item)[]
             {
-                ("mainhand", this.player.GetHeldItem()),
-                ("offhand", this.player.GetOffHandItem()),
-                ("head", this.player.Inventory.GetItem(5)),
-                ("chest", this.player.Inventory.GetItem(6)),
-                ("legs", this.player.Inventory.GetItem(7)),
-                ("feet", this.player.Inventory.GetItem(8)),
+                ("mainhand", player.GetHeldItem()),
+                ("offhand", player.GetOffHandItem()),
+                ("head", player.Inventory.GetItem(5)),
+                ("chest", player.Inventory.GetItem(6)),
+                ("legs", player.Inventory.GetItem(7)),
+                ("feet", player.Inventory.GetItem(8)),
             };
 
             var equipment = new JsonObject();
             foreach (var (name, item) in slots)
             {
                 if (Stack(item) is JsonObject stack)
-                    equipment[name] = stack;
+                    equipment[name] = new JsonObject { ["stack"] = stack };
             }
             return equipment;
         }
@@ -521,82 +544,30 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
                 .Select(gate => (JsonNode)ObserveGate(this.brute.Brain!, gate))]);
         }
 
-        // The sounds and entity events the player received this tick, less the sounds the sound range exclusion names.
-        private void ObservePackets(JsonObject row, Dictionary<int, VectorD> heardFrom, VectorD listener)
-        {
-            var sounds = new JsonArray();
-            var origins = new JsonArray();
-            var events = new JsonArray();
-            var broadcast = new JsonArray();
-            foreach (var packet in this.Client.SentPackets)
-            {
-                switch (packet)
-                {
-                    case SoundEntityPacket sound when !IsHeard(sound, heardFrom, listener):
-                        this.Report.SoundsOutOfRange++;
-                        break;
-                    case SoundEntityPacket sound:
-                        sounds.Add(Sound(sound.SoundLocation, sound.Volume, sound.Pitch, sound.Seed));
-                        origins.Add(new JsonObject
-                        {
-                            // No captured row has a sound sent from an entity to take this key's name from.
-                            ["entity"] = sound.EntityId,
-                            ["category"] = sound.Category.ToString().ToLowerInvariant()
-                        });
-                        broadcast.Add($"sound:{sound.SoundLocation}");
-                        break;
-                    case SoundPacket sound:
-                        var at = sound.SoundPosition;
-                        sounds.Add(Sound(sound.SoundLocation, sound.Volume, sound.Pitch, sound.Seed));
-                        origins.Add(new JsonObject
-                        {
-                            // The packet holds eighths of a block.
-                            ["position"] = new JsonArray(at.X / 8.0, at.Y / 8.0, at.Z / 8.0),
-                            ["category"] = sound.Category.ToString().ToLowerInvariant()
-                        });
-                        broadcast.Add($"sound:{sound.SoundLocation}");
-                        break;
-                    case EntityEventPacket sent:
-                        events.Add(new JsonArray(sent.EntityId, (int)sent.Event));
-                        broadcast.Add($"event:{(int)sent.Event}");
-                        break;
-                }
-            }
-
-            row["sounds"] = sounds;
-            row["soundOrigins"] = origins;
-            row["events"] = events;
-            row["broadcastOrder"] = broadcast;
-        }
     }
 
-    // The inputs the captured cases outside Cases use, which the replay doesn't set up yet.
-    private static void RequireSupportedInputs(JsonElement input)
-    {
-        string[] unsupported = ["fills", "doors", "actors", "secondPlayer", "playerCooldowns", "childSeed"];
-        foreach (var name in unsupported)
-        {
-            if (input.TryGetProperty(name, out _))
-                throw new InvalidDataException($"The replay doesn't set up the input {name}");
-        }
-    }
-
-    // Builds the brute as the capture does before it spawns: the seeded random, the constructor's UUID and yaw draws,
+    // Builds each mob as the capture does before it spawns: the seeded random, the constructor's UUID and yaw draws,
     // and the capture's placement.
-    private static PiglinBrute CreateBrute(World world, JsonElement input, int id, TickRandom random)
+    private static Mob CreateMob(World world, JsonElement input, int id, TickRandom random)
     {
-        Assert.Equal("piglin_brute", input.GetProperty("mob").GetString());
-        var brute = Assert.IsType<PiglinBrute>(EntitySpawner.CreateMob(world, EntityType.PiglinBrute));
-        brute.EntityId = id;
-        Assert.IsType<MobRandom>(brute.Random).UseSource(random);
-        brute.Uuid = TakeUuidAndYawDraws(random);
-        brute.Position = ReadVector(input.GetProperty("position"));
-        brute.Yaw = 0;
-        brute.Pitch = 0;
-        brute.LookControl.SnapHeadYaw(0);
-        brute.MovementFlags |= MovementFlags.OnGround;
-        brute.PersistenceRequired = true;
-        return brute;
+        var type = input.GetProperty("mob").GetString() switch
+        {
+            "piglin_brute" => EntityType.PiglinBrute,
+            "zombie" => EntityType.Zombie,
+            "wither_skeleton" => EntityType.WitherSkeleton,
+            var unknown => throw new InvalidDataException($"The replay has no mob {unknown}")
+        };
+        var mob = Assert.IsAssignableFrom<Mob>(EntitySpawner.CreateMob(world, type));
+        mob.EntityId = id;
+        Assert.IsType<MobRandom>(mob.Random).UseSource(random);
+        mob.Uuid = TakeUuidAndYawDraws(random);
+        mob.Position = ReadVector(input.GetProperty("position"));
+        mob.Yaw = 0;
+        mob.Pitch = 0;
+        mob.LookControl.SnapHeadYaw(0);
+        mob.MovementFlags |= MovementFlags.OnGround;
+        mob.PersistenceRequired = true;
+        return mob;
     }
 
     // Takes the constructor draws exclusion's draws: the UUID's two longs of two 32-bit draws each, then the starting
@@ -647,32 +618,22 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
 
         world.DayTime = 18000;
         world.LevelData.Difficulty = Enum.Parse<Difficulty>(input.GetProperty("difficulty").GetString()!, true);
-    }
-
-    private static void FillColumn(IChunk chunk, int x, int z)
-    {
-        for (var y = 56; y <= 90; y++)
+        if (input.TryGetProperty("fills", out var fills))
         {
-            var block = BlocksRegistry.Air;
-            if (y < 60)
-                block = BlocksRegistry.Sandstone;
-            else if (y == 60)
-                block = BlocksRegistry.Sand;
-
-            chunk.SetBlock(x, y, z, block);
-            chunk.SetLightLevel(x, y, z, LightType.Sky, 15);
+            foreach (var fill in fills.EnumerateArray())
+                FillBox(world, fill);
         }
     }
 
-    private static Obsidian.Entities.Player AddPlayer(RealServerContext context, JsonElement root, JsonElement position)
+    private static GamePlayer AddPlayer(RealServerContext context, int id, Guid uuid, VectorD position, string name)
     {
         var player = TestServerFactory.CreateConnectedPlayer(
             context.Server,
             context.World,
-            "tick-player",
-            ReadVector(position),
-            PlayerUuid);
-        player.EntityId = root.GetProperty("playerId").GetInt32();
+            name,
+            position,
+            uuid);
+        player.EntityId = id;
         player.GameMode = GameMode.Survival;
         player.Health = 20;
         player.Yaw = 0;
@@ -686,7 +647,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
     // observation reads it.
     private static JsonValue Unobserved(string accessor) => JsonValue.Create(UnobservedPrefix + accessor);
 
-    private static JsonObject ObserveMob(Mob mob, Obsidian.Entities.Player player)
+    private static JsonObject ObserveMob(Mob mob, GamePlayer player)
     {
         var navigator = mob.NavigationBackend;
         var path = navigator.CurrentPath;
@@ -853,16 +814,13 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
         if (stack is null or { IsAir: true } or { Count: <= 0 })
             return null;
 
-        return new JsonObject
-        {
-            ["id"] = stack.Holder.UnlocalizedName,
-            ["count"] = stack.Count
-        };
+        return PlainNbt(stack.ToNbt())!.AsObject();
     }
 
     private static string PoseName(Pose pose) => pose.ToString().ToSnakeCase().ToUpperInvariant();
 
-    private static JsonArray Nodes(MobPath path) => new([.. path.Nodes.Select(node => (JsonNode)Vector(node.Floor()))]);
+    private static JsonArray Nodes(MobPath path) =>
+        new([.. path.Nodes.Select(node => (JsonNode)Vector(node.Floor()))]);
 
     // The path the navigator follows, with vanilla's reading of its cursor: not started before the second node, done
     // past the last.
