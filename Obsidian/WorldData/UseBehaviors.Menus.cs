@@ -310,7 +310,6 @@ internal static class BlockMenus
                 && partner.GetProperty("type") == (type == "left" ? "right" : "left")
                 && ChestBlockedAt(level, partnerPosition);
         }
-
     }
 
     internal static bool ChestBlockedAt(AbstractLevel level, Vector at)

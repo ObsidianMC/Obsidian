@@ -20,7 +20,8 @@ namespace Obsidian.Tests;
 
 /// <summary>
 /// Loading Obsidian's own older allay saves, which vanilla never wrote: their owner, item, note block and cooldowns
-/// move to the brain and inventory once, and don't come back after the allay loses them.
+/// move to the brain and inventory once, and don't come back after the allay loses them. Nor does the item an allay
+/// was loaded holding, once it gives that back.
 /// </summary>
 public sealed class AllayLegacySave
 {
@@ -69,6 +70,27 @@ public sealed class AllayLegacySave
         Assert.False(reloaded.MemoryStore.Has(VanillaMemories.LikedNoteblockCooldownTicks));
         Assert.False(reloaded.MemoryStore.Has(VanillaMemories.ItemPickupCooldownTicks));
         Assert.True(reloaded.Carried.IsAir);
+    }
+
+    [Fact]
+    public async Task AnEmptiedHandSavesNoEquipment()
+    {
+        await using var context = TestServerFactory.CreateServer($"allay-equipment-{Guid.NewGuid():N}");
+        var world = context.World;
+        LoadEmptyChunk(world);
+
+        var template = Assert.IsType<Allay>(EntitySpawner.CreateMob(world, EntityType.Allay));
+        template.InitializeAi(false);
+        template.Position = new VectorD(0.5, 120, 0.5);
+        template.SetEquipment(EquipmentSlot.MainHand, new ItemStack(ItemsRegistry.AmethystShard, 1));
+        var holding = EntityNbt.Save(template)!;
+        Assert.True(holding.HasTag("equipment"));
+
+        // The loaded allay gives its item back, so its next save doesn't repeat the one it was loaded from.
+        var allay = Assert.IsType<Allay>(EntityNbt.Load(holding, world));
+        allay.SetEquipment(EquipmentSlot.MainHand, ItemStack.Air);
+
+        Assert.False(EntityNbt.Save(allay)!.HasTag("equipment"));
     }
 
     // The chunk the allay is in, loaded so the level takes the item it throws.

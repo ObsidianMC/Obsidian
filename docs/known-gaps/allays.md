@@ -56,9 +56,10 @@ What the replay can't show, because of how it or the capture works:
   drew too much, too little or in another order.
 - **How a sound is sent.** A sound at a position and a sound that follows an entity give the same row. The rows hold the
   sound's name, volume, pitch and seed, but not its category, the entity it comes from or its position.
-- **When a queued packet goes out.** The allay's sounds and pickups are queued and sent together later in the tick. The
-  replay's recorder takes each packet as it's queued, so the order it compares is the order they were made in. On a
-  live server a packet sent at once reaches a client ahead of the queued ones, and the replay wouldn't show that.
+- **When a queued packet goes out.** The allay's sounds and pickups are queued, and the broadcaster drains its queue
+  on a timer of its own, apart from the game tick. The replay's recorder takes each packet as it's queued, so the order
+  it compares is the order they were made in. On a live server a packet sent at once can overtake one still waiting in
+  the queue, and the replay wouldn't show that.
 - **What the client is told.** The entity data for dancing and being able to duplicate isn't compared as packets, and
   neither is an entity's spawn packet, so a wrong starting velocity would pass. A particle's type, position, spread and
   count are compared, but not its speed, where a note's particle is heading or how long it takes.
@@ -85,8 +86,16 @@ These differ from vanilla, and no capture covers them:
 - **The velocity of other spawned items.** An item given a motion and spawned through `AbstractLevel.TrySpawnEntity`
   reaches clients with zero velocity in its spawn packet. The allay's throw sends its motion, but the other callers
   weren't checked.
+- **Two ticks of one allay at once.** The level ticks an allay once at a time. `Region.BeginTickAsync` is public and
+  takes no part in that, so a caller that runs it while the level ticks can tick an allay twice at once. Only one tick
+  can advance a given countdown state. Loading a saved in-flight note makes it eligible for delivery again. Both ticks
+  can send its restored particle, and the rest of the allay's tick assumes one caller at a time.
 - **A held item with Curse of Vanishing.** Vanilla doesn't drop it when the allay dies. Obsidian drops the held item
   whatever its enchantments.
+- **A jukebox saved on its song's last tick.** Vanilla loads it as not playing and forgets the saved song position.
+  For an unmodified disc saved at the stop threshold, Obsidian also loads it without playing and keeps
+  `ticks_since_song_started` in the jukebox's data. Taking the disc out or breaking the jukebox then sends one
+  `jukebox_stop_play` game event and one stop event (level event 1011) more than vanilla does.
 
 These follow vanilla's rules as we read them, but no capture shows whether they match:
 
@@ -142,5 +151,9 @@ clears what it held and checks that it stays cleared after a save and reload.
 - **The goals are gone.** `minecraft:allay_delivery`, `minecraft:random_stroll` and `minecraft:look_at_player` were
   removed from the allay. A plugin that looked one up, removed or replaced it through `IGoalSet` no longer finds it, and
   can't remove or replace the brain's own behaviours.
-- **A throw waits for the brain.** The item spawns once the brain's pass has ended. If it can't be spawned, the allay
-  keeps it.
+- **A throw is deferred.** The item spawns after the throwing behaviour returns, before the next behaviour in the same
+  pass runs. If it can't be spawned, the allay keeps it.
+- **A stack that can't be dropped stays with the allay.** The player who takes the item from the allay's hand
+  receives it, and the allay clears its liked-player memory, as in vanilla. Vanilla empties the allay's inventory
+  before it drops the stack, so a stack the level refuses is lost. Obsidian keeps it, and the allay can later deliver
+  it to a note block it remembers or to the next player who gives it an item.

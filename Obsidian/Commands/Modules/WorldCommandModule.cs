@@ -103,10 +103,7 @@ public sealed class WorldCommandModule : CommandModuleBase
         if (mode == SetBlockMode.Destroy)
             level.DestroyBlock(pos, dropItems: true);
 
-        if (level is WorldData.AbstractLevel world)
-            world.PrepareObserverCommandPlacement(pos, state);
-
-        await level.SetBlockAsync(pos, state, doBlockUpdate: true);
+        await PlaceBlockAsync(level, pos, state, destroyed: mode == SetBlockMode.Destroy);
         await this.CommandContext.SuccessAsync($"Changed the block at {Format(pos)}");
     }
 
@@ -173,10 +170,7 @@ public sealed class WorldCommandModule : CommandModuleBase
                     if (mode == FillMode.Destroy)
                         level.DestroyBlock(position, dropItems: true);
 
-                    if (level is WorldData.AbstractLevel world)
-                        world.PrepareObserverCommandPlacement(position, target);
-
-                    await level.SetBlockAsync(position, target, doBlockUpdate: true);
+                    await PlaceBlockAsync(level, position, target, destroyed: mode == FillMode.Destroy);
                     changed++;
                 }
             }
@@ -186,6 +180,23 @@ public sealed class WorldCommandModule : CommandModuleBase
             await this.CommandContext.FailAsync("No blocks were filled");
         else
             await this.CommandContext.SuccessAsync($"Successfully filled {changed} block(s)");
+    }
+
+    // Vanilla places without the side effects of the block entity it replaces; the destroy modes break the old block
+    // first, with its drops. That break is queued here, so those modes' placement keeps the ordinary effects.
+    private static async Task PlaceBlockAsync(ILevel level, Vector position, IBlock block, bool destroyed)
+    {
+        if (level is not WorldData.AbstractLevel world)
+        {
+            await level.SetBlockAsync(position, block, doBlockUpdate: true);
+            return;
+        }
+
+        world.PrepareObserverCommandPlacement(position, block);
+        if (destroyed)
+            await world.SetBlockAsync(position, block, doBlockUpdate: true);
+        else
+            world.ReplaceBlockByCommand(position, block);
     }
 
     [Command("fillbiome")]

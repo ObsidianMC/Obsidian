@@ -3,6 +3,7 @@ using Obsidian.API.BlockEntities;
 using Obsidian.Entities;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.WorldData.Features;
+using System.Runtime.CompilerServices;
 using System.Threading;
 
 namespace Obsidian.WorldData;
@@ -17,96 +18,200 @@ public abstract partial class AbstractLevel
     private readonly record struct ContainerLidChange(IPlayer? ClosingPlayer, long ChangedAt);
 
     private readonly ConcurrentDictionary<Vector, ContainerLidChange> changedContainerLids = [];
-    private readonly Dictionary<Vector, (int Block, int Count, long RecheckAt)> openContainerLids = [];
-    private readonly PriorityQueue<Vector, long> containerLidDeadlines = new();
+
+    // What vanilla's ContainerOpenersCounter and lid controller keep on each container's block entity. Keyed to the
+    // block entity too, so that it goes with it: a new container at the position starts closed, and nothing here
+    // keeps a removed or unloaded one, or the golems that had it open.
+    private sealed class ContainerOpeners
+    {
+        /// <summary>The block last counted for: a copper chest's changes as it ages or is waxed.</summary>
+        public int Block { get; set; }
+
+        public int Count { get; set; }
+
+        /// <summary>When the lid bookkeeping counts again, unless a scheduled block tick does.</summary>
+        public long RecheckAt { get; set; } = long.MaxValue;
+
+        /// <summary>Whether the last block event dispatched left the lid open.</summary>
+        public bool LidOpen { get; set; }
+
+        /// <summary>
+        /// A trapped chest half's viewers, as its redstone signal reads them. Only used under the tick lock, where
+        /// signals are read: the lid bookkeeping runs on the simulation path outside it.
+        /// </summary>
+        public int SignalledViewers { get; set; }
+
+        public HashSet<CopperGolem> Golems { get; } = [];
+    }
+
+    private readonly ConditionalWeakTable<BlockEntity, ContainerOpeners> containerOpeners = [];
+    private readonly PriorityQueue<(Vector Position, ContainerOpeners Openers), long>
+        containerLidDeadlines = new();
+
     private readonly HashSet<Vector> inactiveContainerLids = [];
 
-    // Each trapped chest half's viewer count, as its redstone signal reads it. Only used under the tick lock, where
-    // signals are read: the lid bookkeeping above runs on the simulation path outside it.
-    private readonly Dictionary<Vector, int> trappedChestViewers = [];
-
     private long nextInactiveContainerLidCheck = long.MaxValue;
+
+    // The blocks whose scheduled ticks run RecheckGolemChest. Only used under the tick lock.
     private readonly HashSet<int> golemChestTickTypes = [];
-    private readonly Dictionary<Vector, HashSet<CopperGolem>> golemChestOpeners = [];
-    private readonly Dictionary<Vector, bool> golemChestLids = [];
     private int copperChestReconcileQueued;
 
-    internal int ChestOpenerCount(Vector position) => this.openContainerLids.GetValueOrDefault(position).Count;
+    internal int ChestOpenerCount(Vector position) => this.OpenersAt(position)?.Count ?? 0;
 
-    internal bool GolemChestLidOpen(Vector position) => this.golemChestLids.GetValueOrDefault(position);
+    internal bool GolemChestLidOpen(Vector position) => this.OpenersAt(position)?.LidOpen == true;
+
+    private BlockEntity? ResidentContainer(Vector position) =>
+        this.GetResidentBlockEntity(position) is BlockEntity { IsRemoved: false } resident ? resident : null;
+
+    private ContainerOpeners? OpenersAt(Vector position) =>
+        this.ResidentContainer(position) is BlockEntity resident
+            && this.containerOpeners.TryGetValue(resident, out var openers)
+                ? openers
+                : null;
+
+    private ContainerOpeners OpenersOf(BlockEntity container) =>
+        this.containerOpeners.GetValue(container, static _ => new());
 
     internal void OpenChestForGolem(ContainerBlockEntity chest, CopperGolem golem)
     {
         var position = chest.BlockPosition;
-        if (chest.IsRemoved || this.GetLoadedBlock(position) is not IBlock block)
+        if (!ReferenceEquals(this.ResidentContainer(position), chest)
+            || this.GetLoadedBlock(position) is not IBlock block)
+        {
             return;
+        }
 
-        if (!this.golemChestOpeners.TryGetValue(position, out var golems))
-            this.golemChestOpeners.Add(position, golems = []);
-
-        if (golems.Add(golem))
-            this.UpdateChestOpeners(position, block, golem, this.ViewerCount(position));
+        if (this.OpenersOf(chest).Golems.Add(golem))
+            this.UpdateChestOpeners(chest, block, golem, this.ViewerCount(position));
     }
 
     internal void CloseChestForGolem(ContainerBlockEntity chest, CopperGolem golem)
     {
         var position = chest.BlockPosition;
-        if (chest.IsRemoved || this.GetLoadedBlock(position) is not IBlock block)
+        if (!ReferenceEquals(this.ResidentContainer(position), chest)
+            || this.GetLoadedBlock(position) is not IBlock block)
+        {
             return;
+        }
 
-        if (this.golemChestOpeners.TryGetValue(position, out var golems) && golems.Remove(golem))
-            this.UpdateChestOpeners(position, block, golem, this.ViewerCount(position));
+        if (this.OpenersOf(chest).Golems.Remove(golem))
+            this.UpdateChestOpeners(chest, block, golem, this.ViewerCount(position));
     }
 
-    private void UpdateChestOpeners(Vector position, IBlock block, IEntity? actor, int players)
+    private void UpdateChestOpeners(BlockEntity chest, IBlock block, IEntity? actor, int players)
     {
-        var golems = this.golemChestOpeners.GetValueOrDefault(position);
-        var count = players + (golems?.Count ?? 0);
-        var previous = this.ChestOpenerCount(position);
-        if ((previous > 0) != (count > 0))
+        var position = chest.BlockPosition;
+        var openers = this.OpenersOf(chest);
+        var count = players + openers.Golems.Count;
+        if ((openers.Count > 0) != (count > 0))
             this.ContainerOpenedOrClosed(position, block, count > 0, actor, vanillaRandom: true);
 
-        if (count > 0)
+        lock (this.Fluids.TickLock)
         {
-            this.openContainerLids[position] = (block.RegistryId, count, long.MaxValue);
-            if (this.golemChestTickTypes.Add(block.RegistryId))
-                this.BlockUpdates.Ticks.Register(block.RegistryId, this.RecheckGolemChest);
+            openers.Count = count;
+            openers.RecheckAt = long.MaxValue;
 
-            // The scheduler coalesces ticks by position and block type, including across opener changes.
-            this.ScheduleBlockTick(position, block, ContainerLidRecheckDelay);
-        }
-        else
-        {
-            this.openContainerLids.Remove(position);
-            this.golemChestOpeners.Remove(position);
+            // Another thread may have waxed the chest since: the recheck is for the block that's there now.
+            var current = this.GetLoadedBlock(position) ?? block;
+            openers.Block = current.RegistryId;
+            if (count > 0 && !chest.IsRemoved)
+                this.ScheduleChestRecheck(position, current);
         }
 
-        this.QueueBlockEvent(position, block.RegistryId, 1, count, trigger: () =>
-        {
-            // Only open lids are kept, so the map doesn't grow with every chest a golem has used.
-            if (count > 0)
-                this.golemChestLids[position] = true;
-            else
-                this.golemChestLids.Remove(position);
-
-            return ValueTask.FromResult(true);
-        });
+        var queuedFor = new WeakReference<BlockEntity>(chest);
+        this.QueueBlockEvent(position, block.RegistryId, 1, count,
+            trigger: () => ValueTask.FromResult(this.MoveChestLid(position, queuedFor, count)));
 
         if (block.RegistryId == BlockIds.TrappedChest)
-            this.SignalTrappedChestViewers(position, block, count);
+            this.SignalTrappedChestViewers(position, openers, block, count);
+    }
+
+    // The block event's server side for a chest a golem can use: its lid opens or closes. An update queued for a chest
+    // that's gone doesn't move a new one's lid, unless it's also the new one's: equal pending events are queued once.
+    private bool MoveChestLid(Vector position, WeakReference<BlockEntity> queuedFor, int count)
+    {
+        if (this.OpenersAt(position) is not ContainerOpeners openers)
+            return false;
+
+        var sameChest = queuedFor.TryGetTarget(out var chest)
+            && ReferenceEquals(chest, this.ResidentContainer(position));
+        if (!sameChest && openers.Count != count)
+            return false;
+
+        openers.LidOpen = count > 0;
+        return true;
+    }
+
+    // Vanilla's ContainerOpenersCounter.scheduleRecheck. The scheduler coalesces ticks by position and block, including
+    // across opener changes. Called under the tick lock.
+    private void ScheduleChestRecheck(Vector position, IBlock block)
+    {
+        if (this.golemChestTickTypes.Add(block.RegistryId))
+            this.BlockUpdates.Ticks.Register(block.RegistryId, this.RecheckGolemChest);
+
+        this.ScheduleBlockTick(position, block, ContainerLidRecheckDelay);
+    }
+
+    /// <summary>
+    /// Keeps an open chest's recheck going when its block changes and its block entity stays, as when a copper chest is
+    /// waxed: the pending tick is for the old block, and is dropped when due. Called under the tick lock.
+    /// </summary>
+    private void RearmChestRecheck(BlockEntity kept, IBlock block)
+    {
+        if (!this.containerOpeners.TryGetValue(kept, out var openers)
+            || openers.Count == 0
+            || openers.Block == block.RegistryId)
+        {
+            return;
+        }
+
+        if (!IsCopperChest(block) && block.RegistryId is not (BlockIds.Chest or BlockIds.TrappedChest))
+            return;
+
+        openers.Block = block.RegistryId;
+        this.ScheduleChestRecheck(kept.BlockPosition, block);
+    }
+
+    private bool HasPendingGolemRecheck(Vector position, IBlock block)
+    {
+        lock (this.Fluids.TickLock)
+        {
+            return this.golemChestTickTypes.Contains(block.RegistryId)
+                && this.BlockUpdates.Ticks.IsScheduled(position, block.UnlocalizedName);
+        }
     }
 
     private void RecheckGolemChest(Vector position, IBlock block)
     {
-        if (this.golemChestOpeners.TryGetValue(position, out var golems))
+        if (this.ResidentContainer(position) is not BlockEntity chest)
+            return;
+
+        this.OpenersOf(chest).Golems.RemoveWhere(golem => !this.HasChestOpen(golem, position, block));
+        this.UpdateChestOpeners(chest, block, null, this.ViewerCount(position));
+    }
+
+    // Whether a recheck still counts the golem: it's here, near the chest, and has this half or the joined one open.
+    private bool HasChestOpen(CopperGolem golem, Vector position, IBlock block)
+    {
+        if (!golem.Alive || golem.IsRemoved || golem.Level != this)
+            return false;
+
+        // A golem unloaded with its chunk keeps its Level and isn't removed: it only leaves the level's entities.
+        if (!ReferenceEquals(golem.Grid, this.EntityGrid))
+            return false;
+
+        if (golem.OpenedChest is not Vector opened)
+            return false;
+
+        if (opened != position)
         {
-            golems.RemoveWhere(golem => !golem.Alive || golem.IsRemoved || golem.Level != this
-                || golem.OpenedChest is not Vector opened
-                || opened != position && CopperTransportBehavior.ConnectedChest(this, block, position)?.BlockPosition != opened
-                || (golem.Position - ((VectorD)position + 0.5)).MagnitudeSquared() > 49);
+            var connected = CopperTransportBehavior.ConnectedChest(this, block, position);
+            if (connected?.BlockPosition != opened)
+                return false;
         }
 
-        this.UpdateChestOpeners(position, block, null, this.ViewerCount(position));
+        var center = (VectorD)position + 0.5;
+        return (golem.Position - center).MagnitudeSquared() <= 49;
     }
 
     internal long ContainerLidViewerScans { get; private set; }
@@ -153,10 +258,15 @@ public abstract partial class AbstractLevel
 
     private ValueTask ReconcileCopperChestLidsAsync()
     {
-        // The menu transition is published on the level's thread, outside the player's window lock.
-        Interlocked.Exchange(ref this.copperChestReconcileQueued, 0);
-        this.ReconcileContainerLids(copperOnly: true);
+        this.PublishCopperChestTransitions();
         return ValueTask.CompletedTask;
+    }
+
+    // The menu transitions queued so far are published on the level's thread, outside the player's window lock.
+    private void PublishCopperChestTransitions()
+    {
+        if (Interlocked.Exchange(ref this.copperChestReconcileQueued, 0) != 0)
+            this.ReconcileContainerLids(copperOnly: true);
     }
 
     private static IEnumerable<Vector> ContainerLidPositions(BaseContainer? container)
@@ -175,9 +285,9 @@ public abstract partial class AbstractLevel
         }
     }
 
-    private IEnumerable<(Vector Position, IPlayer Viewer)> ViewedContainerPositions()
+    // The windows that players who count as viewers have open in this level.
+    private IEnumerable<(IPlayer Viewer, BaseContainer Window)> OpenWindows()
     {
-        this.ContainerLidViewerScans++;
         foreach (var (_, viewer) in this.Players)
         {
             if (!viewer.Alive || viewer is PlayerBase { Connected: false }
@@ -186,21 +296,34 @@ public abstract partial class AbstractLevel
 
             var window = viewer is PlayerBase player
                 ? player.ContainerWindow : (viewer.OpenedContainer, this);
-            if (window.Item2 != this)
+            if (window.Item2 == this && window.Item1 is not null)
+                yield return (viewer, window.Item1);
+        }
+    }
+
+    private bool IsWindowGone(BaseContainer window) => window.ShowsRetired || !this.IsContainerWindowValid(window);
+
+    // Closes the windows whose container is gone. Only the simulation path's reconciliation does it: a scheduled
+    // recheck holds the tick lock, and a container still being removed closes its own windows, with their close event.
+    private void CloseGoneContainerWindows()
+    {
+        foreach (var (viewer, window) in this.OpenWindows())
+        {
+            if (viewer is PlayerBase player && this.IsWindowGone(window))
+                player.CloseInvalidContainerWindow(window);
+        }
+    }
+
+    // Who views each container position. It only reads: a recheck can ask while other containers are being removed.
+    private IEnumerable<(Vector Position, IPlayer Viewer)> ViewedContainerPositions()
+    {
+        this.ContainerLidViewerScans++;
+        foreach (var (viewer, window) in this.OpenWindows())
+        {
+            if (this.IsWindowGone(window))
                 continue;
 
-            if (window.Item1 is not null
-                && (window.Item1.ShowsRetired || !this.IsContainerWindowValid(window.Item1)))
-            {
-                if (viewer is PlayerBase invalid)
-                {
-                    invalid.CloseInvalidContainerWindow(window.Item1);
-                }
-
-                continue;
-            }
-
-            foreach (var position in ContainerLidPositions(window.Item1).Distinct())
+            foreach (var position in ContainerLidPositions(window).Distinct())
             {
                 if (!this.inactiveContainerLids.Contains(position))
                 {
@@ -255,12 +378,14 @@ public abstract partial class AbstractLevel
             this.nextInactiveContainerLidCheck = now + ContainerLidRecheckDelay;
         }
 
-        while (!copperOnly && this.containerLidDeadlines.TryPeek(out var position, out var due) && now >= due)
+        // A container removed meanwhile still gets its last recheck, which closes an ender chest's windows. One in a
+        // chunk that stopped ticking waits for the chunk instead.
+        while (!copperOnly && this.containerLidDeadlines.TryPeek(out var opened, out var due) && now >= due)
         {
             this.containerLidDeadlines.Dequeue();
-            if (this.openContainerLids.TryGetValue(position, out var opened) && opened.RecheckAt == due)
+            if (opened.Openers.RecheckAt == due && !this.inactiveContainerLids.Contains(opened.Position))
             {
-                changed.Add(position);
+                changed.Add(opened.Position);
             }
         }
 
@@ -271,6 +396,9 @@ public abstract partial class AbstractLevel
         {
             this.inactiveContainerLids.Remove(position);
         }
+
+        if (!copperOnly)
+            this.CloseGoneContainerWindows();
 
         var counts = new Dictionary<Vector, int>();
         var firstViewers = new Dictionary<Vector, IPlayer>();
@@ -286,7 +414,12 @@ public abstract partial class AbstractLevel
         {
             if (!this.IsBlockTicking(position))
             {
-                this.openContainerLids.Remove(position);
+                if (this.OpenersAt(position) is ContainerOpeners inactive)
+                {
+                    inactive.Count = 0;
+                    inactive.RecheckAt = long.MaxValue;
+                }
+
                 this.inactiveContainerLids.Add(position);
                 this.nextInactiveContainerLidCheck = Math.Min(this.nextInactiveContainerLidCheck,
                     now + ContainerLidRecheckDelay);
@@ -295,10 +428,9 @@ public abstract partial class AbstractLevel
 
             this.inactiveContainerLids.Remove(position);
             var block = this.GameEventBlock(position);
-            if (block is null || !HasContainerOpeners(block))
+            if (block is null || !HasContainerOpeners(block)
+                || this.ResidentContainer(position) is not BlockEntity container)
             {
-                this.openContainerLids.Remove(position);
-                this.ForgetTrappedChestViewers(position);
                 continue;
             }
 
@@ -306,15 +438,15 @@ public abstract partial class AbstractLevel
             var source = count > 0
                 ? firstViewers.GetValueOrDefault(position) : closingPlayers.GetValueOrDefault(position);
 
-            if (IsCopperChest(block) || (this.golemChestTickTypes.Contains(block.RegistryId)
-                && this.BlockUpdates.Ticks.IsScheduled(position, block.UnlocalizedName)))
+            if (IsCopperChest(block) || this.HasPendingGolemRecheck(position, block))
             {
-                this.UpdateChestOpeners(position, block, source, count);
+                this.UpdateChestOpeners(container, block, source, count);
                 continue;
             }
 
-            var previous = this.openContainerLids.GetValueOrDefault(position);
-            var wasOpen = previous.Block == block.RegistryId && previous.Count > 0;
+            var openers = this.OpenersOf(container);
+            var previousRecheck = openers.RecheckAt;
+            var wasOpen = openers.Block == block.RegistryId && openers.Count > 0;
             if (wasOpen != (count > 0))
             {
                 this.ContainerOpenedOrClosed(position, block, count > 0, source);
@@ -332,30 +464,26 @@ public abstract partial class AbstractLevel
             }
 
             if (block.RegistryId == BlockIds.TrappedChest)
-                this.SignalTrappedChestViewers(position, block, count);
-            else
-                this.ForgetTrappedChestViewers(position);
+                this.SignalTrappedChestViewers(position, openers, block, count);
+
+            openers.Block = block.RegistryId;
+            openers.Count = count;
 
             // Vanilla's shulker boxes count their viewers themselves and never recheck them.
-            if (count > 0 && shulker)
+            if (count == 0 || shulker)
             {
-                this.openContainerLids[position] = (block.RegistryId, count, long.MaxValue);
+                openers.RecheckAt = long.MaxValue;
+                continue;
             }
-            else if (count > 0)
+
+            // The first recheck is due five ticks after the container opened, as vanilla schedules it then.
+            var openedAt = changedAt.TryGetValue(position, out var at) ? at : now;
+            var next = wasOpen && previousRecheck > now
+                ? previousRecheck : (wasOpen ? now : openedAt) + ContainerLidRecheckDelay;
+            openers.RecheckAt = next;
+            if (!wasOpen || previousRecheck != next)
             {
-                // The first recheck is due five ticks after the container opened, as vanilla schedules it then.
-                var openedAt = changedAt.TryGetValue(position, out var at) ? at : now;
-                var next = wasOpen && previous.RecheckAt > now
-                    ? previous.RecheckAt : (wasOpen ? now : openedAt) + ContainerLidRecheckDelay;
-                this.openContainerLids[position] = (block.RegistryId, count, next);
-                if (!wasOpen || previous.RecheckAt != next)
-                {
-                    this.containerLidDeadlines.Enqueue(position, next);
-                }
-            }
-            else
-            {
-                this.openContainerLids.Remove(position);
+                this.containerLidDeadlines.Enqueue((position, openers), next);
             }
         }
     }
@@ -363,7 +491,12 @@ public abstract partial class AbstractLevel
     // Vanilla's ContainerOpenersCounter onOpen and onClose with their game events: the lid's sound, a barrel's open
     // state, and container_open from the first viewer or container_close from the final closing player. A periodic
     // recheck has no acting player and emits its close without a source.
-    private void ContainerOpenedOrClosed(Vector position, IBlock block, bool opening, IEntity? viewer, bool vanillaRandom = false)
+    private void ContainerOpenedOrClosed(
+        Vector position,
+        IBlock block,
+        bool opening,
+        IEntity? viewer,
+        bool vanillaRandom = false)
     {
         this.PlayContainerLidSound(position, block, opening, vanillaRandom);
 
@@ -404,34 +537,22 @@ public abstract partial class AbstractLevel
     internal int TrappedChestViewers(Vector position)
     {
         lock (this.Fluids.TickLock)
-            return this.trappedChestViewers.GetValueOrDefault(position);
+            return this.OpenersAt(position)?.SignalledViewers ?? 0;
     }
 
     // Vanilla TrappedChestBlockEntity.signalOpenCount: when a half's viewer count changes, after the lid's block
     // event, the blocks around it and around the block below it, which it strongly powers, hear of it.
-    private void SignalTrappedChestViewers(Vector position, IBlock block, int count)
+    private void SignalTrappedChestViewers(Vector position, ContainerOpeners openers, IBlock block, int count)
     {
         lock (this.Fluids.TickLock)
         {
-            var previous = this.trappedChestViewers.GetValueOrDefault(position);
-            if (previous == count)
+            if (openers.SignalledViewers == count)
                 return;
 
-            if (count > 0)
-                this.trappedChestViewers[position] = count;
-            else
-                this.trappedChestViewers.Remove(position);
-
+            openers.SignalledViewers = count;
             this.UpdateNeighbors(position, block);
             this.UpdateNeighbors(position + Vector.Down, block);
         }
-    }
-
-    // A position that no longer holds a trapped chest gives no viewers' power.
-    private void ForgetTrappedChestViewers(Vector position)
-    {
-        lock (this.Fluids.TickLock)
-            this.trappedChestViewers.Remove(position);
     }
 
     private static bool HasContainerOpeners(IBlock block) =>

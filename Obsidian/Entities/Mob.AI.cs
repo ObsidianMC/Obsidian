@@ -1165,6 +1165,15 @@ public partial class Mob : IMob
         await player.SendInventorySlotAsync(slot);
     }
 
+    // Call while holding the inventory lock, before committing the effect attached to this stack.
+    private protected static bool MatchesInteractionItem(
+        IPlayer player, InteractionHand hand, int slot, ItemStack expected, long version)
+    {
+        var currentSlot = hand == InteractionHand.OffHand ? 45 : player.CurrentHeldItemSlot;
+        return currentSlot == slot && ReferenceEquals(player.Inventory.GetItem(slot), expected)
+            && expected.Count > 0 && expected.Version == version;
+    }
+
     protected async ValueTask DamageInteractionToolAsync(IPlayer player, InteractionHand hand, int amount = 1)
     {
         if (player.GameMode == GameMode.Creative)
