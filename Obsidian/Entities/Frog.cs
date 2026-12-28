@@ -19,6 +19,11 @@ public sealed partial class Frog : FarmAnimal, ILongJumpMob
     // Vanilla's FrogLookControl.resetXRotOnTick: a frog using its tongue keeps its pitch.
     internal override bool ResetsPitchOnTick => Pose != Pose.UsingTongue;
 
+    private readonly WaterMovementSounds waterSounds;
+
+    // This tick's move from out of the water, whose sound waits until the water it may have ended in was checked.
+    private (VectorD Moved, VectorD Velocity)? landMove;
+
     public Frog()
     {
         Type = EntityType.Frog;
@@ -27,12 +32,25 @@ public sealed partial class Frog : FarmAnimal, ILongJumpMob
 
         // Vanilla's FrogPathNavigation: amphibious navigation preferring shallow water.
         NavigationBackend.Kind = AI.NavigationKind.Frog;
+
+        // Vanilla's frog keeps every entity's swim and splash sounds.
+        waterSounds = new WaterMovementSounds(
+            this,
+            "minecraft:entity.generic.swim",
+            "minecraft:entity.generic.splash");
     }
+
     public int Variant { get; internal set; } = 1;
 
     internal int? TongueTargetId { get; private set; }
 
     internal bool DiscardJumpFriction { get; private set; }
+
+    /// <summary>
+    /// Vanilla's <c>isInWater</c>, false until the frog's first tick. A tick updates it as it starts and, for a frog
+    /// then out of the water, again after its move, so it stays true on the tick the frog leaves the water.
+    /// </summary>
+    internal bool TouchingWater => waterSounds.TouchingWater;
 
     EntityDimension ILongJumpMob.JumpDimensions => this.Dimension;
     internal override bool SwimmingNavigation => true;
@@ -150,16 +168,58 @@ public sealed partial class Frog : FarmAnimal, ILongJumpMob
         return this;
     }
 
+    private protected override void OnTickStarted() => waterSounds.UpdateContact(Motion);
+
     protected override VectorD Travel()
     {
         if (InWater)
-            return VolumeMovement.Travel(this, true);
+            return SwimInWater();
 
+        // The velocity it moves with, before gravity and friction, less what it bumps into.
+        var velocity = Motion + MoveControl.Acceleration;
         var next = this.DiscardJumpFriction && !InLava ? LongJumpFlight.Travel(this) : base.Travel();
+        var grounded = MovementFlags.HasFlag(MovementFlags.OnGround);
+        velocity = new VectorD(
+            Motion.X == 0 ? 0 : velocity.X,
+            grounded ? 0 : velocity.Y,
+            Motion.Z == 0 ? 0 : velocity.Z);
 
         // Vanilla's Entity.move leaves a mob whose fall the ground stopped where it is when it moved less than this.
-        var barelyMoved = (next - Position).MagnitudeSquared() <= 1.0E-7;
-        return MovementFlags.HasFlag(MovementFlags.OnGround) && barelyMoved ? Position : next;
+        if (grounded && (next - Position).MagnitudeSquared() <= 1.0E-7)
+            next = Position;
+
+        landMove = (next - Position, velocity);
+        return next;
+    }
+
+    // Vanilla's Frog.travelInWater: its input pushes it at its speed, it moves, and its velocity slows to nine tenths.
+    // Only its move control lifts it.
+    private VectorD SwimInWater()
+    {
+        // LivingEntity.aiStep's jump in water, before the travel: a lift of 0.04.
+        if (JumpControl.Consume())
+            Motion += new VectorD(0, 0.04f, 0);
+
+        Motion += MoveControl.RelativeInput(MoveControl.Speed);
+        var next = EntityMovement.Displace(this, Terrain, Motion);
+        waterSounds.AddMove(next - Position, next, Motion);
+        Motion *= 0.9;
+        return next;
+    }
+
+    // Vanilla's Entity.move checks for water again after moving a mob that was out of it.
+    private protected override async ValueTask AfterTravelAsync()
+    {
+        if (Alive && !TouchingWater)
+            waterSounds.UpdateContact(landMove?.Velocity ?? Motion);
+
+        if (landMove is var (moved, velocity))
+        {
+            waterSounds.AddMove(moved, Position, velocity);
+            landMove = null;
+        }
+
+        await base.AfterTravelAsync();
     }
 
     public override void Write(INetStreamWriter writer)

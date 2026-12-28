@@ -822,7 +822,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         ["width"] = frog.Dimension.Width,
         ["height"] = frog.Dimension.Height,
         ["discardFriction"] = frog.DiscardJumpFriction,
-        ["inWater"] = frog.InWater,
+        ["inWater"] = frog.TouchingWater,
         ["inLava"] = frog.InLava,
         ["onGround"] = frog.MovementFlags.HasFlag(MovementFlags.OnGround),
         ["health"] = frog.Health,
