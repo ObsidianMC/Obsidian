@@ -14,7 +14,9 @@ public abstract partial class AbstractLevel
     private const string LegacyPlayingField = "IsPlaying";
     private const string LegacyElapsedField = "ObsidianSongElapsed";
 
+    private static readonly JukeboxNoteParticle jukeboxNote = new();
     private readonly ConcurrentDictionary<Vector, int> playingJukeboxes = [];
+
     internal void StartJukebox(Vector point, int song, int elapsed = 0)
     {
         if ((uint)song >= JukeboxSongsRegistry.Songs.Length)
@@ -42,8 +44,8 @@ public abstract partial class AbstractLevel
             return;
 
         jukebox.Remove(SongTicksField);
-        PacketBroadcaster.QueuePacketToLevelInRange(this, (VectorD)point, new LevelEventPacket(1011, point, 0));
         EmitGameEvent(MobGameEvent.JukeboxStop, (VectorD)point + new VectorD(0.5, 0.5, 0.5));
+        PacketBroadcaster.QueuePacketToLevelInRange(this, (VectorD)point, new LevelEventPacket(1011, point, 0));
     }
 
     /// <summary>
@@ -87,8 +89,8 @@ public abstract partial class AbstractLevel
             this.EjectRecord(point, disc, jukebox);
 
         playingJukeboxes.TryRemove(point, out _);
-        PacketBroadcaster.QueuePacketToLevelInRange(this, (VectorD)point, new LevelEventPacket(1011, point, 0));
         EmitGameEvent(MobGameEvent.JukeboxStop, (VectorD)point + new VectorD(0.5, 0.5, 0.5));
+        PacketBroadcaster.QueuePacketToLevelInRange(this, (VectorD)point, new LevelEventPacket(1011, point, 0));
     }
 
     private void RegisterChunkMusic(Chunk chunk)
@@ -127,20 +129,36 @@ public abstract partial class AbstractLevel
                 playingJukeboxes.TryRemove(point, out _);
                 continue;
             }
-            if (GameEventBlock(point)?.RegistryId != BlockIds.Jukebox || remaining <= 1)
+            if (!IsBlockTicking(point))
+                continue;
+
+            if (GameEventBlock(point)?.RegistryId != BlockIds.Jukebox || remaining <= 0)
             {
                 StopJukebox(point);
                 continue;
             }
 
-            if (!IsMobTicking((VectorD)point))
+            if (chunk.GetBlockEntity(point.X, point.Y, point.Z) is not DataBlockEntity jukebox)
                 continue;
-            playingJukeboxes[point] = remaining - 1;
-            if (chunk.GetBlockEntity(point.X, point.Y, point.Z) is DataBlockEntity jukebox)
-                jukebox.Set(SongTicksField, (SongTicks(jukebox) ?? 0) + 1);
-            if (remaining % 20 == 0)
+
+            var elapsed = SongTicks(jukebox) ?? 0;
+            if (elapsed % 20 == 0)
+            {
                 EmitGameEvent(MobGameEvent.JukeboxPlay, (VectorD)point + new VectorD(0.5, 0.5, 0.5));
+                // Vanilla uses one level-random color draw on song ticks 0, 20, and so on.
+                var color = this.GrowthRandom.NextInt(4) / 24.0F;
+                var at = (VectorD)point + new VectorD(0.5, 1.2F, 0.5);
+                this.SpawnParticles(jukeboxNote, at, 0, new VectorF(color, 0, 0), speed: 1);
+            }
+
+            playingJukeboxes[point] = remaining - 1;
+            jukebox.Set(SongTicksField, elapsed + 1);
         }
+    }
+
+    private sealed class JukeboxNoteParticle : ParticleData
+    {
+        public override ParticleType ParticleType => ParticleType.Note;
     }
 
     /// <summary>

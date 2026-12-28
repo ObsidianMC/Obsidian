@@ -111,6 +111,12 @@ public abstract partial class AbstractLevel
 
         var vibration = new MobVibration(kind, position, source, owner, affectedBlock);
         this.GameEventQueued?.Invoke(vibration);
+        if (kind is MobGameEvent.JukeboxPlay or MobGameEvent.JukeboxStop)
+        {
+            NotifyJukeboxListeners(vibration);
+            return;
+        }
+
         mobGameEvents.Enqueue((vibration, this.Fluids.Clock.GameTime));
         if (kind == MobGameEvent.NoteBlockPlay && ValidVibration(vibration))
             OfferNoteToAllays(vibration);
@@ -235,12 +241,6 @@ public abstract partial class AbstractLevel
 
     private void DispatchGameEvent(MobVibration vibration, long emittedAt)
     {
-        if (vibration.Kind is MobGameEvent.JukeboxPlay or MobGameEvent.JukeboxStop)
-        {
-            NotifyJukeboxListeners(vibration);
-            return;
-        }
-
         if (!ValidVibration(vibration))
             return;
 

@@ -12,6 +12,7 @@ using System.Threading.Tasks;
 using Obsidian.API;
 using Obsidian.API.AI;
 using Obsidian.API.Blocks;
+using Obsidian.API.BlockEntities;
 using Obsidian.API.BlockStates.Builders;
 using Obsidian.API.ChunkData;
 using Obsidian.API.Inventory;
@@ -45,6 +46,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
         "allay_idle_flight_then_panic",
         "allay_note_priority_refresh_and_expiry",
         "allay_reload_with_inventory_and_vibration",
+        "allay_jukebox_duplication_and_reload",
     ];
 
     private static readonly string[] SavedFields =
@@ -135,9 +137,11 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
         private readonly long itemSeed = input.GetProperty("itemSeed").GetInt64();
         private readonly Dictionary<IEntity, int> ids = new(ReferenceEqualityComparer.Instance);
         private readonly List<Entity> order = [];
+        private readonly List<ChildReplay> children = [];
         private readonly List<Obsidian.Entities.Player> players = [];
         private int entityCounter = root.GetProperty("entityCounter").GetInt32();
         private Allay allay = null!;
+        private DataBlockEntity? jukebox;
         private List<TickRandom> gates = [];
 
         private TestClient Client => Assert.IsType<TestClient>(this.players[0].Client);
@@ -153,7 +157,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
             var mob = Assert.IsType<Allay>(EntitySpawner.CreateMob(this.world, EntityType.Allay));
             mob.EntityId = id;
             ((MobRandom)mob.Random).UseSource(this.random);
-            mob.Uuid = TakeUuidAndYawDraws(this.random);
+            mob.Uuid = TakeUuidAndYawDraws(this.random, out _);
             mob.Position = ReadVector(input.GetProperty("position"));
             mob.Yaw = 0;
             mob.Pitch = 0;
@@ -165,7 +169,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
             this.Register(mob, id);
             this.gates = SeedGates(mob, input.GetProperty("gateSeed").GetInt64());
             Compare(input.GetProperty("constructionDraws"), Draws(this.random), "constructionDraws", differences);
-            CompareNode(input.GetProperty("spawnAllay"), this.ObserveAllay(), "spawnAllay", differences);
+            CompareNode(input.GetProperty("spawnAllay"), this.ObserveAllay(this.allay), "spawnAllay", differences);
             CompareNode(input.GetProperty("spawnBrain"), ObserveBrain(mob.Brain!, this.ids), "spawnBrain", differences);
             var activityOrder = new JsonObject();
             foreach (var (priority, activities) in mob.Brain!.ActivityOrder())
@@ -199,6 +203,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
             var interactions = new JsonArray();
             var births = new JsonArray();
             var pickups = new JsonArray();
+            var childBirths = new JsonArray();
             JsonObject? reload = null;
             foreach (var action in input.GetProperty("actions").EnumerateArray())
             {
@@ -209,6 +214,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                     else
                         await this.ActAsync(action, interactions, births);
                     this.ObserveNewItems(births, "action");
+                    this.ObserveNewAllays(childBirths, "action");
                 }
             }
 
@@ -229,9 +235,11 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                     await entity.TickAsync();
 
                 this.ObserveNewItems(births, "entity");
+                this.ObserveNewAllays(childBirths, "entity");
             }
 
             var afterEntityLevelDraws = this.levelRandom.Draws.Count;
+            await this.world.TickMobGameEventsAsync();
             await this.world.TickBlockEntitiesAsync();
 
             var actual = this.ObserveTick(tick, interactions, births);
@@ -240,6 +248,22 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
             actual["actionLevelDraws"] = actionLevelDraws;
             actual["beforeEntityLevelDraws"] = beforeEntityLevelDraws;
             actual["afterEntityLevelDraws"] = afterEntityLevelDraws;
+            if (this.children.Count > 0)
+            {
+                actual["allayBirths"] = childBirths;
+                actual["allayChildren"] = this.ObserveChildren();
+            }
+            if (this.jukebox is DataBlockEntity box)
+            {
+                var songTick = AbstractLevel.SongTicks(box);
+                actual["jukebox"] = new JsonObject
+                {
+                    ["position"] = Vector(box.BlockPosition),
+                    ["disc"] = Stack(box.SnapshotTag<NbtCompound>("RecordItem")?.ItemFromNbt()),
+                    ["playing"] = songTick.HasValue,
+                    ["songTick"] = songTick ?? 0,
+                };
+            }
             if (reload is not null)
                 actual["reload"] = reload;
             CompareNode(JsonSerializer.SerializeToElement(expected), actual, $"tick {tick}", differences);
@@ -255,6 +279,15 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
             foreach (var gate in this.gates)
             {
                 gate.Draws.Clear();
+            }
+
+            foreach (var child in this.children)
+            {
+                child.Random.Draws.Clear();
+                foreach (var gate in child.Gates)
+                {
+                    gate.Draws.Clear();
+                }
             }
 
             this.world.LevelData.GameTime = this.start + tick;
@@ -331,6 +364,15 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                         BlockUpdateFlags.KnownShape | BlockUpdateFlags.SkipOnPlace);
                     break;
 
+                case "allay_jukebox_start":
+                    this.InsertRecord(action);
+                    break;
+
+                case "allay_jukebox_stop":
+                    var box = Assert.IsType<DataBlockEntity>(this.jukebox);
+                    this.world.StopJukebox(box.BlockPosition, box);
+                    break;
+
                 case "allay_play_note":
                     this.world.PlayNoteBlock(ReadBlock(action.GetProperty("position")), player);
                     break;
@@ -348,6 +390,22 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                 default:
                     throw new InvalidDataException($"Unknown allay action {action.GetRawText()}");
             }
+        }
+
+        private void InsertRecord(JsonElement action)
+        {
+            var point = ReadBlock(action.GetProperty("position"));
+            var chunk = Assert.IsType<Chunk>(this.world.GetLoadedChunk(point.X >> 4, point.Z >> 4));
+            var box = Assert.IsType<DataBlockEntity>(chunk.GetBlockEntity(point.X, point.Y, point.Z));
+            var stack = ReadStack(action.GetProperty("stack"));
+
+            // The fixture inserts the disc directly into the block entity, with no player inventory action.
+            box.Set(stack.ToNbt("RecordItem"));
+            box.Set(AbstractLevel.SongTicksField, 0L);
+            this.world.BlockUpdates.SetBlock(point, BlocksRegistry.Jukebox.WithProperty("has_record", true),
+                BlockUpdateFlags.Clients);
+            this.world.StartJukebox(point, JukeboxSongsRegistry.GetSong(stack));
+            this.jukebox = box;
         }
 
         private async Task<JsonObject> ReloadAsync(JsonObject expected, int tick)
@@ -383,7 +441,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
 
         private JsonObject ObserveReload() => new()
         {
-            ["allay"] = this.ObserveAllay(),
+            ["allay"] = this.ObserveAllay(this.allay),
             ["brain"] = ObserveBrain(this.allay.Brain!, this.ids),
             ["position"] = Vector(this.allay.Position),
             ["motion"] = Vector(this.allay.Motion),
@@ -395,7 +453,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
         {
             var id = action.GetProperty("id").GetInt32();
             var rng = new TickRandom(this.itemSeed + id);
-            var uuid = TakeUuidAndYawDraws(rng);
+            var uuid = TakeUuidAndYawDraws(rng, out _);
             rng.NextFloat(); // The explicit-velocity constructor also draws the item's visual bob.
             var item = new ItemEntity
             {
@@ -411,6 +469,64 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
             this.Register(item, id);
             this.RegisterBirth(item, rng, births, "drop");
         }
+
+        private void ObserveNewAllays(JsonArray births, string phase)
+        {
+            foreach (var child in this.world.SnapshotEntities().OfType<Allay>()
+                .Where(child => !this.ids.ContainsKey(child)).OrderBy(child => child.EntityId))
+            {
+                this.Register(child, this.entityCounter + 1);
+
+                // The native child keeps its UUID, but the capture seeds the constructor's yaw and sensor draws.
+                var random = new TickRandom(input.GetProperty("childSeed").GetInt64());
+                TakeUuidAndYawDraws(random, out var yaw);
+                ((MobRandom)child.Random).UseSource(random);
+                child.Yaw = yaw;
+                child.LookControl.HeadYaw = yaw;
+                foreach (var sensor in child.Brain!.Sensors)
+                {
+                    sensor.DelayStart(child.Random);
+                }
+
+                var gates = SeedGates(child, input.GetProperty("childGateSeed").GetInt64());
+                this.children.Add(new ChildReplay(child, random, gates));
+                var birth = this.ObserveChild(child);
+                birth["phase"] = phase;
+                birth["yaw"] = child.Yaw;
+                birth["position"] = Vector(child.Position);
+                birth["brain"] = ObserveBrain(child.Brain, this.ids);
+                birth["constructionDraws"] = Draws(random);
+                birth["nextRandom"] = random.Peek();
+                births.Add(birth);
+                random.Draws.Clear();
+            }
+        }
+
+        private JsonArray ObserveChildren()
+        {
+            var rows = new JsonArray();
+            foreach (var (child, random, gates) in this.children)
+            {
+                var row = ObserveMob(child, this.players[0], this.ids);
+                row["allay"] = this.ObserveChild(child);
+                row["brain"] = ObserveBrain(child.Brain!, this.ids);
+                row["randomDraws"] = Draws(random);
+                row["nextRandom"] = random.Peek();
+                row["gates"] = ObserveGates(gates);
+                rows.Add(row);
+            }
+
+            return rows;
+        }
+
+        private JsonObject ObserveChild(Allay child)
+        {
+            var row = this.ObserveAllay(child);
+            row.Remove("uuid");
+            return row;
+        }
+
+        private sealed record ChildReplay(Allay Entity, TickRandom Random, List<TickRandom> Gates);
 
         private void ObserveNewItems(JsonArray births, string phase)
         {
@@ -444,7 +560,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
         {
             var row = ObserveMob(this.allay, this.players[0], this.ids);
             row["gameTime"] = this.world.LevelData.GameTime;
-            row["allay"] = this.ObserveAllay();
+            row["allay"] = this.ObserveAllay(this.allay);
             row["interactions"] = interactions;
             row["itemBirths"] = births;
             row["items"] = new JsonArray([.. this.order.OfType<ItemEntity>().Select(this.ObserveItem)]);
@@ -455,11 +571,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
             row["nextRandom"] = this.random.Peek();
             row["levelDraws"] = Draws(this.levelRandom);
             row["nextLevel"] = this.levelRandom.Peek();
-            row["gates"] = new JsonArray([.. this.gates.Select(gate => (JsonNode)new JsonObject
-            {
-                ["draws"] = Draws(gate),
-                ["next"] = gate.Peek(),
-            })]);
+            row["gates"] = ObserveGates(this.gates);
             row["soundRandomDraws"] = Draws(this.soundRandom);
             row["soundStepDraws"] = new JsonArray();
             row["born"] = new JsonArray();
@@ -468,27 +580,27 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
             return row;
         }
 
-        private JsonObject ObserveAllay()
+        private JsonObject ObserveAllay(Allay allay)
         {
-            var control = (AllayMoveControl)this.allay.MoveControl;
+            var control = (AllayMoveControl)allay.MoveControl;
             return new JsonObject
             {
-                ["id"] = this.ids[this.allay],
-                ["uuid"] = this.allay.Uuid.ToString(),
-                ["tickCount"] = this.allay.AiTick,
-                ["noGravity"] = this.allay.NoGravity,
-                ["dancing"] = this.allay.Dancing,
-                ["duplicationCooldown"] = this.allay.DuplicationCooldown,
-                ["canDuplicate"] = this.allay.DuplicationCooldown == 0,
-                ["jukebox"] = this.allay.Jukebox is Vector jukebox ? Vector(jukebox) : null,
-                ["vibration"] = ObserveNotes(this.allay.Notes),
-                ["reloadVibrationParticle"] = this.allay.Notes.ReloadVibrationParticle,
-                ["mainHand"] = Stack(this.allay.GetEquipment(EquipmentSlot.MainHand)),
-                ["offHand"] = Stack(this.allay.GetEquipment(EquipmentSlot.OffHand)),
-                ["inventory"] = Stack(this.allay.Carried),
+                ["id"] = this.ids[allay],
+                ["uuid"] = allay.Uuid.ToString(),
+                ["tickCount"] = allay.AiTick,
+                ["noGravity"] = allay.NoGravity,
+                ["dancing"] = allay.Dancing,
+                ["duplicationCooldown"] = allay.DuplicationCooldown,
+                ["canDuplicate"] = allay.DuplicationCooldown == 0,
+                ["jukebox"] = allay.Jukebox is Vector jukebox ? Vector(jukebox) : null,
+                ["vibration"] = ObserveNotes(allay.Notes),
+                ["reloadVibrationParticle"] = allay.Notes.ReloadVibrationParticle,
+                ["mainHand"] = Stack(allay.GetEquipment(EquipmentSlot.MainHand)),
+                ["offHand"] = Stack(allay.GetEquipment(EquipmentSlot.OffHand)),
+                ["inventory"] = Stack(allay.Carried),
                 ["flightInput"] = Vector(control.Input),
                 ["lastFlightWaypoint"] = Vector(control.LastWaypoint),
-                ["navigationSpeed"] = this.allay.NavigationBackend.Speed,
+                ["navigationSpeed"] = allay.NavigationBackend.Speed,
             };
         }
 
@@ -583,6 +695,17 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                             ["b"] = (int)blockEvent.ActionParam,
                         });
                         broadcast.Add($"blockEvent:{block}");
+                        break;
+
+                    case LevelEventPacket levelEvent:
+                        allayPackets.Add(new JsonObject
+                        {
+                            ["kind"] = "levelEvent",
+                            ["event"] = levelEvent.Type,
+                            ["data"] = levelEvent.Data,
+                            ["position"] = Vector(levelEvent.Position),
+                        });
+                        broadcast.Add($"levelEvent:{levelEvent.Type}");
                         break;
 
                     case LevelParticlesPacket particle:
@@ -816,11 +939,11 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
 
     // Entity's UUID (Mth.createInsecureUUID: two longs of two 32-bit draws each), then the starting yaw (one float,
     // 24 bits).
-    private static Guid TakeUuidAndYawDraws(TickRandom random)
+    private static Guid TakeUuidAndYawDraws(TickRandom random, out float yaw)
     {
         var most = (unchecked((ulong)random.NextLong()) & 0xffff_ffff_ffff_0fffUL) | 0x4000UL;
         var least = (unchecked((ulong)random.NextLong()) & 0x3fff_ffff_ffff_ffffUL) | 0x8000_0000_0000_0000UL;
-        random.NextFloat();
+        yaw = random.NextFloat() * MathF.Tau;
         return Guid.ParseExact($"{most:x16}{least:x16}", "N");
     }
 
@@ -1006,6 +1129,12 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
     };
 
     private static JsonArray Vector(VectorD position) => new(position.X, position.Y, position.Z);
+
+    private static JsonArray ObserveGates(List<TickRandom> gates) => new([.. gates.Select(gate => (JsonNode)new JsonObject
+    {
+        ["draws"] = Draws(gate),
+        ["next"] = gate.Peek(),
+    })]);
 
     private static JsonArray Draws(TickRandom random) =>
         new([.. random.Draws.Select(draw => (JsonNode)new JsonArray(draw.Bits, draw.Value))]);

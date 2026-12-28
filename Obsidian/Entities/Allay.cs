@@ -43,16 +43,28 @@ public sealed partial class Allay : PathfinderMob
 
     internal void ReceiveJukeboxEvent(Vector point, bool playing)
     {
-        if (playing && (jukebox == null || jukebox == point))
-            jukebox = point;
-        else if (!playing && jukebox == point)
-            jukebox = null;
-        var next = jukebox != null;
-        if (dancing != next)
+        if (playing)
         {
-            dancing = next;
-            SynchronizeMetadata();
+            if (!dancing)
+            {
+                jukebox = point;
+                this.SetDancing(true);
+            }
+        }
+        else if (jukebox is null || jukebox == point)
+        {
+            jukebox = null;
+            this.SetDancing(false);
+        }
     }
+
+    private void SetDancing(bool value)
+    {
+        if (dancing == value || !AiEnabled || value && MemoryStore.Has(VanillaMemories.IsPanicking))
+            return;
+
+        dancing = value;
+        SynchronizeMetadata();
     }
 
     public Allay()
@@ -71,6 +83,9 @@ public sealed partial class Allay : PathfinderMob
     protected override bool UsesAi => true;
     internal override bool FlyingNavigation => true;
     internal override bool LevelsFlyingPitch => false;
+    internal override bool MayBePushed => true;
+    internal override bool IsPushable => Alive && !IsRemoved
+        && Level is AbstractLevel level && level.IsMobTicking(Position);
     protected override bool CanDespawn => false;
     protected override bool TakesFallDamage => false;
     protected override string? SoundName => "allay";
@@ -182,10 +197,20 @@ public sealed partial class Allay : PathfinderMob
 
         if (AiTick % 10 == 0)
             Health = Math.Min(GetAttributeValue("minecraft:generic.max_health"), Health + 1);
+        if (dancing && AiTick % 20 == 0 && this.ShouldStopDancing())
+        {
+            this.SetDancing(false);
+            jukebox = null;
+        }
+
         if (duplicationCooldown > 0 && --duplicationCooldown == 0)
             SynchronizeMetadata();
+
         if (level is AbstractLevel concrete)
             this.Notes.Tick(this, concrete);
+
+        if (MemoryStore.Has(VanillaMemories.IsPanicking))
+            this.SetDancing(false);
     }
 
     private async ValueTask PickUpCarriedAsync()
@@ -250,12 +275,12 @@ public sealed partial class Allay : PathfinderMob
         var template = GetEquipment(EquipmentSlot.MainHand);
         if (dancing && duplicationCooldown == 0 && item is { Count: > 0, Holder.Id: ItemIds.AmethystShard })
         {
-            await ConsumeInteractionItemAsync(player, hand);
-            var child = (Allay)Level.GetNewEntitySpawner().WithEntityType(Type!.Value).AtPosition(Position).Spawn();
-            duplicationCooldown = child.duplicationCooldown = 6000;
+            if (level is AbstractLevel world)
+                this.SpawnDuplicate(world);
+
             SendEntityEvent(18);
-            SynchronizeMetadata();
-            child.SynchronizeMetadata();
+            PlayInteractionSound("minecraft:block.amethyst_block.chime", player);
+            await ConsumeInteractionItemAsync(player, hand);
         }
         else if (template.IsAir && item is { Count: > 0 })
         {
@@ -307,16 +332,38 @@ public sealed partial class Allay : PathfinderMob
         }, player.EntityId);
     }
 
-    protected override ValueTask TickMobAsync()
+    private void SpawnDuplicate(AbstractLevel level)
     {
-        if (AiTick % 20 == 0 && jukebox is { } music)
+        var child = new Allay
         {
-            var center = (VectorD)music + new VectorD(0.5, 0.5, 0.5);
-            if ((center - Position).MagnitudeSquared() > 100 || Terrain.GetBlock(music)?.RegistryId != BlockIds.Jukebox)
-                ReceiveJukeboxEvent(music, false);
+            Level = level,
+            EntityId = Server.GetNextEntityId(),
+            Position = Position,
+            PersistenceRequired = true,
+            duplicationCooldown = 6000,
+        };
+        child.Yaw = child.Random.NextSingle() * MathF.Tau;
+        child.LookControl.HeadYaw = child.Yaw;
+
+        // Breeding creates the child at the parent's feet without spawn finalization or level-random draws.
+        child.InitializeAi(finalizeSpawn: false);
+        if (level.TrySpawnEntity(child, hostOwned: true))
+        {
+            duplicationCooldown = 6000;
+            SynchronizeMetadata();
         }
-        return default;
     }
+
+    private bool ShouldStopDancing()
+    {
+        if (jukebox is not Vector music)
+            return true;
+
+        var center = (VectorD)music + new VectorD(0.5, 0.5, 0.5);
+        return (center - Position).MagnitudeSquared() >= 100
+            || Terrain.GetBlock(music)?.RegistryId != BlockIds.Jukebox;
+    }
+
     protected override ValueTask OnDeathAsync(IEntity source)
     {
         if (!GetEquipment(EquipmentSlot.MainHand).IsAir)
