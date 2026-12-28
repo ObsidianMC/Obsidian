@@ -1,10 +1,18 @@
 #nullable enable
 
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Obsidian.API;
+using Obsidian.API.AI;
+using Obsidian.API.ChunkData;
+using Obsidian.API.Events;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities;
+using Obsidian.Entities.AI.Brain;
+using Obsidian.Net.Packets.Play.Clientbound;
+using Obsidian.Registries;
 using Obsidian.Tests.Fakes;
 using Obsidian.WorldData;
 using Xunit;
@@ -44,6 +52,99 @@ public sealed class GoatRamEvents
         Assert.False(random.DrewOutsideLock);
         Assert.False(random.DrewAfterAttributeUpdate);
         Assert.False(cow.HeldGrowthRandomInCallback);
+    }
+
+    [Theory(Timeout = TestServerFactory.TestTimeout)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AGoatKilledOrRemovedDuringTheHitDoesNothingMore(bool remove)
+    {
+        await CheckRamAsync(interrupt: null);
+        await CheckRamAsync(async (goat, victim) =>
+        {
+            if (remove)
+            {
+                var unloaded = new VectorD(1024.5, 64, 4.5);
+                Assert.Null(((World)goat.Level).GetRegionForLocation(unloaded));
+                goat.Position = unloaded;
+                await goat.RemoveAsync();
+                Assert.True(goat.IsRemoved);
+            }
+            else
+            {
+                await goat.KillAsync(victim);
+                Assert.False(goat.Alive);
+            }
+
+            Assert.Same(goat, ((World)goat.Level).FindEntity(goat.Uuid));
+        });
+    }
+
+    private static async Task CheckRamAsync(Func<Goat, Zoglin, ValueTask>? interrupt)
+    {
+        await using var context = TestServerFactory.CreateServer($"goat-ram-{Guid.NewGuid():N}");
+        LoadFloor(context.World);
+        var goat = new Goat { Level = context.World, EntityId = 2000, Position = new VectorD(4.5, 64, 4.5) };
+        var victim = new Zoglin { Level = context.World, EntityId = 2001, Position = new VectorD(4.9, 64, 4.5) };
+        Assert.True(context.World.TrySpawnEntity(goat));
+        Assert.True(context.World.TrySpawnEntity(victim));
+        victim.AiEnabled = false;
+
+        var observer = TestServerFactory.CreateConnectedPlayer(
+            context.Server, context.World, "Observer", new VectorD(4.5, 64, 9.5));
+        observer.GameMode = GameMode.Creative;
+        Assert.True(context.Server.AddPlayer(observer));
+        Assert.True(context.World.TryAddPlayer(observer));
+        var client = (TestClient)observer.Client;
+
+        // Begin at contact so the test exercises the hit and the plugin event.
+        goat.MemoryStore.Erase(VanillaMemories.RamCooldownTicks);
+        goat.MemoryStore.Set(VanillaMemories.RamTarget, new VectorD(5, 64, 4.5));
+        GoatAi.UpdateActivity(goat.Brain!);
+
+        VectorD? motionInHit = null;
+        context.EventDispatcher.RegisterEvent<MobTargetEventArgs>(null, async targeting =>
+        {
+            if (!ReferenceEquals(targeting.Mob, victim) || motionInHit is not null)
+                return;
+
+            motionInHit = victim.Motion;
+            if (interrupt is not null)
+                await interrupt(goat, victim);
+
+            client.ClearPackets();
+        });
+
+        for (var tick = 0; tick < 10 && motionInHit is null; tick++)
+        {
+            await goat.TickAsync();
+        }
+
+        Assert.NotNull(motionInHit);
+        var completed = interrupt is null;
+        Assert.Equal(completed, victim.Motion != motionInHit);
+        Assert.Equal(completed, goat.MemoryStore.Has(VanillaMemories.RamCooldownTicks));
+        Assert.Equal(completed, client.SentPackets.OfType<SetEntityMotionPacket>()
+            .Any(packet => packet.EntityId == victim.EntityId));
+        Assert.Equal(completed, client.SentPackets.OfType<EntityEventPacket>()
+            .Any(packet => packet.EntityId == goat.EntityId && packet.Event == PrepareGoatRamBehavior.RaiseHead));
+        Assert.Equal(completed, client.SentPackets.OfType<SoundEntityPacket>()
+            .Any(packet => packet.EntityId == goat.EntityId && packet.SoundLocation == goat.GoatSound("ram_impact")));
+    }
+
+    private static void LoadFloor(World world)
+    {
+        var chunk = new Chunk(0, 0);
+        for (var x = 0; x < 16; x++)
+        {
+            for (var z = 0; z < 16; z++)
+            {
+                chunk.SetBlock(x, 63, z, BlocksRegistry.Stone);
+            }
+        }
+
+        chunk.SetChunkStatus(ChunkGenStage.full);
+        world.LoadRegionByChunk(0, 0).SetChunk(chunk);
     }
 
     private sealed class SpawnLockRandom(Func<bool> attributesPending) : LegacyRandomSource(1)

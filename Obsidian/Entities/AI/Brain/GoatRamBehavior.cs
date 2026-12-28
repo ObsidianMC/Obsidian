@@ -65,14 +65,22 @@ internal sealed class GoatRamBehavior() : TimedBehavior(
     {
         var result = new Living.HitResult();
         await victim.DamageCombatAsync(goat, goat.AttackDamage, CombatDamageKind.Melee, result: result);
-        if (result.Accepted)
-            await CombatEffects.PostAttackAsync(goat, victim, null);
-
-        if (!ReferenceEquals(context.Level.FindEntity(goat.Uuid), goat) || !ReferenceEquals(goat.Level, context.Level))
+        if (!goat.CanGoOnIn(context.Level))
             return;
 
-        if (ReferenceEquals(context.Level.FindEntity(victim.Uuid), victim))
+        if (result.Accepted)
+        {
+            await CombatEffects.PostAttackAsync(goat, victim, null);
+            if (!goat.CanGoOnIn(context.Level))
+                return;
+        }
+
+        if (victim is not (Mob { IsRemoved: true } or ArmorStand { IsRemoved: true })
+            && ReferenceEquals(victim.Level, context.Level)
+            && ReferenceEquals(context.Level.FindEntity(victim.Uuid), victim))
+        {
             this.PushVictim(goat, victim);
+        }
 
         FinishRam(context, goat);
         goat.PlaySound(goat.GoatSound("ram_impact"));
