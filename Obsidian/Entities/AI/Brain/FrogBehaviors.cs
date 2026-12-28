@@ -140,7 +140,7 @@ internal static class FrogBehaviors
     }
 
     private static bool IsDryGround(Mob mob, Vector cell) =>
-        mob.Terrain.GetBlock(cell)?.GetFluid() is null
+        mob.Terrain.GetBlock(cell)?.HasFluid() != true
         && !HasCollision(mob, cell)
         && mob.Level.IsFaceSturdy(cell + Down, BlockFace.Up);
 

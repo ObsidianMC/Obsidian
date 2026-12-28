@@ -17,9 +17,8 @@ from the level's random. The combat behaviours are shared (`CombatBehaviors.cs`)
 through the mob's cancellable target path.
 
 `ZoglinBrainReplay` replays 13 whole-zoglin captures (`zoglin_ticks.json`) and matches every field of every tick
-except what its four named exclusions leave out: step sounds ([mob step sounds](mob-step-sounds.md)), sounds beyond
-vanilla's hearing range, the pose of an actor the zoglin killed ([camels](camels.md), "A dying horse stops its AI
-step", which covers the dying pose) and the player's motion after the first hit (below). The motion each hit and throw
+except what its three named exclusions leave out: step sounds ([mob step sounds](mob-step-sounds.md)), sounds beyond
+vanilla's hearing range and the player's motion after the first hit (below). The motion each hit and throw
 gives the actors is compared on every tick. These parts are still Obsidian's own, or not covered by those captures:
 
 - **A hit within a player's hurt cooldown knocks it back.** Vanilla's `LivingEntity.hurtServer` knocks a target back
