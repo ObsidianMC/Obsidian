@@ -108,4 +108,5 @@ in `ObsidianRamCooldown` and `ObsidianLongJumpCooldown`, which are still read wh
   stroll. A plugin that looked one up, removed or replaced it through `IGoalSet` no longer finds it, and can't remove
   or replace the brain's own behaviours.
 - **A ram raises no target event.** The goat keeps its victim inside the behaviour and never sets `Target`, as before.
-- A player a handler removes during the hit is still pushed because the level's player list retains them.
+- **Removing a player during the hit.** `Entity.RemoveAsync()` leaves the player in the level's player list, so the ram
+  still pushes them. Removing them from the level with `TryRemovePlayer` prevents the push.
