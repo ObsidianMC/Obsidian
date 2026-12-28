@@ -1,5 +1,6 @@
 using Obsidian.API.Builders;
 using System.Diagnostics.CodeAnalysis;
+using Obsidian.API.Blocks;
 using Obsidian.API.Commands;
 using Obsidian.API.Registry.Codecs.Biomes;
 using Obsidian.API.World.Features;
@@ -103,7 +104,13 @@ public sealed class WorldCommandModule : CommandModuleBase
         if (mode == SetBlockMode.Destroy)
             level.DestroyBlock(pos, dropItems: true);
 
-        await PlaceBlockAsync(level, pos, state, destroyed: mode == SetBlockMode.Destroy);
+        // Vanilla's SetBlockCommand.setBlock fails when the block wasn't placed.
+        if (!await PlaceBlockAsync(level, pos, state, destroyed: mode == SetBlockMode.Destroy))
+        {
+            await this.CommandContext.FailAsync("Could not set the block");
+            return;
+        }
+
         await this.CommandContext.SuccessAsync($"Changed the block at {Format(pos)}");
     }
 
@@ -170,8 +177,9 @@ public sealed class WorldCommandModule : CommandModuleBase
                     if (mode == FillMode.Destroy)
                         level.DestroyBlock(position, dropItems: true);
 
-                    await PlaceBlockAsync(level, position, target, destroyed: mode == FillMode.Destroy);
-                    changed++;
+                    // Vanilla's FillCommand.fillBlocks counts only the blocks it placed.
+                    if (await PlaceBlockAsync(level, position, target, destroyed: mode == FillMode.Destroy))
+                        changed++;
                 }
             }
         }
@@ -182,21 +190,28 @@ public sealed class WorldCommandModule : CommandModuleBase
             await this.CommandContext.SuccessAsync($"Successfully filled {changed} block(s)");
     }
 
-    // Vanilla places without the side effects of the block entity it replaces; the destroy modes break the old block
-    // first, with its drops. That break is queued here, so those modes' placement keeps the ordinary effects.
-    private static async Task PlaceBlockAsync(ILevel level, Vector position, IBlock block, bool destroyed)
+    // Vanilla places without the side effects of the block entity it replaces (flag 256 in SetBlockCommand and
+    // FillCommand): a container's items neither drop nor draw from the level's random, and its windows still close.
+    // The destroy modes break the old block first, with its drops. That break is queued here, so those modes'
+    // placement keeps the ordinary effects. Returns whether the block was placed.
+    private static async Task<bool> PlaceBlockAsync(ILevel level, Vector position, IBlock block, bool destroyed)
     {
         if (level is not WorldData.AbstractLevel world)
         {
             await level.SetBlockAsync(position, block, doBlockUpdate: true);
-            return;
+            return true;
         }
 
         world.PrepareObserverCommandPlacement(position, block);
         if (destroyed)
-            await world.SetBlockAsync(position, block, doBlockUpdate: true);
-        else
-            world.ReplaceBlockByCommand(position, block);
+            return await world.TrySetBlockAsync(position, block, BlockUpdateFlags.All, canReplace: null);
+
+        // Like vanilla's setBlock, placing the state that's already there isn't a change.
+        return await world.TrySetBlockAsync(
+            position,
+            block,
+            BlockUpdateFlags.All | BlockUpdateFlags.SkipBlockEntitySideEffects,
+            canReplace: existing => !existing.IsSameState(block));
     }
 
     [Command("fillbiome")]

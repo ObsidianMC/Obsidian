@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Obsidian.API.Inventory;
 using Obsidian.API.Inventory.DataComponents;
 using Obsidian.API.Events;
@@ -346,46 +347,38 @@ public partial class PlayerBase
             this.CaptureInventorySlot(slot, updates);
         }
 
-        await this.PublishInventoryWearAsync(slot, state, updates, broke ? brokenIdentifier : null);
+        await this.WindowSnapshots.SendChangeAsync(this, state, updates);
+        if (broke)
+            this.PublishBrokenItem(slot, brokenIdentifier);
     }
 
-    // The caller prepared independent packet stacks before taking the inventory lock. Only capture window
-    // information here, then send both views after the caller has committed and released its locks.
-    internal Func<ValueTask> CaptureInteractionToolWear(
-        int slot, ItemStack? inventoryStack, ItemStack? windowStack, string? brokenIdentifier)
+    /// <summary>
+    /// Sends a slot whose item an interaction already wore, and the break of an item it broke. Call it holding no
+    /// lock: it reads the open window, which can be a plugin's. A window that throws loses only its own update.
+    /// </summary>
+    internal async ValueTask PublishInteractionToolWearAsync(int slot, string? brokenIdentifier)
     {
-        var state = ClickWindowState.Of(this);
-        List<ClientboundPacket> updates =
-        [
-            new ContainerSetSlotPacket
-            {
-                ContainerId = 0,
-                Slot = (short)slot,
-                SlotData = inventoryStack,
-                StateId = this.Inventory.StateId++,
-            },
-        ];
-        if (this.OpenedContainer is BaseContainer window && slot is >= 9 and < 45)
+        try
         {
-            updates.Add(new ContainerSetSlotPacket
-            {
-                ContainerId = this.CurrentContainerId,
-                Slot = (short)(window.Size + slot - 9),
-                SlotData = windowStack,
-                StateId = window is Container container ? container.StateId++ : 0,
-            });
+            // The state comes first, so that a change made while the slot is read leaves it behind, and isn't
+            // overwritten on the client (see ClickWindowState).
+            var state = ClickWindowState.Of(this);
+            List<ClientboundPacket> updates = [];
+            this.CaptureInventorySlot(slot, updates);
+            await this.WindowSnapshots.SendChangeAsync(this, state, updates);
+        }
+        catch (Exception exception)
+        {
+            this.Logger.LogWarning(exception, "Could not show a worn item in the open window");
+            await this.SyncInventorySlotAsync(slot);
         }
 
-        return () => this.PublishInventoryWearAsync(slot, state, updates, brokenIdentifier);
+        if (brokenIdentifier is not null)
+            this.PublishBrokenItem(slot, brokenIdentifier);
     }
 
-    private async ValueTask PublishInventoryWearAsync(
-        int slot, ClickWindowState state, List<ClientboundPacket> updates, string? brokenIdentifier)
+    private void PublishBrokenItem(int slot, string brokenIdentifier)
     {
-        await this.WindowSnapshots.SendChangeAsync(this, state, updates);
-        if (brokenIdentifier is null)
-            return;
-
         this.Statistics.Increment(brokenIdentifier, type: "minecraft:broken");
         var breakEvent = slot switch { 5 => 49, 6 => 50, 7 => 51, 8 => 52, 45 => 48, _ => 47 };
         PacketBroadcaster.QueuePacketToLevel(Level, new EntityEventPacket

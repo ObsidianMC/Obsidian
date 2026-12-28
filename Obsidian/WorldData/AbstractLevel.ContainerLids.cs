@@ -269,21 +269,32 @@ public abstract partial class AbstractLevel
             this.ReconcileContainerLids(copperOnly: true);
     }
 
-    private static IEnumerable<Vector> ContainerLidPositions(BaseContainer? container)
+    private static IEnumerable<Vector> ContainerLidPositions(BaseContainer? container) =>
+        PhysicalContainers(container).Select(physical => physical.BlockPosition);
+
+    // The containers a window shows that stand at a position, a double chest's halves one by one.
+    private static IEnumerable<Container> PhysicalContainers(BaseContainer? container)
     {
         if (container is DoubleChestContainer chest)
         {
-            foreach (var position in ContainerLidPositions(chest.First).Concat(ContainerLidPositions(chest.Second)))
+            foreach (var half in PhysicalContainers(chest.First).Concat(PhysicalContainers(chest.Second)))
             {
-                yield return position;
+                yield return half;
             }
         }
         else if (container is Container physical
             && (physical.BlockEntityOwner is not null || physical.Id is "chest" or "ender_chest" or "shulker_box"))
         {
-            yield return physical.BlockPosition;
+            yield return physical;
         }
     }
+
+    // Vanilla's ChestBlockEntity.isOwnContainer: a viewer counts for the very container their window shows, not for a
+    // new one at its position. An ender chest's window shows the player's own inventory, so its position decides.
+    private bool ShowsResidentContainer(Container physical) =>
+        physical.Id == "ender_chest"
+        || (this.ResidentContainer(physical.BlockPosition) is ContainerBlockEntity resident
+            && ReferenceEquals(resident.Inventory, physical));
 
     // The windows that players who count as viewers have open in this level.
     private IEnumerable<(IPlayer Viewer, BaseContainer Window)> OpenWindows()
@@ -323,7 +334,8 @@ public abstract partial class AbstractLevel
             if (this.IsWindowGone(window))
                 continue;
 
-            foreach (var position in ContainerLidPositions(window).Distinct())
+            var shown = PhysicalContainers(window).Where(this.ShowsResidentContainer);
+            foreach (var position in shown.Select(physical => physical.BlockPosition).Distinct())
             {
                 if (!this.inactiveContainerLids.Contains(position))
                 {
@@ -416,8 +428,11 @@ public abstract partial class AbstractLevel
             {
                 if (this.OpenersAt(position) is ContainerOpeners inactive)
                 {
-                    inactive.Count = 0;
-                    inactive.RecheckAt = long.MaxValue;
+                    lock (this.Fluids.TickLock)
+                    {
+                        inactive.Count = 0;
+                        inactive.RecheckAt = long.MaxValue;
+                    }
                 }
 
                 this.inactiveContainerLids.Add(position);
@@ -466,8 +481,12 @@ public abstract partial class AbstractLevel
             if (block.RegistryId == BlockIds.TrappedChest)
                 this.SignalTrappedChestViewers(position, openers, block, count);
 
-            openers.Block = block.RegistryId;
-            openers.Count = count;
+            // RearmChestRecheck reads both under the tick lock, from another thread's block change.
+            lock (this.Fluids.TickLock)
+            {
+                openers.Block = block.RegistryId;
+                openers.Count = count;
+            }
 
             // Vanilla's shulker boxes count their viewers themselves and never recheck them.
             if (count == 0 || shulker)

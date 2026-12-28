@@ -183,15 +183,6 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                 }
             }
 
-            if (input.TryGetProperty("blocks", out var blocks))
-            {
-                foreach (var coordinates in blocks.EnumerateArray())
-                {
-                    var position = ReadBlock(coordinates);
-                    this.SetSetupBlock(position, BlocksRegistry.Sandstone);
-                }
-            }
-
             foreach (var spec in input.GetProperty("containers").EnumerateArray())
             {
                 var position = ReadBlock(spec.GetProperty("position"));
@@ -1191,6 +1182,16 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             }
         }
 
+        // The capture builds its single blocks before its fills, so a fill wins where the two overlap.
+        if (input.TryGetProperty("blocks", out var blocks))
+        {
+            foreach (var coordinates in blocks.EnumerateArray())
+            {
+                var position = ReadBlock(coordinates);
+                world.GetLoadedChunk(position.X >> 4, position.Z >> 4)!.SetBlock(position, BlocksRegistry.Sandstone);
+            }
+        }
+
         if (input.TryGetProperty("fills", out var fills))
         {
             foreach (var fill in fills.EnumerateArray())
@@ -1299,12 +1300,14 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         };
     }
 
-    // Vanilla's arrows of every kind, tridents included, in the box the capture counts them in.
+    // Vanilla's arrows of every kind, tridents included, in the box the capture counts them in. The capture counts
+    // AbstractArrow, which a wither skull and a shulker bullet aren't; here both inherit Arrow.
     private static int CountArrows(AbstractLevel level)
     {
         var area = new BoundingBox(new VectorD(-64, 0, -64), new VectorD(64, 128, 64));
         return level.SnapshotEntities()
             .OfType<Arrow>()
+            .Where(arrow => arrow is not (WitherSkull or ShulkerBullet))
             .Count(arrow => MobTerrain.Overlaps(area, arrow.BoundingBox));
     }
 
