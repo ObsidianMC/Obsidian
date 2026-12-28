@@ -38,6 +38,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
     [
         "allay_match_pursue_and_throw_to_owner",
         "allay_fill_slot_and_leave_remainder",
+        "allay_idle_flight_then_panic",
     ];
 
     private static readonly MemoryKey[] Observed =
@@ -302,6 +303,10 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
 
                 case "game_mode":
                     player.GameMode = Enum.Parse<GameMode>(action.GetProperty("mode").GetString()!, ignoreCase: true);
+                    break;
+
+                case "burn":
+                    await this.allay.DamageCombatAsync(this.allay, 1, CombatDamageKind.Fire);
                     break;
 
                 default:

@@ -75,6 +75,9 @@ public sealed partial class Allay : PathfinderMob
     protected override bool CanDespawn => false;
     protected override bool TakesFallDamage => false;
     protected override string? SoundName => "allay";
+    protected internal override string AmbientSound => GetEquipment(EquipmentSlot.MainHand).IsAir
+        ? "minecraft:entity.allay.ambient_without_item"
+        : "minecraft:entity.allay.ambient_with_item";
     protected override VectorD Travel() => VolumeMovement.Travel(this, true);
 
     protected override void ConfigureAi(IAiBuilder ai)
