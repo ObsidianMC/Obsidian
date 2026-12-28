@@ -1,6 +1,7 @@
 import com.google.gson.GsonBuilder;
 import com.mojang.datafixers.util.Pair;
 import com.google.common.collect.ImmutableList;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.ActivityData;
@@ -23,7 +24,9 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.LockSupport;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -45,12 +48,16 @@ import net.minecraft.world.entity.animal.happyghast.HappyGhast;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.entity.PersistentEntitySectionManager;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.phys.Vec3;
 
 /** Native entity ticks in a fixed block view. No replacement goal, control, navigation or travel code. */
 public final class MobAiTickFixtures {
+    private static final java.util.List<ChunkPos> ARENA_CHUNKS = ChunkPos.rangeClosed(new ChunkPos(0, 0), 2).toList();
+
     private static MinecraftServer server;
 
     public static void main(String[] args) throws Exception {
@@ -69,11 +76,7 @@ public final class MobAiTickFixtures {
             startServer();
             server.submit(() -> {
                 var level = server.overworld();
-                for (int x = -2; x <= 2; x++) {
-                    for (int z = -2; z <= 2; z++) {
-                        level.getChunk(x, z);
-                    }
-                }
+                prepareArenaChunks(level);
                 server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set midnight");
                 level.updateSkyBrightness();
                 if (root.has("scenarios")) {
@@ -712,9 +715,15 @@ public final class MobAiTickFixtures {
         // The Brain compound as base64 of an unnamed root compound in NBT's binary form.
         private static String save(Brain<?> brain) {
             try {
+                var packed = (CompoundTag)pack(brain);
+                // Vanilla's memory iteration can reverse colliding NBT keys between JVM runs.
+                packed.getCompound("memories").ifPresent(memories -> {
+                    var ordered = new CompoundTag();
+                    memories.keySet().stream().sorted().forEach(key -> ordered.put(key, memories.get(key)));
+                    packed.put("memories", ordered);
+                });
                 var bytes = new java.io.ByteArrayOutputStream();
-                net.minecraft.nbt.NbtIo.write((net.minecraft.nbt.CompoundTag)pack(brain),
-                    new java.io.DataOutputStream(bytes));
+                net.minecraft.nbt.NbtIo.write(packed, new java.io.DataOutputStream(bytes));
                 return java.util.Base64.getEncoder().encodeToString(bytes.toByteArray());
             } catch (java.io.IOException error) {
                 throw new RuntimeException(error);
@@ -1161,6 +1170,7 @@ public final class MobAiTickFixtures {
             buildArena(level, input.has("shallowWater") && input.get("shallowWater").getAsBoolean());
             buildBlocks(level, input);
             buildFills(level, input);
+            settleLight(level);
             var start = root.get("startGameTime").getAsLong();
             var spawnTime = input.has("spawnGameTime") ? input.get("spawnGameTime").getAsLong() : start;
             setTime(level, spawnTime);
@@ -1493,6 +1503,26 @@ public final class MobAiTickFixtures {
                     level.getPathTypeCache().invalidate(pos);
                 }
             }
+        }
+
+        // Arena block changes propagate on the lighting executor. Vanilla stroll goals score destinations by light.
+        private static void settleLight(ServerLevel level) {
+            var engine = level.getChunkSource().getLightEngine();
+            var pending = new ArrayList<CompletableFuture<?>>();
+            for (var chunk : ARENA_CHUNKS) {
+                pending.add(engine.waitForPendingTasks(chunk.x(), chunk.z()));
+            }
+
+            var lighting = CompletableFuture.allOf(pending.toArray(CompletableFuture<?>[]::new));
+            var deadline = System.nanoTime() + 60_000_000_000L;
+            while (!lighting.isDone()) {
+                if (System.nanoTime() - deadline >= 0) {
+                    throw new IllegalStateException("Arena light updates did not finish");
+                }
+                engine.tryScheduleUpdate();
+                LockSupport.parkNanos(200_000);
+            }
+            lighting.join();
         }
 
         private static BlockPos corner(JsonArray at) {
@@ -2569,6 +2599,28 @@ public final class MobAiTickFixtures {
 
     private static boolean hasArray(JsonObject root, String key) {
         return root.has(key) && root.get(key).isJsonArray();
+    }
+
+    // The arena's block data can load before its entities become visible to the level's spatial queries.
+    private static void prepareArenaChunks(ServerLevel level) {
+        for (int x = -2; x <= 2; x++) {
+            for (int z = -2; z <= 2; z++) {
+                level.getChunk(x, z);
+            }
+        }
+
+        var entities = (PersistentEntitySectionManager<?>)get(level, "entityManager");
+        var deadline = System.nanoTime() + 60_000_000_000L;
+        server.managedBlock(() -> {
+            entities.processPendingLoads();
+            if (ARENA_CHUNKS.stream().allMatch(chunk -> level.areEntitiesLoaded(chunk.pack()))) {
+                return true;
+            }
+            if (System.nanoTime() - deadline >= 0) {
+                throw new IllegalStateException("Arena chunks did not load their entities");
+            }
+            return false;
+        });
     }
 
     private static void startServer() throws Exception {
