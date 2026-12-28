@@ -1934,7 +1934,8 @@ state and each subsequent native tick, including its seeded continuation and gat
 `copper_golem_ticks.json` records vanilla 26.3 golems taking a stack from a waxed copper chest,
 depositing it in a trapped chest, retrying a deposit when matching chests are full or have only
 part of the needed space, and retrying sources after obstruction or a failed path. Re-record the
-fixture from the vanilla server jar with this command.
+fixture from the vanilla server jar with this command. The reload case follows a held stack, a
+chest stack and a loose remainder through native save and load.
 
 ```powershell
 pwsh Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -Fixture Obsidian.Tests/Assets/copper_golem_ticks.json
@@ -1956,3 +1957,8 @@ sensor offsets and transport position memories with their remaining lifetime. Le
 the end of actions, scheduled block ticks, block events and entity ticks. `pendingBlockEvents` shows
 native queue snapshots. `golemPackets` contains delivered block and level events. `gameEvents` records
 native game events with their actor IDs, and `broadcastOrder` orders these observations with sounds.
+
+The reload case gives pre-tick `golemReload` and `storageReload` snapshots. Its constructor and load
+offsets index that tick's mob draws. The watched chest and loose item are reconstructed from native
+tags. A loose stack's birth row gives its stack, position, launch motion and pickup delay before it
+ticks. The item ID tracks it through reload and later rows.

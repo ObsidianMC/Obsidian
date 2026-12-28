@@ -49,6 +49,7 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
@@ -78,6 +79,9 @@ import net.minecraft.world.level.gameevent.GameEventListener;
 import net.minecraft.world.level.gameevent.PositionSource;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.phys.Vec3;
 
 /** Native entity ticks in a fixed block view. No replacement goal, control, navigation or travel code. */
@@ -1361,8 +1365,8 @@ public final class MobAiTickFixtures {
                         if (mob instanceof Allay allay) {
                             allayCapture.beforeReload(allay);
                         }
-                        var reloaded = reload(level, mob, random, kind.equals("reload_extras"),
-                            kind.equals("reload_danger"));
+                        var reloaded = mob instanceof CopperGolem golem ? copperCapture.reload(golem, random)
+                            : reload(level, mob, random, kind.equals("reload_extras"), kind.equals("reload_danger"));
                         known.remove(mob);
                         order.remove(mob);
                         mob = reloaded;
@@ -2847,6 +2851,8 @@ public final class MobAiTickFixtures {
             private JsonArray itemBirths;
             private JsonArray interactions;
             private JsonArray scheduledBlocks;
+            private JsonObject golemReload;
+            private JsonObject storageReload;
             private JsonObject pendingBlockEvents;
             private JsonObject levelDrawOffsets;
 
@@ -2955,6 +2961,8 @@ public final class MobAiTickFixtures {
                 itemBirths = new JsonArray();
                 interactions = new JsonArray();
                 scheduledBlocks = new JsonArray();
+                golemReload = null;
+                storageReload = null;
                 pendingBlockEvents = new JsonObject();
                 levelDrawOffsets = new JsonObject();
             }
@@ -2968,11 +2976,122 @@ public final class MobAiTickFixtures {
                 switch (kind) {
                     case "golem_cooldown" -> golem.getBrain().setMemory(
                         MemoryModuleType.TRANSPORT_ITEMS_COOLDOWN_TICKS, action.get("value").getAsInt());
-                    case "golem_set_block" -> placeBlock(corner(action.getAsJsonArray("position")), action, Block.UPDATE_ALL);
+                    case "golem_set_block" -> placeBlock(corner(action.getAsJsonArray("position")), action,
+                        Block.UPDATE_ALL);
+                    case "golem_break" -> {
+                        var pos = corner(action.getAsJsonArray("position"));
+                        level.destroyBlock(pos, action.get("dropBlockItem").getAsBoolean(), player);
+                    }
+                    case "golem_storage_reload" -> reloadStorage(action);
+                    case "golem_interact" -> {
+                        var hand = action.has("hand") && action.get("hand").getAsString().equals("off")
+                            ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+                        var result = golem.interact(player, hand, golem.position());
+                        var interaction = new JsonObject();
+                        interaction.addProperty("player", player.getId());
+                        interaction.addProperty("hand", hand.name());
+                        interaction.addProperty("result", result.getClass().getSimpleName());
+                        interaction.add("mainHand", observeStack(golem.getMainHandItem()));
+                        interactions.add(interaction);
+                    }
                     default -> throw new IllegalArgumentException("Unknown copper golem action " + kind);
                 }
                 findItems("action");
                 return true;
+            }
+
+            CopperGolem reload(CopperGolem golem, TickRandom random) {
+                golemReload = new JsonObject();
+                var saved = saveEntity(golem);
+                golemReload.add("before", observeReload(golem, saved));
+                lastSave = encode(saved.getCompoundOrEmpty("Brain"));
+                lastSaveState = null;
+                lastLoadState = null;
+
+                var fresh = EntityTypes.COPPER_GOLEM.create(level, EntitySpawnReason.LOAD);
+                fresh.setId(golem.getId());
+                set(fresh, "random", random);
+                var constructionStart = random.draws.size();
+                fresh.setUUID(net.minecraft.util.Mth.createInsecureUUID(random));
+                fresh.setYRot(random.nextFloat() * (float)(Math.PI * 2));
+                BrainMobTicks.rebuildBrain(fresh, Brain.Packed.EMPTY);
+                finishConstruction(fresh, random);
+                golemReload.addProperty("constructorCooldown", fresh.getBrain()
+                    .getMemory(MemoryModuleType.TRANSPORT_ITEMS_COOLDOWN_TICKS).orElseThrow());
+                golemReload.addProperty("constructionDrawStart", constructionStart);
+                golemReload.addProperty("loadDrawStart", random.draws.size());
+                fresh.load(readTag(saved));
+                golemReload.addProperty("loadDrawEnd", random.draws.size());
+                var loaded = saveEntity(fresh);
+                lastLoad = encode(loaded.getCompoundOrEmpty("Brain"));
+
+                golem.discard();
+                ordered.remove(golem);
+                level.addFreshEntity(fresh);
+                ordered.add(fresh);
+                golemReload.add("after", observeReload(fresh, loaded));
+                return fresh;
+            }
+
+            private JsonObject observeReload(CopperGolem golem, CompoundTag saved) {
+                var row = new JsonObject();
+                row.add("golem", observeGolem(golem));
+                row.add("brain", observeBrain(golem));
+                row.add("position", coordinates(golem.position()));
+                row.add("motion", coordinates(golem.getDeltaMovement()));
+                row.add("rotation", vector(golem.getYRot(), golem.getXRot(), golem.getYHeadRot()));
+                var persisted = new CompoundTag();
+                for (var key : List.of("Brain", "equipment", "drop_chances", "weather_state", "next_weather_age")) {
+                    var tag = saved.get(key);
+                    if (tag != null) {
+                        persisted.put(key, tag);
+                    }
+                }
+                row.addProperty("stateSnbt", persisted.toString());
+                return row;
+            }
+
+            private void reloadStorage(JsonObject action) {
+                storageReload = new JsonObject();
+                var pos = corner(action.getAsJsonArray("position"));
+                var state = level.getBlockState(pos);
+                var chest = (ChestBlockEntity)level.getBlockEntity(pos);
+                var savedChest = chest.saveWithFullMetadata(level.registryAccess());
+                storageReload.addProperty("chestBefore", containerId(chest));
+                storageReload.addProperty("chestNbt", savedChest.toString());
+                level.removeBlockEntity(pos);
+                var loadedChest = BlockEntity.loadStatic(pos, state, savedChest, level.registryAccess());
+                level.setBlockEntity(loadedChest);
+                storageReload.addProperty("chestAfter", containerId(loadedChest));
+                var resavedChest = loadedChest.saveWithFullMetadata(level.registryAccess());
+                storageReload.addProperty("chestNbtMatches", savedChest.equals(resavedChest));
+
+                var item = (ItemEntity)level.getEntity(action.get("item").getAsInt());
+                var savedItem = saveEntity(item);
+                storageReload.add("itemBefore", observeItem(item));
+                var fresh = EntityTypes.ITEM.create(level, EntitySpawnReason.LOAD);
+                fresh.setId(item.getId());
+                fresh.load(readTag(savedItem));
+                var random = itemRandoms.remove(item);
+                set(fresh, "random", random);
+                item.discard();
+                ordered.remove(item);
+                level.addFreshEntity(fresh);
+                ordered.add(fresh);
+                itemRandoms.put(fresh, random);
+                storageReload.add("itemAfter", observeItem(fresh));
+                storageReload.addProperty("itemNbtMatches", savedItem.equals(saveEntity(fresh)));
+            }
+
+            private CompoundTag saveEntity(Entity entity) {
+                var output = TagValueOutput.createWithContext(net.minecraft.util.ProblemReporter.DISCARDING,
+                    level.registryAccess());
+                entity.saveWithoutId(output);
+                return output.buildResult();
+            }
+
+            private ValueInput readTag(CompoundTag tag) {
+                return TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess(), tag);
             }
 
             private void findItems(String phase) {
@@ -3033,6 +3152,12 @@ public final class MobAiTickFixtures {
                 row.add("golemPackets", packets);
                 row.add("broadcastOrder", listener.order);
                 row.add("interactions", interactions);
+                if (golemReload != null) {
+                    row.add("golemReload", golemReload);
+                }
+                if (storageReload != null) {
+                    row.add("storageReload", storageReload);
+                }
                 row.add("levelDrawOffsets", levelDrawOffsets);
                 row.add("itemBirths", itemBirths);
                 var items = new JsonArray();
@@ -3213,7 +3338,7 @@ public final class MobAiTickFixtures {
                 row.addProperty("pickupDelay", (Number)get(item, "pickupDelay"));
                 row.addProperty("removed", item.isRemoved());
                 var random = itemRandoms.get(item);
-                row.add("randomDraws", random.draws);
+                row.add("randomDraws", random.draws.deepCopy());
                 row.addProperty("nextRandom", random.peek());
                 return row;
             }
@@ -3227,6 +3352,14 @@ public final class MobAiTickFixtures {
                 row.add("mainHand", observeStack(player.getMainHandItem()));
                 row.add("offHand", observeStack(player.getOffhandItem()));
                 row.addProperty("menu", player.containerMenu.getClass().getSimpleName());
+                var inventory = new JsonObject();
+                for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
+                    var stack = player.getInventory().getItem(slot);
+                    if (!stack.isEmpty()) {
+                        inventory.add(Integer.toString(slot), observeStack(stack));
+                    }
+                }
+                row.add("inventory", inventory);
                 return row;
             }
 
