@@ -1,0 +1,3265 @@
+{
+  "entityId": 2000,
+  "playerId": 2001,
+  "entityCounter": 3000,
+  "startGameTime": 1000,
+  "soundSeed": 987654321,
+  "spawn": "finalizeSpawn with COMMAND after construction, as /summon runs it; draws from the level random",
+  "worldMobScenarios": [
+    {
+      "name": "spawn_temperate",
+      "mob": "frog",
+      "seed": 901,
+      "levelSeed": 91,
+      "gateSeed": 9001,
+      "playerSeed": 9010,
+      "ticks": 12,
+      "position": [
+        0.5,
+        61,
+        0.5
+      ],
+      "playerPosition": [
+        -14.5,
+        61,
+        0.5
+      ],
+      "fills": [
+        {
+          "block": "minecraft:grass_block",
+          "from": [
+            -8,
+            60,
+            -8
+          ],
+          "to": [
+            8,
+            60,
+            8
+          ]
+        }
+      ],
+      "actors": [],
+      "actions": [],
+      "constructedFrog": {
+        "id": 2000,
+        "uuid": "b813e34b-9cdb-4b53-8a39-94e226e486b1",
+        "variant": "minecraft:temperate",
+        "age": 0,
+        "inLove": 0,
+        "pose": "STANDING",
+        "width": 0.5,
+        "height": 0.5,
+        "discardFriction": false,
+        "inWater": false,
+        "inLava": false,
+        "onGround": false,
+        "health": 10.0,
+        "leftHanded": false,
+        "followRange": 16.0,
+        "speed": 0.0,
+        "inputs": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "tongueTargetId": null,
+        "tongueTarget": null
+      },
+      "constructionDraws": [
+        [
+          32,
+          -1206656180
+        ],
+        [
+          32,
+          -1663329453
+        ],
+        [
+          32,
+          -902195998
+        ],
+        [
+          32,
+          652510897
+        ],
+        [
+          24,
+          8170076
+        ],
+        [
+          31,
+          52894587
+        ],
+        [
+          31,
+          1274922687
+        ],
+        [
+          31,
+          396147515
+        ],
+        [
+          31,
+          1794347520
+        ],
+        [
+          31,
+          785548485
+        ]
+      ],
+      "spawnFrog": {
+        "id": 2000,
+        "uuid": "b813e34b-9cdb-4b53-8a39-94e226e486b1",
+        "variant": "minecraft:temperate",
+        "age": 0,
+        "inLove": 0,
+        "pose": "STANDING",
+        "width": 0.5,
+        "height": 0.5,
+        "discardFriction": false,
+        "inWater": false,
+        "inLava": false,
+        "onGround": true,
+        "health": 10.0,
+        "leftHanded": false,
+        "followRange": 17.03218469695182,
+        "speed": 0.0,
+        "inputs": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "tongueTargetId": null,
+        "tongueTarget": null
+      },
+      "spawnBrain": {
+        "activity": "idle",
+        "running": [],
+        "memories": {
+          "minecraft:mobs": "absent",
+          "minecraft:visible_mobs": "absent",
+          "minecraft:walk_target": "absent",
+          "minecraft:look_target": "absent",
+          "minecraft:attack_target": "absent",
+          "minecraft:breed_target": "absent",
+          "minecraft:path": "absent",
+          "minecraft:hurt_by": "absent",
+          "minecraft:hurt_by_entity": "absent",
+          "minecraft:nearest_attackable": "absent",
+          "minecraft:cant_reach_walk_target_since": "absent",
+          "minecraft:tempting_player": "absent",
+          "minecraft:temptation_cooldown_ticks": "absent",
+          "minecraft:long_jump_cooling_down": {
+            "value": 129,
+            "ttl": null
+          },
+          "minecraft:long_jump_mid_jump": "absent",
+          "minecraft:is_in_water": "absent",
+          "minecraft:is_pregnant": "absent",
+          "minecraft:is_panicking": "absent",
+          "minecraft:unreachable_tongue_targets": "absent"
+        },
+        "activities": [
+          "core",
+          "idle"
+        ]
+      },
+      "nextSpawnRandom": -735483348,
+      "nextSpawnLevel": -346426386,
+      "spawnDraws": [
+        [
+          31,
+          1559160765
+        ],
+        [
+          31,
+          1349077067
+        ],
+        [
+          26,
+          37948600
+        ],
+        [
+          27,
+          89462449
+        ],
+        [
+          26,
+          253377
+        ],
+        [
+          27,
+          40831099
+        ],
+        [
+          24,
+          9660977
+        ]
+      ],
+      "observations": [
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": null,
+            "next": null,
+            "reached": null,
+            "done": true,
+            "target": null
+          },
+          "move": {
+            "operation": "WAIT",
+            "wanted": null,
+            "speed": 0.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            0.5,
+            61.0,
+            0.5
+          ],
+          "motion": [
+            0.0,
+            -0.0784000015258789,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "bodyYaw": 0.0,
+          "onGround": false,
+          "ai": true,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 1,
+          "health": 10.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": null,
+          "brain": {
+            "activity": "idle",
+            "running": [
+              "4:core:0"
+            ],
+            "memories": {
+              "minecraft:mobs": "absent",
+              "minecraft:visible_mobs": "absent",
+              "minecraft:walk_target": {
+                "value": [
+                  -4.5,
+                  61.5,
+                  1.5,
+                  1.0,
+                  0
+                ],
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:attack_target": "absent",
+              "minecraft:breed_target": "absent",
+              "minecraft:path": "absent",
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:nearest_attackable": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:tempting_player": "absent",
+              "minecraft:temptation_cooldown_ticks": "absent",
+              "minecraft:long_jump_cooling_down": {
+                "value": 128,
+                "ttl": null
+              },
+              "minecraft:long_jump_mid_jump": "absent",
+              "minecraft:is_in_water": "absent",
+              "minecraft:is_pregnant": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:unreachable_tongue_targets": "absent"
+            },
+            "activities": [
+              "core",
+              "idle"
+            ],
+            "walkTracker": {
+              "cell": [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            }
+          },
+          "frog": {
+            "id": 2000,
+            "uuid": "b813e34b-9cdb-4b53-8a39-94e226e486b1",
+            "variant": "minecraft:temperate",
+            "age": 0,
+            "inLove": 0,
+            "pose": "STANDING",
+            "width": 0.5,
+            "height": 0.5,
+            "discardFriction": false,
+            "inWater": false,
+            "inLava": false,
+            "onGround": false,
+            "health": 10.0,
+            "leftHanded": false,
+            "followRange": 17.03218469695182,
+            "speed": 0.0,
+            "inputs": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "tongueTargetId": null,
+            "tongueTarget": null
+          },
+          "actors": [],
+          "tick": 1,
+          "randomDraws": [
+            [
+              31,
+              1779741974
+            ],
+            [
+              31,
+              2034654563
+            ],
+            [
+              31,
+              703874785
+            ],
+            [
+              31,
+              651034189
+            ],
+            [
+              31,
+              6473399
+            ],
+            [
+              31,
+              2060384649
+            ],
+            [
+              31,
+              1986059859
+            ],
+            [
+              31,
+              235387785
+            ],
+            [
+              31,
+              831147498
+            ],
+            [
+              31,
+              1189025311
+            ],
+            [
+              31,
+              1138729745
+            ],
+            [
+              31,
+              535827127
+            ],
+            [
+              31,
+              441255335
+            ],
+            [
+              31,
+              1330065329
+            ],
+            [
+              31,
+              1628152248
+            ],
+            [
+              31,
+              2135183369
+            ],
+            [
+              31,
+              633268698
+            ],
+            [
+              31,
+              1697664103
+            ],
+            [
+              31,
+              545407772
+            ],
+            [
+              31,
+              1082018302
+            ],
+            [
+              31,
+              362941015
+            ],
+            [
+              31,
+              594216359
+            ],
+            [
+              31,
+              2089415237
+            ],
+            [
+              31,
+              526362828
+            ],
+            [
+              31,
+              704406106
+            ],
+            [
+              31,
+              1209682391
+            ],
+            [
+              31,
+              162719753
+            ],
+            [
+              31,
+              38597369
+            ],
+            [
+              31,
+              247422649
+            ],
+            [
+              31,
+              38352960
+            ],
+            [
+              31,
+              1401607751
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": 137830931,
+          "levelDraws": [
+            [
+              31,
+              1974270455
+            ]
+          ],
+          "nextLevel": -175537200,
+          "gates": [
+            {
+              "draws": [
+                [
+                  24,
+                  16282486
+                ],
+                [
+                  24,
+                  10837004
+                ],
+                [
+                  24,
+                  8437537
+                ],
+                [
+                  24,
+                  1648290
+                ]
+              ],
+              "next": -462875602
+            },
+            {
+              "draws": [],
+              "next": -125496447
+            },
+            {
+              "draws": [],
+              "next": -125881196
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            -14.5,
+            61.0,
+            0.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": [
+              [
+                0.0,
+                61.0,
+                0.0
+              ],
+              [
+                -1.0,
+                61.0,
+                0.0
+              ],
+              [
+                -2.0,
+                61.0,
+                0.0
+              ],
+              [
+                -3.0,
+                61.0,
+                0.0
+              ],
+              [
+                -4.0,
+                61.0,
+                1.0
+              ],
+              [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            ],
+            "next": 0,
+            "reached": true,
+            "done": false,
+            "target": [
+              -5.0,
+              61.0,
+              1.0
+            ]
+          },
+          "move": {
+            "operation": "WAIT",
+            "wanted": null,
+            "speed": 0.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            0.5,
+            61.0,
+            0.5
+          ],
+          "motion": [
+            0.0,
+            -0.0784000015258789,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "bodyYaw": 0.0,
+          "onGround": true,
+          "ai": true,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 2,
+          "health": 10.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": null,
+          "brain": {
+            "activity": "idle",
+            "running": [
+              "2:core:0",
+              "4:core:0"
+            ],
+            "memories": {
+              "minecraft:mobs": "absent",
+              "minecraft:visible_mobs": "absent",
+              "minecraft:walk_target": {
+                "value": [
+                  -4.5,
+                  61.5,
+                  1.5,
+                  1.0,
+                  0
+                ],
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:attack_target": "absent",
+              "minecraft:breed_target": "absent",
+              "minecraft:path": {
+                "value": [
+                  [
+                    0.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -1.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -2.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -3.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -4.0,
+                    61.0,
+                    1.0
+                  ],
+                  [
+                    -5.0,
+                    61.0,
+                    1.0
+                  ]
+                ],
+                "ttl": null
+              },
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:nearest_attackable": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:tempting_player": "absent",
+              "minecraft:temptation_cooldown_ticks": "absent",
+              "minecraft:long_jump_cooling_down": {
+                "value": 127,
+                "ttl": null
+              },
+              "minecraft:long_jump_mid_jump": "absent",
+              "minecraft:is_in_water": "absent",
+              "minecraft:is_pregnant": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:unreachable_tongue_targets": "absent"
+            },
+            "activities": [
+              "core",
+              "idle"
+            ],
+            "walkTracker": {
+              "cell": [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            },
+            "pathState": {
+              "next": 0,
+              "reached": true,
+              "done": false,
+              "target": [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            }
+          },
+          "frog": {
+            "id": 2000,
+            "uuid": "b813e34b-9cdb-4b53-8a39-94e226e486b1",
+            "variant": "minecraft:temperate",
+            "age": 0,
+            "inLove": 0,
+            "pose": "STANDING",
+            "width": 0.5,
+            "height": 0.5,
+            "discardFriction": false,
+            "inWater": false,
+            "inLava": false,
+            "onGround": true,
+            "health": 10.0,
+            "leftHanded": false,
+            "followRange": 17.03218469695182,
+            "speed": 0.0,
+            "inputs": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "tongueTargetId": null,
+            "tongueTarget": null
+          },
+          "actors": [],
+          "tick": 2,
+          "randomDraws": [
+            [
+              31,
+              68915465
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": -942491311,
+          "levelDraws": [
+            [
+              31,
+              2059715048
+            ]
+          ],
+          "nextLevel": -481854148,
+          "gates": [
+            {
+              "draws": [],
+              "next": -462875602
+            },
+            {
+              "draws": [],
+              "next": -125496447
+            },
+            {
+              "draws": [],
+              "next": -125881196
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            -14.5,
+            61.0,
+            0.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": [
+              [
+                0.0,
+                61.0,
+                0.0
+              ],
+              [
+                -1.0,
+                61.0,
+                0.0
+              ],
+              [
+                -2.0,
+                61.0,
+                0.0
+              ],
+              [
+                -3.0,
+                61.0,
+                0.0
+              ],
+              [
+                -4.0,
+                61.0,
+                1.0
+              ],
+              [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            ],
+            "next": 1,
+            "reached": true,
+            "done": false,
+            "target": [
+              -5.0,
+              61.0,
+              1.0
+            ]
+          },
+          "move": {
+            "operation": "MOVE_TO",
+            "wanted": [
+              -0.5,
+              61.0,
+              0.5
+            ],
+            "speed": 1.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            0.5,
+            61.0,
+            0.5
+          ],
+          "motion": [
+            0.0,
+            -0.0784000015258789,
+            0.0
+          ],
+          "rotation": [
+            10.0,
+            0.0,
+            10.0
+          ],
+          "bodyYaw": 10.0,
+          "onGround": true,
+          "ai": true,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 3,
+          "health": 10.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": null,
+          "brain": {
+            "activity": "idle",
+            "running": [
+              "2:core:0",
+              "4:core:0"
+            ],
+            "memories": {
+              "minecraft:mobs": "absent",
+              "minecraft:visible_mobs": "absent",
+              "minecraft:walk_target": {
+                "value": [
+                  -4.5,
+                  61.5,
+                  1.5,
+                  1.0,
+                  0
+                ],
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:attack_target": "absent",
+              "minecraft:breed_target": "absent",
+              "minecraft:path": {
+                "value": [
+                  [
+                    0.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -1.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -2.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -3.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -4.0,
+                    61.0,
+                    1.0
+                  ],
+                  [
+                    -5.0,
+                    61.0,
+                    1.0
+                  ]
+                ],
+                "ttl": null
+              },
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:nearest_attackable": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:tempting_player": "absent",
+              "minecraft:temptation_cooldown_ticks": "absent",
+              "minecraft:long_jump_cooling_down": {
+                "value": 126,
+                "ttl": null
+              },
+              "minecraft:long_jump_mid_jump": "absent",
+              "minecraft:is_in_water": "absent",
+              "minecraft:is_pregnant": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:unreachable_tongue_targets": "absent"
+            },
+            "activities": [
+              "core",
+              "idle"
+            ],
+            "walkTracker": {
+              "cell": [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            },
+            "pathState": {
+              "next": 1,
+              "reached": true,
+              "done": false,
+              "target": [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            }
+          },
+          "frog": {
+            "id": 2000,
+            "uuid": "b813e34b-9cdb-4b53-8a39-94e226e486b1",
+            "variant": "minecraft:temperate",
+            "age": 0,
+            "inLove": 0,
+            "pose": "STANDING",
+            "width": 0.5,
+            "height": 0.5,
+            "discardFriction": false,
+            "inWater": false,
+            "inLava": false,
+            "onGround": true,
+            "health": 10.0,
+            "leftHanded": false,
+            "followRange": 17.03218469695182,
+            "speed": 0.0,
+            "inputs": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "tongueTargetId": null,
+            "tongueTarget": null
+          },
+          "actors": [],
+          "tick": 3,
+          "randomDraws": [
+            [
+              31,
+              1676237992
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": 480195101,
+          "levelDraws": [],
+          "nextLevel": -481854148,
+          "gates": [
+            {
+              "draws": [],
+              "next": -462875602
+            },
+            {
+              "draws": [],
+              "next": -125496447
+            },
+            {
+              "draws": [],
+              "next": -125881196
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            -14.5,
+            61.0,
+            0.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": [
+              [
+                0.0,
+                61.0,
+                0.0
+              ],
+              [
+                -1.0,
+                61.0,
+                0.0
+              ],
+              [
+                -2.0,
+                61.0,
+                0.0
+              ],
+              [
+                -3.0,
+                61.0,
+                0.0
+              ],
+              [
+                -4.0,
+                61.0,
+                1.0
+              ],
+              [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            ],
+            "next": 1,
+            "reached": true,
+            "done": false,
+            "target": [
+              -5.0,
+              61.0,
+              1.0
+            ]
+          },
+          "move": {
+            "operation": "MOVE_TO",
+            "wanted": [
+              -0.5,
+              61.0,
+              0.5
+            ],
+            "speed": 1.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            0.5,
+            61.0,
+            0.5
+          ],
+          "motion": [
+            0.0,
+            -0.0784000015258789,
+            0.0
+          ],
+          "rotation": [
+            20.0,
+            0.0,
+            20.0
+          ],
+          "bodyYaw": 20.0,
+          "onGround": true,
+          "ai": true,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 4,
+          "health": 10.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": null,
+          "brain": {
+            "activity": "idle",
+            "running": [
+              "2:core:0",
+              "4:core:0"
+            ],
+            "memories": {
+              "minecraft:mobs": "absent",
+              "minecraft:visible_mobs": "absent",
+              "minecraft:walk_target": {
+                "value": [
+                  -4.5,
+                  61.5,
+                  1.5,
+                  1.0,
+                  0
+                ],
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:attack_target": "absent",
+              "minecraft:breed_target": "absent",
+              "minecraft:path": {
+                "value": [
+                  [
+                    0.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -1.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -2.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -3.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -4.0,
+                    61.0,
+                    1.0
+                  ],
+                  [
+                    -5.0,
+                    61.0,
+                    1.0
+                  ]
+                ],
+                "ttl": null
+              },
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:nearest_attackable": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:tempting_player": "absent",
+              "minecraft:temptation_cooldown_ticks": "absent",
+              "minecraft:long_jump_cooling_down": {
+                "value": 125,
+                "ttl": null
+              },
+              "minecraft:long_jump_mid_jump": "absent",
+              "minecraft:is_in_water": "absent",
+              "minecraft:is_pregnant": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:unreachable_tongue_targets": "absent"
+            },
+            "activities": [
+              "core",
+              "idle"
+            ],
+            "walkTracker": {
+              "cell": [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            },
+            "pathState": {
+              "next": 1,
+              "reached": true,
+              "done": false,
+              "target": [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            }
+          },
+          "frog": {
+            "id": 2000,
+            "uuid": "b813e34b-9cdb-4b53-8a39-94e226e486b1",
+            "variant": "minecraft:temperate",
+            "age": 0,
+            "inLove": 0,
+            "pose": "STANDING",
+            "width": 0.5,
+            "height": 0.5,
+            "discardFriction": false,
+            "inWater": false,
+            "inLava": false,
+            "onGround": true,
+            "health": 10.0,
+            "leftHanded": false,
+            "followRange": 17.03218469695182,
+            "speed": 0.0,
+            "inputs": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "tongueTargetId": null,
+            "tongueTarget": null
+          },
+          "actors": [],
+          "tick": 4,
+          "randomDraws": [
+            [
+              31,
+              240097550
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": 706451835,
+          "levelDraws": [],
+          "nextLevel": -481854148,
+          "gates": [
+            {
+              "draws": [],
+              "next": -462875602
+            },
+            {
+              "draws": [],
+              "next": -125496447
+            },
+            {
+              "draws": [],
+              "next": -125881196
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            -14.5,
+            61.0,
+            0.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": [
+              [
+                0.0,
+                61.0,
+                0.0
+              ],
+              [
+                -1.0,
+                61.0,
+                0.0
+              ],
+              [
+                -2.0,
+                61.0,
+                0.0
+              ],
+              [
+                -3.0,
+                61.0,
+                0.0
+              ],
+              [
+                -4.0,
+                61.0,
+                1.0
+              ],
+              [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            ],
+            "next": 1,
+            "reached": true,
+            "done": false,
+            "target": [
+              -5.0,
+              61.0,
+              1.0
+            ]
+          },
+          "move": {
+            "operation": "MOVE_TO",
+            "wanted": [
+              -0.5,
+              61.0,
+              0.5
+            ],
+            "speed": 1.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            0.5,
+            61.0,
+            0.5
+          ],
+          "motion": [
+            0.0,
+            -0.0784000015258789,
+            0.0
+          ],
+          "rotation": [
+            30.0,
+            0.0,
+            30.0
+          ],
+          "bodyYaw": 30.0,
+          "onGround": true,
+          "ai": true,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 5,
+          "health": 10.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": null,
+          "brain": {
+            "activity": "idle",
+            "running": [
+              "2:core:0",
+              "4:core:0"
+            ],
+            "memories": {
+              "minecraft:mobs": "absent",
+              "minecraft:visible_mobs": "absent",
+              "minecraft:walk_target": {
+                "value": [
+                  -4.5,
+                  61.5,
+                  1.5,
+                  1.0,
+                  0
+                ],
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:attack_target": "absent",
+              "minecraft:breed_target": "absent",
+              "minecraft:path": {
+                "value": [
+                  [
+                    0.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -1.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -2.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -3.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -4.0,
+                    61.0,
+                    1.0
+                  ],
+                  [
+                    -5.0,
+                    61.0,
+                    1.0
+                  ]
+                ],
+                "ttl": null
+              },
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:nearest_attackable": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:tempting_player": "absent",
+              "minecraft:temptation_cooldown_ticks": "absent",
+              "minecraft:long_jump_cooling_down": {
+                "value": 124,
+                "ttl": null
+              },
+              "minecraft:long_jump_mid_jump": "absent",
+              "minecraft:is_in_water": "absent",
+              "minecraft:is_pregnant": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:unreachable_tongue_targets": "absent"
+            },
+            "activities": [
+              "core",
+              "idle"
+            ],
+            "walkTracker": {
+              "cell": [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            },
+            "pathState": {
+              "next": 1,
+              "reached": true,
+              "done": false,
+              "target": [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            }
+          },
+          "frog": {
+            "id": 2000,
+            "uuid": "b813e34b-9cdb-4b53-8a39-94e226e486b1",
+            "variant": "minecraft:temperate",
+            "age": 0,
+            "inLove": 0,
+            "pose": "STANDING",
+            "width": 0.5,
+            "height": 0.5,
+            "discardFriction": false,
+            "inWater": false,
+            "inLava": false,
+            "onGround": true,
+            "health": 10.0,
+            "leftHanded": false,
+            "followRange": 17.03218469695182,
+            "speed": 2.9802322E-8,
+            "inputs": [
+              0.0,
+              0.0,
+              2.9802322387695312E-8
+            ],
+            "tongueTargetId": null,
+            "tongueTarget": null
+          },
+          "actors": [],
+          "tick": 5,
+          "randomDraws": [
+            [
+              31,
+              353225917
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": -579980124,
+          "levelDraws": [],
+          "nextLevel": -481854148,
+          "gates": [
+            {
+              "draws": [],
+              "next": -462875602
+            },
+            {
+              "draws": [],
+              "next": -125496447
+            },
+            {
+              "draws": [],
+              "next": -125881196
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            -14.5,
+            61.0,
+            0.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": [
+              [
+                0.0,
+                61.0,
+                0.0
+              ],
+              [
+                -1.0,
+                61.0,
+                0.0
+              ],
+              [
+                -2.0,
+                61.0,
+                0.0
+              ],
+              [
+                -3.0,
+                61.0,
+                0.0
+              ],
+              [
+                -4.0,
+                61.0,
+                1.0
+              ],
+              [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            ],
+            "next": 1,
+            "reached": true,
+            "done": false,
+            "target": [
+              -5.0,
+              61.0,
+              1.0
+            ]
+          },
+          "move": {
+            "operation": "MOVE_TO",
+            "wanted": [
+              -0.5,
+              61.0,
+              0.5
+            ],
+            "speed": 1.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            0.4997429070555091,
+            61.0,
+            0.500306437843563
+          ],
+          "motion": [
+            -1.4037276399669026E-4,
+            -0.0784000015258789,
+            1.673150820194814E-4
+          ],
+          "rotation": [
+            40.0,
+            0.0,
+            40.0
+          ],
+          "bodyYaw": 40.0,
+          "onGround": true,
+          "ai": true,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 6,
+          "health": 10.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": null,
+          "brain": {
+            "activity": "idle",
+            "running": [
+              "2:core:0",
+              "4:core:0"
+            ],
+            "memories": {
+              "minecraft:mobs": "absent",
+              "minecraft:visible_mobs": "absent",
+              "minecraft:walk_target": {
+                "value": [
+                  -4.5,
+                  61.5,
+                  1.5,
+                  1.0,
+                  0
+                ],
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:attack_target": "absent",
+              "minecraft:breed_target": "absent",
+              "minecraft:path": {
+                "value": [
+                  [
+                    0.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -1.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -2.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -3.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -4.0,
+                    61.0,
+                    1.0
+                  ],
+                  [
+                    -5.0,
+                    61.0,
+                    1.0
+                  ]
+                ],
+                "ttl": null
+              },
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:nearest_attackable": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:tempting_player": "absent",
+              "minecraft:temptation_cooldown_ticks": "absent",
+              "minecraft:long_jump_cooling_down": {
+                "value": 123,
+                "ttl": null
+              },
+              "minecraft:long_jump_mid_jump": "absent",
+              "minecraft:is_in_water": "absent",
+              "minecraft:is_pregnant": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:unreachable_tongue_targets": "absent"
+            },
+            "activities": [
+              "core",
+              "idle"
+            ],
+            "walkTracker": {
+              "cell": [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            },
+            "pathState": {
+              "next": 1,
+              "reached": true,
+              "done": false,
+              "target": [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            }
+          },
+          "frog": {
+            "id": 2000,
+            "uuid": "b813e34b-9cdb-4b53-8a39-94e226e486b1",
+            "variant": "minecraft:temperate",
+            "age": 0,
+            "inLove": 0,
+            "pose": "STANDING",
+            "width": 0.5,
+            "height": 0.5,
+            "discardFriction": false,
+            "inWater": false,
+            "inLava": false,
+            "onGround": true,
+            "health": 10.0,
+            "leftHanded": false,
+            "followRange": 17.03218469695182,
+            "speed": 0.02000003,
+            "inputs": [
+              0.0,
+              0.0,
+              0.020000029355287552
+            ],
+            "tongueTargetId": null,
+            "tongueTarget": null
+          },
+          "actors": [],
+          "tick": 6,
+          "randomDraws": [
+            [
+              31,
+              1857493586
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": -855108014,
+          "levelDraws": [],
+          "nextLevel": -481854148,
+          "gates": [
+            {
+              "draws": [],
+              "next": -462875602
+            },
+            {
+              "draws": [],
+              "next": -125496447
+            },
+            {
+              "draws": [],
+              "next": -125881196
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            -14.5,
+            61.0,
+            0.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": [
+              [
+                0.0,
+                61.0,
+                0.0
+              ],
+              [
+                -1.0,
+                61.0,
+                0.0
+              ],
+              [
+                -2.0,
+                61.0,
+                0.0
+              ],
+              [
+                -3.0,
+                61.0,
+                0.0
+              ],
+              [
+                -4.0,
+                61.0,
+                1.0
+              ],
+              [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            ],
+            "next": 1,
+            "reached": true,
+            "done": false,
+            "target": [
+              -5.0,
+              61.0,
+              1.0
+            ]
+          },
+          "move": {
+            "operation": "MOVE_TO",
+            "wanted": [
+              -0.5,
+              61.0,
+              0.5
+            ],
+            "speed": 1.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            0.49851940776730375,
+            61.0,
+            0.5013331200556033
+          ],
+          "motion": [
+            -6.680306889536508E-4,
+            -0.0784000015258789,
+            5.605685528855302E-4
+          ],
+          "rotation": [
+            50.0,
+            0.0,
+            50.0
+          ],
+          "bodyYaw": 50.0,
+          "onGround": true,
+          "ai": true,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 7,
+          "health": 10.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": null,
+          "brain": {
+            "activity": "idle",
+            "running": [
+              "2:core:0",
+              "4:core:0"
+            ],
+            "memories": {
+              "minecraft:mobs": {
+                "value": [
+                  2001
+                ],
+                "ttl": null
+              },
+              "minecraft:visible_mobs": {
+                "value": [
+                  2001
+                ],
+                "ttl": null
+              },
+              "minecraft:walk_target": {
+                "value": [
+                  -4.5,
+                  61.5,
+                  1.5,
+                  1.0,
+                  0
+                ],
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:attack_target": "absent",
+              "minecraft:breed_target": "absent",
+              "minecraft:path": {
+                "value": [
+                  [
+                    0.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -1.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -2.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -3.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -4.0,
+                    61.0,
+                    1.0
+                  ],
+                  [
+                    -5.0,
+                    61.0,
+                    1.0
+                  ]
+                ],
+                "ttl": null
+              },
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:nearest_attackable": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:tempting_player": "absent",
+              "minecraft:temptation_cooldown_ticks": "absent",
+              "minecraft:long_jump_cooling_down": {
+                "value": 122,
+                "ttl": null
+              },
+              "minecraft:long_jump_mid_jump": "absent",
+              "minecraft:is_in_water": "absent",
+              "minecraft:is_pregnant": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:unreachable_tongue_targets": "absent"
+            },
+            "activities": [
+              "core",
+              "idle"
+            ],
+            "walkTracker": {
+              "cell": [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            },
+            "pathState": {
+              "next": 1,
+              "reached": true,
+              "done": false,
+              "target": [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            }
+          },
+          "frog": {
+            "id": 2000,
+            "uuid": "b813e34b-9cdb-4b53-8a39-94e226e486b1",
+            "variant": "minecraft:temperate",
+            "age": 0,
+            "inLove": 0,
+            "pose": "STANDING",
+            "width": 0.5,
+            "height": 0.5,
+            "discardFriction": false,
+            "inWater": false,
+            "inLava": false,
+            "onGround": true,
+            "health": 10.0,
+            "leftHanded": false,
+            "followRange": 17.03218469695182,
+            "speed": 0.039964903,
+            "inputs": [
+              0.0,
+              0.0,
+              0.03996490314602852
+            ],
+            "tongueTargetId": null,
+            "tongueTarget": null
+          },
+          "actors": [],
+          "tick": 7,
+          "randomDraws": [
+            [
+              31,
+              1719929641
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": -558029080,
+          "levelDraws": [],
+          "nextLevel": -481854148,
+          "gates": [
+            {
+              "draws": [],
+              "next": -462875602
+            },
+            {
+              "draws": [],
+              "next": -125496447
+            },
+            {
+              "draws": [],
+              "next": -125881196
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            -14.5,
+            61.0,
+            0.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": [
+              [
+                0.0,
+                61.0,
+                0.0
+              ],
+              [
+                -1.0,
+                61.0,
+                0.0
+              ],
+              [
+                -2.0,
+                61.0,
+                0.0
+              ],
+              [
+                -3.0,
+                61.0,
+                0.0
+              ],
+              [
+                -4.0,
+                61.0,
+                1.0
+              ],
+              [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            ],
+            "next": 1,
+            "reached": true,
+            "done": false,
+            "target": [
+              -5.0,
+              61.0,
+              1.0
+            ]
+          },
+          "move": {
+            "operation": "MOVE_TO",
+            "wanted": [
+              -0.5,
+              61.0,
+              0.5
+            ],
+            "speed": 1.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            0.49541768052888807,
+            61.0,
+            0.5031241675374356
+          ],
+          "motion": [
+            -0.0016935432688844527,
+            -0.0784000015258789,
+            9.779120386675373E-4
+          ],
+          "rotation": [
+            60.0,
+            0.0,
+            60.0
+          ],
+          "bodyYaw": 60.0,
+          "onGround": true,
+          "ai": true,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 8,
+          "health": 10.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": null,
+          "brain": {
+            "activity": "idle",
+            "running": [
+              "2:core:0",
+              "4:core:0"
+            ],
+            "memories": {
+              "minecraft:mobs": {
+                "value": [
+                  2001
+                ],
+                "ttl": null
+              },
+              "minecraft:visible_mobs": {
+                "value": [
+                  2001
+                ],
+                "ttl": null
+              },
+              "minecraft:walk_target": {
+                "value": [
+                  -4.5,
+                  61.5,
+                  1.5,
+                  1.0,
+                  0
+                ],
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:attack_target": "absent",
+              "minecraft:breed_target": "absent",
+              "minecraft:path": {
+                "value": [
+                  [
+                    0.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -1.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -2.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -3.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -4.0,
+                    61.0,
+                    1.0
+                  ],
+                  [
+                    -5.0,
+                    61.0,
+                    1.0
+                  ]
+                ],
+                "ttl": null
+              },
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:nearest_attackable": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:tempting_player": "absent",
+              "minecraft:temptation_cooldown_ticks": "absent",
+              "minecraft:long_jump_cooling_down": {
+                "value": 121,
+                "ttl": null
+              },
+              "minecraft:long_jump_mid_jump": "absent",
+              "minecraft:is_in_water": "absent",
+              "minecraft:is_pregnant": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:unreachable_tongue_targets": "absent"
+            },
+            "activities": [
+              "core",
+              "idle"
+            ],
+            "walkTracker": {
+              "cell": [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            },
+            "pathState": {
+              "next": 1,
+              "reached": true,
+              "done": false,
+              "target": [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            }
+          },
+          "frog": {
+            "id": 2000,
+            "uuid": "b813e34b-9cdb-4b53-8a39-94e226e486b1",
+            "variant": "minecraft:temperate",
+            "age": 0,
+            "inLove": 0,
+            "pose": "STANDING",
+            "width": 0.5,
+            "height": 0.5,
+            "discardFriction": false,
+            "inWater": false,
+            "inLava": false,
+            "onGround": true,
+            "health": 10.0,
+            "leftHanded": false,
+            "followRange": 17.03218469695182,
+            "speed": 0.05984729,
+            "inputs": [
+              0.0,
+              0.0,
+              0.05984729155898094
+            ],
+            "tongueTargetId": null,
+            "tongueTarget": null
+          },
+          "actors": [],
+          "tick": 8,
+          "randomDraws": [
+            [
+              31,
+              1868469108
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": 286565135,
+          "levelDraws": [],
+          "nextLevel": -481854148,
+          "gates": [
+            {
+              "draws": [],
+              "next": -462875602
+            },
+            {
+              "draws": [],
+              "next": -125496447
+            },
+            {
+              "draws": [],
+              "next": -125881196
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            -14.5,
+            61.0,
+            0.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": [
+              [
+                0.0,
+                61.0,
+                0.0
+              ],
+              [
+                -1.0,
+                61.0,
+                0.0
+              ],
+              [
+                -2.0,
+                61.0,
+                0.0
+              ],
+              [
+                -3.0,
+                61.0,
+                0.0
+              ],
+              [
+                -4.0,
+                61.0,
+                1.0
+              ],
+              [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            ],
+            "next": 1,
+            "reached": true,
+            "done": false,
+            "target": [
+              -5.0,
+              61.0,
+              1.0
+            ]
+          },
+          "move": {
+            "operation": "MOVE_TO",
+            "wanted": [
+              -0.5,
+              61.0,
+              0.5
+            ],
+            "speed": 1.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            0.48945765400835134,
+            61.0,
+            0.5052935117691212
+          ],
+          "motion": [
+            -0.0032541748581940214,
+            -0.0784000015258789,
+            0.0011844620880786946
+          ],
+          "rotation": [
+            70.0,
+            0.0,
+            70.0
+          ],
+          "bodyYaw": 70.0,
+          "onGround": true,
+          "ai": true,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 9,
+          "health": 10.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": null,
+          "brain": {
+            "activity": "idle",
+            "running": [
+              "2:core:0",
+              "4:core:0"
+            ],
+            "memories": {
+              "minecraft:mobs": {
+                "value": [
+                  2001
+                ],
+                "ttl": null
+              },
+              "minecraft:visible_mobs": {
+                "value": [
+                  2001
+                ],
+                "ttl": null
+              },
+              "minecraft:walk_target": {
+                "value": [
+                  -4.5,
+                  61.5,
+                  1.5,
+                  1.0,
+                  0
+                ],
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:attack_target": "absent",
+              "minecraft:breed_target": "absent",
+              "minecraft:path": {
+                "value": [
+                  [
+                    0.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -1.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -2.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -3.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -4.0,
+                    61.0,
+                    1.0
+                  ],
+                  [
+                    -5.0,
+                    61.0,
+                    1.0
+                  ]
+                ],
+                "ttl": null
+              },
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:nearest_attackable": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:tempting_player": "absent",
+              "minecraft:temptation_cooldown_ticks": "absent",
+              "minecraft:long_jump_cooling_down": {
+                "value": 120,
+                "ttl": null
+              },
+              "minecraft:long_jump_mid_jump": "absent",
+              "minecraft:is_in_water": "absent",
+              "minecraft:is_pregnant": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:unreachable_tongue_targets": "absent"
+            },
+            "activities": [
+              "core",
+              "idle"
+            ],
+            "walkTracker": {
+              "cell": [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            },
+            "pathState": {
+              "next": 1,
+              "reached": true,
+              "done": false,
+              "target": [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            }
+          },
+          "frog": {
+            "id": 2000,
+            "uuid": "b813e34b-9cdb-4b53-8a39-94e226e486b1",
+            "variant": "minecraft:temperate",
+            "age": 0,
+            "inLove": 0,
+            "pose": "STANDING",
+            "width": 0.5,
+            "height": 0.5,
+            "discardFriction": false,
+            "inWater": false,
+            "inLava": false,
+            "onGround": true,
+            "health": 10.0,
+            "leftHanded": false,
+            "followRange": 17.03218469695182,
+            "speed": 0.07964014,
+            "inputs": [
+              0.0,
+              0.0,
+              0.07964014261960983
+            ],
+            "tongueTargetId": null,
+            "tongueTarget": null
+          },
+          "actors": [],
+          "tick": 9,
+          "randomDraws": [
+            [
+              31,
+              143282567
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": 325761495,
+          "levelDraws": [],
+          "nextLevel": -481854148,
+          "gates": [
+            {
+              "draws": [],
+              "next": -462875602
+            },
+            {
+              "draws": [],
+              "next": -125496447
+            },
+            {
+              "draws": [],
+              "next": -125881196
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            -14.5,
+            61.0,
+            0.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": [
+              [
+                0.0,
+                61.0,
+                0.0
+              ],
+              [
+                -1.0,
+                61.0,
+                0.0
+              ],
+              [
+                -2.0,
+                61.0,
+                0.0
+              ],
+              [
+                -3.0,
+                61.0,
+                0.0
+              ],
+              [
+                -4.0,
+                61.0,
+                1.0
+              ],
+              [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            ],
+            "next": 1,
+            "reached": true,
+            "done": false,
+            "target": [
+              -5.0,
+              61.0,
+              1.0
+            ]
+          },
+          "move": {
+            "operation": "MOVE_TO",
+            "wanted": [
+              -0.5,
+              61.0,
+              0.5
+            ],
+            "speed": 1.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            0.47647582012652234,
+            61.0,
+            0.5070092947671029
+          ],
+          "motion": [
+            -0.007088082122778007,
+            -0.0784000015258789,
+            9.36817625711841E-4
+          ],
+          "rotation": [
+            80.0,
+            0.0,
+            80.0
+          ],
+          "bodyYaw": 80.0,
+          "onGround": true,
+          "ai": true,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 10,
+          "health": 10.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": null,
+          "brain": {
+            "activity": "idle",
+            "running": [
+              "2:core:0",
+              "4:core:0"
+            ],
+            "memories": {
+              "minecraft:mobs": {
+                "value": [
+                  2001
+                ],
+                "ttl": null
+              },
+              "minecraft:visible_mobs": {
+                "value": [
+                  2001
+                ],
+                "ttl": null
+              },
+              "minecraft:walk_target": {
+                "value": [
+                  -4.5,
+                  61.5,
+                  1.5,
+                  1.0,
+                  0
+                ],
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:attack_target": "absent",
+              "minecraft:breed_target": "absent",
+              "minecraft:path": {
+                "value": [
+                  [
+                    0.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -1.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -2.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -3.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -4.0,
+                    61.0,
+                    1.0
+                  ],
+                  [
+                    -5.0,
+                    61.0,
+                    1.0
+                  ]
+                ],
+                "ttl": null
+              },
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:nearest_attackable": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:tempting_player": "absent",
+              "minecraft:temptation_cooldown_ticks": "absent",
+              "minecraft:long_jump_cooling_down": {
+                "value": 119,
+                "ttl": null
+              },
+              "minecraft:long_jump_mid_jump": "absent",
+              "minecraft:is_in_water": "absent",
+              "minecraft:is_pregnant": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:unreachable_tongue_targets": "absent"
+            },
+            "activities": [
+              "core",
+              "idle"
+            ],
+            "walkTracker": {
+              "cell": [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            },
+            "pathState": {
+              "next": 1,
+              "reached": true,
+              "done": false,
+              "target": [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            }
+          },
+          "frog": {
+            "id": 2000,
+            "uuid": "b813e34b-9cdb-4b53-8a39-94e226e486b1",
+            "variant": "minecraft:temperate",
+            "age": 0,
+            "inLove": 0,
+            "pose": "STANDING",
+            "width": 0.5,
+            "height": 0.5,
+            "discardFriction": false,
+            "inWater": false,
+            "inLava": false,
+            "onGround": true,
+            "health": 10.0,
+            "leftHanded": false,
+            "followRange": 17.03218469695182,
+            "speed": 0.099387206,
+            "inputs": [
+              0.0,
+              0.0,
+              0.09938720613718033
+            ],
+            "tongueTargetId": null,
+            "tongueTarget": null
+          },
+          "actors": [],
+          "tick": 10,
+          "randomDraws": [
+            [
+              31,
+              162880747
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": 667841053,
+          "levelDraws": [],
+          "nextLevel": -481854148,
+          "gates": [
+            {
+              "draws": [],
+              "next": -462875602
+            },
+            {
+              "draws": [],
+              "next": -125496447
+            },
+            {
+              "draws": [],
+              "next": -125881196
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            -14.5,
+            61.0,
+            0.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": [
+              [
+                0.0,
+                61.0,
+                0.0
+              ],
+              [
+                -1.0,
+                61.0,
+                0.0
+              ],
+              [
+                -2.0,
+                61.0,
+                0.0
+              ],
+              [
+                -3.0,
+                61.0,
+                0.0
+              ],
+              [
+                -4.0,
+                61.0,
+                1.0
+              ],
+              [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            ],
+            "next": 1,
+            "reached": true,
+            "done": false,
+            "target": [
+              -5.0,
+              61.0,
+              1.0
+            ]
+          },
+          "move": {
+            "operation": "MOVE_TO",
+            "wanted": [
+              -0.5,
+              61.0,
+              0.5
+            ],
+            "speed": 1.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            0.4593877377057211,
+            61.0,
+            0.5070092947671029
+          ],
+          "motion": [
+            -0.009330094085472416,
+            -0.0784000015258789,
+            6.686572791053386E-19
+          ],
+          "rotation": [
+            90.0,
+            0.0,
+            90.0
+          ],
+          "bodyYaw": 90.0,
+          "onGround": true,
+          "ai": true,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 11,
+          "health": 10.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": null,
+          "brain": {
+            "activity": "idle",
+            "running": [
+              "2:core:0",
+              "4:core:0"
+            ],
+            "memories": {
+              "minecraft:mobs": {
+                "value": [
+                  2001
+                ],
+                "ttl": null
+              },
+              "minecraft:visible_mobs": {
+                "value": [
+                  2001
+                ],
+                "ttl": null
+              },
+              "minecraft:walk_target": {
+                "value": [
+                  -4.5,
+                  61.5,
+                  1.5,
+                  1.0,
+                  0
+                ],
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:attack_target": "absent",
+              "minecraft:breed_target": "absent",
+              "minecraft:path": {
+                "value": [
+                  [
+                    0.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -1.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -2.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -3.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -4.0,
+                    61.0,
+                    1.0
+                  ],
+                  [
+                    -5.0,
+                    61.0,
+                    1.0
+                  ]
+                ],
+                "ttl": null
+              },
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:nearest_attackable": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:tempting_player": "absent",
+              "minecraft:temptation_cooldown_ticks": "absent",
+              "minecraft:long_jump_cooling_down": {
+                "value": 118,
+                "ttl": null
+              },
+              "minecraft:long_jump_mid_jump": "absent",
+              "minecraft:is_in_water": "absent",
+              "minecraft:is_pregnant": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:unreachable_tongue_targets": "absent"
+            },
+            "activities": [
+              "core",
+              "idle"
+            ],
+            "walkTracker": {
+              "cell": [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            },
+            "pathState": {
+              "next": 1,
+              "reached": true,
+              "done": false,
+              "target": [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            }
+          },
+          "frog": {
+            "id": 2000,
+            "uuid": "b813e34b-9cdb-4b53-8a39-94e226e486b1",
+            "variant": "minecraft:temperate",
+            "age": 0,
+            "inLove": 0,
+            "pose": "STANDING",
+            "width": 0.5,
+            "height": 0.5,
+            "discardFriction": false,
+            "inWater": false,
+            "inLava": false,
+            "onGround": true,
+            "health": 10.0,
+            "leftHanded": false,
+            "followRange": 17.03218469695182,
+            "speed": 0.1,
+            "inputs": [
+              0.0,
+              0.0,
+              0.10000000149011612
+            ],
+            "tongueTargetId": null,
+            "tongueTarget": null
+          },
+          "actors": [],
+          "tick": 11,
+          "randomDraws": [
+            [
+              31,
+              333920526
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": 714000345,
+          "levelDraws": [],
+          "nextLevel": -481854148,
+          "gates": [
+            {
+              "draws": [],
+              "next": -462875602
+            },
+            {
+              "draws": [],
+              "next": -125496447
+            },
+            {
+              "draws": [],
+              "next": -125881196
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            -14.5,
+            61.0,
+            0.5
+          ]
+        },
+        {
+          "goals": [],
+          "targetGoals": [],
+          "target": null,
+          "navigation": {
+            "nodes": [
+              [
+                0.0,
+                61.0,
+                0.0
+              ],
+              [
+                -1.0,
+                61.0,
+                0.0
+              ],
+              [
+                -2.0,
+                61.0,
+                0.0
+              ],
+              [
+                -3.0,
+                61.0,
+                0.0
+              ],
+              [
+                -4.0,
+                61.0,
+                1.0
+              ],
+              [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            ],
+            "next": 1,
+            "reached": true,
+            "done": false,
+            "target": [
+              -5.0,
+              61.0,
+              1.0
+            ]
+          },
+          "move": {
+            "operation": "MOVE_TO",
+            "wanted": [
+              -0.5,
+              61.0,
+              0.5
+            ],
+            "speed": 1.0
+          },
+          "look": {
+            "wanted": null,
+            "yawSpeed": 0.0,
+            "pitchSpeed": 0.0
+          },
+          "jumpRequested": false,
+          "jumping": false,
+          "position": [
+            0.4400579085629026,
+            61.0,
+            0.5069364313230394
+          ],
+          "motion": [
+            -0.01055408793786394,
+            -0.0784000015258789,
+            -3.978344507960524E-5
+          ],
+          "rotation": [
+            90.41864013671875,
+            0.0,
+            90.41864013671875
+          ],
+          "bodyYaw": 90.41864,
+          "onGround": true,
+          "ai": true,
+          "controller": null,
+          "passengers": 0,
+          "ambientTime": 12,
+          "health": 10.0,
+          "playerHealth": 20.0,
+          "arrows": 0,
+          "meleePathDelay": null,
+          "stillTimeout": null,
+          "brain": {
+            "activity": "idle",
+            "running": [
+              "2:core:0",
+              "4:core:0"
+            ],
+            "memories": {
+              "minecraft:mobs": {
+                "value": [
+                  2001
+                ],
+                "ttl": null
+              },
+              "minecraft:visible_mobs": {
+                "value": [
+                  2001
+                ],
+                "ttl": null
+              },
+              "minecraft:walk_target": {
+                "value": [
+                  -4.5,
+                  61.5,
+                  1.5,
+                  1.0,
+                  0
+                ],
+                "ttl": null
+              },
+              "minecraft:look_target": "absent",
+              "minecraft:attack_target": "absent",
+              "minecraft:breed_target": "absent",
+              "minecraft:path": {
+                "value": [
+                  [
+                    0.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -1.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -2.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -3.0,
+                    61.0,
+                    0.0
+                  ],
+                  [
+                    -4.0,
+                    61.0,
+                    1.0
+                  ],
+                  [
+                    -5.0,
+                    61.0,
+                    1.0
+                  ]
+                ],
+                "ttl": null
+              },
+              "minecraft:hurt_by": "absent",
+              "minecraft:hurt_by_entity": "absent",
+              "minecraft:nearest_attackable": "absent",
+              "minecraft:cant_reach_walk_target_since": "absent",
+              "minecraft:tempting_player": "absent",
+              "minecraft:temptation_cooldown_ticks": "absent",
+              "minecraft:long_jump_cooling_down": {
+                "value": 117,
+                "ttl": null
+              },
+              "minecraft:long_jump_mid_jump": "absent",
+              "minecraft:is_in_water": "absent",
+              "minecraft:is_pregnant": "absent",
+              "minecraft:is_panicking": "absent",
+              "minecraft:unreachable_tongue_targets": "absent"
+            },
+            "activities": [
+              "core",
+              "idle"
+            ],
+            "walkTracker": {
+              "cell": [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            },
+            "pathState": {
+              "next": 1,
+              "reached": true,
+              "done": false,
+              "target": [
+                -5.0,
+                61.0,
+                1.0
+              ]
+            }
+          },
+          "frog": {
+            "id": 2000,
+            "uuid": "b813e34b-9cdb-4b53-8a39-94e226e486b1",
+            "variant": "minecraft:temperate",
+            "age": 0,
+            "inLove": 0,
+            "pose": "STANDING",
+            "width": 0.5,
+            "height": 0.5,
+            "discardFriction": false,
+            "inWater": false,
+            "inLava": false,
+            "onGround": true,
+            "health": 10.0,
+            "leftHanded": false,
+            "followRange": 17.03218469695182,
+            "speed": 0.1,
+            "inputs": [
+              0.0,
+              0.0,
+              0.10000000149011612
+            ],
+            "tongueTargetId": null,
+            "tongueTarget": null
+          },
+          "actors": [],
+          "tick": 12,
+          "randomDraws": [
+            [
+              31,
+              357000172
+            ]
+          ],
+          "actionDraws": 0,
+          "nextRandom": -1951887766,
+          "levelDraws": [],
+          "nextLevel": -481854148,
+          "gates": [
+            {
+              "draws": [],
+              "next": -462875602
+            },
+            {
+              "draws": [],
+              "next": -125496447
+            },
+            {
+              "draws": [],
+              "next": -125881196
+            }
+          ],
+          "soundRandomDraws": [],
+          "soundStepDraws": [],
+          "sounds": [],
+          "born": [],
+          "events": [],
+          "playerPosition": [
+            -14.5,
+            61.0,
+            0.5
+          ]
+        }
+      ]
+    }
+  ],
+  "version": "26.3",
+  "jarSha256": "A362163EEC5D1612D520772BC16E5B39C09E3B234FDC045F56BF544284EE8AE6"
+}

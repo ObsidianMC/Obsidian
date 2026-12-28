@@ -43,6 +43,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
+import net.minecraft.world.entity.animal.frog.Frog;
 import net.minecraft.world.entity.animal.goat.Goat;
 import net.minecraft.world.entity.animal.happyghast.HappyGhast;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -1041,6 +1042,10 @@ public final class MobAiTickFixtures {
                 case Number number -> new com.google.gson.JsonPrimitive(number);
                 case Vec3 point -> vector(point.x, point.y, point.z);
                 case Entity entity -> new com.google.gson.JsonPrimitive(entity.getId());
+                case UUID uuid -> new com.google.gson.JsonPrimitive(uuid.toString());
+                case net.minecraft.util.Unit ignored -> new JsonObject();
+                case net.minecraft.world.entity.ai.memory.NearestVisibleLivingEntities snapshot ->
+                    value(snapshot.nearbyEntities());
                 case java.util.Collection<?> collection -> {
                     var elements = new JsonArray();
                     for (var element : collection) {
@@ -1142,6 +1147,16 @@ public final class MobAiTickFixtures {
                 MemoryModuleType.LONG_JUMP_COOLDOWN_TICKS, MemoryModuleType.LONG_JUMP_MID_JUMP,
                 MemoryModuleType.RAM_COOLDOWN_TICKS, MemoryModuleType.RAM_TARGET)).toList();
 
+        private static final java.util.List<MemoryModuleType<?>> FROG_OBSERVED = java.util.List.of(
+            MemoryModuleType.NEAREST_LIVING_ENTITIES, MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES,
+            MemoryModuleType.WALK_TARGET, MemoryModuleType.LOOK_TARGET, MemoryModuleType.ATTACK_TARGET,
+            MemoryModuleType.BREED_TARGET, MemoryModuleType.PATH, MemoryModuleType.HURT_BY,
+            MemoryModuleType.HURT_BY_ENTITY, MemoryModuleType.NEAREST_ATTACKABLE,
+            MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE, MemoryModuleType.TEMPTING_PLAYER,
+            MemoryModuleType.TEMPTATION_COOLDOWN_TICKS, MemoryModuleType.LONG_JUMP_COOLDOWN_TICKS,
+            MemoryModuleType.LONG_JUMP_MID_JUMP, MemoryModuleType.IS_IN_WATER, MemoryModuleType.IS_PREGNANT,
+            MemoryModuleType.IS_PANICKING, MemoryModuleType.UNREACHABLE_TONGUE_TARGETS);
+
         static void capture(ServerLevel level, JsonObject root, JsonObject input) {
             if (!input.has("longJumpShuffleSeed")) {
                 capture(level, root, input, null);
@@ -1179,6 +1194,9 @@ public final class MobAiTickFixtures {
 
             var random = new TickRandom(input.get("seed").getAsLong());
             var mob = create(level, input.get("mob").getAsString(), root.get("entityId").getAsInt(), random);
+            if (mob instanceof Frog frog) {
+                input.add("constructedFrog", observeFrog(frog));
+            }
             var goatDetails = mob instanceof Goat
                 && input.has("observeGoatDetails") && input.get("observeGoatDetails").getAsBoolean();
             input.add("constructionDraws", random.draws);
@@ -1191,6 +1209,11 @@ public final class MobAiTickFixtures {
             if (mob instanceof Goat goat) {
                 input.add("spawnGoat", observeGoat(goat, goatDetails));
                 input.add("spawnBrain", BrainMobTicks.observeBrain(goat.getBrain(), GOAT_OBSERVED));
+            } else if (mob instanceof Frog frog) {
+                input.add("spawnFrog", observeFrog(frog));
+                input.add("spawnBrain", observeFrogBrain(frog));
+                input.addProperty("nextSpawnRandom", random.peek());
+                input.addProperty("nextSpawnLevel", levelRandom.peek());
             }
             var gates = seedGates(mob, input.get("gateSeed").getAsLong());
 
@@ -1376,6 +1399,9 @@ public final class MobAiTickFixtures {
                 } else if (mob instanceof Goat goat) {
                     row.add("brain", BrainMobTicks.observeBrain(goat.getBrain(), GOAT_OBSERVED));
                     row.add("goat", observeGoat(goat, goatDetails));
+                } else if (mob instanceof Frog frog) {
+                    row.add("brain", observeFrogBrain(frog));
+                    row.add("frog", observeFrog(frog));
                 } else if (mob instanceof net.minecraft.world.entity.animal.nautilus.AbstractNautilus nautilus) {
                     row.add("brain", observeNautilusBrain(nautilus));
                     row.add("nautilus", observeNautilus(nautilus, actors, players, listener));
@@ -2101,6 +2127,69 @@ public final class MobAiTickFixtures {
             }
             row.add("players", playerRows);
             row.add("broadcastOrder", listener.order);
+            return row;
+        }
+
+        private static JsonObject observeFrog(Frog frog) {
+            var row = new JsonObject();
+            row.addProperty("id", frog.getId());
+            row.addProperty("uuid", frog.getUUID().toString());
+            row.addProperty("variant", frog.getVariant().unwrapKey().orElseThrow().identifier().toString());
+            row.addProperty("age", frog.getAge());
+            row.addProperty("inLove", (Number)get(frog, "inLove"));
+            row.addProperty("pose", frog.getPose().name());
+            row.addProperty("width", frog.getBbWidth());
+            row.addProperty("height", frog.getBbHeight());
+            row.addProperty("discardFriction", frog.shouldDiscardFriction());
+            row.addProperty("inWater", frog.isInWater());
+            row.addProperty("inLava", frog.isInLava());
+            row.addProperty("onGround", frog.onGround());
+            row.addProperty("health", frog.getHealth());
+            row.addProperty("leftHanded", frog.isLeftHanded());
+            row.addProperty("followRange", frog.getAttributeValue(Attributes.FOLLOW_RANGE));
+            row.addProperty("speed", frog.getSpeed());
+            row.add("inputs", vector(frog.xxa, frog.yya, frog.zza));
+
+            @SuppressWarnings("unchecked")
+            var accessor = (net.minecraft.network.syncher.EntityDataAccessor<java.util.OptionalInt>)
+                staticField(Frog.class, "DATA_TONGUE_TARGET_ID");
+            var rawId = frog.getEntityData().get(accessor);
+            row.addProperty("tongueTargetId", rawId.isPresent() ? Integer.valueOf(rawId.getAsInt()) : null);
+            row.addProperty("tongueTarget", frog.getTongueTarget().map(Entity::getId).orElse(null));
+            return row;
+        }
+
+        private static JsonObject observeFrogBrain(Frog frog) {
+            var brain = frog.getBrain();
+            var row = BrainMobTicks.observeBrain(brain, FROG_OBSERVED);
+            var activities = new JsonArray();
+            brain.getActiveActivities().stream().map(net.minecraft.world.entity.schedule.Activity::getName)
+                .sorted().forEach(activities::add);
+            row.add("activities", activities);
+
+            brain.getMemory(MemoryModuleType.WALK_TARGET).ifPresent(walk ->
+                row.add("walkTracker", observeFrogTracker(walk.getTarget())));
+            brain.getMemory(MemoryModuleType.LOOK_TARGET).ifPresent(look ->
+                row.add("lookTracker", observeFrogTracker(look)));
+            brain.getMemory(MemoryModuleType.PATH).ifPresent(path -> {
+                var state = new JsonObject();
+                state.addProperty("next", path.getNextNodeIndex());
+                state.addProperty("reached", path.canReach());
+                state.addProperty("done", path.isDone());
+                var target = path.getTarget();
+                state.add("target", vector(target.getX(), target.getY(), target.getZ()));
+                row.add("pathState", state);
+            });
+            return row;
+        }
+
+        private static JsonObject observeFrogTracker(net.minecraft.world.entity.ai.behavior.PositionTracker tracker) {
+            var row = new JsonObject();
+            var cell = tracker.currentBlockPosition();
+            row.add("cell", vector(cell.getX(), cell.getY(), cell.getZ()));
+            if (tracker instanceof net.minecraft.world.entity.ai.behavior.EntityTracker entityTracker) {
+                row.addProperty("entityId", entityTracker.getEntity().getId());
+            }
             return row;
         }
 
