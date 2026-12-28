@@ -767,6 +767,9 @@ internal sealed class AnimalMakeLoveBehavior(
 {
     private long spawnChildAt;
 
+    /// <summary>The game time from which the pair may have its child; 0 once it's over.</summary>
+    internal long SpawnChildAt => this.spawnChildAt;
+
     protected override bool CanStart(in BrainContext context) =>
         context.Mob is Animal { LoveTicks: > 0 } animal && this.FindPartner(context, animal) is not null;
 

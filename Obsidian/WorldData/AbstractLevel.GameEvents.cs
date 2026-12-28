@@ -112,7 +112,11 @@ public abstract partial class AbstractLevel
         var vibration = new MobVibration(kind, position, source, owner, affectedBlock);
         this.GameEventQueued?.Invoke(vibration);
         mobGameEvents.Enqueue((vibration, this.Fluids.Clock.GameTime));
-        if (kind == MobGameEvent.NoteBlockPlay && ValidVibration(vibration))
+
+        // Allays hear jukeboxes and note blocks as they're emitted, not when the queue is dispatched.
+        if (kind is MobGameEvent.JukeboxPlay or MobGameEvent.JukeboxStop)
+            NotifyJukeboxListeners(vibration);
+        else if (kind == MobGameEvent.NoteBlockPlay && ValidVibration(vibration))
             OfferNoteToAllays(vibration);
     }
 
@@ -235,11 +239,9 @@ public abstract partial class AbstractLevel
 
     private void DispatchGameEvent(MobVibration vibration, long emittedAt)
     {
+        // Jukebox events aren't vibrations: only allays hear them, and they did when the event was emitted.
         if (vibration.Kind is MobGameEvent.JukeboxPlay or MobGameEvent.JukeboxStop)
-        {
-            NotifyJukeboxListeners(vibration);
             return;
-        }
 
         if (!ValidVibration(vibration))
             return;
@@ -248,15 +250,31 @@ public abstract partial class AbstractLevel
         OfferToSculk(vibration, emittedAt);
     }
 
+    // Vanilla's notification radius for both jukebox events.
+    private const int JukeboxHearingRange = 10;
+
     private void NotifyJukeboxListeners(MobVibration vibration)
     {
-        // Filtered before the query sorts its matches: most entities near a jukebox aren't allays.
-        var allays = GetNonPlayerEntitiesInRange(vibration.Position, 10, static entity => entity is Allay)
+        // Filtered before the query sorts its matches: most entities near a jukebox aren't allays. The query measures
+        // to their feet, so it reaches past the range for those whose listener is still inside it.
+        var allays = GetNonPlayerEntitiesInRange(
+                vibration.Position,
+                JukeboxHearingRange + 2,
+                static entity => entity is Allay)
             .Cast<Allay>();
         var jukebox = (Vector)vibration.Position.Floor();
         foreach (var allay in allays)
-            allay.ReceiveJukeboxEvent(jukebox, vibration.Kind == MobGameEvent.JukeboxPlay);
+        {
+            var listener = (Vector)AllayNoteListener.PositionOf(allay).Floor();
+            if (IsWithinHearing(jukebox, listener, JukeboxHearingRange))
+                allay.ReceiveJukeboxEvent(jukebox, vibration.Kind == MobGameEvent.JukeboxPlay);
+        }
     }
+
+    // Vanilla's listener registry measures between the blocks the event and the listener are in, which decides who
+    // hears an event at the edge of its range.
+    private static bool IsWithinHearing(Vector source, Vector listener, int range) =>
+        ((VectorD)listener - source).MagnitudeSquared() <= range * range;
 
     private void OfferNoteToAllays(MobVibration vibration)
     {
@@ -269,7 +287,7 @@ public abstract partial class AbstractLevel
         {
             var receiver = AllayNoteListener.PositionOf(allay);
             var cell = (Vector)receiver.Floor();
-            if (((VectorD)cell - origin).MagnitudeSquared() > range * range
+            if (!IsWithinHearing(origin, cell, range)
                 || GetLoadedChunk(cell.X >> 4, cell.Z >> 4) is null
                 || !allay.AcceptsNoteAt(origin)
                 || WoolOccludes(vibration.Position, (VectorD)cell + new VectorD(0.5, 0.5, 0.5)))

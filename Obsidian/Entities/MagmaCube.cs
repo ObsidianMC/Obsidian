@@ -22,13 +22,6 @@ public sealed partial class MagmaCube : Slime
     internal override int JumpDelayMultiplier => 4;
     internal override float JumpPower => 0.42f + Size * 0.1f;
     protected override Slime CreateSplitChild() => new MagmaCube { Level = Level, MobBitMask = MobBitMask };
-    protected override void DropSmallLoot() { }
-    protected override async ValueTask OnDeathAsync(IEntity source)
-    {
-        if (Size > 1)
-            DropItem(ItemsRegistry.MagmaCream, Random.Next(2));
-        await base.OnDeathAsync(source);
-    }
     protected override VectorD Travel()
     {
         if (InLava && JumpControl.Consume())

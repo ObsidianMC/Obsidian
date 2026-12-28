@@ -268,7 +268,12 @@ public partial class ItemEntity : Entity
         this.UpdateFluidContact(firstTick: this.ticksExisted == 1);
         var next = EntityMovement.MoveItem(this, this.terrain, this.ticksExisted);
         if (Level is AbstractLevel level && !level.TryMoveEntity(this, Position, next))
+        {
+            // An item that can't move, as when the region it's heading into is missing, still runs out its lifetime.
+            await this.AgeAsync();
             return;
+        }
+
         if (next != Position)
             await UpdateAsync(next, MovementFlags);
 
@@ -282,6 +287,12 @@ public partial class ItemEntity : Entity
             await this.MergeWithNeighboursAsync();
 
         // A merge transfers the younger age before the item running this tick increments its own age.
+        await this.AgeAsync();
+    }
+
+    /// <summary>Ages the item by a tick, unless its lifetime is infinite, and removes it once that's over.</summary>
+    private async ValueTask AgeAsync()
+    {
         if (age != InfiniteLifetime)
             age++;
         if (age >= 6000 && !this.Removed)
@@ -429,8 +440,14 @@ public partial class ItemEntity : Entity
     internal Taken? TryTake(ILevel level, ItemStack expected, ItemStack transfer)
     {
         using var ownership = this.EnterOwningLevel(out var owner);
-        if (owner != level || this.Removed || !this.CanPickup || !this.IsMemberOf(level) || !ReferenceEquals(this.Item, expected))
+        if (owner != level
+            || this.Removed
+            || !this.CanPickup
+            || !this.IsMemberOf(level)
+            || !ReferenceEquals(this.Item, expected))
+        {
             return null;
+        }
 
         var amount = Math.Min(transfer.Count, expected.Count);
         if (amount <= 0)

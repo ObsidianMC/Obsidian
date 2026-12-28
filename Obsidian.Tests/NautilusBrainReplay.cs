@@ -170,10 +170,6 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
     // played.
     private static readonly Exclusion SoundRange = new("mob sound range", "docs/known-gaps/camels.md");
 
-    // A vanilla mob turns to the dying pose as it dies; Obsidian's keeps its pose. The pose of an actor dead in both is
-    // left out.
-    private static readonly Exclusion DyingPose = new("dying pose", "docs/known-gaps/zoglins.md");
-
     // Obsidian's fish rolls its bone meal from its own random as it dies; vanilla's loot doesn't draw from the fish's,
     // which stays one draw behind. A dead fish's random continuation is left out while vanilla's next draw is the last
     // one Obsidian made, so any other difference in what a dying fish draws still shows.
@@ -201,7 +197,6 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
     [
         StepSounds,
         SoundRange,
-        DyingPose,
         FishLootDraw,
         DeathOrder,
         ActorSpawnDraws,
@@ -648,7 +643,7 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
             return born;
         }
 
-        // The dying pose, fish loot draw and death order exclusions, for actors dead in both.
+        // The fish loot draw and death order exclusions, for actors dead in both.
         private void DropDeadActorState(JsonObject expected)
         {
             var rows = expected["actors"]!.AsArray();
@@ -659,7 +654,6 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
                 if (row["pose"]!.GetValue<string>() != "DYING" || actor.Health > 0)
                     continue;
 
-                row["pose"] = actor.Pose.ToString().ToUpperInvariant();
                 if (actor is Fish
                     && this.actorRandoms[index].Draws[^1] is { Bits: 24 } draw
                     && IsNextDraw(row["nextRandom"]!.GetValue<int>(), draw))

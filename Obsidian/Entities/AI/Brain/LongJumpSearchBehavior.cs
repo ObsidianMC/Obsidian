@@ -40,6 +40,18 @@ internal class LongJumpSearchBehavior(
     /// <summary>Draws the next Fisher–Yates index from a stream independent of the mob and the level.</summary>
     internal Func<int, int> NextAngleSwap { get; set; } = Random.Shared.Next;
 
+    /// <summary>How many cells are still to be drawn.</summary>
+    internal int CandidateCount => this.candidates.Count;
+
+    /// <summary>How many more cells it may try.</summary>
+    internal int Attempts => this.attempts;
+
+    /// <summary>The chosen launch, or null while it still searches.</summary>
+    internal VectorD? Launch => this.launch;
+
+    /// <summary>The game time it jumps at, once it has a launch.</summary>
+    internal long LaunchAt => this.launchAt;
+
     protected override bool CanStart(in BrainContext context)
     {
         var mob = context.Mob;

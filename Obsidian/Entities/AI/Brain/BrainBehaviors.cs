@@ -54,7 +54,8 @@ internal abstract class TimedBehavior(
     int minDuration,
     int maxDuration) : BrainBehavior(name)
 {
-    private long endTime;
+    /// <summary>The last game time it may run at, set when it starts.</summary>
+    internal long EndTime { get; private set; }
 
     internal long EndTime => this.endTime;
 
@@ -67,14 +68,14 @@ internal abstract class TimedBehavior(
 
         this.IsRunning = true;
         var duration = minDuration + context.NextLevelInt(maxDuration + 1 - minDuration);
-        this.endTime = context.GameTime + duration;
+        this.EndTime = context.GameTime + duration;
         this.Start(context);
         return true;
     }
 
     public sealed override void TickOrStop(in BrainContext context)
     {
-        var timedOut = this.TimesOut && context.GameTime > this.endTime;
+        var timedOut = this.TimesOut && context.GameTime > this.EndTime;
         if (!timedOut && this.CanContinue(context))
             this.Tick(context);
         else

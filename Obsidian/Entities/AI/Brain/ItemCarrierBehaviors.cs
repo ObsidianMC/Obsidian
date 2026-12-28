@@ -1,5 +1,6 @@
 using Obsidian.API.AI;
 using Obsidian.Entities;
+using Obsidian.WorldData;
 
 namespace Obsidian.Entities.AI.Brain;
 
@@ -7,7 +8,8 @@ namespace Obsidian.Entities.AI.Brain;
 internal static class ItemCarrierBehaviors
 {
     /// <summary>
-    /// Walks to the nearest wanted item and looks at it, over any walk under way, unless it threw one lately.
+    /// Walks to the nearest wanted item and looks at it, over any walk under way, unless it threw one lately or the
+    /// item lies outside the world border.
     /// </summary>
     public static OneShotBehavior GoToWantedItem(float speed, double maxDistance) => new(
         "go_to_wanted_item",
@@ -18,6 +20,7 @@ internal static class ItemCarrierBehaviors
             if (context.Memories.Has(VanillaMemories.ItemPickupCooldownTicks)
                 || !context.Memories.TryGet(VanillaMemories.NearestVisibleWantedItem, out var item)
                 || (item.Position - mob.Position).MagnitudeSquared() >= maxDistance * maxDistance
+                || !DragonEggs.InsideBorder(context.Level, (Vector)item.Position.Floor())
                 || mob is not Allay { CarrierPicksUp: true })
             {
                 return false;

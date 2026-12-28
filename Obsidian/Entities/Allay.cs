@@ -13,6 +13,16 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:allay")]
 public sealed partial class Allay : PathfinderMob
 {
+    // The tags of Obsidian's own that saves from before the allay had a brain used.
+    private static readonly string[] legacyTags =
+    [
+        "ObsidianLikedPlayer",
+        "ObsidianCollected",
+        "ObsidianThrowCooldown",
+        "ObsidianNoteBlock",
+        "ObsidianNoteBlockTicks",
+    ];
+
     private long duplicationCooldown;
     private bool dancing;
     private Vector? jukebox;
@@ -43,16 +53,28 @@ public sealed partial class Allay : PathfinderMob
 
     internal void ReceiveJukeboxEvent(Vector point, bool playing)
     {
-        if (playing && (jukebox == null || jukebox == point))
-            jukebox = point;
-        else if (!playing && jukebox == point)
-            jukebox = null;
-        var next = jukebox != null;
-        if (dancing != next)
+        if (playing)
         {
-            dancing = next;
-            SynchronizeMetadata();
+            if (!dancing)
+            {
+                jukebox = point;
+                this.SetDancing(true);
+            }
+        }
+        else if (jukebox is null || jukebox == point)
+        {
+            jukebox = null;
+            this.SetDancing(false);
+        }
     }
+
+    private void SetDancing(bool value)
+    {
+        if (dancing == value || !AiEnabled || value && MemoryStore.Has(VanillaMemories.IsPanicking))
+            return;
+
+        dancing = value;
+        SynchronizeMetadata();
     }
 
     public Allay()
@@ -71,6 +93,9 @@ public sealed partial class Allay : PathfinderMob
     protected override bool UsesAi => true;
     internal override bool FlyingNavigation => true;
     internal override bool LevelsFlyingPitch => false;
+    internal override bool MayBePushed => true;
+    internal override bool IsPushable => Alive && !IsRemoved
+        && Level is AbstractLevel level && level.IsMobTicking(Position);
     protected override bool CanDespawn => false;
     protected override bool TakesFallDamage => false;
     protected override string? SoundName => "allay";
@@ -112,14 +137,19 @@ public sealed partial class Allay : PathfinderMob
         this.MemoryStore.Peek(VanillaMemories.LikedPlayer) is Guid liked && uuid == liked;
 
     /// <summary>Whether a stack is one it fetches: its held item, with the same potion, that it has room for.</summary>
-    internal bool WantsToPickUp(ItemStack stack)
+    internal bool WantsToPickUp(ItemStack stack) => this.RoomToPickUp(stack) > 0;
+
+    // How many of a stack it would take, or none of one it doesn't want. One call compares the stacks once, and a
+    // component a plugin wrote can take part in that.
+    private int RoomToPickUp(ItemStack stack)
     {
         var held = GetEquipment(EquipmentSlot.MainHand);
         return !held.IsAir
             && Level.LevelData.GetBooleanRule("mob_griefing")
             && held.Holder.Id == stack.Holder.Id
             && SamePotion(held, stack)
-            && RoomFor(stack) > 0;
+            ? RoomFor(stack)
+            : 0;
     }
 
     private static bool SamePotion(ItemStack first, ItemStack second) => Equals(
@@ -136,25 +166,34 @@ public sealed partial class Allay : PathfinderMob
     /// <summary>Throws up to a count of what it carries from just below its eyes toward a position.</summary>
     internal bool TryThrowCarried(int count, VectorD target)
     {
+        var direction = target - Position;
+        var length = direction.Magnitude;
+        var unit = length < 1.0E-5F ? VectorD.Zero : direction / length;
+        var motion = new VectorD(unit.X * 0.2F, unit.Y * 0.3F, unit.Z * 0.2F);
+        return this.TryLaunchCarried(count, motion, 0.2F);
+    }
+
+    private bool TryLaunchCarried(int count, VectorD motion, float eyeOffset)
+    {
         if (Carried.IsAir || Level is not AbstractLevel level)
             return false;
 
         var stack = new ItemStack(Carried, Math.Min(count, Carried.Count));
-        var direction = target - Position;
-        var length = direction.Magnitude;
-        var unit = length < 1.0E-5F ? VectorD.Zero : direction / length;
         var thrown = new ItemEntity
         {
             Level = level,
             EntityId = Server.GetNextEntityId(),
-            Position = new VectorD(Position.X, EyePosition.Y - 0.2F, Position.Z),
+            Position = new VectorD(Position.X, EyePosition.Y - eyeOffset, Position.Z),
             Item = stack,
-            Motion = new VectorD(unit.X * 0.2F, unit.Y * 0.3F, unit.Z * 0.2F),
+            Motion = motion,
             CanPickup = false,
             Thrower = Uuid,
         };
-        if (!level.TrySpawnEntity(thrown, hostOwned: true))
+        if (!level.TryAddEntity(thrown, hostOwned: true))
             return false;
+
+        // The spawn packet carries the throw, so clients see the item fly from its first tick.
+        thrown.SpawnEntity(new Velocity(motion.X, motion.Y, motion.Z));
 
         Carried.Count -= stack.Count;
         if (Carried.Count == 0)
@@ -166,21 +205,40 @@ public sealed partial class Allay : PathfinderMob
     {
         var level = Level;
         await base.TickAsync();
-        if (!CanGoOnIn(level))
+        if (!this.IsStillIn(level))
             return;
 
-        // Vanilla's carrier pickup, healing and duplication cooldown follow the mob's travel.
+        // Vanilla's carrier pickup, healing, duplication cooldown and note listener follow the mob's travel. None of
+        // them asks for AI, so they run for an allay without it too.
         await this.PickUpCarriedAsync();
-        if (!CanGoOnIn(level))
+        if (!this.IsStillIn(level))
             return;
 
         if (AiTick % 10 == 0)
             Health = Math.Min(GetAttributeValue("minecraft:generic.max_health"), Health + 1);
+        if (dancing && AiTick % 20 == 0 && this.ShouldStopDancing())
+        {
+            this.SetDancing(false);
+            jukebox = null;
+        }
+
         if (duplicationCooldown > 0 && --duplicationCooldown == 0)
             SynchronizeMetadata();
+
         if (level is AbstractLevel concrete)
             this.Notes.Tick(this, concrete);
+
+        if (MemoryStore.Has(VanillaMemories.IsPanicking))
+            this.SetDancing(false);
     }
+
+    // Whether it's alive and still in the level a step began in, after work a plugin may have run in. Unlike
+    // CanGoOnIn, it doesn't ask for AI.
+    private bool IsStillIn(ILevel level) => Alive
+        && !IsRemoved
+        && ReferenceEquals(Level, level)
+        && level is AbstractLevel resident
+        && ReferenceEquals(resident.FindEntity(Uuid), this);
 
     private async ValueTask PickUpCarriedAsync()
     {
@@ -197,12 +255,13 @@ public sealed partial class Allay : PathfinderMob
         foreach (var item in touched)
         {
             var stack = item.Item;
-            if (!WantsToPickUp(stack))
+            var room = this.RoomToPickUp(stack);
+            if (room <= 0)
                 continue;
 
             // Component copies can call plugins. Prepare the stack before the take locks the item.
-            var transfer = new ItemStack(stack, RoomFor(stack));
-            if (!CanGoOnIn(level))
+            var transfer = new ItemStack(stack, room);
+            if (!this.IsStillIn(level))
                 return;
             if (item.TryTake(level, stack, transfer) is not { } taken)
                 continue;
@@ -222,13 +281,14 @@ public sealed partial class Allay : PathfinderMob
             if (taken.Emptied)
             {
                 await item.RemoveAsync();
-                if (!CanGoOnIn(level))
+                if (!this.IsStillIn(level))
                     return;
             }
             else
                 item.SendItemUpdate();
         }
     }
+
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
     {
         var level = Level;
@@ -241,32 +301,47 @@ public sealed partial class Allay : PathfinderMob
         }
 
         var item = hand == InteractionHand.OffHand ? player.GetOffHandItem() : player.GetHeldItem();
-        if (dancing && duplicationCooldown == 0 && item is { Count: > 0, Holder.Id: ItemIds.AmethystShard })
+        var template = GetEquipment(EquipmentSlot.MainHand);
+        if (dancing
+            && duplicationCooldown == 0
+            && item is { Count: > 0 }
+            && TagsRegistry.Item.DuplicatesAllays.Entries.Contains(item.Holder.Id))
         {
-            await ConsumeInteractionItemAsync(player, hand);
-            var child = (Allay)Level.GetNewEntitySpawner().WithEntityType(Type!.Value).AtPosition(Position).Spawn();
-            duplicationCooldown = child.duplicationCooldown = 6000;
+            if (level is AbstractLevel world)
+                this.SpawnDuplicate(world);
+
             SendEntityEvent(18);
-            SynchronizeMetadata();
-            child.SynchronizeMetadata();
+            PlayInteractionSound("minecraft:block.amethyst_block.chime", player);
+            await ConsumeInteractionItemAsync(player, hand);
         }
-        else if (GetEquipment(EquipmentSlot.MainHand).IsAir && item is { Count: > 0 })
+        else if (template.IsAir && item is { Count: > 0 })
         {
             SetEquipment(EquipmentSlot.MainHand, new ItemStack(item, 1));
             MemoryStore.Set(VanillaMemories.LikedPlayer, player.Uuid);
             PersistenceRequired = true;
             await ConsumeInteractionItemAsync(player, hand);
-            if (CanGoOnIn(level) && player.Level == level && ReferenceEquals(level.FindEntity(player.Uuid), player))
+            if (this.IsStillIn(level)
+                && player.Level == level
+                && ReferenceEquals(level.FindEntity(player.Uuid), player))
+            {
                 PlayInteractionSound("minecraft:entity.allay.item_given", player);
+            }
         }
-        else if (!GetEquipment(EquipmentSlot.MainHand).IsAir && (item == null || item.IsAir))
+        else if (hand == InteractionHand.MainHand && !template.IsAir && item.IsNullOrAir())
         {
-            DropItem(GetEquipment(EquipmentSlot.MainHand));
-            if (!Carried.IsAir)
-                DropItem(Carried);
             SetEquipment(EquipmentSlot.MainHand, ItemStack.Air);
-            Carried = ItemStack.Air;
+            PlayInteractionSound("minecraft:entity.allay.item_taken", player);
+            this.SwingForUse(hand, template, includeSelf: false);
+
+            // Returning the template tosses the collected stack straight down from the generic throw height.
+            this.TryLaunchCarried(Carried.Count, VectorD.Zero, 0.3F);
             MemoryStore.Erase(VanillaMemories.LikedPlayer);
+            var slots = PlayerBase.AddToInventory(player.Inventory, player.CurrentHeldItemSlot, template,
+                player.GameMode == GameMode.Creative);
+            foreach (var slot in slots)
+            {
+                await player.SendInventorySlotAsync(slot);
+            }
         }
         else
         {
@@ -293,16 +368,38 @@ public sealed partial class Allay : PathfinderMob
         }, player.EntityId);
     }
 
-    protected override ValueTask TickMobAsync()
+    private void SpawnDuplicate(AbstractLevel level)
     {
-        if (AiTick % 20 == 0 && jukebox is { } music)
+        var child = new Allay
         {
-            var center = (VectorD)music + new VectorD(0.5, 0.5, 0.5);
-            if ((center - Position).MagnitudeSquared() > 100 || Terrain.GetBlock(music)?.RegistryId != BlockIds.Jukebox)
-                ReceiveJukeboxEvent(music, false);
-        }
-        return default;
+            Level = level,
+            EntityId = Server.GetNextEntityId(),
+            Position = Position,
+            PersistenceRequired = true,
+            duplicationCooldown = 6000,
+        };
+        child.Yaw = child.Random.NextSingle() * MathF.Tau;
+        child.LookControl.HeadYaw = child.Yaw;
+
+        // Breeding creates the child at the parent's feet without spawn finalization or level-random draws.
+        child.InitializeAi(finalizeSpawn: false);
+
+        // Vanilla starts the parent's cooldown before it adds the child, so a child that can't spawn costs it too.
+        duplicationCooldown = 6000;
+        SynchronizeMetadata();
+        level.TrySpawnEntity(child, hostOwned: true);
     }
+
+    private bool ShouldStopDancing()
+    {
+        if (jukebox is not Vector music)
+            return true;
+
+        var center = (VectorD)music + new VectorD(0.5, 0.5, 0.5);
+        return (center - Position).MagnitudeSquared() >= 100
+            || Terrain.GetBlock(music)?.RegistryId != BlockIds.Jukebox;
+    }
+
     protected override ValueTask OnDeathAsync(IEntity source)
     {
         if (!GetEquipment(EquipmentSlot.MainHand).IsAir)
@@ -321,21 +418,71 @@ public sealed partial class Allay : PathfinderMob
         writer.WriteBoolean(duplicationCooldown == 0);
     }
 
+    internal override void WriteNbt(NbtCompound tag)
+    {
+        base.WriteNbt(tag);
+        tag.Set(new NbtTag<bool>("CanPickUpLoot", CarrierPicksUp));
+    }
+
     protected override void WriteAdditionalSave(INbtWriter writer)
     {
         writer.WriteLong("DuplicationCooldown", duplicationCooldown);
+
+        var inventory = new NbtList(Carried.IsAir ? NbtTagType.End : NbtTagType.Compound, "Inventory");
         if (!Carried.IsAir)
-            writer.WriteTag(Carried.ToNbt("ObsidianCollected"));
+            inventory.Add(Carried.ToNbt());
+
+        writer.WriteTag(inventory);
+        writer.WriteTag(this.Notes.Save());
+
+        var equipment = new NbtCompound("equipment");
+        foreach (var (slot, name) in SavedEquipmentSlots)
+        {
+            var stack = GetEquipment(slot);
+            if (!stack.IsAir)
+                equipment.Add(stack.ToNbt(name));
+        }
+
+        if (equipment.Count > 0)
+            writer.WriteTag(equipment);
     }
 
     protected override void ReadAdditionalSave(NbtCompound tag)
     {
-        duplicationCooldown = Math.Max(0, tag.TryGetNumber<long>("DuplicationCooldown", out var ticks) ? ticks : 0);
-        if (tag.TryGetTag<NbtArray<int>>("ObsidianLikedPlayer", out var owner) && owner.Count == 4)
-            ReadLegacyPlayer(EntityNbt.UuidFromInts(owner.GetArray()));
-        if (tag.TryGetTag<NbtCompound>("ObsidianCollected", out var item))
+        // The saved flag describes carrier pickup. The generic mob equipment pickup path stays disabled.
+        CanPickUpLoot = false;
+        duplicationCooldown = Math.Max(0, tag.TryGetNumber<int>("DuplicationCooldown", out var ticks) ? ticks : 0);
+
+        if (tag.TryGetTag<NbtList>("Inventory", out var inventory))
+        {
+            if (inventory.Count > 0 && inventory[0] is NbtCompound stack)
+                Carried = stack.ItemFromNbt() ?? ItemStack.Air;
+        }
+        else if (!tag.HasTag("Inventory") && tag.TryGetTag<NbtCompound>("ObsidianCollected", out var item))
+        {
             Carried = item.ItemFromNbt() ?? ItemStack.Air;
-        ReadLegacyCooldowns(tag);
+        }
+
+        if (tag.TryGetTag<NbtCompound>("listener", out var listener))
+            this.Notes.Load(listener);
+
+        var memories = tag.TryGetTag<NbtCompound>("Brain", out var brain)
+            && brain.TryGetTag<NbtCompound>("memories", out var savedMemories)
+            ? savedMemories
+            : null;
+        if (memories?.HasTag(VanillaMemories.LikedPlayer.Identifier) != true
+            && tag.TryGetTag<NbtArray<int>>("ObsidianLikedPlayer", out var owner)
+            && owner.Count == 4)
+        {
+            ReadLegacyPlayer(EntityNbt.UuidFromInts(owner.GetArray()));
+        }
+
+        ReadLegacyCooldowns(tag, memories);
+
+        // Those tags are consumed, so a later save doesn't bring them back: dropped from the tags the entity save
+        // carries over, and known to Mob.Persistence's saveFields, so its unknown-tag copy skips them too.
+        foreach (var name in legacyTags)
+            UnmodeledData.Remove(name);
     }
 
     // Saves from before the allay had a brain kept these in tags of their own. The brain's saved memories win.
@@ -345,27 +492,31 @@ public sealed partial class Allay : PathfinderMob
             MemoryStore.Set(VanillaMemories.LikedPlayer, player);
     }
 
-    private void ReadLegacyCooldowns(NbtCompound tag)
+    private void ReadLegacyCooldowns(NbtCompound tag, NbtCompound? memories)
     {
         if (tag.TryGetNumber<int>("ObsidianThrowCooldown", out var throwing)
             && throwing > 0
-            && !MemoryStore.Has(VanillaMemories.ItemPickupCooldownTicks))
+            && memories?.HasTag(VanillaMemories.ItemPickupCooldownTicks.Identifier) != true)
         {
             MemoryStore.Set(VanillaMemories.ItemPickupCooldownTicks, Math.Min(throwing, 60));
         }
 
         if (tag.TryGetNumber<int>("ObsidianNoteBlockTicks", out var ticks)
             && ticks > 0
-            && !MemoryStore.Has(VanillaMemories.LikedNoteblock)
             && tag.TryGetTag<NbtArray<int>>("ObsidianNoteBlock", out var note)
             && note.Count == 3)
         {
-            var point = note.GetArray();
-            var position = new Vector(point[0], point[1], point[2]);
-            MemoryStore.Set(
-                VanillaMemories.LikedNoteblock,
-                new GlobalPos { Dimension = Level.DimensionName, Pos = position });
-            MemoryStore.Set(VanillaMemories.LikedNoteblockCooldownTicks, Math.Min(ticks, 600));
+            if (memories?.HasTag(VanillaMemories.LikedNoteblock.Identifier) != true)
+            {
+                var point = note.GetArray();
+                var position = new Vector(point[0], point[1], point[2]);
+                MemoryStore.Set(
+                    VanillaMemories.LikedNoteblock,
+                    new GlobalPos { Dimension = Level.DimensionName, Pos = position });
+            }
+
+            if (memories?.HasTag(VanillaMemories.LikedNoteblockCooldownTicks.Identifier) != true)
+                MemoryStore.Set(VanillaMemories.LikedNoteblockCooldownTicks, Math.Min(ticks, 600));
         }
     }
 }

@@ -2,6 +2,7 @@ using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
+using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
@@ -150,7 +151,22 @@ internal static class AllayAi
                 return default;
 
             if (context.GameTime % 7 == 0 && context.Level.GrowthRandom.NextDouble() < 0.9)
-                allay.PlaySound("minecraft:entity.allay.item_thrown", 1, ThrowPitches[context.NextLevelInt(ThrowPitches.Length)]);
+            {
+                // Vanilla plays it through the level, so a silent allay's throw is heard too. It's queued like the
+                // allay's other sounds, so they reach a client in the order they were made.
+                var level = context.Level;
+                var pitch = ThrowPitches[context.NextLevelInt(ThrowPitches.Length)];
+                level.PacketBroadcaster.QueuePacketToLevelInRange(level, allay.Position, new SoundEntityPacket
+                {
+                    SoundLocation = "minecraft:entity.allay.item_thrown",
+                    EntityId = allay.EntityId,
+                    Category = SoundCategory.Neutral,
+                    Volume = 1,
+                    Pitch = pitch,
+                    Seed = level.NextSoundSeed(),
+                });
+            }
+
             context.Memories.Set(VanillaMemories.ItemPickupCooldownTicks, PickupCooldownTicks);
             return default;
         });

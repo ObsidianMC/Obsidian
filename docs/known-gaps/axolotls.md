@@ -12,7 +12,7 @@ dries out.
 
 `AxolotlBrainReplay` replays 20 captures (`axolotl_ticks.json`) and matches every field of every tick except what its
 named exclusions leave out: step sounds ([mob step sounds](mob-step-sounds.md)), sounds beyond vanilla's hearing range
-([camels](camels.md)), a dead mob's pose ([zoglins](zoglins.md)), the order of a death's event and sound
+([camels](camels.md)), the order of a death's event and sound
 ([creakings](creakings.md)), and these, which are other mobs' own behaviour:
 
 - **Fish and drowned spawn and start differently.** Vanilla finalizes them from the level's random; Obsidian's draw from

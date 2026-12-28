@@ -45,6 +45,7 @@ public static partial class LootTableJson
             "minecraft:match_block" => StatePredicate(json.Clone()),
             "minecraft:location_check" => LocationPredicate(json.Clone()),
             "minecraft:entity_properties" => EntityPredicate(json.Clone()),
+            "minecraft:damage_source_properties" => DamageSourcePredicate(json.Clone()),
             "minecraft:killed_by_player" => new PredicateCondition(context => context.LastDamagePlayer is not null),
             "minecraft:random_chance_with_enchanted_bonus" => EnchantedChance(json),
             _ => throw new InvalidDataException($"Unsupported loot condition {type}.")
@@ -243,6 +244,27 @@ public static partial class LootTableJson
         }, predicate, context));
     }
 
+    private static ILootCondition DamageSourcePredicate(JsonElement json)
+    {
+        JsonElement sourceEntity = default;
+        if (json.TryGetProperty("predicate", out var predicate))
+        {
+            foreach (var property in predicate.EnumerateObject())
+            {
+                if (property.Name != "source_entity")
+                    throw new InvalidDataException($"Unsupported damage source predicate {property.Name}.");
+
+                sourceEntity = property.Value;
+                ValidateEntityPredicate(sourceEntity);
+            }
+        }
+
+        return new PredicateCondition(context => context.HasDamageSource
+            && context.Origin is not null
+            && (sourceEntity.ValueKind == JsonValueKind.Undefined
+                || MatchesEntity(context.AttackingEntity, sourceEntity, context)));
+    }
+
     private static void ValidateEntityPredicate(JsonElement predicate)
     {
         foreach (var property in predicate.EnumerateObject())
@@ -281,6 +303,22 @@ public static partial class LootTableJson
                 case "minecraft:type_specific/fishing_hook":
                     ValidateTypeSpecific(property.Value);
                     break;
+                case "minecraft:type_specific/cube_mob":
+                    if (property.Value.EnumerateObject().Any(field => field.Name != "size"))
+                        throw new InvalidDataException("Cube mob predicates support only size.");
+
+                    break;
+                case "minecraft:components":
+                    foreach (var component in property.Value.EnumerateObject())
+                    {
+                        if (Qualify(component.Name) != "minecraft:frog/variant"
+                            || component.Value.ValueKind != JsonValueKind.String)
+                        {
+                            throw new InvalidDataException($"Unsupported entity component {component.Name}.");
+                        }
+                    }
+
+                    break;
                 case "minecraft:predicates":
                     if (property.Value.EnumerateObject().Any(value => value.Name != "minecraft:villager/variant"))
                         throw new InvalidDataException("Entity component predicates support only villager/variant.");
@@ -311,6 +349,24 @@ public static partial class LootTableJson
                 case "minecraft:type_specific/fishing_hook":
                     if (!MatchesTypeSpecific(entity, property.Value, context))
                         return false;
+
+                    break;
+                case "minecraft:type_specific/cube_mob":
+                    var size = context.EntityCubeSize?.Invoke(entity);
+                    if (size is null || (property.Value.TryGetProperty("size", out var range)
+                        && !MatchesRange(size.Value, range)))
+                    {
+                        return false;
+                    }
+
+                    break;
+                case "minecraft:components":
+                    foreach (var component in property.Value.EnumerateObject())
+                    {
+                        var variant = context.EntityFrogVariant?.Invoke(entity);
+                        if (variant != Qualify(component.Value.GetString()!))
+                            return false;
+                    }
 
                     break;
                 case "minecraft:vehicle":

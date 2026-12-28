@@ -22,8 +22,8 @@ are still Obsidian's own, or not covered by those captures:
   sits on its saddle, so a dying camel keeps its brain, walking and draws until it's removed (`AbstractHorse.java`
   `isImmobile`, `LivingEntity.java` `aiStep`). Obsidian's dead mob counts its death ticks and runs only the species'
   steps after the move (`Mob.AI.cs` `TickAsync`); it doesn't move, so a lethal hit's knockback doesn't slide it either.
-  Vanilla also drops the experience as the mob dies (`LivingEntity.dropAllDeathLoot`) and sets the dying pose
-  (`LivingEntity.die`); Obsidian drops it when the mob is removed and keeps the pose. So for a player-killed adult
+  Vanilla drops the experience as the mob dies (`LivingEntity.dropAllDeathLoot`); Obsidian drops it when the mob
+  is removed. For a player-killed adult
   horse with mob drops on, vanilla draws the experience reward before the rearing `nextInt(3)`
   (`LivingEntity.java:1515`, `AbstractHorse.java:322`), and Obsidian draws it at the removal, after the rearing draw
   (`Mob.AI.cs` `TickAsync`, `ApplyDamageAsync`). From the tick the camel dies, `CamelBrainReplay` compares only its
@@ -90,6 +90,6 @@ are still Obsidian's own, or not covered by those captures:
   camel husk, the husk's natural rider group, burning, a spawner's camel or step sounds (see
   [mob step sounds](mob-step-sounds.md)).
 
-**Where to start:** keep a dying horse's AI step, drop experience as a mob dies and set the dying pose; send mob sounds
+**Where to start:** keep a dying horse's AI step and drop experience as a mob dies; send mob sounds
 to the players vanilla's range reaches; set a dismounting player down where `DismountHelper` would; then make every
 mob pushable where entities tick, and recapture `mob_ai_ticks.json` with ticking chunks so its cases check the pushes.
