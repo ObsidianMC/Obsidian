@@ -50,8 +50,6 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         new("movement step sounds and events", "docs/known-gaps/mob-step-sounds.md");
     private static readonly Exclusion HurtSoundPacketOrigin =
         new("hurt sound packet origin", "docs/known-gaps/copper-golems.md#hurt-sound-packet-origin");
-    private static readonly Exclusion DoorBehavior =
-        new("core door behavior at priority 3", "docs/known-gaps/copper-golems.md#doors");
 
     private static readonly MemoryKey[] Observed =
     [
@@ -74,7 +72,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
     [Fact]
     public async Task ReplaysCapturedVanillaCopperGolemTicks()
     {
-        Exclusion[] exclusions = [StepSounds, HurtSoundPacketOrigin, DoorBehavior];
+        Exclusion[] exclusions = [StepSounds, HurtSoundPacketOrigin];
         var excluded = exclusions.Select(exclusion => $"{exclusion.Name} ({exclusion.Gap})");
         output.WriteLine($"Excluded: {string.Join(", ", excluded)}");
 
@@ -249,11 +247,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                     .Select(activity => (JsonNode)JsonValue.Create(activity.Name)!)]);
             }
 
-            // Vanilla runs InteractWithDoor at priority 3. Row 12 captures the shared behavior with the piglin brute.
-            var expectedOrder = JsonNode.Parse(input.GetProperty("activityOrder").GetRawText())!.AsObject();
-            expectedOrder.Remove("3");
-            var expectedActivities = JsonSerializer.SerializeToElement(expectedOrder);
-            CompareNode(expectedActivities, activityOrder, "activityOrder", differences);
+            CompareNode(input.GetProperty("activityOrder"), activityOrder, "activityOrder", differences);
             Compare(input.GetProperty("spawnDraws"), Draws(this.levelRandom), "spawnDraws", differences);
             CompareNode(input.GetProperty("spawnSoundDraws"), JsonSerializer.SerializeToNode(this.soundRandom.Draws)!,
                 "spawnSoundDraws", differences);

@@ -34,12 +34,11 @@ Every scenario in the fixture must match. Every tick compares:
 
 ## What the replay leaves out
 
-The test prints three named exclusions on its `Excluded:` line:
+The test prints two named exclusions on its `Excluded:` line:
 
 - **movement step sounds and events** ([mob step sounds](mob-step-sounds.md)). The replay drops vanilla's two heard step
   sounds, the draws of their seeds and the step game events. It drops Obsidian's step events too.
 - **hurt sound packet origin**, described next.
-- **core door behavior at priority 3**, described under [Doors](#doors).
 
 ### Hurt sound packet origin
 
@@ -162,14 +161,19 @@ These follow vanilla's rules as we read them, but no capture shows whether they 
 
 ## Doors
 
-Copper golems don't open doors. Vanilla's golem has a door behaviour at priority 3 of its core activity
-(`InteractWithDoor`). It opens wooden and copper doors on its route and closes them behind it, unless another golem is
-coming through. Obsidian's core activity has nothing at priority 3, and its golem looks for a route as a mob that can't
-open doors. So a closed door keeps a golem from the chests behind it, unless there is another way round.
+The golem opens wooden and copper doors on its route and closes them behind it, unless another golem is coming through.
+Iron doors stay shut to it. As in vanilla, the door behaviour is at priority 3 of its core activity, and the golem looks
+for a route as a mob that can open doors. The behaviour (`InteractWithDoorBehavior.cs`) is the one the
+[piglin brute](piglin-brutes.md) uses.
 
-The behaviour is shared with other mobs. It waits until it's captured with the piglin brute, row 12 of
-[the brain plan](../mob-ai-brains-plan.md). No golem scenario has a door. The replay still compares the memory of doors
-to close, which stays empty in all of them.
+No golem scenario has a door, so no capture shows a golem using one. The golem replay checks only that its core activity
+has a behaviour at priority 3 and that its memory of doors to close stays empty. The behaviour itself is checked with the
+brute, in two scenarios with an oak and a copper door (`PiglinBruteBrainReplay`). These are still not covered for the
+golem:
+
+- a route through a closed door to a chest, and the ticks at which the door opens and closes;
+- a door held open for another golem;
+- a golem that panics or strolls through a door.
 
 ## Shared changes
 
