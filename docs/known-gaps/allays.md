@@ -93,9 +93,9 @@ These differ from vanilla, and no capture covers them:
 - **A held item with Curse of Vanishing.** Vanilla doesn't drop it when the allay dies. Obsidian drops the held item
   whatever its enchantments.
 - **A jukebox saved on its song's last tick.** Vanilla loads it as not playing and forgets the saved song position.
-  Obsidian doesn't play it either, but keeps `ticks_since_song_started` in the jukebox's data. Taking the disc out or
-  breaking the jukebox then sends one `jukebox_stop_play` game event and one stop event (level event 1011) more than
-  vanilla does.
+  For an unmodified disc saved at the stop threshold, Obsidian also loads it without playing and keeps
+  `ticks_since_song_started` in the jukebox's data. Taking the disc out or breaking the jukebox then sends one
+  `jukebox_stop_play` game event and one stop event (level event 1011) more than vanilla does.
 
 These follow vanilla's rules as we read them, but no capture shows whether they match:
 
