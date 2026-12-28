@@ -17,9 +17,9 @@ the choice of target with its melee, two chases through doors, retaliation with 
   made it persistent.
 - **Zombification.** The zombified piglin takes over the brute's place, motion, name, equipment, hurt time and effects,
   but not its riders, vehicle, leash, fire, fall distance, silence, entity tags or team, which vanilla hands over too.
-- **Other mobs.** Two things vanilla does for every mob, Obsidian does for the brute only: a stronger hit during the
-  damage cooldown plays no second hurt sound (`Mob.PlaysFollowUpHurtSound`), and a conversion hands over hurt time and
-  effects (`handsOver` of `Mob.ConvertToAsync`).
+- **Other mobs.** Two things vanilla does for every mob, Obsidian does for some only: a stronger hit during the damage
+  cooldown plays no second hurt sound for the brute (`Mob.PlaysFollowUpHurtSound`), and a conversion hands over hurt
+  time and effects for the brute and the [hoglin](hoglins.md) (`handsOver` of `Mob.ConvertToAsync`).
 
 ## What the replay leaves out
 
