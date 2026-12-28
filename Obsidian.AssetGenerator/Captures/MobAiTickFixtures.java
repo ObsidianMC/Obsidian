@@ -116,7 +116,7 @@ public final class MobAiTickFixtures {
             root.addProperty("jarSha256", args[1]);
             var temporary = Files.createTempFile(fixture.toAbsolutePath().getParent(), "mob-ai-ticks-", ".tmp");
             try {
-                var json = new GsonBuilder().setPrettyPrinting().serializeNulls().create().toJson(root);
+                var json = renderFixture(root);
                 Files.writeString(temporary, json + "\n");
                 Files.move(temporary, fixture, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } finally {
@@ -127,6 +127,57 @@ public final class MobAiTickFixtures {
         } catch (Throwable error) {
             error.printStackTrace();
             Runtime.getRuntime().halt(1);
+        }
+    }
+
+    private static String renderFixture(JsonObject root) throws java.io.IOException {
+        if (!root.has("inlineShortValues") || !root.get("inlineShortValues").getAsBoolean()) {
+            return new GsonBuilder().setPrettyPrinting().serializeNulls().create().toJson(root);
+        }
+
+        var output = new java.io.StringWriter();
+        var gson = new GsonBuilder().serializeNulls().create();
+        try (var writer = gson.newJsonWriter(output)) {
+            writer.setIndent("  ");
+            writeFixtureValue(writer, gson, root);
+        }
+        return output.toString();
+    }
+
+    // Keep the rows readable while avoiding several lines per vector, draw pair, or short memory value.
+    private static void writeFixtureValue(com.google.gson.stream.JsonWriter writer, com.google.gson.Gson gson,
+        com.google.gson.JsonElement value) throws java.io.IOException {
+        if (value.isJsonArray()) {
+            var array = value.getAsJsonArray();
+            if (array.size() <= 8) {
+                var shortValue = gson.toJson(array);
+                if (shortValue.length() <= 100) {
+                    writer.jsonValue(shortValue);
+                    return;
+                }
+            }
+            writer.beginArray();
+            for (var child : array) {
+                writeFixtureValue(writer, gson, child);
+            }
+            writer.endArray();
+        } else if (value.isJsonObject()) {
+            var object = value.getAsJsonObject();
+            if (object.size() <= 8) {
+                var shortValue = gson.toJson(object);
+                if (shortValue.length() <= 100) {
+                    writer.jsonValue(shortValue);
+                    return;
+                }
+            }
+            writer.beginObject();
+            for (var entry : object.entrySet()) {
+                writer.name(entry.getKey());
+                writeFixtureValue(writer, gson, entry.getValue());
+            }
+            writer.endObject();
+        } else {
+            gson.toJson(value, writer);
         }
     }
 
