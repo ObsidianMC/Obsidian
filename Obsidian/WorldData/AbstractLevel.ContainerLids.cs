@@ -83,7 +83,12 @@ public abstract partial class AbstractLevel
 
         this.QueueBlockEvent(position, block.RegistryId, 1, count, trigger: () =>
         {
-            this.golemChestLids[position] = count > 0;
+            // Only open lids are kept, so the map doesn't grow with every chest a golem has used.
+            if (count > 0)
+                this.golemChestLids[position] = true;
+            else
+                this.golemChestLids.Remove(position);
+
             return ValueTask.FromResult(true);
         });
 

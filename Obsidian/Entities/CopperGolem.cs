@@ -403,10 +403,3 @@ public sealed partial class CopperGolem : PathfinderMob
             nextWeather = -1;
     }
 }
-
-internal sealed class CopperSortGoal(CopperGolem golem) : Goal
-{
-    public override GoalControls Controls => GoalControls.Move;
-
-    public override bool CanStart() => golem.Sorting;
-}

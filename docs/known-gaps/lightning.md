@@ -53,9 +53,10 @@ All of it is replayed from vanilla by `lightning_bolts.json`, and a Channeling t
   holds a golden spear (1 in 20) or sword.
 
 - **Copper golem weathering beyond lightning.** Lightning sets the weathering deadline to -1; the next server tick,
-  including a NoAI tick, schedules it from the level random. Normal age advancement, unwaxing and the missing-save
-  fallback still use the mob random, and normal advancement schedules from the current time rather than extending
-  the old deadline. Those pre-existing paths need their own captures and follow-up.
+  including a NoAI tick, schedules it from the level random. Ageing by a stage, unwaxing and a save with no deadline
+  draw from the level random too, and ageing extends the old deadline.
+  `copper_golem_weather_deadline_wax_scrape_and_statue` captures ageing, waxing, unwaxing and scraping (see
+  [copper golems](copper-golems.md)); a save with no deadline isn't captured.
 
 ## Pinned replay differences
 
