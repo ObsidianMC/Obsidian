@@ -1,6 +1,5 @@
-using Obsidian.API.AI;
 using Obsidian.API.Inventory;
-using Obsidian.Entities.AI;
+using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
 using Obsidian.WorldData;
@@ -17,33 +16,37 @@ public sealed partial class ZombieNautilus : Nautilus
     internal override bool Hostile => true;
     internal override bool PanicsWhenHurt => false;
     protected override string? SoundName => "zombie_nautilus";
+    private protected override string SwimSound => "minecraft:entity.zombie_nautilus.swim";
 
-    protected override void ConfigureAi(IAiBuilder ai)
+    // Vanilla's ZombieNautilus.finalizeSpawn picks the variant before the rest. It picks among the variants whose
+    // conditions share the highest priority, which is only ever one, but still draws for it from the level's random.
+    protected override void FinalizeSpawn()
     {
-        ai.Goals.Add(1, "minecraft:melee_attack", new MeleeAttackGoal(this, 1.2));
-        ai.Goals.Add(3, "minecraft:tempt", new TemptGoal(this, CanEat, 1.25));
-        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 0.5));
-        ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
-        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
-        // Vanilla's ZombieNautilus has no HurtByTargetGoal; Obsidian's stands in for its own targeting and
-        // alerts its type, as it always has.
-        ai.TargetGoals.Add(
-            1,
-            "minecraft:hurt_by_target",
-            new HurtByTargetGoal(this) { AlertsOthers = true });
-        ai.TargetGoals.Add(
-            2,
-            "minecraft:nearest_attackable_target",
-            new NearestAttackableTargetGoal(
-                this,
-                entity => Owner == Guid.Empty && entity is IPlayer && IsInRange(entity, 16)));
+        if (Level is not AbstractLevel level)
+            return;
+
+        Variant = SpawnsWarm(level) ? 1 : 0;
+        base.FinalizeSpawn();
     }
+
+    private protected override void DrawSpawnVariant(IRandomSource random) => random.NextInt(1);
+
+    private bool SpawnsWarm(AbstractLevel level)
+    {
+        var block = (Vector)Position.Floor();
+        var (x, z) = Position.ToChunkCoord();
+        if (level.GetLoadedChunk(x, z) is not IChunk chunk)
+            return false;
+
+        var biome = level.BiomeAt(chunk, block.X, block.Y, block.Z);
+        return TagsRegistry.Worldgen.Biome.SpawnsCoralVariantZombieNautilus.Entries.Contains(biome.Id);
+    }
+
+    private protected override bool DriesOut => false;
 
     protected override async ValueTask TickMobAsync()
     {
         await base.TickMobAsync();
-        if (Owner != Guid.Empty)
-            AttackTarget = null;
         if (Level.LevelData.Difficulty == Difficulty.Peaceful && Owner == Guid.Empty)
         {
             await RemoveAsync();

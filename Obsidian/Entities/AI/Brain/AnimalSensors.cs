@@ -41,6 +41,19 @@ internal abstract class VanillaSensor(string id) : BrainSensor(VanillaSensorType
     internal static bool IsAttackable(Mob mob, ILiving entity) =>
         CombatBehaviors.CanAttack(mob, entity) && !IsTeammate(mob, entity) && IsTargetable(mob, entity);
 
+    /// <summary>
+    /// Vanilla's <c>Sensor.isEntityAttackableIgnoringLineOfSight</c>: <see cref="IsAttackable"/> for an entity the mob
+    /// needn't see.
+    /// </summary>
+    internal static bool IsAttackableIgnoringSight(Mob mob, ILiving entity)
+    {
+        if (ReferenceEquals(entity, mob) || !CombatBehaviors.CanAttack(mob, entity) || IsTeammate(mob, entity))
+            return false;
+
+        var isAttackTarget = ReferenceEquals(mob.MemoryStore.Peek(VanillaMemories.AttackTarget), entity);
+        return TargetVisibility.InRange(mob, entity, FollowRange(mob), ignoreVisibility: isAttackTarget);
+    }
+
     // Vanilla's Entity.isAlliedTo for entities without an owner: both on the same scoreboard team.
     internal static bool IsTeammate(Mob mob, ILiving entity)
     {
@@ -164,6 +177,13 @@ internal sealed class TemptingSensor(string id, Func<ItemStack, bool> tempts) : 
     public static TemptingSensor Frog() => new(
         "minecraft:frog_temptations",
         stack => stack is { Count: > 0 } && TagsRegistry.Contains("item", "minecraft:frog_food", stack.Holder.Id));
+
+    /// <summary>
+    /// Vanilla's <c>nautilus_temptations</c> sensor: items tagged <c>minecraft:nautilus_food</c>.
+    /// </summary>
+    public static TemptingSensor Nautilus() => new(
+        "minecraft:nautilus_temptations",
+        Obsidian.Entities.Nautilus.IsFood);
 
     /// <summary>
     /// Vanilla's <c>food_temptations</c> sensor (<c>TemptingSensor.forAnimal</c>): the items the animal eats.
