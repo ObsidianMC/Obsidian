@@ -491,11 +491,13 @@ public partial class Mob
 
         if (tag.TryGetNumber<int>("ObsidianVariant", out var variant))
             this.ReadFarmAnimalVariant(variant);
-        if (this is Cow { Type: EntityType.Cow } cow)
+        if (this is Cow { Type: EntityType.Cow } cow
+            && tag.TryGetTagValue<string>("sound_variant", out var soundVariant))
         {
-            var moody = tag.TryGetTagValue<string>("sound_variant", out var soundVariant)
-                && soundVariant is "minecraft:moody" or "moody";
-            cow.SoundVariant = moody ? 1 : 0;
+            if (soundVariant is "minecraft:classic" or "classic")
+                cow.SoundVariant = 0;
+            else if (soundVariant is "minecraft:moody" or "moody")
+                cow.SoundVariant = 1;
         }
         if (this is Mooshroom mooshroom)
             ReadMooshroomSave(tag, mooshroom);
