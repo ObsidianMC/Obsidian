@@ -38,7 +38,6 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
 {
     private static readonly HashSet<string> NotYetReplayed = new(StringComparer.Ordinal)
     {
-        "goat_ram_snaps_a_horn",
         "goat_panic_during_ram_preparation",
     };
 
@@ -278,7 +277,8 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                         | BlockUpdateFlags.SuppressDrops | BlockUpdateFlags.SkipBlockEntitySideEffects
                         | BlockUpdateFlags.SkipOnPlace;
                     Assert.True(this.world.BlockUpdates.SetBlock(cell, block, flags));
-                    await this.world.RunQueuedEntityActionsAsync();
+                    // The fixture ticks the mobs directly. It does not run a level tick between block edits
+                    // and the mob ticks, and both edits leave the installed route in place.
                     break;
                 case "actor_place":
                     this.actors[action.GetProperty("actor").GetInt32()].Mob.Position =
