@@ -1312,6 +1312,9 @@ public final class MobAiTickFixtures {
                         if (saved != null) {
                             throw new IllegalArgumentException("Two reloads at tick " + tick);
                         }
+                        if (mob instanceof Allay allay) {
+                            allayCapture.beforeReload(allay);
+                        }
                         var reloaded = reload(level, mob, random, kind.equals("reload_extras"),
                             kind.equals("reload_danger"));
                         known.remove(mob);
@@ -1324,6 +1327,9 @@ public final class MobAiTickFixtures {
                         savedState = lastSaveState;
                         loadedState = lastLoadState;
                         gates = seedGates(mob, input.get("gateSeed").getAsLong());
+                        if (mob instanceof Allay allay) {
+                            allayCapture.afterReload(allay);
+                        }
                     } else if (actOnMob(level, mob, actors, players, action)) {
                         continue;
                     } else if (kind.equals("goat_cooldown") && mob instanceof Goat goat) {
@@ -2177,6 +2183,7 @@ public final class MobAiTickFixtures {
             private JsonArray itemBirths;
             private JsonArray interactions;
             private JsonArray pickups;
+            private JsonObject reload;
             private int actionLevelDraws;
             private int beforeEntityLevelDraws;
 
@@ -2212,6 +2219,7 @@ public final class MobAiTickFixtures {
                 itemBirths = new JsonArray();
                 interactions = new JsonArray();
                 pickups = new JsonArray();
+                reload = null;
             }
 
             boolean act(Allay allay, java.util.List<ServerPlayer> players, JsonObject action) {
@@ -2242,6 +2250,10 @@ public final class MobAiTickFixtures {
                     }
                     case "allay_note_cooldown" -> allay.getBrain().setMemory(
                         MemoryModuleType.LIKED_NOTEBLOCK_COOLDOWN_TICKS, action.get("value").getAsInt());
+                    case "allay_place" -> {
+                        allay.setPos(readVector(action.getAsJsonArray("position")));
+                        allay.setDeltaMovement(Vec3.ZERO);
+                    }
                     default -> {
                         return false;
                     }
@@ -2352,6 +2364,9 @@ public final class MobAiTickFixtures {
                 row.add("itemBirths", itemBirths);
                 row.add("pickups", pickups);
                 row.add("broadcastOrder", listener.order);
+                if (reload != null) {
+                    row.add("reload", reload);
+                }
 
                 var items = new JsonArray();
                 for (var entity : ordered) {
@@ -2368,6 +2383,43 @@ public final class MobAiTickFixtures {
                 row.add("players", playerRows);
             }
 
+            void beforeReload(Allay allay) {
+                reload = new JsonObject();
+                reload.add("before", observeReload(allay));
+                ordered.remove(allay);
+            }
+
+            void afterReload(Allay allay) {
+                ordered.add(allay);
+                reload.add("after", observeReload(allay));
+            }
+
+            private JsonObject observeReload(Allay allay) {
+                var row = new JsonObject();
+                row.add("allay", observeAllay(allay));
+                row.add("brain", observeBrain(allay));
+                row.add("position", coordinates(allay.position()));
+                row.add("motion", coordinates(allay.getDeltaMovement()));
+                row.add("rotation", vector(allay.getYRot(), allay.getXRot(), allay.getYHeadRot()));
+
+                var output = net.minecraft.world.level.storage.TagValueOutput.createWithContext(
+                    net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess());
+                allay.saveWithoutId(output);
+                var tag = output.buildResult();
+                var state = new CompoundTag();
+                for (var key : java.util.List.of(
+                    "Brain", "equipment", "Inventory", "listener", "DuplicationCooldown", "NoGravity", "CanPickUpLoot"
+                )) {
+                    var value = tag.get(key);
+                    if (value != null) {
+                        state.put(key, value);
+                    }
+                }
+                row.addProperty("state", encode(state));
+                row.addProperty("stateSnbt", state.toString());
+                return row;
+            }
+
             JsonObject observeAllay(Allay allay) {
                 var row = new JsonObject();
                 row.addProperty("id", allay.getId());
@@ -2381,6 +2433,7 @@ public final class MobAiTickFixtures {
                 var vibration = net.minecraft.world.level.gameevent.vibrations.VibrationSystem.Data.CODEC
                     .encodeStart(itemOps, allay.getVibrationData()).getOrThrow();
                 row.add("vibration", vibration);
+                row.addProperty("reloadVibrationParticle", allay.getVibrationData().shouldReloadVibrationParticle());
                 row.add("mainHand", observeStack(allay.getMainHandItem()));
                 row.add("offHand", observeStack(allay.getOffhandItem()));
                 row.add("inventory", observeStack(allay.getInventory().getItem(0)));
