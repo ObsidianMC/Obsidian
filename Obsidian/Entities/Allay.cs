@@ -13,6 +13,16 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:allay")]
 public sealed partial class Allay : PathfinderMob
 {
+    // The tags of Obsidian's own that saves from before the allay had a brain used.
+    private static readonly string[] legacyTags =
+    [
+        "ObsidianLikedPlayer",
+        "ObsidianCollected",
+        "ObsidianThrowCooldown",
+        "ObsidianNoteBlock",
+        "ObsidianNoteBlockTicks",
+    ];
+
     private long duplicationCooldown;
     private bool dancing;
     private Vector? jukebox;
@@ -174,8 +184,11 @@ public sealed partial class Allay : PathfinderMob
             CanPickup = false,
             Thrower = Uuid,
         };
-        if (!level.TrySpawnEntity(thrown, hostOwned: true))
+        if (!level.TryAddEntity(thrown, hostOwned: true))
             return false;
+
+        // The spawn packet carries the throw, so clients see the item fly from its first tick.
+        thrown.SpawnEntity(new Velocity(motion.X, motion.Y, motion.Z));
 
         Carried.Count -= stack.Count;
         if (Carried.Count == 0)
@@ -187,12 +200,13 @@ public sealed partial class Allay : PathfinderMob
     {
         var level = Level;
         await base.TickAsync();
-        if (!CanGoOnIn(level))
+        if (!this.IsStillIn(level))
             return;
 
-        // Vanilla's carrier pickup, healing and duplication cooldown follow the mob's travel.
+        // Vanilla's carrier pickup, healing, duplication cooldown and note listener follow the mob's travel. None of
+        // them asks for AI, so they run for an allay without it too.
         await this.PickUpCarriedAsync();
-        if (!CanGoOnIn(level))
+        if (!this.IsStillIn(level))
             return;
 
         if (AiTick % 10 == 0)
@@ -212,6 +226,13 @@ public sealed partial class Allay : PathfinderMob
         if (MemoryStore.Has(VanillaMemories.IsPanicking))
             this.SetDancing(false);
     }
+
+    // Whether it's alive and still in the level a step began in, after work a plugin may have run in. Unlike
+    // CanGoOnIn, it doesn't ask for AI.
+    private bool IsStillIn(ILevel level) => Alive
+        && !IsRemoved
+        && ReferenceEquals(Level, level)
+        && ReferenceEquals(level.FindEntity(Uuid), this);
 
     private async ValueTask PickUpCarriedAsync()
     {
@@ -233,7 +254,7 @@ public sealed partial class Allay : PathfinderMob
 
             // Component copies can call plugins. Prepare the stack before the take locks the item.
             var transfer = new ItemStack(stack, RoomFor(stack));
-            if (!CanGoOnIn(level))
+            if (!this.IsStillIn(level))
                 return;
             if (item.TryTake(level, stack, transfer) is not { } taken)
                 continue;
@@ -253,13 +274,14 @@ public sealed partial class Allay : PathfinderMob
             if (taken.Emptied)
             {
                 await item.RemoveAsync();
-                if (!CanGoOnIn(level))
+                if (!this.IsStillIn(level))
                     return;
             }
             else
                 item.SendItemUpdate();
         }
     }
+
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
     {
         var level = Level;
@@ -273,7 +295,10 @@ public sealed partial class Allay : PathfinderMob
 
         var item = hand == InteractionHand.OffHand ? player.GetOffHandItem() : player.GetHeldItem();
         var template = GetEquipment(EquipmentSlot.MainHand);
-        if (dancing && duplicationCooldown == 0 && item is { Count: > 0, Holder.Id: ItemIds.AmethystShard })
+        if (dancing
+            && duplicationCooldown == 0
+            && item is { Count: > 0 }
+            && TagsRegistry.Item.DuplicatesAllays.Entries.Contains(item.Holder.Id))
         {
             if (level is AbstractLevel world)
                 this.SpawnDuplicate(world);
@@ -288,8 +313,12 @@ public sealed partial class Allay : PathfinderMob
             MemoryStore.Set(VanillaMemories.LikedPlayer, player.Uuid);
             PersistenceRequired = true;
             await ConsumeInteractionItemAsync(player, hand);
-            if (CanGoOnIn(level) && player.Level == level && ReferenceEquals(level.FindEntity(player.Uuid), player))
+            if (this.IsStillIn(level)
+                && player.Level == level
+                && ReferenceEquals(level.FindEntity(player.Uuid), player))
+            {
                 PlayInteractionSound("minecraft:entity.allay.item_given", player);
+            }
         }
         else if (hand == InteractionHand.MainHand && !template.IsAir && item.IsNullOrAir())
         {
@@ -347,11 +376,11 @@ public sealed partial class Allay : PathfinderMob
 
         // Breeding creates the child at the parent's feet without spawn finalization or level-random draws.
         child.InitializeAi(finalizeSpawn: false);
-        if (level.TrySpawnEntity(child, hostOwned: true))
-        {
-            duplicationCooldown = 6000;
-            SynchronizeMetadata();
-        }
+
+        // Vanilla starts the parent's cooldown before it adds the child, so a child that can't spawn costs it too.
+        duplicationCooldown = 6000;
+        SynchronizeMetadata();
+        level.TrySpawnEntity(child, hostOwned: true);
     }
 
     private bool ShouldStopDancing()
@@ -442,6 +471,11 @@ public sealed partial class Allay : PathfinderMob
         }
 
         ReadLegacyCooldowns(tag, memories);
+
+        // Those tags are consumed, so a later save doesn't bring them back: dropped from the tags the entity save
+        // carries over, and known to Mob.Persistence's saveFields, so its unknown-tag copy skips them too.
+        foreach (var name in legacyTags)
+            UnmodeledData.Remove(name);
     }
 
     // Saves from before the allay had a brain kept these in tags of their own. The brain's saved memories win.

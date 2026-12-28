@@ -150,7 +150,12 @@ internal static class AllayAi
                 return default;
 
             if (context.GameTime % 7 == 0 && context.Level.GrowthRandom.NextDouble() < 0.9)
-                allay.PlaySound("minecraft:entity.allay.item_thrown", 1, ThrowPitches[context.NextLevelInt(ThrowPitches.Length)]);
+            {
+                // Vanilla plays it through the level, so a silent allay's throw is heard too.
+                var pitch = ThrowPitches[context.NextLevelInt(ThrowPitches.Length)];
+                LongJumpFlight.PlaySound(context, "minecraft:entity.allay.item_thrown", pitch: pitch);
+            }
+
             context.Memories.Set(VanillaMemories.ItemPickupCooldownTicks, PickupCooldownTicks);
             return default;
         });
