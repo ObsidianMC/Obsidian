@@ -1890,3 +1890,42 @@ that vanilla gave it at birth. `hornDrops` records each new horn on its spawn ti
 item ID, instrument ID, `position`, and initial `motion`. `broadcastOrder` orders the sounds and entity
 events received by the player. On reload, `savedState` and `loadedState` record the goat's screaming and horn
 tags as binary NBT in base64, alongside the existing brain save fields.
+
+## Frog brain oracle
+
+`frog_ticks.json` uses the same registered `worldMobScenarios` loop. It records frog spawn, idle and swim
+activities, long-jump preference and fallback, tongue targeting and loot, breeding and frogspawn, reloads,
+and conversion from a tadpole. Re-record it with the pinned 26.3 server jar.
+
+```powershell
+pwsh Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -Fixture Obsidian.Tests/Assets/frog_ticks.json
+```
+
+`constructedFrog`, `spawnFrog` and `spawnBrain` bracket COMMAND finalization. `spawnDraws` includes level
+draws from the primary and then its actors. `nextSpawnLevel` records the continuation immediately after the
+primary's finalization. `inlineShortValues` keeps short containers on one line.
+
+The brain rows include the selected non-core activity, active set, running behaviors and registered frog
+memories. Unit values are empty objects. `visible_mobs` lists the candidates in the cached snapshot's order
+without evaluating its visibility predicate. Tracker and path details include the tracker cell, any tracked
+entity ID, the path's destination, index and flags. The frog row includes pose and both the raw synced
+`tongueTargetId` and the ID resolved through the level. The prey's raw ID can still be set on its removal tick.
+
+Gate rows name IDLE, LAY_SPAWN and SWIM, seeded from `gateSeed` plus 0, 1 and 2 respectively. Each order lists
+the original child slots in their current order, and `running` lists slots still running on that row. SWIM
+keeps insertion order and takes no shuffle draws. Preferred jump search uses `longJumpShuffleDraws` with the
+same swap encoding as goat. Actor rows include cube sizes, UUID and runtime ID, pose, health, position,
+motion and their RNG continuations. Frog actors also include their brain and gate rows.
+
+`frog_cooldown` sets or erases the long-jump or temptation counter. Placement actions can reset motion.
+`frog_feed` invokes the equipped player's hand interaction with the frog or an indexed actor. `frog_load_pregnant`
+adds Unit pregnancy to the saved Brain before native loading. `arenaBiome` sets the biome of the prepared arena
+for variant selection. Each row uses vanilla's ordinary mob tick after applying the specified actions.
+
+Reload rows include the saved and loaded Brain and selected tags as base64 NBT, plus the pre-tick loaded brain,
+ordered entity IDs, top-level NBT keys and sensor draws. `frogspawn` records the native placement event and
+its queued hatch delay in place. `drops` and `experience` report new loot stacks and XP values with their
+spawn positions. The conversion row identifies the discarded tadpole and the registered frog before its first
+tick. The newborn's unseeded UUID is represented in the fixture as `conversion:<runtime ID>`, with a separate
+flag recording whether vanilla transferred the old UUID. The harness seeds the newborn's sensor offsets
+and retains the variant and jump cooldown from native conversion finalization.
