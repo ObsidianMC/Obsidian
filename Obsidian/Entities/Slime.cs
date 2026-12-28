@@ -122,11 +122,8 @@ public partial class Slime : CubeMob
     }
     protected override ValueTask OnDeathAsync(IEntity source)
     {
-        if (Size == 1)
-        {
-            DropSmallLoot();
-        }
-        else
+        DropVanillaLoot(source);
+        if (Size > 1)
         {
             var count = Random.Next(2, 5);
             for (var index = 0; index < count; index++)
@@ -149,7 +146,6 @@ public partial class Slime : CubeMob
         return default;
     }
     protected virtual Slime CreateSplitChild() => new Slime { Level = Level };
-    protected virtual void DropSmallLoot() => DropItem(ItemsRegistry.SlimeBall, Random.Next(3));
 }
 
 internal sealed class SlimeMoveControl(Slime slime) : MoveControl(slime)

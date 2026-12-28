@@ -48,14 +48,32 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         "spawn_temperate",
         "idle_land_wander_and_croak",
         "tempt_then_panic",
+        "tongue_reach_slime",
+        "tongue_magma_and_survivor",
         "tongue_unreachable_then_retry",
         "preferred_jump_uses_lily_pad",
         "preferred_jump_exhausts_fallback",
+        "feed_mate_and_become_pregnant",
         "shore_water_sensor_and_swim",
+        "shore_search_and_lay_spawn",
+        "pregnant_reload_then_lay",
+        "reload_swimming_panic_cooldown",
         "tadpole_conversion_frog_spawn"
     ];
 
     private static readonly Exclusion DeadTarget = new("dead target", "docs/known-gaps/axolotls.md");
+
+    // Every mob's save names some shared values differently from vanilla's, or keeps them at their defaults. The
+    // replay leaves these keys out of both lists of a saved frog's keys; every other key is compared.
+    private static readonly Exclusion SharedSaveKeys = new("save keys every mob shares", "docs/known-gaps/frogs.md");
+
+    private static readonly HashSet<string> SharedKeys =
+    [
+        "DeathTime", "FallFlying", "HurtTime", "Invulnerable", "current_impulse_context_reset_grace_time",
+        "fall_distance", "CustomNameVisible", "FallDistance", "Glowing", "NoAI", "NoGravity", "ObsidianEffects",
+        "ObsidianEquipment", "Silent", "TicksFrozen", "obsidian:attachments", "last_hurt_by_mob",
+        "last_hurt_by_player", "last_hurt_by_player_memory_time", "ticks_since_last_hurt_by_mob"
+    ];
 
     private static readonly Exclusion FollowRangePrecision = new(
         "follow range beyond a float's precision",
@@ -154,7 +172,8 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         }
 
         output.WriteLine($"Excluded: {StepSounds.Name} ({StepSounds.Gap}), {SoundRange.Name} ({SoundRange.Gap}), "
-            + $"{FollowRangePrecision.Name} ({FollowRangePrecision.Gap}), {DeadTarget.Name} ({DeadTarget.Gap})");
+            + $"{FollowRangePrecision.Name} ({FollowRangePrecision.Gap}), {DeadTarget.Name} ({DeadTarget.Gap}), "
+            + $"{SharedSaveKeys.Name} ({SharedSaveKeys.Gap})");
         Assert.True(differing.Count == 0, $"Scenarios differing from vanilla: {string.Join("; ", differing)}");
     }
 
@@ -490,6 +509,23 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 ["tickOrder"] = this.TickOrder(),
                 ["loadDraws"] = Draws(this.random.Draws.Skip(firstDraw))
             };
+            DropSharedSaveKeys(expected);
+        }
+
+        // The shared save keys exclusion: leaves them out of vanilla's lists, as SavedKeys leaves them out of ours.
+        private static void DropSharedSaveKeys(JsonObject expected)
+        {
+            if (expected["frogReload"] is not JsonObject captured)
+                return;
+
+            foreach (var list in new[] { "savedKeys", "loadedKeys" })
+            {
+                var kept = captured[list]!.AsArray()
+                    .Select(key => key!.GetValue<string>())
+                    .Where(key => !SharedKeys.Contains(key))
+                    .ToArray();
+                captured[list] = new JsonArray([.. kept.Select(key => (JsonNode)key)]);
+            }
         }
 
         private void CompareSave(JsonObject expected, string key, NbtCompound tag, int tick)
@@ -513,7 +549,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         // The capture saves the frog without its type, which Obsidian's save starts with.
         private static JsonArray SavedKeys(NbtCompound tag) => new([.. tag
             .Select(entry => entry.Key)
-            .Where(key => key != "id")
+            .Where(key => key != "id" && !SharedKeys.Contains(key))
             .Order(StringComparer.Ordinal)
             .Select(key => (JsonNode)key)]);
 
@@ -1459,6 +1495,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         NbtTag<int> value => value.Value.ToString(),
         NbtTag<long> value => value.Value.ToString(),
         NbtTag<string> value => value.Value ?? string.Empty,
+        NbtArray<int> values => string.Join(',', values.GetArray()),
         _ => throw new InvalidDataException($"Unexpected tag {tag}")
     };
 

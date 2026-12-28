@@ -2165,6 +2165,16 @@ public partial class Mob : IMob
         SendEntityEvent(3);
         PlayMobSound("death");
         if (Level is AbstractLevel raids) raids.NotifyRaiderKilled(this, source);
-        await OnDeathAsync(source);
+        droppingDeathLoot = true;
+        try
+        {
+            await OnDeathAsync(source);
+        }
+        finally
+        {
+            droppingDeathLoot = false;
+        }
+
+        Pose = Pose.Dying;
     }
 }
