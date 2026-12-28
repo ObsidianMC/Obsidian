@@ -37,6 +37,9 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
         "hoglin_outnumbered_retreat_on_rejected_hit",
         "hoglin_equal_herd_and_adult_melee",
         "hoglin_baby_follow_attack_and_retreat",
+        "hoglin_reload_volatile_brain",
+        "hoglin_breed_after_pacification",
+        "hoglin_baby_conversion_and_reset",
     ];
 
     // The memories each row records.
@@ -383,7 +386,6 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
 
         public void Spawn()
         {
-            RequireSupportedInputs(input);
             this.BuildArena();
             this.world.LevelData.GameTime = this.start;
             this.world.GrowthRandom = this.levelRandom;
@@ -405,6 +407,7 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
             this.player = AddPlayer(context, root, input.GetProperty("playerPosition"));
             this.player.ContactEffectRandom = new MobRandom(this.playerRandom);
             this.world.SoundSeedRandom = this.soundRandom;
+            this.nextLifecycleId = root.GetProperty("entityCounter").GetInt32() + this.order.Count + 2;
             this.ComparePlayerPlacement(SceneCheck, input.GetProperty("playerPosition"));
         }
 
@@ -499,10 +502,11 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
         public async Task TickAsync(int tick)
         {
             var expected = JsonNode.Parse(input.GetProperty("observations")[tick - 1].GetRawText())!.AsObject();
+            var lifecycle = new JsonObject();
             this.StartTick(tick, expected);
-            var actionResults = await this.ActAsync(tick);
+            var actionResults = await this.ActAsync(tick, expected, lifecycle);
 
-            var actorActionDraws = this.actors.Select(actor => actor.Random.Draws.Count).ToArray();
+            var actorActionDraws = this.actors.Select(actor => actor.Random.Draws.Count).ToList();
             var actionDraws = this.random.Draws.Count;
             var playerActionDraws = this.playerRandom.Draws.Count;
             var levelOffsets = new JsonArray(this.levelRandom.Draws.Count);
@@ -534,6 +538,7 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
 
             this.soundRandom.FinishTick();
 
+            var born = this.ObserveBirths(lifecycle, actorActionDraws);
             var actual = ObserveMob(this.hoglin, this.player);
             actual["tick"] = this.CurrentTick;
             actual["hoglin"] = ObserveHoglin(this.hoglin);
@@ -542,7 +547,7 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
                 .Select((actor, index) => (JsonNode)ObserveActor(actor, actorActionDraws[index]))]);
             actual["players"] = new JsonArray(this.ObservePlayer(playerActionDraws));
             actual["playerPosition"] = Vector(this.player.Position);
-            actual["born"] = this.Born();
+            actual["born"] = born;
             actual["actionResults"] = actionResults;
             if (this.observeHerdSteps)
                 actual["herdSteps"] = herdSteps;
@@ -552,6 +557,10 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
                 actual["repellentSites"] = this.RepellentSites(sites);
             this.ObserveRandoms(actual);
             this.AddEvents(actual);
+            foreach (var (name, value) in lifecycle)
+            {
+                actual[name] = value?.DeepClone();
+            }
 
             DropPlayerTickCount(expected);
             DropCooldownTail(expected);
@@ -580,18 +589,6 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
             this.world.LevelData.GameTime = this.start + tick;
         }
 
-        // Any mob that joined the level this tick, by id.
-        private JsonArray Born()
-        {
-            var born = new JsonArray();
-            foreach (var mob in this.world.SnapshotEntities().OfType<Mob>())
-            {
-                if (this.known.Add(mob))
-                    born.Add(mob.EntityId);
-            }
-            return born;
-        }
-
         private void ObserveRandoms(JsonObject row)
         {
             row["randomDraws"] = Draws(this.random);
@@ -602,21 +599,6 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
                 .Select(draw => (JsonNode)new JsonArray(draw.Bits, draw.Value))]);
             row["gates"] = new JsonArray([.. this.gates
                 .Select(gate => (JsonNode)ObserveGate(this.hoglin.Brain!, gate))]);
-        }
-    }
-
-    // The inputs the captured cases outside Cases use, which the replay doesn't set up yet.
-    private static void RequireSupportedInputs(JsonElement input)
-    {
-        string[] unsupported =
-        [
-            "childSeed",
-            "childGateSeed",
-        ];
-        foreach (var name in unsupported)
-        {
-            if (input.TryGetProperty(name, out _))
-                throw new InvalidDataException($"The replay doesn't set up the input {name}");
         }
     }
 
