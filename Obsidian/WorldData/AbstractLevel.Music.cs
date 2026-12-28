@@ -17,16 +17,18 @@ public abstract partial class AbstractLevel
     private static readonly JukeboxNoteParticle jukeboxNote = new();
     private readonly ConcurrentDictionary<Vector, int> playingJukeboxes = [];
 
-    internal void StartJukebox(Vector point, int song, int elapsed = 0)
+    /// <returns>Whether it plays: not a song that isn't known, or one <paramref name="elapsed"/> has ended.</returns>
+    internal bool StartJukebox(Vector point, int song, int elapsed = 0)
     {
         if ((uint)song >= JukeboxSongsRegistry.Songs.Length)
-            return;
+            return false;
         var remaining = JukeboxSongsRegistry.Songs[song].Seconds * 20 + 20 - elapsed;
         if (remaining <= 0)
-            return;
+            return false;
         playingJukeboxes[point] = remaining;
         // Like vanilla's JukeboxSongPlayer, the song's game event comes from its tick, not as it starts.
         PacketBroadcaster.QueuePacketToLevelInRange(this, (VectorD)point, new LevelEventPacket(1010, point, song));
+        return true;
     }
 
     /// <summary>
@@ -113,7 +115,9 @@ public abstract partial class AbstractLevel
                 if (SongTicks(entity) is long elapsed
                     && entity.SnapshotTag<NbtCompound>("RecordItem")?.ItemFromNbt() is { } stack)
                 {
-                    StartJukebox(entity.BlockPosition, JukeboxSongsRegistry.GetSong(stack), (int)elapsed);
+                    // Vanilla's setSongWithoutPlaying: a song saved as it ended isn't taken up, and saves as not playing.
+                    if (!StartJukebox(entity.BlockPosition, JukeboxSongsRegistry.GetSong(stack), (int)elapsed))
+                        entity.Remove(SongTicksField);
                 }
             }
         }

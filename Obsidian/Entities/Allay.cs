@@ -47,7 +47,9 @@ public sealed partial class Allay : PathfinderMob
         if (!AiEnabled || !Alive || IsRemoved || this.Notes.InFlight is not null)
             return false;
 
-        return !MemoryStore.TryGet(VanillaMemories.LikedNoteblock, out var liked)
+        // One added to the level hears notes before its first tick builds the brain, when it remembers no note block.
+        return !MemoryStore.IsRegistered(VanillaMemories.LikedNoteblock)
+            || !MemoryStore.TryGet(VanillaMemories.LikedNoteblock, out var liked)
             || liked.Pos == point && AllayAi.IsNearRememberedNote(this, liked);
     }
 
@@ -422,6 +424,10 @@ public sealed partial class Allay : PathfinderMob
     {
         base.WriteNbt(tag);
         tag.Set(new NbtTag<bool>("CanPickUpLoot", CarrierPicksUp));
+
+        // Like vanilla, one holding nothing saves no equipment, so the tag it was loaded with isn't carried over.
+        if (this.SavedEquipment().Count == 0)
+            tag.Remove("equipment");
     }
 
     protected override void WriteAdditionalSave(INbtWriter writer)
@@ -435,6 +441,13 @@ public sealed partial class Allay : PathfinderMob
         writer.WriteTag(inventory);
         writer.WriteTag(this.Notes.Save());
 
+        var equipment = this.SavedEquipment();
+        if (equipment.Count > 0)
+            writer.WriteTag(equipment);
+    }
+
+    private NbtCompound SavedEquipment()
+    {
         var equipment = new NbtCompound("equipment");
         foreach (var (slot, name) in SavedEquipmentSlots)
         {
@@ -443,8 +456,7 @@ public sealed partial class Allay : PathfinderMob
                 equipment.Add(stack.ToNbt(name));
         }
 
-        if (equipment.Count > 0)
-            writer.WriteTag(equipment);
+        return equipment;
     }
 
     protected override void ReadAdditionalSave(NbtCompound tag)
