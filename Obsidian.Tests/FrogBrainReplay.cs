@@ -523,7 +523,8 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             expected.Remove(key + "State");
         }
 
-        // The capture saves the frog without its type, which Obsidian's save starts with.
+        // The capture saves the frog with vanilla's saveWithoutId, so its keys have no "id". Obsidian's save starts
+        // with one, the frog's type, which has nothing to be compared with.
         private static JsonArray SavedKeys(NbtCompound tag) => new([.. tag
             .Select(entry => entry.Key)
             .Where(key => key != "id" && !SharedKeys.Contains(key))
@@ -774,8 +775,8 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         public JsonObject? Conversion { get; set; }
     }
 
-    // The follow range exclusion's rule: Obsidian's spawn bonus is stored as a float, so vanilla's is rounded to one,
-    // in every frog the row holds.
+    // The follow range exclusion's rule: Obsidian's spawn bonus is stored as a float, so vanilla's follow range is
+    // rounded to one, for every mob in the row and not only the frog.
     private static JsonElement RoundFollowRanges(JsonElement row)
     {
         var rounded = JsonNode.Parse(row.GetRawText())!;
@@ -1509,7 +1510,8 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 Assert.Equal($"sound:{id}", order[orderIndex]!.GetValue<string>());
             }
             var movementStep = sound["volume"]!.GetValue<float>() == 0.15f
-                && (id.EndsWith(".step", StringComparison.Ordinal) || id.EndsWith(".step_sand", StringComparison.Ordinal));
+                && (id.EndsWith(".step", StringComparison.Ordinal)
+                    || id.EndsWith(".step_sand", StringComparison.Ordinal));
             if (movementStep)
             {
                 sounds.RemoveAt(index);

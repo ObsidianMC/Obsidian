@@ -1,4 +1,5 @@
 using Obsidian.API.AI;
+using Obsidian.API.Blocks;
 using Obsidian.WorldData;
 
 namespace Obsidian.Entities.AI.Brain;
@@ -11,15 +12,29 @@ internal static class FrogBehaviors
     // Vanilla's Direction.Plane.HORIZONTAL order.
     private static readonly Vector[] Sides = [new(0, 0, -1), new(1, 0, 0), new(0, 0, 1), new(-1, 0, 0)];
 
-    /// <summary>Vanilla's <c>TryFindLand</c>: a frog in water looks for dry ground and walks there.</summary>
-    public static OneShotBehavior FindLand(int range, float speed) =>
-        FindShore("find_land", range, speed, closeEnough: 1, retryTicks: 60, fromWater: true, IsDryGround);
+    /// <summary>
+    /// Vanilla's <c>TryFindLand</c>: a frog in water, still or flowing, looks for dry ground and walks there.
+    /// </summary>
+    public static OneShotBehavior FindLand(int range, float speed) => FindShore(
+        "find_land",
+        range,
+        speed,
+        closeEnough: 1,
+        retryTicks: 60,
+        AxolotlBehaviors.IsWater,
+        IsDryGround);
 
     /// <summary>
-    /// Vanilla's <c>TryFindLandNearLiquid</c>: a frog out of water looks for ground beside water and walks there.
+    /// Vanilla's <c>TryFindLandNearLiquid</c>: a frog out of still water looks for ground beside some and walks there.
     /// </summary>
-    public static OneShotBehavior FindLandNearWater(int range, float speed) =>
-        FindShore("find_land_near_water", range, speed, closeEnough: 0, retryTicks: 40, fromWater: false, IsShore);
+    public static OneShotBehavior FindLandNearWater(int range, float speed) => FindShore(
+        "find_land_near_water",
+        range,
+        speed,
+        closeEnough: 0,
+        retryTicks: 40,
+        (mob, feet) => !IsStillWater(mob, feet),
+        IsShore);
 
     /// <summary>
     /// Vanilla's <c>TryLaySpawnOnFluidNearLand</c>: lays frogspawn on the first water beside the block underfoot.
@@ -58,9 +73,17 @@ internal static class FrogBehaviors
 
     private static async ValueTask LayAsync(BrainContext context, Vector cell)
     {
-        // Placing the spawn schedules its hatch.
+        // Placing the spawn schedules its hatch. The cell may have been filled or unloaded since the search, and then
+        // the frog stays pregnant and tries again.
         var frogspawn = BlocksRegistry.Frogspawn;
-        await context.Level.SetBlockAsync(cell, frogspawn, true);
+        var placed = await context.Level.TrySetBlockAsync(
+            cell,
+            frogspawn,
+            BlockUpdateFlags.All,
+            canReplace: block => block.IsAir);
+        if (!placed)
+            return;
+
         context.Level.EmitGameEvent(
             MobGameEvent.BlockPlace,
             (VectorD)cell + 0.5,
@@ -79,7 +102,7 @@ internal static class FrogBehaviors
         float speed,
         int closeEnough,
         int retryTicks,
-        bool fromWater,
+        Func<Mob, Vector, bool> searchesFrom,
         Func<Mob, Vector, bool> accepts)
     {
         var nextSearch = 0L;
@@ -94,7 +117,7 @@ internal static class FrogBehaviors
             {
                 var mob = context.Mob;
                 var origin = (Vector)mob.Position.Floor();
-                if (IsWater(mob, origin) != fromWater)
+                if (!searchesFrom(mob, origin))
                     return false;
 
                 var waiting = context.GameTime < nextSearch;
@@ -147,9 +170,11 @@ internal static class FrogBehaviors
     private static bool IsShore(Mob mob, Vector cell) =>
         !HasCollision(mob, cell)
         && HasCollision(mob, cell + Down)
-        && Sides.Any(side => mob.Terrain.GetBlock(cell + side)?.IsAir == true && IsWater(mob, cell + side + Down));
+        && Sides.Any(side =>
+            mob.Terrain.GetBlock(cell + side)?.IsAir == true && IsStillWater(mob, cell + side + Down));
 
-    private static bool IsWater(Mob mob, Vector cell) =>
+    // Vanilla's frog_tries_to_find_land_near fluid tag, which has no flowing water.
+    private static bool IsStillWater(Mob mob, Vector cell) =>
         mob.Terrain.GetBlock(cell)?.GetFluid() == FluidKind.Water;
 
     private static bool HasCollision(Mob mob, Vector cell) =>
