@@ -54,7 +54,10 @@ public sealed partial class HoglinBrainReplay
                 var gates = mob is Hoglin ? SeedGates(mob, spec.GetProperty("gateSeed").GetInt64()) : [];
                 this.CompareSpawn(spec, mob, random, path);
                 if (mob is Piglin piglin)
+                {
                     this.PreparePiglinActuator(piglin, spec, levelDrawStart);
+                    random = this.AlignPiglinRandom(piglin, spec);
+                }
 
                 this.actors.Add(new SeededActor(mob, random, gates));
             }
@@ -87,6 +90,22 @@ public sealed partial class HoglinBrainReplay
                 this.Report.ActorSetupControls.Add(
                     $"piglin {piglin.EntityId} used {end - levelDrawStart} captured level draw widths after spawn");
             }
+        }
+
+        // Gives the piglin its seed's random as the captured spawn left it, so the draws it takes from then on compare.
+        private TickRandom AlignPiglinRandom(Piglin piglin, JsonElement spec)
+        {
+            var random = new TickRandom(spec.GetProperty("seed").GetInt64());
+            foreach (var draw in spec.GetProperty("constructionDraws").EnumerateArray())
+            {
+                random.Next(draw[0].GetInt32());
+            }
+
+            this.Report.Compare("spawn", spec.GetProperty("nextSpawnRandom"),
+                JsonSerializer.SerializeToElement(random.Peek()), $"scene.mobs[{piglin.EntityId}].random");
+            Assert.IsType<MobRandom>(piglin.Random).UseSource(random);
+            this.Report.ActorSetupControls.Add($"piglin {piglin.EntityId} random set from its captured spawn");
+            return random;
         }
 
         // The native spawn comparison still exposes every missing draw from an ordinary piglin.
@@ -184,10 +203,7 @@ public sealed partial class HoglinBrainReplay
                         body.Health = action.GetProperty("value").GetSingle();
                         break;
                     case "mob_damage_cooldown":
-                        this.Report.Compare(when, JsonValue.Create(action.GetProperty("ticks").GetInt32()),
-                            Unobserved("Mob setter for HurtCooldown"), $"scene.mobs[{body.EntityId}].damageCooldown");
-                        this.Report.Compare(when, JsonValue.Create(action.GetProperty("lastHurt").GetSingle()),
-                            Unobserved("Mob setter for LastHurtAmount"), $"scene.mobs[{body.EntityId}].lastHurt");
+                        this.SetHurtCooldown(body, action, when);
                         break;
                     case "hoglin_pacified_ttl":
                         this.ShortenMemory(body, VanillaMemories.Pacified, action, when);
@@ -203,6 +219,17 @@ public sealed partial class HoglinBrainReplay
             }
 
             return results;
+        }
+
+        private void SetHurtCooldown(Mob body, JsonElement action, string when)
+        {
+            var ticks = action.GetProperty("ticks").GetInt32();
+            var lastHurt = action.GetProperty("lastHurt").GetSingle();
+            body.SetHurtCooldown(ticks, lastHurt);
+            this.Report.Compare(when, JsonValue.Create(ticks), JsonValue.Create(body.HurtCooldown),
+                $"scene.mobs[{body.EntityId}].damageCooldown");
+            this.Report.Compare(when, JsonValue.Create(lastHurt), JsonValue.Create(body.LastHurtAmount),
+                $"scene.mobs[{body.EntityId}].lastHurt");
         }
 
         private async Task PlaceMobAsync(Mob body, JsonElement action, string when)
@@ -241,18 +268,20 @@ public sealed partial class HoglinBrainReplay
             this.player.Inventory.SetItem(this.player.CurrentHeldItemSlot, new ItemStack(item, count));
         }
 
+        // The capture calls the interaction itself, without the reach a click needs, and from further than that. An
+        // animal's interaction on vanilla's server is a success or a pass, which Obsidian returns as whether it was used.
         private async Task<JsonObject> FeedHoglinAsync(Hoglin body)
         {
             var heldBefore = this.player.GetHeldItem()?.Count ?? 0;
             var loveBefore = body.LoveTicks;
-            var consumed = await body.InteractAsync(this.player, InteractionHand.MainHand);
+            var consumed = await body.FeedInReachAsync(this.player, InteractionHand.MainHand);
             return new JsonObject
             {
                 ["kind"] = "feed",
                 ["id"] = body.EntityId,
                 ["heldBefore"] = heldBefore,
                 ["loveBefore"] = loveBefore,
-                ["result"] = Unobserved("Animal.InteractAsync result kind alongside its consumed-action flag"),
+                ["result"] = consumed ? "Success" : "Pass",
                 ["consumesAction"] = consumed,
                 ["heldAfter"] = this.player.GetHeldItem()?.Count ?? 0,
                 ["loveAfter"] = body.LoveTicks,

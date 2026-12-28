@@ -219,6 +219,8 @@ internal static class ZoglinAttack
         var turnedZ = pushZ * cos - pushX * sin;
         var vertical = power * NextFloat(level) * 0.5;
         target.Motion += new VectorD(turnedX, vertical, turnedZ);
+        if (target is Mob thrown)
+            thrown.VelocityMarked = true;
 
         var velocity = new Velocity(target.Motion.X, target.Motion.Y, target.Motion.Z);
         var packet = new SetEntityMotionPacket { EntityId = target.EntityId, Velocity = velocity };

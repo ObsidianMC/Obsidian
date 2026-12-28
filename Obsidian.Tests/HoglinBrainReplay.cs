@@ -100,10 +100,17 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
     // with another value isn't left out.
     private static readonly Exclusion PlayerTickCount = new("the unticked player's tick count of 0", GapPage);
 
-    // Vanilla marks an entity whose velocity a hit or throw changed (syncVelocity) and sends it with the entity's next
-    // update. Obsidian sends it at once and keeps no mark, so there's nothing to compare vanilla's false with; a row
-    // with true isn't left out.
-    private static readonly Exclusion VelocityMark = new("the velocity mark (syncVelocity) while it's false", GapPage);
+    // Vanilla counts a player's damage cooldown from 20 and lets a hit through at 10; Obsidian counts those 10 only.
+    private static readonly Exclusion CooldownTail =
+        new("the last 10 ticks of a player's damage cooldown, which protect nothing", GapPage);
+
+    // Obsidian's ordinary piglin spawns with its own draws and gear and runs on goals. What the hoglin senses of it and
+    // does to it, its sounds and its draws after the spawn stay compared.
+    private static readonly Exclusion PiglinSpawn =
+        new("an ordinary piglin's spawn draws and what they and its goals set", GapPage);
+
+    // Vanilla's server moves a player a mob touches, too; Obsidian leaves the push to the player's client.
+    private static readonly Exclusion PlayerPush = new("the motion of a player a mob has touched", GapPage);
 
     // Vanilla plays a mob's voice at the spot the mob is at; Obsidian sends every mob's sounds from the mob, so they
     // follow it. The replay reads such a sound as one at the spot the mob began the tick at, so what stays compared is
@@ -116,7 +123,9 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
         SoundRange,
         ConstructorDraws,
         PlayerTickCount,
-        VelocityMark,
+        PlayerPush,
+        CooldownTail,
+        PiglinSpawn,
         SoundPackets
     ];
 
@@ -476,7 +485,9 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
                     : JsonNode.Parse(value.GetRawText());
             }
 
-            CompareVelocityMark(expected["spawnState"]!, actual["spawnState"]!);
+            if (mob is Piglin)
+                DropPiglinSpawn(expected, actual);
+
             this.Report.Compare("spawn", expected, actual, field);
         }
 
@@ -537,7 +548,9 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
             this.AddEvents(actual);
 
             DropPlayerTickCount(expected);
-            CompareVelocityMark(expected, actual);
+            DropCooldownTail(expected);
+            this.DropPushedMotion(expected, actual);
+            this.DropPiglinSpawnState(expected, actual);
             this.Report.Compare($"tick {tick}", expected, actual, string.Empty);
         }
 
