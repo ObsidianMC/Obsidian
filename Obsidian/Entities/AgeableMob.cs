@@ -143,7 +143,13 @@ public class AgeableMob : PathfinderMob, IAgeable, IAgeLockable
     {
         base.WriteNbt(tag);
         if (!CanBeBaby)
+        {
+            // An older save may have had them, and the save starts from the tags the mob was loaded with.
+            tag.Remove("Age");
+            tag.Remove("ForcedAge");
+            tag.Remove("AgeLocked");
             return;
+        }
 
         tag.Set(new NbtTag<int>("Age", HasAi ? Age : this.IsBaby ? StartingBabyAge : 0));
         tag.Set(new NbtTag<int>("ForcedAge", ForcedAge));

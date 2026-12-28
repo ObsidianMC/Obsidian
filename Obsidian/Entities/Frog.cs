@@ -43,6 +43,11 @@ public sealed partial class Frog : FarmAnimal, ILongJumpMob
 
     public int Variant { get; internal set; } = 1;
 
+    /// <summary>
+    /// Whether the frog carries spawn it has yet to lay, which its brain remembers.
+    /// </summary>
+    public bool Pregnant => MemoryStore.Has(VanillaMemories.IsPregnant);
+
     // The player who last fed it into love, saved as vanilla's LoveCause.
     private Guid loveCause;
 
@@ -337,7 +342,10 @@ public sealed partial class Frog : FarmAnimal, ILongJumpMob
         Variant = (tag.TryGetTagValue<string>("variant", out var savedvariant) ? savedvariant : null) switch { "minecraft:cold" => 0, "minecraft:warm" => 2, _ => 1 };
         this.loveCause = ReadReference(tag, "LoveCause");
 
-        // Saves from before the frog's brain kept its pregnancy under their own key.
+        // Saves from before the frog's brain kept its pregnancy under their own key. It becomes the brain's memory
+        // once: it's dropped from the tags the entity save carries over, so a frog that laid isn't pregnant again after
+        // a reload. Mob.Persistence's saveFields knows it too, so its unknown-tag copy skips it.
+        UnmodeledData.Remove("ObsidianPregnant");
         if (tag.TryGetBool("ObsidianPregnant", out var pregnant)
             && pregnant
             && !MemoryStore.Has(VanillaMemories.IsPregnant))
