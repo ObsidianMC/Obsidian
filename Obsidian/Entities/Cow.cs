@@ -1,3 +1,4 @@
+using Obsidian.API.Registry.Codecs.Biomes;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.Factories;
 using Obsidian.WorldData;
@@ -24,22 +25,35 @@ public partial class Cow : FarmAnimal
         if (Level is not AbstractLevel level)
             return;
 
-        var random = level.GrowthRandom;
         // In vanilla, MushroomCow inherits the base finalizer from AbstractCow, bypassing Cow's variants.
-        if (Type == EntityType.Cow)
+        var drawsVariants = Type == EntityType.Cow;
+        var biome = drawsVariants ? this.CoatBiome(level) : null;
+        var random = level.GrowthRandom;
+        (double FollowBonus, bool LeftHanded) draws;
+        lock (random)
         {
-            Variant = this.SelectCoat(level, random);
-            SoundVariant = random.NextInt(2);
+            if (drawsVariants)
+            {
+                Variant = SelectCoat(biome, random);
+                SoundVariant = random.NextInt(2);
+            }
+
+            draws = DrawMobSpawn(random);
         }
 
-        FinalizeMobSpawnFromLevel(random);
+        ApplyMobSpawnDraws(draws);
     }
 
-    private int SelectCoat(AbstractLevel level, IRandomSource random)
+    private BiomeCodec? CoatBiome(AbstractLevel level)
     {
         var (x, z) = Position.ToChunkCoord();
         var chunk = level.GetLoadedChunk(x, z);
-        var biome = chunk?.GetBiome((int)Math.Floor(Position.X), (int)Math.Floor(Position.Y), (int)Math.Floor(Position.Z));
+        var cell = (Vector)Position.Floor();
+        return chunk?.GetBiome(cell.X, cell.Y, cell.Z);
+    }
+
+    private static int SelectCoat(BiomeCodec? biome, IRandomSource random)
+    {
         var cold = biome is not null && TagsRegistry.Worldgen.Biome.SpawnsColdVariantFarmAnimals.Entries.Contains(biome.Id);
         var warm = biome is not null && TagsRegistry.Worldgen.Biome.SpawnsWarmVariantFarmAnimals.Entries.Contains(biome.Id);
 

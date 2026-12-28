@@ -156,6 +156,7 @@ public sealed partial class Goat : FarmAnimal, ILongJumpMob
             return;
 
         var random = level.GrowthRandom;
+        (double FollowBonus, bool LeftHanded) draws;
         lock (random)
         {
             GoatAi.InitializeCooldowns(this, random);
@@ -166,10 +167,12 @@ public sealed partial class Goat : FarmAnimal, ILongJumpMob
                 HasLeftHorn = !removeLeft;
                 HasRightHorn = removeLeft;
             }
+
+            draws = DrawMobSpawn(random);
         }
 
         this.RefreshAttackDamage();
-        FinalizeMobSpawnFromLevel(random);
+        ApplyMobSpawnDraws(draws);
     }
 
     protected override IEntity CreateOffspring(Animal mate)
