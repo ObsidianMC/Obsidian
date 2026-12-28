@@ -140,8 +140,9 @@ internal static class AllayAi
             []);
     }
 
-    // The spawn can run a plugin's handler, so it waits for the brain's pass to end. The item leaves the allay only
-    // then, so an interrupted pass keeps it. The sound's draws follow the throw as vanilla's do.
+    // The spawn can run a plugin's handler, so it's deferred: it runs once this behaviour returns, before the next one
+    // in the pass. The item leaves the allay only then, so a pass interrupted before that keeps it. The sound's draws
+    // follow the throw as vanilla's do.
     private static void Throw(BrainContext context, VectorD target)
     {
         var allay = (Allay)context.Mob;

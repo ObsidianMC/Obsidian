@@ -147,5 +147,5 @@ clears what it held and checks that it stays cleared after a save and reload.
 - **The goals are gone.** `minecraft:allay_delivery`, `minecraft:random_stroll` and `minecraft:look_at_player` were
   removed from the allay. A plugin that looked one up, removed or replaced it through `IGoalSet` no longer finds it, and
   can't remove or replace the brain's own behaviours.
-- **A throw waits for the brain.** The item spawns once the brain's pass has ended. If it can't be spawned, the allay
-  keeps it.
+- **A throw is deferred.** The item spawns after the throwing behaviour returns, before the next behaviour in the same
+  pass runs. If it can't be spawned, the allay keeps it.
