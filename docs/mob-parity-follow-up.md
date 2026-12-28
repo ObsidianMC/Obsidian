@@ -53,5 +53,8 @@ These are groups that cannot be brought to full parity with a small local correc
 
 - Complete collision/pathfinding, crowd pushing, spawning caps/context, damage attribution, loot predicates, saved memories and presentation remain cross-cutting work. These prevent an honest “all other mobs have parity” claim.
 - A general leash implementation exists in `Mob.Leash.cs`; arbitrary passenger relationships exist in `Entity.Riding.cs`. The old inventory's claims that leashes are missing and passengers are player-only are stale. Species integration and exact runtime equivalence still need verification.
+- Every mob's experience is awarded when its corpse finishes its death ticks (`Mob.RunTickAsync`), while vanilla drops
+  it at the moment of death (`LivingEntity.dropAllDeathLoot`). A corpse removed before then, such as a frog's prey,
+  gives none, and no capture covers that. See [frogs](known-gaps/frogs.md).
 - Entity loot-table migration already covers a substantial subset. Remaining migration is gated by unsupported predicates and special death handling; do not replace those handlers with table calls until their tables and predicates are supported. See [plugin entity gaps](known-gaps/plugin-entities.md).
 - Full 26.3 coverage needs refreshed reference artifacts and targeted comparisons.
