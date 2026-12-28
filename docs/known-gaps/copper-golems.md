@@ -184,9 +184,8 @@ Four changes made for the golem reach other blocks:
 - **Containers replaced by a command** (`PlaceBlockAsync` in `WorldCommandModule.cs`). `/setblock` and `/fill` delete
   what a container they replace holds, as vanilla's do, and close its windows. Their `destroy` modes still break the old
   block and spill it. Like `/clone`, and as before this change, they also write into a chunk that is loaded but not
-  yet fully generated and report success; generation can then overwrite the block. Vanilla's commands take only a
-  position in a full chunk (`getLoadedBlockPos`, `ServerChunkCache.hasChunk`) and fail with "That position is not
-  loaded" otherwise.
+  yet fully generated and report success; generation can then overwrite the block. Vanilla's `/setblock` passes its
+  target to `getLoadedBlockPos`, and `/fill` passes both corners to that check before iterating the region.
 - **Chest lids** (`AbstractLevel.ContainerLids.cs`). Golems count as openers beside players. A copper chest rechecks its
   openers from a scheduled block tick every 5 ticks. It takes its lid sound's pitch from the level's random and the seed
   from the level's sound seeds. An ordinary or trapped chest does the same when a golem opens it and while that recheck
@@ -225,11 +224,12 @@ drops when the golem turns into a statue.
 - **A window without its container.** A lid moves only for a window that shows the container of the block entity at its
   position. The menu a block opens when it has no block entity, or a container a plugin opens with only a position set,
   no longer moves a lid there. An ender chest's window still does, as it shows the player's own inventory.
-- **A plugin window that throws.** After a scrape, Obsidian reads the player's open window to send the worn axe. If a
-  plugin window's `Revision` throws at that read, the player still gets the slot from their inventory. If it throws
-  later, when the queued update checks the window again (`WindowSnapshots`), neither slot packet is sent, and the client
-  shows the axe as it was until the next inventory update. The scrape, its sound and a broken axe's event still happen.
-  Ordinary item wear sends its slot the same way.
+- **A plugin window that throws.** After a scrape, if the open window's `Revision` throws while Obsidian prepares the
+  worn axe update, the player still gets the inventory slot packet. If `Revision` throws during the queued check,
+  neither the inventory slot packet nor any open-window slot packet is sent, and the client can show the old axe until
+  a later update refreshes the slot. The scrape, its sound and the axe's break event still happen. Ordinary item wear
+  shares the queued check. If its initial `Revision` read throws, the wear has already been applied, and the exception
+  skips both the slot update and any break event.
 - **A missed close event.** A container that was just removed can still be closing its windows when the level updates
   chest lids, before the tick's block events. If any container's lid has to be updated then, the level closes the window
   first. The player gets the close packet, but plugins don't get `ContainerClosedEventArgs`.
