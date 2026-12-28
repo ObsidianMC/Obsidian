@@ -269,7 +269,10 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
         using (level.TransferLock.Enter())
         {
             // The revision covers every slot and both halves, including the stacks used to decide eligibility.
+            // A golem unloaded with its chunk keeps its Level and isn't removed: its save already has the held stack,
+            // and it only left the level's entities, under this lock.
             if (inventory.Revision != contents.Revision || !ReferenceEquals(golem.Level, level)
+                || !ReferenceEquals(golem.Grid, level.EntityGrid)
                 || golem.IsRemoved || !golem.Alive
                 || !ReferenceEquals(golem.Carried, held) || held.Version != handVersion)
             {
