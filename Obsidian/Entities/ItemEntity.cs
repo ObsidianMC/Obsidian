@@ -35,6 +35,20 @@ public partial class ItemEntity : Entity
     internal bool Removed { get; set; }
     private int pickupDelay = 10;
 
+    internal int Age => this.age;
+
+    internal int TicksExisted => this.ticksExisted;
+
+    internal int PickupDelay
+    {
+        get => this.pickupDelay;
+        set => this.pickupDelay = value;
+    }
+
+    internal Guid? PickupTarget => this.target;
+
+    internal Guid? Thrower { get; set; }
+
     // Kept across ticks, as mobs keep theirs, rather than made (with its chunk cache) every tick; made again when the
     // entity changes level.
     private MobTerrain? terrain;
@@ -206,6 +220,8 @@ public partial class ItemEntity : Entity
         tag.Set(new NbtTag<short>("PickupDelay", (short)this.pickupDelay));
         if (this.target is Guid owner)
             tag.Set(new NbtArray<int>("Owner", EntityNbt.UuidToInts(owner)));
+        if (this.Thrower is Guid thrower)
+            tag.Set(new NbtArray<int>("Thrower", EntityNbt.UuidToInts(thrower)));
     }
 
     internal override void ReadNbt(NbtCompound tag)
@@ -219,6 +235,9 @@ public partial class ItemEntity : Entity
         this.pickupDelay = tag.TryGetNumber<short>("PickupDelay", out var delay) ? Math.Max(0, (int)delay) : 10;
         this.target = tag.TryGetTag<NbtArray<int>>("Owner", out var owner) && owner.Count == 4
             ? EntityNbt.UuidFromInts(owner.GetArray())
+            : null;
+        this.Thrower = tag.TryGetTag<NbtArray<int>>("Thrower", out var thrower) && thrower.Count == 4
+            ? EntityNbt.UuidFromInts(thrower.GetArray())
             : null;
     }
 
@@ -239,13 +258,6 @@ public partial class ItemEntity : Entity
             if (this.pickupDelay > 0 && this.pickupDelay != InfinitePickupDelay)
                 this.pickupDelay--;
         }
-        if (age != InfiniteLifetime)
-            age++;
-        if (age >= 6000)
-        {
-            await RemoveAsync();
-            return;
-        }
         if (this.terrain is null || !ReferenceEquals(this.terrainLevel, this.Level))
         {
             this.terrain = new MobTerrain(this.Level);
@@ -256,7 +268,12 @@ public partial class ItemEntity : Entity
         this.UpdateFluidContact(firstTick: this.ticksExisted == 1);
         var next = EntityMovement.MoveItem(this, this.terrain, this.ticksExisted);
         if (Level is AbstractLevel level && !level.TryMoveEntity(this, Position, next))
+        {
+            // An item that can't move, as when the region it's heading into is missing, still runs out its lifetime.
+            await this.AgeAsync();
             return;
+        }
+
         if (next != Position)
             await UpdateAsync(next, MovementFlags);
 
@@ -266,10 +283,20 @@ public partial class ItemEntity : Entity
         // Like vanilla's ItemEntity.tick, it looks for items to merge with every 2 ticks after moving into another
         // block and every 40 otherwise, which decides how soon dropped items stack up.
         var movedBlock = (Vector)from.Floor() != (Vector)Position.Floor();
-        if (this.ticksExisted % (movedBlock ? 2 : 40) != 0)
-            return;
+        if (this.ticksExisted % (movedBlock ? 2 : 40) == 0)
+            await this.MergeWithNeighboursAsync();
 
-        await this.MergeWithNeighboursAsync();
+        // A merge transfers the younger age before the item running this tick increments its own age.
+        await this.AgeAsync();
+    }
+
+    /// <summary>Ages the item by a tick, unless its lifetime is infinite, and removes it once that's over.</summary>
+    private async ValueTask AgeAsync()
+    {
+        if (age != InfiniteLifetime)
+            age++;
+        if (age >= 6000 && !this.Removed)
+            await RemoveAsync();
     }
 
     /// <summary>
@@ -407,6 +434,32 @@ public partial class ItemEntity : Entity
             this.Removed = taken.Emptied;
             return taken;
         }
+    }
+
+    /// <summary>Takes up to the prepared transfer's count while the expected stack is still on the ground.</summary>
+    internal Taken? TryTake(ILevel level, ItemStack expected, ItemStack transfer)
+    {
+        using var ownership = this.EnterOwningLevel(out var owner);
+        if (owner != level
+            || this.Removed
+            || !this.CanPickup
+            || !this.IsMemberOf(level)
+            || !ReferenceEquals(this.Item, expected))
+        {
+            return null;
+        }
+
+        var amount = Math.Min(transfer.Count, expected.Count);
+        if (amount <= 0)
+            return null;
+
+        transfer.Count = amount;
+        this.Removed = amount == expected.Count;
+        if (!this.Removed)
+            expected.Count -= amount;
+
+        // A carrier discards a fully taken item without rewriting the discarded stack.
+        return new Taken(transfer, this.Removed);
     }
 
     internal void SendItemUpdate() => this.PacketBroadcaster.QueuePacketToLevel(this.Level,

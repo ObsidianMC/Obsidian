@@ -511,6 +511,9 @@ internal sealed partial class MobBrain : IMobBrain
     /// </summary>
     internal IReadOnlyList<BrainSensor> Sensors => this.sensors;
 
+    internal IEnumerable<(int Priority, IEnumerable<BrainActivity> Activities)> ActivityOrder() =>
+        this.byPriority.Select(entry => (entry.Key, entry.Value.Select(slot => slot.Activity)));
+
     // A behaviour or a sensor a plugin added, waiting for the brain's next tick.
     private readonly record struct PendingAdd(
         PluginPartOwner Owner,
