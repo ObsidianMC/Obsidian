@@ -8,6 +8,7 @@ import net.minecraft.world.entity.ai.ActivityData;
 import net.minecraft.world.entity.ai.Brain;
 import net.minecraft.world.entity.ai.behavior.Behavior;
 import net.minecraft.world.entity.ai.behavior.GateBehavior;
+import net.minecraft.world.entity.ai.behavior.LongJumpToPreferredBlock;
 import net.minecraft.world.entity.ai.behavior.LongJumpToRandomPos;
 import net.minecraft.world.entity.ai.behavior.declarative.BehaviorBuilder;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
@@ -2212,16 +2213,36 @@ public final class MobAiTickFixtures {
 
         private static boolean actOnFrog(ServerLevel level, Frog frog, java.util.List<Mob> actors,
             java.util.List<ServerPlayer> players, JsonObject action) {
-            if (!action.get("kind").getAsString().equals("actor_place")) {
-                return false;
-            }
-            var actor = actors.get(action.get("actor").getAsInt());
-            var at = action.getAsJsonArray("position");
-            actor.setPos(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble());
-            if (action.has("resetMotion") && action.get("resetMotion").getAsBoolean()) {
-                actor.setDeltaMovement(Vec3.ZERO);
+            switch (action.get("kind").getAsString()) {
+                case "actor_place" -> {
+                    var actor = actors.get(action.get("actor").getAsInt());
+                    var at = action.getAsJsonArray("position");
+                    actor.setPos(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble());
+                    if (action.has("resetMotion") && action.get("resetMotion").getAsBoolean()) {
+                        actor.setDeltaMovement(Vec3.ZERO);
+                    }
+                }
+                case "frog_cooldown" -> actOnFrogCooldown(frog, action);
+                default -> {
+                    return false;
+                }
             }
             return true;
+        }
+
+        private static void actOnFrogCooldown(Frog frog, JsonObject action) {
+            var name = action.get("memory").getAsString();
+            var type = switch (name) {
+                case "long_jump_cooling_down" -> MemoryModuleType.LONG_JUMP_COOLDOWN_TICKS;
+                case "temptation_cooldown_ticks" -> MemoryModuleType.TEMPTATION_COOLDOWN_TICKS;
+                default -> throw new IllegalArgumentException("Unknown frog cooldown " + name);
+            };
+            var value = action.get("value");
+            if (value.isJsonNull()) {
+                frog.getBrain().eraseMemory(type);
+            } else {
+                frog.getBrain().setMemory(type, value.getAsInt());
+            }
         }
 
         private static JsonObject observeFrogEntity(LivingEntity entity) {
@@ -2333,6 +2354,23 @@ public final class MobAiTickFixtures {
                     state.addProperty("pathCounter", (Number)get(tongue, "calculatePathCounter"));
                     state.addProperty("eatTimer", (Number)get(tongue, "eatAnimationTimer"));
                     row.add("tongue", state);
+                } else if (behavior instanceof LongJumpToPreferredBlock<?> jump) {
+                    var state = new JsonObject();
+                    state.addProperty("prefersSupport", (Boolean)get(jump, "currentlyWantingPreferredOnes"));
+                    state.addProperty("rawRemaining", ((java.util.List<?>)get(jump, "jumpCandidates")).size());
+                    var deferred = (java.util.List<?>)get(jump, "notPrefferedJumpCandidates");
+                    state.addProperty("deferredRemaining", deferred.size());
+                    if (!deferred.isEmpty()) {
+                        var first = (BlockPos)get(deferred.getFirst(), "targetPos");
+                        state.add("firstDeferred", vector(first.getX(), first.getY(), first.getZ()));
+                    }
+                    state.addProperty("tries", (Number)get(jump, "findJumpTries"));
+                    var launch = (Vec3)get(jump, "chosenJump");
+                    if (launch != null) {
+                        state.add("chosenVector", BrainMobTicks.value(launch));
+                        state.addProperty("prepareStart", (Number)get(jump, "prepareJumpStart"));
+                    }
+                    row.add("longJump", state);
                 }
             }
             return row;
