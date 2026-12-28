@@ -1890,3 +1890,41 @@ that vanilla gave it at birth. `hornDrops` records each new horn on its spawn ti
 item ID, instrument ID, `position`, and initial `motion`. `broadcastOrder` orders the sounds and entity
 events received by the player. On reload, `savedState` and `loadedState` record the goat's screaming and horn
 tags as binary NBT in base64, alongside the existing brain save fields.
+
+## Allay brain oracle
+
+`allay_ticks.json` records whole vanilla 26.3 allays through `WorldMobTicks`. It covers matching and pursuing
+an item, partial pickup that fills the slot, delivery to the liked player, idle flight and panic, note preference
+and expiry, reload during vibration travel, and jukebox-driven duplication.
+
+```powershell
+pwsh Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -Fixture Obsidian.Tests/Assets/allay_ticks.json
+```
+
+Each allay tick applies the declared actions, runs vanilla block events, ticks the registered nonplayer
+entities in join order, then ticks block entities. Items and mobs created during the entity pass first tick on
+the next pass. A pre-tick interaction can create an entity in time for the current pass. `blockTickChunks`
+lists the chunk coordinates that need native block-event and block-entity ticking. Players are registered for
+targeting and packet observation and remain stationary between actions.
+
+The `brain` rows record the active activities, running behaviors, sensor counters, and registered memories.
+`activityOrder` records which activity starts first at each priority. `allay` contains the held items,
+inventory slot, flight inputs, last requested waypoint, gravity, vibration, jukebox and duplication state.
+The common movement and random fields include navigation, position, rotation, mob and level draws, and gate
+draws. The three level draw offsets mark the end of actions, block events and the entity pass. `players`
+records each registered player's hands, inventory, location and game mode.
+
+`allay_player_hold` and `allay_drop` take a vanilla item-stack codec object with an `id`, `count` and optional
+`components`. `allay_interact` uses the indicated player and hand. `allay_drop` also supplies the entity ID,
+position and pickup delay, with zero motion as the default. Item births preserve the pre-tick position,
+launch motion and delay. The `items` rows include both live items and the terminal row of a discarded item.
+`pickups` records the native count changes during the mob tick. `allayPackets` records the take-item, block
+event, level event and particle packets received by the observer, with `broadcastOrder` also including sounds
+and entity events.
+
+`allay_play_note` attacks an actual note block. `allay_note_cooldown` sets the liked note's integer timer
+before the brain ticks so the last positive, zero, erasure and fallback rows fit in a short trace. The
+`reload` object records before and after state, including binary NBT in base64 and readable SNBT.
+`allay_jukebox_start` inserts the declared disc through the native block entity and `allay_jukebox_stop`
+stops the song with the disc still in place. `allayBirths` and `allayChildren` show the newborn's pre-tick
+state and each subsequent native tick, including its seeded continuation and gate.
