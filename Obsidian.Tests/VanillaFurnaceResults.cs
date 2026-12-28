@@ -317,23 +317,31 @@ public sealed class VanillaFurnaceResults(ITestOutputHelper output)
     private static class Known
     {
         /// <summary>
-        /// Taking a result or breaking a machine draws nothing from the level's random. Vanilla draws a fraction's
-        /// chance from it, a check for orbs to merge with for each orb and, breaking, a drop position for each slot;
-        /// Obsidian draws the chance from the level's cooking random (compared separately) and the rest not at all.
+        /// Of vanilla's draws from the level's random, Obsidian makes only a broken machine's drop positions (three
+        /// nextDoubles for each slot, empty ones included), which vanilla draws first and which are compared here.
+        /// Vanilla then draws a fraction's chance and a check for orbs to merge with for each orb; Obsidian draws
+        /// the chance from the level's cooking random (compared separately) and the merge checks not at all.
         /// </summary>
         public static void LevelRandomDraws(List<string> differences, JsonElement probe, IReadOnlyList<Draw> obsidian)
         {
-            if (obsidian.Count > 0)
+            var vanilla = probe.GetProperty("draws").EnumerateArray().Select(Draw.Parse).ToList();
+            var drops = vanilla.TakeWhile(draw => draw.Call == "nextDouble").Select(Text).ToList();
+            var drawn = obsidian.Select(Text).ToList();
+
+            if (drawn.Count > drops.Count && drawn.Take(drops.Count).SequenceEqual(drops))
             {
                 differences.Add("known difference closed: the experience now draws from the level's random "
-                    + $"[{string.Join(", ", obsidian)}]; compare it with vanilla's draws instead");
+                    + $"[{string.Join(", ", drawn.Skip(drops.Count))}]; compare it with vanilla's draws instead");
+            }
+            else if (!drops.SequenceEqual(drawn))
+            {
+                differences.Add($"drop position draws: vanilla [{string.Join(", ", drops)}], "
+                    + $"Obsidian [{string.Join(", ", drawn)}]");
             }
 
             // That vanilla does make those draws, one merge check per orb, which this difference stands for.
             var orbs = probe.GetProperty("orbs").GetArrayLength();
-            var merges = probe.GetProperty("draws").EnumerateArray()
-                .Select(Draw.Parse)
-                .Count(draw => draw.Call == "nextInt" && draw.Bound == 40);
+            var merges = vanilla.Count(draw => draw.Call == "nextInt" && draw.Bound == 40);
             if (merges != orbs)
                 differences.Add($"vanilla made {merges} orb merge draws for {orbs} orbs; this check is out of date");
         }
