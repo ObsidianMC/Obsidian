@@ -10,3 +10,8 @@
   `tongue_magma_and_survivor` scenarios differ only in these.
 - **Slimes landing after a reload.** Vanilla saves whether a slime or magma cube was on the ground (`wasOnGround`).
   Here it isn't saved, so one standing on the ground squishes once when its chunk loads.
+- **Keys every mob's save has.** A frog's own keys match vanilla's, but the ones all mobs share don't. Missing are
+  `DeathTime`, `FallFlying`, `HurtTime`, `Invulnerable`, `current_impulse_context_reset_grace_time` and `fall_distance`
+  (saved as `FallDistance`). `CustomNameVisible`, `Glowing`, `NoAI`, `NoGravity`, `Silent` and `TicksFrozen` are saved
+  even at their defaults, where vanilla leaves them out, and equipment, effects and attachments have keys of their own.
+  The captured `shore_search_and_lay_spawn` and `pregnant_reload_then_lay` scenarios differ only in these.

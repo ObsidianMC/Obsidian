@@ -31,6 +31,9 @@ public sealed partial class Frog : FarmAnimal, ILongJumpMob
     }
     public int Variant { get; internal set; } = 1;
 
+    // The player who last fed it into love, saved as vanilla's LoveCause.
+    private Guid loveCause;
+
     internal int? TongueTargetId { get; private set; }
 
     internal bool DiscardJumpFriction { get; private set; }
@@ -40,6 +43,7 @@ public sealed partial class Frog : FarmAnimal, ILongJumpMob
     protected override bool UsesFloatGoal => false;
     protected override float SafeFallDistance => 8;
     protected override float DimensionScale => 1;
+    internal override bool CanBeBaby => false;
     protected override string? SoundName => "frog";
 
     protected override bool CanEat(ItemStack? item) =>
@@ -153,6 +157,15 @@ public sealed partial class Frog : FarmAnimal, ILongJumpMob
 
     private protected override void UpdateBrainActivity(MobBrain brain) => FrogAi.UpdateActivity(brain);
 
+    internal override async ValueTask<bool> FeedAsync(IPlayer player, InteractionHand hand)
+    {
+        if (!await base.FeedAsync(player, hand))
+            return false;
+
+        this.loveCause = player.Uuid;
+        return true;
+    }
+
     // Mating leaves the frog that started it pregnant; its young come from the spawn it lays.
     internal override void SpawnChildFromBreeding(Animal mate)
     {
@@ -224,11 +237,13 @@ public sealed partial class Frog : FarmAnimal, ILongJumpMob
     protected override void WriteAdditionalSave(INbtWriter writer)
     {
         writer.WriteString("variant", Variant switch { 0 => "minecraft:cold", 2 => "minecraft:warm", _ => "minecraft:temperate" });
+        WriteReference(writer, "LoveCause", this.loveCause);
     }
 
     protected override void ReadAdditionalSave(NbtCompound tag)
     {
         Variant = (tag.TryGetTagValue<string>("variant", out var savedvariant) ? savedvariant : null) switch { "minecraft:cold" => 0, "minecraft:warm" => 2, _ => 1 };
+        this.loveCause = ReadReference(tag, "LoveCause");
 
         // Saves from before the frog's brain kept its pregnancy under their own key.
         if (tag.TryGetBool("ObsidianPregnant", out var pregnant)

@@ -1441,6 +1441,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         NbtTag<int> value => value.Value.ToString(),
         NbtTag<long> value => value.Value.ToString(),
         NbtTag<string> value => value.Value ?? string.Empty,
+        NbtArray<int> values => string.Join(',', values.GetArray()),
         _ => throw new InvalidDataException($"Unexpected tag {tag}")
     };
 

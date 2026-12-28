@@ -59,11 +59,17 @@ internal static class FrogBehaviors
     private static async ValueTask LayAsync(BrainContext context, Vector cell)
     {
         // Placing the spawn schedules its hatch.
-        await context.Level.SetBlockAsync(cell, BlocksRegistry.Frogspawn, true);
+        var frogspawn = BlocksRegistry.Frogspawn;
+        await context.Level.SetBlockAsync(cell, frogspawn, true);
+        context.Level.EmitGameEvent(
+            MobGameEvent.BlockPlace,
+            (VectorD)cell + 0.5,
+            context.Mob,
+            affectedBlock: frogspawn);
         if (!context.Mob.CanGoOnIn(context.Level))
             return;
 
-        context.Mob.PlaySound("minecraft:entity.frog.lay_spawn");
+        ((Frog)context.Mob).PlayLevelSound("minecraft:entity.frog.lay_spawn", SoundCategory.Blocks);
         context.Memories.Erase(VanillaMemories.IsPregnant);
     }
 
