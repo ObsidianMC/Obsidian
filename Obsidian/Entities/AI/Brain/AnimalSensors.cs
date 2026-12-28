@@ -84,12 +84,13 @@ internal sealed class NearestLivingEntitiesSensor() : VanillaSensor("minecraft:n
         var area = new BoundingBox(bounds.Min - range, bounds.Max + range);
 
         // A sphere wide enough to hold the grown box, narrowed to the living entities whose boxes meet it: players
-        // first, then the others by entity id, filtered before they're sorted. Vanilla then sorts them by distance;
-        // OrderBy is stable, so ties keep that order.
+        // first, then the others by entity id, filtered before they're sorted. Vanilla then sorts them by distance,
+        // and entities at the same distance keep the order its lookup walks their sections in.
         var reach = (float)((range + mob.Dimension.Width + mob.Dimension.Height) * 2);
         var nearby = context.Level.GetEntitiesInRange(mob.Position, reach, entity => IsNearby(mob, area, entity))
             .Cast<ILiving>()
             .OrderBy(entity => DistanceSquared(mob, entity))
+            .ThenBy(SectionOrder)
             .ToList();
 
         var known = new Dictionary<ILiving, bool>(ReferenceEqualityComparer.Instance);
@@ -105,6 +106,14 @@ internal sealed class NearestLivingEntitiesSensor() : VanillaSensor("minecraft:n
 
         context.Memories.Set(VanillaMemories.Mobs, nearby);
         context.Memories.Set(VanillaMemories.VisibleMobs, new VisibleLivingEntities(nearby, IsVisible));
+    }
+
+    // Vanilla's EntitySectionStorage walks its sections by x, then by z and by y as unsigned numbers, so a negative
+    // z or y comes after every other.
+    private static (int X, uint Z, uint Y) SectionOrder(ILiving entity)
+    {
+        var cell = (Vector)entity.Position.Floor();
+        return (cell.X >> 4, (uint)(cell.Z >> 4), (uint)(cell.Y >> 4));
     }
 
     private static bool IsNearby(Mob mob, BoundingBox area, IEntity entity) =>

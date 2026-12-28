@@ -1,5 +1,6 @@
 using Obsidian.API.AI;
 using Obsidian.Entities.AI;
+using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
 
@@ -11,6 +12,10 @@ public partial class Slime : CubeMob
 
     private int size = 1;
     private long nextAttack;
+
+    // Whether the slime stood on the ground when its last tick ended: it squishes on the tick this turns true.
+    private bool wasOnGround;
+
     public Slime()
     {
         Type = EntityType.Slime;
@@ -31,18 +36,61 @@ public partial class Slime : CubeMob
     internal override bool Hostile => true;
     protected virtual bool CanDamageOnContact => Size > 1;
     internal virtual int JumpDelayMultiplier => 1;
-    protected override float DimensionScale => Size * 0.52f / 2.04f;
+    protected override float DimensionScale => Size;
     protected override string? SoundName => "slime";
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
     protected override int GetExperienceReward() => Size;
+
     protected override void FinalizeSpawn()
     {
-        var exponent = Random.Next(3);
-        if (exponent < 2 && Random.NextSingle() < 0.5f * SpecialDifficulty)
-            exponent++;
+        if (Level is not AbstractLevel level)
+            return;
+
+        var growthChance = 0.5f * SpecialDifficulty;
+        var random = level.GrowthRandom;
+        (double FollowBonus, bool LeftHanded) draws;
+        int exponent;
+        lock (random)
+        {
+            // Vanilla's order: the base mob's draws, then the size's, all from the level's random.
+            draws = DrawMobSpawn(random);
+            exponent = random.NextInt(3);
+            if (exponent < 2 && random.NextFloat() < growthChance)
+                exponent++;
+        }
+
         Size = 1 << exponent;
         Health = Size * Size;
+        ApplyMobSpawnDraws(draws);
     }
+
+    private protected override async ValueTask AfterTravelAsync()
+    {
+        await base.AfterTravelAsync();
+
+        var onGround = MovementFlags.HasFlag(MovementFlags.OnGround);
+        if (onGround && !wasOnGround)
+            Squish();
+
+        wasOnGround = onGround;
+    }
+
+    private void Squish()
+    {
+        // Vanilla draws an angle and a distance for each landing particle on the server too, where none is shown.
+        // The draws are kept so the slime's later decisions stay on vanilla's sequence.
+        var particles = Dimension.Width * 2 * 16;
+        for (var index = 0; index < particles; index++)
+        {
+            Random.NextSingle();
+            Random.NextSingle();
+        }
+
+        var small = Size == 1 ? "_small" : "";
+        var pitch = ((Random.NextSingle() - Random.NextSingle()) * 0.2f + 1) / 0.8f;
+        PlaySound($"minecraft:entity.{SoundName}.squish{small}", SoundVolume, pitch);
+    }
+
     protected override void ConfigureAi(IAiBuilder ai)
     {
         ai.Goals.Add(1, "minecraft:float", new FloatGoal(this));

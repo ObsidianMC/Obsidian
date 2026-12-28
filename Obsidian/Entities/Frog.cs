@@ -155,7 +155,11 @@ public sealed partial class Frog : FarmAnimal, ILongJumpMob
         if (InWater)
             return VolumeMovement.Travel(this, true);
 
-        return this.DiscardJumpFriction && !InLava ? LongJumpFlight.Travel(this) : base.Travel();
+        var next = this.DiscardJumpFriction && !InLava ? LongJumpFlight.Travel(this) : base.Travel();
+
+        // Vanilla's Entity.move leaves a mob whose fall the ground stopped where it is when it moved less than this.
+        var barelyMoved = (next - Position).MagnitudeSquared() <= 1.0E-7;
+        return MovementFlags.HasFlag(MovementFlags.OnGround) && barelyMoved ? Position : next;
     }
 
     public override void Write(INetStreamWriter writer)

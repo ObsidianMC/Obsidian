@@ -43,7 +43,15 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
     private static readonly Exclusion StepSounds = new("movement step sounds", "docs/known-gaps/mob-step-sounds.md");
     private static readonly Exclusion SoundRange = new("mob sound range", "docs/known-gaps/camels.md");
     // The captured scenarios the frog matches so far.
-    private static readonly string[] Matching = ["spawn_temperate", "idle_land_wander_and_croak", "tempt_then_panic"];
+    private static readonly string[] Matching =
+    [
+        "spawn_temperate",
+        "idle_land_wander_and_croak",
+        "tempt_then_panic",
+        "tongue_unreachable_then_retry"
+    ];
+
+    private static readonly Exclusion DeadTarget = new("dead target", "docs/known-gaps/axolotls.md");
 
     private static readonly Exclusion FollowRangePrecision = new(
         "follow range beyond a float's precision",
@@ -142,7 +150,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         }
 
         output.WriteLine($"Excluded: {StepSounds.Name} ({StepSounds.Gap}), {SoundRange.Name} ({SoundRange.Gap}), "
-            + $"{FollowRangePrecision.Name} ({FollowRangePrecision.Gap})");
+            + $"{FollowRangePrecision.Name} ({FollowRangePrecision.Gap}), {DeadTarget.Name} ({DeadTarget.Gap})");
         Assert.True(differing.Count == 0, $"Scenarios differing from vanilla: {string.Join("; ", differing)}");
     }
 
@@ -1023,7 +1031,8 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         {
             ["goals"] = Goals(mob.ActionGoals),
             ["targetGoals"] = Goals(mob.TargetGoals),
-            ["target"] = mob.Target is ILiving target ? Id(target, ids) : null,
+            // The dead target exclusion: vanilla's getTarget gives no target that died.
+            ["target"] = mob.Target is ILiving { Health: > 0 } target ? Id(target, ids) : null,
             ["navigation"] = new JsonObject
             {
                 ["nodes"] = path is null
