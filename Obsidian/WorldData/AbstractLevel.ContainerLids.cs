@@ -428,8 +428,11 @@ public abstract partial class AbstractLevel
             {
                 if (this.OpenersAt(position) is ContainerOpeners inactive)
                 {
-                    inactive.Count = 0;
-                    inactive.RecheckAt = long.MaxValue;
+                    lock (this.Fluids.TickLock)
+                    {
+                        inactive.Count = 0;
+                        inactive.RecheckAt = long.MaxValue;
+                    }
                 }
 
                 this.inactiveContainerLids.Add(position);
@@ -478,8 +481,12 @@ public abstract partial class AbstractLevel
             if (block.RegistryId == BlockIds.TrappedChest)
                 this.SignalTrappedChestViewers(position, openers, block, count);
 
-            openers.Block = block.RegistryId;
-            openers.Count = count;
+            // RearmChestRecheck reads both under the tick lock, from another thread's block change.
+            lock (this.Fluids.TickLock)
+            {
+                openers.Block = block.RegistryId;
+                openers.Count = count;
+            }
 
             // Vanilla's shulker boxes count their viewers themselves and never recheck them.
             if (count == 0 || shulker)
