@@ -1932,8 +1932,9 @@ state and each subsequent native tick, including its seeded continuation and gat
 ## Copper golem brain oracle
 
 `copper_golem_ticks.json` records vanilla 26.3 golems taking a stack from a waxed copper chest,
-depositing it in a trapped chest, and retrying a deposit when matching chests are full or have only
-part of the needed space. Re-record it from the vanilla server jar with this command.
+depositing it in a trapped chest, retrying a deposit when matching chests are full or have only
+part of the needed space, and retrying sources after obstruction or a failed path. Re-record the
+fixture from the vanilla server jar with this command.
 
 ```powershell
 pwsh Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -Fixture Obsidian.Tests/Assets/copper_golem_ticks.json
