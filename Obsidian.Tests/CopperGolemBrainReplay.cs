@@ -41,6 +41,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         "copper_golem_idle_gate_and_panic_interrupt_transport",
         "copper_golem_source_to_trapped_destination",
         "copper_golem_full_match_then_partial_deposit",
+        "copper_golem_blocked_unreachable_and_changed_chest_retry",
     ];
 
     private sealed record Exclusion(string Name, string Gap);
@@ -184,9 +185,12 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                 this.SetSetupBlock(position, block);
                 var chest = Assert.IsAssignableFrom<ContainerBlockEntity>(
                     await this.world.GetOrCreateBlockEntityAsync(position));
-                foreach (var slot in spec.GetProperty("slots").EnumerateObject())
+                if (spec.TryGetProperty("slots", out var slots))
                 {
-                    chest.Inventory[int.Parse(slot.Name)] = ReadStack(slot.Value);
+                    foreach (var slot in slots.EnumerateObject())
+                    {
+                        chest.Inventory[int.Parse(slot.Name)] = ReadStack(slot.Value);
+                    }
                 }
 
                 this.containers.Add(position);
