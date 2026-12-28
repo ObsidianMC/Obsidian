@@ -48,7 +48,9 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         "spawn_temperate",
         "idle_land_wander_and_croak",
         "tempt_then_panic",
-        "tongue_unreachable_then_retry"
+        "tongue_unreachable_then_retry",
+        "preferred_jump_uses_lily_pad",
+        "preferred_jump_exhausts_fallback"
     ];
 
     private static readonly Exclusion DeadTarget = new("dead target", "docs/known-gaps/axolotls.md");
