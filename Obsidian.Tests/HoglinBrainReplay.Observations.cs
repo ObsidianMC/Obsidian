@@ -8,27 +8,19 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
-using System.Threading.Tasks;
 using Obsidian.API;
 using Obsidian.API.AI;
-using Obsidian.API.BlockStates.Builders;
-using Obsidian.API.ChunkData;
 using Obsidian.API.Inventory;
-using Obsidian.API.Registries;
 using Obsidian.API.Utilities;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
-using Obsidian.Entities.Factories;
 using Obsidian.Nbt;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.Registries;
-using Obsidian.Tests.Fakes;
 using Obsidian.WorldData;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace Obsidian.Tests;
 
@@ -146,16 +138,25 @@ public sealed partial class HoglinBrainReplay
         return row;
     }
 
+    private static JsonObject ObserveActorState(Mob mob) =>
+        mob is Hoglin hoglin ? ObserveHoglin(hoglin) : ObserveBody(mob);
+
+    private static JsonObject ObserveBody(Mob mob)
+    {
+        var row = ObserveLiving(mob);
+        row["baby"] = mob is IAgeable { IsBaby: true };
+        row["width"] = mob.Dimension.Width;
+        row["height"] = mob.Dimension.Height;
+        row["eyeHeight"] = mob.EyeHeight;
+        row["attackKnockback"] = mob.GetAttributeValueDouble("minecraft:generic.attack_knockback");
+        row["knockbackResistance"] = mob.GetAttributeValueDouble("minecraft:generic.knockback_resistance");
+        row["lastHurt"] = mob.LastHurtAmount;
+        return row;
+    }
+
     private static JsonObject ObserveHoglin(Hoglin hoglin)
     {
-        var row = ObserveLiving(hoglin);
-        row["baby"] = hoglin.IsBaby;
-        row["width"] = hoglin.Dimension.Width;
-        row["height"] = hoglin.Dimension.Height;
-        row["eyeHeight"] = hoglin.EyeHeight;
-        row["attackKnockback"] = hoglin.GetAttributeValueDouble("minecraft:generic.attack_knockback");
-        row["knockbackResistance"] = hoglin.GetAttributeValueDouble("minecraft:generic.knockback_resistance");
-        row["lastHurt"] = hoglin.LastHurtAmount;
+        var row = ObserveBody(hoglin);
         row["age"] = hoglin.Age;
         row["forcedAge"] = hoglin.ForcedAge;
         row["ageLocked"] = hoglin.AgeLocked;
@@ -167,6 +168,123 @@ public sealed partial class HoglinBrainReplay
         row["cannotBeHunted"] = hoglin.CannotBeHunted;
         row["canBeHunted"] = hoglin.CanBeHunted;
         return row;
+    }
+
+    private static JsonObject ObserveActor(SeededActor actor, int actionDraws)
+    {
+        var row = ObserveActorState(actor.Mob);
+        row["randomDraws"] = Draws(actor.Random);
+        row["actionDraws"] = actionDraws;
+        row["nextRandom"] = actor.Random.Peek();
+        if (actor.Mob is Hoglin hoglin)
+        {
+            row["brain"] = ObserveBrain(hoglin);
+            row["gates"] = new JsonArray([.. actor.Gates
+                .Select(gate => (JsonNode)ObserveGate(hoglin.Brain!, gate))]);
+        }
+
+        return row;
+    }
+
+    private static JsonObject HerdState(Mob mob)
+    {
+        var row = new JsonObject
+        {
+            ["id"] = mob.EntityId,
+            ["health"] = mob.Health,
+            ["motion"] = Vector(mob.Motion)
+        };
+        if (mob is Hoglin hoglin)
+        {
+            row["attack"] = Memory(hoglin.MemoryStore, VanillaMemories.AttackTarget);
+            row["avoid"] = Memory(hoglin.MemoryStore, VanillaMemories.AvoidTarget);
+            row["pacified"] = Memory(hoglin.MemoryStore, VanillaMemories.Pacified);
+            row["breed"] = Memory(hoglin.MemoryStore, VanillaMemories.BreedTarget);
+        }
+
+        return row;
+    }
+
+    // Apply the existing false-mark exclusion at every checkpoint. A captured true needs the pending mark itself.
+    private static void CompareVelocityMark(JsonNode expected, JsonNode actual)
+    {
+        if (expected is JsonObject expectedObject && actual is JsonObject actualObject)
+        {
+            if (expectedObject["syncVelocity"] is JsonNode mark)
+            {
+                if (mark.GetValue<bool>())
+                    actualObject["syncVelocity"] = Unobserved("Living pending velocity synchronization mark");
+                else
+                    expectedObject.Remove("syncVelocity");
+            }
+
+            foreach (var (name, value) in expectedObject)
+            {
+                if (value is not null && actualObject[name] is JsonNode observed)
+                    CompareVelocityMark(value, observed);
+            }
+        }
+        else if (expected is JsonArray expectedArray && actual is JsonArray actualArray)
+        {
+            for (var index = 0; index < Math.Min(expectedArray.Count, actualArray.Count); index++)
+            {
+                if (expectedArray[index] is JsonNode value && actualArray[index] is JsonNode observed)
+                    CompareVelocityMark(value, observed);
+            }
+        }
+    }
+
+    private sealed partial class ScenarioRun
+    {
+        // The player tick count exclusion: leaves out vanilla's 0, and nothing else.
+        private static void DropPlayerTickCount(JsonObject expected)
+        {
+            foreach (var row in expected["players"]!.AsArray())
+            {
+                if (row!["tickCount"]!.GetValue<int>() == 0)
+                    row.AsObject().Remove("tickCount");
+            }
+        }
+
+        private JsonObject ObservePlayer(int actionDraws)
+        {
+            var row = ObserveLiving(this.player);
+            row["absorption"] = this.player.Absorption;
+            row["maxHealth"] = this.player.MaxHealth;
+            row["alive"] = this.player.Alive;
+            row["removed"] = !this.world.Players.ContainsKey(this.player.Uuid);
+            row["hurtTime"] = (int)this.player.HurtTime;
+            row["damageCooldown"] = this.player.DamageCooldown;
+            row["mode"] = this.player.GameMode.ToString().ToLowerInvariant();
+            row["equipment"] = this.PlayerEquipment();
+            row["randomDraws"] = Draws(this.playerRandom);
+            row["actionDraws"] = actionDraws;
+            row["nextRandom"] = this.playerRandom.Peek();
+            return row;
+        }
+
+        // The player's occupied slots: the armour slots of the inventory menu (5 to 8, from the head down) and hands.
+        private JsonObject PlayerEquipment()
+        {
+            var slots = new (string Name, ItemStack? Item)[]
+            {
+                ("mainhand", this.player.GetHeldItem()),
+                ("offhand", this.player.GetOffHandItem()),
+                ("head", this.player.Inventory.GetItem(5)),
+                ("chest", this.player.Inventory.GetItem(6)),
+                ("legs", this.player.Inventory.GetItem(7)),
+                ("feet", this.player.Inventory.GetItem(8)),
+            };
+
+            var equipment = new JsonObject();
+            foreach (var (name, item) in slots)
+            {
+                if (Stack(item) is JsonObject stack)
+                    equipment[name] = new JsonObject { ["stack"] = stack };
+            }
+            return equipment;
+        }
+
     }
 
     // The capture's love cause is the player's entity ID, null once the player is gone.
@@ -205,7 +323,7 @@ public sealed partial class HoglinBrainReplay
             if (Stack(mob.GetEquipment(slot)) is not JsonObject stack)
                 continue;
 
-            equipment[slot.ToString().ToLowerInvariant()] = new JsonObject
+            equipment[EquipmentSlotName(slot)] = new JsonObject
             {
                 ["stack"] = stack,
                 ["dropChance"] = mob.GetEquipmentDropChance(slot)
@@ -213,6 +331,15 @@ public sealed partial class HoglinBrainReplay
         }
         return equipment;
     }
+
+    private static string EquipmentSlotName(EquipmentSlot slot) => slot switch
+    {
+        EquipmentSlot.Helmet => "head",
+        EquipmentSlot.Chestplate => "chest",
+        EquipmentSlot.Leggings => "legs",
+        EquipmentSlot.Boots => "feet",
+        _ => slot.ToString().ToLowerInvariant()
+    };
 
     private static JsonObject? Stack(ItemStack? stack)
     {
