@@ -105,6 +105,9 @@ public abstract partial class AbstractLevel
         if (prepared is null && existing is not null
             && string.Equals(existing.Id, type, StringComparison.OrdinalIgnoreCase))
         {
+            if (existing is BlockEntity kept)
+                this.RearmChestRecheck(kept, block);
+
             return null;
         }
 
