@@ -49,7 +49,7 @@ public partial class Cow : FarmAnimal
         var (x, z) = Position.ToChunkCoord();
         var chunk = level.GetLoadedChunk(x, z);
         var cell = (Vector)Position.Floor();
-        return chunk?.GetBiome(cell.X, cell.Y, cell.Z);
+        return chunk is null ? null : level.BiomeAt(chunk, cell.X, cell.Y, cell.Z);
     }
 
     private static int SelectCoat(BiomeCodec? biome, IRandomSource random)
