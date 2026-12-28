@@ -9,7 +9,7 @@ ram's runs out it picks the nearest mob or player it may ram, walks to a run-up 
 20 ticks and charges. A charge ends on the first living thing it touches, on a block that snaps horns, or on a miss. A
 baby rams too, for 1 damage instead of 2.
 
-`GoatBrainReplay` replays the captured ticks in `goat_ticks.json`, including these scenarios:
+`GoatBrainReplay` replays 14 scenarios from `goat_ticks.json` for a total of 826 ticks.
 
 | Scenario | What it shows |
 |---|---|
@@ -21,6 +21,7 @@ baby rams too, for 1 damage instead of 2.
 | `goat_baby_follows_adult_then_reloads` | A baby following an adult, and a save and load that keep both cooldowns |
 | `goat_ram_fails_without_runup` | A cow with no run-up around it, and the fixed 600-tick cooldown |
 | `goat_ram_prepares_and_hits` | A whole ram: run-up, lowered head, charge, damage and knockback |
+| `goat_ram_uses_four_block_runup` | A cow with exactly one four-block run-up, which the goat uses to land a hit |
 | `goat_baby_ram_damage` | A baby's ram, with its lower damage and knockback |
 | `goat_screaming_ram_cooldown` | A screaming goat's sounds and its 100 to 300 tick cooldown |
 | `goat_ram_replans_then_misses` | A cow that moves during the run-up, then steps aside from the charge |
