@@ -28,6 +28,9 @@ public sealed partial class HoglinBrainReplay
     {
         private int nextLifecycleId;
 
+        // The new mobs and orbs that have their captured IDs already, by reference: an entity's hash follows its ID.
+        private readonly HashSet<IEntity> numbered = new(ReferenceEqualityComparer.Instance);
+
         private async Task ReloadAsync(JsonObject expected, JsonObject actual)
         {
             var old = this.hoglin;
@@ -104,7 +107,6 @@ public sealed partial class HoglinBrainReplay
                 }
                 else if (hasChildSeed && entity is ExperienceOrb orb && this.known.Add(orb))
                 {
-                    this.GiveCapturedId(orb);
                     experience.Add(new JsonObject
                     {
                         ["id"] = orb.EntityId,
@@ -122,7 +124,6 @@ public sealed partial class HoglinBrainReplay
 
         private void ObserveNewMob(JsonObject actual, Mob mob, long seed, List<int> actionDraws)
         {
-            this.GiveCapturedId(mob);
             var kind = mob is Zoglin ? "conversion" : "birth";
             var identity = $"{kind}:{mob.EntityId}";
             var state = ObserveActorState(mob);
@@ -158,6 +159,25 @@ public sealed partial class HoglinBrainReplay
             this.actors.Add(new SeededActor(mob, random, gates, identity));
             this.order.Add(mob);
             actionDraws.Add(0);
+        }
+
+        // Gives what the last mob's tick brought into the level its captured IDs, before the next mob looks around: a
+        // sensor lists two mobs at the same distance by ID, and vanilla's newborn has a higher one than its parents.
+        private void NumberNewEntities()
+        {
+            if (!input.TryGetProperty("childSeed", out _))
+                return;
+
+            foreach (var entity in this.world.SnapshotEntities().OrderBy(entity => entity.EntityId).ToArray())
+            {
+                if (entity is Hoglin or Zoglin or ExperienceOrb
+                    && entity is Entity added
+                    && !this.known.Contains(added)
+                    && this.numbered.Add(added))
+                {
+                    this.GiveCapturedId(added);
+                }
+            }
         }
 
         private void GiveCapturedId(Entity entity)

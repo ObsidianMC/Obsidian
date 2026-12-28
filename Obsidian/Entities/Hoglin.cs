@@ -2,6 +2,7 @@ using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI.Brain;
+using Obsidian.Entities.Factories;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
 using Obsidian.WorldData;
@@ -178,6 +179,32 @@ public sealed partial class Hoglin : FarmAnimal
             AttackAnimationTicks--;
 
         return base.TickMobAsync();
+    }
+
+    // Vanilla's Hoglin.canFallInLove: a calmed hoglin doesn't.
+    internal override bool CanFallInLove =>
+        !MemoryStore.Has(VanillaMemories.Pacified) && base.CanFallInLove;
+
+    // Vanilla's Hoglin.mobInteract: one a player fed no longer despawns.
+    internal override async ValueTask<bool> FeedInReachAsync(IPlayer player, InteractionHand hand)
+    {
+        if (!await base.FeedInReachAsync(player, hand))
+            return false;
+
+        PersistenceRequired = true;
+        return true;
+    }
+
+    // Vanilla's Hoglin.getBreedOffspring: the child doesn't despawn, and takes none of a spawn's draws.
+    protected override IEntity CreateOffspring(Animal mate)
+    {
+        var child = (Hoglin)EntitySpawner.Create(EntityType.Hoglin, Level);
+        child.EntityId = Server.GetNextEntityId();
+        child.Position = Position;
+        child.IsBaby = true;
+        child.InitializeAi(false);
+        child.PersistenceRequired = true;
+        return Level.SpawnEntity(child);
     }
 
     // Vanilla's Animal.actuallyHurt: a hit ends its love.
