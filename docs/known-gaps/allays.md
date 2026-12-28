@@ -21,12 +21,23 @@ duplicate, and then neither allay can duplicate for 6000 ticks.
 | `allay_reload_with_inventory_and_vibration` | A save and load with four cookies carried and a note on its way, then a player who takes the held item back |
 | `allay_jukebox_duplication_and_reload` | Dancing, one duplicate for one shard, a second try that's refused, a reload that keeps the cooldown but not the dance, and the song stopping |
 
-Every scenario in the fixture must match, and no field is excluded. Every tick compares the allay's movement, route,
+Every scenario in the fixture must match. Every tick compares the allay's movement, route,
 controls, health, held item, carried stack, note and jukebox state, running behaviours, sensor timers, 18 of its
 memories, its random draws and the level's. It also compares the items on the ground, the players' inventories, and the
 order of the sounds, entity events, particles and pickups the player is sent. The duplicate is compared from its first
-tick. The reloads compare the brain, equipment, inventory, note, cooldown and gravity as saved. Vanilla leaves
-`NoGravity` out of a save when it's false and Obsidian writes it, so the replay treats the two as equal.
+tick. The reloads compare the brain, equipment, inventory, note, cooldown, gravity and pickup flag as saved.
+
+## What the replay leaves out
+
+The test prints three named exclusions on its `Excluded:` line:
+
+- **step sounds** ([mob step sounds](mob-step-sounds.md)). Obsidian's mobs make none, so the replay has no step sound
+  draws of its own to compare. The captured allays make none either, and a capture with one would fail.
+- **NoGravity saved as false.** Vanilla leaves `NoGravity` out of a save when it's false and Obsidian writes it. The
+  replay treats the two as equal. Both reload scenarios cover this.
+- **saved keys other than the seven compared.** A reload compares `Brain`, `equipment`, `Inventory`, `listener`,
+  `DuplicationCooldown`, `NoGravity` and `CanPickUpLoot`. The capture keeps only these, so no capture covers a wrong or
+  missing value under any other key.
 
 What the replay can't show, because of how it or the capture works:
 
@@ -38,14 +49,39 @@ What the replay can't show, because of how it or the capture works:
 - **A jukebox used by hand.** The capture puts the disc straight into the jukebox and stops the song with the disc still
   in it.
 - **The duplicate's own randomness.** The capture seeds the newborn's yaw and sensors, and the replay does the same. The
-  duplicate is shown after that, not as duplication left it.
-- **What the client is told.** The entity data for dancing and being able to duplicate isn't compared as packets. A
-  particle's type, position, spread and count are compared, but not where a note's particle is heading or how long it
-  takes.
-- **Fields the capture never fills.** `arrows`, `meleePathDelay` and `stillTimeout` are written as fixed values.
+  duplicate is shown after that, not as duplication left it. The capture records no UUID for it.
+- **The draws a new allay or item makes.** The replay makes the draws for an allay's UUID and yaw, and for a dropped
+  item's UUID, yaw and bob, from a random of its own. An item Obsidian spawns gets a fresh random only after it's made.
+  So the item births' construction draws and the random they continue from would still match if Obsidian's constructor
+  drew too much, too little or in another order.
+- **How a sound is sent.** A sound at a position and a sound that follows an entity give the same row. The rows hold the
+  sound's name, volume, pitch and seed, but not its category, the entity it comes from or its position.
+- **What the client is told.** The entity data for dancing and being able to duplicate isn't compared as packets, and
+  neither is an entity's spawn packet, so a wrong starting velocity would pass. A particle's type, position, spread and
+  count are compared, but not its speed, where a note's particle is heading or how long it takes.
+- **Loading vanilla's own save.** The reload scenarios load what Obsidian saved, after comparing it with vanilla's save.
+  They never load the captured vanilla NBT.
+- **Fields an allay never fills.** The captured `arrows` are always 0, and `meleePathDelay` and `stillTimeout` always
+  null, because no scenario has arrows and an allay has neither a melee goal nor a happy ghast's timer. The other mobs
+  and births the capture lists are always empty too. The replay reads them all from Obsidian's level and mob, which
+  shows only that Obsidian has none either.
 
-This differs from vanilla, and no capture covers it:
+## Differences from vanilla
 
+These differ from vanilla, and no capture covers them:
+
+- **Advancements.** Vanilla fires `thrown_item_picked_up_by_entity` when an allay takes an item a player threw. It fires
+  `allay_drop_item_on_block` for the player the allay likes when the allay throws an item, which is how delivering to a
+  liked note block counts. Obsidian fires neither.
+- **The interaction's game event.** The handler every mob's interaction goes through (`InteractWithEntityAsync` in
+  `MainEventHandler.cs`) waits for the interaction, then emits the entity-interact game event in the level the allay is
+  in by then. It doesn't check that the player and the allay are still in the level the click was made in.
+- **A pickup during a transfer.** The stack on the ground shrinks under the item's own transfer lock. The allay checks
+  that it's still in the level before taking that lock, and adds to its carried stack after releasing it. If the allay
+  is moved or removed in between, an allay that already left gets the items.
+- **The velocity of other spawned items.** An item given a motion and spawned through `AbstractLevel.TrySpawnEntity`
+  reaches clients with zero velocity in its spawn packet. The allay's throw sends its motion, but the other callers
+  weren't checked.
 - **A held item with Curse of Vanishing.** Vanilla doesn't drop it when the allay dies. Obsidian drops the held item
   whatever its enchantments.
 
@@ -63,7 +99,21 @@ These follow vanilla's rules as we read them, but no capture shows whether they 
 - a song that plays to its end, a disc taken out, a jukebox broken, or an allay that leaves its range while dancing;
 - panic that stops a dance;
 - a duplication cooldown that runs out;
-- dropping the held item and the carried stack on death.
+- dropping the held item and the carried stack on death;
+- an allay without AI, which still heals, counts down its duplication cooldown, picks up items and receives a note
+  already on its way;
+- the throw sound of a silent allay, which is still heard;
+- the parent's duplication cooldown, which starts even if its duplicate then fails to spawn;
+- the `duplicates_allays` item tag, which decides what makes a dancing allay duplicate, not a fixed amethyst shard;
+- not going after a wanted item outside the world border;
+- a jukebox's hearing range, measured between the jukebox's block and the block the allay's eye position is in;
+- a dropped item whose move is rejected, which still ages;
+- a note played while the allay ticks on another thread, which is heard as if the two had taken turns.
+
+One thing looks like a bug but is vanilla's own behaviour. An allay reloaded with no note on its way sends the vibration
+particle of its next note twice. Loading sets a flag to send the particle again, and vanilla's `VibrationSystem.Ticker`
+only clears it once a vibration is on its way. Ticks 5 to 24 of `allay_jukebox_duplication_and_reload` show the flag
+staying set. No capture plays a note after such a reload, so the second particle itself isn't shown.
 
 **Where to start:** `AllayAi.cs` for the brain, `Allay.cs` for the inventory, dancing and duplication, and
 `AllayNoteListener.cs` for notes. Add a scenario to `allay_ticks.json` as

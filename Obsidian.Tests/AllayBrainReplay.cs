@@ -39,6 +39,27 @@ namespace Obsidian.Tests;
 /// <summary>Replays the captured allay ticks through the server's entity and block-event paths.</summary>
 public sealed class AllayBrainReplay(ITestOutputHelper output)
 {
+    private const int OffHandSlot = 45;
+
+    private sealed record Exclusion(string Name, string Gap);
+
+    // Vanilla's Entity.move plays a step sound per block walked, which Obsidian doesn't play, so the replay has no step
+    // sound draws of Obsidian's to compare. The captured allays make none either; a capture with one would fail.
+    private static readonly Exclusion StepSounds = new("step sounds", "docs/known-gaps/mob-step-sounds.md");
+
+    // Vanilla leaves NoGravity out of a save when it's false, and Obsidian writes it.
+    private static readonly Exclusion FalseNoGravity = new(
+        "NoGravity saved as false",
+        "docs/known-gaps/allays.md#what-the-replay-leaves-out");
+
+    // The capture keeps only the keys in SavedFields of what vanilla saved.
+    private static readonly Exclusion OtherSavedKeys = new(
+        "saved keys other than the seven compared",
+        "docs/known-gaps/allays.md#what-the-replay-leaves-out");
+
+    private static readonly Exclusion[] Exclusions = [StepSounds, FalseNoGravity, OtherSavedKeys];
+
+    // The OtherSavedKeys exclusion leaves out every key but these.
     private static readonly string[] SavedFields =
         ["Brain", "equipment", "Inventory", "listener", "DuplicationCooldown", "NoGravity", "CanPickUpLoot"];
 
@@ -111,6 +132,8 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
             failed.Add($"{name} ({differences.Count}, first {differences[0]})");
         }
 
+        var excluded = Exclusions.Select(exclusion => $"{exclusion.Name} ({exclusion.Gap})");
+        output.WriteLine($"Excluded: {string.Join("; ", excluded)}");
         Assert.True(failed.Count == 0, $"Scenarios differing from vanilla: {string.Join("; ", failed)}");
     }
 
@@ -252,6 +275,9 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                     ["position"] = Vector(box.BlockPosition),
                     ["disc"] = Stack(box.SnapshotTag<NbtCompound>("RecordItem")?.ItemFromNbt()),
                     ["playing"] = songTick.HasValue,
+
+                    // Vanilla's song player still has a count once stopped, which the capture writes as 0. Obsidian
+                    // drops the count with the song, and "playing" above tells the two apart.
                     ["songTick"] = songTick ?? 0,
                 };
             }
@@ -318,15 +344,19 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
             switch (action.GetProperty("kind").GetString())
             {
                 case "allay_player_hold":
-                    player.Inventory.SetItem(player.CurrentHeldItemSlot, ReadStack(action.GetProperty("stack")));
+                    var held = ReadHand(action) == InteractionHand.OffHand ? OffHandSlot : player.CurrentHeldItemSlot;
+                    player.Inventory.SetItem(held, ReadStack(action.GetProperty("stack")));
                     break;
 
                 case "allay_interact":
-                    var consumed = await this.allay.InteractAsync(player, InteractionHand.MainHand);
+                    var hand = ReadHand(action);
+                    var consumed = await this.allay.InteractAsync(player, hand);
                     interactions.Add(new JsonObject
                     {
                         ["player"] = this.ids[player],
-                        ["hand"] = "MAIN_HAND",
+                        ["hand"] = hand == InteractionHand.OffHand ? "OFF_HAND" : "MAIN_HAND",
+
+                        // The capture names vanilla's result class. Obsidian only says whether the click was used.
                         ["result"] = consumed ? "Success" : "Pass",
                         ["consumesAction"] = consumed,
                     });
@@ -510,6 +540,8 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
             return rows;
         }
 
+        // The capture's format has no UUID for a child: vanilla makes it from the child's own random before the capture
+        // can seed that, so the harness takes it out of both the birth rows and the child rows.
         private JsonObject ObserveChild(Allay child)
         {
             var row = this.ObserveAllay(child);
@@ -549,6 +581,14 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
 
         private JsonObject ObserveTick(int tick, JsonArray interactions, JsonArray births)
         {
+            // Duplicates have rows of their own, so the capture's actors and born list only mobs that are neither the
+            // allay nor its duplicates. The replay registers both, which leaves any other mob in the level.
+            var others = this.world.SnapshotEntities()
+                .OfType<Mob>()
+                .Where(mob => !this.ids.ContainsKey(mob))
+                .Select(mob => mob.EntityId)
+                .ToArray();
+
             var row = ObserveMob(this.allay, this.players[0], this.ids);
             row["gameTime"] = this.world.LevelData.GameTime;
             row["allay"] = this.ObserveAllay(this.allay);
@@ -556,7 +596,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
             row["itemBirths"] = births;
             row["items"] = new JsonArray([.. this.order.OfType<ItemEntity>().Select(this.ObserveItem)]);
             row["players"] = new JsonArray([.. this.players.Select(this.ObservePlayer)]);
-            row["actors"] = new JsonArray();
+            row["actors"] = new JsonArray([.. others.Select(id => (JsonNode)JsonValue.Create(id))]);
             row["tick"] = tick;
             row["randomDraws"] = Draws(this.random);
             row["nextRandom"] = this.random.Peek();
@@ -564,8 +604,10 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
             row["nextLevel"] = this.levelRandom.Peek();
             row["gates"] = ObserveGates(this.gates);
             row["soundRandomDraws"] = Draws(this.soundRandom);
+
+            // The StepSounds exclusion: Obsidian draws nothing for a step, so this is a constant and not a reading.
             row["soundStepDraws"] = new JsonArray();
-            row["born"] = new JsonArray();
+            row["born"] = new JsonArray([.. others.Select(id => (JsonNode)JsonValue.Create(id))]);
             row["playerPosition"] = Vector(this.players[0].Position);
             this.ObservePackets(row);
             return row;
@@ -618,7 +660,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                 {
                     inventory.Add(new JsonObject
                     {
-                        ["slot"] = slot < 36 ? slot : slot - 36,
+                        ["slot"] = VanillaSlot(slot),
                         ["stack"] = item,
                     });
                 }
@@ -728,7 +770,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                     return id;
             }
 
-            return actualId;
+            throw new InvalidDataException($"No captured id for the packet's entity {actualId}");
         }
     }
 
@@ -740,8 +782,9 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
         var readable = SnbtReader.ReadCompound(expected["stateSnbt"]!.GetValue<string>());
         foreach (var key in SavedFields)
         {
-            // Vanilla omits the default false NoGravity. Obsidian writes its value explicitly.
             saved.TryGetTag(key, out var actual);
+
+            // The FalseNoGravity exclusion: a saved false counts as the tag vanilla leaves out.
             if (key == "NoGravity" && saved.TryGetBool(key, out var noGravity) && !noGravity)
                 actual = null;
 
@@ -788,6 +831,21 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
 
     private static JsonArray UuidArray(Guid uuid) =>
         new([.. EntityNbt.UuidToInts(uuid).Select(part => (JsonNode)JsonValue.Create(part)!)]);
+
+    // The capture tool's rule: the off hand when the action says so, and the main hand otherwise.
+    private static InteractionHand ReadHand(JsonElement action) =>
+        action.TryGetProperty("hand", out var hand) && hand.GetString() == "off"
+            ? InteractionHand.OffHand
+            : InteractionHand.MainHand;
+
+    // The index vanilla's Inventory gives a slot of the player's menu from the main rows on: the hotbar comes first
+    // there, and the off hand follows the armor.
+    private static int VanillaSlot(int slot) => slot switch
+    {
+        OffHandSlot => 40,
+        >= 36 => slot - 36,
+        _ => slot,
+    };
 
     private static ItemStack? ReadStack(JsonElement spec)
     {
@@ -1069,15 +1127,37 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
             ["ambientTime"] = mob.AmbientSoundTime,
             ["health"] = mob.Health,
             ["playerHealth"] = player.Health,
-            ["arrows"] = 0,
-            ["meleePathDelay"] = null,
-            ["stillTimeout"] = null,
+            ["arrows"] = CountArrows((AbstractLevel)mob.Level),
+            ["meleePathDelay"] = MeleePathDelay(mob),
+
+            // The capture writes null for every mob but a happy ghast.
+            ["stillTimeout"] = mob is HappyGhast ghast ? ghast.StillTimeout : null,
             ["brain"] = mob.Brain is MobBrain brain ? ObserveBrain(brain, ids) : null
         };
     }
 
+    // Vanilla's arrows of every kind, tridents included, in the box the capture counts them in.
+    private static int CountArrows(AbstractLevel level)
+    {
+        var area = new BoundingBox(new VectorD(-64, 0, -64), new VectorD(64, 128, 64));
+        return level.SnapshotEntities()
+            .OfType<Arrow>()
+            .Count(arrow => MobTerrain.Overlaps(area, arrow.BoundingBox));
+    }
+
+    // The capture writes null for a mob with no melee goal, and an allay has none in vanilla. The goal keeps its delay
+    // private here, so a mob that did have one gets a text no capture holds.
+    private static JsonNode? MeleePathDelay(Mob mob)
+    {
+        var hasMeleeGoal = mob.ActionGoals.Entries.Any(entry => entry.Goal is MeleeAttackGoal);
+        return hasMeleeGoal ? JsonValue.Create("has a melee goal") : null;
+    }
+
+    // The capture's ids are the scenario's, so an entity the replay never gave one can't be compared and fails here.
     private static int Id(IEntity entity, Dictionary<IEntity, int> ids) =>
-        ids.TryGetValue(entity, out var id) ? id : entity.EntityId;
+        ids.TryGetValue(entity, out var id)
+            ? id
+            : throw new InvalidDataException($"No captured id for {entity.Type} {entity.EntityId}");
 
     // Unregistered is null, registered and empty is "absent", and a value comes with its time to live (null when
     // it never expires).
@@ -1121,11 +1201,13 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
 
     private static JsonArray Vector(VectorD position) => new(position.X, position.Y, position.Z);
 
-    private static JsonArray ObserveGates(List<TickRandom> gates) => new([.. gates.Select(gate => (JsonNode)new JsonObject
+    private static JsonArray ObserveGates(List<TickRandom> gates) => new([.. gates.Select(ObserveGate)]);
+
+    private static JsonNode ObserveGate(TickRandom gate) => new JsonObject
     {
         ["draws"] = Draws(gate),
         ["next"] = gate.Peek(),
-    })]);
+    };
 
     private static JsonArray Draws(TickRandom random) =>
         new([.. random.Draws.Select(draw => (JsonNode)new JsonArray(draw.Bits, draw.Value))]);
@@ -1264,6 +1346,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
             differences.Add($"{field}: vanilla={expectedValue}, Obsidian={actualValue}");
     }
 
+    // NbtTag lets a string tag hold no text, which vanilla's can't, so such a tag throws instead of reading as empty.
     private static string NbtValue(INbtTag tag) => tag switch
     {
         NbtTag<bool> flag => flag.Value ? "1" : "0",
@@ -1273,7 +1356,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
         NbtTag<long> value => value.Value.ToString(),
         NbtTag<float> value => value.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
         NbtTag<double> value => value.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
-        NbtTag<string> value => value.Value ?? string.Empty,
+        NbtTag<string> { Value: string text } => text,
         NbtArray<byte> array => string.Join(",", array.GetArray()),
         NbtArray<int> array => string.Join(",", array.GetArray()),
         NbtArray<long> array => string.Join(",", array.GetArray()),
@@ -1303,5 +1386,4 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
 
         public int Peek() => new LegacyRandomSource(this.State ^ 0x5DEECE66DL).NextInt();
     }
-
 }
