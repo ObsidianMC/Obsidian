@@ -17,6 +17,8 @@ using Obsidian.API.ChunkData;
 using Obsidian.API.Inventory;
 using Obsidian.API.Inventory.DataComponents;
 using Obsidian.API.Registries;
+using Obsidian.API.Registry.Codecs.Biomes;
+using Obsidian.API.Utilities;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
@@ -47,9 +49,22 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         "follow range beyond a float's precision",
         "docs/known-gaps/frogs.md");
 
+    private const string MaxHealth = "minecraft:generic.max_health";
+
     private static readonly Guid PlayerUuid = new("00000000-0000-0000-0000-000000000001");
 
     private readonly record struct Hearing(VectorD Before, VectorD After);
+
+    /// <summary>
+    /// A mob the scenario drives, with the randoms the capture gave it. A converted frog's UUID isn't seeded, so the
+    /// capture names it by <paramref name="Identity"/> instead.
+    /// </summary>
+    private sealed record Driven(Mob Mob, TickRandom Random, List<TickRandom> Gates, string? Identity = null)
+    {
+        // Each gate's children as the brain declares them, which the capture's indexes count from.
+        public BrainBehavior[][] GateChildren { get; } =
+            [.. GatesOf(Mob).Select(gate => gate.Children.ToArray())];
+    }
 
     // The memories each row records, in the capture's order.
     private static readonly MemoryKey[] Observed =
@@ -145,16 +160,18 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         private readonly Dictionary<IEntity, int> vanillaIds = new(ReferenceEqualityComparer.Instance);
         private readonly HashSet<IEntity> known = new(ReferenceEqualityComparer.Instance);
         private readonly List<Mob> order = [];
-        private readonly List<(Mob Mob, TickRandom Random)> actors = [];
+        private readonly List<Driven> actors = [];
+        private readonly JsonArray frogspawn = [];
         private readonly Queue<(int Bound, int Index)> angleSwaps = [];
         private readonly JsonArray usedSwaps = [];
         private int entityCounter = root.GetProperty("entityCounter").GetInt32();
-        private Frog frog = null!;
+        private Driven observed = null!;
+        private JsonObject? reload;
         private Obsidian.Entities.Player player = null!;
-        private List<TickRandom> gates = [];
-        private BrainBehavior[][] gateChildren = [];
 
         private TestClient Client => Assert.IsType<TestClient>(this.player.Client);
+
+        private Mob Mob => this.observed.Mob;
 
         private long GateSeed => input.GetProperty("gateSeed").GetInt64();
 
@@ -163,38 +180,77 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             PrepareArena(this.world, input);
             this.world.LevelData.GameTime = this.start;
             this.world.GrowthRandom = this.levelRandom;
-            this.frog = (Frog)this.SpawnMob(input, root.GetProperty("entityId").GetInt32(), this.random);
+            var mob = this.SpawnMob(input, root.GetProperty("entityId").GetInt32(), this.random);
             Compare(input.GetProperty("constructionDraws"), Draws(this.random), "constructionDraws", differences);
-            this.SupplyAngles();
-            this.gates = SeedGates(this.frog, this.GateSeed);
-            this.RememberGateOrder();
-            CompareNode(RoundFollowRange(input.GetProperty("spawnFrog")), ObserveFrog(this.frog), "spawnFrog", differences);
-            CompareNode(
-                input.GetProperty("spawnBrain"),
-                ObserveBrain(this.frog.Brain!, this.vanillaIds),
-                "spawnBrain",
-                differences);
+            this.observed = new Driven(mob, this.random, SeedGates(mob, this.GateSeed));
+            this.CompareSpawn();
 
+            var spawnActors = new JsonArray();
             foreach (var spec in input.GetProperty("actors").EnumerateArray())
             {
-                var actorRandom = new TickRandom(spec.GetProperty("seed").GetInt64());
-                var actor = this.SpawnMob(spec, spec.GetProperty("id").GetInt32(), actorRandom);
-                actor.AiEnabled = !spec.GetProperty("noAi").GetBoolean();
-                SeedGates(actor, spec.GetProperty("gateSeed").GetInt64());
-                this.actors.Add((actor, actorRandom));
+                var actor = this.SpawnActor(spec);
+                this.actors.Add(actor);
+                spawnActors.Add(this.ObserveActor(actor));
             }
+            CompareNode(RoundFollowRanges(input.GetProperty("spawnActors")), spawnActors, "spawnActors", differences);
             Compare(input.GetProperty("spawnDraws"), Draws(this.levelRandom), "spawnDraws", differences);
 
             this.entityCounter++;
             this.player = AddPlayer(context, "tick-player", PlayerUuid, root.GetProperty("playerId").GetInt32(),
                 input.GetProperty("playerPosition"));
             this.world.SoundSeedRandom = this.soundRandom;
+            this.world.GameEventQueued = this.RecordFrogspawn;
+        }
+
+        private void CompareSpawn()
+        {
+            if (this.Mob is Tadpole tadpole)
+            {
+                tadpole.Age = input.GetProperty("tadpoleAge").GetInt32();
+                CompareNode(input.GetProperty("spawnTadpole"), this.ObserveTadpole(tadpole), "spawnTadpole", differences);
+                return;
+            }
+
+            var frog = (Frog)this.Mob;
+            this.SupplyAngles();
+            CompareNode(
+                RoundFollowRanges(input.GetProperty("spawnFrog")),
+                ObserveFrog(frog, this.world),
+                "spawnFrog",
+                differences);
+            CompareNode(
+                input.GetProperty("spawnBrain"),
+                ObserveBrain(frog.Brain!, this.vanillaIds),
+                "spawnBrain",
+                differences);
+            CompareNode(input.GetProperty("nextSpawnRandom"), this.random.Peek(), "nextSpawnRandom", differences);
+            CompareNode(input.GetProperty("nextSpawnLevel"), this.levelRandom.Peek(), "nextSpawnLevel", differences);
+        }
+
+        private Driven SpawnActor(JsonElement spec)
+        {
+            var actorRandom = new TickRandom(spec.GetProperty("seed").GetInt64());
+            var actor = this.SpawnMob(spec, spec.GetProperty("id").GetInt32(), actorRandom);
+            actor.AiEnabled = !spec.GetProperty("noAi").GetBoolean();
+            if (actor is Slime cube)
+                SizeCube(cube, spec);
+            return new Driven(actor, actorRandom, SeedGates(actor, spec.GetProperty("gateSeed").GetInt64()));
+        }
+
+        // The capture sizes a cube after its spawn setup, so the size doesn't depend on the setup's draws.
+        private static void SizeCube(Slime cube, JsonElement spec)
+        {
+            cube.Size = spec.GetProperty("size").GetInt32();
+            if (spec.TryGetProperty("maxHealth", out var maxHealth))
+                Assert.True(cube.TryUpdateAttribute(MaxHealth, maxHealth.GetSingle()));
+            cube.Health = cube.GetAttributeValue(MaxHealth);
         }
 
         private Mob SpawnMob(JsonElement spec, int id, TickRandom rng)
         {
             this.entityCounter++;
             var mob = Create(this.world, spec, id, rng);
+            Place(mob, spec);
             Assert.True(this.world.TrySpawnEntity(mob));
             if (spec.TryGetProperty("age", out var age))
                 ((AgeableMob)mob).Age = age.GetInt32();
@@ -207,9 +263,8 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
 
         public async Task TickAsync(int tick)
         {
-            var expected = JsonNode.Parse(input.GetProperty("observations")[tick - 1].GetRawText())!.AsObject();
-            expected["frog"] = JsonNode.Parse(
-                RoundFollowRange(JsonSerializer.SerializeToElement(expected["frog"])).GetRawText());
+            var observation = RoundFollowRanges(input.GetProperty("observations")[tick - 1]);
+            var expected = JsonNode.Parse(observation.GetRawText())!.AsObject();
             this.StartTick(tick, expected);
 
             foreach (var action in input.GetProperty("actions").EnumerateArray())
@@ -217,13 +272,13 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 if (action.GetProperty("tick").GetInt32() != tick)
                     continue;
 
-                await this.ActAsync(action);
+                await this.ActAsync(action, expected, tick);
             }
             var actionDraws = this.random.Draws.Count;
 
             var heardFrom = new Dictionary<int, Hearing>();
             var listener = this.player.Position;
-            foreach (var mob in this.order)
+            foreach (var mob in this.order.ToArray())
             {
                 var before = mob.Position;
                 if (!mob.IsRemoved)
@@ -243,9 +298,15 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             this.levelRandom.Draws.Clear();
             this.soundRandom.StartTick(DropMovementSteps(expected));
             this.Client.ClearPackets();
-            foreach (var gate in this.gates)
+            this.frogspawn.Clear();
+            this.reload = null;
+            foreach (var driven in this.actors.Append(this.observed))
             {
-                gate.Draws.Clear();
+                driven.Random.Draws.Clear();
+                foreach (var gate in driven.Gates)
+                {
+                    gate.Draws.Clear();
+                }
             }
 
             this.world.LevelData.GameTime = this.start + tick;
@@ -257,35 +318,37 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             }
         }
 
-        // Each gate's children as the brain declares them, which the capture's indexes count from.
-        private void RememberGateOrder() => this.gateChildren =
-            [.. this.frog.Brain!.Behaviors().OfType<GateBehavior>().Select(gate => gate.Children.ToArray())];
-
-        private JsonArray ObserveGates()
+        private static JsonArray ObserveGates(Driven driven)
         {
             string[] activities = ["idle", "lay_spawn", "swim"];
-            var gates = this.frog.Brain!.Behaviors().OfType<GateBehavior>().ToArray();
+            var gates = GatesOf(driven.Mob).ToArray();
             var rows = new JsonArray();
             for (var index = 0; index < gates.Length; index++)
             {
-                var declared = this.gateChildren[index];
-                var order = gates[index].Children.Select(child => Array.IndexOf(declared, child)).ToArray();
-                var running = order.Where(child => declared[child].IsRunning).ToArray();
-                rows.Add(new JsonObject
+                var row = new JsonObject
                 {
-                    ["draws"] = Draws(this.gates[index]),
-                    ["next"] = this.gates[index].Peek(),
-                    ["activity"] = activities[index],
-                    ["order"] = new JsonArray([.. order.Select(child => (JsonNode)child)]),
-                    ["running"] = new JsonArray([.. running.Select(child => (JsonNode)child)])
-                });
+                    ["draws"] = Draws(driven.Gates[index]),
+                    ["next"] = driven.Gates[index].Peek()
+                };
+                rows.Add(row);
+
+                // The capture records only the random of a tadpole's gate.
+                if (driven.Mob is not Frog)
+                    continue;
+
+                var declared = driven.GateChildren[index];
+                var order = gates[index].Children.Select(child => Array.IndexOf(declared, child)).ToArray();
+                var running = order.Where(child => declared[child].IsRunning);
+                row["activity"] = activities[index];
+                row["order"] = new JsonArray([.. order.Select(child => (JsonNode)child)]);
+                row["running"] = new JsonArray([.. running.Select(child => (JsonNode)child)]);
             }
             return rows;
         }
 
         private void SupplyAngles()
         {
-            var jump = Assert.Single(this.frog.Brain!.Behaviors().OfType<LongJumpSearchBehavior>());
+            var jump = Assert.Single(this.Mob.Brain!.Behaviors().OfType<LongJumpSearchBehavior>());
             jump.NextAngleSwap = bound =>
             {
                 Assert.True(this.angleSwaps.TryDequeue(out var draw), $"unexpected angle shuffle with bound {bound}");
@@ -296,7 +359,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             };
         }
 
-        private async ValueTask ActAsync(JsonElement action)
+        private async ValueTask ActAsync(JsonElement action, JsonObject expected, int tick)
         {
             var kind = action.GetProperty("kind").GetString();
             switch (kind)
@@ -316,44 +379,152 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                     // and the mob ticks, and both edits leave the installed route in place.
                     break;
                 case "actor_place":
-                    this.actors[action.GetProperty("actor").GetInt32()].Mob.Position =
-                        ReadVector(action.GetProperty("position"));
+                    Move(this.ActorOf(action), action);
                     break;
-                case "mob_hurt":
-                    var amount = action.GetProperty("amount").GetSingle();
-                    if (action.TryGetProperty("player", out var playerIndex))
-                    {
-                        Assert.Equal(0, playerIndex.GetInt32());
-                        await this.frog.DamageCombatAsync(this.player, amount, CombatDamageKind.Melee);
-                    }
-                    else if (action.TryGetProperty("actor", out var actorIndex))
-                    {
-                        var attacker = this.actors[actorIndex.GetInt32()].Mob;
-                        await this.frog.DamageCombatAsync(attacker, amount, CombatDamageKind.Melee);
-                    }
-                    else
-                    {
-                        await this.frog.DamageCombatAsync(this.frog, amount, CombatDamageKind.Generic);
-                    }
+                case "frog_place":
+                    Move(this.Mob, action);
                     break;
-                case "place":
-                    this.player.Position = ReadVector(action.GetProperty("position"));
+                case "hit":
+                    await this.Mob.DamageCombatAsync(this.player, 1, CombatDamageKind.Melee);
                     break;
                 case "equip":
-                    Assert.Equal("offhand", action.GetProperty("slot").GetString());
-                    var item = action.GetProperty("item").GetString()!;
-                    this.player.Inventory.SetItem(45, item == "minecraft:air" ? ItemStack.Air : ItemsRegistry.GetSingleItem(item));
+                    this.Equip(action);
                     break;
-                case "love":
-                    foreach (var animal in this.order.OfType<Animal>())
+                case "frog_feed":
+                    var fed = action.TryGetProperty("actor", out _) ? this.ActorOf(action) : this.Mob;
+                    var hand = action.GetProperty("hand").GetString() switch
                     {
-                        animal.LoveTicks = 600;
-                        animal.SendEntityEvent(18);
-                    }
+                        "MAIN_HAND" => InteractionHand.MainHand,
+                        "OFF_HAND" => InteractionHand.OffHand,
+                        var other => throw new InvalidDataException($"Unknown captured hand {other}")
+                    };
+                    await fed.InteractAsync(this.player, hand);
+                    break;
+                case "reload":
+                    await this.ReloadAsync(expected, tick, pregnant: false);
+                    break;
+                case "frog_load_pregnant":
+                    await this.ReloadAsync(expected, tick, pregnant: true);
                     break;
                 default:
                     throw new InvalidDataException($"Unknown captured tick action {kind}");
             }
+        }
+
+        private Mob ActorOf(JsonElement action) => this.actors[action.GetProperty("actor").GetInt32()].Mob;
+
+        private static void Move(Mob mob, JsonElement action)
+        {
+            mob.Position = ReadVector(action.GetProperty("position"));
+            if (action.TryGetProperty("resetMotion", out var reset) && reset.GetBoolean())
+                mob.Motion = VectorD.Zero;
+        }
+
+        private void Equip(JsonElement action)
+        {
+            const int offHandSlot = 45;
+            var slot = action.GetProperty("slot").GetString() switch
+            {
+                "mainhand" => this.player.CurrentHeldItemSlot,
+                "offhand" => offHandSlot,
+                var other => throw new InvalidDataException($"Unknown captured slot {other}")
+            };
+            var item = action.GetProperty("item").GetString()!;
+            var stack = item == "minecraft:air" ? ItemStack.Air : ItemsRegistry.GetSingleItem(item);
+            this.player.Inventory.SetItem(slot, stack);
+        }
+
+        // Replaces the frog with one loaded from its save, which joins the end of the tick order. A pregnant load
+        // adds the pregnancy to the save first.
+        private async Task ReloadAsync(JsonObject expected, int tick, bool pregnant)
+        {
+            this.entityCounter++;
+            var firstDraw = this.random.Draws.Count;
+            var old = this.Mob;
+            var saved = Assert.IsType<NbtCompound>(EntityNbt.Save(old));
+            if (pregnant)
+            {
+                var memories = (NbtCompound)((NbtCompound)saved["Brain"])["memories"];
+                memories.Add("minecraft:is_pregnant", new NbtCompound { { "value", new NbtCompound() } });
+            }
+            this.CompareSave(expected, "saved", saved, tick);
+
+            var fresh = Assert.IsType<Frog>(EntitySpawner.Create(EntityType.Frog, this.world));
+            ((MobRandom)fresh.Random).UseSource(this.random);
+            Assert.Same(fresh, EntityNbt.Restore(fresh, saved));
+            fresh.EntityId = old.EntityId;
+            var loaded = EntityNbt.Save(fresh)!;
+            this.CompareSave(expected, "loaded", loaded, tick);
+
+            await old.RemoveAsync();
+            Assert.True(this.world.TrySpawnEntity(fresh));
+            this.known.Remove(old);
+            this.order.Remove(old);
+            this.known.Add(fresh);
+            this.order.Add(fresh);
+            this.observed = new Driven(fresh, this.random, SeedGates(fresh, this.GateSeed));
+            this.SupplyAngles();
+
+            this.reload = new JsonObject
+            {
+                ["frog"] = ObserveFrog(fresh, this.world),
+                ["brain"] = ObserveBrain(fresh.Brain!, this.vanillaIds),
+                ["savedKeys"] = SavedKeys(saved),
+                ["loadedKeys"] = SavedKeys(loaded),
+                ["tickOrder"] = this.TickOrder(),
+                ["loadDraws"] = Draws(this.random.Draws.Skip(firstDraw))
+            };
+        }
+
+        private void CompareSave(JsonObject expected, string key, NbtCompound tag, int tick)
+        {
+            var nativeBrain = ParseSaved(expected[key]!.GetValue<string>());
+            CompareNbt(nativeBrain, tag["Brain"], $"tick {tick}.{key}", differences);
+
+            var state = new NbtCompound();
+            foreach (var name in new[] { "variant", "Age", "ForcedAge", "AgeLocked", "InLove", "LoveCause" })
+            {
+                if (tag.TryGetTag(name, out var value))
+                    state.Add(name, value);
+            }
+            var nativeState = ParseSaved(expected[key + "State"]!.GetValue<string>());
+            CompareNbt(nativeState, state, $"tick {tick}.{key}State", differences);
+
+            expected.Remove(key);
+            expected.Remove(key + "State");
+        }
+
+        // The capture saves the frog without its type, which Obsidian's save starts with.
+        private static JsonArray SavedKeys(NbtCompound tag) => new([.. tag
+            .Select(entry => entry.Key)
+            .Where(key => key != "id")
+            .Order(StringComparer.Ordinal)
+            .Select(key => (JsonNode)key)]);
+
+        private JsonArray TickOrder() => new([.. this.order
+            .Where(mob => !mob.IsRemoved)
+            .Select(mob => (JsonNode)Id(mob, this.vanillaIds))]);
+
+        // The capture's listener hears frogspawn being placed, and reads its hatch from the chunk's block ticks then.
+        private void RecordFrogspawn(MobVibration vibration)
+        {
+            if (vibration.Kind != MobGameEvent.BlockPlace
+                || vibration.AffectedBlock?.RegistryId != BlocksRegistry.Frogspawn.RegistryId)
+            {
+                return;
+            }
+
+            var cell = (Vector)vibration.Position.Floor();
+            var chunk = (Chunk)this.world.GetLoadedChunk(cell.X >> 4, cell.Z >> 4)!;
+            var hatch = chunk.BlockTicks.Pack().First(tick => tick.Position == cell);
+            this.frogspawn.Add(new JsonObject
+            {
+                ["event"] = vibration.Kind.Identifier(),
+                ["source"] = vibration.Source is IEntity source ? Id(source, this.vanillaIds) : null,
+                ["block"] = $"Block{{{chunk.GetBlock(cell.X, cell.Y, cell.Z).UnlocalizedName}}}",
+                ["position"] = Vector((VectorD)cell),
+                ["hatchDelay"] = hatch.Delay
+            });
         }
 
         private void PrimeCooldown(JsonElement action)
@@ -361,22 +532,31 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             var key = action.GetProperty("memory").GetString() switch
             {
                 "long_jump_cooling_down" => VanillaMemories.LongJumpCoolingDown,
+                "temptation_cooldown_ticks" => VanillaMemories.TemptationCooldownTicks,
                 var other => throw new InvalidDataException($"Unknown frog cooldown {other}")
             };
             var value = action.GetProperty("value");
             if (value.ValueKind == JsonValueKind.Null)
-                this.frog.MemoryStore.Erase(key);
+                this.Mob.MemoryStore.Erase(key);
             else
-                this.frog.MemoryStore.Set(key, value.GetInt32());
+                this.Mob.MemoryStore.Set(key, value.GetInt32());
         }
 
         private JsonObject Observe(int tick, Dictionary<int, Hearing> heardFrom, VectorD listener)
         {
-            var born = new JsonArray();
-            this.ObserveNewEntities(born);
+            var created = this.ObserveNewEntities();
 
-            var actual = ObserveMob(this.frog, this.player, this.vanillaIds);
-            actual["frog"] = ObserveFrog(this.frog);
+            var actual = ObserveMob(this.Mob, this.player, this.vanillaIds);
+            if (this.Mob is Frog frog)
+            {
+                actual["frog"] = ObserveFrog(frog, this.world);
+            }
+            else
+            {
+                // The capture records no brain for the tadpole.
+                actual.Remove("brain");
+                actual["tadpole"] = this.ObserveTadpole((Tadpole)this.Mob);
+            }
             actual["actors"] = new JsonArray([.. this.actors.Select(this.ObserveActor)]);
             actual["tick"] = tick;
             actual["randomDraws"] = Draws(this.random);
@@ -386,14 +566,20 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             // Only the scenarios that reach a jump search record its angle shuffle.
             if (input.TryGetProperty("longJumpShuffleSeed", out _))
                 actual["longJumpShuffleDraws"] = this.usedSwaps.DeepClone();
-            actual["gates"] = this.ObserveGates();
+            actual["gates"] = ObserveGates(this.observed);
             actual["soundRandomDraws"] = new JsonArray([.. this.soundRandom.Draws
                 .Select(draw => (JsonNode)new JsonArray(draw[0], draw[1]))]);
             actual["sounds"] = Sounds(this.Client, heardFrom, listener);
-            actual["born"] = born;
+            actual["born"] = created.Born;
             actual["players"] = new JsonArray(ObservePlayer(this.player));
-            actual["drops"] = new JsonArray();
-            actual["experience"] = new JsonArray();
+            actual["drops"] = created.Drops;
+            actual["experience"] = created.Experience;
+            if (created.Conversion is not null)
+                actual["conversion"] = created.Conversion;
+            if (input.TryGetProperty("frogspawnListener", out _))
+                actual["frogspawn"] = this.frogspawn.DeepClone();
+            if (this.reload is not null)
+                actual["frogReload"] = this.reload;
             actual["broadcastOrder"] = BroadcastOrder(this.Client, heardFrom, listener);
             actual["events"] = new JsonArray([.. this.Client.SentPackets.OfType<EntityEventPacket>()
                 .Select(packet => (JsonNode)new JsonArray(this.PacketEntityId(packet.EntityId), (int)packet.Event))]);
@@ -411,23 +597,62 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             return actualId;
         }
 
-        private JsonObject ObserveActor((Mob Mob, TickRandom Random) entry)
+        private JsonObject ObserveActor(Driven driven)
         {
-            var (actor, actorRandom) = entry;
-            var row = new JsonObject
+            var actor = driven.Mob;
+            var row = this.ObserveEntity(actor);
+            row["randomDraws"] = Draws(driven.Random);
+            row["nextRandom"] = driven.Random.Peek();
+            if (actor is Slime cube)
             {
-                ["id"] = Id(actor, this.vanillaIds),
-                ["removed"] = actor.IsRemoved,
-                ["position"] = Vector(actor.Position),
-                ["age"] = ((AgeableMob)actor).Age,
-                ["pose"] = PoseName(actor.Pose),
-                ["nextRandom"] = actorRandom.Peek(),
-            };
+                row["size"] = cube.Size;
+                row["maxHealth"] = cube.GetAttributeValue(MaxHealth);
+            }
+
+            if (actor is Frog other)
+            {
+                row["frog"] = ObserveFrog(other, this.world);
+                row["brain"] = ObserveBrain(other.Brain!, this.vanillaIds);
+                row["gates"] = ObserveGates(driven);
+                row["frog"]!["id"] = Id(other, this.vanillaIds);
+            }
+
+            if (driven.Identity is not null)
+            {
+                row["uuid"] = driven.Identity;
+                row["frog"]!["uuid"] = driven.Identity;
+            }
             return row;
         }
 
-        private void ObserveNewEntities(JsonArray born)
+        private JsonObject ObserveTadpole(Tadpole tadpole)
         {
+            var row = this.ObserveEntity(tadpole);
+            row["age"] = tadpole.Age;
+            row["ageLocked"] = tadpole.AgeLocked;
+            row["inWater"] = tadpole.InWater;
+            return row;
+        }
+
+        private JsonObject ObserveEntity(Mob mob) => new()
+        {
+            ["id"] = Id(mob, this.vanillaIds),
+            ["uuid"] = mob.Uuid.ToString(),
+            ["type"] = "minecraft:" + mob.Type.ToString().ToSnakeCase(),
+            ["alive"] = mob.Alive && !mob.IsRemoved,
+            ["removed"] = mob.IsRemoved,
+            ["pose"] = PoseName(mob.Pose),
+            ["width"] = mob.Dimension.Width,
+            ["height"] = mob.Dimension.Height,
+            ["health"] = mob.Health,
+            ["position"] = Vector(mob.Position),
+            ["motion"] = Vector(mob.Motion)
+        };
+
+        private CreatedEntities ObserveNewEntities()
+        {
+            var created = new CreatedEntities();
+
             // The native counter is local to each scenario; Obsidian's is shared by the test process.
             var spawned = this.world.SnapshotEntities()
                 .Where(entity => entity is not IPlayer && this.known.Add(entity))
@@ -436,17 +661,118 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             {
                 var id = ++this.entityCounter;
                 this.vanillaIds.Add(entity, id);
-                born.Add(id);
+                if (entity is Mob child)
+                {
+                    created.Born.Add(id);
+                    this.AdoptChild(child, id, created);
+                }
+                else if (entity is ItemEntity item)
+                {
+                    var drop = Hand(item.Item);
+                    drop["id"] = id;
+                    drop["position"] = Vector(item.Position);
+                    created.Drops.Add(drop);
+                }
+                else if (entity is ExperienceOrb orb)
+                {
+                    created.Experience.Add(new JsonObject
+                    {
+                        ["id"] = id,
+                        ["value"] = orb.Value,
+                        ["position"] = Vector(orb.Position)
+                    });
+                }
             }
+            return created;
+        }
+
+        // The capture seeds a new mob's random, brain and gates once it has joined the level, then ticks it last.
+        private void AdoptChild(Mob child, int id, CreatedEntities created)
+        {
+            // A birth vanilla didn't have is a difference in the born row; the capture has no seeds for it.
+            if (!input.TryGetProperty("childSeed", out var seed))
+                return;
+
+            var childRandom = new TickRandom(seed.GetInt64());
+            ((MobRandom)child.Random).UseSource(childRandom);
+            var identity = default(string);
+            if (child is Frog converted)
+            {
+                RebuildBrain(converted);
+                identity = $"conversion:{id}";
+            }
+
+            var gates = SeedGates(child, input.GetProperty("childGateSeed").GetInt64());
+            this.actors.Add(new Driven(child, childRandom, gates, identity));
+            this.order.Add(child);
+            if (identity is null)
+                return;
+
+            created.Conversion = new JsonObject
+            {
+                ["fromId"] = Id(this.Mob, this.vanillaIds),
+                ["toId"] = id,
+                ["fromUuid"] = this.Mob.Uuid.ToString(),
+                ["toUuid"] = identity,
+                ["uuidTransferred"] = this.Mob.Uuid == child.Uuid,
+                ["firstTickPending"] = child.AiTick == 0,
+                ["persistent"] = child.PersistenceRequired,
+                ["nextTickOrder"] = this.TickOrder()
+            };
+        }
+
+        // The conversion's spawn setup set the jump cooldown before the capture reseeded the sensors.
+        private static void RebuildBrain(Frog child)
+        {
+            var oldMemories = child.MemoryStore;
+            child.MemoryStore = new MobMemories(child);
+            child.Brain = FrogAi.CreateBrain(child);
+            if (oldMemories.TryGet(VanillaMemories.LongJumpCoolingDown, out var jump))
+                child.MemoryStore.Set(VanillaMemories.LongJumpCoolingDown, jump);
         }
     }
 
-    // The follow range exclusion's rule: Obsidian's spawn bonus is stored as a float, so vanilla's is rounded to one.
-    private static JsonElement RoundFollowRange(JsonElement frog)
+    // The rows of the entities a tick added to the level.
+    private sealed class CreatedEntities
     {
-        var row = JsonNode.Parse(frog.GetRawText())!.AsObject();
-        row["followRange"] = (double)(float)row["followRange"]!.GetValue<double>();
-        return JsonSerializer.SerializeToElement(row);
+        public JsonArray Born { get; } = [];
+
+        public JsonArray Drops { get; } = [];
+
+        public JsonArray Experience { get; } = [];
+
+        public JsonObject? Conversion { get; set; }
+    }
+
+    // The follow range exclusion's rule: Obsidian's spawn bonus is stored as a float, so vanilla's is rounded to one,
+    // in every frog the row holds.
+    private static JsonElement RoundFollowRanges(JsonElement row)
+    {
+        var rounded = JsonNode.Parse(row.GetRawText())!;
+        RoundFollowRanges(rounded);
+        return JsonSerializer.SerializeToElement(rounded);
+    }
+
+    private static void RoundFollowRanges(JsonNode? node)
+    {
+        if (node is JsonArray items)
+        {
+            foreach (var item in items)
+            {
+                RoundFollowRanges(item);
+            }
+        }
+
+        if (node is not JsonObject row)
+            return;
+
+        if (row["followRange"] is JsonValue range)
+            row["followRange"] = (double)(float)range.GetValue<double>();
+
+        foreach (var (_, value) in row)
+        {
+            RoundFollowRanges(value);
+        }
     }
 
     private static JsonObject ObservePlayer(Obsidian.Entities.Player player) => new()
@@ -473,7 +799,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         ["count"] = item?.Count ?? 0
     };
 
-    private static JsonObject ObserveFrog(Frog frog) => new()
+    private static JsonObject ObserveFrog(Frog frog, World world) => new()
     {
         ["id"] = frog.EntityId,
         ["uuid"] = frog.Uuid.ToString(),
@@ -493,8 +819,13 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         ["speed"] = frog.MoveControl.Speed,
         ["inputs"] = Vector(frog.MoveControl.Input),
         ["tongueTargetId"] = frog.TongueTargetId,
-        ["tongueTarget"] = frog.TongueTargetId
+        ["tongueTarget"] = ResolveTongueTarget(frog, world)
     };
+
+    // Vanilla's Frog.getTongueTarget: the ID's living entity, or none once it has left the level.
+    private static int? ResolveTongueTarget(Frog frog, World world) => world.SnapshotEntities()
+        .FirstOrDefault(entity => entity.EntityId == frog.TongueTargetId && entity is ILiving)
+        ?.EntityId;
 
     private static string PoseName(Pose pose) => pose == Pose.LongJumper
         ? "LONG_JUMPING"
@@ -506,19 +837,26 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         {
             "frog" => EntityType.Frog,
             "slime" => EntityType.Slime,
+            "magma_cube" => EntityType.MagmaCube,
+            "tadpole" => EntityType.Tadpole,
             var other => throw new InvalidDataException($"Unknown captured mob {other}")
         };
         var mob = Assert.IsAssignableFrom<Mob>(EntitySpawner.CreateMob(world, type));
         mob.EntityId = id;
         ((MobRandom)mob.Random).UseSource(random);
         mob.Uuid = TakeUuidAndYawDraws(random);
+        return mob;
+    }
+
+    // Where the capture puts a mob it has made, before its spawn setup.
+    private static void Place(Mob mob, JsonElement spec)
+    {
         mob.Position = ReadVector(spec.GetProperty("position"));
         mob.Yaw = 0;
         mob.Pitch = 0;
         mob.LookControl.SnapHeadYaw(0);
         mob.MovementFlags |= MovementFlags.OnGround;
         mob.PersistenceRequired = true;
-        return mob;
     }
 
     // A baby's age, after its spawn.
@@ -532,20 +870,17 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
     private static List<TickRandom> SeedGates(Mob mob, long seed)
     {
         var randoms = new List<TickRandom>();
-        if (mob.Brain is null)
-            return randoms;
-
-        foreach (var behavior in mob.Brain.Behaviors())
+        foreach (var gate in GatesOf(mob))
         {
-            if (behavior is not GateBehavior gate)
-                continue;
-
             var gateRandom = new TickRandom(seed + randoms.Count);
             gate.Random = gateRandom;
             randoms.Add(gateRandom);
         }
         return randoms;
     }
+
+    private static IEnumerable<GateBehavior> GatesOf(Mob mob) =>
+        mob.Brain is MobBrain brain ? brain.Behaviors().OfType<GateBehavior>() : [];
 
     // Entity's UUID (Mth.createInsecureUUID: two longs of two 32-bit draws each), then the starting yaw (one float,
     // 24 bits).
@@ -589,6 +924,22 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             }
         }
 
+        if (input.TryGetProperty("arenaBiome", out var biomeName))
+        {
+            Assert.True(CodecRegistry.TryGetBiome(biomeName.GetString()!, out var biome));
+            FillBiome(world, biome!);
+        }
+
+        // Single sandstone blocks, before the fills as the capture places them.
+        if (input.TryGetProperty("blocks", out var blocks))
+        {
+            foreach (var at in blocks.EnumerateArray())
+            {
+                var cell = ReadBlock(at);
+                world.GetLoadedChunk(cell.X >> 4, cell.Z >> 4)!.SetBlock(cell, BlocksRegistry.Sandstone);
+            }
+        }
+
         if (input.TryGetProperty("fills", out var fills))
         {
             foreach (var fill in fills.EnumerateArray())
@@ -599,6 +950,22 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
 
         world.DayTime = 18000;
         world.LevelData.Difficulty = Difficulty.Easy;
+    }
+
+    // Sets the biome of the arena's chunks, over the heights a scenario uses. Biomes are stored per 4-block cube.
+    private static void FillBiome(World world, BiomeCodec biome)
+    {
+        for (var x = -32; x < 48; x += 4)
+        {
+            for (var z = -32; z < 48; z += 4)
+            {
+                var chunk = world.GetLoadedChunk(x >> 4, z >> 4)!;
+                for (var y = 56; y <= 90; y += 4)
+                {
+                    chunk.SetBiome(x, y, z, biome);
+                }
+            }
+        }
     }
 
     // A box of one block's default state, between two opposite corners in either order, as the capture tool fills it.
@@ -784,7 +1151,8 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
     // close-enough distance.
     private static JsonNode MemoryValue(object value, Dictionary<IEntity, int> ids) => value switch
     {
-        VisibleLivingEntities visible => MemoryValue(visible.Nearby.Where(visible.Contains).ToArray(), ids),
+        // Vanilla's snapshot holds everything nearby and checks sight only when asked, so the row lists it unchecked.
+        VisibleLivingEntities visible => MemoryValue(visible.Nearby.ToArray(), ids),
         MemoryFlag => JsonValue.Create(true),
         Guid uuid => JsonValue.Create(uuid.ToString()),
         bool flag => JsonValue.Create(flag),
@@ -878,8 +1246,10 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
 
     private static JsonArray Vector(VectorD position) => new(position.X, position.Y, position.Z);
 
-    private static JsonArray Draws(TickRandom random) =>
-        new([.. random.Draws.Select(draw => (JsonNode)new JsonArray(draw.Bits, draw.Value))]);
+    private static JsonArray Draws(TickRandom random) => Draws(random.Draws);
+
+    private static JsonArray Draws(IEnumerable<(int Bits, int Value)> draws) =>
+        new([.. draws.Select(draw => (JsonNode)new JsonArray(draw.Bits, draw.Value))]);
 
     private static void Compare(JsonElement expected, JsonArray actual, string field, List<string> differences) =>
         CompareNode(expected, actual, field, differences);
