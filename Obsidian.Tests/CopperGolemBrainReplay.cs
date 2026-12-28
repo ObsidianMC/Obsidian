@@ -36,7 +36,10 @@ namespace Obsidian.Tests;
 /// <summary>Replays the captured copper golem ticks through the server's entity and block-event paths.</summary>
 public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
 {
-    private static readonly string[] Scenarios = ["copper_golem_idle_gate_and_panic_interrupt_transport"];
+    private static readonly string[] Scenarios =
+    [
+        "copper_golem_idle_gate_and_panic_interrupt_transport",
+    ];
 
     // The level exposes the number of pending events. Event keys remain private to its queue.
     private const string ExclusionPendingBlockEventKeys = "docs/known-gaps/copper-golems.md#pending-block-event-keys";
@@ -478,15 +481,21 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             foreach (var position in this.containers)
             {
                 var chest = Assert.IsAssignableFrom<ContainerBlockEntity>(this.world.GetResidentBlockEntity(position));
+                var block = this.world.GetLoadedBlock(position)!;
                 var row = new JsonObject
                 {
                     ["position"] = Vector(position),
-                    ["state"] = State(this.world.GetLoadedBlock(position)!),
+                    ["state"] = State(block),
                     ["id"] = this.containerIds[chest],
                     ["openers"] = this.world.ChestOpenerCount(position),
                     ["lidOpen"] = this.world.GolemChestLidOpen(position),
                     ["locked"] = chest is VanillaContainerBlockEntity { LockPredicate: not null },
                 };
+                if (block.RegistryId == BlockIds.TrappedChest)
+                {
+                    row["signal"] = this.world.GetSignal(position, BlockFace.North);
+                    row["directSignalUp"] = this.world.GetDirectSignal(position, BlockFace.Up);
+                }
 
                 var slots = chest.Inventory.Select(Stack).ToArray();
                 if (full)

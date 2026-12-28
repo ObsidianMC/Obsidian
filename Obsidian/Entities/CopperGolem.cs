@@ -4,6 +4,7 @@ using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
+using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
@@ -48,6 +49,23 @@ public sealed partial class CopperGolem : PathfinderMob
 
     internal ItemStack Carried => GetEquipment(EquipmentSlot.MainHand);
 
+    internal void PlayGolemSound(string sound)
+    {
+        if (Silent || Level is not AbstractLevel level)
+            return;
+
+        var position = Position;
+        level.PacketBroadcaster.BroadcastToLevelInRange(level, position, new SoundPacket
+        {
+            SoundLocation = sound,
+            SoundPosition = new SoundPosition(position.X, position.Y, position.Z),
+            Category = MobSoundCategory,
+            Volume = 1,
+            Pitch = 1,
+            Seed = level.NextSoundSeed(),
+        }, EntityId);
+    }
+
     internal void SetInteractionState(int state)
     {
         if (interactionState == state)
@@ -91,7 +109,7 @@ public sealed partial class CopperGolem : PathfinderMob
         if (Level is not AbstractLevel level)
             return;
 
-        PlaySound("minecraft:entity.copper_golem.spawn");
+        PlayGolemSound("minecraft:entity.copper_golem.spawn");
         var random = level.GrowthRandom;
         (double FollowBonus, bool LeftHanded) draws;
         lock (random)

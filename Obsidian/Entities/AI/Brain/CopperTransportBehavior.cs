@@ -152,7 +152,7 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
                 Animation.PlaceItem => "item_drop",
                 _ => "item_no_drop",
             };
-            golem.PlaySound($"minecraft:entity.copper_golem.{suffix}");
+            golem.PlayGolemSound($"minecraft:entity.copper_golem.{suffix}");
         }
         else if (this.Frame == InteractionTicks)
         {
