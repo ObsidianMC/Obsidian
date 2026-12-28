@@ -57,8 +57,6 @@ internal abstract class TimedBehavior(
     /// <summary>The last game time it may run at, set when it starts.</summary>
     internal long EndTime { get; private set; }
 
-    internal long EndTime => this.endTime;
-
     public override IEnumerable<MemoryKey> Memories => conditions.Select(condition => condition.Key);
 
     public sealed override bool TryStart(in BrainContext context)
