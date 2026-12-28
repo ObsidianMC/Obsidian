@@ -202,7 +202,18 @@ public sealed partial class PiglinBruteBrainReplay
 
             Assert.True(ItemsRegistry.TryGet(action.GetProperty("item").GetString()!, out var item));
             var count = action.TryGetProperty("count", out var value) ? value.GetInt32() : 1;
-            player.Inventory.SetItem(slot, new ItemStack(item, count));
+            var stack = new ItemStack(item, count);
+            player.Inventory.SetItem(slot, stack);
+
+            // Vanilla applies worn armour to the attributes as the player ticks, and the capture never ticks its players:
+            // the helmet takes wear, but a hit of 13 takes all 13. Obsidian reads worn armour as the hit lands, so the
+            // replay takes the helmet's back.
+            var armor = CombatItems.Attribute(stack, "armor", action.GetProperty("slot").GetString()!);
+            Assert.True(player.SetAttributeModifier(
+                "minecraft:armor",
+                "minecraft:unticked_player",
+                -armor,
+                AttributeOperation.Add));
         }
 
         private static JsonObject ObserveActor(SeededActor actor, int actionDraws)

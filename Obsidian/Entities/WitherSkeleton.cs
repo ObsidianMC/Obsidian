@@ -12,8 +12,13 @@ public sealed partial class WitherSkeleton : Skeleton
     public WitherSkeleton() => Type = EntityType.WitherSkeleton;
     internal override bool Hostile => true;
     protected override bool BurnsInSun => false;
+    private protected override bool KeepsExactFollowRange => true;
     protected override string? SoundName => "wither_skeleton";
-    protected internal override float AttackDamage => base.AttackDamage + GetWeaponDamage(GetEquipment(EquipmentSlot.MainHand));
+
+    // Vanilla applies a held item's modifiers as a living entity ticks, so it hits bare-handed until its first tick.
+    protected internal override float AttackDamage => AiTick > 0
+        ? base.AttackDamage + GetWeaponDamage(GetEquipment(EquipmentSlot.MainHand))
+        : base.AttackDamage;
 
     protected override void ConfigureAi(IAiBuilder ai)
     {

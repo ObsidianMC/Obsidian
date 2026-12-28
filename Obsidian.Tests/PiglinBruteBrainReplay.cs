@@ -107,7 +107,19 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
     // with another value isn't left out.
     private static readonly Exclusion PlayerTickCount = new("the unticked player's tick count of 0", GapPage);
 
-    private static readonly Exclusion[] Exclusions = [StepSounds, SoundRange, ConstructorDraws, PlayerTickCount];
+    // Built when asked for: the class's other files initialize some of these.
+    private static Exclusion[] Exclusions =>
+    [
+        StepSounds,
+        SoundRange,
+        SoundAddress,
+        ConstructorDraws,
+        PlayerTickCount,
+        CooldownTail,
+        PlayerPush,
+        DeathOrder,
+        UnusedNavigationSpeed,
+    ];
 
     [Fact]
     public async Task ReplaysCapturedVanillaPiglinBruteTicks()
@@ -385,6 +397,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
                     : JsonNode.Parse(value.GetRawText());
             }
 
+            DropUnusedNavigationSpeed(expected["spawnState"]!, actual["spawnState"]!, mob);
             this.Report.Compare("spawn", expected, actual, field);
         }
 
@@ -405,20 +418,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             foreach (var mob in (List<Mob>)[.. this.order])
             {
                 if (!mob.IsRemoved)
-                {
-                    try
-                    {
-                        await mob.TickAsync();
-                    }
-                    catch (InvalidOperationException error) when (error.Message.StartsWith(
-                        "The attack target memory is the mob's target:", StringComparison.Ordinal))
-                    {
-                        // The current FIGHT exit can throw while clearing the attack target. Record the failed tick
-                        // and observe the resulting state so the capture still reports the remaining ticks.
-                        this.Report.Differences.Add(new Difference(
-                            $"tick {tick}", $"mobs[{mob.EntityId}].tickException", "nothing", error.Message));
-                    }
-                }
+                    await mob.TickAsync();
 
                 levelOffsets.Add(this.levelRandom.Draws.Count);
             }
@@ -442,7 +442,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             this.ObserveRandoms(actual);
             this.AddEvents(actual);
 
-            DropPlayerTickCount(expected);
+            this.ApplyExclusions(expected, actual);
             this.Report.Compare($"tick {tick}", expected, actual, string.Empty);
             this.Report.LastTick = tick;
         }
@@ -655,7 +655,12 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
         {
             ["goals"] = Goals(mob.ActionGoals),
             ["targetGoals"] = Goals(mob.TargetGoals),
-            ["target"] = mob.Target?.EntityId,
+
+            // Vanilla's Mob.getTarget hides a target the mob can't attack, such as one that just died, though the brain
+            // keeps it until its next check. The brain's own memory is compared as it is.
+            ["target"] = mob.Target is ILiving target && CombatBehaviors.CanAttack(mob, target)
+                ? target.EntityId
+                : null,
             ["navigation"] = new JsonObject
             {
                 ["nodes"] = path is null ? null : Nodes(path),

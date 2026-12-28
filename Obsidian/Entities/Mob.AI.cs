@@ -1040,10 +1040,7 @@ public partial class Mob : IMob
     /// </summary>
     internal void FinalizeMobSpawnFromLevel(API.World.Generator.RandomSources.IRandomSource random)
     {
-        var followBonus = 0.11485000000000001 * (random.NextDouble() - random.NextDouble());
-        TryUpdateAttribute("minecraft:generic.follow_range", (float)(FollowRange * (1 + followBonus)));
-        if (random.NextFloat() < 0.05f)
-            MobBitMask |= MobBitmask.LeftHanded;
+        ApplyMobSpawnDraws(DrawMobSpawn(random));
     }
 
     /// <summary>
@@ -1058,9 +1055,27 @@ public partial class Mob : IMob
         return (followBonus, random.NextFloat() < 0.05f);
     }
 
+    /// <summary>
+    /// Whether the follow range's spawn bonus is a modifier, as vanilla's is, which keeps the range's exact double.
+    /// Otherwise the bonus goes into the range's base, a float.
+    /// </summary>
+    private protected virtual bool KeepsExactFollowRange => false;
+
     internal void ApplyMobSpawnDraws((double FollowBonus, bool LeftHanded) draws)
     {
-        TryUpdateAttribute("minecraft:generic.follow_range", (float)(FollowRange * (1 + draws.FollowBonus)));
+        if (KeepsExactFollowRange)
+        {
+            SetAttributeModifier(
+                "minecraft:generic.follow_range",
+                "minecraft:random_spawn_bonus",
+                draws.FollowBonus,
+                AttributeOperation.MulBase);
+        }
+        else
+        {
+            TryUpdateAttribute("minecraft:generic.follow_range", (float)(FollowRange * (1 + draws.FollowBonus)));
+        }
+
         if (draws.LeftHanded)
             MobBitMask |= MobBitmask.LeftHanded;
     }
