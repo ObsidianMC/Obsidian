@@ -100,13 +100,30 @@ public abstract partial class AbstractLevel
     {
         if (this.golemChestOpeners.TryGetValue(position, out var golems))
         {
-            golems.RemoveWhere(golem => !golem.Alive || golem.IsRemoved || golem.Level != this
-                || golem.OpenedChest is not Vector opened
-                || opened != position && CopperTransportBehavior.ConnectedChest(this, block, position)?.BlockPosition != opened
-                || (golem.Position - ((VectorD)position + 0.5)).MagnitudeSquared() > 49);
+            golems.RemoveWhere(golem => !this.HasChestOpen(golem, position, block));
         }
 
         this.UpdateChestOpeners(position, block, null, this.ViewerCount(position));
+    }
+
+    // Whether a recheck still counts the golem: it's here, near the chest, and has this half or the joined one open.
+    private bool HasChestOpen(CopperGolem golem, Vector position, IBlock block)
+    {
+        if (!golem.Alive || golem.IsRemoved || golem.Level != this)
+            return false;
+
+        if (golem.OpenedChest is not Vector opened)
+            return false;
+
+        if (opened != position)
+        {
+            var connected = CopperTransportBehavior.ConnectedChest(this, block, position);
+            if (connected?.BlockPosition != opened)
+                return false;
+        }
+
+        var center = (VectorD)position + 0.5;
+        return (golem.Position - center).MagnitudeSquared() <= 49;
     }
 
     internal long ContainerLidViewerScans { get; private set; }
@@ -363,7 +380,12 @@ public abstract partial class AbstractLevel
     // Vanilla's ContainerOpenersCounter onOpen and onClose with their game events: the lid's sound, a barrel's open
     // state, and container_open from the first viewer or container_close from the final closing player. A periodic
     // recheck has no acting player and emits its close without a source.
-    private void ContainerOpenedOrClosed(Vector position, IBlock block, bool opening, IEntity? viewer, bool vanillaRandom = false)
+    private void ContainerOpenedOrClosed(
+        Vector position,
+        IBlock block,
+        bool opening,
+        IEntity? viewer,
+        bool vanillaRandom = false)
     {
         this.PlayContainerLidSound(position, block, opening, vanillaRandom);
 
