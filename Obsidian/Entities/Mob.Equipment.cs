@@ -450,8 +450,10 @@ public partial class Mob
 
     private void DropItem(ItemStack item, double height)
     {
-        if (item.Count <= 0 || item.IsAir || deathStarted && !Level.LevelData.GetBooleanRule("mob_drops"))
+        var dropsDisabled = deathStarted != 0 && !Level.LevelData.GetBooleanRule("mob_drops");
+        if (item.Count <= 0 || item.IsAir || dropsDisabled)
             return;
+
         var entity = new ItemEntity
         {
             Level = Level,
