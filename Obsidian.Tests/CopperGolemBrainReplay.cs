@@ -15,6 +15,7 @@ using Obsidian.API.BlockEntities;
 using Obsidian.API.Blocks;
 using Obsidian.API.BlockStates.Builders;
 using Obsidian.API.ChunkData;
+using Obsidian.API.Containers;
 using Obsidian.API.Inventory;
 using Obsidian.API.Inventory.DataComponents;
 using Obsidian.API.Registries;
@@ -48,6 +49,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         "copper_golem_full_match_then_partial_deposit",
         "copper_golem_blocked_unreachable_and_changed_chest_retry",
         "copper_golem_held_stack_and_loose_items_survive_reload",
+        "copper_golem_open_double_chest_queues_and_closes_by_recheck",
     ];
 
     private sealed record Exclusion(string Name, string Gap);
@@ -194,6 +196,11 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             {
                 var position = ReadBlock(spec.GetProperty("position"));
                 var block = ReadBlockState(spec.GetProperty("block").GetString()!);
+                if (spec.TryGetProperty("facing", out var facing))
+                    block = block.WithProperty("facing", facing.GetString()!);
+                if (spec.TryGetProperty("type", out var type))
+                    block = block.WithProperty("type", type.GetString()!.ToLowerInvariant());
+
                 this.SetSetupBlock(position, block);
                 var chest = Assert.IsAssignableFrom<ContainerBlockEntity>(
                     await this.world.GetOrCreateBlockEntityAsync(position));
@@ -505,6 +512,18 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                 case "golem_storage_reload":
                     await this.ReloadStorageAsync(action);
                     break;
+                case "golem_open_chest":
+                    await this.OpenChestAsync(ReadBlock(action.GetProperty("position")), interactions);
+                    break;
+                case "golem_close_chest":
+                    await this.player.CloseContainerAsync();
+                    await this.world.RunQueuedEntityActionsAsync();
+                    interactions.Add(new JsonObject
+                    {
+                        ["kind"] = kind,
+                        ["player"] = this.player.EntityId,
+                    });
+                    break;
                 case "golem_interact":
                     var hand = action.TryGetProperty("hand", out var handName) && handName.GetString() == "off"
                         ? InteractionHand.OffHand : InteractionHand.MainHand;
@@ -530,6 +549,36 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             }
 
             this.ObservePackets();
+        }
+
+        private async ValueTask OpenChestAsync(Vector position, JsonArray interactions)
+        {
+            var block = this.world.GetLoadedBlock(position)!;
+            var use = new BlockUse
+            {
+                Server = context.Server,
+                Level = this.world,
+                Player = this.player,
+                Position = position,
+                Block = block,
+                BlockEntity = this.world.GetResidentBlockEntity(position),
+                Face = BlockFace.Up,
+                Cursor = new VectorD(0.5, 0.5, 0.5),
+                Hand = InteractionHand.MainHand,
+                HandSlot = this.player.CurrentHeldItemSlot,
+                Item = this.player.GetHeldItem(),
+                UsedItem = null,
+                Sequence = 0,
+            };
+            var result = await UseBehaviors.ChestBlock.UseWithoutItemAsync(use);
+            await this.world.RunQueuedEntityActionsAsync();
+            interactions.Add(new JsonObject
+            {
+                ["kind"] = "golem_open_chest",
+                ["player"] = this.player.EntityId,
+                ["position"] = Vector(position),
+                ["result"] = result.ToString(),
+            });
         }
 
         private async ValueTask ReloadGolemAsync()
@@ -763,7 +812,12 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                 ["rotation"] = new JsonArray((double)this.player.Yaw, (double)this.player.Pitch, (double)this.player.Yaw),
                 ["mainHand"] = Stack(this.player.GetHeldItem()),
                 ["offHand"] = Stack(this.player.GetOffHandItem()),
-                ["menu"] = this.player.OpenedContainer is null ? "InventoryMenu" : this.player.OpenedContainer.GetType().Name,
+                ["menu"] = this.player.OpenedContainer switch
+                {
+                    null => "InventoryMenu",
+                    DoubleChestContainer => "ChestMenu",
+                    var menu => menu.GetType().Name,
+                },
                 ["inventory"] = inventory,
             };
         }

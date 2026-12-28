@@ -3,6 +3,7 @@ using Obsidian.API.BlockEntities;
 using Obsidian.Entities;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.WorldData.Features;
+using System.Threading;
 
 namespace Obsidian.WorldData;
 
@@ -26,11 +27,9 @@ public abstract partial class AbstractLevel
 
     private long nextInactiveContainerLidCheck = long.MaxValue;
     private readonly HashSet<int> golemChestTickTypes = [];
-    private readonly HashSet<Vector> golemChestTicks = [];
     private readonly Dictionary<Vector, HashSet<CopperGolem>> golemChestOpeners = [];
     private readonly Dictionary<Vector, bool> golemChestLids = [];
-
-    internal Action<Vector, IBlock>? GolemChestTicked { get; set; }
+    private int copperChestReconcileQueued;
 
     internal int ChestOpenerCount(Vector position) => this.openContainerLids.GetValueOrDefault(position).Count;
 
@@ -46,7 +45,7 @@ public abstract partial class AbstractLevel
             this.golemChestOpeners.Add(position, golems = []);
 
         if (golems.Add(golem))
-            this.UpdateGolemChest(position, block, golem);
+            this.UpdateChestOpeners(position, block, golem, this.ViewerCount(position));
     }
 
     internal void CloseChestForGolem(ContainerBlockEntity chest, CopperGolem golem)
@@ -56,12 +55,11 @@ public abstract partial class AbstractLevel
             return;
 
         if (this.golemChestOpeners.TryGetValue(position, out var golems) && golems.Remove(golem))
-            this.UpdateGolemChest(position, block, golem);
+            this.UpdateChestOpeners(position, block, golem, this.ViewerCount(position));
     }
 
-    private void UpdateGolemChest(Vector position, IBlock block, CopperGolem? actor)
+    private void UpdateChestOpeners(Vector position, IBlock block, IEntity? actor, int players)
     {
-        var players = this.ViewerCount(position);
         var golems = this.golemChestOpeners.GetValueOrDefault(position);
         var count = players + (golems?.Count ?? 0);
         var previous = this.ChestOpenerCount(position);
@@ -74,8 +72,8 @@ public abstract partial class AbstractLevel
             if (this.golemChestTickTypes.Add(block.RegistryId))
                 this.BlockUpdates.Ticks.Register(block.RegistryId, this.RecheckGolemChest);
 
-            if (this.golemChestTicks.Add(position))
-                this.ScheduleBlockTick(position, block, ContainerLidRecheckDelay);
+            // The scheduler coalesces ticks by position and block type, including across opener changes.
+            this.ScheduleBlockTick(position, block, ContainerLidRecheckDelay);
         }
         else
         {
@@ -95,10 +93,6 @@ public abstract partial class AbstractLevel
 
     private void RecheckGolemChest(Vector position, IBlock block)
     {
-        if (!this.golemChestTicks.Remove(position))
-            return;
-
-        this.GolemChestTicked?.Invoke(position, block);
         if (this.golemChestOpeners.TryGetValue(position, out var golems))
         {
             golems.RemoveWhere(golem => !golem.Alive || golem.IsRemoved || golem.Level != this
@@ -107,7 +101,7 @@ public abstract partial class AbstractLevel
                 || (golem.Position - ((VectorD)position + 0.5)).MagnitudeSquared() > 49);
         }
 
-        this.UpdateGolemChest(position, block, null);
+        this.UpdateChestOpeners(position, block, null, this.ViewerCount(position));
     }
 
     internal long ContainerLidViewerScans { get; private set; }
@@ -145,6 +139,19 @@ public abstract partial class AbstractLevel
             else
                 this.changedContainerLids[position] = new(closingPlayer, now);
         }
+
+        var mightBeCopper = container is DoubleChestContainer
+            || (container?.BlockEntityOwner?.TryGetTarget(out var owner) == true && owner.Id == "minecraft:chest");
+        if (mightBeCopper && Interlocked.Exchange(ref this.copperChestReconcileQueued, 1) == 0)
+            this.EnqueueEntityAction(this.ReconcileCopperChestLidsAsync);
+    }
+
+    private ValueTask ReconcileCopperChestLidsAsync()
+    {
+        // The menu transition is published on the level's thread, outside the player's window lock.
+        Interlocked.Exchange(ref this.copperChestReconcileQueued, 0);
+        this.ReconcileContainerLids(copperOnly: true);
+        return ValueTask.CompletedTask;
     }
 
     private static IEnumerable<Vector> ContainerLidPositions(BaseContainer? container)
@@ -200,10 +207,13 @@ public abstract partial class AbstractLevel
 
     // Runs on the simulation path immediately before the block-event drain. Connections only mark dirty positions;
     // they never compute or enqueue counts, so an older connection cannot publish a stale count after a newer one.
-    private void ReconcileContainerLids()
+    private void ReconcileContainerLids() => this.ReconcileContainerLids(copperOnly: false);
+
+    private void ReconcileContainerLids(bool copperOnly)
     {
         var now = this.LevelData.GameTime;
-        var checkInactive = this.inactiveContainerLids.Count > 0 && now >= this.nextInactiveContainerLidCheck;
+        var checkInactive = !copperOnly && this.inactiveContainerLids.Count > 0
+            && now >= this.nextInactiveContainerLidCheck;
         if (this.changedContainerLids.IsEmpty && !checkInactive
             && (!this.containerLidDeadlines.TryPeek(out _, out var deadline) || now < deadline))
         {
@@ -215,6 +225,9 @@ public abstract partial class AbstractLevel
         var changedAt = new Dictionary<Vector, long>();
         foreach (var (position, _) in this.changedContainerLids)
         {
+            if (copperOnly && !IsCopperChest(this.GameEventBlock(position)))
+                continue;
+
             if (this.changedContainerLids.TryRemove(position, out var change))
             {
                 changed.Add(position);
@@ -237,7 +250,7 @@ public abstract partial class AbstractLevel
             this.nextInactiveContainerLidCheck = now + ContainerLidRecheckDelay;
         }
 
-        while (this.containerLidDeadlines.TryPeek(out var position, out var due) && now >= due)
+        while (!copperOnly && this.containerLidDeadlines.TryPeek(out var position, out var due) && now >= due)
         {
             this.containerLidDeadlines.Dequeue();
             if (this.openContainerLids.TryGetValue(position, out var opened) && opened.RecheckAt == due)
@@ -284,19 +297,21 @@ public abstract partial class AbstractLevel
                 continue;
             }
 
-            if (this.golemChestTicks.Contains(position))
+            var count = counts.GetValueOrDefault(position);
+            var source = count > 0
+                ? firstViewers.GetValueOrDefault(position) : closingPlayers.GetValueOrDefault(position);
+
+            if (IsCopperChest(block) || (this.golemChestTickTypes.Contains(block.RegistryId)
+                && this.BlockUpdates.Ticks.IsScheduled(position, block.UnlocalizedName)))
             {
-                this.UpdateGolemChest(position, block, null);
+                this.UpdateChestOpeners(position, block, source, count);
                 continue;
             }
 
-            var count = counts.GetValueOrDefault(position);
             var previous = this.openContainerLids.GetValueOrDefault(position);
             var wasOpen = previous.Block == block.RegistryId && previous.Count > 0;
             if (wasOpen != (count > 0))
             {
-                var source = count > 0
-                    ? firstViewers.GetValueOrDefault(position) : closingPlayers.GetValueOrDefault(position);
                 this.ContainerOpenedOrClosed(position, block, count > 0, source);
             }
 
@@ -416,8 +431,10 @@ public abstract partial class AbstractLevel
 
     private static bool HasContainerOpeners(IBlock block) =>
         block.RegistryId is BlockIds.Chest or BlockIds.TrappedChest or BlockIds.EnderChest or BlockIds.Barrel
-        || TagsRegistry.Block.CopperChests.Entries.Contains(block.RegistryId)
-        || TagsRegistry.Block.ShulkerBoxes.Entries.Contains(block.RegistryId);
+        || IsCopperChest(block) || IsShulkerBox(block);
+
+    private static bool IsCopperChest(IBlock? block) =>
+        block is not null && TagsRegistry.Block.CopperChests.Entries.Contains(block.RegistryId);
 
     // Vanilla's CopperChestBlock sounds: weathered and oxidized chests have their own.
     private static string CopperChestSound(IBlock block)
