@@ -46,7 +46,8 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
 
     private sealed record Exclusion(string Name, string Gap);
 
-    private static readonly Exclusion StepSounds = new("movement step sounds and events", "docs/known-gaps/mob-step-sounds.md");
+    private static readonly Exclusion StepSounds =
+        new("movement step sounds and events", "docs/known-gaps/mob-step-sounds.md");
     private static readonly Exclusion HurtSoundPacketOrigin =
         new("hurt sound packet origin", "docs/known-gaps/copper-golems.md#hurt-sound-packet-origin");
     private static readonly Exclusion DoorBehavior =
@@ -73,8 +74,10 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
     [Fact]
     public async Task ReplaysCapturedVanillaCopperGolemTicks()
     {
-        output.WriteLine($"Excluded: {StepSounds.Name} ({StepSounds.Gap}), "
-            + $"{HurtSoundPacketOrigin.Name} ({HurtSoundPacketOrigin.Gap}), {DoorBehavior.Name} ({DoorBehavior.Gap})");
+        Exclusion[] exclusions = [StepSounds, HurtSoundPacketOrigin, DoorBehavior];
+        var excluded = exclusions.Select(exclusion => $"{exclusion.Name} ({exclusion.Gap})");
+        output.WriteLine($"Excluded: {string.Join(", ", excluded)}");
+
         using var fixture = ReadFixture();
         var root = fixture.RootElement;
         Assert.Equal("26.3", root.GetProperty("version").GetString());
@@ -397,7 +400,9 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
 
         private JsonArray TickScheduledBlocks()
         {
-            // The capture records dequeued ticks before the live block check, including ticks for removed blocks.
+            // The capture records dequeued ticks before the live block check, including ticks for removed blocks. The
+            // level keeps no record of what it dispatched, so this infers it: the due ticks that left the queues, in
+            // the order each chunk held them.
             var due = this.scheduledChunks.SelectMany(chunk => chunk.BlockTicks.Pack())
                 .Where(tick => tick.Delay <= 0).ToArray();
             this.world.BlockUpdates.Ticks.DispatchDueTicks();
@@ -856,12 +861,15 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                 inventory[vanillaSlot.ToString()] = stack;
             }
 
+            // An Obsidian player has one yaw, which it also sends as the head's. Vanilla keeps the two apart.
+            var bodyYaw = (double)this.player.Yaw;
+            var headYaw = bodyYaw;
             return new JsonObject
             {
                 ["id"] = this.player.EntityId,
                 ["mode"] = this.player.GameMode.ToString().ToLowerInvariant(),
                 ["position"] = Vector(this.player.Position),
-                ["rotation"] = new JsonArray((double)this.player.Yaw, (double)this.player.Pitch, (double)this.player.Yaw),
+                ["rotation"] = new JsonArray(bodyYaw, (double)this.player.Pitch, headYaw),
                 ["mainHand"] = Stack(this.player.GetHeldItem()),
                 ["offHand"] = Stack(this.player.GetOffHandItem()),
                 ["menu"] = this.player.OpenedContainer switch
@@ -901,7 +909,12 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                         break;
                     case BlockEventPacket block:
                         this.order.Add($"blockEvent:{this.packets.Count}");
-                        this.packets.Add(BlockEvent(block.Position, block.BlockType, block.ActionId, block.ActionParam));
+                        var blockEvent = BlockEvent(
+                            block.Position,
+                            block.BlockType,
+                            block.ActionId,
+                            block.ActionParam);
+                        this.packets.Add(blockEvent);
                         break;
                     case LevelEventPacket levelEvent:
                         this.order.Add($"levelEvent:{this.packets.Count}");
@@ -958,13 +971,15 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
 
     private static string Status(BrainBehavior behavior) => behavior.IsRunning ? "RUNNING" : "STOPPED";
 
+    // No capture holds the text of an unknown code, so it fails the comparison and names the code.
     private static string GolemState(int state) => state switch
     {
+        0 => "idle",
         1 => "getting_item",
         2 => "getting_no_item",
         3 => "dropping_item",
         4 => "dropping_no_item",
-        _ => "idle",
+        _ => $"unknown animation code {state}",
     };
 
     private static IBlock ReadBlockState(string specification)
@@ -1097,6 +1112,8 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         _ => throw new InvalidDataException($"Unobserved copper golem memory value {value}"),
     };
 
+    // Vanilla's memory and navigation share one path and its cursor. Obsidian's memory keeps a copy of the nodes and no
+    // cursor, so the caller passes navigation's.
     private static JsonObject PathMemory(MemoryPath path, int next) => new()
     {
         ["nodes"] = new JsonArray([.. path.Nodes.Select(node => (JsonNode)Vector(node))]),
@@ -1273,11 +1290,30 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             ["ambientTime"] = mob.AmbientSoundTime,
             ["health"] = mob.Health,
             ["playerHealth"] = player.Health,
-            ["arrows"] = 0,
-            ["meleePathDelay"] = null,
-            ["stillTimeout"] = null,
+            ["arrows"] = CountArrows((AbstractLevel)mob.Level),
+            ["meleePathDelay"] = MeleePathDelay(mob),
+
+            // The capture writes null for every mob but a happy ghast.
+            ["stillTimeout"] = mob is HappyGhast ghast ? ghast.StillTimeout : null,
             ["brain"] = mob.Brain is MobBrain brain ? ObserveBrain(brain, ids) : null
         };
+    }
+
+    // Vanilla's arrows of every kind, tridents included, in the box the capture counts them in.
+    private static int CountArrows(AbstractLevel level)
+    {
+        var area = new BoundingBox(new VectorD(-64, 0, -64), new VectorD(64, 128, 64));
+        return level.SnapshotEntities()
+            .OfType<Arrow>()
+            .Count(arrow => MobTerrain.Overlaps(area, arrow.BoundingBox));
+    }
+
+    // The capture writes null for a mob with no melee goal, and a copper golem has none in vanilla. The goal keeps its
+    // delay private here, so a mob that did have one gets a text no capture holds.
+    private static JsonNode? MeleePathDelay(Mob mob)
+    {
+        var hasMeleeGoal = mob.ActionGoals.Entries.Any(entry => entry.Goal is MeleeAttackGoal);
+        return hasMeleeGoal ? JsonValue.Create("has a melee goal") : null;
     }
 
     private static int Id(IEntity entity, Dictionary<IEntity, int> ids) =>
@@ -1295,9 +1331,12 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         if (value is null)
             return JsonValue.Create("absent");
 
+        var observed = value is MemoryPath path
+            ? PathMemory(path, mob.NavigationBackend.NextNodeIndex)
+            : MemoryValue(value, ids);
         return new JsonObject
         {
-            ["value"] = value is MemoryPath path ? PathMemory(path, mob.NavigationBackend.NextNodeIndex) : MemoryValue(value, ids),
+            ["value"] = observed,
             ["ttl"] = memories.GetTimeToLive(key)
         };
     }
@@ -1345,14 +1384,11 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
 
         if (expected.ValueKind == JsonValueKind.Object)
         {
-            var originExclusion = field.Contains(".sounds[", StringComparison.Ordinal)
-                && expected.TryGetProperty("id", out var sound) && sound.GetString() == "minecraft:entity.copper_golem.hurt"
-                && expected.TryGetProperty("position", out _) && actual.TryGetProperty("entity", out _)
-                    ? HurtSoundPacketOrigin : null;
+            var skipsOrigin = IsHurtSoundWithOtherOrigin(expected, actual, field);
 
             foreach (var property in expected.EnumerateObject())
             {
-                if (originExclusion is not null && property.Name == "position")
+                if (skipsOrigin && property.Name == "position")
                     continue;
 
                 if (!actual.TryGetProperty(property.Name, out var value))
@@ -1367,7 +1403,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             // A field Obsidian observes and the capture doesn't hold was dropped from the capture.
             foreach (var property in actual.EnumerateObject())
             {
-                if (originExclusion is not null && property.Name == "entity")
+                if (skipsOrigin && property.Name == "entity")
                     continue;
 
                 if (!expected.TryGetProperty(property.Name, out _))
@@ -1403,6 +1439,17 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             differences.Add($"{field}: vanilla={Format(expected)}, Obsidian={Format(actual)}");
     }
 
+    // The hurt sound packet origin exclusion: vanilla's sound has a position where Obsidian's follows the golem.
+    private static bool IsHurtSoundWithOtherOrigin(JsonElement expected, JsonElement actual, string field)
+    {
+        if (!field.Contains(".sounds[", StringComparison.Ordinal) || !expected.TryGetProperty("id", out var sound))
+            return false;
+
+        return sound.GetString() == "minecraft:entity.copper_golem.hurt"
+            && expected.TryGetProperty("position", out _)
+            && actual.TryGetProperty("entity", out _);
+    }
+
     // Integers compare exactly; other numbers as doubles, which every float the rows hold converts to exactly.
     private static bool NumbersEqual(JsonElement expected, JsonElement actual)
     {
@@ -1413,6 +1460,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
     }
 
     private static string Format(JsonElement value) => JsonSerializer.Serialize(value);
+
     private static VectorD ReadVector(JsonElement values) =>
         new(values[0].GetDouble(), values[1].GetDouble(), values[2].GetDouble());
 
@@ -1474,8 +1522,11 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         return stepDraws;
     }
 
-    private static JsonDocument ReadFixture([CallerFilePath] string source = "") =>
-        JsonDocument.Parse(File.ReadAllText(Path.Join(Path.GetDirectoryName(source), "Assets", "copper_golem_ticks.json")));
+    private static JsonDocument ReadFixture([CallerFilePath] string source = "")
+    {
+        var path = Path.Join(Path.GetDirectoryName(source), "Assets", "copper_golem_ticks.json");
+        return JsonDocument.Parse(File.ReadAllText(path));
+    }
 
     /// <summary>A Java-compatible random that records each draw's bits and value.</summary>
     private sealed class TickRandom(long seed) : LegacyRandomSource(seed)

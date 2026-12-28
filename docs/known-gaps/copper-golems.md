@@ -34,11 +34,12 @@ Every scenario in the fixture must match. Every tick compares:
 
 ## What the replay leaves out
 
-The test prints two named exclusions on its `Excluded:` line:
+The test prints three named exclusions on its `Excluded:` line:
 
 - **movement step sounds and events** ([mob step sounds](mob-step-sounds.md)). The replay drops vanilla's two heard step
   sounds, the draws of their seeds and the step game events. It drops Obsidian's step events too.
 - **hurt sound packet origin**, described next.
+- **core door behavior at priority 3**, described under [Doors](#doors).
 
 ### Hurt sound packet origin
 
@@ -55,9 +56,23 @@ These follow from how the replay or the capture works:
 - **The rest of the level's tick.** Each tick runs the scenario's actions, scheduled block ticks, block events, one pass
   over the golem and items in the order they joined, and then block entities. There is no chunk simulation, no random or
   fluid tick, and no ordinary player tick. The player moves only when a scenario places them.
-- **When queued work runs.** The replay runs the level's queued entity actions right after a player opens or closes a
-  chest or breaks one. It moves the block-tick clock before the scenario's actions and runs the due ticks after them,
-  while a live level does both in one step.
+- **When a player's action lands in a live tick.** The capture runs a scenario's actions before the tick's scheduled
+  block ticks. To match it, the replay moves the block-tick clock, runs the actions, runs the level's queued entity
+  actions right after a player opens, closes or breaks a chest, and then runs the due block ticks. A live level moves
+  the clock and runs the due ticks in one step, and only then runs the entity actions players queued. So the replay
+  doesn't show where a live player's click falls among a chest's rechecks.
+- **The order block ticks ran in.** The level keeps no record of it. The replay compares the due ticks that left the
+  queues, in the order each chunk held them. Two rechecks ran in one tick only for the two halves of the double chest.
+- **The result of a hit or a click.** The replay takes a hit as applied when the golem's health went down. It takes a
+  click on the golem as used when the golem's interaction game event followed. It reads neither from what the call
+  returned.
+- **A player's head yaw.** An Obsidian player has one yaw, for body and head. The replay compares it with both of
+  vanilla's, and every captured player faces straight ahead.
+- **The path memory's position on its path.** Vanilla's `path` memory and its navigation share one path. Obsidian's
+  memory holds a copy of the nodes, with no position on them, so the replay compares the navigation's position with
+  both.
+- **Fields a golem never fills.** The captured `arrows` are always 0, and `meleePathDelay` and `stillTimeout` always
+  null. The replay reads them from Obsidian's level and mob, which shows only that Obsidian has none either.
 - **Long waits.** Scenarios set the wait between searches to 2 ticks, and set the weathering stage and its deadline. No
   scenario waits out the 140 ticks, the whole panic or a weathering interval.
 - **The draws a new golem makes for its UUID and yaw.** The replay makes these draws itself, for the first golem and for
@@ -88,14 +103,25 @@ These differ from vanilla, and no capture covers them:
   Looting, always drops the held stack and never drops the antenna's item.
 - **Reach.** A click counts only within 4 blocks and in sight (`CopperGolem.InteractAsync`). Vanilla's golem has no such
   check of its own.
-- **Doors.** Vanilla's golem also opens copper doors, with the door's sound and game event. It leaves a door open for
-  another golem coming through. Obsidian's opens only wooden doors, sends neither, and closes the door behind it whoever
-  is coming (`CopperDoorBehavior.cs`).
+- **The item in a click.** Vanilla uses the stack the player held when the click arrived. Obsidian queues the click and
+  reads the hand when the golem's level runs it. A player who clicks with honeycomb or an axe and switches slots at once
+  can wax or scrape with the new slot's item, or do nothing. If the hand changes while the click is being handled, the
+  golem and the item both stay as they were.
 - **Queueing on an old count.** Vanilla looks for whoever has the chest open each time. Obsidian reads the last opener
   count. After a golem takes from a double chest or leaves an open one, that count stays up until the chest's next
   recheck, up to 5 ticks later, and another golem keeps queueing until then.
-- **How far an opener may be.** A recheck keeps a golem as an opener while its position is within 7 blocks of the
-  chest's center. Vanilla keeps it while its hitbox touches a box reaching 7 blocks out from the chest's block.
+- **Who a recheck counts.** Vanilla looks for openers whose hitbox touches a box around the chest's block. The box
+  reaches 7 blocks out for a golem, and further while a player has the chest open. A player counts if their menu shows
+  that very chest, and a golem if the chest it opened is at that position or joined to it. Obsidian keeps a golem while
+  its position is within 7 blocks of the chest's center. It counts every player in the level whose window shows a chest
+  at that position, however far away. Vanilla also closes the window of a player who walks out of reach. Obsidian
+  doesn't for a chest, so its lid stays open.
+- **A copper chest waxed or scraped while its lid is open.** The pending recheck is for the old block, and both servers
+  drop it. Vanilla doesn't schedule another, so a lid whose golem left without closing it can stay open. Obsidian starts
+  a new recheck 5 ticks from the change (`RearmChestRecheck`), which closes it.
+- **Who closed an ordinary or trapped chest.** While a golem's recheck is scheduled for such a chest, a player can close
+  it just before the recheck is due. The recheck then sees the closed window first, and the chest's close game event
+  names nobody. Vanilla names the player. A copper chest counts the player first, on a live level too.
 - **Two chests at the same distance.** Both servers take the first one they find. Inside a chunk that order comes from
   each server's own map of block entities, so they can choose differently.
 - **Building and reviving a golem.** A carved pumpkin doesn't build one
@@ -110,20 +136,39 @@ These follow vanilla's rules as we read them, but no capture shows whether they 
 - rolling a chest's loot table when the golem looks inside;
 - a double chest whose other half is broken or replaced after the golem chose it;
 - looking at a player within 6 blocks, every 40 to 80 ticks;
-- opening a wooden door on its route and closing it behind it;
+- a chest broken or unloaded while a golem has it open, whose count, lid and signal go with it, so that a new chest at
+  the position starts closed;
+- a player closing a copper chest just before its recheck is due, who is counted first;
+- `/setblock` and `/fill` replacing a container, which spills nothing and draws nothing from the level's random;
 - keeping away from fire and other damaging blocks;
 - the weathered and oxidized golems' own sounds, and a silent golem;
 - a click with the off hand;
 - dropping the held stack and the leash as it becomes a statue.
 
+## Doors
+
+Copper golems don't open doors. Vanilla's golem has a door behaviour at priority 3 of its core activity
+(`InteractWithDoor`). It opens wooden and copper doors on its route and closes them behind it, unless another golem is
+coming through. Obsidian's core activity has nothing at priority 3, and its golem looks for a route as a mob that can't
+open doors. So a closed door keeps a golem from the chests behind it, unless there is another way round.
+
+The behaviour is shared with other mobs. It waits until it's captured with the piglin brute, row 12 of
+[the brain plan](../mob-ai-brains-plan.md). No golem scenario has a door. The replay still compares the memory of doors
+to close, which stays empty in all of them.
+
 ## Shared changes
 
-Three changes made for the golem reach other blocks:
+Four changes made for the golem reach other blocks:
 
 - **Broken containers** (`AbstractLevel.BlockEntities.cs`). When one of vanilla's containers breaks, every slot draws a
   scatter position from the level's random, empty slots included, and what it spills can be picked up at once. Campfires
   and crafters do the same. A lectern and a plugin's container draw only for the stacks they hold, and those keep the
-  pickup delay of 10 ticks. Only the chest broken in the reload scenario is captured.
+  pickup delay of 10 ticks. Only the chest broken in the reload scenario is captured. Vanilla's lectern has the same
+  delay but doesn't scatter its book: it drops it above the block, a quarter block toward its front, with no draw from
+  the level's random.
+- **Containers replaced by a command** (`ReplaceBlockByCommand` in `AbstractLevel.BlockEntities.cs`). `/setblock` and
+  `/fill` delete what a container they replace holds, as vanilla's do, and close its windows. Their `destroy` modes
+  still break the old block and spill it.
 - **Chest lids** (`AbstractLevel.ContainerLids.cs`). Golems count as openers beside players. A copper chest rechecks its
   openers from a scheduled block tick every 5 ticks. It takes its lid sound's pitch from the level's random and the seed
   from the level's sound seeds. An ordinary or trapped chest does the same when a golem opens it and while that recheck
@@ -143,11 +188,22 @@ An older Obsidian golem saved its weathering in `weather_state` and `next_weathe
 its search timer, so there is nothing else to carry over. Its `Brain` tag holds no memories, so once loaded it looks for
 a chest without the wait of 60 to 99 ticks a new golem starts with.
 
-An older golem didn't mark the stack it took as a sure drop. If it still holds that stack when it turns into a statue,
-the stack is lost. No test loads a golem saved by an older version.
+An older golem didn't mark the stack it took as a sure drop, so turning into a statue would lose it. A save that has
+`ObsidianEquipment` but neither `equipment` nor `drop_chances` is taken as an older one, and the stack in its hand
+becomes a sure drop. `CopperGolemLegacySave` loads such a save, saves and loads it again, and checks that the stack
+drops when the golem turns into a statue.
 
 ## Plugins
 
 - **The goals are gone.** `minecraft:copper_sort`, `minecraft:random_stroll` and `minecraft:look_at_player` were removed
   from the copper golem. A plugin that looked one up, removed or replaced it through `IGoalSet` no longer finds it, and
   can't remove or replace the brain's own behaviours.
+- **A plugin's own chest.** A golem uses only chests with the server's own chest block entity, and passes over one whose
+  block entity is a plugin's type. If only the other half of a double chest has a plugin's container, the golem still
+  walks to the server's half. It acts there as if the chest were empty, and moves nothing.
+- **`OnRemoved` after a command.** `/setblock` and `/fill` don't call `OnRemoved` on a plugin's block entity they
+  replace, except in their `destroy` modes. Neither does structure placement, when it's strict or when the new block
+  brings block entity data.
+- **A missed close event.** A container that was just removed can still be closing its windows when the level updates
+  chest lids, before the tick's block events. If any container's lid has to be updated then, the level closes the window
+  first. The player gets the close packet, but plugins don't get `ContainerClosedEventArgs`.

@@ -1518,7 +1518,9 @@ registry.RegisterBlockEntity<Counter>("ruby:counter", counter);
 A block entity type, like a NeoForge mod's `BlockEntityType`, gives the plugin's blocks a `BlockEntity`: the server
 creates one whenever one of its blocks is set, however it's set (placed by a player, by plugin code, by world
 generation or a structure), and removes it when its position changes to a block without its type. Removing it calls
-`OnRemoved` before a container's items drop, like vanilla's `preRemoveSideEffects`. The type's identifier is in the plugin's namespace, and its
+`OnRemoved` before a container's items drop, like vanilla's `preRemoveSideEffects`. As in vanilla, some replacements
+skip both: `/setblock` and `/fill` outside their `destroy` modes, and structure placement when it's strict or the new
+block brings block entity data. The type's identifier is in the plugin's namespace, and its
 id follows vanilla's in the `minecraft:block_entity_type` registry, synced to NeoForge and Fabric clients, whose mod
 registers the same type for the same blocks. The Obsidian client uses the same registration code, retaining the
 type and its update data from chunk packets and `BlockEntityData`, and remapping server ids by identifier.
