@@ -1197,6 +1197,7 @@ public final class MobAiTickFixtures {
             } else if (mob instanceof Allay allay) {
                 input.add("spawnAllay", allayCapture.observeAllay(allay));
                 input.add("spawnBrain", AllayCapture.observeBrain(allay));
+                input.add("activityOrder", AllayCapture.observeActivityOrder(allay));
             }
             var gates = seedGates(mob, input.get("gateSeed").getAsLong());
 
@@ -2328,6 +2329,9 @@ public final class MobAiTickFixtures {
                 row.add("offHand", observeStack(allay.getOffhandItem()));
                 row.add("inventory", observeStack(allay.getInventory().getItem(0)));
                 row.add("flightInput", vector(allay.xxa, allay.yya, allay.zza));
+                var move = allay.getMoveControl();
+                // The flying control consumes MOVE_TO in its own tick but retains the waypoint coordinates.
+                row.add("lastFlightWaypoint", vector(move.getWantedX(), move.getWantedY(), move.getWantedZ()));
                 row.addProperty("navigationSpeed", (Number)get(allay.getNavigation(), "speedModifier"));
                 return row;
             }
@@ -2336,6 +2340,21 @@ public final class MobAiTickFixtures {
             private static net.minecraft.network.syncher.EntityDataAccessor<Boolean> allayDuplicationAccessor() {
                 return (net.minecraft.network.syncher.EntityDataAccessor<Boolean>)staticField(
                     Allay.class, "DATA_CAN_DUPLICATE");
+            }
+
+            @SuppressWarnings("unchecked")
+            static JsonObject observeActivityOrder(Allay allay) {
+                var row = new JsonObject();
+                var priorities = (Map<Integer, Map<net.minecraft.world.entity.schedule.Activity, ?>>)
+                    get(allay.getBrain(), "availableBehaviorsByPriority");
+                for (var priority : priorities.entrySet()) {
+                    var activities = new JsonArray();
+                    for (var activity : priority.getValue().keySet()) {
+                        activities.add(activity.getName());
+                    }
+                    row.add(priority.getKey().toString(), activities);
+                }
+                return row;
             }
 
             static JsonObject observeBrain(Allay allay) {
