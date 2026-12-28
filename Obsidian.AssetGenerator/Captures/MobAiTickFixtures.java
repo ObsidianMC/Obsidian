@@ -1485,6 +1485,13 @@ public final class MobAiTickFixtures {
                             frogReload = new JsonObject();
                             frogReload.add("frog", observeFrog(frog));
                             frogReload.add("brain", observeFrogBrain(frog));
+                            frogReload.add("savedKeys", lastFrogSavedKeys);
+                            frogReload.add("loadedKeys", lastFrogLoadedKeys);
+                            var tickOrder = new JsonArray();
+                            for (var entity : order) {
+                                tickOrder.add(entity.getId());
+                            }
+                            frogReload.add("tickOrder", tickOrder);
                             var draws = new JsonArray();
                             for (int index = firstReloadDraw; index < random.draws.size(); index++) {
                                 draws.add(random.draws.get(index));
@@ -1764,6 +1771,8 @@ public final class MobAiTickFixtures {
         // The last reload's selected species-specific tags, saved on either side of the load.
         private static String lastSaveState;
         private static String lastLoadState;
+        private static JsonArray lastFrogSavedKeys;
+        private static JsonArray lastFrogLoadedKeys;
 
         /*
          * A reload as a chunk load makes one: the mob is saved whole, and a new mob of its type, given the scenario's
@@ -1800,6 +1809,9 @@ public final class MobAiTickFixtures {
             }
             lastSave = encode(brain);
             lastSaveState = savedSpeciesState(mob, tag);
+            if (mob instanceof Frog) {
+                lastFrogSavedKeys = savedKeys(tag);
+            }
             if (permanentDanger) {
                 var memories = brain.getCompoundOrEmpty("memories");
                 var danger = new net.minecraft.nbt.CompoundTag();
@@ -1832,6 +1844,9 @@ public final class MobAiTickFixtures {
             var reloadedTag = reloaded.buildResult();
             lastLoad = encode(reloadedTag.getCompoundOrEmpty("Brain"));
             lastLoadState = savedSpeciesState(fresh, reloadedTag);
+            if (fresh instanceof Frog) {
+                lastFrogLoadedKeys = savedKeys(reloadedTag);
+            }
             mob.discard();
             level.addFreshEntity(fresh);
             return fresh;
@@ -1861,6 +1876,12 @@ public final class MobAiTickFixtures {
             state.put("state", tag.get("state"));
             state.put("scute_time", tag.get("scute_time"));
             return encode(state);
+        }
+
+        private static JsonArray savedKeys(CompoundTag tag) {
+            var keys = new JsonArray();
+            tag.keySet().stream().sorted().forEach(keys::add);
+            return keys;
         }
 
         // Both cooldowns are already set by Goat.getBreedOffspring before the capture reseeds the sensors.
