@@ -1,14 +1,20 @@
 using Obsidian.API.AI;
 using Obsidian.Nbt;
 using Obsidian.WorldData;
+using System.Threading;
 
 namespace Obsidian.Entities.AI.Brain;
 
-/// <summary>The allay's pending note and any note already travelling to it.</summary>
+/// <summary>
+/// The allay's pending note and any note already travelling to it. Notes are offered from whichever thread plays them
+/// while the allay ticks on its own, so changes to this state happen under one lock, which nothing is called out from.
+/// </summary>
 internal sealed class AllayNoteListener
 {
     internal const int Range = 16;
     private const float EyeOffset = 0.36F;
+
+    private readonly Lock stateLock = new();
 
     internal readonly record struct Note(VectorD Origin, float Distance, Guid? Source, Guid? ProjectileOwner);
 
@@ -20,45 +26,75 @@ internal sealed class AllayNoteListener
 
     internal int RemainingTicks { get; private set; }
 
+    /// <summary>
+    /// Whether the next note in flight has its particle sent again. Like vanilla's, loading sets it even with no note
+    /// in flight, and it stays set until a particle is sent.
+    /// </summary>
     internal bool ReloadVibrationParticle { get; private set; }
 
     internal static VectorD PositionOf(Allay allay) => allay.Position + new VectorD(0, EyeOffset, 0);
 
     internal void Offer(MobVibration vibration, long gameTime, float distance)
     {
-        if (this.InFlight is not null)
-            return;
+        var offered = new Note(vibration.Position, distance, vibration.Source?.Uuid, vibration.Owner?.Uuid);
+        lock (this.stateLock)
+        {
+            if (this.InFlight is not null)
+                return;
 
-        // All candidates are note plays, so ties in distance also tie in frequency.
-        if (this.Candidate is Note previous && (this.CandidateTick != gameTime || distance >= previous.Distance))
-            return;
+            // All candidates are note plays, so ties in distance also tie in frequency.
+            if (this.Candidate is Note previous && (this.CandidateTick != gameTime || distance >= previous.Distance))
+                return;
 
-        this.Candidate = new Note(vibration.Position, distance, vibration.Source?.Uuid, vibration.Owner?.Uuid);
-        this.CandidateTick = gameTime;
+            this.Candidate = offered;
+            this.CandidateTick = gameTime;
+        }
     }
 
     internal void Tick(Allay allay, AbstractLevel level)
     {
-        if (this.InFlight is null && this.Candidate is Note selected && this.CandidateTick < level.LevelData.GameTime)
+        var gameTime = level.LevelData.GameTime;
+        var launched = false;
+        Note note;
+        int remaining;
+        bool resuming;
+        lock (this.stateLock)
         {
-            this.InFlight = selected;
-            this.RemainingTicks = (int)MathF.Floor(selected.Distance);
-            this.Candidate = null;
-            this.CandidateTick = -1;
-            level.SpawnParticles(new NoteParticle(allay.EntityId, this.RemainingTicks), selected.Origin);
+            if (this.InFlight is null && this.Candidate is Note selected && this.CandidateTick < gameTime)
+            {
+                this.InFlight = selected;
+                this.RemainingTicks = (int)MathF.Floor(selected.Distance);
+                this.Candidate = null;
+                this.CandidateTick = -1;
+                launched = true;
+            }
+
+            if (this.InFlight is not Note current)
+                return;
+
+            note = current;
+            remaining = this.RemainingTicks;
+            resuming = this.ReloadVibrationParticle;
         }
 
-        if (this.InFlight is not Note note)
-            return;
+        if (launched)
+            level.SpawnParticles(new NoteParticle(allay.EntityId, remaining), note.Origin);
 
-        if (this.ReloadVibrationParticle)
-            this.ResumeParticle(allay, level, note);
+        var resumed = resuming && ResumeParticle(allay, level, note, remaining);
 
-        this.RemainingTicks = Math.Max(0, this.RemainingTicks - 1);
-        if (this.RemainingTicks != 0)
-            return;
+        // Offers leave a note in flight alone, so it's still the one read above.
+        lock (this.stateLock)
+        {
+            if (resumed)
+                this.ReloadVibrationParticle = false;
 
-        this.InFlight = null;
+            this.RemainingTicks = Math.Max(0, remaining - 1);
+            if (this.RemainingTicks != 0)
+                return;
+
+            this.InFlight = null;
+        }
+
         AllayAi.HearNoteBlock(allay, new GlobalPos
         {
             Dimension = level.DimensionName,
@@ -66,34 +102,49 @@ internal sealed class AllayNoteListener
         });
     }
 
-    private void ResumeParticle(Allay allay, AbstractLevel level, Note note)
+    /// <summary>Sends the particle of a note already in flight to the players near it.</summary>
+    /// <returns>Whether any player was near enough to be sent it.</returns>
+    private static bool ResumeParticle(Allay allay, AbstractLevel level, Note note, int remaining)
     {
         var duration = (int)MathF.Floor(note.Distance);
         if (duration <= 0)
-            return;
+            return false;
 
-        // Start the restored particle at the fraction of the flight already elapsed, using the current listener position.
-        var progress = 1.0 - (double)this.RemainingTicks / duration;
+        // Start the restored particle at the fraction of the flight already elapsed, using the current listener
+        // position.
+        var progress = 1.0 - (double)remaining / duration;
         var at = note.Origin + (PositionOf(allay) - note.Origin) * progress;
         if (!level.Players.Values.Any(player => AbstractLevel.IsInParticleRange(player.Position, at, 32)))
-            return;
+            return false;
 
-        level.SpawnParticles(new NoteParticle(allay.EntityId, this.RemainingTicks), at);
-        this.ReloadVibrationParticle = false;
+        level.SpawnParticles(new NoteParticle(allay.EntityId, remaining), at);
+        return true;
     }
 
     internal NbtCompound Save()
     {
-        var selector = new NbtCompound("selector") { new NbtTag<long>("tick", this.CandidateTick) };
-        if (this.Candidate is Note candidate)
+        Note? pending;
+        long pendingTick;
+        Note? inFlight;
+        int remaining;
+        lock (this.stateLock)
+        {
+            pending = this.Candidate;
+            pendingTick = this.CandidateTick;
+            inFlight = this.InFlight;
+            remaining = this.RemainingTicks;
+        }
+
+        var selector = new NbtCompound("selector") { new NbtTag<long>("tick", pendingTick) };
+        if (pending is Note candidate)
             selector.Add(SaveNote(candidate));
 
         var listener = new NbtCompound("listener")
         {
             selector,
-            new NbtTag<int>("event_delay", this.RemainingTicks),
+            new NbtTag<int>("event_delay", remaining),
         };
-        if (this.InFlight is Note active)
+        if (inFlight is Note active)
             listener.Add(SaveNote(active));
 
         return listener;
@@ -104,12 +155,19 @@ internal sealed class AllayNoteListener
         if (!listener.TryGetTag<NbtCompound>("selector", out var selector))
             return;
 
-        this.Candidate = ReadNote(selector);
-        this.CandidateTick = selector.TryGetNumber<long>("tick", out var tick) ? tick : -1;
+        var pending = ReadNote(selector);
+        var pendingTick = selector.TryGetNumber<long>("tick", out var tick) ? tick : -1;
+        var inFlight = ReadNote(listener);
+        var remaining = listener.TryGetNumber<int>("event_delay", out var delay) ? Math.Max(0, delay) : 0;
 
-        this.InFlight = ReadNote(listener);
-        this.RemainingTicks = listener.TryGetNumber<int>("event_delay", out var delay) ? Math.Max(0, delay) : 0;
-        this.ReloadVibrationParticle = true;
+        lock (this.stateLock)
+        {
+            this.Candidate = pending;
+            this.CandidateTick = pendingTick;
+            this.InFlight = inFlight;
+            this.RemainingTicks = remaining;
+            this.ReloadVibrationParticle = true;
+        }
     }
 
     private static NbtCompound SaveNote(Note note)
