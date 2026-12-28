@@ -173,10 +173,6 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
     // rule would let the player hear, from where each mob was as the tick began.
     private static readonly Exclusion SoundRange = new("mob sound range", "docs/known-gaps/camels.md");
 
-    // A vanilla mob turns to the dying pose as it dies; Obsidian's keeps its pose. The pose of an actor dead in both is
-    // left out.
-    private static readonly Exclusion DyingPose = new("dying pose", "docs/known-gaps/zoglins.md");
-
     // Vanilla plays a dying mob's death sound before it sends the death event; Obsidian sends the event first. On the
     // tick of an actor's death the two are compared in Obsidian's order.
     private static readonly Exclusion DeathOrder = new("death event before its sound", "docs/known-gaps/creakings.md");
@@ -209,7 +205,6 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
     [
         StepSounds,
         SoundRange,
-        DyingPose,
         DeathOrder,
         ActorSpawnDraws,
         DrownedWaterSounds,
@@ -774,7 +769,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
             actual["nextLevel"] = this.levelRandom.Peek();
         }
 
-        // The dying pose and death order exclusions, for actors dead in both.
+        // The dead actor random and death order exclusions.
         private void DropDeadActorState(JsonObject expected)
         {
             var rows = expected["actors"]!.AsArray();
@@ -783,10 +778,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
                 var row = rows[index]!.AsObject();
                 var actor = this.actors[index];
                 if (row["pose"]!.GetValue<string>() == "DYING" && actor.Health <= 0)
-                {
-                    row["pose"] = actor.Pose.ToString().ToUpperInvariant();
                     row["nextRandom"] = this.actorRandoms[index].Peek();
-                }
             }
 
             var order = expected["axolotl"]!["broadcastOrder"]!.AsArray();

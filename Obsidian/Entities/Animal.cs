@@ -88,6 +88,7 @@ public class Animal : AgeableMob
             LoveTicks = 600;
             SendEntityEvent(18);
         }
+        PlayEatingSound();
 
         if (player.GameMode != GameMode.Creative)
         {
@@ -96,6 +97,11 @@ public class Animal : AgeableMob
         }
         SynchronizeMetadata();
         return true;
+    }
+
+    /// <summary>The sound of eating what a player fed it; none by default.</summary>
+    private protected virtual void PlayEatingSound()
+    {
     }
 
     internal void BreedWith(Animal mate)
@@ -107,19 +113,31 @@ public class Animal : AgeableMob
     }
 
     /// <summary>
-    /// Vanilla's <c>Animal.spawnChildFromBreeding</c>: the pair's baby, then both parents wait 6000 ticks to breed
-    /// again and fall out of love, the hearts show, and experience worth 1 to 7, drawn from this animal's random,
-    /// drops.
+    /// Vanilla's <c>Animal.spawnChildFromBreeding</c>: the pair's baby, then <see cref="FinishBreeding"/>. A species
+    /// that bears no child itself overrides this.
     /// </summary>
-    internal void SpawnChildFromBreeding(Animal mate)
+    internal virtual void SpawnChildFromBreeding(Animal mate)
     {
         CreateOffspring(mate);
+        FinishBreeding(mate);
+    }
+
+    /// <summary>
+    /// Vanilla's <c>Animal.finalizeSpawnChildFromBreeding</c>: both parents wait 6000 ticks to breed again and fall out
+    /// of love, the hearts show, and experience worth 1 to 7, drawn from this animal's random, drops.
+    /// </summary>
+    private protected void FinishBreeding(Animal mate)
+    {
         Age = mate.Age = 6000;
         LoveTicks = mate.LoveTicks = 0;
         SendEntityEvent(18);
         if (Level.LevelData.GetBooleanRule("mob_drops"))
-            Level.SpawnExperienceOrbs(Position, (short)Random.Next(1, 8));
+            DropBreedingExperience(Random.Next(1, 8));
     }
+
+    /// <summary>Drops the experience breeding gives, split into orbs of the usual sizes by default.</summary>
+    private protected virtual void DropBreedingExperience(int value) =>
+        Level.SpawnExperienceOrbs(Position, (short)value);
 
     protected virtual IEntity CreateOffspring(Animal mate) =>
         Level.GetNewEntitySpawner().WithEntityType(Type!.Value).AtPosition(Position).AsBaby().Spawn();

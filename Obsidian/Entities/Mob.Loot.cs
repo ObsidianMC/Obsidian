@@ -17,7 +17,7 @@ public partial class Mob
         EntityType.Spider, EntityType.CaveSpider, EntityType.Creeper, EntityType.Enderman,
         EntityType.Blaze, EntityType.Breeze, EntityType.Witch, EntityType.ZombifiedPiglin,
         EntityType.Cow, EntityType.Mooshroom, EntityType.Pig, EntityType.Chicken, EntityType.Rabbit,
-        EntityType.Hoglin, EntityType.Zoglin
+        EntityType.Hoglin, EntityType.Zoglin, EntityType.Slime, EntityType.MagmaCube
     ];
 
     /// <summary>Uses the type's entity table for the explicitly migrated vanilla mobs.</summary>
@@ -48,7 +48,7 @@ public partial class Mob
 
         var context = this.CreateEntityLootContext(table, attacker, direct, resolve);
         foreach (var item in table.GetRandomItems(context))
-            this.DropItem(item);
+            this.DropItem(item, height: 0);
     }
 
     // A supplied seed is used by fixture replays; normal deaths use the level's shared named random sequence,
@@ -65,12 +65,15 @@ public partial class Mob
         return new LootContext
         {
             EntityVillagerVariant = LootEntityComponents.VillagerVariant,
+            EntityFrogVariant = LootEntityComponents.FrogVariant,
+            EntityCubeSize = entity => entity is CubeMob cube ? cube.Size : null,
             Random = random ?? table.CreateRandom(0, BlockLoot.SequencesFor(this.Level)),
             Luck = player?.GetAttributeValue("minecraft:luck") ?? 0,
             Origin = this.Position,
             ThisEntity = this,
             AttackingEntity = attacker,
             DirectAttackingEntity = direct,
+            HasDamageSource = true,
             LastDamagePlayer = player,
             EntityEquipment = LootEquipment,
             EntityIsOnFire = entity => entity.Burning || entity is Living { FireTicks: > 0 },

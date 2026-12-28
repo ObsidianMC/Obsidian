@@ -133,10 +133,23 @@ public class AgeableMob : PathfinderMob, IAgeable, IAgeLockable
         writer.WriteBoolean(AgeLocked);
     }
 
+    /// <summary>
+    /// Vanilla's <c>canBeABaby</c>: whether the mob has a baby form. The age of one without isn't saved or loaded.
+    /// </summary>
+    internal virtual bool CanBeBaby => true;
+
     // Vanilla's addAdditionalSaveData for mobs that can be babies: Age, ForcedAge and AgeLocked.
     internal override void WriteNbt(NbtCompound tag)
     {
         base.WriteNbt(tag);
+        if (!CanBeBaby)
+        {
+            // An older save may have had them, and the save starts from the tags the mob was loaded with.
+            tag.Remove("Age");
+            tag.Remove("ForcedAge");
+            tag.Remove("AgeLocked");
+            return;
+        }
 
         tag.Set(new NbtTag<int>("Age", HasAi ? Age : this.IsBaby ? StartingBabyAge : 0));
         tag.Set(new NbtTag<int>("ForcedAge", ForcedAge));
@@ -146,6 +159,8 @@ public class AgeableMob : PathfinderMob, IAgeable, IAgeLockable
     internal override void ReadNbt(NbtCompound tag)
     {
         base.ReadNbt(tag);
+        if (!CanBeBaby)
+            return;
 
         if (HasAi)
             Age = tag.TryGetNumber<int>("Age", out var age) ? age : 0;

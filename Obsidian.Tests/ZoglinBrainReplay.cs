@@ -84,10 +84,6 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
     // rule would let the player hear, from where the zoglin was as the tick began.
     private static readonly Exclusion SoundRange = new("mob sound range", "docs/known-gaps/camels.md");
 
-    // Vanilla's LivingEntity.die gives a dying mob the dying pose; Obsidian's dead mob keeps its pose until it's
-    // removed. The replay leaves out the pose of an actor the zoglin killed, while it's dead in both.
-    private static readonly Exclusion DyingPose = new("dying pose", "docs/known-gaps/camels.md");
-
     // The capture's player isn't ticked, so every hit after the first lands within its hurt cooldown, where vanilla
     // knocks no one back and Obsidian knocks a player back again; and a vanilla mob pushes a player it touches, which
     // Obsidian's doesn't (docs/known-gaps/camels.md). So the player's motion is compared through the first hit, its
@@ -95,7 +91,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
     private static readonly Exclusion LaterPlayerMotion =
         new("player motion after the first hit", "docs/known-gaps/zoglins.md");
 
-    private static readonly Exclusion[] Exclusions = [StepSounds, SoundRange, DyingPose, LaterPlayerMotion];
+    private static readonly Exclusion[] Exclusions = [StepSounds, SoundRange, LaterPlayerMotion];
 
     [Fact]
     public async Task ReplaysCapturedVanillaZoglinTicks()
@@ -267,7 +263,6 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
             this.soundRandom.FinishTick();
 
             var actual = this.Observe(tick, heardFrom, listener);
-            this.DropDyingPoses(expected);
             this.DropLaterPlayerMotion(expected, actual);
             Compare(
                 JsonSerializer.SerializeToElement(expected),
@@ -391,19 +386,6 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
                 }
             }
             return born;
-        }
-
-        // The dying pose exclusion: an actor dead in both keeps Obsidian's pose in vanilla's row.
-        private void DropDyingPoses(JsonObject expected)
-        {
-            var rows = expected["actors"]!.AsArray();
-            for (var index = 0; index < rows.Count && index < this.actors.Count; index++)
-            {
-                var row = rows[index]!.AsObject();
-                var actor = this.actors[index];
-                if (row["pose"]!.GetValue<string>() == "DYING" && actor.Health <= 0)
-                    row["pose"] = actor.Pose.ToString().ToUpperInvariant();
-            }
         }
 
         // The later player motion exclusion: leaves the motion out of both rows from vanilla's second change on.

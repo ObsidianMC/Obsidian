@@ -4,6 +4,8 @@ using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
+using Obsidian.Net.Packets.Play.Clientbound;
+using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
 
@@ -62,25 +64,64 @@ public sealed partial class Tadpole : Fish, IAgeLockable
     // Vanilla's SmoothSwimmingLookControl, which turns the head at most 10 degrees from the body.
     private protected override void TickLook() => LookControl.TickSmoothSwimming(10);
 
-    protected override async ValueTask TickMobAsync()
+    protected override void FinalizeSpawn()
     {
-        if (MobBitMask.HasFlag(MobBitmask.NoAi))
+        if (Level is not AbstractLevel level)
             return;
 
-        AgeLocks.Tick(this, this);
-
-        // An age-locked tadpole doesn't age or turn into a frog, but still flops on land as a fish does.
-        if (!AgeLocked && ++Age >= MaturationTicks)
+        var random = level.GrowthRandom;
+        (double FollowBonus, bool LeftHanded) draws;
+        lock (random)
         {
-            if (await ConvertToAsync(EntityType.Frog) is not Frog frog)
-                return;
-            frog.Health = frog.GetAttributeValue("minecraft:generic.max_health");
-            frog.SelectVariant();
-            frog.SynchronizeMetadata();
-            return;
+            draws = DrawMobSpawn(random);
         }
 
-        await base.TickMobAsync();
+        ApplyMobSpawnDraws(draws);
+    }
+
+    // Vanilla's Tadpole.aiStep ages the tadpole once its AI and its move are done, also when it has no AI. An
+    // age-locked one doesn't age or turn into a frog.
+    private protected override async ValueTask AfterTravelAsync()
+    {
+        await base.AfterTravelAsync();
+
+        if (!AgeLocked && ++Age >= MaturationTicks)
+        {
+            await TurnIntoFrogAsync();
+            if (IsRemoved)
+                return;
+        }
+
+        AgeLocks.Tick(this, this);
+    }
+
+    // Vanilla's Tadpole.ageUp: a new frog with its own brain and spawn draws, at full health and never despawning.
+    private async ValueTask TurnIntoFrogAsync()
+    {
+        if (await ConvertToAsync(EntityType.Frog, keepHealth: false) is not Frog frog)
+            return;
+
+        frog.FinalizeConversion(Dimension);
+        frog.SynchronizeMetadata();
+        PlayGrowUpSound();
+    }
+
+    // At the tadpole's position, as vanilla plays it: clients can't place a sound on the tadpole once it is removed.
+    private void PlayGrowUpSound()
+    {
+        if (Silent || Level is not AbstractLevel level)
+            return;
+
+        var packet = new SoundPacket
+        {
+            SoundLocation = "minecraft:entity.tadpole.grow_up",
+            SoundPosition = new SoundPosition(Position.X, Position.Y, Position.Z),
+            Category = MobSoundCategory,
+            Volume = 0.15f,
+            Pitch = 1,
+            Seed = level.NextSoundSeed()
+        };
+        level.PacketBroadcaster.QueuePacketToLevelInRange(level, Position, packet);
     }
 
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)

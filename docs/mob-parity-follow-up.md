@@ -30,7 +30,7 @@ These are groups that cannot be brought to full parity with a small local correc
 | Villager, Zombie Villager, Wandering Trader, Trader Llama | Complete schedules, POIs, inventories, reputation/trades, cure/infection transfer, trader lifecycle and caravan coordination cross AI, world state and persistence. |
 | Pillager, Vindicator, Evoker, Ravager, Witch, Illusioner, Vex | Raid/patrol membership and recovery, coordinated spells/healing, riders, equipment progression and presentation require coordinated AI/world changes. |
 | Piglin, Piglin Brute, Hoglin, Zoglin, Zombified Piglin | Complete anger, inventory/bartering, group hunting/retreat, home and conversion behavior needs a fuller activity/memory model. |
-| Allay, Armadillo, Bee, Fox, Frog, Tadpole, Panda, Sniffer | Full species activities, sensors, interruptions, navigation and saved state; each has reduced goal/timer implementations rather than complete vanilla behavior. Bee crop growth already exists. |
+| Allay, Armadillo, Bee, Fox, Tadpole, Panda, Sniffer | Full species activities, sensors, interruptions, navigation and saved state; each has reduced goal/timer implementations rather than complete vanilla behavior. Bee crop growth already exists. |
 | Cat, Ocelot, Wolf, Parrot | Complete pet/trust/owner behavior, defense, sitting/perching/shoulders, gifts, music and presentation. Cat owner-follow teleport and sleep relaxation, and newer parrot imitation entries, already exist. |
 | Horse, Donkey, Mule, Llama, Skeleton Horse, Zombie Horse | Functional mount inventories/equipment interfaces, attribute inheritance, feeding/taming details, trap/jockey lifecycle and client/server riding agreement. Appearance inheritance is corrected, not the whole horse breeding model. |
 | Camel, Camel Husk, Happy Ghast, Nautilus, Zombie Nautilus, Strider | Species steering/dashes, seat and dismount placement, rider-directed combat/spawn groups, special interactions and saved mount state. The nautiluses' own targeting is corrected; the Zombie Nautilus's rider lifecycle is not. |
@@ -53,5 +53,8 @@ These are groups that cannot be brought to full parity with a small local correc
 
 - Complete collision/pathfinding, crowd pushing, spawning caps/context, damage attribution, loot predicates, saved memories and presentation remain cross-cutting work. These prevent an honest “all other mobs have parity” claim.
 - A general leash implementation exists in `Mob.Leash.cs`; arbitrary passenger relationships exist in `Entity.Riding.cs`. The old inventory's claims that leashes are missing and passengers are player-only are stale. Species integration and exact runtime equivalence still need verification.
+- Every mob's experience is awarded when its corpse finishes its death ticks (`Mob.RunTickAsync`), while vanilla drops
+  it at the moment of death (`LivingEntity.dropAllDeathLoot`). A corpse removed before then, such as a frog's prey,
+  gives none, and no capture covers that. See [frogs](known-gaps/frogs.md).
 - Entity loot-table migration already covers a substantial subset. Remaining migration is gated by unsupported predicates and special death handling; do not replace those handlers with table calls until their tables and predicates are supported. See [plugin entity gaps](known-gaps/plugin-entities.md).
 - Full 26.3 coverage needs refreshed reference artifacts and targeted comparisons.

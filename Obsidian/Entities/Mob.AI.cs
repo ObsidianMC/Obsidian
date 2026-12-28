@@ -378,7 +378,8 @@ public partial class Mob : IMob
     /// <summary>How many ticks the mob has been dead, vanilla's <c>deathTime</c>.</summary>
     internal int DeathTicks => deathTicks;
 
-    private bool deathStarted;
+    // 1 once a death began, whose handler runs once however many callers kill the mob.
+    private int deathStarted;
     private long lastPlayerHurtTick = -1000;
     private IPlayer? lastHurtByPlayer;
     private Angle lastSentHeadYaw;
@@ -2143,10 +2144,9 @@ public partial class Mob : IMob
             await base.KillAsync(source);
             return;
         }
-        if (deathStarted)
+        if (Interlocked.Exchange(ref deathStarted, 1) != 0)
             return;
         Health = 0;
-        deathStarted = true;
         if (source is IPlayer killingPlayer)
             await killingPlayer.RecordProgressKillAsync(this);
 
@@ -2165,6 +2165,18 @@ public partial class Mob : IMob
         SendEntityEvent(3);
         PlayMobSound("death");
         if (Level is AbstractLevel raids) raids.NotifyRaiderKilled(this, source);
-        await OnDeathAsync(source);
+        droppingDeathLoot = true;
+        try
+        {
+            await OnDeathAsync(source);
+        }
+        finally
+        {
+            droppingDeathLoot = false;
+        }
+
+        // Vanilla's die sets the pose last, and its tracker sends it to the players watching the mob.
+        Pose = Pose.Dying;
+        SynchronizeMetadata();
     }
 }

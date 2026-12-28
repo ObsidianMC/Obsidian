@@ -71,6 +71,9 @@ public sealed class LootContext
     /// <summary>The projectile or entity that dealt the final hit, for direct_attacker predicates.</summary>
     public IEntity? DirectAttackingEntity { get; init; }
 
+    /// <summary>Whether this loot is evaluated with a damage source, including one with no attacking entity.</summary>
+    internal bool HasDamageSource { get; init; }
+
     /// <summary>
     /// Resolves a furnace recipe. Return its result stack, or null when the input cannot be smelted.
     /// </summary>
@@ -79,6 +82,12 @@ public sealed class LootContext
     internal Func<IEntity, string, ItemStack?>? EntityEquipment { get; init; }
     internal Func<IEntity, bool>? EntityIsOnFire { get; init; }
     internal Func<IEntity, bool>? EntityIsBaby { get; init; }
+
+    /// <summary>The entity's cube size, or null for an entity that is not a cube mob.</summary>
+    internal Func<IEntity, int?>? EntityCubeSize { get; init; }
+
+    /// <summary>The frog's variant identifier, or null for an entity that is not a frog.</summary>
+    internal Func<IEntity, string?>? EntityFrogVariant { get; init; }
 
     /// <summary>
     /// Whether the entity is a fishing hook in open water (the <c>minecraft:type_specific/fishing_hook</c> predicate),
