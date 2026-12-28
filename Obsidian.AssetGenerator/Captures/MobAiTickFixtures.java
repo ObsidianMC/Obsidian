@@ -35,6 +35,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -42,6 +43,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
+import net.minecraft.world.entity.animal.allay.Allay;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.entity.animal.goat.Goat;
 import net.minecraft.world.entity.animal.happyghast.HappyGhast;
@@ -1181,6 +1183,7 @@ public final class MobAiTickFixtures {
             var mob = create(level, input.get("mob").getAsString(), root.get("entityId").getAsInt(), random);
             var goatDetails = mob instanceof Goat
                 && input.has("observeGoatDetails") && input.get("observeGoatDetails").getAsBoolean();
+            var allayCapture = mob instanceof Allay ? new AllayCapture(level, input) : null;
             input.add("constructionDraws", random.draws);
 
             var levelRandom = new TickRandom(input.get("levelSeed").getAsLong());
@@ -1191,6 +1194,9 @@ public final class MobAiTickFixtures {
             if (mob instanceof Goat goat) {
                 input.add("spawnGoat", observeGoat(goat, goatDetails));
                 input.add("spawnBrain", BrainMobTicks.observeBrain(goat.getBrain(), GOAT_OBSERVED));
+            } else if (mob instanceof Allay allay) {
+                input.add("spawnAllay", allayCapture.observeAllay(allay));
+                input.add("spawnBrain", AllayCapture.observeBrain(allay));
             }
             var gates = seedGates(mob, input.get("gateSeed").getAsLong());
 
@@ -1266,6 +1272,9 @@ public final class MobAiTickFixtures {
             set(level, "soundSeedGenerator", soundRandom);
             var observations = new JsonArray();
             for (int tick = 1; tick <= input.get("ticks").getAsInt(); tick++) {
+                if (allayCapture != null) {
+                    allayCapture.beginTick(order);
+                }
                 random.draws = new JsonArray();
                 levelRandom.draws = new JsonArray();
                 soundRandom.draws = new JsonArray();
@@ -1320,6 +1329,8 @@ public final class MobAiTickFixtures {
                         actOnGoatCooldown(goat, action);
                     } else if (kind.equals("set_block") && mob instanceof Goat) {
                         setBlock(level, action);
+                    } else if (mob instanceof Allay allay && allayCapture.act(allay, players, action)) {
+                        continue;
                     } else if (actOnNautilus(level, mob, actors, players, action)) {
                         continue;
                     } else if (!actOnPlayer(players, action)) {
@@ -1329,7 +1340,11 @@ public final class MobAiTickFixtures {
 
                 // How many draws the mob's random took for the actions, before the level ticks the mobs.
                 var actionDraws = random.draws.size();
-                tickEntities(new ArrayList<>(order));
+                if (allayCapture != null) {
+                    allayCapture.tick();
+                } else {
+                    tickEntities(new ArrayList<>(order));
+                }
 
                 var born = new JsonArray();
                 var goatBirths = new JsonArray();
@@ -1376,6 +1391,8 @@ public final class MobAiTickFixtures {
                 } else if (mob instanceof Goat goat) {
                     row.add("brain", BrainMobTicks.observeBrain(goat.getBrain(), GOAT_OBSERVED));
                     row.add("goat", observeGoat(goat, goatDetails));
+                } else if (mob instanceof Allay allay) {
+                    allayCapture.observeTick(row, allay, players, listener);
                 } else if (mob instanceof net.minecraft.world.entity.animal.nautilus.AbstractNautilus nautilus) {
                     row.add("brain", observeNautilusBrain(nautilus));
                     row.add("nautilus", observeNautilus(nautilus, actors, players, listener));
@@ -2137,6 +2154,324 @@ public final class MobAiTickFixtures {
             var motion = horn.getDeltaMovement();
             row.add("motion", vector(motion.x, motion.y, motion.z));
             return row;
+        }
+
+        private static final class AllayCapture {
+            private static final java.util.List<MemoryModuleType<?>> MEMORIES = java.util.List.of(
+                MemoryModuleType.NEAREST_LIVING_ENTITIES, MemoryModuleType.NEAREST_PLAYERS,
+                MemoryModuleType.NEAREST_VISIBLE_PLAYER, MemoryModuleType.NEAREST_VISIBLE_ATTACKABLE_PLAYER,
+                MemoryModuleType.NEAREST_VISIBLE_ATTACKABLE_PLAYERS, MemoryModuleType.PATH, MemoryModuleType.HURT_BY,
+                MemoryModuleType.HURT_BY_ENTITY, MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE,
+                MemoryModuleType.NEAREST_VISIBLE_WANTED_ITEM, MemoryModuleType.IS_PANICKING,
+                MemoryModuleType.ITEM_PICKUP_COOLDOWN_TICKS, MemoryModuleType.LIKED_NOTEBLOCK_COOLDOWN_TICKS);
+
+            private final ServerLevel level;
+            private final com.mojang.serialization.DynamicOps<com.google.gson.JsonElement> itemOps;
+            private final long itemSeed;
+            private final java.util.Set<Entity> ordered = new java.util.LinkedHashSet<>();
+            private JsonArray itemBirths;
+            private JsonArray interactions;
+            private JsonArray pickups;
+
+            AllayCapture(ServerLevel level, JsonObject input) {
+                this.level = level;
+                itemOps = level.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE);
+                itemSeed = input.get("itemSeed").getAsLong();
+            }
+
+            void beginTick(java.util.List<Mob> mobs) {
+                ordered.removeIf(Entity::isRemoved);
+                ordered.addAll(mobs);
+                itemBirths = new JsonArray();
+                interactions = new JsonArray();
+                pickups = new JsonArray();
+            }
+
+            boolean act(Allay allay, java.util.List<ServerPlayer> players, JsonObject action) {
+                var player = players.get(action.has("player") ? action.get("player").getAsInt() : 0);
+                var hand = action.has("hand") && action.get("hand").getAsString().equals("off")
+                    ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+                switch (action.get("kind").getAsString()) {
+                    case "allay_player_hold" -> player.setItemInHand(hand, readStack(action));
+                    case "allay_interact" -> {
+                        var result = allay.interact(player, hand, allay.position());
+                        var interaction = new JsonObject();
+                        interaction.addProperty("player", player.getId());
+                        interaction.addProperty("hand", hand.name());
+                        interaction.addProperty("result", result.getClass().getSimpleName());
+                        interaction.addProperty("consumesAction", result.consumesAction());
+                        interactions.add(interaction);
+                        findItems("action");
+                    }
+                    case "allay_drop" -> drop(action);
+                    default -> {
+                        return false;
+                    }
+                }
+                return true;
+            }
+
+            private void drop(JsonObject action) {
+                var position = readVector(action.getAsJsonArray("position"));
+                var velocity = action.has("motion") ? readVector(action.getAsJsonArray("motion")) : Vec3.ZERO;
+                var item = new ItemEntity(level, position.x, position.y, position.z, readStack(action),
+                    velocity.x, velocity.y, velocity.z);
+                item.setId(action.get("id").getAsInt());
+                item.setPickUpDelay(action.get("pickupDelay").getAsInt());
+
+                var random = new TickRandom(itemSeed + item.getId());
+                item.setUUID(net.minecraft.util.Mth.createInsecureUUID(random));
+                set(item, "bobOffs", random.nextFloat() * (float)Math.PI * 2.0F);
+                item.setYRot(random.nextFloat() * 360.0F);
+                set(item, "random", random);
+                if (!level.addFreshEntity(item)) {
+                    throw new IllegalStateException("Could not register item " + item.getId());
+                }
+                recordItemBirth(item, "drop", random);
+            }
+
+            private void findItems(String phase) {
+                for (var entity : level.getAllEntities()) {
+                    if (entity instanceof ItemEntity item && !ordered.contains(item)) {
+                        var random = new TickRandom(itemSeed + item.getId());
+                        set(item, "random", random);
+                        recordItemBirth(item, phase, random);
+                    }
+                }
+            }
+
+            private void recordItemBirth(ItemEntity item, String phase, TickRandom random) {
+                ordered.add(item);
+                var birth = observeItem(item);
+                birth.addProperty("phase", phase);
+                birth.add("constructionDraws", random.draws.deepCopy());
+                birth.addProperty("nextRandom", random.peek());
+                itemBirths.add(birth);
+            }
+
+            void tick() {
+                // The arena chunks have no tick tickets. Snapshot the scenario's registered entities in join order,
+                // as EntityTickList does, and run the native non-passenger tick for each nonplayer participant.
+                for (var entity : new ArrayList<>(ordered)) {
+                    if (!entity.isRemoved()) {
+                        entity.checkDespawn();
+                        if (!entity.isRemoved()) {
+                            if (entity instanceof Allay allay) {
+                                tickAllay(allay);
+                            } else {
+                                level.tickNonPassenger(entity);
+                            }
+                            findItems("entity");
+                        }
+                    }
+                }
+            }
+
+            private void tickAllay(Allay allay) {
+                var counts = new java.util.LinkedHashMap<ItemEntity, Integer>();
+                for (var entity : ordered) {
+                    if (entity instanceof ItemEntity item && !item.isRemoved()) {
+                        counts.put(item, item.getItem().getCount());
+                    }
+                }
+                level.tickNonPassenger(allay);
+                // Measure the carrier's transfers before any later item ticks can merge or discard stacks.
+                for (var entry : counts.entrySet()) {
+                    var item = entry.getKey();
+                    int remaining = item.isRemoved() ? 0 : item.getItem().getCount();
+                    if (remaining < entry.getValue()) {
+                        var pickup = new JsonObject();
+                        pickup.addProperty("collector", allay.getId());
+                        pickup.addProperty("item", item.getId());
+                        pickup.addProperty("count", entry.getValue() - remaining);
+                        pickup.addProperty("remaining", remaining);
+                        pickups.add(pickup);
+                    }
+                }
+            }
+
+            void observeTick(JsonObject row, Allay allay, java.util.List<ServerPlayer> players, TickListener listener) {
+                row.addProperty("gameTime", level.getGameTime());
+                row.add("allay", observeAllay(allay));
+                row.add("brain", observeBrain(allay));
+                row.add("interactions", interactions);
+                row.add("itemBirths", itemBirths);
+                row.add("pickups", pickups);
+                row.add("broadcastOrder", listener.order);
+
+                var items = new JsonArray();
+                for (var entity : ordered) {
+                    if (entity instanceof ItemEntity item) {
+                        items.add(observeItem(item));
+                    }
+                }
+                row.add("items", items);
+
+                var playerRows = new JsonArray();
+                for (var player : players) {
+                    playerRows.add(observePlayer(player));
+                }
+                row.add("players", playerRows);
+            }
+
+            JsonObject observeAllay(Allay allay) {
+                var row = new JsonObject();
+                row.addProperty("id", allay.getId());
+                row.addProperty("uuid", allay.getUUID().toString());
+                row.addProperty("tickCount", allay.tickCount);
+                row.addProperty("noGravity", allay.isNoGravity());
+                row.addProperty("dancing", allay.isDancing());
+                row.addProperty("duplicationCooldown", (Number)get(allay, "duplicationCooldown"));
+                row.addProperty("canDuplicate", allay.getEntityData().get(allayDuplicationAccessor()));
+                row.add("jukebox", blockPosition((BlockPos)get(allay, "jukeboxPos")));
+                row.add("mainHand", observeStack(allay.getMainHandItem()));
+                row.add("offHand", observeStack(allay.getOffhandItem()));
+                row.add("inventory", observeStack(allay.getInventory().getItem(0)));
+                row.add("flightInput", vector(allay.xxa, allay.yya, allay.zza));
+                row.addProperty("navigationSpeed", (Number)get(allay.getNavigation(), "speedModifier"));
+                return row;
+            }
+
+            @SuppressWarnings("unchecked")
+            private static net.minecraft.network.syncher.EntityDataAccessor<Boolean> allayDuplicationAccessor() {
+                return (net.minecraft.network.syncher.EntityDataAccessor<Boolean>)staticField(
+                    Allay.class, "DATA_CAN_DUPLICATE");
+            }
+
+            static JsonObject observeBrain(Allay allay) {
+                var brain = allay.getBrain();
+                var row = BrainMobTicks.observeBrain(brain, MEMORIES);
+                var memories = row.getAsJsonObject("memories");
+                memory(memories, brain, MemoryModuleType.LIKED_PLAYER,
+                    uuid -> new com.google.gson.JsonPrimitive(uuid.toString()));
+                memory(memories, brain, MemoryModuleType.LIKED_NOTEBLOCK_POSITION, position -> {
+                    var value = new JsonObject();
+                    value.addProperty("dimension", position.dimension().identifier().toString());
+                    value.add("position", blockPosition(position.pos()));
+                    return value;
+                });
+                memory(memories, brain, MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES, visible -> {
+                    var ids = new JsonArray();
+                    for (var entity : visible.nearbyEntities()) {
+                        ids.add(entity.getId());
+                    }
+                    return ids;
+                });
+                memory(memories, brain, MemoryModuleType.LOOK_TARGET, AllayCapture::tracker);
+                memory(memories, brain, MemoryModuleType.WALK_TARGET, walk -> {
+                    var value = tracker(walk.getTarget());
+                    value.addProperty("speed", walk.getSpeedModifier());
+                    value.addProperty("closeEnough", walk.getCloseEnoughDist());
+                    return value;
+                });
+
+                var activities = new JsonArray();
+                brain.getActiveActivities().stream().map(net.minecraft.world.entity.schedule.Activity::getName)
+                    .sorted().forEach(activities::add);
+                row.add("activities", activities);
+
+                var sensors = new JsonObject();
+                var sensorMap = (Map<?, ?>)get(brain, "sensors");
+                for (var entry : sensorMap.entrySet()) {
+                    var key = BuiltInRegistries.SENSOR_TYPE.getKey(
+                        (net.minecraft.world.entity.ai.sensing.SensorType<?>)entry.getKey());
+                    sensors.addProperty(key.toString(), (Number)get(entry.getValue(), "timeToTick"));
+                }
+                row.add("sensors", sensors);
+                return row;
+            }
+
+            private static <T> void memory(JsonObject memories, Brain<?> brain, MemoryModuleType<T> type,
+                java.util.function.Function<T, com.google.gson.JsonElement> encodeValue) {
+                var value = brain.getMemory(type);
+                var key = BuiltInRegistries.MEMORY_MODULE_TYPE.getKey(type).toString();
+                if (value.isEmpty()) {
+                    memories.addProperty(key, "absent");
+                    return;
+                }
+
+                var row = new JsonObject();
+                row.add("value", encodeValue.apply(value.get()));
+                var ttl = brain.getTimeUntilExpiry(type);
+                row.add("ttl", ttl == Long.MAX_VALUE ? JsonNull.INSTANCE : new com.google.gson.JsonPrimitive(ttl));
+                memories.add(key, row);
+            }
+
+            private static JsonObject tracker(net.minecraft.world.entity.ai.behavior.PositionTracker tracker) {
+                var row = new JsonObject();
+                if (tracker instanceof net.minecraft.world.entity.ai.behavior.EntityTracker entity) {
+                    row.addProperty("kind", "entity");
+                    row.addProperty("entity", entity.getEntity().getId());
+                    row.addProperty("trackEyeHeight", (Boolean)get(entity, "trackEyeHeight"));
+                } else {
+                    row.addProperty("kind", "block");
+                }
+                row.add("block", blockPosition(tracker.currentBlockPosition()));
+                row.add("position", coordinates(tracker.currentPosition()));
+                return row;
+            }
+
+            private JsonObject observeItem(ItemEntity item) {
+                var row = new JsonObject();
+                row.addProperty("id", item.getId());
+                row.add("stack", observeStack(item.getItem()));
+                row.add("position", coordinates(item.position()));
+                row.add("motion", coordinates(item.getDeltaMovement()));
+                row.addProperty("pickupDelay", (Number)get(item, "pickupDelay"));
+                row.addProperty("age", item.getAge());
+                row.addProperty("tickCount", item.tickCount);
+                row.addProperty("removed", item.isRemoved());
+                return row;
+            }
+
+            private JsonObject observePlayer(ServerPlayer player) {
+                var row = new JsonObject();
+                row.addProperty("id", player.getId());
+                row.addProperty("uuid", player.getUUID().toString());
+                row.addProperty("mode", player.gameMode.getGameModeForPlayer().getName());
+                row.add("position", coordinates(player.position()));
+                row.add("eyes", coordinates(player.getEyePosition()));
+                row.add("mainHand", observeStack(player.getMainHandItem()));
+                row.add("offHand", observeStack(player.getOffhandItem()));
+                var inventory = new JsonArray();
+                for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
+                    var stack = player.getInventory().getItem(slot);
+                    if (!stack.isEmpty()) {
+                        var entry = new JsonObject();
+                        entry.addProperty("slot", slot);
+                        entry.add("stack", observeStack(stack));
+                        inventory.add(entry);
+                    }
+                }
+                row.add("inventory", inventory);
+                return row;
+            }
+
+            private ItemStack readStack(JsonObject action) {
+                if (!action.has("stack") || action.get("stack").isJsonNull()) {
+                    return ItemStack.EMPTY;
+                }
+                return ItemStack.CODEC.parse(itemOps, action.get("stack")).getOrThrow();
+            }
+
+            private com.google.gson.JsonElement observeStack(ItemStack stack) {
+                if (stack.isEmpty()) {
+                    return JsonNull.INSTANCE;
+                }
+                return ItemStack.CODEC.encodeStart(itemOps, stack).getOrThrow();
+            }
+
+            private static Vec3 readVector(JsonArray point) {
+                return new Vec3(point.get(0).getAsDouble(), point.get(1).getAsDouble(), point.get(2).getAsDouble());
+            }
+
+            private static JsonArray coordinates(Vec3 point) {
+                return vector(point.x, point.y, point.z);
+            }
+
+            private static com.google.gson.JsonElement blockPosition(BlockPos point) {
+                return point == null ? JsonNull.INSTANCE : vector(point.getX(), point.getY(), point.getZ());
+            }
         }
 
         // An axolotl's own state, its move input, its swing and effects, every active activity, what each actor and
