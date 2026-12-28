@@ -88,6 +88,11 @@ public sealed partial class Allay : PathfinderMob
         navigation.CanFloat = true;
         navigation.RequiredPathLength = 48;
         navigation.Speed = 0;
+
+        // Vanilla's brain exists from the constructor. These two are read and written by a note and by a player's use,
+        // which can reach an allay a plugin added before its first tick builds the rest of the brain.
+        MemoryStore.Register(VanillaMemories.LikedPlayer);
+        MemoryStore.Register(VanillaMemories.LikedNoteblock);
     }
 
     protected override bool UsesAi => true;
@@ -342,6 +347,10 @@ public sealed partial class Allay : PathfinderMob
             {
                 await player.SendInventorySlotAsync(slot);
             }
+
+            // The hand was empty when the use began. If it filled since and nothing else has room, the item drops.
+            if (template.Count > 0)
+                ItemEntity.DropUncounted(player, new ItemStack(template, template.Count));
         }
         else
         {
@@ -422,6 +431,10 @@ public sealed partial class Allay : PathfinderMob
     {
         base.WriteNbt(tag);
         tag.Set(new NbtTag<bool>("CanPickUpLoot", CarrierPicksUp));
+
+        // Like vanilla, one holding nothing saves no equipment, so the tag it was loaded with isn't carried over.
+        if (this.SavedEquipment().Count == 0)
+            tag.Remove("equipment");
     }
 
     protected override void WriteAdditionalSave(INbtWriter writer)
@@ -435,6 +448,13 @@ public sealed partial class Allay : PathfinderMob
         writer.WriteTag(inventory);
         writer.WriteTag(this.Notes.Save());
 
+        var equipment = this.SavedEquipment();
+        if (equipment.Count > 0)
+            writer.WriteTag(equipment);
+    }
+
+    private NbtCompound SavedEquipment()
+    {
         var equipment = new NbtCompound("equipment");
         foreach (var (slot, name) in SavedEquipmentSlots)
         {
@@ -443,8 +463,7 @@ public sealed partial class Allay : PathfinderMob
                 equipment.Add(stack.ToNbt(name));
         }
 
-        if (equipment.Count > 0)
-            writer.WriteTag(equipment);
+        return equipment;
     }
 
     protected override void ReadAdditionalSave(NbtCompound tag)

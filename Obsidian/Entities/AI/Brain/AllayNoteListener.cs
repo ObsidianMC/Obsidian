@@ -16,6 +16,9 @@ internal sealed class AllayNoteListener
 
     private readonly Lock stateLock = new();
 
+    // Counts loads and finished note ticks, so a tick can tell that one came in between its two locked steps.
+    private int revision;
+
     internal readonly record struct Note(VectorD Origin, float Distance, Guid? Source, Guid? ProjectileOwner);
 
     internal Note? Candidate { get; private set; }
@@ -58,6 +61,7 @@ internal sealed class AllayNoteListener
         Note note;
         int remaining;
         bool resuming;
+        int revisionSeen;
         lock (this.stateLock)
         {
             if (this.InFlight is null && this.Candidate is Note selected && this.CandidateTick < gameTime)
@@ -75,6 +79,7 @@ internal sealed class AllayNoteListener
             note = current;
             remaining = this.RemainingTicks;
             resuming = this.ReloadVibrationParticle;
+            revisionSeen = this.revision;
         }
 
         if (launched)
@@ -82,11 +87,14 @@ internal sealed class AllayNoteListener
 
         var resumed = resuming && ResumeParticle(allay, level, note, remaining);
 
-        // Offers leave a note in flight alone. A load in between replaces it, and that note keeps its own count.
+        // Offers leave a note in flight alone. A load in between replaces it, and what it loaded keeps its own count.
+        // Another tick in between has counted this one down already.
         lock (this.stateLock)
         {
-            if (this.InFlight != note || this.RemainingTicks != remaining)
+            if (this.revision != revisionSeen)
                 return;
+
+            this.revision++;
 
             if (resumed)
                 this.ReloadVibrationParticle = false;
@@ -170,6 +178,7 @@ internal sealed class AllayNoteListener
             this.InFlight = inFlight;
             this.RemainingTicks = remaining;
             this.ReloadVibrationParticle = true;
+            this.revision++;
         }
     }
 
