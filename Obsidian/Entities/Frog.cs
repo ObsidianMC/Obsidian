@@ -1,13 +1,15 @@
 using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
+using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
+using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
 
 [MinecraftEntity("minecraft:frog")]
-public sealed partial class Frog : FarmAnimal
+public sealed partial class Frog : FarmAnimal, ILongJumpMob
 {
     // Vanilla's Frog.getHeadRotSpeed and getMaxHeadYRot.
     internal override int HeadRotationSpeed => 35;
@@ -17,7 +19,6 @@ public sealed partial class Frog : FarmAnimal
     // Vanilla's FrogLookControl.resetXRotOnTick: a frog using its tongue keeps its pitch.
     internal override bool ResetsPitchOnTick => Pose != Pose.UsingTongue;
 
-    private int jumpCooldown;
     public Frog()
     {
         Type = EntityType.Frog;
@@ -28,106 +29,133 @@ public sealed partial class Frog : FarmAnimal
         NavigationBackend.Kind = AI.NavigationKind.Frog;
     }
     public int Variant { get; internal set; } = 1;
-    public bool Pregnant { get; internal set; }
+
+    internal int? TongueTargetId { get; private set; }
+
+    internal bool DiscardJumpFriction { get; private set; }
+
+    EntityDimension ILongJumpMob.JumpDimensions => this.Dimension;
     internal override bool SwimmingNavigation => true;
-    internal override float MovementSpeed => base.MovementSpeed * 0.2f;
     protected override bool UsesFloatGoal => false;
-    protected override bool TakesFallDamage => false;
+    protected override float SafeFallDistance => 8;
     protected override float DimensionScale => 1;
     protected override string? SoundName => "frog";
 
     protected override bool CanEat(ItemStack? item) =>
-        !Pregnant && item is { Count: > 0, Holder.Id: ItemIds.SlimeBall };
+        item is { Count: > 0 } && TagsRegistry.Contains("item", "minecraft:frog_food", item.Holder.Id);
 
-    protected override void FinalizeSpawn() => SelectVariant();
+    protected override void FinalizeSpawn()
+    {
+        if (Level is not AbstractLevel level)
+            return;
+
+        var biomeVariants = this.BiomeVariants(level);
+        var random = level.GrowthRandom;
+        int cooldown;
+        (double FollowBonus, bool LeftHanded) draws;
+        lock (random)
+        {
+            // Vanilla draws among the matching variants even when only one matches.
+            Variant = biomeVariants[random.NextInt(biomeVariants.Length)];
+            cooldown = FrogAi.DrawJumpCooldown(random);
+            draws = DrawMobSpawn(random);
+        }
+
+        MemoryStore.Set(VanillaMemories.LongJumpCoolingDown, cooldown);
+        ApplyMobSpawnDraws(draws);
+    }
 
     internal void SelectVariant()
     {
+        if (Level is AbstractLevel level)
+            Variant = this.BiomeVariants(level)[0];
+    }
+
+    private int[] BiomeVariants(AbstractLevel level)
+    {
         var (x, z) = Position.ToChunkCoord();
-        if (Level is Obsidian.WorldData.AbstractLevel level && level.GetLoadedChunk(x, z) is { } chunk)
+        if (level.GetLoadedChunk(x, z) is not { } chunk)
+            return [Variant];
+
+        var cell = (Vector)Position.Floor();
+        var biome = chunk.GetBiome(cell.X, cell.Y, cell.Z);
+        if (TagsRegistry.Worldgen.Biome.SpawnsColdVariantFrogs.Entries.Contains(biome.Id))
+            return [0];
+
+        return TagsRegistry.Worldgen.Biome.SpawnsWarmVariantFrogs.Entries.Contains(biome.Id) ? [2] : [1];
+    }
+
+    /// <summary>Whether a frog eats the entity: the smallest of the slimes tagged as its food.</summary>
+    internal static bool IsPrey(ILiving entity) =>
+        entity is not Slime { Size: not 1 }
+        && entity is Entity prey
+        && TagsRegistry.Contains("entity_type", "minecraft:frog_food", prey.TypeId);
+
+    internal static bool PrefersLandingOn(Mob mob, Vector cell) =>
+        mob.Terrain.GetBlock(cell - new Vector(0, 1, 0)) is IBlock support
+        && TagsRegistry.Block.FrogPreferJumpTo.Entries.Contains(support.RegistryId);
+
+    // Vanilla's FrogAi.isAcceptableLandingSpot.
+    internal static bool CanLandOn(PathfinderMob mob, Vector cell)
+    {
+        var below = cell - new Vector(0, 1, 0);
+        var cells = new[] { cell, below, cell + new Vector(0, 1, 0) };
+        if (cells.Any(each => mob.Terrain.GetBlock(each)?.GetFluid() is not null))
+            return false;
+
+        if (PrefersLandingOn(mob, cell)
+            || mob.Terrain.GetBlock(cell) is IBlock block
+            && TagsRegistry.Block.FrogPreferJumpTo.Entries.Contains(block.RegistryId))
         {
-            var biome = chunk.GetBiome((int)Position.X, (int)Position.Y, (int)Position.Z);
-            Variant = TagsRegistry.Worldgen.Biome.SpawnsColdVariantFrogs.Entries.Contains(biome.Id) ? 0 :
-                TagsRegistry.Worldgen.Biome.SpawnsWarmVariantFrogs.Entries.Contains(biome.Id) ? 2 : 1;
+            return true;
         }
+
+        return LongJumpSearchBehavior.DefaultLanding(mob, cell);
+    }
+
+    void ILongJumpMob.SetJumpFriction(bool discard) => this.DiscardJumpFriction = discard;
+
+    void ILongJumpMob.SetJumpPose(bool jumping) => this.ShowPose(jumping ? Pose.LongJumper : Pose.Standing);
+
+    internal void ShowPose(Pose pose)
+    {
+        if (this.Pose == pose)
+            return;
+
+        this.Pose = pose;
+        this.SynchronizeMetadata();
+    }
+
+    internal void ShowTongueTarget(int? entityId)
+    {
+        if (this.TongueTargetId == entityId)
+            return;
+
+        this.TongueTargetId = entityId;
+        this.SynchronizeMetadata();
     }
 
     protected override void ConfigureAi(IAiBuilder ai)
     {
-        base.ConfigureAi(ai);
-        ai.Goals.Add(1, "minecraft:melee_attack", new MeleeAttackGoal(this, 1.2));
-        ai.Goals.Add(5, "minecraft:seek_water", new SeekWaterGoal(this));
-        ai.TargetGoals.Add(
-            1,
-            "minecraft:nearest_attackable_target",
-            new NearestAttackableTargetGoal(this, target => target is Slime { Size: 1 }));
+        MoveControl = new SmoothSwimmingMoveControl(this, 85, 10, 0.02f, 0.1f, buoyant: true);
+        Brain = FrogAi.CreateBrain(this);
     }
 
+    private protected override void UpdateBrainActivity(MobBrain brain) => FrogAi.UpdateActivity(brain);
+
+    // Mating leaves the frog pregnant; its young come from the spawn it lays.
     protected override IEntity CreateOffspring(Animal mate)
     {
-        Pregnant = true;
+        MemoryStore.Set(VanillaMemories.IsPregnant, new MemoryFlag());
         return this;
     }
 
-    protected internal override async ValueTask PerformMeleeAttackAsync(IEntity target)
+    protected override VectorD Travel()
     {
-        if (target is not Slime { Size: 1 } prey)
-            return;
-        Pose = Pose.UsingTongue;
-        SynchronizeMetadata();
-        await prey.RemoveAsync();
-        if (prey is MagmaCube)
-        {
-            DropItem(Variant switch
-            {
-                0 => ItemsRegistry.VerdantFroglight,
-                2 => ItemsRegistry.PearlescentFroglight,
-                _ => ItemsRegistry.OchreFroglight
-            });
-        }
-        else
-        {
-            DropItem(ItemsRegistry.SlimeBall);
-        }
-    }
+        if (InWater)
+            return VolumeMovement.Travel(this, true);
 
-    protected override VectorD Travel() => VolumeMovement.Travel(this, InWater);
-
-    protected override async ValueTask TickMobAsync()
-    {
-        await base.TickMobAsync();
-        if (MobBitMask.HasFlag(MobBitmask.NoAi))
-            return;
-        if (Pose == Pose.UsingTongue && AiTick % 10 == 0)
-        {
-            Pose = Pose.Standing;
-            SynchronizeMetadata();
-        }
-        if (--jumpCooldown <= 0 && !InWater && Navigator is Navigator { IsNavigating: true })
-        {
-            JumpControl.Jump();
-            jumpCooldown = Random.Next(100, 141);
-            PlayMobSound("long_jump");
-        }
-        if (Pregnant && Level is Obsidian.WorldData.AbstractLevel level && AiTick % 20 == 0)
-        {
-            var origin = (Vector)Position.Floor();
-            for (var x = -1; x <= 1; x++)
-            {
-                for (var z = -1; z <= 1; z++)
-                {
-                    var water = new Vector(origin.X + x, origin.Y - 1, origin.Z + z);
-                    var above = new Vector(water.X, water.Y + 1, water.Z);
-                    if (Terrain.GetBlock(water)?.RegistryId != BlockIds.Water || Terrain.GetBlock(above)?.IsAir != true)
-                        continue;
-                    // Placing it schedules its hatch (FrogspawnBlockBehavior).
-                    await level.SetBlockAsync(above, BlocksRegistry.Frogspawn, true);
-                    Pregnant = false;
-                    PlayMobSound("lay_spawn");
-                    return;
-                }
-            }
-        }
+        return this.DiscardJumpFriction && !InLava ? LongJumpFlight.Travel(this) : base.Travel();
     }
 
     public override void Write(INetStreamWriter writer)
@@ -136,18 +164,24 @@ public sealed partial class Frog : FarmAnimal
         writer.WriteEntityMetadataType(AgeableMetadataCount, EntityMetadataType.FrogVariant);
         writer.WriteVarInt(Variant);
         writer.WriteEntityMetadataType(AgeableMetadataCount + 1, EntityMetadataType.OptionalUnsignedVarInt);
-        writer.WriteVarInt(AttackTarget == null ? 0 : AttackTarget.EntityId + 1);
+        writer.WriteVarInt(this.TongueTargetId is int target ? target + 1 : 0);
     }
 
     protected override void WriteAdditionalSave(INbtWriter writer)
     {
         writer.WriteString("variant", Variant switch { 0 => "minecraft:cold", 2 => "minecraft:warm", _ => "minecraft:temperate" });
-        writer.WriteBool("ObsidianPregnant", Pregnant);
     }
 
     protected override void ReadAdditionalSave(NbtCompound tag)
     {
         Variant = (tag.TryGetTagValue<string>("variant", out var savedvariant) ? savedvariant : null) switch { "minecraft:cold" => 0, "minecraft:warm" => 2, _ => 1 };
-        Pregnant = tag.TryGetBool("ObsidianPregnant", out var pregnant) && pregnant;
+
+        // Saves from before the frog's brain kept its pregnancy under their own key.
+        if (tag.TryGetBool("ObsidianPregnant", out var pregnant)
+            && pregnant
+            && !MemoryStore.Has(VanillaMemories.IsPregnant))
+        {
+            MemoryStore.Set(VanillaMemories.IsPregnant, new MemoryFlag());
+        }
     }
 }
