@@ -7,8 +7,9 @@
   physics, fuse/explosion behavior or bucket interactions. Cushions expose their color but have no seating,
   movement or item placement/drop behavior. Their type-specific state is not persisted yet.
 - Age locking is sent to clients, but golden dandelion interactions, stopping aging and saving the lock remain
-  unimplemented. Cat, cow, pig and chicken sound variants default to the classic registry entry; choosing,
-  inheriting, saving and playing those variants remains unimplemented.
+  unimplemented. Cat and pig sound variants default to the classic registry entry. A spawning cow or chicken draws
+  its own, and a cow plays that variant's sounds. Inheriting and saving a sound variant, and playing a cat's, pig's
+  or chicken's, remain unimplemented.
 - Block and item displays write vanilla's default transformation and empty contents, but have no editing or
   type-specific persistence. Interaction entities expose width, height and response metadata, but do not apply
   those dimensions on the server or record attacks/uses. Ominous item spawners expose their item but do not time
