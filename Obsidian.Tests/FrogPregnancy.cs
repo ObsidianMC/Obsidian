@@ -47,6 +47,25 @@ public sealed class FrogPregnancy
     }
 
     [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task LegacyTagsAMobReaderTookAreGoneFromTheNextSave()
+    {
+        await using var context = TestServerFactory.CreateServer($"frog-legacy-reader-{Guid.NewGuid():N}");
+
+        // A spawner or a bucket hands a mob its saved tags through the mob's own reader, which keeps them to write back
+        // what it doesn't understand.
+        var frog = CreateFrog(context.World);
+        var legacy = EntityNbt.Save(frog)!;
+        legacy.Set(new NbtTag<bool>("ObsidianPregnant", true));
+        legacy.Set(new NbtTag<int>("Age", -100));
+        legacy.Set(new NbtTag<int>("ForcedAge", 40));
+        legacy.Set(new NbtTag<bool>("AgeLocked", true));
+        frog.ReadSave(legacy);
+
+        var saved = EntityNbt.Save(frog)!;
+        Assert.Empty(LegacyKeys.Where(saved.HasTag));
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
     public async Task PregnantReadsTheBrainMemory()
     {
         await using var context = TestServerFactory.CreateServer($"frog-pregnant-{Guid.NewGuid():N}");

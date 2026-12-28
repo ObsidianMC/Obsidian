@@ -130,7 +130,7 @@ internal sealed class ShootTongueBehavior() : TimedBehavior(
     // The phase has already moved on when this runs, so a hit a plugin holds up is never repeated.
     private static async ValueTask EatAsync(BrainContext context, Frog frog, Living prey)
     {
-        // Vanilla bites only prey that is still alive, so the frog never removes a corpse something else made.
+        // Vanilla bites only prey that is still alive, so a corpse that was there before the bite is left alone.
         if (!frog.CanGoOnIn(context.Level) || !IsStillThere(context, prey) || prey.Health <= 0)
             return;
 
