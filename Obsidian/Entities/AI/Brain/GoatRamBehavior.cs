@@ -71,6 +71,16 @@ internal sealed class GoatRamBehavior() : TimedBehavior(
         }
     }
 
+    // A hit a plugin interrupted leaves its ram unfinished; if the run time is over before the goat goes on, the ram
+    // ends here instead of starting again from its target.
+    protected override void Finish(in BrainContext context)
+    {
+        if (this.hitStarted && context.Memories.Has(VanillaMemories.RamTarget))
+            FinishRam(context, (Goat)context.Mob);
+
+        this.hitStarted = false;
+    }
+
     private async ValueTask HitAsync(BrainContext context, Goat goat, Living victim)
     {
         var result = new Living.HitResult();

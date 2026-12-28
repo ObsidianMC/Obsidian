@@ -80,8 +80,11 @@ public sealed class GoatRamEvents
         });
     }
 
-    [Fact(Timeout = TestServerFactory.TestTimeout)]
-    public async Task AGoatResumingAiFinishesTheRamWithoutHittingAgain()
+    // The second case resumes after the ram's 200 ticks have run out, where the ram stops without another tick.
+    [Theory(Timeout = TestServerFactory.TestTimeout)]
+    [InlineData(0)]
+    [InlineData(201)]
+    public async Task AGoatResumingAiFinishesTheRamWithoutHittingAgain(int ticksAway)
     {
         await using var context = TestServerFactory.CreateServer($"goat-ram-{Guid.NewGuid():N}");
         var (goat, victim) = SpawnRamPair(context.World);
@@ -120,6 +123,7 @@ public sealed class GoatRamEvents
 
         victim.Position = victimPosition;
         victim.Motion = motionInHit;
+        context.World.LevelData.GameTime += ticksAway;
         goat.AiEnabled = true;
         await goat.TickAsync();
 
