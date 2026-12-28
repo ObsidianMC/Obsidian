@@ -80,15 +80,60 @@ public sealed class GoatRamEvents
         });
     }
 
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task AGoatResumingAiFinishesTheRamWithoutHittingAgain()
+    {
+        await using var context = TestServerFactory.CreateServer($"goat-ram-{Guid.NewGuid():N}");
+        var (goat, victim) = SpawnRamPair(context.World);
+        var victimPosition = victim.Position;
+        var startingHealth = victim.Health;
+        var hits = 0;
+        var motionInHit = VectorD.Zero;
+        context.EventDispatcher.RegisterEvent<MobTargetEventArgs>(null, targeting =>
+        {
+            if (ReferenceEquals(targeting.Mob, victim) && ReferenceEquals(targeting.Target, goat))
+            {
+                hits++;
+                motionInHit = victim.Motion;
+                goat.AiEnabled = false;
+                targeting.Cancel();
+            }
+
+            return ValueTask.CompletedTask;
+        });
+
+        StartRamAtContact(goat);
+        await goat.TickAsync();
+
+        Assert.False(goat.AiEnabled);
+        Assert.Equal(1, hits);
+        Assert.Equal(startingHealth - goat.AttackDamage, victim.Health);
+        Assert.Equal(motionInHit, victim.Motion);
+        Assert.True(goat.MemoryStore.Has(VanillaMemories.RamTarget));
+        Assert.False(goat.MemoryStore.Has(VanillaMemories.RamCooldownTicks));
+
+        // Let the victim's hurt immunity expire and put it back in contact before resuming the goat.
+        for (var tick = 0; tick < 10; tick++)
+        {
+            await victim.TickAsync();
+        }
+
+        victim.Position = victimPosition;
+        victim.Motion = motionInHit;
+        goat.AiEnabled = true;
+        await goat.TickAsync();
+
+        Assert.Equal(1, hits);
+        Assert.Equal(startingHealth - goat.AttackDamage, victim.Health);
+        Assert.Equal(motionInHit, victim.Motion);
+        Assert.False(goat.MemoryStore.Has(VanillaMemories.RamTarget));
+        Assert.True(goat.MemoryStore.Has(VanillaMemories.RamCooldownTicks));
+    }
+
     private static async Task CheckRamAsync(Func<Goat, Zoglin, ValueTask>? interrupt)
     {
         await using var context = TestServerFactory.CreateServer($"goat-ram-{Guid.NewGuid():N}");
-        LoadFloor(context.World);
-        var goat = new Goat { Level = context.World, EntityId = 2000, Position = new VectorD(4.5, 64, 4.5) };
-        var victim = new Zoglin { Level = context.World, EntityId = 2001, Position = new VectorD(4.9, 64, 4.5) };
-        Assert.True(context.World.TrySpawnEntity(goat));
-        Assert.True(context.World.TrySpawnEntity(victim));
-        victim.AiEnabled = false;
+        var (goat, victim) = SpawnRamPair(context.World);
 
         var observer = TestServerFactory.CreateConnectedPlayer(
             context.Server, context.World, "Observer", new VectorD(4.5, 64, 9.5));
@@ -97,10 +142,7 @@ public sealed class GoatRamEvents
         Assert.True(context.World.TryAddPlayer(observer));
         var client = (TestClient)observer.Client;
 
-        // Begin at contact so the test exercises the hit and the plugin event.
-        goat.MemoryStore.Erase(VanillaMemories.RamCooldownTicks);
-        goat.MemoryStore.Set(VanillaMemories.RamTarget, new VectorD(5, 64, 4.5));
-        GoatAi.UpdateActivity(goat.Brain!);
+        StartRamAtContact(goat);
 
         VectorD? motionInHit = null;
         context.EventDispatcher.RegisterEvent<MobTargetEventArgs>(null, async targeting =>
@@ -130,6 +172,25 @@ public sealed class GoatRamEvents
             .Any(packet => packet.EntityId == goat.EntityId && packet.Event == PrepareGoatRamBehavior.RaiseHead));
         Assert.Equal(completed, client.SentPackets.OfType<SoundEntityPacket>()
             .Any(packet => packet.EntityId == goat.EntityId && packet.SoundLocation == goat.GoatSound("ram_impact")));
+    }
+
+    private static (Goat Goat, Zoglin Victim) SpawnRamPair(World world)
+    {
+        LoadFloor(world);
+        var goat = new Goat { Level = world, EntityId = 2000, Position = new VectorD(4.5, 64, 4.5) };
+        var victim = new Zoglin { Level = world, EntityId = 2001, Position = new VectorD(4.9, 64, 4.5) };
+        Assert.True(world.TrySpawnEntity(goat));
+        Assert.True(world.TrySpawnEntity(victim));
+        victim.AiEnabled = false;
+        return (goat, victim);
+    }
+
+    private static void StartRamAtContact(Goat goat)
+    {
+        // Begin at contact so the test exercises the hit and the plugin event.
+        goat.MemoryStore.Erase(VanillaMemories.RamCooldownTicks);
+        goat.MemoryStore.Set(VanillaMemories.RamTarget, new VectorD(5, 64, 4.5));
+        GoatAi.UpdateActivity(goat.Brain!);
     }
 
     private static void LoadFloor(World world)

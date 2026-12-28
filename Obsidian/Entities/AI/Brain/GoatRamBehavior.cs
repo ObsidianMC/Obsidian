@@ -13,9 +13,11 @@ internal sealed class GoatRamBehavior() : TimedBehavior(
     200)
 {
     private VectorD knockbackDirection;
+    private bool hitStarted;
 
     protected override void Start(in BrainContext context)
     {
+        this.hitStarted = false;
         if (!context.Memories.TryGet(VanillaMemories.RamTarget, out var destination))
             return;
 
@@ -30,6 +32,13 @@ internal sealed class GoatRamBehavior() : TimedBehavior(
     protected override void Tick(in BrainContext context)
     {
         var goat = (Goat)context.Mob;
+        if (this.hitStarted)
+        {
+            FinishRam(context, goat);
+            this.hitStarted = false;
+            return;
+        }
+
         var bounds = goat.BoundingBox;
         // Include origins outside the impact box whose living hitboxes can still reach into it.
         var victims = context.Level.GetEntitiesInRange(goat.Position, 16,
@@ -38,6 +47,7 @@ internal sealed class GoatRamBehavior() : TimedBehavior(
         if (victim is not null)
         {
             var hitContext = context;
+            this.hitStarted = true;
             goat.Brain!.Defer(() => this.HitAsync(hitContext, goat, victim));
             return;
         }
