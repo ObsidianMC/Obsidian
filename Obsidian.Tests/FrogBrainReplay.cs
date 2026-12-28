@@ -42,25 +42,6 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
 
     private static readonly Exclusion StepSounds = new("movement step sounds", "docs/known-gaps/mob-step-sounds.md");
     private static readonly Exclusion SoundRange = new("mob sound range", "docs/known-gaps/camels.md");
-    // The captured scenarios the frog matches so far.
-    private static readonly string[] Matching =
-    [
-        "spawn_temperate",
-        "idle_land_wander_and_croak",
-        "tempt_then_panic",
-        "tongue_reach_slime",
-        "tongue_magma_and_survivor",
-        "tongue_unreachable_then_retry",
-        "preferred_jump_uses_lily_pad",
-        "preferred_jump_exhausts_fallback",
-        "feed_mate_and_become_pregnant",
-        "shore_water_sensor_and_swim",
-        "shore_search_and_lay_spawn",
-        "pregnant_reload_then_lay",
-        "reload_swimming_panic_cooldown",
-        "tadpole_conversion_frog_spawn"
-    ];
-
     private static readonly Exclusion DeadTarget = new("dead target", "docs/known-gaps/axolotls.md");
 
     // Every mob's save names some shared values differently from vanilla's, or keeps them at their defaults. The
@@ -133,12 +114,8 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         Assert.Equal(names.Length, names.Distinct(StringComparer.Ordinal).Count());
 
         var differing = new List<string>();
-        Assert.Subset(names.ToHashSet(), Matching.ToHashSet());
         foreach (var (scenario, name) in scenarios.Zip(names))
         {
-            if (!Matching.Contains(name))
-                continue;
-
             var differences = new List<string>();
             try
             {
