@@ -20,8 +20,13 @@
   `damage_source_properties` supports the source entity. Other damage-source fields, sheep components and sheep
   and raider type-specific predicates remain unsupported. The generator excludes sheep, pillager, ghast and turtle
   root tables. Damage sources still name the vanilla damage type closest to Obsidian's damage kinds.
-- Living drops from `Mob.DropItem` start 0.5 blocks up. Vanilla spawns replaced pickup equipment, copper golem
-  statue conversion drops, eggs, turtle scutes and panda sneeze loot at the mob's feet.
+- Drops a mob makes while it is alive, through `Mob.DropItem`, start 0.5 blocks up. Vanilla spawns replaced pickup
+  equipment, copper golem statue conversion drops, eggs, turtle scutes and panda sneeze loot at the mob's feet. Death
+  loot starts at the mob's feet, as in vanilla, and so does an item dropped with `DropItem(item)` while the mob's death
+  handler runs.
+- `Frog.Pregnant` reads the pregnancy from the frog's brain memory. `Slime.DropSmallLoot` is obsolete. It is still
+  called once when a size-one slime dies, and what an override drops is added to the loot table's drops instead of
+  replacing them.
 - Shearing uses a 0.5-block offset here. Vanilla uses one block for sheep wool, eye height for snow golem pumpkins
   and full entity height for mushrooms from bogged and mooshrooms.
 - Vanilla returns an allay's held item to the player and throws its collected items from eye height minus 0.3.

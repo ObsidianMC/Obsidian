@@ -114,9 +114,10 @@ Vanilla keeps the pregnancy in the brain's memories, and so does Obsidian now. A
   `random_look_around` and its stroll. A plugin that looked one up, removed or replaced it through `IGoalSet` no longer
   finds it, and can't remove or replace the brain's own behaviours.
 - **A bite a plugin holds up.** Vanilla bites and removes the prey in one step, and only removes prey that was alive
-  before the bite and dead after it. Here a plugin can hold the bite, and once it returns the frog removes prey that is
-  dead and still in the level, whatever killed it. If a player kills the prey in the meantime, the frog removes a corpse
-  its bite didn't kill, before the corpse has given its experience. No capture covers it.
+  before the bite and dead after it. Obsidian's frog also bites only living prey, but a plugin can hold the bite, and
+  once it returns the frog removes prey that is dead and still in the level, whatever killed it. If a player kills the
+  prey while the bite is held, the frog removes a corpse its bite didn't kill, before the corpse has given its
+  experience. No capture covers it.
 - **A target the frog can't eat.** A plugin can replace the frog's target with a mob it can't eat, or grow the slime
   past size one before the tongue starts. The frog then keeps its tongue activity but never uses the tongue, until the
   target dies, leaves the level, may no longer be attacked or can't be reached by a path. This is vanilla's behaviour

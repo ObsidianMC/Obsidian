@@ -129,7 +129,7 @@ public partial class Slime : CubeMob
             DropSmallLoot();
 #pragma warning restore CS0618
         }
-        else
+        else if (Size > 1)
         {
             var count = Random.Next(2, 5);
             for (var index = 0; index < count; index++)
