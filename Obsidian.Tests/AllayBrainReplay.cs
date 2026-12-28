@@ -23,9 +23,12 @@ using Obsidian.Entities;
 using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.Entities.Factories;
+using Obsidian.Nbt;
+using Obsidian.Nbt.Interfaces;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.Registries;
 using Obsidian.Tests.Fakes;
+using Obsidian.Tests.Utilities;
 using Obsidian.WorldData;
 using Xunit;
 using Xunit.Abstractions;
@@ -41,7 +44,11 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
         "allay_fill_slot_and_leave_remainder",
         "allay_idle_flight_then_panic",
         "allay_note_priority_refresh_and_expiry",
+        "allay_reload_with_inventory_and_vibration",
     ];
+
+    private static readonly string[] SavedFields =
+        ["Brain", "equipment", "Inventory", "listener", "DuplicationCooldown", "NoGravity", "CanPickUpLoot"];
 
     private static readonly MemoryKey[] Observed =
     [
@@ -186,17 +193,21 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
 
         public async Task TickAsync(int tick)
         {
-            var expected = input.GetProperty("observations")[tick - 1];
+            var expected = JsonNode.Parse(input.GetProperty("observations")[tick - 1].GetRawText())!.AsObject();
             this.StartTick(tick);
 
             var interactions = new JsonArray();
             var births = new JsonArray();
             var pickups = new JsonArray();
+            JsonObject? reload = null;
             foreach (var action in input.GetProperty("actions").EnumerateArray())
             {
                 if (action.GetProperty("tick").GetInt32() == tick)
                 {
-                    await this.ActAsync(action, interactions, births);
+                    if (action.GetProperty("kind").GetString() == "reload")
+                        reload = await this.ReloadAsync(expected, tick);
+                    else
+                        await this.ActAsync(action, interactions, births);
                     this.ObserveNewItems(births, "action");
                 }
             }
@@ -229,7 +240,9 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
             actual["actionLevelDraws"] = actionLevelDraws;
             actual["beforeEntityLevelDraws"] = beforeEntityLevelDraws;
             actual["afterEntityLevelDraws"] = afterEntityLevelDraws;
-            CompareNode(expected, actual, $"tick {tick}", differences);
+            if (reload is not null)
+                actual["reload"] = reload;
+            CompareNode(JsonSerializer.SerializeToElement(expected), actual, $"tick {tick}", differences);
         }
 
         private void StartTick(int tick)
@@ -327,10 +340,56 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                         action.GetProperty("value").GetInt32());
                     break;
 
+                case "allay_place":
+                    this.allay.Position = ReadVector(action.GetProperty("position"));
+                    this.allay.Motion = VectorD.Zero;
+                    break;
+
                 default:
                     throw new InvalidDataException($"Unknown allay action {action.GetRawText()}");
             }
         }
+
+        private async Task<JsonObject> ReloadAsync(JsonObject expected, int tick)
+        {
+            var old = this.allay;
+            var saved = Assert.IsType<NbtCompound>(EntityNbt.Save(old));
+            var before = this.ObserveReload();
+            var expectedReload = expected["reload"]!.AsObject();
+            CompareSaved(expectedReload["before"]!.AsObject(), saved, $"tick {tick}.reload.before", differences);
+
+            var fresh = Assert.IsType<Allay>(EntitySpawner.Create(EntityType.Allay, this.world));
+            ((MobRandom)fresh.Random).UseSource(this.random);
+            Assert.Same(fresh, EntityNbt.Restore(fresh, saved));
+            fresh.EntityId = old.EntityId;
+
+            await old.RemoveAsync();
+            Assert.True(this.world.TrySpawnEntity(fresh));
+            this.order.Remove(old);
+            this.Register(fresh, this.ids[old]);
+            this.allay = fresh;
+            this.gates = SeedGates(fresh, input.GetProperty("gateSeed").GetInt64());
+
+            var loaded = Assert.IsType<NbtCompound>(EntityNbt.Save(fresh));
+            CompareSaved(expectedReload["after"]!.AsObject(), loaded, $"tick {tick}.reload.after", differences);
+            CompareNbt(ParseSaved(expected["saved"]!.GetValue<string>()), saved["Brain"],
+                $"tick {tick}.saved", differences);
+            CompareNbt(ParseSaved(expected["loaded"]!.GetValue<string>()), loaded["Brain"],
+                $"tick {tick}.loaded", differences);
+            expected.Remove("saved");
+            expected.Remove("loaded");
+            return new JsonObject { ["before"] = before, ["after"] = this.ObserveReload() };
+        }
+
+        private JsonObject ObserveReload() => new()
+        {
+            ["allay"] = this.ObserveAllay(),
+            ["brain"] = ObserveBrain(this.allay.Brain!, this.ids),
+            ["position"] = Vector(this.allay.Position),
+            ["motion"] = Vector(this.allay.Motion),
+            ["rotation"] = new JsonArray((double)this.allay.Yaw, (double)this.allay.Pitch,
+                (double)this.allay.LookControl.HeadYaw),
+        };
 
         private void Drop(JsonElement action, JsonArray births)
         {
@@ -423,7 +482,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                 ["canDuplicate"] = this.allay.DuplicationCooldown == 0,
                 ["jukebox"] = this.allay.Jukebox is Vector jukebox ? Vector(jukebox) : null,
                 ["vibration"] = ObserveNotes(this.allay.Notes),
-                ["reloadVibrationParticle"] = false,
+                ["reloadVibrationParticle"] = this.allay.Notes.ReloadVibrationParticle,
                 ["mainHand"] = Stack(this.allay.GetEquipment(EquipmentSlot.MainHand)),
                 ["offHand"] = Stack(this.allay.GetEquipment(EquipmentSlot.OffHand)),
                 ["inventory"] = Stack(this.allay.Carried),
@@ -560,6 +619,27 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
     }
 
     private static bool WasRemoved(Entity entity) => entity is ItemEntity { Removed: true } or Mob { IsRemoved: true };
+
+    private static void CompareSaved(JsonObject expected, NbtCompound saved, string field, List<string> differences)
+    {
+        var binary = ParseSaved(expected["state"]!.GetValue<string>());
+        var readable = SnbtReader.ReadCompound(expected["stateSnbt"]!.GetValue<string>());
+        foreach (var key in SavedFields)
+        {
+            // Vanilla omits the default false NoGravity. Obsidian writes its value explicitly.
+            saved.TryGetTag(key, out var actual);
+            if (key == "NoGravity" && saved.TryGetBool(key, out var noGravity) && !noGravity)
+                actual = null;
+
+            binary.TryGetTag(key, out var binaryTag);
+            readable.TryGetTag(key, out var readableTag);
+            CompareNbt(binaryTag, actual, $"{field}.state.{key}", differences);
+            CompareNbt(readableTag, actual, $"{field}.stateSnbt.{key}", differences);
+        }
+
+        expected.Remove("state");
+        expected.Remove("stateSnbt");
+    }
 
     private static JsonObject ObserveNotes(AllayNoteListener listener)
     {
@@ -997,6 +1077,89 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
     }
 
     private static string Format(JsonElement value) => JsonSerializer.Serialize(value);
+    private static NbtCompound ParseSaved(string base64) =>
+        Assert.IsType<NbtCompound>(NbtReader.ReadTag(Convert.FromBase64String(base64), true, out _));
+
+    // Parsed NBT equality: tag types and values, compounds by key in any order, lists in order.
+    private static void CompareNbt(
+        INbtTag? expected,
+        INbtTag? actual,
+        string field,
+        List<string> differences)
+    {
+        if (expected is null || actual is null)
+        {
+            if (expected is not null || actual is not null)
+            {
+                var holder = expected is null ? "Obsidian" : "vanilla";
+                differences.Add($"{field}: only {holder} has it");
+            }
+
+            return;
+        }
+
+        if (expected.Type != actual.Type)
+        {
+            differences.Add($"{field}: vanilla tag {expected.Type}, Obsidian tag {actual.Type}");
+            return;
+        }
+
+        if (expected is NbtCompound expectedCompound)
+        {
+            var actualCompound = (NbtCompound)actual;
+            var expectedKeys = expectedCompound.Select(entry => entry.Key).ToHashSet();
+            var actualKeys = actualCompound.Select(entry => entry.Key).ToHashSet();
+            foreach (var key in expectedKeys.Union(actualKeys))
+            {
+                if (!expectedKeys.Contains(key) || !actualKeys.Contains(key))
+                {
+                    var holder = expectedKeys.Contains(key) ? "vanilla" : "Obsidian";
+                    differences.Add($"{field}.{key}: only {holder} has it");
+                    continue;
+                }
+
+                CompareNbt(expectedCompound[key], actualCompound[key], $"{field}.{key}", differences);
+            }
+            return;
+        }
+
+        if (expected is NbtList expectedList)
+        {
+            var actualList = (NbtList)actual;
+            if (expectedList.Count != actualList.Count)
+                differences.Add($"{field}: vanilla list length {expectedList.Count}, Obsidian {actualList.Count}");
+
+            var count = Math.Min(expectedList.Count, actualList.Count);
+            for (var index = 0; index < count; index++)
+            {
+                CompareNbt(expectedList[index], actualList[index], $"{field}[{index}]", differences);
+            }
+
+            return;
+        }
+
+        var expectedValue = NbtValue(expected);
+        var actualValue = NbtValue(actual);
+        if (expectedValue != actualValue)
+            differences.Add($"{field}: vanilla={expectedValue}, Obsidian={actualValue}");
+    }
+
+    private static string NbtValue(INbtTag tag) => tag switch
+    {
+        NbtTag<bool> flag => flag.Value ? "1" : "0",
+        NbtTag<byte> value => value.Value.ToString(),
+        NbtTag<short> value => value.Value.ToString(),
+        NbtTag<int> value => value.Value.ToString(),
+        NbtTag<long> value => value.Value.ToString(),
+        NbtTag<float> value => value.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+        NbtTag<double> value => value.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+        NbtTag<string> value => value.Value ?? string.Empty,
+        NbtArray<byte> array => string.Join(",", array.GetArray()),
+        NbtArray<int> array => string.Join(",", array.GetArray()),
+        NbtArray<long> array => string.Join(",", array.GetArray()),
+        _ => throw new InvalidDataException($"Unexpected tag {tag}")
+    };
+
     private static VectorD ReadVector(JsonElement values) =>
         new(values[0].GetDouble(), values[1].GetDouble(), values[2].GetDouble());
 

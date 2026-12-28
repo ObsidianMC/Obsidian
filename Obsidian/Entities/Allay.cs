@@ -136,20 +136,26 @@ public sealed partial class Allay : PathfinderMob
     /// <summary>Throws up to a count of what it carries from just below its eyes toward a position.</summary>
     internal bool TryThrowCarried(int count, VectorD target)
     {
+        var direction = target - Position;
+        var length = direction.Magnitude;
+        var unit = length < 1.0E-5F ? VectorD.Zero : direction / length;
+        var motion = new VectorD(unit.X * 0.2F, unit.Y * 0.3F, unit.Z * 0.2F);
+        return this.TryLaunchCarried(count, motion, 0.2F);
+    }
+
+    private bool TryLaunchCarried(int count, VectorD motion, float eyeOffset)
+    {
         if (Carried.IsAir || Level is not AbstractLevel level)
             return false;
 
         var stack = new ItemStack(Carried, Math.Min(count, Carried.Count));
-        var direction = target - Position;
-        var length = direction.Magnitude;
-        var unit = length < 1.0E-5F ? VectorD.Zero : direction / length;
         var thrown = new ItemEntity
         {
             Level = level,
             EntityId = Server.GetNextEntityId(),
-            Position = new VectorD(Position.X, EyePosition.Y - 0.2F, Position.Z),
+            Position = new VectorD(Position.X, EyePosition.Y - eyeOffset, Position.Z),
             Item = stack,
-            Motion = new VectorD(unit.X * 0.2F, unit.Y * 0.3F, unit.Z * 0.2F),
+            Motion = motion,
             CanPickup = false,
             Thrower = Uuid,
         };
@@ -241,6 +247,7 @@ public sealed partial class Allay : PathfinderMob
         }
 
         var item = hand == InteractionHand.OffHand ? player.GetOffHandItem() : player.GetHeldItem();
+        var template = GetEquipment(EquipmentSlot.MainHand);
         if (dancing && duplicationCooldown == 0 && item is { Count: > 0, Holder.Id: ItemIds.AmethystShard })
         {
             await ConsumeInteractionItemAsync(player, hand);
@@ -250,7 +257,7 @@ public sealed partial class Allay : PathfinderMob
             SynchronizeMetadata();
             child.SynchronizeMetadata();
         }
-        else if (GetEquipment(EquipmentSlot.MainHand).IsAir && item is { Count: > 0 })
+        else if (template.IsAir && item is { Count: > 0 })
         {
             SetEquipment(EquipmentSlot.MainHand, new ItemStack(item, 1));
             MemoryStore.Set(VanillaMemories.LikedPlayer, player.Uuid);
@@ -259,14 +266,21 @@ public sealed partial class Allay : PathfinderMob
             if (CanGoOnIn(level) && player.Level == level && ReferenceEquals(level.FindEntity(player.Uuid), player))
                 PlayInteractionSound("minecraft:entity.allay.item_given", player);
         }
-        else if (!GetEquipment(EquipmentSlot.MainHand).IsAir && (item == null || item.IsAir))
+        else if (hand == InteractionHand.MainHand && !template.IsAir && item.IsNullOrAir())
         {
-            DropItem(GetEquipment(EquipmentSlot.MainHand));
-            if (!Carried.IsAir)
-                DropItem(Carried);
             SetEquipment(EquipmentSlot.MainHand, ItemStack.Air);
-            Carried = ItemStack.Air;
+            PlayInteractionSound("minecraft:entity.allay.item_taken", player);
+            this.SwingForUse(hand, template, includeSelf: false);
+
+            // Returning the template tosses the collected stack straight down from the generic throw height.
+            this.TryLaunchCarried(Carried.Count, VectorD.Zero, 0.3F);
             MemoryStore.Erase(VanillaMemories.LikedPlayer);
+            var slots = PlayerBase.AddToInventory(player.Inventory, player.CurrentHeldItemSlot, template,
+                player.GameMode == GameMode.Creative);
+            foreach (var slot in slots)
+            {
+                await player.SendInventorySlotAsync(slot);
+            }
         }
         else
         {
@@ -321,21 +335,66 @@ public sealed partial class Allay : PathfinderMob
         writer.WriteBoolean(duplicationCooldown == 0);
     }
 
+    internal override void WriteNbt(NbtCompound tag)
+    {
+        base.WriteNbt(tag);
+        tag.Set(new NbtTag<bool>("CanPickUpLoot", CarrierPicksUp));
+    }
+
     protected override void WriteAdditionalSave(INbtWriter writer)
     {
         writer.WriteLong("DuplicationCooldown", duplicationCooldown);
+
+        var inventory = new NbtList(Carried.IsAir ? NbtTagType.End : NbtTagType.Compound, "Inventory");
         if (!Carried.IsAir)
-            writer.WriteTag(Carried.ToNbt("ObsidianCollected"));
+            inventory.Add(Carried.ToNbt());
+
+        writer.WriteTag(inventory);
+        writer.WriteTag(this.Notes.Save());
+
+        var equipment = new NbtCompound("equipment");
+        foreach (var (slot, name) in SavedEquipmentSlots)
+        {
+            var stack = GetEquipment(slot);
+            if (!stack.IsAir)
+                equipment.Add(stack.ToNbt(name));
+        }
+
+        if (equipment.Count > 0)
+            writer.WriteTag(equipment);
     }
 
     protected override void ReadAdditionalSave(NbtCompound tag)
     {
-        duplicationCooldown = Math.Max(0, tag.TryGetNumber<long>("DuplicationCooldown", out var ticks) ? ticks : 0);
-        if (tag.TryGetTag<NbtArray<int>>("ObsidianLikedPlayer", out var owner) && owner.Count == 4)
-            ReadLegacyPlayer(EntityNbt.UuidFromInts(owner.GetArray()));
-        if (tag.TryGetTag<NbtCompound>("ObsidianCollected", out var item))
+        // The saved flag describes carrier pickup. The generic mob equipment pickup path stays disabled.
+        CanPickUpLoot = false;
+        duplicationCooldown = Math.Max(0, tag.TryGetNumber<int>("DuplicationCooldown", out var ticks) ? ticks : 0);
+
+        if (tag.TryGetTag<NbtList>("Inventory", out var inventory))
+        {
+            if (inventory.Count > 0 && inventory[0] is NbtCompound stack)
+                Carried = stack.ItemFromNbt() ?? ItemStack.Air;
+        }
+        else if (!tag.HasTag("Inventory") && tag.TryGetTag<NbtCompound>("ObsidianCollected", out var item))
+        {
             Carried = item.ItemFromNbt() ?? ItemStack.Air;
-        ReadLegacyCooldowns(tag);
+        }
+
+        if (tag.TryGetTag<NbtCompound>("listener", out var listener))
+            this.Notes.Load(listener);
+
+        var memories = tag.TryGetTag<NbtCompound>("Brain", out var brain)
+            && brain.TryGetTag<NbtCompound>("memories", out var savedMemories)
+            ? savedMemories
+            : null;
+        if (memories?.HasTag(VanillaMemories.LikedPlayer.Identifier) != true
+            && tag.TryGetTag<NbtArray<int>>("ObsidianLikedPlayer", out var owner)
+            && owner.Count == 4)
+        {
+            ReadLegacyPlayer(EntityNbt.UuidFromInts(owner.GetArray()));
+        }
+
+        ReadLegacyCooldowns(tag, memories);
     }
 
     // Saves from before the allay had a brain kept these in tags of their own. The brain's saved memories win.
@@ -345,27 +404,31 @@ public sealed partial class Allay : PathfinderMob
             MemoryStore.Set(VanillaMemories.LikedPlayer, player);
     }
 
-    private void ReadLegacyCooldowns(NbtCompound tag)
+    private void ReadLegacyCooldowns(NbtCompound tag, NbtCompound? memories)
     {
         if (tag.TryGetNumber<int>("ObsidianThrowCooldown", out var throwing)
             && throwing > 0
-            && !MemoryStore.Has(VanillaMemories.ItemPickupCooldownTicks))
+            && memories?.HasTag(VanillaMemories.ItemPickupCooldownTicks.Identifier) != true)
         {
             MemoryStore.Set(VanillaMemories.ItemPickupCooldownTicks, Math.Min(throwing, 60));
         }
 
         if (tag.TryGetNumber<int>("ObsidianNoteBlockTicks", out var ticks)
             && ticks > 0
-            && !MemoryStore.Has(VanillaMemories.LikedNoteblock)
             && tag.TryGetTag<NbtArray<int>>("ObsidianNoteBlock", out var note)
             && note.Count == 3)
         {
-            var point = note.GetArray();
-            var position = new Vector(point[0], point[1], point[2]);
-            MemoryStore.Set(
-                VanillaMemories.LikedNoteblock,
-                new GlobalPos { Dimension = Level.DimensionName, Pos = position });
-            MemoryStore.Set(VanillaMemories.LikedNoteblockCooldownTicks, Math.Min(ticks, 600));
+            if (memories?.HasTag(VanillaMemories.LikedNoteblock.Identifier) != true)
+            {
+                var point = note.GetArray();
+                var position = new Vector(point[0], point[1], point[2]);
+                MemoryStore.Set(
+                    VanillaMemories.LikedNoteblock,
+                    new GlobalPos { Dimension = Level.DimensionName, Pos = position });
+            }
+
+            if (memories?.HasTag(VanillaMemories.LikedNoteblockCooldownTicks.Identifier) != true)
+                MemoryStore.Set(VanillaMemories.LikedNoteblockCooldownTicks, Math.Min(ticks, 600));
         }
     }
 }
