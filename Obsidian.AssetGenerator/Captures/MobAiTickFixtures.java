@@ -3571,8 +3571,13 @@ public final class MobAiTickFixtures {
                     var tag = packedBrain(hoglin);
                     spec.add("savedSpawnBrain", brainJson(tag));
                     spec.addProperty("spawnBrainNbt", encode(tag));
-                } else if (mob instanceof AbstractPiglin piglin && spec.has("immune")) {
-                    piglin.setImmuneToZombification(spec.get("immune").getAsBoolean());
+                } else if (mob instanceof AbstractPiglin piglin) {
+                    if (spec.has("immune")) {
+                        piglin.setImmuneToZombification(spec.get("immune").getAsBoolean());
+                    }
+                    if (spec.has("baby")) {
+                        piglin.setBaby(spec.get("baby").getAsBoolean());
+                    }
                 }
                 spec.add("spawnState", observeState(mob, null));
                 spec.addProperty("nextSpawnRandom", random.peek());
