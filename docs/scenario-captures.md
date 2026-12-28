@@ -2039,3 +2039,31 @@ and supplies its unfinished path in a declared action. The reload case shortens 
 native save and load and records the packed memories, load draws and rebuilt pre-tick brain. The conversion case
 declares exposure and immunity changes. It observes the newborn before its first tick, maps its fresh UUID
 to `conversion:<runtime ID>` and seeds its continuation after native creation.
+
+## Hoglin brain oracle
+
+`hoglin_ticks.json` records 476 frames from vanilla 26.3. The ten cases cover adult and baby COMMAND spawn,
+repellent sensing, pacification, herd retaliation and retreat, adult and baby melee, baby follow, reload,
+breeding, and conversion to a baby zoglin.
+
+```powershell
+pwsh Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -Fixture Obsidian.Tests/Assets/hoglin_ticks.json
+```
+
+The harness applies the declared actions before each frame and ticks mobs in join order. Players are positioned
+and switched between game modes by those actions. Each mob and player has an independent seeded random, and
+hoglins have separate IDLE and AVOID movement gate streams. `levelDrawOffsets` marks the draw count after
+actions and after each mob. `soundOrigins` and `broadcastOrder` give the first player's packet observations.
+
+`brain` records activities, running behaviors, sensor counters and memory values with their TTLs. The visible-mob
+snapshot lists ordered candidates without asking vanilla to evaluate visibility. `repellentSites` records the
+actual blocks at the declared positions so the stored repellent can be compared across scans. The herd cases
+add `herdSteps` with victim health and motion and the hoglins' attack, avoid, pacification, and breeding memories
+after each mob's step. This exposes same-frame TTL decrements and the retreat broadcast before a rejected hit.
+
+The fixture declares placement, incoming damage, shortened TTLs, the rejected victim's damage cooldown and
+previous hit strength, and the exposure controls. The breeding case calls the native interaction with crimson
+fungus and records whether the action consumed food, changed love, and made the parent persistent. It records
+the newborn and XP at birth. On birth and conversion, the harness reads native state and packed memories before
+seeding the continuation, and uses `birth:<runtime ID>` or `conversion:<runtime ID>` for the new UUID.
+The reload case records the saved and reloaded NBT, rebuilt brain, and new sensor draws before the first tick.
