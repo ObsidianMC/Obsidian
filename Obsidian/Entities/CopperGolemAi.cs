@@ -11,6 +11,7 @@ internal static class CopperGolemAi
     public static MobBrain CreateBrain(CopperGolem golem)
     {
         BrainSensor[] sensors = [new NearestLivingEntitiesSensor(), new HurtBySensor()];
+        golem.MemoryStore.Register(VanillaMemories.DoorsToClose);
         return new MobBrain(golem, sensors, [Core(), Idle()]);
     }
 
@@ -22,7 +23,6 @@ internal static class CopperGolemAi
             (0, new AnimalPanicBehavior(1.5f)),
             (1, new LookAtTargetBehavior(45, 90)),
             (2, new MoveToTargetBehavior()),
-            (3, new CopperDoorBehavior()),
             (4, new CountDownCooldownBehavior(VanillaMemories.GazeCooldownTicks)),
             (5, new CountDownCooldownBehavior(VanillaMemories.TransportItemsCooldownTicks)),
         ],

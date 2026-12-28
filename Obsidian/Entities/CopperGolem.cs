@@ -144,7 +144,7 @@ public sealed partial class CopperGolem : PathfinderMob
 
     protected override void ConfigureAi(IAiBuilder ai)
     {
-        NavigationBackend.CanOpenDoors = true;
+        NavigationBackend.CanOpenDoors = false;
         NavigationBackend.RequiredPathLength = 48;
         Brain = CopperGolemAi.CreateBrain(this);
         MemoryStore.Set(VanillaMemories.TransportItemsCooldownTicks, 60 + Random.Next(40));
