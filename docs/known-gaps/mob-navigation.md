@@ -81,7 +81,8 @@ The following boundaries remain:
   `Level.noCollision` also counts entities that act as collision, such as boats and shulkers.
 - Goals other than navigation's own callers (`MobGoals`, cats, parrots, breezes, skeletons and villagers) still use the
   older Obsidian `WalkNodeEvaluator` for ground and neighbor checks. The door-opener capture replays the search with
-  `canOpenDoors`; the brain behavior that opens and closes the door is outside this work.
+  `canOpenDoors`; the brain behavior that opens and closes the door (`InteractWithDoorBehavior.cs`) is replayed with the
+  [piglin brute](piglin-brutes.md).
 - Block writes remain coalesced until an unlocked entity-action drain or the pre-entity phase. The native
   `collision_notification.json` case `ordered_block_clear` records air -> stone -> air at `(4,65,0)`, game time 100:
   vanilla retains the intermediate step-up path through tick 120 and searches flat terrain at 121; Obsidian searches
