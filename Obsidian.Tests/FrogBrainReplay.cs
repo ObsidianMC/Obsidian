@@ -43,7 +43,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
     private static readonly Exclusion StepSounds = new("movement step sounds", "docs/known-gaps/mob-step-sounds.md");
     private static readonly Exclusion SoundRange = new("mob sound range", "docs/known-gaps/camels.md");
     // The captured scenarios the frog matches so far.
-    private static readonly string[] Matching = ["spawn_temperate", "idle_land_wander_and_croak"];
+    private static readonly string[] Matching = ["spawn_temperate", "idle_land_wander_and_croak", "tempt_then_panic"];
 
     private static readonly Exclusion FollowRangePrecision = new(
         "follow range beyond a float's precision",
@@ -1096,6 +1096,63 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             row["walkTracker"] = Tracker(walk.Target, ids);
         if (brain.Mob.MemoryStore.TryGet(VanillaMemories.LookTarget, out var look))
             row["lookTracker"] = Tracker(look, ids);
+
+        foreach (var behavior in brain.Behaviors().Where(behavior => behavior.IsRunning))
+        {
+            switch (behavior)
+            {
+                case AnimalPanicBehavior panic:
+                    row["panicDeadline"] = panic.EndTime;
+                    break;
+                case AnimalMakeLoveBehavior love:
+                    row["mateDeadline"] = love.SpawnChildAt;
+                    break;
+                case ShootTongueBehavior tongue:
+                    row["tongue"] = ObserveTongue(tongue);
+                    break;
+                case FrogJumpSearchBehavior jump:
+                    row["longJump"] = ObserveJumpSearch(jump);
+                    break;
+            }
+        }
+        return row;
+    }
+
+    private static JsonObject ObserveTongue(ShootTongueBehavior tongue)
+    {
+        var (phase, walkRefresh, phaseTicks) = tongue.State;
+        return new JsonObject
+        {
+            ["state"] = phase switch
+            {
+                ShootTongueBehavior.Phase.Chasing => "MOVE_TO_TARGET",
+                ShootTongueBehavior.Phase.Catching => "CATCH_ANIMATION",
+                ShootTongueBehavior.Phase.Eating => "EAT_ANIMATION",
+                _ => "DONE"
+            },
+            ["pathCounter"] = walkRefresh,
+            ["eatTimer"] = phaseTicks
+        };
+    }
+
+    private static JsonObject ObserveJumpSearch(FrogJumpSearchBehavior jump)
+    {
+        var row = new JsonObject
+        {
+            ["prefersSupport"] = jump.Prefers,
+            ["rawRemaining"] = jump.CandidateCount,
+            ["deferredRemaining"] = jump.Deferred.Count,
+            ["tries"] = jump.Attempts
+        };
+        if (jump.Deferred.Count > 0)
+            row["firstDeferred"] = Vector((VectorD)jump.Deferred.First());
+
+        // Vanilla keeps the time it chose the launch, 40 ticks before it jumps.
+        if (jump.Launch is VectorD launch)
+        {
+            row["chosenVector"] = Vector(launch);
+            row["prepareStart"] = jump.LaunchAt - 40;
+        }
         return row;
     }
 

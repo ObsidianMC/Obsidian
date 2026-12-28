@@ -30,7 +30,18 @@ internal static class FrogAi
         return new MobBrain(frog, sensors, [Core(), Idle(), Swimming(), Laying(), Hunting(), Jumping()]);
     }
 
-    public static void UpdateActivity(MobBrain brain) => brain.SetFirstValidActivity(Activities);
+    /// <summary>
+    /// Vanilla's <c>FrogAi.updateActivity</c>. Leaving the tongue activity drops a target the frog still has, which is
+    /// the mob's target, so it changes through <see cref="MobBrain.ChangeTarget"/> rather than as a memory the activity
+    /// erases.
+    /// </summary>
+    public static void UpdateActivity(MobBrain brain)
+    {
+        var hunted = brain.IsActive(Tongue);
+        brain.SetFirstValidActivity(Activities);
+        if (hunted && !brain.IsActive(Tongue) && brain.Mob.Target is not null)
+            brain.ChangeTarget(null, TargetReason.Forgotten);
+    }
 
     public static int DrawJumpCooldown(API.World.Generator.RandomSources.IRandomSource random) =>
         JumpCooldownMin + random.NextInt(JumpCooldownMax - JumpCooldownMin + 1);
@@ -133,7 +144,7 @@ internal static class FrogAi
             (1, new ShootTongueBehavior()),
         ],
         [(VanillaMemories.AttackTarget, MemoryState.Present)],
-        [VanillaMemories.AttackTarget]);
+        []);
 
     private static ActivityGraph Jumping() => new(
         LongJump,

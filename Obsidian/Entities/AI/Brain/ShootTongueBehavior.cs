@@ -22,7 +22,10 @@ internal sealed class ShootTongueBehavior() : TimedBehavior(
     private int phaseTicks;
     private int walkRefresh;
 
-    private enum Phase
+    /// <summary>What it's doing, how long it still keeps its walk target, and how far the catch or meal is.</summary>
+    internal (Phase Phase, int WalkRefresh, int PhaseTicks) State => (this.phase, this.walkRefresh, this.phaseTicks);
+
+    internal enum Phase
     {
         Chasing,
         Catching,

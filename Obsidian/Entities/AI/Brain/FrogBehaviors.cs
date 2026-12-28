@@ -194,6 +194,12 @@ internal sealed class FrogJumpSearchBehavior(int minCooldown, int maxCooldown) :
     private readonly Queue<Vector> deferred = [];
     private bool prefers;
 
+    /// <summary>Whether this search tries preferred landings first.</summary>
+    internal bool Prefers => this.prefers;
+
+    /// <summary>The cells it passed over for a preferred landing, first come first.</summary>
+    internal IReadOnlyCollection<Vector> Deferred => this.deferred;
+
     protected override void Start(in BrainContext context)
     {
         base.Start(context);
