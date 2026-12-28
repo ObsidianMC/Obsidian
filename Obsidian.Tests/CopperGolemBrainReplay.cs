@@ -42,15 +42,7 @@ namespace Obsidian.Tests;
 /// <summary>Replays the captured copper golem ticks through the server's entity and block-event paths.</summary>
 public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
 {
-    private static readonly string[] Scenarios =
-    [
-        "copper_golem_idle_gate_and_panic_interrupt_transport",
-        "copper_golem_source_to_trapped_destination",
-        "copper_golem_full_match_then_partial_deposit",
-        "copper_golem_blocked_unreachable_and_changed_chest_retry",
-        "copper_golem_held_stack_and_loose_items_survive_reload",
-        "copper_golem_open_double_chest_queues_and_closes_by_recheck",
-    ];
+    private static readonly string[] WeatherNames = ["unaffected", "exposed", "weathered", "oxidized"];
 
     private sealed record Exclusion(string Name, string Gap);
 
@@ -84,17 +76,17 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         var root = fixture.RootElement;
         Assert.Equal("26.3", root.GetProperty("version").GetString());
         Assert.Matches("^[0-9A-Fa-f]{64}$", root.GetProperty("jarSha256").GetString()!);
-        var cases = root.GetProperty("worldMobScenarios").EnumerateArray()
-            .ToDictionary(scenario => scenario.GetProperty("name").GetString()!);
+        var cases = root.GetProperty("worldMobScenarios");
+        Assert.NotEmpty(cases.EnumerateArray());
 
         var failed = new List<string>();
-        foreach (var name in Scenarios)
+        foreach (var scenario in cases.EnumerateArray())
         {
+            var name = scenario.GetProperty("name").GetString()!;
             var differences = new List<string>();
             try
             {
                 await using var context = TestServerFactory.CreateServer($"copper-golem-ticks-{Guid.NewGuid():N}");
-                var scenario = cases[name];
                 using var run = new ScenarioRun(context, root, scenario, differences);
                 await run.SpawnAsync();
                 var ticks = scenario.GetProperty("ticks").GetInt32();
@@ -152,6 +144,8 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         private readonly List<Entity> entityOrder = [];
         private readonly Dictionary<ItemEntity, TickRandom> itemRandoms = [];
         private readonly long itemSeed = input.GetProperty("itemSeed").GetInt64();
+        private readonly Vector? statuePosition = input.TryGetProperty("statuePosition", out var statue)
+            ? ReadBlock(statue) : null;
         private int entityCounter = root.GetProperty("entityCounter").GetInt32();
         private CopperGolem golem = null!;
         private Obsidian.Entities.Player player = null!;
@@ -224,9 +218,14 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             ((MobRandom)this.golem.Random).UseSource(this.random);
             this.golem.Uuid = TakeUuidAndYawDraws(this.random);
             this.golem.Position = ReadVector(input.GetProperty("position"));
-            this.golem.Yaw = 0;
+            this.golem.MovementFlags = MovementFlags.OnGround;
+            this.golem.Yaw = input.TryGetProperty("yaw", out var yaw) ? yaw.GetSingle() : 0;
             this.golem.Pitch = 0;
-            this.golem.LookControl.SnapHeadYaw(0);
+            this.golem.LookControl.SnapHeadYaw(this.golem.Yaw);
+            if (input.TryGetProperty("noAi", out var noAi))
+                this.golem.AiEnabled = !noAi.GetBoolean();
+            if (input.TryGetProperty("customName", out var name))
+                this.golem.CustomName = ChatMessage.Simple(name.GetString()!);
             if (input.TryGetProperty("mainHand", out var hand) && ReadStack(hand) is ItemStack carried)
             {
                 this.golem.SetEquipment(EquipmentSlot.MainHand, carried);
@@ -325,6 +324,9 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
 
             var row = ObserveMob(this.golem, this.player, this.ids);
             row["golem"] = this.ObserveGolem();
+            if (this.statuePosition is Vector statue)
+                row["statue"] = this.ObserveStatue(statue);
+
             row["gameTime"] = this.world.LevelData.GameTime;
             row["containers"] = this.ObserveContainers(full: false);
             row["scheduledBlocks"] = scheduled;
@@ -480,6 +482,13 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                     this.golem.MemoryStore.Set(
                         VanillaMemories.TransportItemsCooldownTicks, action.GetProperty("value").GetInt32());
                     break;
+                case "golem_weather":
+                    var state = action.GetProperty("state").GetString()!.ToLowerInvariant();
+                    var weather = Array.IndexOf(WeatherNames, state);
+                    Assert.InRange(weather, 0, WeatherNames.Length - 1);
+                    this.golem.Weather = weather;
+                    this.golem.WeatherDeadline = action.GetProperty("deadline").GetInt64();
+                    break;
                 case "golem_set_block":
                     await this.world.SetBlockAsync(
                         ReadBlock(action.GetProperty("position")),
@@ -499,6 +508,11 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                     break;
                 case "place":
                     this.player.Position = ReadVector(action.GetProperty("position"));
+                    break;
+                case "equip":
+                    Assert.Equal("mainhand", action.GetProperty("slot").GetString());
+                    var item = ItemsRegistry.Get(action.GetProperty("item").GetString()!);
+                    this.player.Inventory.SetItem(this.player.CurrentHeldItemSlot, new ItemStack(item, 1));
                     break;
                 case "golem_break":
                     Assert.True(this.world.DestroyBlock(
@@ -540,7 +554,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                         ["mainHand"] = Stack(this.golem.Carried),
                         ["playerHand"] = Stack(hand == InteractionHand.MainHand
                             ? this.player.GetHeldItem() : this.player.GetOffHandItem()),
-                        ["weatherState"] = WeatherName(this.golem.Weather),
+                        ["weatherState"] = WeatherNames[this.golem.Weather],
                         ["nextWeatheringTick"] = this.golem.WeatherDeadline,
                     });
                     break;
@@ -724,7 +738,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                 ["removed"] = this.golem.IsRemoved,
                 ["pose"] = this.golem.Pose.ToString().ToUpperInvariant(),
                 ["state"] = GolemState(this.golem.InteractionState),
-                ["weatherState"] = WeatherName(this.golem.Weather),
+                ["weatherState"] = WeatherNames[this.golem.Weather],
                 ["nextWeatheringTick"] = this.golem.WeatherDeadline,
                 ["mainHand"] = Stack(this.golem.Carried),
                 ["antenna"] = Stack(this.golem.GetEquipment(EquipmentSlot.Saddle)),
@@ -733,11 +747,32 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                 ["idleGate"] = gateRow,
                 ["transport"] = transportRow,
             };
+            if (this.golem.CustomName is ChatMessage name)
+                result["customName"] = name.Text;
+
             var panic = brain.Behaviors().OfType<AnimalPanicBehavior>().Single();
             if (panic.IsRunning)
                 result["panicEndTime"] = panic.EndTime;
 
             return result;
+        }
+
+        private JsonObject ObserveStatue(Vector position)
+        {
+            var row = new JsonObject
+            {
+                ["position"] = Vector(position),
+                ["state"] = State(this.world.GetLoadedBlock(position)!),
+            };
+            if (this.world.GetResidentBlockEntity(position) is DataBlockEntity statue
+                && statue.Id == "minecraft:copper_golem_statue")
+            {
+                var components = statue.SnapshotTag<NbtCompound>("components");
+                row["customName"] = components?.TryGetTag("minecraft:custom_name", out var name) == true
+                    ? name.TextFromNbt()?.Text : null;
+            }
+
+            return row;
         }
 
         private JsonArray ObserveContainers(bool full)
@@ -798,10 +833,20 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         private JsonObject ObservePlayer()
         {
             var inventory = new JsonObject();
-            for (var slot = 0; slot < this.player.Inventory.Size; slot++)
+            // The capture lists vanilla's player inventory, with the hotbar first and equipment after the main slots.
+            for (var slot = 5; slot < this.player.Inventory.Size; slot++)
             {
-                if (Stack(this.player.Inventory[slot]) is JsonObject stack)
-                    inventory[slot.ToString()] = stack;
+                if (Stack(this.player.Inventory[slot]) is not JsonObject stack)
+                    continue;
+
+                var vanillaSlot = slot switch
+                {
+                    <= 8 => 44 - slot,
+                    >= 36 and <= 44 => slot - 36,
+                    45 => 40,
+                    _ => slot,
+                };
+                inventory[vanillaSlot.ToString()] = stack;
             }
 
             return new JsonObject
@@ -906,9 +951,6 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
 
     private static string Status(BrainBehavior behavior) => behavior.IsRunning ? "RUNNING" : "STOPPED";
 
-    private static string WeatherName(int weather) =>
-        new[] { "unaffected", "exposed", "weathered", "oxidized" }[weather];
-
     private static string GolemState(int state) => state switch
     {
         1 => "getting_item",
@@ -936,7 +978,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
 
     private static string State(IBlock block)
     {
-        var properties = new[] { "facing", "type", "waterlogged" }
+        var properties = new[] { "copper_golem_pose", "facing", "type", "waterlogged" }
             .Select(name => (Name: name, Value: block.GetProperty(name)))
             .Where(property => property.Value is not null)
             .Select(property => $"{property.Name}={property.Value}").ToArray();
@@ -975,8 +1017,14 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             ["id"] = stack.Holder.UnlocalizedName,
             ["count"] = stack.Count,
         };
+        var components = new JsonObject();
         if (stack.CustomName is ChatMessage name)
-            row["components"] = new JsonObject { ["minecraft:custom_name"] = name.Text };
+            components["minecraft:custom_name"] = name.Text;
+        if (stack.Damage != 0)
+            components["minecraft:damage"] = stack.Damage;
+        if (components.Count > 0)
+            row["components"] = components;
+
         return row;
     }
 

@@ -1,4 +1,5 @@
 using Obsidian.API.AI;
+using Obsidian.API.Blocks;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
@@ -41,7 +42,11 @@ public sealed partial class CopperGolem : PathfinderMob
         SetPathfindingMalus(PathType.FIRE, -1);
     }
 
-    internal long WeatherDeadline => nextWeather;
+    internal long WeatherDeadline
+    {
+        get => nextWeather;
+        set => nextWeather = value;
+    }
 
     internal int InteractionState => interactionState;
 
@@ -66,16 +71,21 @@ public sealed partial class CopperGolem : PathfinderMob
         if (Silent || Level is not AbstractLevel level)
             return;
 
-        var position = Position;
+        PlaySoundAt(level, Position, sound, MobSoundCategory, EntityId);
+    }
+
+    private static void PlaySoundAt(
+        AbstractLevel level, VectorD position, string sound, SoundCategory category, params int[] excluded)
+    {
         level.PacketBroadcaster.BroadcastToLevelInRange(level, position, new SoundPacket
         {
             SoundLocation = sound,
             SoundPosition = new SoundPosition(position.X, position.Y, position.Z),
-            Category = MobSoundCategory,
+            Category = category,
             Volume = 1,
             Pitch = 1,
             Seed = level.NextSoundSeed(),
-        }, EntityId);
+        }, excluded);
     }
 
     internal void SetInteractionState(int state)
@@ -153,13 +163,14 @@ public sealed partial class CopperGolem : PathfinderMob
         if (IsRemoved || !Alive || Level is not AbstractLevel level)
             return;
 
-        TickWeathering(level);
-        if (CanBecomeStatue(level))
-            await BecomeStatueAsync();
+        await TickWeatheringAsync(level);
     }
 
-    private void TickWeathering(AbstractLevel level)
+    private async ValueTask TickWeatheringAsync(AbstractLevel level)
     {
+        if (nextWeather == -2)
+            return;
+
         var now = Level.LevelData.GameTime;
         if (nextWeather == -1)
         {
@@ -167,7 +178,17 @@ public sealed partial class CopperGolem : PathfinderMob
             return;
         }
 
-        if (nextWeather < 0 || weather == 3 || now < nextWeather)
+        // The statue trial is only available to a golem that was oxidized when this update began.
+        if (weather == 3)
+        {
+            var position = (Vector)Position.Floor();
+            if (CanBecomeStatue(level, position))
+                await BecomeStatueAsync(level, position);
+
+            return;
+        }
+
+        if (now < nextWeather)
             return;
 
         weather++;
@@ -184,9 +205,9 @@ public sealed partial class CopperGolem : PathfinderMob
         }
     }
 
-    private bool CanBecomeStatue(AbstractLevel level)
+    private static bool CanBecomeStatue(AbstractLevel level, Vector position)
     {
-        if (weather != 3 || nextWeather != 0 || Terrain.GetBlock((Vector)Position.Floor())?.IsAir != true)
+        if (level.GetLoadedBlock(position)?.IsAir != true)
             return false;
 
         var random = level.GrowthRandom;
@@ -196,18 +217,42 @@ public sealed partial class CopperGolem : PathfinderMob
         }
     }
 
-    private async ValueTask BecomeStatueAsync()
+    private async ValueTask BecomeStatueAsync(AbstractLevel level, Vector position)
     {
-        if (!GetEquipment(EquipmentSlot.MainHand).IsAir)
-            DropItem(GetEquipment(EquipmentSlot.MainHand));
-
         var quarter = ((int)Math.Floor(Yaw / 90 + 0.5) % 4 + 4) % 4;
         var facing = StatueFacings[quarter];
         var statue = BlocksRegistry.OxidizedCopperGolemStatue.WithProperty("facing", facing);
         string[] poses = ["standing", "sitting", "running", "star"];
         statue = statue.WithProperty("copper_golem_pose", poses[Random.Next(poses.Length)]);
-        await Level.SetBlockAsync((Vector)Position.Floor(), statue, true);
+        if (!await level.TrySetBlockAsync(position, statue, BlockUpdateFlags.All, state => state.IsAir)
+            || level.GetResidentBlockEntity(position) is not DataBlockEntity data
+            || data.Id != "minecraft:copper_golem_statue")
+        {
+            return;
+        }
+
+        if (CustomName is ChatMessage name)
+        {
+            var components = data.SnapshotTag<NbtCompound>("components") ?? new NbtCompound("components");
+            components.Set(name.TextToNbt("minecraft:custom_name"));
+            data.Set(components);
+            data.SetChanged();
+        }
+
+        DropPreservedEquipment();
         await RemoveAsync();
+        PlayGolemSound("minecraft:entity.copper_golem_become_statue");
+        DropLeash(level.LevelData.GetBooleanRule("entity_drops"));
+    }
+
+    public override async ValueTask RemoveAsync()
+    {
+        await base.RemoveAsync();
+        foreach (var key in MemoryStore.Keys)
+        {
+            if (key != VanillaMemories.AttackTarget)
+                MemoryStore.Erase(key);
+        }
     }
 
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
@@ -217,13 +262,14 @@ public sealed partial class CopperGolem : PathfinderMob
             || player.Level != Level
             || player.GameMode == GameMode.Spectator
             || !IsInRange(player, 4)
-            || !CanSee(player))
+            || !CanSee(player)
+            || Level is not AbstractLevel level)
         {
             return false;
         }
 
         var item = hand == InteractionHand.OffHand ? player.GetOffHandItem() : player.GetHeldItem();
-        if ((item is null || item.IsAir || item.Count <= 0) && !Carried.IsAir && Level is AbstractLevel level)
+        if ((item is null || item.IsAir || item.Count <= 0) && !Carried.IsAir)
         {
             var direction = player.Position - Position;
             var length = direction.Magnitude;
@@ -243,19 +289,43 @@ public sealed partial class CopperGolem : PathfinderMob
         }
         else if (item is { Count: > 0, Holder.Id: ItemIds.Honeycomb } && nextWeather != -2)
         {
+            var position = (Vector)Position.Floor();
+            level.BroadcastLevelEvent(3003, position, 0);
+            PlaySoundAt(level, (VectorD)position + 0.5, "minecraft:item.honeycomb.wax_on", SoundCategory.Blocks);
             nextWeather = -2;
             await ConsumeInteractionItemAsync(player, hand);
         }
         else if (item is { Count: > 0 }
-            && item.Holder.UnlocalizedName.EndsWith("_axe", StringComparison.Ordinal)
+            && TagsRegistry.Item.Axes.Entries.Contains(item.Holder.Id)
             && (weather > 0 || nextWeather == -2))
         {
-            if (nextWeather != -2)
-                weather--;
-
+            level.PacketBroadcaster.BroadcastToLevelInRange(level, Position, new SoundEntityPacket
+            {
+                SoundLocation = "minecraft:item.axe.scrape",
+                EntityId = EntityId,
+                Category = MobSoundCategory,
+                Volume = 1,
+                Pitch = 1,
+                Seed = level.NextSoundSeed(),
+            });
+            var unwax = nextWeather == -2;
+            level.BroadcastLevelEvent(unwax ? 3004 : 3005, (Vector)Position.Floor(), 0);
             nextWeather = -1;
-            await DamageInteractionToolAsync(player, hand, 1);
-            SynchronizeMetadata();
+            if (!unwax)
+            {
+                weather--;
+                SynchronizeMetadata();
+            }
+
+            if (player is PlayerBase actor)
+            {
+                var slot = hand == InteractionHand.OffHand ? 45 : player.CurrentHeldItemSlot;
+                await actor.DamageInventoryItemAsync(slot, 1, expected: item);
+            }
+            else
+            {
+                await DamageInteractionToolAsync(player, hand);
+            }
         }
         else
         {
