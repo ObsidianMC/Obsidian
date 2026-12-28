@@ -37,6 +37,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
     private static readonly string[] Scenarios =
     [
         "allay_match_pursue_and_throw_to_owner",
+        "allay_fill_slot_and_leave_remainder",
     ];
 
     private static readonly MemoryKey[] Observed =
