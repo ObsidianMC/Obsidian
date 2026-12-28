@@ -116,7 +116,11 @@ internal class LongJumpSearchBehavior(
             ? 0.1f * (effect.EffectData.Amplifier + 1)
             : 0;
         var magnitude = vector.Magnitude;
-        mob.Motion = vector * ((magnitude + boost) / magnitude);
+        var launch = vector * ((magnitude + boost) / magnitude);
+        // A launch with no speed (a goat without gravity) scales to NaN, which vanilla's velocity setter ignores.
+        if (double.IsFinite(launch.X) && double.IsFinite(launch.Y) && double.IsFinite(launch.Z))
+            mob.Motion = launch;
+
         context.Memories.Set(VanillaMemories.LongJumpMidJump, true);
         LongJumpFlight.PlaySound(context, launchSound());
     }

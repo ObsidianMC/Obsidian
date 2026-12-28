@@ -85,6 +85,8 @@ These follow vanilla's rules as we read them, but no capture shows whether they 
 - leaving out teammates, other goats and victims whose current hitbox extends beyond the world border;
 - abandoning a run-up when a victim dies, is removed or leaves the level;
 - rejecting a walking route to a long-jump landing at the eight-block path search limit;
+- a goat with `NoGravity` set, whose long jump has no launch speed: it plays the jump and its sounds but keeps the
+  velocity it had;
 - an arc clearance check where multiplying the stride in double precision changes the result;
 - picking a cow's coat where the level's block-position biome differs from the raw quart cell;
 - a ram that reaches its victim on the first tick of the charge, one that times out after 200 ticks, or one stopped by
