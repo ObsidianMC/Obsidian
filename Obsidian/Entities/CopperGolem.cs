@@ -18,7 +18,7 @@ public sealed partial class CopperGolem : PathfinderMob
     protected internal override string? AmbientSound => null;
 
     // Vanilla's EntityTypes.COPPER_GOLEM sets the eye height independently of the body dimensions.
-    internal override float EyeHeight => 0.8125f;
+    internal override float EyeHeight => 0.8125f * AttributeScale;
 
     private static readonly string[] WeatherStates = ["unaffected", "exposed", "weathered", "oxidized"];
     private static readonly string[] StatueFacings = ["south", "west", "north", "east"];

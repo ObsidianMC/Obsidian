@@ -183,15 +183,6 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                 }
             }
 
-            if (input.TryGetProperty("blocks", out var blocks))
-            {
-                foreach (var coordinates in blocks.EnumerateArray())
-                {
-                    var position = ReadBlock(coordinates);
-                    this.SetSetupBlock(position, BlocksRegistry.Sandstone);
-                }
-            }
-
             foreach (var spec in input.GetProperty("containers").EnumerateArray())
             {
                 var position = ReadBlock(spec.GetProperty("position"));
@@ -1188,6 +1179,16 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                     chunk.SetBlock(x, y, z, block);
                     chunk.SetLightLevel(x, y, z, LightType.Sky, 15);
                 }
+            }
+        }
+
+        // The capture builds its single blocks before its fills, so a fill wins where the two overlap.
+        if (input.TryGetProperty("blocks", out var blocks))
+        {
+            foreach (var coordinates in blocks.EnumerateArray())
+            {
+                var position = ReadBlock(coordinates);
+                world.GetLoadedChunk(position.X >> 4, position.Z >> 4)!.SetBlock(position, BlocksRegistry.Sandstone);
             }
         }
 
