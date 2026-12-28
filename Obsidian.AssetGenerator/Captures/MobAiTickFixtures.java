@@ -1342,7 +1342,7 @@ public final class MobAiTickFixtures {
                 // How many draws the mob's random took for the actions, before the level ticks the mobs.
                 var actionDraws = random.draws.size();
                 if (allayCapture != null) {
-                    allayCapture.tick();
+                    allayCapture.tick(levelRandom);
                 } else {
                     tickEntities(new ArrayList<>(order));
                 }
@@ -1456,6 +1456,9 @@ public final class MobAiTickFixtures {
                 if (entity != null && !(entity instanceof Player)) {
                     entity.discard();
                 }
+            }
+            if (allayCapture != null) {
+                allayCapture.releaseBlockChunks();
             }
             for (var name : new String[] { "herd", "rivals" }) {
                 var team = level.getScoreboard().getPlayerTeam(name);
@@ -2170,14 +2173,37 @@ public final class MobAiTickFixtures {
             private final com.mojang.serialization.DynamicOps<com.google.gson.JsonElement> itemOps;
             private final long itemSeed;
             private final java.util.Set<Entity> ordered = new java.util.LinkedHashSet<>();
+            private final java.util.List<ChunkPos> forcedChunks = new ArrayList<>();
             private JsonArray itemBirths;
             private JsonArray interactions;
             private JsonArray pickups;
+            private int actionLevelDraws;
+            private int beforeEntityLevelDraws;
 
             AllayCapture(ServerLevel level, JsonObject input) {
                 this.level = level;
                 itemOps = level.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE);
                 itemSeed = input.get("itemSeed").getAsLong();
+
+                if (input.has("blockTickChunks")) {
+                    for (var chunk : input.getAsJsonArray("blockTickChunks")) {
+                        var coordinate = chunk.getAsJsonArray();
+                        var position = new ChunkPos(coordinate.get(0).getAsInt(), coordinate.get(1).getAsInt());
+                        if (level.setChunkForced(position.x(), position.z(), true)) {
+                            forcedChunks.add(position);
+                        }
+                    }
+                    level.getChunkSource().tick(() -> false, false);
+                }
+            }
+
+            void releaseBlockChunks() {
+                for (var chunk : forcedChunks) {
+                    level.setChunkForced(chunk.x(), chunk.z(), false);
+                }
+                if (!forcedChunks.isEmpty()) {
+                    level.getChunkSource().tick(() -> false, false);
+                }
             }
 
             void beginTick(java.util.List<Mob> mobs) {
@@ -2205,6 +2231,17 @@ public final class MobAiTickFixtures {
                         findItems("action");
                     }
                     case "allay_drop" -> drop(action);
+                    case "allay_set_block" -> setBlock(level, action);
+                    case "allay_play_note" -> {
+                        var position = corner(action.getAsJsonArray("position"));
+                        var state = level.getBlockState(position);
+                        if (!state.is(Blocks.NOTE_BLOCK) || !level.shouldTickBlocksAt(position)) {
+                            throw new IllegalStateException("Note block cannot tick at " + position);
+                        }
+                        state.attack(level, position, player);
+                    }
+                    case "allay_note_cooldown" -> allay.getBrain().setMemory(
+                        MemoryModuleType.LIKED_NOTEBLOCK_COOLDOWN_TICKS, action.get("value").getAsInt());
                     default -> {
                         return false;
                     }
@@ -2250,9 +2287,13 @@ public final class MobAiTickFixtures {
                 itemBirths.add(birth);
             }
 
-            void tick() {
-                // The arena chunks have no tick tickets. Snapshot the scenario's registered entities in join order,
-                // as EntityTickList does, and run the native non-passenger tick for each nonplayer participant.
+            void tick(TickRandom levelRandom) {
+                actionLevelDraws = levelRandom.draws.size();
+                runBlockEvents();
+                beforeEntityLevelDraws = levelRandom.draws.size();
+
+                // Snapshot the scenario's registered entities in join order, as EntityTickList does, and run the
+                // native non-passenger tick for each nonplayer participant.
                 for (var entity : new ArrayList<>(ordered)) {
                     if (!entity.isRemoved()) {
                         entity.checkDespawn();
@@ -2265,6 +2306,16 @@ public final class MobAiTickFixtures {
                             findItems("entity");
                         }
                     }
+                }
+            }
+
+            private void runBlockEvents() {
+                try {
+                    var method = ServerLevel.class.getDeclaredMethod("runBlockEvents");
+                    method.setAccessible(true);
+                    method.invoke(level);
+                } catch (ReflectiveOperationException error) {
+                    throw new IllegalStateException("Cannot tick allay arena block events", error);
                 }
             }
 
@@ -2293,6 +2344,8 @@ public final class MobAiTickFixtures {
 
             void observeTick(JsonObject row, Allay allay, java.util.List<ServerPlayer> players, TickListener listener) {
                 row.addProperty("gameTime", level.getGameTime());
+                row.addProperty("actionLevelDraws", actionLevelDraws);
+                row.addProperty("beforeEntityLevelDraws", beforeEntityLevelDraws);
                 row.add("allay", observeAllay(allay));
                 row.add("brain", observeBrain(allay));
                 row.add("interactions", interactions);
@@ -2325,6 +2378,9 @@ public final class MobAiTickFixtures {
                 row.addProperty("duplicationCooldown", (Number)get(allay, "duplicationCooldown"));
                 row.addProperty("canDuplicate", allay.getEntityData().get(allayDuplicationAccessor()));
                 row.add("jukebox", blockPosition((BlockPos)get(allay, "jukeboxPos")));
+                var vibration = net.minecraft.world.level.gameevent.vibrations.VibrationSystem.Data.CODEC
+                    .encodeStart(itemOps, allay.getVibrationData()).getOrThrow();
+                row.add("vibration", vibration);
                 row.add("mainHand", observeStack(allay.getMainHandItem()));
                 row.add("offHand", observeStack(allay.getOffhandItem()));
                 row.add("inventory", observeStack(allay.getInventory().getItem(0)));
