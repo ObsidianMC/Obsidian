@@ -39,11 +39,14 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
     private static readonly string[] Scenarios =
     [
         "copper_golem_idle_gate_and_panic_interrupt_transport",
+        "copper_golem_source_to_trapped_destination",
     ];
 
-    // The level exposes the number of pending events. Event keys remain private to its queue.
-    private const string ExclusionPendingBlockEventKeys = "docs/known-gaps/copper-golems.md#pending-block-event-keys";
-    private const string ExclusionHurtSoundPacketOrigin = "docs/known-gaps/copper-golems.md#hurt-sound-packet-origin";
+    private sealed record Exclusion(string Name, string Gap);
+
+    private static readonly Exclusion StepSounds = new("movement step sounds and events", "docs/known-gaps/mob-step-sounds.md");
+    private static readonly Exclusion HurtSoundPacketOrigin =
+        new("hurt sound packet origin", "docs/known-gaps/copper-golems.md#hurt-sound-packet-origin");
 
     private static readonly MemoryKey[] Observed =
     [
@@ -66,6 +69,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
     [Fact]
     public async Task ReplaysCapturedVanillaCopperGolemTicks()
     {
+        output.WriteLine($"Excluded: {StepSounds.Name} ({StepSounds.Gap}), {HurtSoundPacketOrigin.Name} ({HurtSoundPacketOrigin.Gap})");
         using var fixture = ReadFixture();
         var root = fixture.RootElement;
         Assert.Equal("26.3", root.GetProperty("version").GetString());
@@ -122,7 +126,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         private readonly long start = root.GetProperty("startGameTime").GetInt64();
         private readonly TickRandom random = new(input.GetProperty("seed").GetInt64());
         private readonly TickRandom levelRandom = new(input.GetProperty("levelSeed").GetInt64());
-        private readonly TickRandom soundRandom = new(root.GetProperty("soundSeed").GetInt64());
+        private readonly SoundRandom soundRandom = new(root.GetProperty("soundSeed").GetInt64());
         private readonly Dictionary<IEntity, int> ids = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<ContainerBlockEntity, int> containerIds = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<Vector, JsonObject?[]> lastSlots = [];
@@ -222,7 +226,8 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
 
             CompareNode(input.GetProperty("activityOrder"), activityOrder, "activityOrder", differences);
             Compare(input.GetProperty("spawnDraws"), Draws(this.levelRandom), "spawnDraws", differences);
-            Compare(input.GetProperty("spawnSoundDraws"), Draws(this.soundRandom), "spawnSoundDraws", differences);
+            CompareNode(input.GetProperty("spawnSoundDraws"), JsonSerializer.SerializeToNode(this.soundRandom.Draws)!,
+                "spawnSoundDraws", differences);
 
             var playerId = root.GetProperty("playerId").GetInt32();
             var playerRandom = new TickRandom(input.GetProperty("playerSeed").GetInt64());
@@ -244,7 +249,8 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
 
         internal async Task TickAsync(int tick)
         {
-            this.StartTick(tick);
+            var expected = JsonNode.Parse(input.GetProperty("observations")[tick - 1].GetRawText())!.AsObject();
+            this.StartTick(tick, DropMovementSteps(expected));
             var interactions = new JsonArray();
             var births = new JsonArray();
             foreach (var action in input.GetProperty("actions").EnumerateArray())
@@ -258,10 +264,10 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
 
             var actionDraws = this.random.Draws.Count;
             var actions = this.levelRandom.Draws.Count;
-            var beforeScheduled = this.world.PendingBlockEvents;
+            var beforeScheduled = this.ObservePendingBlockEvents();
             this.world.BlockUpdates.Ticks.Tick();
             var scheduledBlocks = this.levelRandom.Draws.Count;
-            var beforeEvents = this.world.PendingBlockEvents;
+            var beforeEvents = this.ObservePendingBlockEvents();
             await this.world.ProcessBlockEventsAsync();
             var blockEvents = this.levelRandom.Draws.Count;
 
@@ -280,6 +286,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             await this.world.TickBlockEntitiesAsync();
             this.ObserveBirths(births, "blockEntity");
             this.ObservePackets();
+            this.soundRandom.FinishTick();
 
             var row = ObserveMob(this.golem, this.player, this.ids);
             row["golem"] = this.ObserveGolem();
@@ -290,7 +297,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             {
                 ["beforeScheduledBlocks"] = beforeScheduled,
                 ["beforeBlockEvents"] = beforeEvents,
-                ["end"] = this.world.PendingBlockEvents,
+                ["end"] = this.ObservePendingBlockEvents(),
             };
             row["gameEvents"] = this.gameEvents.DeepClone();
             row["golemPackets"] = this.packets.DeepClone();
@@ -319,21 +326,23 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                 ["draws"] = Draws(this.gateRandom),
                 ["next"] = this.gateRandom.Peek(),
             });
-            row["soundRandomDraws"] = Draws(this.soundRandom);
-            row["soundStepDraws"] = new JsonArray();
+            row["soundRandomDraws"] = JsonSerializer.SerializeToNode(this.soundRandom.Draws);
             row["sounds"] = this.sounds.DeepClone();
             row["born"] = new JsonArray([.. births.Select(birth => birth!["id"]!.DeepClone())]);
             row["events"] = this.events.DeepClone();
             row["playerPosition"] = Vector(this.player.Position);
-            CompareNode(input.GetProperty("observations")[tick - 1], row, $"tick {tick}", differences);
+            CompareNode(JsonSerializer.SerializeToElement(expected), row, $"tick {tick}", differences);
         }
 
-        private void StartTick(int tick)
+        private JsonArray ObservePendingBlockEvents() => new([.. this.world.SnapshotBlockEvents()
+            .Select(key => (JsonNode)BlockEvent(key.Position, key.Block, key.Id, key.Parameter))]);
+
+        private void StartTick(int tick, IReadOnlyList<int> stepDraws)
         {
             this.world.LevelData.GameTime = this.start + tick;
             this.random.Draws.Clear();
             this.levelRandom.Draws.Clear();
-            this.soundRandom.Draws.Clear();
+            this.soundRandom.StartTick(stepDraws);
             this.gateRandom.Draws.Clear();
 
             this.Client.ClearPackets();
@@ -546,6 +555,9 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
 
         private void ObserveGameEvent(MobVibration vibration)
         {
+            if (vibration.Kind == MobGameEvent.Step)
+                return;
+
             this.ObservePackets();
             this.order.Add($"gameEvent:{this.gameEvents.Count}");
             this.gameEvents.Add(new JsonObject
@@ -568,14 +580,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                         break;
                     case BlockEventPacket block:
                         this.order.Add($"blockEvent:{this.packets.Count}");
-                        this.packets.Add(new JsonObject
-                        {
-                            ["kind"] = "blockEvent",
-                            ["block"] = BlocksRegistry.GetDefault(block.BlockType).UnlocalizedName,
-                            ["position"] = Vector(block.Position),
-                            ["event"] = (int)block.ActionId,
-                            ["data"] = (int)block.ActionParam,
-                        });
+                        this.packets.Add(BlockEvent(block.Position, block.BlockType, block.ActionId, block.ActionParam));
                         break;
                     case SoundPacket sound:
                         this.order.Add($"sound:{sound.SoundLocation}");
@@ -611,6 +616,15 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
 
     private static string Category(SoundCategory category) =>
         category == SoundCategory.Blocks ? "block" : category.ToString().ToLowerInvariant();
+
+    private static JsonObject BlockEvent(Vector position, int block, int action, int data) => new()
+    {
+        ["kind"] = "blockEvent",
+        ["block"] = BlocksRegistry.GetDefault(block).UnlocalizedName,
+        ["position"] = Vector(position),
+        ["event"] = action,
+        ["data"] = data,
+    };
 
     private static string Status(BrainBehavior behavior) => behavior.IsRunning ? "RUNNING" : "STOPPED";
 
@@ -980,15 +994,6 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
 
     private static void Compare(JsonElement expected, JsonElement actual, string field, List<string> differences)
     {
-        if (field.Contains(".pendingBlockEvents.", StringComparison.Ordinal)
-            && expected.ValueKind == JsonValueKind.Array && actual.ValueKind == JsonValueKind.Number)
-        {
-            if (expected.GetArrayLength() != actual.GetInt32())
-                differences.Add($"{field}: vanilla={expected.GetArrayLength()}, Obsidian={actual.GetInt32()} ({ExclusionPendingBlockEventKeys})");
-
-            return;
-        }
-
         if (expected.ValueKind != actual.ValueKind)
         {
             differences.Add($"{field}: vanilla={Format(expected)}, Obsidian={Format(actual)}");
@@ -1000,7 +1005,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             var originExclusion = field.Contains(".sounds[", StringComparison.Ordinal)
                 && expected.TryGetProperty("id", out var sound) && sound.GetString() == "minecraft:entity.copper_golem.hurt"
                 && expected.TryGetProperty("position", out _) && actual.TryGetProperty("entity", out _)
-                    ? ExclusionHurtSoundPacketOrigin : null;
+                    ? HurtSoundPacketOrigin : null;
 
             foreach (var property in expected.EnumerateObject())
             {
@@ -1068,6 +1073,61 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
     private static Vector ReadBlock(JsonElement values) =>
         new(values[0].GetInt32(), values[1].GetInt32(), values[2].GetInt32());
 
+    private static IReadOnlyList<int> DropMovementSteps(JsonObject expected)
+    {
+        var stepDraws = expected["soundStepDraws"]!.AsArray().Select(draw => draw!.GetValue<int>()).ToArray();
+        var draws = expected["soundRandomDraws"]!.AsArray();
+        foreach (var draw in stepDraws.OrderDescending())
+        {
+            draws.RemoveAt(draw);
+        }
+
+        expected.Remove("soundStepDraws");
+        var sounds = expected["sounds"]!.AsArray();
+        var gameEvents = expected["gameEvents"]!.AsArray();
+        var order = expected["broadcastOrder"]!.AsArray();
+        var soundIndex = 0;
+        var eventIndex = 0;
+        for (var index = 0; index < order.Count;)
+        {
+            var entry = order[index]!.GetValue<string>();
+            if (entry.StartsWith("sound:", StringComparison.Ordinal))
+            {
+                var sound = sounds[soundIndex]!["id"]!.GetValue<string>();
+                Assert.Equal($"sound:{sound}", entry);
+                if (sound.EndsWith(".step", StringComparison.Ordinal))
+                {
+                    sounds.RemoveAt(soundIndex);
+                    order.RemoveAt(index);
+                    continue;
+                }
+
+                soundIndex++;
+            }
+            else if (entry.StartsWith("gameEvent:", StringComparison.Ordinal))
+            {
+                var originalIndex = int.Parse(entry.AsSpan("gameEvent:".Length));
+                if (gameEvents[originalIndex]!["event"]!.GetValue<string>() == "minecraft:step")
+                {
+                    order.RemoveAt(index);
+                    continue;
+                }
+
+                order[index] = $"gameEvent:{eventIndex++}";
+            }
+
+            index++;
+        }
+
+        for (var index = gameEvents.Count - 1; index >= 0; index--)
+        {
+            if (gameEvents[index]!["event"]!.GetValue<string>() == "minecraft:step")
+                gameEvents.RemoveAt(index);
+        }
+
+        return stepDraws;
+    }
+
     private static JsonDocument ReadFixture([CallerFilePath] string source = "") =>
         JsonDocument.Parse(File.ReadAllText(Path.Join(Path.GetDirectoryName(source), "Assets", "copper_golem_ticks.json")));
 
@@ -1086,4 +1146,54 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         public int Peek() => new LegacyRandomSource(this.State ^ 0x5DEECE66DL).NextInt();
     }
 
+    private sealed class SoundRandom(long seed) : LegacyRandomSource(seed)
+    {
+        // Where in vanilla's draws of the tick the draws to skip are, and how many draws this tick has taken, skipped
+        // ones included.
+        private readonly Queue<int> skips = new();
+        private int position;
+
+        public List<int[]> Draws { get; } = [];
+
+        // Starts a tick: clears its draws and sets the draws to skip, by where they were in vanilla's.
+        public void StartTick(IEnumerable<int> skipAt)
+        {
+            this.Draws.Clear();
+            this.skips.Clear();
+            this.position = 0;
+            foreach (var at in skipAt)
+            {
+                this.skips.Enqueue(at);
+            }
+        }
+
+        // Skips the draws left at the tick's end, those vanilla drew after Obsidian's last draw.
+        public void FinishTick()
+        {
+            while (this.skips.Count > 0)
+            {
+                this.Skip();
+            }
+        }
+
+        public override int Next(int bits)
+        {
+            while (this.skips.Count > 0 && this.skips.Peek() <= this.position)
+            {
+                this.Skip();
+            }
+
+            var value = base.Next(bits);
+            this.position++;
+            this.Draws.Add([bits, value]);
+            return value;
+        }
+
+        private void Skip()
+        {
+            this.skips.Dequeue();
+            base.Next(32);
+            this.position++;
+        }
+    }
 }

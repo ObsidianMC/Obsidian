@@ -21,6 +21,14 @@ internal sealed class BlockEventQueue
         }
     }
 
+    internal BlockEventKey[] Snapshot()
+    {
+        lock (this.sync)
+        {
+            return [.. this.events.Select(entry => entry.Key)];
+        }
+    }
+
     internal void Enqueue(BlockEventKey key, Func<ValueTask> run)
     {
         lock (this.sync)

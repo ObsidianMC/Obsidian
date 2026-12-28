@@ -368,7 +368,7 @@ public partial class Mob
         });
 
     // Vanilla's ItemStack.isSameItemSameComponents, with air as the empty stack.
-    private static bool SameItem(ItemStack previous, ItemStack next)
+    private protected static bool SameItem(ItemStack previous, ItemStack next)
     {
         if (previous.IsAir || next.IsAir)
             return previous.IsAir && next.IsAir;
@@ -377,7 +377,7 @@ public partial class Mob
     }
 
     // The slot of the item's equippable component, from the stack's own component or its item's default.
-    private static EquipmentSlot? EquippableSlot(ItemStack item)
+    private protected static EquipmentSlot? EquippableSlot(ItemStack item)
     {
         if (item.IsAir || item.RemoveComponents.Contains(DataComponentType.Equippable))
             return null;

@@ -206,7 +206,7 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
                     if (inventory.Extract(slot, 16) is not ItemStack stack)
                         continue;
 
-                    golem.SetEquipment(EquipmentSlot.MainHand, stack);
+                    golem.SetCarried(stack);
                     golem.GuaranteeDrop(EquipmentSlot.MainHand);
                     return true;
                 }
@@ -224,7 +224,7 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
                 break;
         }
 
-        golem.SetEquipment(EquipmentSlot.MainHand, remainder ?? ItemStack.Air);
+        golem.SetCarried(remainder ?? ItemStack.Air);
         return remainder is null;
     }
 

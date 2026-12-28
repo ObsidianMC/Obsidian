@@ -1,12 +1,5 @@
 # Copper golems
 
-## Pending block event keys
-
-The copper golem replay checks the count of queued block events at all three phase
-boundaries. The level keeps each queued event's key private. The replay checks the
-delivered packets, including their block, position, action and data, once the
-level drains the queue.
-
 ## Hurt sound packet origin
 
 Vanilla sends the golem's hurt sound at a fixed position. Obsidian uses its

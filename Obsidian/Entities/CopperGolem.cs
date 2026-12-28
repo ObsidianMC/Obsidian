@@ -49,6 +49,18 @@ public sealed partial class CopperGolem : PathfinderMob
 
     internal ItemStack Carried => GetEquipment(EquipmentSlot.MainHand);
 
+    internal void SetCarried(ItemStack item)
+    {
+        var changed = !SameItem(Carried, item);
+        SetEquipment(EquipmentSlot.MainHand, item);
+        if (changed && AiTick != 0 && Level is AbstractLevel level)
+        {
+            // LivingEntity.onEquipItem chooses the event from the incoming stack's component.
+            var gameEvent = EquippableSlot(item) is null ? MobGameEvent.Unequip : MobGameEvent.Equip;
+            level.EmitGameEvent(gameEvent, Position, this);
+        }
+    }
+
     internal void PlayGolemSound(string sound)
     {
         if (Silent || Level is not AbstractLevel level)
