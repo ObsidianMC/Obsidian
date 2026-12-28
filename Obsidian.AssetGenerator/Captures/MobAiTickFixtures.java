@@ -6,6 +6,7 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.ActivityData;
 import net.minecraft.world.entity.ai.Brain;
+import net.minecraft.world.entity.ai.behavior.AnimalMakeLove;
 import net.minecraft.world.entity.ai.behavior.Behavior;
 import net.minecraft.world.entity.ai.behavior.GateBehavior;
 import net.minecraft.world.entity.ai.behavior.LongJumpToPreferredBlock;
@@ -39,6 +40,7 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -1227,6 +1229,7 @@ public final class MobAiTickFixtures {
             // Actors are built and finalized after the observed mob, so their spawn draws follow its own.
             var actors = new ArrayList<Mob>();
             var actorRandoms = new ArrayList<TickRandom>();
+            var frogActorGates = new ArrayList<java.util.List<TickRandom>>();
             var frogActorSpawns = new JsonArray();
             if (input.has("actors")) {
                 for (var entry : input.getAsJsonArray("actors")) {
@@ -1241,11 +1244,12 @@ public final class MobAiTickFixtures {
                     if (frogScenario && spec.has("size") && actor instanceof AbstractCubeMob cube) {
                         cube.setSize(spec.get("size").getAsInt(), true);
                     }
-                    seedGates(actor, spec.get("gateSeed").getAsLong());
+                    var actorGates = seedGates(actor, spec.get("gateSeed").getAsLong());
                     actors.add(actor);
                     actorRandoms.add(actorRandom);
                     if (frogScenario) {
-                        frogActorSpawns.add(observeFrogActor(actor, actorRandom));
+                        frogActorGates.add(actorGates);
+                        frogActorSpawns.add(observeFrogActor(actor, actorRandom, actorGates));
                     }
                 }
             }
@@ -1317,6 +1321,11 @@ public final class MobAiTickFixtures {
                     for (var actorRandom : actorRandoms) {
                         actorRandom.draws = new JsonArray();
                     }
+                    for (var actorGates : frogActorGates) {
+                        for (var gate : actorGates) {
+                            gate.draws = new JsonArray();
+                        }
+                    }
                 }
                 if (shuffle != null) {
                     shuffle.draws = new JsonArray();
@@ -1382,16 +1391,20 @@ public final class MobAiTickFixtures {
                 var goatBirths = new JsonArray();
                 var hornDrops = new JsonArray();
                 var frogDrops = new JsonArray();
+                var frogExperience = new JsonArray();
                 for (var entity : level.getAllEntities()) {
                     if (entity instanceof Mob child && !known.contains(child)) {
                         var childRandom = new TickRandom(input.get("childSeed").getAsLong());
                         set(child, "random", childRandom);
                         rebuildChildBrain(child);
-                        seedGates(child, input.get("childGateSeed").getAsLong());
+                        var childGates = seedGates(child, input.get("childGateSeed").getAsLong());
                         known.add(child);
                         actors.add(child);
                         order.add(child);
                         actorRandoms.add(childRandom);
+                        if (frogScenario) {
+                            frogActorGates.add(childGates);
+                        }
                         born.add(child.getId());
                         if (goatDetails && child instanceof Goat) {
                             var birth = new JsonObject();
@@ -1404,6 +1417,12 @@ public final class MobAiTickFixtures {
                         hornDrops.add(observeHorn(item));
                     } else if (frogScenario && entity instanceof ItemEntity item && known.add(item)) {
                         frogDrops.add(observeFrogDrop(item));
+                    } else if (frogScenario && entity instanceof ExperienceOrb orb && known.add(orb)) {
+                        var xp = new JsonObject();
+                        xp.addProperty("id", orb.getId());
+                        xp.addProperty("value", orb.getValue());
+                        xp.add("position", BrainMobTicks.value(orb.position()));
+                        frogExperience.add(xp);
                     }
                 }
 
@@ -1439,7 +1458,8 @@ public final class MobAiTickFixtures {
                 if (frogScenario) {
                     var actorRows = new JsonArray();
                     for (int index = 0; index < actors.size(); index++) {
-                        actorRows.add(observeFrogActor(actors.get(index), actorRandoms.get(index)));
+                        actorRows.add(observeFrogActor(
+                            actors.get(index), actorRandoms.get(index), frogActorGates.get(index)));
                     }
                     row.add("actors", actorRows);
                     var playerRows = new JsonArray();
@@ -1448,6 +1468,7 @@ public final class MobAiTickFixtures {
                     }
                     row.add("players", playerRows);
                     row.add("drops", frogDrops);
+                    row.add("experience", frogExperience);
                     row.add("broadcastOrder", listener.order);
                 } else {
                     row.add("actors", observeActors(actors, actorRandoms, goatDetails));
@@ -2223,6 +2244,12 @@ public final class MobAiTickFixtures {
                     }
                 }
                 case "frog_cooldown" -> actOnFrogCooldown(frog, action);
+                case "frog_feed" -> {
+                    var player = players.get(action.has("player") ? action.get("player").getAsInt() : 0);
+                    var target = action.has("actor") ? actors.get(action.get("actor").getAsInt()) : frog;
+                    var hand = net.minecraft.world.InteractionHand.valueOf(action.get("hand").getAsString());
+                    target.interact(player, hand, Vec3.ZERO);
+                }
                 default -> {
                     return false;
                 }
@@ -2261,7 +2288,7 @@ public final class MobAiTickFixtures {
             return row;
         }
 
-        private static JsonObject observeFrogActor(Mob actor, TickRandom random) {
+        private static JsonObject observeFrogActor(Mob actor, TickRandom random, java.util.List<TickRandom> gates) {
             var row = observeFrogEntity(actor);
             row.add("randomDraws", random.draws);
             row.addProperty("nextRandom", random.peek());
@@ -2271,6 +2298,11 @@ public final class MobAiTickFixtures {
             if (actor instanceof Frog frog) {
                 row.add("frog", observeFrog(frog));
                 row.add("brain", observeFrogBrain(frog));
+                var gateRows = new JsonArray();
+                for (var gate : gates) {
+                    gateRows.add(observeGate(gate));
+                }
+                row.add("gates", gateRows);
             }
             return row;
         }
@@ -2354,6 +2386,8 @@ public final class MobAiTickFixtures {
                     state.addProperty("pathCounter", (Number)get(tongue, "calculatePathCounter"));
                     state.addProperty("eatTimer", (Number)get(tongue, "eatAnimationTimer"));
                     row.add("tongue", state);
+                } else if (behavior instanceof AnimalMakeLove) {
+                    row.addProperty("mateDeadline", (Number)get(behavior, "spawnChildAtTime"));
                 } else if (behavior instanceof LongJumpToPreferredBlock<?> jump) {
                     var state = new JsonObject();
                     state.addProperty("prefersSupport", (Boolean)get(jump, "currentlyWantingPreferredOnes"));
