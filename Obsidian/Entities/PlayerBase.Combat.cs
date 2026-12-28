@@ -346,15 +346,53 @@ public partial class PlayerBase
             this.CaptureInventorySlot(slot, updates);
         }
 
-        await this.WindowSnapshots.SendChangeAsync(this, state, updates);
-        if (broke)
-            this.Statistics.Increment(brokenIdentifier, type: "minecraft:broken");
+        await this.PublishInventoryWearAsync(slot, state, updates, broke ? brokenIdentifier : null);
+    }
 
-        if (broke)
+    // The caller prepared independent packet stacks before taking the inventory lock. Only capture window
+    // information here, then send both views after the caller has committed and released its locks.
+    internal Func<ValueTask> CaptureInteractionToolWear(
+        int slot, ItemStack? inventoryStack, ItemStack? windowStack, string? brokenIdentifier)
+    {
+        var state = ClickWindowState.Of(this);
+        List<ClientboundPacket> updates =
+        [
+            new ContainerSetSlotPacket
+            {
+                ContainerId = 0,
+                Slot = (short)slot,
+                SlotData = inventoryStack,
+                StateId = this.Inventory.StateId++,
+            },
+        ];
+        if (this.OpenedContainer is BaseContainer window && slot is >= 9 and < 45)
         {
-            PacketBroadcaster.QueuePacketToLevel(Level, new EntityEventPacket
-            { EntityId = EntityId, Event = (byte)(slot switch { 5 => 49, 6 => 50, 7 => 51, 8 => 52, 45 => 48, _ => 47 }) });
+            updates.Add(new ContainerSetSlotPacket
+            {
+                ContainerId = this.CurrentContainerId,
+                Slot = (short)(window.Size + slot - 9),
+                SlotData = windowStack,
+                StateId = window is Container container ? container.StateId++ : 0,
+            });
         }
+
+        return () => this.PublishInventoryWearAsync(slot, state, updates, brokenIdentifier);
+    }
+
+    private async ValueTask PublishInventoryWearAsync(
+        int slot, ClickWindowState state, List<ClientboundPacket> updates, string? brokenIdentifier)
+    {
+        await this.WindowSnapshots.SendChangeAsync(this, state, updates);
+        if (brokenIdentifier is null)
+            return;
+
+        this.Statistics.Increment(brokenIdentifier, type: "minecraft:broken");
+        var breakEvent = slot switch { 5 => 49, 6 => 50, 7 => 51, 8 => 52, 45 => 48, _ => 47 };
+        PacketBroadcaster.QueuePacketToLevel(Level, new EntityEventPacket
+        {
+            EntityId = EntityId,
+            Event = (byte)breakEvent,
+        });
     }
 
     internal ValueTask SyncInventorySlotAsync(int slot) => this.QueuePacketAsync(new ContainerSetSlotPacket
