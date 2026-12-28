@@ -26,6 +26,25 @@ namespace Obsidian.Tests;
 
 public sealed partial class HoglinBrainReplay
 {
+    private static readonly MemoryKey[] ZoglinObserved =
+    [
+        VanillaMemories.WalkTarget,
+        VanillaMemories.LookTarget,
+        VanillaMemories.Path,
+        VanillaMemories.CantReachWalkTargetSince,
+        VanillaMemories.IsPanicking,
+        VanillaMemories.HurtBy,
+        VanillaMemories.HurtByEntity,
+        VanillaMemories.TemptingPlayer,
+        VanillaMemories.TemptationCooldownTicks,
+        VanillaMemories.GazeCooldownTicks,
+        VanillaMemories.BreedTarget,
+        VanillaMemories.NearestVisibleAdult,
+        VanillaMemories.Mobs,
+        VanillaMemories.AttackTarget,
+        VanillaMemories.AttackCoolingDown,
+    ];
+
     private static JsonObject ObserveMob(Mob mob, Obsidian.Entities.Player player)
     {
         var navigator = mob.NavigationBackend;
@@ -138,8 +157,17 @@ public sealed partial class HoglinBrainReplay
         return row;
     }
 
-    private static JsonObject ObserveActorState(Mob mob) =>
-        mob is Hoglin hoglin ? ObserveHoglin(hoglin) : ObserveBody(mob);
+    private static JsonObject ObserveActorState(Mob mob)
+    {
+        if (mob is Hoglin hoglin)
+            return ObserveHoglin(hoglin);
+
+        var row = ObserveBody(mob);
+        if (mob is Zoglin)
+            row["attackAnimation"] = Unobserved("Zoglin.AttackAnimationTicks");
+
+        return row;
+    }
 
     private static JsonObject ObserveBody(Mob mob)
     {
@@ -174,6 +202,9 @@ public sealed partial class HoglinBrainReplay
     private static JsonObject ObserveActor(SeededActor actor, int actionDraws)
     {
         var row = ObserveActorState(actor.Mob);
+        if (actor.Identity is string identity)
+            row["uuid"] = identity;
+
         row["randomDraws"] = Draws(actor.Random);
         row["actionDraws"] = actionDraws;
         row["nextRandom"] = actor.Random.Peek();
@@ -182,6 +213,15 @@ public sealed partial class HoglinBrainReplay
             row["brain"] = ObserveBrain(hoglin);
             row["gates"] = new JsonArray([.. actor.Gates
                 .Select(gate => (JsonNode)ObserveGate(hoglin.Brain!, gate))]);
+        }
+        else if (actor.Mob is Zoglin zoglin)
+        {
+            row["brain"] = ObserveBrain(zoglin);
+            row["gates"] = new JsonArray([.. actor.Gates.Select(gate => (JsonNode)new JsonObject
+            {
+                ["draws"] = Draws(gate.Random),
+                ["next"] = gate.Random.Peek()
+            })]);
         }
 
         return row;
@@ -434,7 +474,8 @@ public sealed partial class HoglinBrainReplay
     private static JsonObject ObserveBrain(Mob mob)
     {
         var memories = new JsonObject();
-        foreach (var key in Observed)
+        var keys = mob is Zoglin ? ZoglinObserved : Observed;
+        foreach (var key in keys)
         {
             memories[key.Identifier] = Memory(mob.MemoryStore, key);
         }
@@ -601,8 +642,8 @@ public sealed partial class HoglinBrainReplay
 
     private static JsonArray Vector(VectorD position) => new(position.X, position.Y, position.Z);
 
-    private static JsonArray Draws(TickRandom random) =>
-        new([.. random.Draws.Select(draw => (JsonNode)new JsonArray(draw.Bits, draw.Value))]);
+    private static JsonArray Draws(TickRandom random, int start = 0) =>
+        new([.. random.Draws.Skip(start).Select(draw => (JsonNode)new JsonArray(draw.Bits, draw.Value))]);
 
     // A block state as vanilla's BlockState.toString writes it. Of the watched blocks only the anchor has a property.
     private static string BlockStateText(IBlock block)

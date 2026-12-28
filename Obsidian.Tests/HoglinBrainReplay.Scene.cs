@@ -26,7 +26,7 @@ namespace Obsidian.Tests;
 
 public sealed partial class HoglinBrainReplay
 {
-    private sealed record SeededActor(Mob Mob, TickRandom Random, List<Gate> Gates);
+    private sealed record SeededActor(Mob Mob, TickRandom Random, List<Gate> Gates, string? Identity = null);
 
     private sealed partial class ScenarioRun
     {
@@ -139,6 +139,7 @@ public sealed partial class HoglinBrainReplay
                 "hoglin" => EntityType.Hoglin,
                 "piglin" => EntityType.Piglin,
                 "piglin_brute" => EntityType.PiglinBrute,
+                "zombie" => EntityType.Zombie,
                 var unknown => throw new InvalidDataException($"The replay has no mob {unknown}")
             };
             var mob = Assert.IsAssignableFrom<Mob>(EntitySpawner.CreateMob(this.world, type));
@@ -179,7 +180,7 @@ public sealed partial class HoglinBrainReplay
             return mob;
         }
 
-        private async Task<JsonArray> ActAsync(int tick)
+        private async Task<JsonArray> ActAsync(int tick, JsonObject expected, JsonObject lifecycle)
         {
             var results = new JsonArray();
             var when = $"tick {tick}";
@@ -220,6 +221,31 @@ public sealed partial class HoglinBrainReplay
                         break;
                     case "mob_health":
                         body.Health = action.GetProperty("value").GetSingle();
+                        break;
+                    case "mob_name":
+                        body.CustomName = ChatMessage.Simple(action.GetProperty("value").GetString()!);
+                        break;
+                    case "mob_equip":
+                        var slot = Enum.Parse<EquipmentSlot>(action.GetProperty("slot").GetString()!, true);
+                        body.SetEquipment(slot, ReadStack(action));
+                        break;
+                    case "mob_drop_chance":
+                        SetMainHandDropChance(body, action.GetProperty("value").GetSingle());
+                        break;
+                    case "mob_effect":
+                        var effect = Enum.Parse<PotionEffect>(action.GetProperty("effect").GetString()!, true);
+                        body.AddPotionEffect((int)effect - 1, action.GetProperty("duration").GetInt32(),
+                            action.GetProperty("amplifier").GetInt32(),
+                            EntityEffectFlags.ShowParticles | EntityEffectFlags.ShowIcon);
+                        break;
+                    case "hoglin_exposure":
+                        Assert.IsType<Hoglin>(body).TimeInOverworld = action.GetProperty("value").GetInt32();
+                        break;
+                    case "hoglin_immunity":
+                        Assert.IsType<Hoglin>(body).IsImmuneToZombification = action.GetProperty("value").GetBoolean();
+                        break;
+                    case "reload":
+                        await this.ReloadAsync(expected, lifecycle);
                         break;
                     case "mob_damage_cooldown":
                         this.SetHurtCooldown(body, action, when);
@@ -281,10 +307,15 @@ public sealed partial class HoglinBrainReplay
         private void EquipPlayer(JsonElement action)
         {
             Assert.Equal("mainhand", action.GetProperty("slot").GetString());
+            this.player.Inventory.SetItem(this.player.CurrentHeldItemSlot, ReadStack(action));
+        }
+
+        private static ItemStack ReadStack(JsonElement action)
+        {
             var id = $"minecraft:{action.GetProperty("item").GetString()}";
             Assert.True(ItemsRegistry.TryGet(id, out var item));
             var count = action.TryGetProperty("count", out var value) ? value.GetInt32() : 1;
-            this.player.Inventory.SetItem(this.player.CurrentHeldItemSlot, new ItemStack(item, count));
+            return new ItemStack(item, count);
         }
 
         // The capture calls the interaction itself, without the reach a click needs, and from further than that. An
