@@ -1,5 +1,6 @@
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
+using Obsidian.Entities.AI.Brain;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData.Features;
 using Obsidian.WorldData.Redstone;
@@ -111,6 +112,8 @@ public abstract partial class AbstractLevel
         var vibration = new MobVibration(kind, position, source, owner, affectedBlock);
         this.GameEventQueued?.Invoke(vibration);
         mobGameEvents.Enqueue((vibration, this.Fluids.Clock.GameTime));
+        if (kind == MobGameEvent.NoteBlockPlay && ValidVibration(vibration))
+            OfferNoteToAllays(vibration);
     }
 
     internal async ValueTask TickMobGameEventsAsync()
@@ -130,7 +133,7 @@ public abstract partial class AbstractLevel
         await DeliverBlockVibrationsAsync();
     }
 
-    /// <summary>Hands each warden and allay the vibration that has reached it this tick.</summary>
+    /// <summary>Hands each warden the vibration that has reached it this tick.</summary>
     private void DeliverMobVibrations()
     {
         foreach (var (id, pending) in mobVibrations.ToArray())
@@ -143,8 +146,6 @@ public abstract partial class AbstractLevel
                 .FirstOrDefault(entity => entity.EntityId == id);
             if (listener is Warden warden && warden.Alive && IsMobTicking(warden.Position))
                 warden.ReceiveVibration(pending.Event);
-            else if (listener is Allay allay && allay.Alive && IsMobTicking(allay.Position))
-                allay.ReceiveVibration(pending.Event);
         }
     }
 
@@ -257,20 +258,37 @@ public abstract partial class AbstractLevel
             allay.ReceiveJukeboxEvent(jukebox, vibration.Kind == MobGameEvent.JukeboxPlay);
     }
 
+    private void OfferNoteToAllays(MobVibration vibration)
+    {
+        var origin = (Vector)vibration.Position.Floor();
+        var range = AllayNoteListener.Range;
+        // The listener registry compares floored coordinates. Include the blocks at the outer edge of the search.
+        var listeners = GetNonPlayerEntitiesInRange(vibration.Position, range + 2, static entity => entity is Allay)
+            .Cast<Allay>();
+        foreach (var allay in listeners)
+        {
+            var receiver = AllayNoteListener.PositionOf(allay);
+            var cell = (Vector)receiver.Floor();
+            if (((VectorD)cell - origin).MagnitudeSquared() > range * range
+                || GetLoadedChunk(cell.X >> 4, cell.Z >> 4) is null
+                || !allay.AcceptsNoteAt(origin)
+                || WoolOccludes(vibration.Position, (VectorD)cell + new VectorD(0.5, 0.5, 0.5)))
+            {
+                continue;
+            }
+
+            var distance = (float)(receiver - vibration.Position).Magnitude;
+            allay.Notes.Offer(vibration, LevelData.GameTime, distance);
+        }
+    }
+
     private void OfferToMobListeners(MobVibration vibration)
     {
-        // Only wardens and allays listen, so the query drops the others before sorting its matches (by entity id,
-        // the order listeners are offered the vibration in).
-        var listeners = GetNonPlayerEntitiesInRange(vibration.Position, 16, static entity => entity is Warden or Allay);
+        var listeners = GetNonPlayerEntitiesInRange(vibration.Position, 16, static entity => entity is Warden)
+            .Cast<Warden>();
         foreach (var listener in listeners)
         {
-            if (!IsMobTicking(listener.Position))
-                continue;
-
-            if (listener is Warden warden && !warden.AcceptsVibration(vibration))
-                continue;
-
-            if (listener is Allay allay && !allay.AcceptsVibration(vibration))
+            if (!IsMobTicking(listener.Position) || !listener.AcceptsVibration(vibration))
                 continue;
 
             var receiver = listener.Position + new VectorD(0, listener.Dimension.Height * 0.85, 0);

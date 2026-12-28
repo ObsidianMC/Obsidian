@@ -17,6 +17,7 @@ using Obsidian.API.ChunkData;
 using Obsidian.API.Inventory;
 using Obsidian.API.Inventory.DataComponents;
 using Obsidian.API.Registries;
+using Obsidian.API.Utilities;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
@@ -39,6 +40,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
         "allay_match_pursue_and_throw_to_owner",
         "allay_fill_slot_and_leave_remainder",
         "allay_idle_flight_then_panic",
+        "allay_note_priority_refresh_and_expiry",
     ];
 
     private static readonly MemoryKey[] Observed =
@@ -309,6 +311,22 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                     await this.allay.DamageCombatAsync(this.allay, 1, CombatDamageKind.Fire);
                     break;
 
+                case "allay_set_block":
+                    var point = ReadBlock(action.GetProperty("position"));
+                    var block = BlocksRegistry.Get(action.GetProperty("block").GetString()!);
+                    this.world.BlockUpdates.SetBlock(point, block,
+                        BlockUpdateFlags.KnownShape | BlockUpdateFlags.SkipOnPlace);
+                    break;
+
+                case "allay_play_note":
+                    this.world.PlayNoteBlock(ReadBlock(action.GetProperty("position")), player);
+                    break;
+
+                case "allay_note_cooldown":
+                    this.allay.MemoryStore.Set(VanillaMemories.LikedNoteblockCooldownTicks,
+                        action.GetProperty("value").GetInt32());
+                    break;
+
                 default:
                     throw new InvalidDataException($"Unknown allay action {action.GetRawText()}");
             }
@@ -404,11 +422,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                 ["duplicationCooldown"] = this.allay.DuplicationCooldown,
                 ["canDuplicate"] = this.allay.DuplicationCooldown == 0,
                 ["jukebox"] = this.allay.Jukebox is Vector jukebox ? Vector(jukebox) : null,
-                ["vibration"] = new JsonObject
-                {
-                    ["selector"] = new JsonObject { ["tick"] = -1 },
-                    ["event_delay"] = 0,
-                },
+                ["vibration"] = ObserveNotes(this.allay.Notes),
                 ["reloadVibrationParticle"] = false,
                 ["mainHand"] = Stack(this.allay.GetEquipment(EquipmentSlot.MainHand)),
                 ["offHand"] = Stack(this.allay.GetEquipment(EquipmentSlot.OffHand)),
@@ -498,6 +512,32 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                         events.Add(new JsonArray(this.PacketEntityId(sent.EntityId), (int)sent.Event));
                         broadcast.Add($"event:{(int)sent.Event}");
                         break;
+
+                    case BlockEventPacket blockEvent:
+                        var block = BlocksRegistry.GetDefault(blockEvent.BlockType).UnlocalizedName;
+                        allayPackets.Add(new JsonObject
+                        {
+                            ["kind"] = "blockEvent",
+                            ["block"] = block,
+                            ["position"] = Vector(blockEvent.Position),
+                            ["a"] = (int)blockEvent.ActionId,
+                            ["b"] = (int)blockEvent.ActionParam,
+                        });
+                        broadcast.Add($"blockEvent:{block}");
+                        break;
+
+                    case LevelParticlesPacket particle:
+                        var type = $"minecraft:{particle.Data.ParticleType.ToString().ToSnakeCase()}";
+                        allayPackets.Add(new JsonObject
+                        {
+                            ["kind"] = "particle",
+                            ["particle"] = type,
+                            ["position"] = Vector(particle.Position),
+                            ["offset"] = Vector(particle.Offset),
+                            ["count"] = particle.ParticleCount,
+                        });
+                        broadcast.Add($"particle:{type}");
+                        break;
                 }
             }
 
@@ -520,6 +560,40 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
     }
 
     private static bool WasRemoved(Entity entity) => entity is ItemEntity { Removed: true } or Mob { IsRemoved: true };
+
+    private static JsonObject ObserveNotes(AllayNoteListener listener)
+    {
+        var selector = new JsonObject { ["tick"] = listener.CandidateTick };
+        if (listener.Candidate is AllayNoteListener.Note candidate)
+            selector["event"] = ObserveNote(candidate);
+
+        var state = new JsonObject
+        {
+            ["selector"] = selector,
+            ["event_delay"] = listener.RemainingTicks,
+        };
+        if (listener.InFlight is AllayNoteListener.Note current)
+            state["event"] = ObserveNote(current);
+        return state;
+    }
+
+    private static JsonObject ObserveNote(AllayNoteListener.Note note)
+    {
+        var row = new JsonObject
+        {
+            ["game_event"] = MobGameEvent.NoteBlockPlay.Identifier(),
+            ["distance"] = note.Distance,
+            ["pos"] = Vector(note.Origin),
+        };
+        if (note.Source is Guid source)
+            row["source"] = UuidArray(source);
+        if (note.ProjectileOwner is Guid owner)
+            row["projectile_owner"] = UuidArray(owner);
+        return row;
+    }
+
+    private static JsonArray UuidArray(Guid uuid) =>
+        new([.. EntityNbt.UuidToInts(uuid).Select(part => (JsonNode)JsonValue.Create(part)!)]);
 
     private static ItemStack? ReadStack(JsonElement spec)
     {
@@ -597,6 +671,11 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
         int number => JsonValue.Create(number),
         long number => JsonValue.Create(number),
         Guid uuid => JsonValue.Create(uuid.ToString()),
+        GlobalPos global => new JsonObject
+        {
+            ["dimension"] = global.Dimension,
+            ["position"] = Vector(global.Pos),
+        },
         IEntity entity => JsonValue.Create(Id(entity, ids)),
         MemoryPath path => new JsonArray([.. path.Nodes.Select(node => (JsonNode)Vector(node))]),
         VisibleLivingEntities visible => new JsonArray([.. visible.Nearby

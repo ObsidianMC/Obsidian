@@ -26,22 +26,21 @@ public sealed partial class Allay : PathfinderMob
 
     internal Vector? Jukebox => jukebox;
 
+    internal AllayNoteListener Notes { get; } = new();
+
     /// <summary>Whether it picks items up: with an item in hand and no throw in the last three seconds.</summary>
     internal bool CarrierPicksUp =>
         !this.MemoryStore.Has(VanillaMemories.ItemPickupCooldownTicks) && !GetEquipment(EquipmentSlot.MainHand).IsAir;
 
-    internal bool AcceptsVibration(MobVibration vibration) =>
-        this.AiEnabled && vibration.Kind == MobGameEvent.NoteBlockPlay;
-
-    internal void ReceiveVibration(MobVibration vibration)
+    internal bool AcceptsNoteAt(Vector point)
     {
-        if (AcceptsVibration(vibration))
-            AllayAi.HearNoteBlock(this, new GlobalPos
-            {
-                Dimension = Level.DimensionName,
-                Pos = (Vector)vibration.Position.Floor(),
-            });
+        if (!AiEnabled || !Alive || IsRemoved || this.Notes.InFlight is not null)
+            return false;
+
+        return !MemoryStore.TryGet(VanillaMemories.LikedNoteblock, out var liked)
+            || liked.Pos == point && AllayAi.IsNearRememberedNote(this, liked);
     }
+
     internal void ReceiveJukeboxEvent(Vector point, bool playing)
     {
         if (playing && (jukebox == null || jukebox == point))
@@ -179,6 +178,8 @@ public sealed partial class Allay : PathfinderMob
             Health = Math.Min(GetAttributeValue("minecraft:generic.max_health"), Health + 1);
         if (duplicationCooldown > 0 && --duplicationCooldown == 0)
             SynchronizeMetadata();
+        if (level is AbstractLevel concrete)
+            this.Notes.Tick(this, concrete);
     }
 
     private async ValueTask PickUpCarriedAsync()

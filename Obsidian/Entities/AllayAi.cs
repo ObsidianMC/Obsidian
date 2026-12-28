@@ -45,7 +45,8 @@ internal static class AllayAi
     public static void HearNoteBlock(Allay allay, GlobalPos position)
     {
         var memories = allay.MemoryStore;
-        if (memories.TryGet(VanillaMemories.LikedNoteblock, out var liked) && liked != position)
+        if (memories.TryGet(VanillaMemories.LikedNoteblock, out var liked)
+            && (liked.Dimension != position.Dimension || liked.Pos != position.Pos))
             return;
 
         memories.Set(VanillaMemories.LikedNoteblock, position);
@@ -71,12 +72,16 @@ internal static class AllayAi
         return LikedPlayer(allay) is IPlayer player ? new PositionTarget.Entity(player, true) : null;
     }
 
-    private static bool NoteBlockCounts(Allay allay, GlobalPos note)
+    private static bool NoteBlockCounts(Allay allay, GlobalPos note) =>
+        IsNearRememberedNote(allay, note) && allay.Terrain.GetBlock(note.Pos)?.RegistryId == BlockIds.NoteBlock;
+
+    internal static bool IsNearRememberedNote(Allay allay, GlobalPos note)
     {
-        var offset = (VectorD)note.Pos - allay.Position.Floor();
+        var offset = note.Pos - (Vector)allay.Position.Floor();
         return note.Dimension == allay.Level.DimensionName
-            && offset.MagnitudeSquared() <= NoteBlockRange * NoteBlockRange
-            && allay.Terrain.GetBlock(note.Pos)?.RegistryId == BlockIds.NoteBlock;
+            && Math.Abs(offset.X) <= NoteBlockRange
+            && Math.Abs(offset.Y) <= NoteBlockRange
+            && Math.Abs(offset.Z) <= NoteBlockRange;
     }
 
     private static IPlayer? LikedPlayer(Allay allay)
