@@ -15,6 +15,9 @@ internal static class DragonEggs
 
     private const int VerticalRadius = 8;
 
+    // Vanilla's default for WorldBorder.absoluteMaxSize, the max-world-size server property.
+    private const double LargestWorldSize = 29999984;
+
     // Vanilla's LevelEvent.PARTICLES_DRAGON_EGG_TELEPORT: the trail of particles from the egg to where it went.
     private const int TeleportEvent = 2015;
 
@@ -71,16 +74,19 @@ internal static class DragonEggs
         return InsideBorder(level, candidate);
     }
 
-    // Vanilla's WorldBorder.isWithinBounds for a block: its corner inside the border's square.
+    // Vanilla's WorldBorder.isWithinBounds for a block: its corner inside the border's square, whose edges never pass
+    // the largest world size.
     internal static bool InsideBorder(AbstractLevel level, Vector candidate)
     {
         var data = level.LevelData;
         var half = data.BorderSize / 2;
-        return candidate.X >= data.BorderCenterX - half
-            && candidate.X < data.BorderCenterX + half
-            && candidate.Z >= data.BorderCenterZ - half
-            && candidate.Z < data.BorderCenterZ + half;
+        return candidate.X >= Edge(data.BorderCenterX - half)
+            && candidate.X < Edge(data.BorderCenterX + half)
+            && candidate.Z >= Edge(data.BorderCenterZ - half)
+            && candidate.Z < Edge(data.BorderCenterZ + half);
     }
+
+    private static double Edge(double edge) => Math.Clamp(edge, -LargestWorldSize, LargestWorldSize);
 
     // Vanilla's BlockUtil.packDifferenceInPosition with the egg's radii: each offset shifted by its radius into a byte,
     // x in the third byte, y in the second, z in the first. Clients unpack it to draw the trail.

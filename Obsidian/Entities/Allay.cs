@@ -137,14 +137,19 @@ public sealed partial class Allay : PathfinderMob
         this.MemoryStore.Peek(VanillaMemories.LikedPlayer) is Guid liked && uuid == liked;
 
     /// <summary>Whether a stack is one it fetches: its held item, with the same potion, that it has room for.</summary>
-    internal bool WantsToPickUp(ItemStack stack)
+    internal bool WantsToPickUp(ItemStack stack) => this.RoomToPickUp(stack) > 0;
+
+    // How many of a stack it would take, or none of one it doesn't want. One call compares the stacks once, and a
+    // component a plugin wrote can take part in that.
+    private int RoomToPickUp(ItemStack stack)
     {
         var held = GetEquipment(EquipmentSlot.MainHand);
         return !held.IsAir
             && Level.LevelData.GetBooleanRule("mob_griefing")
             && held.Holder.Id == stack.Holder.Id
             && SamePotion(held, stack)
-            && RoomFor(stack) > 0;
+            ? RoomFor(stack)
+            : 0;
     }
 
     private static bool SamePotion(ItemStack first, ItemStack second) => Equals(
@@ -232,7 +237,8 @@ public sealed partial class Allay : PathfinderMob
     private bool IsStillIn(ILevel level) => Alive
         && !IsRemoved
         && ReferenceEquals(Level, level)
-        && ReferenceEquals(level.FindEntity(Uuid), this);
+        && level is AbstractLevel resident
+        && ReferenceEquals(resident.FindEntity(Uuid), this);
 
     private async ValueTask PickUpCarriedAsync()
     {
@@ -249,11 +255,12 @@ public sealed partial class Allay : PathfinderMob
         foreach (var item in touched)
         {
             var stack = item.Item;
-            if (!WantsToPickUp(stack))
+            var room = this.RoomToPickUp(stack);
+            if (room <= 0)
                 continue;
 
             // Component copies can call plugins. Prepare the stack before the take locks the item.
-            var transfer = new ItemStack(stack, RoomFor(stack));
+            var transfer = new ItemStack(stack, room);
             if (!this.IsStillIn(level))
                 return;
             if (item.TryTake(level, stack, transfer) is not { } taken)

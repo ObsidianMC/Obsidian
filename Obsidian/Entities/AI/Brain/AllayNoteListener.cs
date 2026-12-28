@@ -82,9 +82,12 @@ internal sealed class AllayNoteListener
 
         var resumed = resuming && ResumeParticle(allay, level, note, remaining);
 
-        // Offers leave a note in flight alone, so it's still the one read above.
+        // Offers leave a note in flight alone. A load in between replaces it, and that note keeps its own count.
         lock (this.stateLock)
         {
+            if (this.InFlight != note || this.RemainingTicks != remaining)
+                return;
+
             if (resumed)
                 this.ReloadVibrationParticle = false;
 

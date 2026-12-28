@@ -56,6 +56,9 @@ What the replay can't show, because of how it or the capture works:
   drew too much, too little or in another order.
 - **How a sound is sent.** A sound at a position and a sound that follows an entity give the same row. The rows hold the
   sound's name, volume, pitch and seed, but not its category, the entity it comes from or its position.
+- **When a queued packet goes out.** The allay's sounds and pickups are queued and sent together later in the tick. The
+  replay's recorder takes each packet as it's queued, so the order it compares is the order they were made in. On a
+  live server a packet sent at once reaches a client ahead of the queued ones, and the replay wouldn't show that.
 - **What the client is told.** The entity data for dancing and being able to duplicate isn't compared as packets, and
   neither is an entity's spawn packet, so a wrong starting velocity would pass. A particle's type, position, spread and
   count are compared, but not its speed, where a note's particle is heading or how long it takes.
@@ -105,10 +108,11 @@ These follow vanilla's rules as we read them, but no capture shows whether they 
 - the throw sound of a silent allay, which is still heard;
 - the parent's duplication cooldown, which starts even if its duplicate then fails to spawn;
 - the `duplicates_allays` item tag, which decides what makes a dancing allay duplicate, not a fixed amethyst shard;
-- not going after a wanted item outside the world border;
+- not going after a wanted item outside the world border, whose edges stop at the largest world size (29,999,984);
 - a jukebox's hearing range, measured between the jukebox's block and the block the allay's eye position is in;
 - a dropped item whose move is rejected, which still ages;
-- a note played while the allay ticks on another thread, which is heard as if the two had taken turns.
+- a note played while the allay ticks on another thread, which is heard as if the two had taken turns;
+- the throw sound's place among the allay's other sounds in one tick.
 
 One thing looks like a bug but is vanilla's own behaviour. An allay reloaded with no note on its way sends the vibration
 particle of its next note twice. Loading sets a flag to send the particle again, and vanilla's `VibrationSystem.Ticker`
@@ -130,7 +134,8 @@ vanilla's are missing:
 - `ObsidianThrowCooldown`, up to 60 ticks;
 - `ObsidianNoteBlock` and `ObsidianNoteBlockTicks`, up to 600 ticks. The block is taken to be in the allay's dimension.
 
-They are no longer written. No test loads such a save.
+They are no longer written, and a loaded allay's next save has none of them. `AllayLegacySave` loads such a save,
+clears what it held and checks that it stays cleared after a save and reload.
 
 ## Plugins
 
