@@ -50,7 +50,8 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         "tempt_then_panic",
         "tongue_unreachable_then_retry",
         "preferred_jump_uses_lily_pad",
-        "preferred_jump_exhausts_fallback"
+        "preferred_jump_exhausts_fallback",
+        "shore_water_sensor_and_swim"
     ];
 
     private static readonly Exclusion DeadTarget = new("dead target", "docs/known-gaps/axolotls.md");
@@ -959,6 +960,22 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             foreach (var fill in fills.EnumerateArray())
             {
                 Fill(world, fill);
+            }
+        }
+
+        // Sky light as vanilla's engine leaves it straight down a column: full until a block absorbs some, as water
+        // does by one level a block.
+        for (var x = -24; x <= 24; x++)
+        {
+            for (var z = -24; z <= 24; z++)
+            {
+                var chunk = world.GetLoadedChunk(x >> 4, z >> 4)!;
+                var light = 15;
+                for (var y = 90; y >= 56; y--)
+                {
+                    light = Math.Max(0, light - chunk.GetBlock(x, y, z).LightBlock());
+                    chunk.SetLightLevel(x, y, z, LightType.Sky, light);
+                }
             }
         }
 
