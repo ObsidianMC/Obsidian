@@ -32,6 +32,14 @@ public sealed partial class Hoglin : FarmAnimal
     private const float BabyHeight = 0.85f;
     private const float BabyEyeHeight = 0.625f;
 
+    // Vanilla's Hoglin.CONVERSION_TIME: how long a hoglin stands where piglins zombify before it turns.
+    private const int ConversionTicks = 300;
+
+    private const int ConversionNauseaTicks = 200;
+
+    // What the weapon it held as its tick began adds to its hits.
+    private float weaponDamage;
+
     // Vanilla's HoglinAi.isPosNearNearestRepellent: how near the remembered repellent a hoglin won't walk.
     private const int RepellentDistance = 8;
 
@@ -60,6 +68,9 @@ public sealed partial class Hoglin : FarmAnimal
     /// </summary>
     internal int AttackAnimationTicks { get; private set; }
 
+    // Vanilla applies a held item's modifiers as a living entity ticks (LivingEntity.detectEquipmentUpdates).
+    protected internal override float AttackDamage => base.AttackDamage + weaponDamage;
+
     // Vanilla's Hoglin.getDefaultDimensions: a baby has its own size, which the scale attribute scales.
     public override EntityDimension Dimension
     {
@@ -83,8 +94,10 @@ public sealed partial class Hoglin : FarmAnimal
     // Vanilla's Hoglin.getAmbientSound: the sound of what its brain is doing.
     protected internal override string? AmbientSound => $"minecraft:entity.hoglin.{HoglinAi.SoundKind(this)}";
 
-    internal bool IsConverting => !IsImmuneToZombification &&
-        !Level.PiglinsSafe((Vector)Position.Floor());
+    /// <summary>Vanilla's <c>isConverting</c>: whether where it stands is turning it into a zoglin.</summary>
+    internal bool IsConverting => !IsImmuneToZombification
+        && AiEnabled
+        && !Level.PiglinsSafe((Vector)Position.Floor());
 
     // Vanilla's hoglin has no goals: its brain runs it.
     protected override void ConfigureAi(IAiBuilder ai)
@@ -94,7 +107,28 @@ public sealed partial class Hoglin : FarmAnimal
         Brain = HoglinAi.CreateBrain(this);
     }
 
-    private protected override void UpdateBrainActivity(MobBrain brain) => HoglinAi.UpdateActivity(this, brain);
+    private protected override void OnTickStarted() =>
+        weaponDamage = GetWeaponDamage(GetEquipment(EquipmentSlot.MainHand));
+
+    // Vanilla's Hoglin.customServerAiStep: the activity after the brain, then the zombification, which a hoglin without
+    // AI doesn't count.
+    private protected override void UpdateBrainActivity(MobBrain brain)
+    {
+        HoglinAi.UpdateActivity(this, brain);
+
+        if (!IsConverting)
+            TimeInOverworld = 0;
+        else if (++TimeInOverworld > ConversionTicks)
+            brain.Defer(ZombifyAsync);
+    }
+
+    private async ValueTask ZombifyAsync()
+    {
+        PlayMobSound("converted_to_zombified");
+        var converted = await ConvertToAsync(EntityType.Zoglin, keepHealth: false, handsOver: true);
+        if (converted is Zoglin zoglin)
+            zoglin.AddPotionEffect((int)PotionEffect.Nausea - 1, ConversionNauseaTicks);
+    }
 
     private protected override void AgeBoundaryReached() => TryUpdateAttribute(
         "minecraft:generic.attack_damage",
@@ -137,27 +171,13 @@ public sealed partial class Hoglin : FarmAnimal
             MobBitMask |= MobBitmask.LeftHanded;
     }
 
-    protected override async ValueTask TickMobAsync()
+    protected override ValueTask TickMobAsync()
     {
         // Vanilla's Hoglin.aiStep counts the animation down before the AI, so a hit in this tick leaves it whole.
         if (AttackAnimationTicks > 0)
             AttackAnimationTicks--;
 
-        await base.TickMobAsync();
-        if (MobBitMask.HasFlag(MobBitmask.NoAi))
-            return;
-        if (!IsConverting)
-        {
-            TimeInOverworld = 0;
-            return;
-        }
-        if (++TimeInOverworld > 300)
-        {
-            PlayMobSound("converted_to_zombified");
-            if (await ConvertToAsync(EntityType.Zoglin) is not Zoglin zoglin)
-                return;
-            zoglin.AddPotionEffect((int)PotionEffect.Nausea - 1, 200);
-        }
+        return base.TickMobAsync();
     }
 
     // Vanilla's Animal.actuallyHurt: a hit ends its love.

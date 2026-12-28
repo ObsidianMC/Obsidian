@@ -120,6 +120,14 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
     // that it came from where vanilla's did.
     private static readonly Exclusion SoundPackets = new("mob sounds sent from the mob, not its position", GapPage);
 
+    // Vanilla's navigation has no speed until its first path; Obsidian's starts at 1 for the zombie.
+    private static readonly Exclusion UnusedNavigationSpeed =
+        new("the navigation speed of a zombie that never had a path", GapPage);
+
+    // Vanilla moves a converted mob once more after it's discarded; Obsidian ends its tick there.
+    private static readonly Exclusion DiscardedLastMove =
+        new("the move a converted hoglin makes after it's discarded", GapPage);
+
     private static readonly Exclusion[] Exclusions =
     [
         StepSounds,
@@ -129,7 +137,9 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
         PlayerPush,
         CooldownTail,
         PiglinSpawn,
-        SoundPackets
+        SoundPackets,
+        UnusedNavigationSpeed,
+        DiscardedLastMove
     ];
 
     [Fact]
@@ -496,6 +506,7 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
             if (mob is Piglin)
                 DropPiglinSpawn(expected, actual);
 
+            DropUnusedNavigationSpeed(expected["spawnState"]!, actual["spawnState"]!, mob);
             this.Report.Compare("spawn", expected, actual, field);
         }
 
@@ -566,6 +577,8 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
             DropCooldownTail(expected);
             this.DropPushedMotion(expected, actual);
             this.DropPiglinSpawnState(expected, actual);
+            this.DropUnusedNavigationSpeeds(expected, actual);
+            this.DropDiscardedLastMove(expected, actual);
             this.Report.Compare($"tick {tick}", expected, actual, string.Empty);
         }
 

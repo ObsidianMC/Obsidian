@@ -28,6 +28,12 @@ public sealed partial class HoglinBrainReplay
 {
     private sealed record SeededActor(Mob Mob, TickRandom Random, List<Gate> Gates, string? Identity = null);
 
+    // The capture's zombie spawn draws omit the Halloween head roll.
+    private sealed class OrdinarySpawnDate : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2026, 7, 1, 12, 0, 0, TimeSpan.Zero);
+    }
+
     private sealed partial class ScenarioRun
     {
         private readonly List<SeededActor> actors = [];
@@ -132,6 +138,17 @@ public sealed partial class HoglinBrainReplay
             }
         }
 
+        // A zombie Obsidian spawns by itself draws from its own random. The capture's, spawned as a command does, draws
+        // from the level's, which Obsidian's bare spawns do too.
+        private void FinalizeZombieSpawn(Mob zombie)
+        {
+            this.world.TimeProvider = new OrdinarySpawnDate();
+            zombie.InitializeAi(finalizeSpawn: false);
+            var companions = zombie.FinalizeBareSpawn(this.world, this.levelRandom);
+            Assert.Null(companions.Vehicle);
+            Assert.Null(companions.Passenger);
+        }
+
         private Mob SpawnMob(JsonElement spec, int id, TickRandom random)
         {
             var type = spec.GetProperty("mob").GetString() switch
@@ -152,6 +169,8 @@ public sealed partial class HoglinBrainReplay
             mob.LookControl.SnapHeadYaw(0);
             mob.MovementFlags |= MovementFlags.OnGround;
             mob.PersistenceRequired = !spec.TryGetProperty("persistent", out var persistent) || persistent.GetBoolean();
+            if (mob is Zombie)
+                this.FinalizeZombieSpawn(mob);
 
             Assert.True(this.world.TrySpawnEntity(mob));
             mob.AiEnabled = !spec.TryGetProperty("noAi", out var noAi) || !noAi.GetBoolean();

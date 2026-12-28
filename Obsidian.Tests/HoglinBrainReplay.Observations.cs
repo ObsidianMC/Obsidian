@@ -163,8 +163,8 @@ public sealed partial class HoglinBrainReplay
             return ObserveHoglin(hoglin);
 
         var row = ObserveBody(mob);
-        if (mob is Zoglin)
-            row["attackAnimation"] = Unobserved("Zoglin.AttackAnimationTicks");
+        if (mob is Zoglin zoglin)
+            row["attackAnimation"] = zoglin.AttackAnimationTicks;
 
         return row;
     }
@@ -251,6 +251,10 @@ public sealed partial class HoglinBrainReplay
     {
         private bool playerTouched;
 
+        // The capture's rows of the zoglin as it's born and of the discarded hoglin after its last move.
+        private JsonNode? birth;
+        private JsonNode? lastMove;
+
         // The player tick count exclusion: leaves out vanilla's 0, and nothing else.
         private static void DropPlayerTickCount(JsonObject expected)
         {
@@ -299,6 +303,62 @@ public sealed partial class HoglinBrainReplay
                 Remove(actual["actors"]![index]!, PiglinSpawnState);
             }
         }
+
+        private void DropUnusedNavigationSpeeds(JsonObject expected, JsonObject actual)
+        {
+            var recorded = expected["actors"]!.AsArray();
+            var count = Math.Min(recorded.Count, this.actors.Count);
+            for (var index = 0; index < count; index++)
+            {
+                DropUnusedNavigationSpeed(recorded[index]!, actual["actors"]![index]!, this.actors[index].Mob);
+            }
+        }
+
+        private static void DropUnusedNavigationSpeed(JsonNode expected, JsonNode actual, Mob mob)
+        {
+            var isUnused = mob is Zombie
+                && mob.NavigationBackend.CurrentPath is null
+                && expected["navigationSpeed"]!.GetValue<double>() == 0
+                && mob.NavigationBackend.Speed == 1;
+            if (!isUnused)
+                return;
+
+            Remove(expected, ["navigationSpeed"]);
+            Remove(actual, ["navigationSpeed"]);
+        }
+
+        // Leaves out the discarded hoglin's position and motion while vanilla's stays where one more move took it and
+        // Obsidian's where its zoglin was born.
+        private void DropDiscardedLastMove(JsonObject expected, JsonObject actual)
+        {
+            if (expected["conversion"]?["state"] is JsonNode born)
+            {
+                this.birth = born.DeepClone();
+                this.lastMove = expected["hoglin"]!.DeepClone();
+            }
+
+            if (!this.hoglin.IsRemoved || this.birth is null || this.lastMove is null)
+                return;
+
+            var isLastMove = MovesAlike(expected, this.lastMove)
+                && MovesAlike(expected["hoglin"]!, this.lastMove)
+                && MovesAlike(actual, this.birth)
+                && MovesAlike(actual["hoglin"]!, this.birth);
+            if (!isLastMove)
+                return;
+
+            foreach (var row in (JsonNode[])[expected, expected["hoglin"]!, actual, actual["hoglin"]!])
+            {
+                Remove(row, ["position", "motion"]);
+            }
+        }
+
+        private static bool MovesAlike(JsonNode row, JsonNode other) =>
+            Numbers(row["position"]!).SequenceEqual(Numbers(other["position"]!))
+            && Numbers(row["motion"]!).SequenceEqual(Numbers(other["motion"]!));
+
+        private static IEnumerable<double> Numbers(JsonNode vector) =>
+            vector.AsArray().Select(value => value!.GetValue<double>());
 
         private static void Remove(JsonNode row, string[] fields)
         {
