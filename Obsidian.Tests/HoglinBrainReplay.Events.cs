@@ -36,9 +36,9 @@ public sealed partial class HoglinBrainReplay
             this.listener = this.player.Position;
         }
 
-        // The sound packet exclusion: a mob's sound as one at the spot it began the action or mob step at, in the eighths of a block
-        // a positioned sound's packet holds. A sound of an entity that isn't in the tick list keeps its ID, which no
-        // capture holds.
+        // The sound packet exclusion: a mob's sound as one at the spot it began the action or mob step at, in the
+        // eighths of a block a positioned sound's packet holds. A sound of an entity that isn't in the tick list keeps
+        // its ID, which no capture holds.
         private static JsonObject MobSoundOrigin(SoundEntityPacket sound, Dictionary<int, VectorD> heardFrom)
         {
             var row = new JsonObject { ["category"] = sound.Category.ToString().ToLowerInvariant() };
