@@ -114,7 +114,7 @@ internal static class LongJumpFlight
     private static bool ClearTransition(Mob mob, EntityDimension dimensions, VectorD from, VectorD to)
     {
         var segment = to - from;
-        var size = Math.Min(dimensions.Width, dimensions.Height);
+        var size = (double)Math.Min(dimensions.Width, dimensions.Height);
         var steps = (int)Math.Ceiling(segment.Magnitude / size);
         var stride = segment.Normalize() * (0.9f * size);
         var point = from;
