@@ -29,7 +29,8 @@ internal static class HomeBehaviors
 
     /// <summary>
     /// Vanilla's <c>StrollAroundPoi</c> for the home: less than <paramref name="maxDistance"/> blocks from it, walks to
-    /// a random land position near the mob, or drops its walk when there's none. Its search draws from the mob's random.
+    /// a random land position near the mob, or drops its walk when there's none. Its search draws from the mob's
+    /// random.
     /// </summary>
     public static OneShotBehavior StrollAroundHome(float speed, int maxDistance) => NearHome(
         "stroll_around_home",
@@ -51,8 +52,11 @@ internal static class HomeBehaviors
             [(VanillaMemories.WalkTarget, MemoryState.Registered), (VanillaMemories.Home, MemoryState.Present)],
             context =>
             {
-                if (context.Mob is not PathfinderMob mob || !context.Memories.TryGet(VanillaMemories.Home, out var home))
+                if (context.Mob is not PathfinderMob mob
+                    || !context.Memories.TryGet(VanillaMemories.Home, out var home))
+                {
                     return false;
+                }
 
                 var center = (VectorD)home.Pos + 0.5;
                 var isNear = (center - mob.Position).MagnitudeSquared() < (double)maxDistance * maxDistance;

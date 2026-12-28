@@ -95,7 +95,9 @@ internal static class SocialBehaviors
             var mob = context.Mob;
             context.Memories.TryGet(VanillaMemories.VisibleMobs, out var visible);
             var closest = visible!.FindClosest(entity =>
-                accepts(entity) && IsWithin(mob, entity, maxDistance) && !mob.Passengers.Any(passenger => ReferenceEquals(passenger, entity)));
+                accepts(entity)
+                && IsWithin(mob, entity, maxDistance)
+                && !mob.Passengers.Any(passenger => ReferenceEquals(passenger, entity)));
             if (closest is null)
                 return false;
 

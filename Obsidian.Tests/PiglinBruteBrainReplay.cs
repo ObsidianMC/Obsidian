@@ -517,7 +517,8 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             row["nextLevel"] = this.levelRandom.Peek();
             row["soundRandomDraws"] = new JsonArray([.. this.soundRandom.Draws
                 .Select(draw => (JsonNode)new JsonArray(draw.Bits, draw.Value))]);
-            row["gates"] = new JsonArray([.. this.gates.Select(gate => (JsonNode)ObserveGate(this.brute.Brain!, gate))]);
+            row["gates"] = new JsonArray([.. this.gates
+                .Select(gate => (JsonNode)ObserveGate(this.brute.Brain!, gate))]);
         }
 
         // The sounds and entity events the player received this tick, less the sounds the sound range exclusion names.

@@ -8,7 +8,8 @@ using Obsidian.WorldData;
 namespace Obsidian.Entities;
 
 /// <summary>
-/// A piglin brute, run by vanilla's brain (<see cref="PiglinBruteAi"/>) rather than goals; plugin goals still run on it.
+/// A piglin brute, run by vanilla's brain (<see cref="PiglinBruteAi"/>) rather than goals; plugin goals still run
+/// on it.
 /// </summary>
 [MinecraftEntity("minecraft:piglin_brute")]
 public sealed partial class PiglinBrute : PathfinderMob

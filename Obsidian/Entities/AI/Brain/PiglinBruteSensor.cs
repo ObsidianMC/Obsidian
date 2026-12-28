@@ -14,7 +14,8 @@ internal sealed class PiglinBruteSensor() : VanillaSensor("minecraft:piglin_brut
         memories.TryGet(VanillaMemories.VisibleMobs, out var visible);
         memories.TryGet(VanillaMemories.Mobs, out var nearby);
 
-        var nemesis = visible?.FindClosest(entity => entity.Type is EntityType.WitherSkeleton or EntityType.Wither) as IMob;
+        var nemesis = visible?.FindClosest(entity =>
+            entity.Type is EntityType.WitherSkeleton or EntityType.Wither) as IMob;
         var adults = (nearby ?? [])
             .Where(entity => entity is PiglinBrute or Piglin { IsBaby: false })
             .Cast<IMob>()
