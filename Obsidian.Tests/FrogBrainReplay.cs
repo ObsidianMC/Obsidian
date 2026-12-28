@@ -48,6 +48,8 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         "spawn_temperate",
         "idle_land_wander_and_croak",
         "tempt_then_panic",
+        "tongue_reach_slime",
+        "tongue_magma_and_survivor",
         "tongue_unreachable_then_retry"
     ];
 

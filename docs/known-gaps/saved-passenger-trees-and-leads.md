@@ -9,6 +9,8 @@ reload; a vanilla save's nested `Passengers` list is kept as saved but its passe
 a mob, fence knots (a knot-tied `leash` field is kept untouched) and the lead's elastic pull and snapping distance are
 not modelled.
 
+- Leads from `Mob.DropItem` spawn 0.5 blocks above the mob. Vanilla's detach and unresolved-holder drops spawn at its feet.
+
 **Where to start:** save passengers nested in their root vehicle's `Passengers` list like vanilla's
 `saveAsPassenger`, skipping them at the top level, and spawn and seat them when the root loads. Leads next need the
 lead item's use on mobs and fences, the knot entity and `Leashable`'s distance checks.
