@@ -697,7 +697,7 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
     // The inputs the captured cases outside Cases use, which the replay doesn't set up yet.
     private static void RequireSupportedInputs(JsonElement input)
     {
-        string[] unsupported = 
+        string[] unsupported =
         [
             "fills",
             "actors",
