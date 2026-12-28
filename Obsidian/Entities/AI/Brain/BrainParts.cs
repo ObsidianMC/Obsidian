@@ -82,6 +82,8 @@ internal abstract class BrainSensor(int interval)
 
     public int Interval { get; } = interval;
 
+    internal long TicksUntilScan => this.untilScan;
+
     /// <summary>
     /// The memories the brain registers for the sensor.
     /// </summary>

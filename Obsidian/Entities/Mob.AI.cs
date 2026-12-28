@@ -1819,7 +1819,7 @@ public partial class Mob : IMob
         return visible;
     }
 
-    internal bool IsValidTarget(IEntity entity) => entity.Level == Level && entity.Health > 0 &&
+    internal virtual bool IsValidTarget(IEntity entity) => entity.Level == Level && entity.Health > 0 &&
         !ReferenceEquals(entity, this) && (entity is not Mob other || !other.IsRemoved && other.CanBeSeenAsEnemy) &&
         (entity is not IPlayer player || player.GameMode is not GameMode.Creative and not GameMode.Spectator);
 
