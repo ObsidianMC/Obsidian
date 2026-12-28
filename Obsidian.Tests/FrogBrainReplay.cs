@@ -50,7 +50,8 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         "tempt_then_panic",
         "tongue_unreachable_then_retry",
         "preferred_jump_uses_lily_pad",
-        "preferred_jump_exhausts_fallback"
+        "preferred_jump_exhausts_fallback",
+        "feed_mate_and_become_pregnant"
     ];
 
     private static readonly Exclusion DeadTarget = new("dead target", "docs/known-gaps/axolotls.md");

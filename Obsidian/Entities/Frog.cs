@@ -4,6 +4,7 @@ using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
+using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
@@ -152,11 +153,51 @@ public sealed partial class Frog : FarmAnimal, ILongJumpMob
 
     private protected override void UpdateBrainActivity(MobBrain brain) => FrogAi.UpdateActivity(brain);
 
-    // Mating leaves the frog pregnant; its young come from the spawn it lays.
-    protected override IEntity CreateOffspring(Animal mate)
+    // Mating leaves the frog that started it pregnant; its young come from the spawn it lays.
+    internal override void SpawnChildFromBreeding(Animal mate)
     {
+        FinishBreeding(mate);
         MemoryStore.Set(VanillaMemories.IsPregnant, new MemoryFlag());
-        return this;
+    }
+
+    // Vanilla drops breeding experience as one orb of the whole value, without splitting it.
+    private protected override void DropBreedingExperience(int value)
+    {
+        if (Level is not AbstractLevel level)
+            return;
+
+        var orb = new ExperienceOrb
+        {
+            Level = level,
+            EntityId = Server.GetNextEntityId(),
+            Position = Position,
+            Value = value
+        };
+        level.TrySpawnEntity(orb);
+    }
+
+    private protected override void PlayEatingSound() =>
+        PlayLevelSound("minecraft:entity.frog.eat", SoundCategory.Neutral, volume: 2);
+
+    /// <summary>
+    /// Plays a sound that follows the frog through its level, as vanilla's eating and laying sounds do: in the given
+    /// category, and even from a silent frog.
+    /// </summary>
+    internal void PlayLevelSound(string sound, SoundCategory category, float volume = 1)
+    {
+        if (Level is not AbstractLevel level)
+            return;
+
+        var packet = new SoundEntityPacket
+        {
+            EntityId = EntityId,
+            SoundLocation = sound,
+            Category = category,
+            Volume = volume,
+            Pitch = 1,
+            Seed = level.NextSoundSeed()
+        };
+        level.PacketBroadcaster.QueuePacketToLevelInRange(level, Position, packet);
     }
 
     protected override VectorD Travel()
