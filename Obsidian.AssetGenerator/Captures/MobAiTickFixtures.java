@@ -369,6 +369,9 @@ public final class MobAiTickFixtures {
     /** Records every underlying LCG draw, including rejection/gaussian/compound calls, without adding draws. */
     private static final class TickRandom extends LegacyRandomSource {
         JsonArray draws = new JsonArray();
+        String frogGateActivity;
+        net.minecraft.world.entity.ai.behavior.ShufflingList<?> frogGateChildren;
+        java.util.List<?> initialFrogGateOrder;
 
         TickRandom(long seed) {
             super(seed);
@@ -1421,10 +1424,7 @@ public final class MobAiTickFixtures {
                 }
                 var gateRows = new JsonArray();
                 for (var gate : gates) {
-                    var gateRow = new JsonObject();
-                    gateRow.add("draws", gate.draws);
-                    gateRow.addProperty("next", gate.peek());
-                    gateRows.add(gateRow);
+                    gateRows.add(observeGate(gate));
                 }
                 row.add("gates", gateRows);
                 row.add("soundRandomDraws", soundRandom.draws);
@@ -1731,17 +1731,59 @@ public final class MobAiTickFixtures {
             var byPriority = (Map<Integer, Map<net.minecraft.world.entity.schedule.Activity, java.util.Set<?>>>)get(
                 mob.getBrain(), "availableBehaviorsByPriority");
             for (var activities : byPriority.values()) {
-                for (var behaviors : activities.values()) {
-                    for (var behavior : behaviors) {
+                for (var activity : activities.entrySet()) {
+                    for (var behavior : activity.getValue()) {
                         if (behavior instanceof GateBehavior<?> gate) {
-                            var gateRandom = new TickRandom(seed + randoms.size());
-                            set(get(gate, "behaviors"), "random", gateRandom);
+                            var children = get(gate, "behaviors");
+                            TickRandom gateRandom;
+                            if (mob instanceof Frog) {
+                                var activityName = activity.getKey().getName();
+                                var offset = switch (activityName) {
+                                    case "idle" -> 0;
+                                    case "lay_spawn" -> 1;
+                                    case "swim" -> 2;
+                                    default -> throw new IllegalArgumentException("Unknown frog gate " + activityName);
+                                };
+                                gateRandom = new TickRandom(seed + offset);
+                                gateRandom.frogGateActivity = activityName;
+                                gateRandom.frogGateChildren =
+                                    (net.minecraft.world.entity.ai.behavior.ShufflingList<?>)children;
+                                gateRandom.initialFrogGateOrder = gateRandom.frogGateChildren.stream().toList();
+                            } else {
+                                gateRandom = new TickRandom(seed + randoms.size());
+                            }
+                            set(children, "random", gateRandom);
                             randoms.add(gateRandom);
                         }
                     }
                 }
             }
+            if (mob instanceof Frog) {
+                randoms.sort(java.util.Comparator.comparing(gate -> gate.frogGateActivity));
+            }
             return randoms;
+        }
+
+        private static JsonObject observeGate(TickRandom gate) {
+            var row = new JsonObject();
+            row.add("draws", gate.draws);
+            row.addProperty("next", gate.peek());
+            if (gate.frogGateActivity != null) {
+                var order = new JsonArray();
+                var running = new JsonArray();
+                for (var child : gate.frogGateChildren) {
+                    var index = gate.initialFrogGateOrder.indexOf(child);
+                    order.add(index);
+                    var behavior = (net.minecraft.world.entity.ai.behavior.BehaviorControl<?>)child;
+                    if (behavior.getStatus() == Behavior.Status.RUNNING) {
+                        running.add(index);
+                    }
+                }
+                row.addProperty("activity", gate.frogGateActivity);
+                row.add("order", order);
+                row.add("running", running);
+            }
+            return row;
         }
 
         // ServerLevel.tick's entity loop, over the mobs in the order they joined the level (as its tick list holds
