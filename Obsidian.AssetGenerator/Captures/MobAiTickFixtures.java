@@ -1344,6 +1344,10 @@ public final class MobAiTickFixtures {
                     }
                     if (frogScenario && spec.has("size") && actor instanceof AbstractCubeMob cube) {
                         cube.setSize(spec.get("size").getAsInt(), true);
+                        if (spec.has("maxHealth")) {
+                            cube.getAttribute(Attributes.MAX_HEALTH).setBaseValue(spec.get("maxHealth").getAsDouble());
+                            cube.setHealth(cube.getMaxHealth());
+                        }
                     }
                     var actorGates = seedGates(actor, spec.get("gateSeed").getAsLong());
                     actors.add(actor);
@@ -2489,6 +2493,7 @@ public final class MobAiTickFixtures {
             row.addProperty("nextRandom", random.peek());
             if (actor instanceof AbstractCubeMob cube) {
                 row.addProperty("size", cube.getSize());
+                row.addProperty("maxHealth", cube.getMaxHealth());
             }
             if (actor instanceof Frog frog) {
                 row.add("frog", observeFrog(frog));
