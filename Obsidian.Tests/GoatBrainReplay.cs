@@ -36,11 +36,6 @@ namespace Obsidian.Tests;
 /// <summary>Replays the native goat captures through the server's spawn, tick and persistence paths.</summary>
 public sealed class GoatBrainReplay(ITestOutputHelper output)
 {
-    private static readonly HashSet<string> NotYetReplayed = new(StringComparer.Ordinal)
-    {
-        "goat_panic_during_ram_preparation",
-    };
-
     private sealed record Exclusion(string Name, string Gap);
 
     private static readonly Exclusion StepSounds = new("movement step sounds", "docs/known-gaps/mob-step-sounds.md");
@@ -82,14 +77,10 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
         var names = scenarios.Select(scenario => scenario.GetProperty("name").GetString()!).ToArray();
         Assert.NotEmpty(names);
         Assert.Equal(names.Length, names.Distinct(StringComparer.Ordinal).Count());
-        Assert.Empty(NotYetReplayed.Except(names));
 
         var differing = new List<string>();
         foreach (var (scenario, name) in scenarios.Zip(names))
         {
-            if (NotYetReplayed.Contains(name))
-                continue;
-
             var differences = new List<string>();
             try
             {
