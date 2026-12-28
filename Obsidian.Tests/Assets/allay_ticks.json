@@ -48197,6 +48197,7 @@
           "pickups": [],
           "allayPackets": [],
           "broadcastOrder": [
+            "event:18",
             "sound:minecraft:block.amethyst_block.chime"
           ],
           "allayBirths": [
@@ -48719,7 +48720,12 @@
             }
           ],
           "born": [],
-          "events": [],
+          "events": [
+            [
+              2000,
+              18
+            ]
+          ],
           "playerPosition": [
             0.5,
             61.0,

@@ -2266,6 +2266,7 @@ public final class MobAiTickFixtures {
                     var sender = player.connection.chunkSender;
                     sender.sendNextChunks(player);
                     sender.onChunkBatchReceivedByClient(9.0F);
+                    level.getChunkSource().move(player);
                 }
 
                 ordered.removeIf(Entity::isRemoved);
