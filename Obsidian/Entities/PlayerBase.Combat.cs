@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Obsidian.API.Inventory;
 using Obsidian.API.Inventory.DataComponents;
 using Obsidian.API.Events;
@@ -348,13 +349,43 @@ public partial class PlayerBase
 
         await this.WindowSnapshots.SendChangeAsync(this, state, updates);
         if (broke)
-            this.Statistics.Increment(brokenIdentifier, type: "minecraft:broken");
+            this.PublishBrokenItem(slot, brokenIdentifier);
+    }
 
-        if (broke)
+    /// <summary>
+    /// Sends a slot whose item an interaction already wore, and the break of an item it broke. Call it holding no
+    /// lock: it reads the open window, which can be a plugin's. A window that throws loses only its own update.
+    /// </summary>
+    internal async ValueTask PublishInteractionToolWearAsync(int slot, string? brokenIdentifier)
+    {
+        try
         {
-            PacketBroadcaster.QueuePacketToLevel(Level, new EntityEventPacket
-            { EntityId = EntityId, Event = (byte)(slot switch { 5 => 49, 6 => 50, 7 => 51, 8 => 52, 45 => 48, _ => 47 }) });
+            // The state comes first, so that a change made while the slot is read leaves it behind, and isn't
+            // overwritten on the client (see ClickWindowState).
+            var state = ClickWindowState.Of(this);
+            List<ClientboundPacket> updates = [];
+            this.CaptureInventorySlot(slot, updates);
+            await this.WindowSnapshots.SendChangeAsync(this, state, updates);
         }
+        catch (Exception exception)
+        {
+            this.Logger.LogWarning(exception, "Could not show a worn item in the open window");
+            await this.SyncInventorySlotAsync(slot);
+        }
+
+        if (brokenIdentifier is not null)
+            this.PublishBrokenItem(slot, brokenIdentifier);
+    }
+
+    private void PublishBrokenItem(int slot, string brokenIdentifier)
+    {
+        this.Statistics.Increment(brokenIdentifier, type: "minecraft:broken");
+        var breakEvent = slot switch { 5 => 49, 6 => 50, 7 => 51, 8 => 52, 45 => 48, _ => 47 };
+        PacketBroadcaster.QueuePacketToLevel(Level, new EntityEventPacket
+        {
+            EntityId = EntityId,
+            Event = (byte)breakEvent,
+        });
     }
 
     internal ValueTask SyncInventorySlotAsync(int slot) => this.QueuePacketAsync(new ContainerSetSlotPacket

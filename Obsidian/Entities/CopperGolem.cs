@@ -1,9 +1,12 @@
+using Microsoft.Extensions.Logging;
 using Obsidian.API.AI;
-using Obsidian.API.BlockEntities;
+using Obsidian.API.Blocks;
+using Obsidian.Entities.AI.Brain;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
+using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
@@ -13,6 +16,9 @@ public sealed partial class CopperGolem : PathfinderMob
 {
     // Vanilla's AbstractGolem.getAmbientSound: no ambient sound.
     protected internal override string? AmbientSound => null;
+
+    // Vanilla's EntityTypes.COPPER_GOLEM sets the eye height independently of the body dimensions.
+    internal override float EyeHeight => 0.8125f * AttributeScale;
 
     private static readonly string[] WeatherStates = ["unaffected", "exposed", "weathered", "oxidized"];
     private static readonly string[] StatueFacings = ["south", "west", "north", "east"];
@@ -26,14 +32,92 @@ public sealed partial class CopperGolem : PathfinderMob
         set => weather = Math.Clamp(value, 0, WeatherStates.Length - 1);
     }
     private long nextWeather = -1;
-    private IBlockEntity? destination;
-    private long searchAt;
     private int interactionState;
 
     // The bolt that last cleaned it, which cleans it only once however many ticks it strikes.
     private Guid lastLightningBolt;
 
-    public CopperGolem() => Type = EntityType.CopperGolem;
+    public CopperGolem()
+    {
+        Type = EntityType.CopperGolem;
+        // Vanilla's CopperGolem constructor sets these fire and damage pathfinding costs.
+        SetPathfindingMalus(PathType.FIRE_IN_NEIGHBOR, 16);
+        SetPathfindingMalus(PathType.DAMAGING_IN_NEIGHBOR, 16);
+        SetPathfindingMalus(PathType.FIRE, -1);
+    }
+
+    internal long WeatherDeadline
+    {
+        get => nextWeather;
+        set => nextWeather = value;
+    }
+
+    internal int InteractionState => interactionState;
+
+    internal Vector? OpenedChest { get; set; }
+
+    internal ItemStack Carried => GetEquipment(EquipmentSlot.MainHand);
+
+    internal void SetCarried(ItemStack item)
+    {
+        var changed = SetEquipmentAndReportChange(EquipmentSlot.MainHand, item);
+        EmitCarriedChange(item, changed);
+    }
+
+    internal void StoreCarriedTransfer(ItemStack item, bool pickedUp)
+    {
+        StoreEquipment(EquipmentSlot.MainHand, item);
+        if (pickedUp)
+            GuaranteeDrop(EquipmentSlot.MainHand);
+    }
+
+    internal void FinishCarriedTransfer(ItemStack item, bool changed)
+    {
+        var notify = changed && AiTick != 0;
+        FinishEquipmentChange(EquipmentSlot.MainHand, item, notify);
+        EmitCarriedChange(item, notify);
+    }
+
+    private void EmitCarriedChange(ItemStack item, bool changed)
+    {
+        if (changed && Level is AbstractLevel level)
+        {
+            // LivingEntity.onEquipItem chooses the event from the incoming stack's component.
+            var gameEvent = EquippableSlot(item) is null ? MobGameEvent.Unequip : MobGameEvent.Equip;
+            level.EmitGameEvent(gameEvent, Position, this);
+        }
+    }
+
+    internal void PlayGolemSound(string sound)
+    {
+        if (Silent || Level is not AbstractLevel level)
+            return;
+
+        PlaySoundAt(level, Position, sound, MobSoundCategory, EntityId);
+    }
+
+    private static void PlaySoundAt(
+        AbstractLevel level, VectorD position, string sound, SoundCategory category, params int[] excluded)
+    {
+        level.PacketBroadcaster.BroadcastToLevelInRange(level, position, new SoundPacket
+        {
+            SoundLocation = sound,
+            SoundPosition = new SoundPosition(position.X, position.Y, position.Z),
+            Category = category,
+            Volume = 1,
+            Pitch = 1,
+            Seed = level.NextSoundSeed(),
+        }, excluded);
+    }
+
+    internal void SetInteractionState(int state)
+    {
+        if (interactionState == state)
+            return;
+
+        interactionState = state;
+        SynchronizeMetadata();
+    }
 
     // Vanilla's CopperGolem.thunderHit: struck like anything living, and the first time a bolt strikes it, it loses a
     // stage of weathering and starts weathering afresh.
@@ -55,244 +139,144 @@ public sealed partial class CopperGolem : PathfinderMob
 
     protected override bool UsesAi => true;
     protected override bool CanDespawn => false;
-    // Vanilla's CopperGolemOxidationLevels: exposed golems sound like unaffected ones; weathered and oxidized ones have
-    // sounds of their own.
+    // Vanilla's CopperGolemOxidationLevels gives exposed golems unaffected sounds and the next stages their own.
     protected override string? SoundName => weather switch
     {
         2 => "copper_golem_weathered",
         3 => "copper_golem_oxidized",
         _ => "copper_golem"
     };
-    internal override float MovementSpeed => base.MovementSpeed * (1 - weather * 0.1f);
-
     protected override void FinalizeSpawn()
     {
         PersistenceRequired = true;
+        if (Level is not AbstractLevel level)
+            return;
+
+        PlayGolemSound("minecraft:entity.copper_golem.spawn");
+        var random = level.GrowthRandom;
+        (double FollowBonus, bool LeftHanded) draws;
+        lock (random)
+        {
+            draws = DrawMobSpawn(random);
+        }
+
+        ApplyMobSpawnDraws(draws);
     }
 
     protected override void ConfigureAi(IAiBuilder ai)
     {
-        ai.Goals.Add(1, "minecraft:copper_sort", new CopperSortGoal(this));
-        ai.Goals.Add(2, "minecraft:random_stroll", new RandomStrollGoal(this, 1));
-        ai.Goals.Add(3, "minecraft:look_at_player", new LookAtPlayerGoal(this, 6));
+        NavigationBackend.CanOpenDoors = false;
+        // Vanilla's CopperGolem constructor requires 48 blocks of navigation range.
+        NavigationBackend.RequiredPathLength = 48;
+        Brain = CopperGolemAi.CreateBrain(this);
+        // Vanilla's CopperGolem constructor draws the initial transport cooldown from [60, 100).
+        MemoryStore.Set(VanillaMemories.TransportItemsCooldownTicks, 60 + Random.Next(40));
     }
 
-    internal bool Sorting => destination != null;
+    private protected override void UpdateBrainActivity(MobBrain brain) => CopperGolemAi.UpdateActivity(brain);
 
-    protected override async ValueTask TickMobAsync()
+    private protected override void OnHurtAttempted(IEntity? attacker, float amount) => SetInteractionState(0);
+
+    public override async ValueTask TickAsync()
     {
-        TickWeathering();
-        if (MobBitMask.HasFlag(MobBitmask.NoAi))
+        await base.TickAsync();
+        if (IsRemoved || !Alive || Level is not AbstractLevel level)
             return;
 
-        if (CanBecomeStatue())
+        await TickWeatheringAsync(level);
+    }
+
+    private async ValueTask TickWeatheringAsync(AbstractLevel level)
+    {
+        if (nextWeather == -2)
+            return;
+
+        var now = Level.LevelData.GameTime;
+        if (nextWeather == -1)
         {
-            await BecomeStatueAsync();
+            nextWeather = now + WeatheringInterval(level);
             return;
         }
 
-        if (destination == null && AiTick >= searchAt && Level is AbstractLevel level)
-            FindDestination(level);
-
-        if (destination == null)
-            return;
-
-        var blockPosition = destination.BlockPosition;
-        var target = new VectorD(blockPosition.X + 0.5, blockPosition.Y, blockPosition.Z + 0.5);
-        if ((target - Position).MagnitudeSquared() > 4)
+        // The statue trial is only available to a golem that was oxidized when this update began.
+        if (weather == 3)
         {
-            WalkToDestination(target);
+            var position = (Vector)Position.Floor();
+            if (CanBecomeStatue(level, position))
+                await BecomeStatueAsync(level, position);
+
             return;
         }
 
-        var container = ReadContainer(destination);
-        if (container != null)
-            SortWith(container);
+        if (now < nextWeather)
+            return;
 
-        destination = null;
-        interactionState = 0;
-        searchAt = AiTick + 40;
+        weather++;
+        nextWeather = weather == 3 ? 0 : nextWeather + WeatheringInterval(level);
         SynchronizeMetadata();
     }
 
-    private void TickWeathering()
+    private static int WeatheringInterval(AbstractLevel level)
     {
-        if (nextWeather == -1 && Level is AbstractLevel level)
+        var random = level.GrowthRandom;
+        lock (random)
         {
-            nextWeather = Level.LevelData.GameTime + 504000 + level.GrowthRandom.NextInt(48001);
-            return;
-        }
-
-        if (nextWeather >= 0 && Level.LevelData.GameTime >= nextWeather)
-        {
-            nextWeather = Level.LevelData.GameTime + Random.Next(504000, 552001);
-            if (weather < 3)
-            {
-                weather++;
-                SynchronizeMetadata();
-            }
+            // Vanilla's CopperGolem.updateWeathering draws uniformly from 504000 through 552000 ticks.
+            return 504000 + random.NextInt(48001);
         }
     }
 
-    /// <summary>A fully oxidized, unwaxed golem standing in the open on solid ground turns into a statue.</summary>
-    private bool CanBecomeStatue()
+    private static bool CanBecomeStatue(AbstractLevel level, Vector position)
     {
-        var feet = (Vector)Position.Floor();
-        var below = (Vector)(Position - new VectorD(0, 0.1f, 0)).Floor();
-        return weather == 3
-            && nextWeather != -2
-            && MovementFlags.HasFlag(MovementFlags.OnGround)
-            && Terrain.GetBlock(feet)?.IsAir == true
-            && Terrain.GetBlock(below) is { IsLiquid: false, IsAir: false };
+        if (level.GetLoadedBlock(position)?.IsAir != true)
+            return false;
+
+        var random = level.GrowthRandom;
+        lock (random)
+        {
+            // Vanilla's CopperGolem.canTurnToStatue tests an inclusive 0.0058 chance.
+            return random.NextFloat() <= 0.0058f;
+        }
     }
 
-    private async ValueTask BecomeStatueAsync()
+    private async ValueTask BecomeStatueAsync(AbstractLevel level, Vector position)
     {
-        if (!GetEquipment(EquipmentSlot.MainHand).IsAir)
-            DropItem(GetEquipment(EquipmentSlot.MainHand));
-
         var quarter = ((int)Math.Floor(Yaw / 90 + 0.5) % 4 + 4) % 4;
         var facing = StatueFacings[quarter];
         var statue = BlocksRegistry.OxidizedCopperGolemStatue.WithProperty("facing", facing);
-        await Level.SetBlockAsync((Vector)Position.Floor(), statue, true);
+        string[] poses = ["standing", "sitting", "running", "star"];
+        statue = statue.WithProperty("copper_golem_pose", poses[Random.Next(poses.Length)]);
+        if (!await level.TrySetBlockAsync(position, statue, BlockUpdateFlags.All, state => state.IsAir)
+            || level.GetResidentBlockEntity(position) is not DataBlockEntity data
+            || data.Id != "minecraft:copper_golem_statue")
+        {
+            return;
+        }
+
+        if (CustomName is ChatMessage name)
+        {
+            var components = data.SnapshotTag<NbtCompound>("components") ?? new NbtCompound("components");
+            components.Set(name.TextToNbt("minecraft:custom_name"));
+            data.Set(components);
+            data.SetChanged();
+        }
+
+        DropPreservedEquipment();
         await RemoveAsync();
+        PlayGolemSound("minecraft:entity.copper_golem_become_statue");
+        DropLeash(level.LevelData.GetBooleanRule("entity_drops"));
     }
 
-    /// <summary>The nearest chest within 32 blocks the golem can take from or sort its held items into.</summary>
-    private void FindDestination(AbstractLevel level)
+    public override async ValueTask RemoveAsync()
     {
-        searchAt = AiTick + 100;
-        var origin = (Vector)Position.Floor();
-        var candidates = CollectBlockEntities(level, origin);
-        var held = GetEquipment(EquipmentSlot.MainHand);
-        destination = candidates
-            .Where(entity => Math.Abs(entity.BlockPosition.Y - origin.Y) <= 8
-                && DistanceSquaredTo(entity) <= 1024
-                && Suitable(entity, held))
-            .MinBy(DistanceSquaredTo);
-        if (destination != null)
-            interactionState = held.IsAir ? 1 : 3;
-
-        SynchronizeMetadata();
-    }
-
-    private static List<IBlockEntity> CollectBlockEntities(AbstractLevel level, Vector origin)
-    {
-        var candidates = new List<IBlockEntity>();
-        for (var cx = (origin.X - 32) >> 4; cx <= (origin.X + 32) >> 4; cx++)
+        await base.RemoveAsync();
+        foreach (var key in MemoryStore.Keys)
         {
-            for (var cz = (origin.Z - 32) >> 4; cz <= (origin.Z + 32) >> 4; cz++)
-            {
-                if (level.GetLoadedChunk(cx, cz) is { } chunk)
-                    candidates.AddRange(chunk.GetBlockEntities());
-            }
-        }
-
-        return candidates;
-    }
-
-    private double DistanceSquaredTo(IBlockEntity entity)
-    {
-        var position = new VectorD(entity.BlockPosition.X, entity.BlockPosition.Y, entity.BlockPosition.Z);
-        return (position - Position).MagnitudeSquared();
-    }
-
-    private void WalkToDestination(VectorD target)
-    {
-        ((Navigator)Navigator!).SpeedModifier = 1;
-        if (AiTick % 20 == 0)
-            Navigator!.NavigateTo(target);
-
-        if (AiTick >= searchAt + 300)
-        {
-            destination = null;
-            interactionState = 0;
+            if (key != VanillaMemories.AttackTarget)
+                MemoryStore.Erase(key);
         }
     }
 
-    /// <summary>
-    /// An empty-handed golem takes up to 16 of the first stack; otherwise it puts what it holds away.
-    /// </summary>
-    private void SortWith(BaseContainer container)
-    {
-        var held = GetEquipment(EquipmentSlot.MainHand);
-        if (held.IsAir)
-            TakeFrom(container);
-        else
-            PutInto(container, held);
-    }
-
-    private void TakeFrom(BaseContainer container)
-    {
-        for (var i = 0; i < container.Size; i++)
-        {
-            if (container[i] is { Count: > 0 } item && !item.IsAir)
-            {
-                var amount = Math.Min(16, item.Count);
-                SetEquipment(EquipmentSlot.MainHand, new ItemStack(item, amount));
-                item.Count -= amount;
-                if (item.Count == 0)
-                    container[i] = null;
-
-                return;
-            }
-        }
-    }
-
-    private void PutInto(BaseContainer container, ItemStack held)
-    {
-        for (var i = 0; i < container.Size && held.Count > 0; i++)
-        {
-            var item = container[i];
-            if (item != null && !item.IsAir && item != held)
-                continue;
-
-            var amount = Math.Min(held.Count, held.MaxStackSize - (item?.Count ?? 0));
-            if (amount <= 0)
-                continue;
-
-            if (item == null || item.IsAir)
-                container[i] = new ItemStack(held, amount);
-            else
-                item.Count += amount;
-
-            held.Count -= amount;
-        }
-
-        var remainder = held.Count == 0 ? ItemStack.Air : new ItemStack(held, held.Count);
-        SetEquipment(EquipmentSlot.MainHand, remainder);
-    }
-
-    // A chest's items, unless players have it open or it's still waiting for its loot table.
-    private static BaseContainer? ReadContainer(IBlockEntity entity) =>
-        entity is ContainerBlockEntity { LootTable: null, Inventory.Viewers.Count: 0 } container
-            ? container.Inventory
-            : null;
-
-    private bool Suitable(IBlockEntity entity, ItemStack held)
-    {
-        var block = Terrain.GetBlock(entity.BlockPosition);
-        var copper = block?.UnlocalizedName.Contains("copper_chest", StringComparison.Ordinal) == true;
-        var wrongChest = held.IsAir
-            ? !copper
-            : block?.RegistryId != BlockIds.Chest && block?.RegistryId != BlockIds.TrappedChest;
-        if (wrongChest)
-            return false;
-
-        var container = ReadContainer(entity);
-        if (container == null)
-            return false;
-
-        if (held.IsAir)
-            return container.Any(item => item is { Count: > 0 } && !item.IsAir);
-
-        var nonempty = container.Where(item => item != null && !item.IsAir && item.Count > 0).ToArray();
-        var holdsSameItem = nonempty.Length == 0 || nonempty.Any(item => item == held);
-        return holdsSameItem && Enumerable.Range(0, container.Size).Any(i => HasRoomFor(container[i], held));
-    }
-
-    private static bool HasRoomFor(ItemStack? slot, ItemStack held) =>
-        slot == null || slot.IsAir || slot == held && slot.Count < held.MaxStackSize;
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
     {
         if (!Alive
@@ -300,27 +284,42 @@ public sealed partial class CopperGolem : PathfinderMob
             || player.Level != Level
             || player.GameMode == GameMode.Spectator
             || !IsInRange(player, 4)
-            || !CanSee(player))
+            || !CanSee(player)
+            || Level is not AbstractLevel level)
         {
             return false;
         }
 
-        var item = hand == InteractionHand.OffHand ? player.GetOffHandItem() : player.GetHeldItem();
-        if (item is { Count: > 0, Holder.Id: ItemIds.Honeycomb } && nextWeather != -2)
+        var slot = hand == InteractionHand.OffHand ? 45 : player.CurrentHeldItemSlot;
+        var item = player.Inventory.GetItem(slot);
+        var version = item?.Version ?? 0;
+        if ((item is null || item.IsAir || item.Count <= 0) && !Carried.IsAir)
         {
-            nextWeather = -2;
-            await ConsumeInteractionItemAsync(player, hand);
+            var direction = player.Position - Position;
+            var length = direction.Magnitude;
+            var thrown = new ItemEntity
+            {
+                Level = level,
+                EntityId = Server.GetNextEntityId(),
+                Position = new VectorD(Position.X, EyePosition.Y - 0.3f, Position.Z),
+                Item = Carried,
+                Motion = length < 1.0e-5 ? VectorD.Zero : direction / length * 0.3f,
+                Thrower = Uuid,
+            };
+            if (!level.TrySpawnEntity(thrown, hostOwned: true))
+                return false;
+
+            SetCarried(ItemStack.Air);
+        }
+        else if (item is { Count: > 0, Holder.Id: ItemIds.Honeycomb } && nextWeather != -2)
+        {
+            return await WaxAsync(level, player, hand, slot, item, version);
         }
         else if (item is { Count: > 0 }
-            && item.Holder.UnlocalizedName.EndsWith("_axe", StringComparison.Ordinal)
+            && TagsRegistry.Item.Axes.Entries.Contains(item.Holder.Id)
             && (weather > 0 || nextWeather == -2))
         {
-            if (nextWeather != -2)
-                weather--;
-
-            nextWeather = Level.LevelData.GameTime + Random.Next(504000, 552001);
-            await DamageInteractionToolAsync(player, hand, 1);
-            SynchronizeMetadata();
+            return await ScrapeAsync(level, player, hand, slot, item, version);
         }
         else
         {
@@ -329,6 +328,119 @@ public sealed partial class CopperGolem : PathfinderMob
 
         return true;
     }
+
+    private async ValueTask<bool> WaxAsync(
+        AbstractLevel level, IPlayer player, InteractionHand hand, int slot, ItemStack item, long version)
+    {
+        if (!player.Inventory.TryLock(out var locked))
+            return false;
+
+        bool consumed;
+        using (locked)
+        using (level.TransferLock.Enter())
+        {
+            if (nextWeather == -2 || !CanTreatCopper(level, player, hand, slot, item, version))
+                return false;
+
+            consumed = player.GameMode != GameMode.Creative;
+            if (consumed)
+                player.Inventory.RemoveItem(slot, 1);
+
+            nextWeather = -2;
+        }
+
+        // Vanilla's CopperGolem.mobInteract publishes the wax event and plays the honeycomb sound at the block.
+        var position = (Vector)Position.Floor();
+        level.BroadcastLevelEvent(3003, position, 0);
+        PlaySoundAt(level, (VectorD)position + 0.5, "minecraft:item.honeycomb.wax_on", SoundCategory.Blocks);
+        if (consumed)
+            await player.SendInventorySlotAsync(slot);
+
+        return true;
+    }
+
+    private async ValueTask<bool> ScrapeAsync(
+        AbstractLevel level, IPlayer player, InteractionHand hand, int slot, ItemStack item, long version)
+    {
+        var creative = player.GameMode == GameMode.Creative;
+        DataComponent? wornDamage = null;
+        string? brokenIdentifier = null;
+        var wornCount = 0;
+        if (!creative)
+        {
+            try
+            {
+                var copy = new ItemStack(item, item.Count);
+                var damage = copy.Damage;
+                var broke = CombatItems.HurtItem(copy, 1);
+                if (broke || copy.Damage != damage)
+                {
+                    wornDamage = copy[DataComponentType.Damage];
+                    wornCount = copy.Count;
+                    brokenIdentifier = broke ? item.Holder.UnlocalizedName : null;
+                }
+            }
+            catch (Exception exception)
+            {
+                level.Logger.LogWarning(exception, "Copper golem could not prepare axe wear");
+                return false;
+            }
+        }
+
+        if (!player.Inventory.TryLock(out var locked))
+            return false;
+
+        bool unwax;
+        using (locked)
+        using (level.TransferLock.Enter())
+        {
+            unwax = nextWeather == -2;
+            if ((!unwax && weather == 0) || creative != (player.GameMode == GameMode.Creative)
+                || !CanTreatCopper(level, player, hand, slot, item, version))
+            {
+                return false;
+            }
+
+            if (wornDamage is not null)
+            {
+                item[DataComponentType.Damage] = wornDamage;
+                item.Count = wornCount;
+                if (wornCount == 0)
+                    player.Inventory[slot] = null;
+            }
+
+            nextWeather = -1;
+            if (!unwax)
+                weather--;
+        }
+
+        level.PacketBroadcaster.BroadcastToLevelInRange(level, Position, new SoundEntityPacket
+        {
+            SoundLocation = "minecraft:item.axe.scrape",
+            EntityId = EntityId,
+            Category = MobSoundCategory,
+            Volume = 1,
+            Pitch = 1,
+            Seed = level.NextSoundSeed(),
+        });
+        // Vanilla's CopperGolem.mobInteract distinguishes unwaxing from removing an oxidation stage.
+        level.BroadcastLevelEvent(unwax ? 3004 : 3005, (Vector)Position.Floor(), 0);
+        if (!unwax)
+            SynchronizeMetadata();
+
+        // Last, and outside the locks: reading an open plugin window runs its code.
+        if (wornDamage is not null && player is PlayerBase actor)
+            await actor.PublishInteractionToolWearAsync(slot, brokenIdentifier);
+        else if (wornDamage is not null)
+            await player.SendInventorySlotAsync(slot);
+
+        return true;
+    }
+
+    private bool CanTreatCopper(
+        AbstractLevel level, IPlayer player, InteractionHand hand, int slot, ItemStack item, long version) =>
+        Alive && !IsRemoved && ReferenceEquals(Level, level) && ReferenceEquals(player.Level, level)
+        && player.GameMode != GameMode.Spectator && MatchesInteractionItem(player, hand, slot, item, version);
 
     protected override ValueTask OnDeathAsync(IEntity source)
     {
@@ -348,6 +460,50 @@ public sealed partial class CopperGolem : PathfinderMob
         writer.WriteVarInt(interactionState);
     }
 
+    internal override void WriteNbt(NbtCompound tag)
+    {
+        base.WriteNbt(tag);
+        var equipment = new NbtCompound("equipment");
+        var chances = new NbtCompound("drop_chances");
+        foreach (var (slot, name) in SavedEquipmentSlots)
+        {
+            var item = GetEquipment(slot);
+            if (!item.IsAir)
+                equipment.Add(item.ToNbt(name));
+
+            var chance = GetEquipmentDropChance(slot);
+            if (chance != 0.085f)
+                chances.Add(new NbtTag<float>(name, chance));
+        }
+
+        tag.SetOrRemove("equipment", equipment.Count == 0 ? null : equipment);
+        tag.SetOrRemove("drop_chances", chances.Count == 0 ? null : chances);
+    }
+
+    internal override void ReadNbt(NbtCompound tag)
+    {
+        InitializeAi(false);
+        if (tag.TryGetTag<NbtCompound>("Brain", out var packed) && packed.HasTag("memories"))
+        {
+            // The loaded brain starts fresh, including its sensor delays and its transient transport cooldown.
+            MemoryStore = new MobMemories(this);
+            Brain = CopperGolemAi.CreateBrain(this);
+        }
+
+        base.ReadNbt(tag);
+
+        // Old Obsidian pickups used the default chance. The current save also writes vanilla equipment for an
+        // occupied hand. Vanilla's TransportItemsBetweenContainers.pickUpItems guarantees the carried stack.
+        if (tag.TryGetTag<NbtList>("ObsidianEquipment", out _)
+            && !tag.HasTag("equipment")
+            && !tag.HasTag("drop_chances")
+            && Carried is { IsAir: false, Count: > 0 }
+            && GetEquipmentDropChance(EquipmentSlot.MainHand) == 0.085f)
+        {
+            GuaranteeDrop(EquipmentSlot.MainHand);
+        }
+    }
+
     protected override void WriteAdditionalSave(INbtWriter writer)
     {
         writer.WriteString("weather_state", WeatherStates[weather]);
@@ -362,14 +518,6 @@ public sealed partial class CopperGolem : PathfinderMob
         if (tag.TryGetNumber<long>("next_weather_age", out var ticks))
             nextWeather = ticks;
         else
-            nextWeather = Level.LevelData.GameTime + Random.Next(504000, 552001);
+            nextWeather = -1;
     }
 }
-
-internal sealed class CopperSortGoal(CopperGolem golem) : Goal
-{
-    public override GoalControls Controls => GoalControls.Move;
-
-    public override bool CanStart() => golem.Sorting;
-}
-

@@ -270,7 +270,7 @@ internal static class BlockMenus
 
     // Where a half of a double chest finds its other half: a left half clockwise of its facing, a right half
     // counter-clockwise, seen from above, like vanilla's ChestBlock.getConnectedDirection.
-    private static Vector? ConnectedOffset(string chestType, string? facing)
+    internal static Vector? ConnectedOffset(string chestType, string? facing)
     {
         string[] clockwise = ["north", "east", "south", "west"];
         var index = Array.IndexOf(clockwise, facing);
@@ -293,7 +293,7 @@ internal static class BlockMenus
     {
         lock (level.Fluids.TickLock)
         {
-            if (!level.BlockUpdates.GetBlock(position).IsSameState(block) || BlockedAt(position))
+            if (!level.BlockUpdates.GetBlock(position).IsSameState(block) || ChestBlockedAt(level, position))
                 return true;
 
             var type = block.GetProperty("type");
@@ -308,10 +308,13 @@ internal static class BlockMenus
             return partner.RegistryId == block.RegistryId
                 && partner.GetProperty("facing") == block.GetProperty("facing")
                 && partner.GetProperty("type") == (type == "left" ? "right" : "left")
-                && BlockedAt(partnerPosition);
+                && ChestBlockedAt(level, partnerPosition);
         }
+    }
 
-        bool BlockedAt(Vector at)
+    internal static bool ChestBlockedAt(AbstractLevel level, Vector at)
+    {
+        lock (level.Fluids.TickLock)
         {
             if (level.BlockUpdates.GetBlock(at + Vector.Up).IsRedstoneConductor())
                 return true;

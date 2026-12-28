@@ -16,8 +16,8 @@ vanilla's menus (`MainEventHandler.Workstations`), with vanilla's and plugins' s
   - The chance of a recipe's fraction of a point is drawn from the level's `CookingExperienceRandom`, a random safe
     to share, rather than the level's random, as Obsidian gives the experience out from a player's click, off the
     level's tick. Its orbs don't draw vanilla's check for orbs to merge with either, so the level's random parts
-    from vanilla's sequence where vanilla would draw. Breaking a machine also doesn't draw vanilla's drop position
-    for each of its slots, empty ones included, which vanilla draws before the experience.
+    from vanilla's sequence where vanilla would draw. A broken machine does draw vanilla's drop position for each
+    of its slots, empty ones included, before the experience.
   - A broken machine drops its recipes' experience as one amount, split into orbs together, where vanilla splits
     each recipe's on its own (`AbstractLevel.BlockEntities`), and drops it at the block's corner rather than its
     centre.

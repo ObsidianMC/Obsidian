@@ -9,6 +9,8 @@ public abstract partial class AbstractLevel
 
     internal int PendingBlockEvents => this.blockEvents.Count;
 
+    internal BlockEventKey[] SnapshotBlockEvents() => this.blockEvents.Snapshot();
+
     internal void QueueBlockEvent(Vector position, int block, int id, int parameter,
         Func<ValueTask<bool>>? trigger = null, Func<int>? parameterAtDispatch = null)
     {

@@ -478,7 +478,7 @@ even for expressions that already use the same primitive as vanilla.
 - `Cat.cs`: 46, 47, 81, 141, 229, 230, 232.
 - `ChestedHorse.cs`: 38, 70, 71, 72, 86, 87, 88, 178.
 - `Chicken.cs`: 67, 76.
-- `CopperGolem.cs`: 124, 317, 331, 361.
+- `CopperGolem.cs`: 447.
 - `Cow.cs`: 33.
 - `Dolphin.cs`: 19, 50, 114.
 - `Drowned.cs`: 51, 52, 53, 55, 59, 80, 137, 138.

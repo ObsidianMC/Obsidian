@@ -854,7 +854,9 @@ public abstract partial class AbstractLevel : ILevel
         if (committed != true)
             return false;
 
-        if (removed is not null)
+        if (removed is not null && flags.HasFlag(BlockUpdateFlags.SkipBlockEntitySideEffects))
+            await this.RetireBlockEntityWithoutEffectsAsync(removed);
+        else if (removed is not null)
             await this.RunBlockEntityRemovalAsync(removed);
 
         return true;
@@ -1189,6 +1191,10 @@ public abstract partial class AbstractLevel : ILevel
             this.BroadcastTime();
 
         this.AgePortalTickets();
+
+        // Vanilla's ContainerOpenersCounter counts a player as their menu opens or closes, so before a recheck due in
+        // this tick, which would otherwise see the closed menu first and close the chest with no player behind it.
+        this.PublishCopperChestTransitions();
 
         // Like vanilla, block ticks and then fluid ticks run before entities tick.
         TickStage = "block and fluid ticks";

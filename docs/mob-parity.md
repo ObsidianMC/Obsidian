@@ -173,7 +173,7 @@ The mount and imitation requirements above use the [official Java Edition 1.21.1
 | Guardian, Elder Guardian | Approximate beam targeting, movement and thorns damage; exact mining-fatigue selection/timing/presentation and home restrictions need parity work. |
 | Iron Golem | Missing flower offering. Reduced village defense without full reputation and village patrol/home behavior; anger and attack context need comparison. |
 | Snow Golem | Approximate target selection, temperature/snow-placement rules and projectile behavior. |
-| Copper Golem | Approximate chest search, sorting/timing and container matching; loot-table containers are skipped. Missing full statue reactivation/lightning/event rules; double-chest/open-container behavior and oxidation/wax interactions need comparison. |
+| Copper Golem | Runs on vanilla's brain, checked carrying items between chests, retrying full, blocked and unreachable ones, queueing at a double chest, panicking, weathering, waxed, scraped, turning into a statue and reloaded (`CopperGolemBrainReplay`). Shearing, building one, reviving a statue and opening doors are missing, and death drops differ; looking at players, locked chests and chests with a loot table aren't captured (see [copper golems](known-gaps/copper-golems.md)). |
 
 Source: `Entities/Fish.cs`, `Entities/Squid.cs`, `Entities/GlowSquid.cs`, `Entities/Dolphin.cs`, `Entities/Guardian.cs`, `Entities/IronGolem.cs`, `Entities/SnowGolem.cs`, `Entities/CopperGolem.cs` and their shared systems.
 

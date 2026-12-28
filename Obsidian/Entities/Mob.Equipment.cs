@@ -165,12 +165,28 @@ public partial class Mob
 
     public void SetEquipment(EquipmentSlot slot, ItemStack item)
     {
+        SetEquipmentAndReportChange(slot, item);
+    }
+
+    private protected bool SetEquipmentAndReportChange(EquipmentSlot slot, ItemStack item)
+    {
         ArgumentNullException.ThrowIfNull(item);
         if (!Enum.IsDefined(slot))
             throw new ArgumentOutOfRangeException(nameof(slot));
-        var previous = GetEquipment(slot);
-        equipment[slot] = item;
-        PlayEquipSound(slot, previous, item);
+
+        var changed = AiTick != 0 && !SameItem(GetEquipment(slot), item);
+        StoreEquipment(slot, item);
+        FinishEquipmentChange(slot, item, changed);
+        return changed;
+    }
+
+    private protected void StoreEquipment(EquipmentSlot slot, ItemStack item) => equipment[slot] = item;
+
+    private protected void FinishEquipmentChange(EquipmentSlot slot, ItemStack item, bool changed)
+    {
+        if (changed)
+            PlayEquipSound(slot, item);
+
         if (initialized)
             SynchronizeEquipment();
     }
@@ -345,11 +361,8 @@ public partial class Mob
     // Vanilla's LivingEntity.onEquipItem: once the mob has ticked, a different item that goes in its own slot plays
     // its equip sound where the mob is. Vanilla seeds that sound from the mob's random, not the level's sound stream,
     // so it takes a long from the mob's random even where no player hears it.
-    private void PlayEquipSound(EquipmentSlot slot, ItemStack previous, ItemStack item)
+    private void PlayEquipSound(EquipmentSlot slot, ItemStack item)
     {
-        if (AiTick == 0 || SameItem(previous, item))
-            return;
-
         if (Silent || EquippableSlot(item) != slot || GetEquipSound(slot, item) is not string sound)
             return;
 
@@ -368,7 +381,7 @@ public partial class Mob
         });
 
     // Vanilla's ItemStack.isSameItemSameComponents, with air as the empty stack.
-    private static bool SameItem(ItemStack previous, ItemStack next)
+    private protected static bool SameItem(ItemStack previous, ItemStack next)
     {
         if (previous.IsAir || next.IsAir)
             return previous.IsAir && next.IsAir;
@@ -377,7 +390,7 @@ public partial class Mob
     }
 
     // The slot of the item's equippable component, from the stack's own component or its item's default.
-    private static EquipmentSlot? EquippableSlot(ItemStack item)
+    private protected static EquipmentSlot? EquippableSlot(ItemStack item)
     {
         if (item.IsAir || item.RemoveComponents.Contains(DataComponentType.Equippable))
             return null;
