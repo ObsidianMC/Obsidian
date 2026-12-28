@@ -1038,6 +1038,26 @@ public partial class Mob : IMob
         if (random.NextFloat() < 0.05f)
             MobBitMask |= MobBitmask.LeftHanded;
     }
+
+    /// <summary>
+    /// The same draws as <see cref="FinalizeMobSpawnFromLevel"/>, for a caller that holds the random's lock while it
+    /// draws: it applies them with <see cref="ApplyMobSpawnDraws"/> once the lock is released, so the follow range's
+    /// attribute callback doesn't run under it.
+    /// </summary>
+    internal static (double FollowBonus, bool LeftHanded) DrawMobSpawn(
+        API.World.Generator.RandomSources.IRandomSource random)
+    {
+        var followBonus = 0.11485000000000001 * (random.NextDouble() - random.NextDouble());
+        return (followBonus, random.NextFloat() < 0.05f);
+    }
+
+    internal void ApplyMobSpawnDraws((double FollowBonus, bool LeftHanded) draws)
+    {
+        TryUpdateAttribute("minecraft:generic.follow_range", (float)(FollowRange * (1 + draws.FollowBonus)));
+        if (draws.LeftHanded)
+            MobBitMask |= MobBitmask.LeftHanded;
+    }
+
     protected virtual ValueTask TickMobAsync() => default;
 
     /// <summary>
