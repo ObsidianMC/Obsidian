@@ -34,6 +34,7 @@ public sealed partial class PiglinBrute : PathfinderMob
     protected override bool UsesAi => true;
     internal override bool Hostile => true;
     protected override bool CanDespawn => false;
+    private protected override bool KeepsExactFollowRange => true;
     protected override string? SoundName => "piglin_brute";
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
     protected override int GetExperienceReward() => 20;
@@ -60,7 +61,7 @@ public sealed partial class PiglinBrute : PathfinderMob
     private protected override bool WantsToPickUp(ItemStack item) => IsWanted(item);
 
     // Vanilla's PiglinBrute.finalizeSpawn: the home and the axe, which draw nothing, then Mob's draws from the level's
-    // random. The follow range's bonus is a modifier, as in vanilla, which keeps the range's exact double.
+    // random.
     protected override void FinalizeSpawn()
     {
         PersistenceRequired = true;
@@ -74,13 +75,7 @@ public sealed partial class PiglinBrute : PathfinderMob
         lock (random)
             draws = DrawMobSpawn(random);
 
-        SetAttributeModifier(
-            "minecraft:generic.follow_range",
-            "minecraft:random_spawn_bonus",
-            draws.FollowBonus,
-            AttributeOperation.MulBase);
-        if (draws.LeftHanded)
-            MobBitMask |= MobBitmask.LeftHanded;
+        ApplyMobSpawnDraws(draws);
     }
 
     // Vanilla's brute has no goals: its brain runs it.
@@ -109,6 +104,16 @@ public sealed partial class PiglinBrute : PathfinderMob
         if (await ConvertToAsync(EntityType.ZombifiedPiglin) is ZombifiedPiglin zombie)
             zombie.AddPotionEffect((int)PotionEffect.Nausea - 1, 200);
     }
+
+    // Vanilla's PiglinBrute.hurtServer: once the hit is done, it retaliates.
+    private protected override void OnHurtFinished()
+    {
+        if (RecentDamageSource?.Attacker is ILiving attacker)
+            PiglinBruteAi.Retaliate(this, attacker);
+    }
+
+    // The arm swing is the brain's melee behaviour's.
+    internal override async ValueTask PerformBrainMeleeAttackAsync(IEntity target) => await HurtTargetAsync(target);
 
     protected override ValueTask OnDeathAsync(IEntity source)
     {

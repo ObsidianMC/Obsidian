@@ -19,6 +19,10 @@ public partial class Zombie : PathfinderMob, IAgeable
     public Zombie() => Type = EntityType.Zombie;
 
     protected override bool UsesAi => true;
+
+    // A zombified piglin's own spawn attributes still multiply the range's base, which would count a modifier twice.
+    private protected override bool KeepsExactFollowRange => this is not ZombifiedPiglin;
+
     protected override float DimensionScale => IsBaby ? 0.5f : 1;
     public bool IsBaby
     {
@@ -252,18 +256,30 @@ public partial class Zombie : PathfinderMob, IAgeable
     /// <summary>
     /// Vanilla's <c>Zombie.handleAttributes</c>, from the mob's own random: its chance to call reinforcements, a
     /// little knockback resistance, perhaps a longer follow range and, rarely, a leader's bonuses.
+    /// The resistance and range are modifiers, as in vanilla, which keeps their exact doubles.
     /// </summary>
     private protected virtual void HandleSpawnAttributes(float special)
     {
-        ReinforcementChance = Random.NextSingle() * 0.1f;
-        TryUpdateAttribute("minecraft:generic.knockback_resistance", Random.NextSingle() * 0.05f);
+        ReinforcementChance = (float)(Random.NextDouble() * 0.1f);
+        SetAttributeModifier(
+            "minecraft:generic.knockback_resistance",
+            "minecraft:random_spawn_bonus",
+            Random.NextDouble() * 0.05f,
+            AttributeOperation.Add);
         var rangeBonus = Random.NextDouble() * 1.5 * special;
         if (rangeBonus > 1)
-            TryUpdateAttribute("minecraft:generic.follow_range", (float)(FollowRange * (1 + rangeBonus)));
+        {
+            SetAttributeModifier(
+                "minecraft:generic.follow_range",
+                "minecraft:zombie_random_spawn_bonus",
+                rangeBonus,
+                AttributeOperation.MulTotal);
+        }
+
         if (Random.NextSingle() < special * 0.05f)
         {
-            ReinforcementChance += Random.NextSingle() * 0.25f + 0.5f;
-            var health = GetAttributeValue("minecraft:generic.max_health") * (Random.NextSingle() * 3 + 2);
+            ReinforcementChance += (float)(Random.NextDouble() * 0.25 + 0.5);
+            var health = GetAttributeValue("minecraft:generic.max_health") * (float)(Random.NextDouble() * 3 + 2);
             TryUpdateAttribute("minecraft:generic.max_health", health);
             Health = health;
             CanBreakDoors = true;
