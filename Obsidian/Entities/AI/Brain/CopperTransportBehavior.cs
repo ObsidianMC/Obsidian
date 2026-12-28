@@ -17,13 +17,15 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
     60,
     60)
 {
+    // Vanilla's TransportItemsBetweenContainers remembers targets for 6000 ticks and transfers at frame 60.
     private const int RecallTicks = 6000;
     private const int InteractionTicks = 60;
 
     private enum Phase { Travelling, Queuing, Interacting }
     private enum Animation { PickupItem = 1, PickupNoItem, PlaceItem, PlaceNoItem }
 
-    private sealed record Chest(Vector Position, IBlock State, ContainerBlockEntity Entity, ContainerBlockEntity? Other)
+    private sealed record Chest(
+        Vector Position, IBlock State, ContainerBlockEntity Entity, ContainerBlockEntity? Other)
     {
         internal IEnumerable<ContainerBlockEntity> Halves()
         {
@@ -36,14 +38,13 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
                 yield return Other;
         }
 
-        internal IEnumerable<IItemAccess> Contents() => Halves().Select(half => half.GetItemAccess(null)).OfType<IItemAccess>();
+        internal IEnumerable<IItemAccess> Contents() =>
+            Halves().Select(half => half.GetItemAccess(null)).OfType<IItemAccess>();
     }
 
     private Chest? target;
     private Phase phase;
     private Animation? animation;
-
-    internal bool HasTarget => this.target is not null;
 
     internal Vector? TargetPosition => this.target?.Position;
 
@@ -102,6 +103,7 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
 
         if (this.phase == Phase.Travelling)
         {
+            // Vanilla's TransportItemsBetweenContainers.onTravelToTarget queues within 3 blocks.
             if (busy && IsInReach(golem, chest, golem.Position, 3))
             {
                 this.phase = Phase.Queuing;
@@ -124,6 +126,7 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
 
     private void TickInteraction(in BrainContext context, CopperGolem golem, Chest chest)
     {
+        // Vanilla's TransportItemsBetweenContainers.onReachedTarget continues within 2 blocks.
         if (!IsInReach(golem, chest, golem.Position, 2))
         {
             this.ResetInteraction(golem);
@@ -143,6 +146,7 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
             golem.OpenedChest = chest.Position;
             golem.SetInteractionState((int)this.animation!.Value);
         }
+        // Vanilla's CopperGolemAi.onReachedTargetInteraction plays the sound on frame 9.
         else if (this.Frame == 9)
         {
             var suffix = this.animation switch
@@ -203,6 +207,7 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
             {
                 for (var slot = 0; slot < inventory.SlotCount; slot++)
                 {
+                    // Vanilla's TransportItemsBetweenContainers.pickupItemFromContainer takes at most 16.
                     if (inventory.Extract(slot, 16) is not ItemStack stack)
                         continue;
 
@@ -248,7 +253,9 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
             feet = last.Floor() + new VectorD(0.5, 0, 0.5);
 
         var reaches = IsInReach(golem, chest, feet, Reach(golem));
-        if (!reaches && path is null || reaches && CanSeeChest(golem, chest, feet))
+        var pathUnavailable = !reaches && path is null;
+        var visibleAtReach = reaches && CanSeeChest(golem, chest, feet);
+        if (pathUnavailable || visibleAtReach)
             return true;
 
         if (!Remember(context, chest.Position, unreachable: true))
@@ -260,6 +267,7 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
     private static Chest? FindChest(in BrainContext context, CopperGolem golem)
     {
         var origin = (Vector)golem.Position.Floor();
+        // Vanilla's CopperGolemAi searches 32 blocks horizontally and 8 vertically, or 1 when riding.
         var horizontal = golem.Vehicle is null ? 32 : 1;
         var vertical = golem.Vehicle is null ? 8 : 1;
         var radius = horizontal / 16 + 1;
@@ -278,9 +286,11 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
                 {
                     var position = candidate.BlockPosition;
                     var distance = ((VectorD)position + 0.5 - golem.Position).MagnitudeSquared();
-                    if (distance >= bestDistance || candidate.LockPredicate is not null
-                        || Math.Abs(position.X - origin.X) > horizontal || Math.Abs(position.Z - origin.Z) > horizontal
-                        || Math.Abs(position.Y - origin.Y) > vertical || HasVisited(context, position))
+                    var outsideSearch = Math.Abs(position.X - origin.X) > horizontal
+                        || Math.Abs(position.Z - origin.Z) > horizontal
+                        || Math.Abs(position.Y - origin.Y) > vertical;
+                    if (distance >= bestDistance || outsideSearch || candidate.LockPredicate is not null
+                        || HasVisited(context, position))
                     {
                         continue;
                     }
@@ -308,13 +318,19 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
     internal static ContainerBlockEntity? ConnectedChest(AbstractLevel level, IBlock block, Vector position)
     {
         var type = block.GetProperty("type");
-        if (type is not ("left" or "right") || BlockMenus.ConnectedOffset(type, block.GetProperty("facing")) is not Vector offset)
+        if (type is not ("left" or "right"))
+            return null;
+
+        var facing = block.GetProperty("facing");
+        if (BlockMenus.ConnectedOffset(type, facing) is not Vector offset)
             return null;
 
         var neighbor = position + offset;
         var other = level.GetLoadedBlock(neighbor);
-        if (other?.RegistryId != block.RegistryId || other.GetProperty("facing") != block.GetProperty("facing")
-            || other.GetProperty("type") != (type == "left" ? "right" : "left"))
+        var expectedType = type == "left" ? "right" : "left";
+        if (other?.RegistryId != block.RegistryId
+            || other.GetProperty("facing") != facing
+            || other.GetProperty("type") != expectedType)
         {
             return null;
         }
@@ -329,13 +345,19 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
     private static bool HasVisited(in BrainContext context, Vector position)
     {
         var global = new GlobalPos { Dimension = context.Level.DimensionName, Pos = position };
-        return context.Memories.TryGet(VanillaMemories.VisitedBlockPositions, out var visited) && visited.Contains(global)
-            || context.Memories.TryGet(VanillaMemories.UnreachableTransportBlockPositions, out var failed)
-                && failed.Contains(global);
+        if (context.Memories.TryGet(VanillaMemories.VisitedBlockPositions, out var visited)
+            && visited.Contains(global))
+        {
+            return true;
+        }
+
+        return context.Memories.TryGet(VanillaMemories.UnreachableTransportBlockPositions, out var failed)
+            && failed.Contains(global);
     }
 
     private static bool Remember(in BrainContext context, Vector position, bool unreachable)
     {
+        // Vanilla's TransportItemsBetweenContainers limits visited positions to 10 and unreachable positions to 50.
         var memories = context.Memories;
         var global = new GlobalPos { Dimension = context.Level.DimensionName, Pos = position };
         memories.TryGet(VanillaMemories.VisitedBlockPositions, out var seen);
@@ -377,6 +399,7 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
         golem.Motion = new VectorD(0, golem.Motion.Y, 0);
     }
 
+    // Vanilla's TransportItemsBetweenContainers.getInteractionRange doubles reach at the end of a path.
     private static double Reach(CopperGolem golem) =>
         golem.NavigationBackend.CurrentPath is not null && !golem.NavigationBackend.IsNavigating ? 1 : 0.5;
 
@@ -386,12 +409,17 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
         if (shapes.Count == 0)
             return false;
 
-        var bounds = new BoundingBox(
-            new VectorD(shapes.Min(shape => shape.Min.X), shapes.Min(shape => shape.Min.Y), shapes.Min(shape => shape.Min.Z)),
-            new VectorD(shapes.Max(shape => shape.Max.X), shapes.Max(shape => shape.Max.Y), shapes.Max(shape => shape.Max.Z)));
+        var min = new VectorD(
+            shapes.Min(shape => shape.Min.X),
+            shapes.Min(shape => shape.Min.Y),
+            shapes.Min(shape => shape.Min.Z));
+        var max = new VectorD(
+            shapes.Max(shape => shape.Max.X),
+            shapes.Max(shape => shape.Max.Y),
+            shapes.Max(shape => shape.Max.Z));
         var margin = new VectorD(distance, 0.5, distance);
         var position = (VectorD)chest.Position;
-        var reach = new BoundingBox(position + bounds.Min - margin, position + bounds.Max + margin);
+        var reach = new BoundingBox(position + min - margin, position + max + margin);
         return MobTerrain.Overlaps(reach, golem.Dimension.CreateBBFromPosition(feet));
     }
 
@@ -422,6 +450,7 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
     {
         this.ClearTarget(context);
         ClearRecall(context.Memories);
+        // Vanilla's TransportItemsBetweenContainers.enterCooldownAfterNoMatchingTargetFound waits 140 ticks.
         context.Memories.Set(VanillaMemories.TransportItemsCooldownTicks, 140);
         this.Finish(context);
     }

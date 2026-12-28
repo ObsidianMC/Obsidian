@@ -37,6 +37,7 @@ public sealed partial class CopperGolem : PathfinderMob
     public CopperGolem()
     {
         Type = EntityType.CopperGolem;
+        // Vanilla's CopperGolem constructor sets these fire and damage pathfinding costs.
         SetPathfindingMalus(PathType.FIRE_IN_NEIGHBOR, 16);
         SetPathfindingMalus(PathType.DAMAGING_IN_NEIGHBOR, 16);
         SetPathfindingMalus(PathType.FIRE, -1);
@@ -56,9 +57,8 @@ public sealed partial class CopperGolem : PathfinderMob
 
     internal void SetCarried(ItemStack item)
     {
-        var changed = !SameItem(Carried, item);
-        SetEquipment(EquipmentSlot.MainHand, item);
-        if (changed && AiTick != 0 && Level is AbstractLevel level)
+        var changed = SetEquipmentAndReportChange(EquipmentSlot.MainHand, item);
+        if (changed && Level is AbstractLevel level)
         {
             // LivingEntity.onEquipItem chooses the event from the incoming stack's component.
             var gameEvent = EquippableSlot(item) is null ? MobGameEvent.Unequip : MobGameEvent.Equip;
@@ -147,13 +147,11 @@ public sealed partial class CopperGolem : PathfinderMob
         NavigationBackend.CanOpenDoors = false;
         NavigationBackend.RequiredPathLength = 48;
         Brain = CopperGolemAi.CreateBrain(this);
+        // Vanilla's CopperGolem constructor draws the initial transport cooldown from [60, 100).
         MemoryStore.Set(VanillaMemories.TransportItemsCooldownTicks, 60 + Random.Next(40));
     }
 
     private protected override void UpdateBrainActivity(MobBrain brain) => CopperGolemAi.UpdateActivity(brain);
-
-    internal bool Sorting => Brain?.Behaviors().OfType<CopperTransportBehavior>().Any(behavior => behavior.HasTarget)
-        == true;
 
     private protected override void OnHurtAttempted(IEntity? attacker, float amount) => SetInteractionState(0);
 
@@ -201,6 +199,7 @@ public sealed partial class CopperGolem : PathfinderMob
         var random = level.GrowthRandom;
         lock (random)
         {
+            // Vanilla's CopperGolem.updateWeathering draws uniformly from 504000 through 552000 ticks.
             return 504000 + random.NextInt(48001);
         }
     }
@@ -213,6 +212,7 @@ public sealed partial class CopperGolem : PathfinderMob
         var random = level.GrowthRandom;
         lock (random)
         {
+            // Vanilla's CopperGolem.canTurnToStatue tests an inclusive 0.0058 chance.
             return random.NextFloat() <= 0.0058f;
         }
     }
