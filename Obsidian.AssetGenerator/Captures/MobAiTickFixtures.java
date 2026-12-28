@@ -1290,6 +1290,10 @@ public final class MobAiTickFixtures {
             buildArena(level, input.has("shallowWater") && input.get("shallowWater").getAsBoolean());
             buildBlocks(level, input);
             buildFills(level, input);
+            var customBiome = input.has("arenaBiome");
+            if (customBiome) {
+                setArenaBiome(level, Identifier.parse(input.get("arenaBiome").getAsString()));
+            }
             settleLight(level);
             var start = root.get("startGameTime").getAsLong();
             var spawnTime = input.has("spawnGameTime") ? input.get("spawnGameTime").getAsLong() : start;
@@ -1670,6 +1674,9 @@ public final class MobAiTickFixtures {
                     level.getScoreboard().removePlayerTeam(team);
                 }
             }
+            if (customBiome) {
+                setArenaBiome(level, Identifier.parse("minecraft:plains"));
+            }
         }
 
         // A sand floor 49 blocks across, topped at y 60 over sandstone, with air above. With shallow water, a pool of
@@ -1727,6 +1734,16 @@ public final class MobAiTickFixtures {
                     level.setBlock(pos, block.defaultBlockState(), 818);
                     level.getPathTypeCache().invalidate(pos);
                 }
+            }
+        }
+
+        // The flat arena starts as plains. Set every prepared chunk so the spawn biome lookup can sample its neighbors.
+        private static void setArenaBiome(ServerLevel level, Identifier id) {
+            var registry = net.minecraft.core.registries.Registries.BIOME;
+            var key = net.minecraft.resources.ResourceKey.create(registry, id);
+            var biome = level.registryAccess().lookupOrThrow(registry).getOrThrow(key);
+            for (var chunk : ARENA_CHUNKS) {
+                level.getChunk(chunk.x(), chunk.z()).fillBiomesFromNoise((x, y, z) -> biome);
             }
         }
 
