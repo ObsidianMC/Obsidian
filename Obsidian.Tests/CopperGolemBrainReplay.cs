@@ -40,6 +40,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
     [
         "copper_golem_idle_gate_and_panic_interrupt_transport",
         "copper_golem_source_to_trapped_destination",
+        "copper_golem_full_match_then_partial_deposit",
     ];
 
     private sealed record Exclusion(string Name, string Gap);
@@ -203,6 +204,12 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             this.golem.Yaw = 0;
             this.golem.Pitch = 0;
             this.golem.LookControl.SnapHeadYaw(0);
+            if (input.TryGetProperty("mainHand", out var hand) && ReadStack(hand) is ItemStack carried)
+            {
+                this.golem.SetEquipment(EquipmentSlot.MainHand, carried);
+                this.golem.GuaranteeDrop(EquipmentSlot.MainHand);
+            }
+
             Assert.True(this.world.TrySpawnEntity(this.golem));
             this.ids.Add(this.golem, golemId);
             this.entityOrder.Add(this.golem);
@@ -746,6 +753,12 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         IEntity entity => JsonValue.Create(Id(entity, ids)),
         VisibleLivingEntities visible => new JsonArray([.. visible.Nearby
             .Select(entity => MemoryValue(entity, ids))]),
+        IReadOnlySet<GlobalPos> positions => new JsonArray([.. positions
+            .OrderBy(position => position.Dimension, StringComparer.Ordinal)
+            .ThenBy(position => position.Pos.Y)
+            .ThenBy(position => position.Pos.Z)
+            .ThenBy(position => position.Pos.X)
+            .Select(position => MemoryValue(position, ids))]),
         IEnumerable collection => new JsonArray([.. collection.Cast<object>().Select(item => MemoryValue(item, ids))]),
         Obsidian.API.Entities.DamageSource source => JsonValue.Create(source.Type),
         WalkTarget walk => ObserveWalk(walk, ids),
