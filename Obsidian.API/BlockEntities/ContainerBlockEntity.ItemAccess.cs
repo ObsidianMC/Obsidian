@@ -1,4 +1,5 @@
 using Obsidian.API.Inventory;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 
 namespace Obsidian.API.BlockEntities;
@@ -72,6 +73,45 @@ public partial class ContainerBlockEntity
             return [.. Enumerable.Range(0, size)];
 
         return allSlots[size] ??= [.. Enumerable.Range(0, size)];
+    }
+
+    // A golem uses the same inventory locks as a chest menu, without waiting for a player click.
+    internal static bool TryLockChestContents(
+        BaseContainer inventory,
+        IReadOnlyList<ContainerBlockEntity> halves,
+        bool prepareLoot,
+        [NotNullWhen(true)] out IDisposable? held)
+    {
+        held = null;
+        if (prepareLoot)
+        {
+            foreach (var half in halves)
+            {
+                if (half.Host is IContainerItemsHost host && !host.PrepareItems(half))
+                    return false;
+            }
+        }
+
+        if (!inventory.TryLock(out held))
+            return false;
+
+        foreach (var half in halves)
+        {
+            if (half.IsRemoved || half.Inventory.IsRetired || half.LootTable is not null)
+            {
+                held.Dispose();
+                held = null;
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    internal void PublishItemAccessChange()
+    {
+        this.SetChanged();
+        (this.Host as IContainerItemsHost)?.OnItemsChanged(this);
     }
 }
 

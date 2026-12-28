@@ -175,10 +175,12 @@ public partial class Mob
             throw new ArgumentOutOfRangeException(nameof(slot));
 
         var changed = AiTick != 0 && !SameItem(GetEquipment(slot), item);
-        equipment[slot] = item;
+        StoreEquipment(slot, item);
         FinishEquipmentChange(slot, item, changed);
         return changed;
     }
+
+    private protected void StoreEquipment(EquipmentSlot slot, ItemStack item) => equipment[slot] = item;
 
     private protected void FinishEquipmentChange(EquipmentSlot slot, ItemStack item, bool changed)
     {

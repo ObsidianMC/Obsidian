@@ -1,6 +1,8 @@
+using Microsoft.Extensions.Logging;
 using Obsidian.API.AI;
 using Obsidian.API.BlockEntities;
 using Obsidian.API.Blocks;
+using Obsidian.API.Containers;
 using Obsidian.API.Inventory;
 using Obsidian.WorldData;
 
@@ -37,10 +39,9 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
             if (Other is not null && State.GetProperty("type") == "right")
                 yield return Other;
         }
-
-        internal IEnumerable<IItemAccess> Contents() =>
-            Halves().Select(half => half.GetItemAccess(null)).OfType<IItemAccess>();
     }
+
+    private sealed record ChestContents(BaseContainer Inventory, ItemStack?[] Slots, long Revision, int FirstSize);
 
     private Chest? target;
     private Phase phase;
@@ -93,8 +94,7 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
         }
 
         var chest = this.target!;
-        var level = context.Level;
-        var busy = chest.Halves().Any(half => level.ChestOpenerCount(half.BlockPosition) > 0);
+        var busy = this.phase != Phase.Interacting && HasOpenChest(context.Level, chest.Position);
         if (this.phase == Phase.Queuing && !busy)
         {
             this.phase = Phase.Travelling;
@@ -112,7 +112,8 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
             else if (IsInReach(golem, chest, golem.Position, Reach(golem)))
             {
                 this.phase = Phase.Interacting;
-                this.animation = ChooseAnimation(golem, chest);
+                var contents = ReadChest([.. chest.Halves()]);
+                this.animation = ChooseAnimation(golem.Carried, contents?.Slots ?? []);
             }
             else
             {
@@ -164,7 +165,7 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
                 context.Level.CloseChestForGolem(chest.Entity, golem);
 
             golem.OpenedChest = null;
-            if (Transfer(golem, chest))
+            if (Transfer(golem, [.. chest.Halves()]))
                 ClearRecall(context.Memories);
 
             this.ClearTarget(context);
@@ -172,24 +173,57 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
         }
     }
 
-    private static Animation ChooseAnimation(CopperGolem golem, Chest chest)
+    // Vanilla's TransportItemsBetweenContainers.getConnectedTargets resolves queueing independently of the
+    // cached container used by onReachedTarget for the lid and frame-60 transfer.
+    private static bool HasOpenChest(AbstractLevel level, Vector position)
     {
-        var held = golem.Carried;
-        var occupied = false;
-        foreach (var inventory in chest.Contents())
+        if (level.ChestOpenerCount(position) > 0)
+            return true;
+
+        if (level.GetLoadedBlock(position) is not IBlock state)
+            return false;
+
+        var other = ConnectedChest(level, state, position);
+        return other is not null && level.ChestOpenerCount(other.BlockPosition) > 0;
+    }
+
+    private static ChestContents? ReadChest(ContainerBlockEntity[] halves)
+    {
+        // Vanilla chests expose plain slots with no sided restrictions or plugin slot accessors.
+        if (halves.Length is < 1 or > 2 || halves.Any(half =>
+            half.GetType() != typeof(VanillaContainerBlockEntity) || half.Inventory is not Container))
         {
-            for (var slot = 0; slot < inventory.SlotCount; slot++)
-            {
-                if (inventory.GetItem(slot) is not ItemStack item)
-                    continue;
+            return null;
+        }
 
-                if (held.IsAir)
-                    return Animation.PickupItem;
+        var first = halves[0].Inventory;
+        var inventory = halves.Length == 1
+            ? first
+            : new DoubleChestContainer(first, halves[1].Inventory, first.Title);
+        if (!ContainerBlockEntity.TryLockChestContents(inventory, halves, prepareLoot: true, out var held))
+            return null;
 
-                occupied = true;
-                if (held.Holder.Id == item.Holder.Id)
-                    return Animation.PlaceItem;
-            }
+        using (held)
+        {
+            var slots = inventory[..].ToArray();
+            return new ChestContents(inventory, slots, inventory.Revision, first.Size);
+        }
+    }
+
+    private static Animation ChooseAnimation(ItemStack held, ItemStack?[] slots)
+    {
+        var occupied = false;
+        foreach (var stack in slots)
+        {
+            if (stack is not { IsAir: false, Count: > 0 })
+                continue;
+
+            if (held.IsAir)
+                return Animation.PickupItem;
+
+            occupied = true;
+            if (held.Holder.Id == stack.Holder.Id)
+                return Animation.PlaceItem;
         }
 
         if (held.IsAir)
@@ -198,39 +232,107 @@ internal sealed class CopperTransportBehavior() : TimedBehavior(
         return occupied ? Animation.PlaceNoItem : Animation.PlaceItem;
     }
 
-    private static bool Transfer(CopperGolem golem, Chest chest)
+    internal static bool Transfer(CopperGolem golem, ContainerBlockEntity[] halves)
     {
-        var interaction = ChooseAnimation(golem, chest);
-        if (interaction == Animation.PickupItem)
-        {
-            foreach (var inventory in chest.Contents())
-            {
-                for (var slot = 0; slot < inventory.SlotCount; slot++)
-                {
-                    // Vanilla's TransportItemsBetweenContainers.pickupItemFromContainer takes at most 16.
-                    if (inventory.Extract(slot, 16) is not ItemStack stack)
-                        continue;
-
-                    golem.SetCarried(stack);
-                    golem.GuaranteeDrop(EquipmentSlot.MainHand);
-                    return true;
-                }
-            }
-        }
-
-        if (interaction != Animation.PlaceItem)
+        if (golem.Level is not AbstractLevel level || ReadChest(halves) is not ChestContents contents)
             return false;
 
-        ItemStack? remainder = golem.Carried;
-        foreach (var inventory in chest.Contents())
+        var held = golem.Carried;
+        var handVersion = held.Version;
+        var interaction = ChooseAnimation(held, contents.Slots);
+        var pickup = interaction == Animation.PickupItem;
+        if (!pickup && interaction != Animation.PlaceItem)
+            return false;
+
+        List<(int Slot, ItemStack? Stack)> changes = [];
+        ItemStack handAfter;
+        try
         {
-            remainder = inventory.Insert(remainder!);
-            if (remainder is null)
-                break;
+            handAfter = pickup
+                ? PreparePickup(contents.Slots, changes)
+                : PrepareDeposit(contents.Slots, held, changes);
+        }
+        catch (Exception exception)
+        {
+            level.Logger.LogWarning(exception, "Copper golem could not prepare a chest transfer");
+            return false;
         }
 
-        golem.SetCarried(remainder ?? ItemStack.Air);
-        return remainder is null;
+        var inventory = contents.Inventory;
+        if (changes.Count == 0
+            || !ContainerBlockEntity.TryLockChestContents(inventory, halves, prepareLoot: false, out var locked))
+        {
+            return false;
+        }
+
+        using (locked)
+        using (level.TransferLock.Enter())
+        {
+            // The revision covers every slot and both halves, including the stacks used to decide eligibility.
+            if (inventory.Revision != contents.Revision || !ReferenceEquals(golem.Level, level)
+                || golem.IsRemoved || !golem.Alive
+                || !ReferenceEquals(golem.Carried, held) || held.Version != handVersion)
+            {
+                return false;
+            }
+
+            foreach (var (slot, stack) in changes)
+                inventory[slot] = stack;
+
+            golem.StoreCarriedTransfer(handAfter, pickup);
+        }
+
+        if (changes[0].Slot < contents.FirstSize)
+            halves[0].PublishItemAccessChange();
+
+        if (halves.Length == 2 && changes[^1].Slot >= contents.FirstSize)
+            halves[1].PublishItemAccessChange();
+
+        golem.FinishCarriedTransfer(handAfter, pickup || handAfter.IsAir);
+        return pickup || handAfter.IsAir;
+    }
+
+    private static ItemStack PreparePickup(ItemStack?[] slots, List<(int Slot, ItemStack? Stack)> changes)
+    {
+        for (var slot = 0; slot < slots.Length; slot++)
+        {
+            if (slots[slot] is not { IsAir: false, Count: > 0 } stack)
+                continue;
+
+            // Vanilla's TransportItemsBetweenContainers.pickupItemFromContainer takes at most 16.
+            var taken = Math.Min(stack.Count, 16);
+            var left = stack.Count - taken;
+            changes.Add((slot, left > 0 ? new ItemStack(stack, left) : null));
+            return new ItemStack(stack, taken);
+        }
+
+        return ItemStack.Air;
+    }
+
+    private static ItemStack PrepareDeposit(
+        ItemStack?[] slots, ItemStack held, List<(int Slot, ItemStack? Stack)> changes)
+    {
+        var remaining = held.Count;
+        var limit = held.StoredMaxStackSize;
+        for (var slot = 0; slot < slots.Length && remaining > 0; slot++)
+        {
+            var count = 0;
+            if (slots[slot] is { IsAir: false, Count: > 0 } stack)
+            {
+                count = stack.Count;
+                if (count >= limit || count > stack.StoredMaxStackSize || !stack.Equals(held))
+                    continue;
+            }
+
+            var moved = Math.Min(remaining, limit - count);
+            if (moved <= 0)
+                continue;
+
+            changes.Add((slot, new ItemStack(held, count + moved)));
+            remaining -= moved;
+        }
+
+        return remaining > 0 ? new ItemStack(held, remaining) : ItemStack.Air;
     }
 
     private bool HasUsableTarget(in BrainContext context, CopperGolem golem)

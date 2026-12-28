@@ -58,6 +58,25 @@ public sealed partial class CopperGolem : PathfinderMob
     internal void SetCarried(ItemStack item)
     {
         var changed = SetEquipmentAndReportChange(EquipmentSlot.MainHand, item);
+        EmitCarriedChange(item, changed);
+    }
+
+    internal void StoreCarriedTransfer(ItemStack item, bool pickedUp)
+    {
+        StoreEquipment(EquipmentSlot.MainHand, item);
+        if (pickedUp)
+            GuaranteeDrop(EquipmentSlot.MainHand);
+    }
+
+    internal void FinishCarriedTransfer(ItemStack item, bool changed)
+    {
+        var notify = changed && AiTick != 0;
+        FinishEquipmentChange(EquipmentSlot.MainHand, item, notify);
+        EmitCarriedChange(item, notify);
+    }
+
+    private void EmitCarriedChange(ItemStack item, bool changed)
+    {
         if (changed && Level is AbstractLevel level)
         {
             // LivingEntity.onEquipItem chooses the event from the incoming stack's component.
