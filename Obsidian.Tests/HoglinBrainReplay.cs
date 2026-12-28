@@ -129,7 +129,25 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
     // with another value isn't left out.
     private static readonly Exclusion PlayerTickCount = new("the unticked player's tick count of 0", GapPage);
 
-    private static readonly Exclusion[] Exclusions = [StepSounds, SoundRange, ConstructorDraws, PlayerTickCount];
+    // Vanilla marks an entity whose velocity a hit or throw changed (syncVelocity) and sends it with the entity's next
+    // update. Obsidian sends it at once and keeps no mark, so there's nothing to compare vanilla's false with; a row
+    // with true isn't left out.
+    private static readonly Exclusion VelocityMark = new("the velocity mark (syncVelocity) while it's false", GapPage);
+
+    // Vanilla plays a mob's voice at the spot the mob is at; Obsidian sends every mob's sounds from the mob, so they
+    // follow it. The replay reads such a sound as one at the spot the mob began the tick at, so what stays compared is
+    // that it came from where vanilla's did.
+    private static readonly Exclusion SoundPackets = new("mob sounds sent from the mob, not its position", GapPage);
+
+    private static readonly Exclusion[] Exclusions =
+    [
+        StepSounds,
+        SoundRange,
+        ConstructorDraws,
+        PlayerTickCount,
+        VelocityMark,
+        SoundPackets
+    ];
 
     [Fact]
     public async Task ReplaysCapturedVanillaHoglinTicks()
@@ -454,6 +472,7 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
             {
                 expected[field] = JsonNode.Parse(input.GetProperty(field).GetRawText());
             }
+            DropVelocityMark(expected["spawnState"]!);
             expected["spawnBrainNbt"] = TypedNbt(ParseSaved(input.GetProperty("spawnBrainNbt").GetString()!));
 
             this.Report.Compare("spawn", expected, actual, string.Empty);
@@ -502,6 +521,7 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
             this.ObservePackets(actual, heardFrom, listener);
 
             DropPlayerTickCount(expected);
+            DropVelocityMark(expected["hoglin"]!);
             this.Report.Compare($"tick {tick}", expected, actual, string.Empty);
         }
 
@@ -584,6 +604,32 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
             return born;
         }
 
+        // The sound packet exclusion: a mob's sound as one at the spot it began the tick at, in the eighths of a block
+        // a positioned sound's packet holds. A sound of an entity that isn't in the tick list keeps its ID, which no
+        // capture holds.
+        private static JsonObject MobSoundOrigin(SoundEntityPacket sound, Dictionary<int, VectorD> heardFrom)
+        {
+            var row = new JsonObject { ["category"] = sound.Category.ToString().ToLowerInvariant() };
+            if (heardFrom.TryGetValue(sound.EntityId, out var from))
+            {
+                var at = new SoundPosition(from.X, from.Y, from.Z);
+                row["position"] = new JsonArray(at.X / 8.0, at.Y / 8.0, at.Z / 8.0);
+            }
+            else
+            {
+                row["entity"] = sound.EntityId;
+            }
+
+            return row;
+        }
+
+        // The velocity mark exclusion: leaves out vanilla's false, and nothing else.
+        private static void DropVelocityMark(JsonNode row)
+        {
+            if (!row["syncVelocity"]!.GetValue<bool>())
+                row.AsObject().Remove("syncVelocity");
+        }
+
         // The player tick count exclusion: leaves out vanilla's 0, and nothing else.
         private static void DropPlayerTickCount(JsonObject expected)
         {
@@ -661,12 +707,7 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
                         break;
                     case SoundEntityPacket sound:
                         sounds.Add(Sound(sound.SoundLocation, sound.Volume, sound.Pitch, sound.Seed));
-                        origins.Add(new JsonObject
-                        {
-                            // No captured row has a sound sent from an entity to take this key's name from.
-                            ["entity"] = sound.EntityId,
-                            ["category"] = sound.Category.ToString().ToLowerInvariant()
-                        });
+                        origins.Add(MobSoundOrigin(sound, heardFrom));
                         broadcast.Add($"sound:{sound.SoundLocation}");
                         break;
                     case SoundPacket sound:

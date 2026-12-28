@@ -155,20 +155,23 @@ public sealed partial class HoglinBrainReplay
         row["eyeHeight"] = hoglin.EyeHeight;
         row["attackKnockback"] = hoglin.GetAttributeValueDouble("minecraft:generic.attack_knockback");
         row["knockbackResistance"] = hoglin.GetAttributeValueDouble("minecraft:generic.knockback_resistance");
-        row["syncVelocity"] = Unobserved("Entity.SyncVelocity: whether its motion is due to be sent to clients");
         row["lastHurt"] = hoglin.LastHurtAmount;
         row["age"] = hoglin.Age;
         row["forcedAge"] = hoglin.ForcedAge;
         row["ageLocked"] = hoglin.AgeLocked;
         row["love"] = hoglin.LoveTicks;
-        row["loveCause"] = Unobserved("Animal.LoveCause: the player who last fed it into love");
-        row["attackAnimation"] = Unobserved("Hoglin.AttackAnimationTicks: the ticks left of its attack animation");
+        row["loveCause"] = LoveCause(hoglin);
+        row["attackAnimation"] = hoglin.AttackAnimationTicks;
         row["immune"] = hoglin.IsImmuneToZombification;
         row["exposure"] = hoglin.TimeInOverworld;
         row["cannotBeHunted"] = hoglin.CannotBeHunted;
-        row["canBeHunted"] = Unobserved("Hoglin.CanBeHunted: whether piglins may hunt it");
+        row["canBeHunted"] = hoglin.CanBeHunted;
         return row;
     }
+
+    // The capture's love cause is the player's entity ID, null once the player is gone.
+    private static int? LoveCause(Animal animal) =>
+        animal.LoveCause is Guid uuid ? animal.Level.FindEntity(uuid)?.EntityId : null;
 
     // Whether a swing is under way at the end of the tick, and how far it is from 0 to 1. The capture's swings show 0
     // in the tick they start and the next, a step of 1/length per tick after that, and 1 for one tick past the end.
@@ -311,6 +314,7 @@ public sealed partial class HoglinBrainReplay
         NearestLivingEntitiesSensor => "minecraft:nearest_living_entities",
         NearestPlayersSensor => "minecraft:nearest_players",
         AdultSensor => "minecraft:nearest_adult",
+        HoglinSensor => "minecraft:hoglin_specific_sensor",
         _ => sensor.GetType().Name
     };
 

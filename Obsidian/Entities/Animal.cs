@@ -19,6 +19,13 @@ public class Animal : AgeableMob
 
     public int LoveTicks { get; internal set; }
 
+    /// <summary>
+    /// Vanilla's <c>loveCause</c>: the UUID of the player whose feeding last made it ready to breed, kept once its love
+    /// is over; null before that. It isn't saved, and only <see cref="FeedAsync(IPlayer, InteractionHand)"/> here sets
+    /// it: a species that feeds in its own way, as horses and camels do, leaves it null.
+    /// </summary>
+    internal Guid? LoveCause { get; private set; }
+
     protected override int GetExperienceReward() => IsBaby ? 0 : Random.Next(1, 4);
 
     internal virtual bool CanBreed => Alive && !IsRemoved && Age == 0 && LoveTicks > 0;
@@ -86,6 +93,7 @@ public class Animal : AgeableMob
         else
         {
             LoveTicks = 600;
+            LoveCause = player.Uuid;
             SendEntityEvent(18);
         }
         PlayEatingSound();
