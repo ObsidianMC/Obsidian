@@ -32,9 +32,9 @@ sound ([creakings](creakings.md)), the draws a fish makes as it spawns ([axolotl
 - **A mob's push doesn't move a player.** Vanilla adds it to the player's motion ([camels](camels.md)). In the three
   scenarios where a player hits the nautilus (both hit scenarios and the reload), the player's motion along X and Z
   isn't compared from the first tick they touch, at tick 20 or 21. Vanilla's push lands on the same tick as each hit,
-  so this also leaves out the sideways throw of the ten charges that hit a player. The player's health and Y motion
-  are compared on every tick. No scenario compares a charge's sideways throw: the fish it hits die of the hit, and an
-  actor's row records no motion.
+  so this also leaves out the sideways throw of the ten charges that hit a player the nautilus has touched. The
+  player's health and Y motion are compared on every tick. The replay compares the sideways throw of the charges
+  that hit the cod and the pufferfish in `nautilus.actors[n].motion`.
 - **Sounds reach too far.** Vanilla sends a sound at a volume of 1 or less to players within 16 blocks; Obsidian sends
   it further ([camels](camels.md)). That includes sounds played at a position, such as the saddle's as it's put on. The
   replay leaves out the ones vanilla's player was too far away to get.
@@ -46,6 +46,9 @@ What the replay can't show, because the capture works the same way:
 
 - **Clicks.** The capture calls the mob's interaction directly, and so does the replay. No scenario shows how far a
   real click reaches: in the breeding scenario the taming click comes from about 31 blocks away.
+- **Player fluid updates.** The capture runs vanilla's fluid update for a player on a `player_fluids` action. The
+  replay checks the block at the player's feet then and keeps that answer until the next `player_fluids` action.
+  The target search asks the level whether the player's box touches water each time.
 - **The newborn.** The capture rebuilds a newborn's brain to seed its sensors, and the replay does the same, so the
   child is shown after that, not as breeding left it.
 - **Fields a brain mob never fills.** The rows' `target`, `arrows`, `meleePathDelay` and `stillTimeout` are the same

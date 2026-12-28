@@ -79,10 +79,10 @@ internal sealed class ChargeAttackBehavior(
         mob.Brain!.Defer(async () =>
         {
             await mob.PerformBrainMeleeAttackAsync(hit);
-            if (!mob.Alive || !IsIn(charge.Level, mob))
+            if (!mob.CanGoOnIn(charge.Level))
                 return;
 
-            if (IsIn(charge.Level, hit))
+            if (hit is not (Mob { IsRemoved: true } or ArmorStand { IsRemoved: true }) && IsIn(charge.Level, hit))
                 this.PushAway(mob, hit);
 
             this.Rest(charge);

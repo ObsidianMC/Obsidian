@@ -660,8 +660,12 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
                     continue;
 
                 row["pose"] = actor.Pose.ToString().ToUpperInvariant();
-                if (actor is Fish && IsNextDraw(row["nextRandom"]!.GetValue<int>(), this.actorRandoms[index].Draws[^1]))
+                if (actor is Fish
+                    && this.actorRandoms[index].Draws[^1] is { Bits: 24 } draw
+                    && IsNextDraw(row["nextRandom"]!.GetValue<int>(), draw))
+                {
                     row["nextRandom"] = this.actorRandoms[index].Peek();
+                }
             }
 
             // The order names no entity, but its entity events are the row's events, which do, in the same order.

@@ -1,6 +1,7 @@
 using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.API.Inventory.DataComponents;
+using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.Entities.Factories;
@@ -77,20 +78,25 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
     internal static bool IsFood(ItemStack item) =>
         item is { Count: > 0 } && TagsRegistry.Item.NautilusFood.Entries.Contains(item.Holder.Id);
 
-    // Vanilla's AbstractNautilus.finalizeSpawn: the attack cooldown, then Mob.finalizeSpawn's draws, all from the
-    // level's random.
+    // Vanilla draws the zombie variant first, then the attack cooldown, then the shared mob spawn values.
     protected override void FinalizeSpawn()
     {
         if (Level is not AbstractLevel level)
             return;
 
         var random = level.GrowthRandom;
+        (double FollowBonus, bool LeftHanded) draws;
         lock (random)
         {
+            DrawSpawnVariant(random);
             NautilusAi.InitMemories(this, random);
-            FinalizeMobSpawnFromLevel(random);
+            draws = DrawMobSpawn(random);
         }
+
+        ApplyMobSpawnDraws(draws);
     }
+
+    private protected virtual void DrawSpawnVariant(IRandomSource random) { }
 
     // Vanilla's Nautilus.getBreedOffspring: a tame parent's child has its owner. It isn't finalized as a spawn is, so it
     // takes no draws.
@@ -270,8 +276,8 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
     private protected virtual bool DriesOut => true;
 
     // Vanilla's Nautilus.baseTick: the air any living entity gets, then, unless its AI is off, its own from what it had
-    // before. Out of water it loses a tick of air each tick, and dries out from -20 on, by 2 damage no entity caused each
-    // time it gets there.
+    // before. While alive out of water it loses a tick of air each tick, and dries out from -20 on, by 2 damage no
+    // entity caused each time it gets there.
     protected override async ValueTask TickAirSupplyAsync()
     {
         var airBefore = Air;
@@ -279,7 +285,7 @@ public partial class Nautilus : FarmAnimal, IRideableJumping
         if (!DriesOut || MobBitMask.HasFlag(MobBitmask.NoAi))
             return;
 
-        if (InWater)
+        if (InWater || !Alive)
         {
             Air = MaxAir;
             return;

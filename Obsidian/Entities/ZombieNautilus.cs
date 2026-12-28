@@ -1,4 +1,5 @@
 using Obsidian.API.Inventory;
+using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
 using Obsidian.WorldData;
@@ -25,15 +26,10 @@ public sealed partial class ZombieNautilus : Nautilus
             return;
 
         Variant = SpawnsWarm(level) ? 1 : 0;
-
-        // Held through the base's draws too, so no other thread's come between them.
-        var random = level.GrowthRandom;
-        lock (random)
-        {
-            random.NextInt(1);
-            base.FinalizeSpawn();
-        }
+        base.FinalizeSpawn();
     }
+
+    private protected override void DrawSpawnVariant(IRandomSource random) => random.NextInt(1);
 
     private bool SpawnsWarm(AbstractLevel level)
     {

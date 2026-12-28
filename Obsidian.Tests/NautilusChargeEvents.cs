@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Obsidian.API;
 using Obsidian.API.AI;
@@ -93,6 +94,45 @@ public sealed class NautilusChargeEvents
             Assert.Equal(remove, victim.Motion == motionInHit);
             Assert.Equal(!remove, nautilus.MemoryStore.Has(VanillaMemories.ChargeCooldownTicks));
         }
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task ANautilusRemovedInAnUnloadedRegionDoesNotPushItsVictim()
+    {
+        await using var context = TestServerFactory.CreateServer($"nautilus-charge-{Guid.NewGuid():N}");
+        FillWithWater(context.World);
+        var nautilus = Spawn(new Nautilus { Level = context.World }, 4.5);
+        var victim = Spawn(new Zoglin { Level = context.World }, 9.5);
+        var unloaded = new VectorD(1024.5, 64, 4.5);
+        Assert.Null(context.World.GetRegionForLocation(unloaded));
+        await nautilus.SetTargetAsync(victim, TargetReason.NearestTarget);
+
+        VectorD? motionInHit = null;
+        OnTarget(context, async targeting =>
+        {
+            if (!ReferenceEquals(targeting.Mob, victim) || motionInHit is not null)
+                return;
+
+            motionInHit = victim.Motion;
+            nautilus.Position = unloaded;
+            await nautilus.RemoveAsync();
+        });
+
+        await TickUntilAsync(nautilus, () => motionInHit is not null);
+
+        Assert.True(nautilus.IsRemoved);
+        Assert.Equal(motionInHit, victim.Motion);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task SpawnUpdatesFollowRangeOutsideTheLevelRandomLock()
+    {
+        await using var context = TestServerFactory.CreateServer($"nautilus-spawn-{Guid.NewGuid():N}");
+        var nautilus = new SpawnLockNautilus { Level = context.World };
+
+        nautilus.InitializeAi();
+
+        Assert.False(nautilus.HeldGrowthRandomInCallback);
     }
 
     [Fact(Timeout = TestServerFactory.TestTimeout)]
@@ -198,5 +238,18 @@ public sealed class NautilusChargeEvents
 
         chunk.SetChunkStatus(ChunkGenStage.full);
         world.LoadRegionByChunk(0, 0).SetChunk(chunk);
+    }
+
+    private sealed class SpawnLockNautilus : Nautilus
+    {
+        public bool? HeldGrowthRandomInCallback { get; private set; }
+
+        protected override void OnAttributeChanged(string name)
+        {
+            if (name is "minecraft:follow_range" or "minecraft:generic.follow_range")
+                HeldGrowthRandomInCallback = Monitor.IsEntered(((World)Level).GrowthRandom);
+
+            base.OnAttributeChanged(name);
+        }
     }
 }
