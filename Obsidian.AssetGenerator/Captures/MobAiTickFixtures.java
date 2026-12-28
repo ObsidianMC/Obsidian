@@ -82,6 +82,7 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 /** Native entity ticks in a fixed block view. No replacement goal, control, navigation or travel code. */
@@ -2983,11 +2984,30 @@ public final class MobAiTickFixtures {
                         level.destroyBlock(pos, action.get("dropBlockItem").getAsBoolean(), player);
                     }
                     case "golem_storage_reload" -> reloadStorage(action);
+                    case "golem_open_chest" -> {
+                        var pos = corner(action.getAsJsonArray("position"));
+                        var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
+                        var result = level.getBlockState(pos).useWithoutItem(level, player, hit);
+                        var row = new JsonObject();
+                        row.addProperty("kind", kind);
+                        row.addProperty("player", player.getId());
+                        row.add("position", point(pos));
+                        row.addProperty("result", result.getClass().getSimpleName());
+                        interactions.add(row);
+                    }
+                    case "golem_close_chest" -> {
+                        player.closeContainer();
+                        var row = new JsonObject();
+                        row.addProperty("kind", kind);
+                        row.addProperty("player", player.getId());
+                        interactions.add(row);
+                    }
                     case "golem_interact" -> {
                         var hand = action.has("hand") && action.get("hand").getAsString().equals("off")
                             ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
                         var result = golem.interact(player, hand, golem.position());
                         var interaction = new JsonObject();
+                        interaction.addProperty("kind", kind);
                         interaction.addProperty("player", player.getId());
                         interaction.addProperty("hand", hand.name());
                         interaction.addProperty("result", result.getClass().getSimpleName());
@@ -3417,6 +3437,16 @@ public final class MobAiTickFixtures {
 
             private void observePacket(net.minecraft.network.protocol.Packet<?> packet) {
                 switch (packet) {
+                    case net.minecraft.network.protocol.game.ClientboundSoundPacket sound -> {
+                        var row = listener.sounds.get(listener.sounds.size() - 1).getAsJsonObject();
+                        row.add("position", vector(sound.getX(), sound.getY(), sound.getZ()));
+                        row.addProperty("source", sound.getSource().getName());
+                    }
+                    case net.minecraft.network.protocol.game.ClientboundSoundEntityPacket sound -> {
+                        var row = listener.sounds.get(listener.sounds.size() - 1).getAsJsonObject();
+                        row.addProperty("entity", sound.getId());
+                        row.addProperty("source", sound.getSource().getName());
+                    }
                     case net.minecraft.network.protocol.game.ClientboundBlockEventPacket event ->
                         addPacket(blockEvent(event.getPos(), event.getBlock(), event.getB0(), event.getB1()));
                     case net.minecraft.network.protocol.game.ClientboundLevelEventPacket event -> {
