@@ -371,6 +371,9 @@ public partial class Mob : IMob
     private float lastDamage;
     private long lastDamageTick = -100;
 
+    /// <summary>Vanilla's <c>lastHurt</c>: the amount of the last hit that counted, before armor.</summary>
+    internal float LastHurtAmount => lastDamage;
+
     /// <summary>Vanilla's <c>damageCooldownTime</c>: 20 at a hit, then down by one a tick.</summary>
     internal int HurtCooldown => (int)Math.Clamp(20 - (AiTick - lastDamageTick), 0, 20);
 
