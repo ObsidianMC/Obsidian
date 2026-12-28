@@ -55,6 +55,8 @@ internal sealed class PrepareGoatRamBehavior() : TimedBehavior(
         RunUp? next = null;
         if (targetMoved)
         {
+            this.runUp = null;
+            this.arrivedAt = null;
             goat.NavigationBackend.Stop();
             next = FindRunUp(context, goat, plan.Target);
             if (!goat.CanGoOnIn(context.Level))
@@ -69,7 +71,6 @@ internal sealed class PrepareGoatRamBehavior() : TimedBehavior(
         {
             goat.SendEntityEvent(RaiseHead);
             this.runUp = next;
-            this.arrivedAt = null;
             return;
         }
 
@@ -91,12 +92,13 @@ internal sealed class PrepareGoatRamBehavior() : TimedBehavior(
 
     protected override void Finish(in BrainContext context)
     {
+        this.runUp = null;
+        this.arrivedAt = null;
+
         var goat = (Goat)context.Mob;
         if (!goat.CanGoOnIn(context.Level))
             return;
 
-        this.runUp = null;
-        this.arrivedAt = null;
         if (context.Memories.Has(VanillaMemories.RamTarget))
             return;
 
