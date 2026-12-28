@@ -205,6 +205,22 @@ public abstract partial class AbstractLevel
             ? this.RetireBlockEntityWithoutEffectsAsync(removed)
             : this.RunBlockEntityRemovalAsync(removed, onLevelTick: true));
 
+    /// <summary>
+    /// Replaces a block like vanilla's <c>/setblock</c> and <c>/fill</c>, whose placements skip the side effects of the
+    /// block entity they remove (flag 256 in <c>SetBlockCommand</c> and <c>FillCommand</c>): a container's items
+    /// neither drop nor take draws from the level's random, and its windows still close.
+    /// </summary>
+    internal void ReplaceBlockByCommand(Vector position, IBlock block)
+    {
+        const BlockUpdateFlags flags = BlockUpdateFlags.All | BlockUpdateFlags.SkipBlockEntitySideEffects;
+        if (!this.BlockUpdates.SetBlock(position, block, flags))
+            return;
+
+        this.TrackMobEgg(position, block);
+        this.CheckWither(position, block);
+        this.CheckSnowGolem(position, block);
+    }
+
     // Structure placement's strict writes and temporary barriers suppress removal effects, while still closing
     // removed inventories. This runs on the entity action path, outside the tick and chunk locks.
     private async ValueTask RetireBlockEntityWithoutEffectsAsync(BlockEntity removed)
