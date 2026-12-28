@@ -27,9 +27,6 @@ public sealed partial class Allay : PathfinderMob
     private bool dancing;
     private Vector? jukebox;
 
-    // Who gave it an item before its first tick built the brain, remembered once the brain is there.
-    private Guid? pendingLikedPlayer;
-
     /// <summary>The stack it carries, apart from the item it holds: vanilla's one-slot inventory.</summary>
     internal ItemStack Carried { get; private set; } = ItemStack.Air;
 
@@ -50,9 +47,7 @@ public sealed partial class Allay : PathfinderMob
         if (!AiEnabled || !Alive || IsRemoved || this.Notes.InFlight is not null)
             return false;
 
-        // One added to the level hears notes before its first tick builds the brain, when it remembers no note block.
-        return !MemoryStore.IsRegistered(VanillaMemories.LikedNoteblock)
-            || !MemoryStore.TryGet(VanillaMemories.LikedNoteblock, out var liked)
+        return !MemoryStore.TryGet(VanillaMemories.LikedNoteblock, out var liked)
             || liked.Pos == point && AllayAi.IsNearRememberedNote(this, liked);
     }
 
@@ -93,6 +88,11 @@ public sealed partial class Allay : PathfinderMob
         navigation.CanFloat = true;
         navigation.RequiredPathLength = 48;
         navigation.Speed = 0;
+
+        // Vanilla's brain exists from the constructor. These two are read and written by a note and by a player's use,
+        // which can reach an allay a plugin added before its first tick builds the rest of the brain.
+        MemoryStore.Register(VanillaMemories.LikedPlayer);
+        MemoryStore.Register(VanillaMemories.LikedNoteblock);
     }
 
     protected override bool UsesAi => true;
@@ -113,11 +113,6 @@ public sealed partial class Allay : PathfinderMob
     {
         MoveControl = new AllayMoveControl(this);
         Brain = AllayAi.CreateBrain(this);
-        if (pendingLikedPlayer is Guid giver)
-        {
-            MemoryStore.Set(VanillaMemories.LikedPlayer, giver);
-            pendingLikedPlayer = null;
-        }
     }
 
     private protected override void UpdateBrainActivity(MobBrain brain) => AllayAi.UpdateActivity(brain);
@@ -327,10 +322,7 @@ public sealed partial class Allay : PathfinderMob
         else if (template.IsAir && item is { Count: > 0 })
         {
             SetEquipment(EquipmentSlot.MainHand, new ItemStack(item, 1));
-            if (MemoryStore.IsRegistered(VanillaMemories.LikedPlayer))
-                MemoryStore.Set(VanillaMemories.LikedPlayer, player.Uuid);
-            else
-                pendingLikedPlayer = player.Uuid;
+            MemoryStore.Set(VanillaMemories.LikedPlayer, player.Uuid);
             PersistenceRequired = true;
             await ConsumeInteractionItemAsync(player, hand);
             if (this.IsStillIn(level)
@@ -349,7 +341,6 @@ public sealed partial class Allay : PathfinderMob
             // Returning the template tosses the collected stack straight down from the generic throw height.
             this.TryLaunchCarried(Carried.Count, VectorD.Zero, 0.3F);
             MemoryStore.Erase(VanillaMemories.LikedPlayer);
-            pendingLikedPlayer = null;
             var slots = PlayerBase.AddToInventory(player.Inventory, player.CurrentHeldItemSlot, template,
                 player.GameMode == GameMode.Creative);
             foreach (var slot in slots)
