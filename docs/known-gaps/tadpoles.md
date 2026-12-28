@@ -22,10 +22,15 @@ still Obsidian's own, or not covered by those captures:
   while the synched `FromBucket` flag it sends clients stays false. Obsidian's tadpole keeps the fish's own
   `FromBucket`: false for a wild tadpole, which can then despawn, and true for one released from a bucket, which it
   sends and saves. The capture makes its tadpole persistent, so it never checks despawning.
+- **Feeding just before it grows up.** Vanilla works out a slime ball's growth in whole seconds, so feeding a tadpole
+  with fewer than 200 ticks left, ten for example, adds no age. It still goes through the age setter, which turns the
+  tadpole into a frog once it is old enough. Obsidian always adds at least one tick (`Tadpole.InteractAsync`) and leaves
+  the conversion to the tadpole's own tick. No capture covers it.
 - **What the captures don't reach.** The four cases keep the tadpole in a pool: idle swimming, temptation by a held
   slime ball and its cooldown, a hit, panic and recovery, and two brain reloads. Nothing checks it out of water (the
-  smooth swimming control's out-of-water branch and air travel), feeding, growing into a frog, age locking, bucket
-  capture or burning. `TadpoleBrainReplay` excludes no field or draw from the cases it has.
+  smooth swimming control's out-of-water branch and air travel), feeding, age locking, bucket capture or burning.
+  `TadpoleBrainReplay` excludes no field or draw from the cases it has. Growing into a frog is checked by
+  `FrogBrainReplay` ([frogs](frogs.md)).
 - **Walking to the look target isn't reached.** The idle gate's `SetWalkTargetFromLookTarget` runs only when the swim
   stroll finds no position or the tadpole is out of water, which no case reaches, so the walk to an entity look target
   (its block taken at the feet, as vanilla's `EntityTracker` gives it) is unchecked. Each case's lists of nearby

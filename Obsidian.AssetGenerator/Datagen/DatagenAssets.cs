@@ -73,7 +73,7 @@ internal static class DatagenAssets
             if (category == "entities")
             {
                 // Keep the existing hard-coded drops for predicates the evaluator cannot model yet.
-                var excluded = new[] { "ghast", "magma_cube", "slime", "turtle", "sheep", "pillager" };
+                var excluded = new[] { "ghast", "turtle", "sheep", "pillager" };
                 foreach (var id in excluded)
                 {
                     tables.Remove($"minecraft:entities/{id}");

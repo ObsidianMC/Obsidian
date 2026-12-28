@@ -160,7 +160,7 @@ public partial class Mob
     // One check per species, in the order their tags are written; a subclass matches its base's checks too.
     private void WriteSpeciesSave(INbtWriter writer)
     {
-        if (this is AgeableMob ageable)
+        if (this is AgeableMob { CanBeBaby: true } ageable)
             writer.WriteInt("Age", ageable.Age);
         if (this is Animal animal)
             writer.WriteInt("InLove", animal.LoveTicks);
@@ -453,7 +453,7 @@ public partial class Mob
     // One check per species, in the order they apply; a subclass matches its base's checks too.
     private void ReadSpeciesSave(NbtCompound tag)
     {
-        if (this is AgeableMob ageable && tag.TryGetNumber<int>("Age", out var age))
+        if (this is AgeableMob { CanBeBaby: true } ageable && tag.TryGetNumber<int>("Age", out var age))
             ageable.Age = age;
         if (this is Animal animal && tag.TryGetNumber<int>("InLove", out var love))
             animal.LoveTicks = love;
@@ -715,7 +715,7 @@ public partial class Mob
 
     private static void WriteOwner(INbtWriter writer, Guid owner) => WriteReference(writer, "Owner", owner);
 
-    private static void WriteReference(INbtWriter writer, string name, Guid owner)
+    private protected static void WriteReference(INbtWriter writer, string name, Guid owner)
     {
         if (owner == Guid.Empty)
             return;
@@ -736,7 +736,7 @@ public partial class Mob
 
     private static Guid ReadOwner(NbtCompound tag) => ReadReference(tag, "Owner");
 
-    private static Guid ReadReference(NbtCompound tag, string name)
+    private protected static Guid ReadReference(NbtCompound tag, string name)
     {
         if (tag.TryGetTag<NbtArray<int>>(name, out var owner) && owner.Count == 4)
             return ReadReferenceArray(owner);

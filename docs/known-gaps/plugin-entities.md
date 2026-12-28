@@ -9,17 +9,33 @@
   mod's mount leaves out fluid currents, which the server's checks absorb.
 - Vanilla table loot is enabled for zombies, husks, drowned, zombie villagers, skeletons, strays, bogged, parched,
   wither skeletons, spiders, cave spiders, creepers, endermen, blazes, breezes, witches, zombified piglins, cows,
-  mooshrooms, pigs, chickens, rabbits, hoglins and zoglins. Every other type keeps its previous death handler.
+  mooshrooms, pigs, chickens, rabbits, hoglins, zoglins, slimes and magma cubes.
   The remaining hard-coded item drops are sheep, fish, dolphins, guardians and elder guardians, squid and glow
-  squid, ghasts, slimes and magma cubes, turtles, polar bears, parrots, phantoms, shulkers, snow and iron golems,
+  squid, ghasts, turtles, polar bears, parrots, phantoms, shulkers, snow and iron golems,
   pillagers, vindicators, evokers, ravagers, piglins and piglin brutes, striders, wardens and withers.
   Horses and their relatives, happy ghasts, nautiluses, allays and copper golems keep their equipment or special
   drops; the dragon keeps its separate death sequence. `Mob.Loot.cs` holds the explicit migrated type list.
 - Loot uses 26.3 tables and namespaced entity predicate maps. `entity_properties` supports flags, entity type/tag,
-  equipment, vehicle and fishing-hook open-water predicates. Sheep components and type-specific predicates
-  (sheep, cube mob and raider), and `damage_source_properties`, remain unsupported; the
-  generator excludes sheep, slime, magma cube, pillager, ghast and turtle root tables rather than relaxing their
-  conditions. Damage sources still name the vanilla damage type closest to Obsidian's damage kinds.
+  equipment, vehicle, fishing-hook open-water, cube size and exact frog variant components.
+  `damage_source_properties` supports the source entity. Other damage-source fields, sheep components and sheep
+  and raider type-specific predicates remain unsupported. The generator excludes sheep, pillager, ghast and turtle
+  root tables. Damage sources still name the vanilla damage type closest to Obsidian's damage kinds.
+- Drops a mob makes while it is alive, through `Mob.DropItem`, start 0.5 blocks up. Vanilla spawns replaced pickup
+  equipment, copper golem statue conversion drops, eggs, turtle scutes and panda sneeze loot at the mob's feet. Death
+  loot starts at the mob's feet, as in vanilla, and so does an item dropped with `DropItem(item)` while the mob's death
+  handler runs.
+- `Frog.Pregnant` reads the pregnancy from the frog's brain memory. `Slime.DropSmallLoot` is obsolete. It is still
+  called once when a size-one slime dies, and what an override drops is added to the loot table's drops instead of
+  replacing them.
+- Shearing uses a 0.5-block offset here. Vanilla uses one block for sheep wool, eye height for snow golem pumpkins
+  and full entity height for mushrooms from bogged and mooshrooms.
+- Vanilla returns an allay's held item to the player and throws its collected items from eye height minus 0.3.
+  Piglin barter throws use the same height relative to the piglin. Interrupted admiration processes the held item
+  without bartering.
+- Vanilla drops fox-harvested berries from the bush and dug seeds from the sniffer's head block. Filled container
+  overflow from mob interactions drops from the player's eye height minus 0.3.
+- Equipping a harness or armor by interacting with a happy ghast, nautilus or llama requires an empty equipment
+  slot in vanilla. Obsidian drops the old equipment when replacing it.
 - `IEntityBehavior` has no hook for a player getting on or off. A behaviour that reacts to mounting takes the
   interaction itself and seats the player with `IPlayer.StartRiding`, as ObsidianMod's moth does to count its
   rides; dismounting, by sneaking or otherwise, can't be observed.
