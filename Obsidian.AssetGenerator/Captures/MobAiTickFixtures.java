@@ -3145,7 +3145,10 @@ public final class MobAiTickFixtures {
 
             private static JsonArray positions(Set<GlobalPos> positions) {
                 var rows = new JsonArray();
-                for (var position : positions) {
+                // A hash set can iterate differently across JVMs. Only the observation needs a stable order.
+                var order = java.util.Comparator.comparing((GlobalPos pos) -> pos.dimension().identifier().toString())
+                    .thenComparing(GlobalPos::pos);
+                for (var position : positions.stream().sorted(order).toList()) {
                     var row = new JsonObject();
                     row.addProperty("dimension", position.dimension().identifier().toString());
                     row.add("position", point(position.pos()));
