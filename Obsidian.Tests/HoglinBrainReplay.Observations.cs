@@ -711,8 +711,12 @@ public sealed partial class HoglinBrainReplay
     {
         public List<(int Bits, int Value)> Draws { get; } = [];
 
+        /// <summary>Runs before each draw, to take draws that come before it.</summary>
+        public Action? BeforeDraw { get; set; }
+
         public override int Next(int bits)
         {
+            this.BeforeDraw?.Invoke();
             var value = base.Next(bits);
             this.Draws.Add((bits, value));
             return value;

@@ -32,6 +32,7 @@ public sealed partial class HoglinBrainReplay
     {
         private readonly List<SeededActor> actors = [];
         private readonly HashSet<int> suppliedSpawnDraws = [];
+        private readonly Dictionary<int, int> piglinReactions = [];
         private readonly bool observeHerdSteps =
             input.TryGetProperty("observeHerdSteps", out var steps) && steps.GetBoolean();
 
@@ -108,10 +109,28 @@ public sealed partial class HoglinBrainReplay
             return random;
         }
 
-        // The native spawn comparison still exposes every missing draw from an ordinary piglin.
-        private JsonArray ObserveNativeSpawnDraws() => new([.. this.levelRandom.Draws
+        // The level draws of the spawns, without those the replay took for the ordinary piglins.
+        private JsonArray WithoutSuppliedDraws(JsonArray draws) => new([.. draws
             .Where((_, index) => !this.suppliedSpawnDraws.Contains(index))
-            .Select(draw => (JsonNode)new JsonArray(draw.Bits, draw.Value))]);
+            .Select(draw => draw!.DeepClone())]);
+
+        // An ordinary piglin a hoglin's hit hurts turns on it, which in vanilla draws how long it won't hunt from the
+        // level's random, even without AI: right after its hurt, so before the next draw. Its goals here don't.
+        private void TakePiglinReactionDraws()
+        {
+            foreach (var piglin in this.actors.Select(actor => actor.Mob).OfType<Piglin>())
+            {
+                var hits = piglin.AcceptedDamageCount;
+                var drawn = this.piglinReactions.GetValueOrDefault(piglin.EntityId);
+                this.piglinReactions[piglin.EntityId] = hits;
+                for (var hit = drawn; hit < hits; hit++)
+                {
+                    this.levelRandom.Next(31);
+                    this.Report.ActorSetupControls.Add(
+                        $"piglin {piglin.EntityId} drew its hunting cooldown at tick {this.CurrentTick}");
+                }
+            }
+        }
 
         private Mob SpawnMob(JsonElement spec, int id, TickRandom random)
         {
