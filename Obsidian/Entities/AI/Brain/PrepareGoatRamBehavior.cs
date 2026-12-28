@@ -32,7 +32,11 @@ internal sealed class PrepareGoatRamBehavior() : TimedBehavior(
         var goat = (Goat)context.Mob;
         context.Memories.TryGet(VanillaMemories.VisibleMobs, out var visible);
         var target = visible?.FindClosest(entity => CanRam(goat, entity));
-        this.runUp = target is null ? null : FindRunUp(goat, target);
+        var next = target is null ? null : FindRunUp(context, goat, target);
+        if (!goat.CanGoOnIn(context.Level))
+            return;
+
+        this.runUp = next;
         this.arrivedAt = null;
     }
 
@@ -46,15 +50,24 @@ internal sealed class PrepareGoatRamBehavior() : TimedBehavior(
     {
         var goat = (Goat)context.Mob;
         var plan = this.runUp!;
+        var targetMoved = (Vector)plan.Target.Position.Floor() != plan.VictimCell;
+        RunUp? next = null;
+        if (targetMoved)
+        {
+            goat.NavigationBackend.Stop();
+            next = FindRunUp(context, goat, plan.Target);
+            if (!goat.CanGoOnIn(context.Level))
+                return;
+        }
+
         var destination = new PositionTarget.Block(plan.StartCell);
         context.Memories.Set(VanillaMemories.WalkTarget, new WalkTarget(destination, 1.25f, 0));
         context.Memories.Set(VanillaMemories.LookTarget, new PositionTarget.Entity(plan.Target, true));
 
-        if ((Vector)plan.Target.Position.Floor() != plan.VictimCell)
+        if (targetMoved)
         {
             goat.SendEntityEvent(RaiseHead);
-            goat.NavigationBackend.Stop();
-            this.runUp = FindRunUp(goat, plan.Target);
+            this.runUp = next;
             this.arrivedAt = null;
             return;
         }
@@ -77,12 +90,15 @@ internal sealed class PrepareGoatRamBehavior() : TimedBehavior(
 
     protected override void Finish(in BrainContext context)
     {
+        var goat = (Goat)context.Mob;
+        if (!goat.CanGoOnIn(context.Level))
+            return;
+
         this.runUp = null;
         this.arrivedAt = null;
         if (context.Memories.Has(VanillaMemories.RamTarget))
             return;
 
-        var goat = (Goat)context.Mob;
         goat.SendEntityEvent(RaiseHead);
         context.Memories.Set(VanillaMemories.RamCooldownTicks, GoatAi.RamCooldown(goat).Min);
     }
@@ -105,7 +121,7 @@ internal sealed class PrepareGoatRamBehavior() : TimedBehavior(
             && bounds.Max.Z > border.BorderCenterZ - half && bounds.Min.Z < border.BorderCenterZ + half;
     }
 
-    private static RunUp? FindRunUp(Goat goat, ILiving target)
+    private static RunUp? FindRunUp(in BrainContext context, Goat goat, ILiving target)
     {
         var victimCell = (Vector)target.Position.Floor();
         if (!LongJumpSearchBehavior.DefaultLanding(goat, victimCell))
@@ -129,7 +145,11 @@ internal sealed class PrepareGoatRamBehavior() : TimedBehavior(
         var goatCell = goat.Position.Floor();
         foreach (var cell in endpoints.OrderBy(cell => ((VectorD)cell - goatCell).MagnitudeSquared()))
         {
-            if (goat.NavigationBackend.ProbePath(cell, reach: 0) is { ReachedTarget: true })
+            var path = goat.NavigationBackend.ProbePath(cell, reach: 0);
+            if (!goat.CanGoOnIn(context.Level))
+                return null;
+
+            if (path is { ReachedTarget: true })
                 return new RunUp(target, victimCell, cell);
         }
         return null;
