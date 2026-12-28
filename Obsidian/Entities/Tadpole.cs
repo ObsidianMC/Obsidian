@@ -4,6 +4,7 @@ using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
+using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
 
@@ -61,6 +62,21 @@ public sealed partial class Tadpole : Fish, IAgeLockable
 
     // Vanilla's SmoothSwimmingLookControl, which turns the head at most 10 degrees from the body.
     private protected override void TickLook() => LookControl.TickSmoothSwimming(10);
+
+    protected override void FinalizeSpawn()
+    {
+        if (Level is not AbstractLevel level)
+            return;
+
+        var random = level.GrowthRandom;
+        (double FollowBonus, bool LeftHanded) draws;
+        lock (random)
+        {
+            draws = DrawMobSpawn(random);
+        }
+
+        ApplyMobSpawnDraws(draws);
+    }
 
     // Vanilla's Tadpole.aiStep ages the tadpole once its AI and its move are done, also when it has no AI. An
     // age-locked one doesn't age or turn into a frog.

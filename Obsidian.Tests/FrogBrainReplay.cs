@@ -51,7 +51,8 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         "tongue_unreachable_then_retry",
         "preferred_jump_uses_lily_pad",
         "preferred_jump_exhausts_fallback",
-        "shore_water_sensor_and_swim"
+        "shore_water_sensor_and_swim",
+        "tadpole_conversion_frog_spawn"
     ];
 
     private static readonly Exclusion DeadTarget = new("dead target", "docs/known-gaps/axolotls.md");

@@ -73,14 +73,18 @@ internal sealed class FrogspawnBlockBehavior : IOnPlaceBehavior, IScheduledTickB
             var z = position.Z + TadpoleOffset(random);
             var yaw = random.NextInt(1, 361);
 
-            level.SpawnEntity(new Tadpole
+            var tadpole = new Tadpole
             {
                 Level = level,
                 EntityId = Server.GetNextEntityId(),
                 Position = new VectorD(x, position.Y - 0.5, z),
                 Yaw = yaw,
                 PersistenceRequired = true
-            });
+            };
+
+            // Vanilla's hatching gives its tadpoles no spawn setup, so they draw nothing more from the level's random.
+            tadpole.InitializeAi(finalizeSpawn: false);
+            level.SpawnEntity(tadpole);
         }
     }
 
