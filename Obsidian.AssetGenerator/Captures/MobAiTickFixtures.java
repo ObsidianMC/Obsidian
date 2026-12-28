@@ -470,9 +470,9 @@ public final class MobAiTickFixtures {
     /** Records every underlying LCG draw, including rejection/gaussian/compound calls, without adding draws. */
     private static final class TickRandom extends LegacyRandomSource {
         JsonArray draws = new JsonArray();
-        String frogGateActivity;
-        net.minecraft.world.entity.ai.behavior.ShufflingList<?> frogGateChildren;
-        java.util.List<?> initialFrogGateOrder;
+        String gateActivity;
+        net.minecraft.world.entity.ai.behavior.ShufflingList<?> gateChildren;
+        java.util.List<?> initialGateOrder;
 
         TickRandom(long seed) {
             super(seed);
@@ -1382,7 +1382,7 @@ public final class MobAiTickFixtures {
             }
             finalizeSpawn(level, mob, input);
             if (bruteCapture != null) {
-                bruteCapture.observeSpawn(mob, input, random);
+                bruteCapture.observeSpawn(mob, input, random, levelRandom);
             } else if (mob instanceof CopperGolem golem) {
                 copperCapture.observeSpawn(golem, copperSoundRandom);
             } else if (mob instanceof Goat goat) {
@@ -1430,7 +1430,7 @@ public final class MobAiTickFixtures {
                     actors.add(actor);
                     actorRandoms.add(actorRandom);
                     if (bruteCapture != null) {
-                        bruteCapture.addActor(actor, spec, actorRandom, actorGates);
+                        bruteCapture.addActor(actor, spec, actorRandom, actorGates, levelRandom);
                     }
                     if (frogScenario) {
                         frogActorGates.add(actorGates);
@@ -2177,10 +2177,10 @@ public final class MobAiTickFixtures {
                                     default -> throw new IllegalArgumentException("Unknown frog gate " + activityName);
                                 };
                                 gateRandom = new TickRandom(seed + offset);
-                                gateRandom.frogGateActivity = activityName;
-                                gateRandom.frogGateChildren =
+                                gateRandom.gateActivity = activityName;
+                                gateRandom.gateChildren =
                                     (net.minecraft.world.entity.ai.behavior.ShufflingList<?>)children;
-                                gateRandom.initialFrogGateOrder = gateRandom.frogGateChildren.stream().toList();
+                                gateRandom.initialGateOrder = gateRandom.gateChildren.stream().toList();
                             } else {
                                 gateRandom = new TickRandom(seed + randoms.size());
                             }
@@ -2191,7 +2191,7 @@ public final class MobAiTickFixtures {
                 }
             }
             if (mob instanceof Frog) {
-                randoms.sort(java.util.Comparator.comparing(gate -> gate.frogGateActivity));
+                randoms.sort(java.util.Comparator.comparing(gate -> gate.gateActivity));
             }
             return randoms;
         }
@@ -2200,18 +2200,18 @@ public final class MobAiTickFixtures {
             var row = new JsonObject();
             row.add("draws", gate.draws);
             row.addProperty("next", gate.peek());
-            if (gate.frogGateActivity != null) {
+            if (gate.gateActivity != null) {
                 var order = new JsonArray();
                 var running = new JsonArray();
-                for (var child : gate.frogGateChildren) {
-                    var index = gate.initialFrogGateOrder.indexOf(child);
+                for (var child : gate.gateChildren) {
+                    var index = gate.initialGateOrder.indexOf(child);
                     order.add(index);
                     var behavior = (net.minecraft.world.entity.ai.behavior.BehaviorControl<?>)child;
                     if (behavior.getStatus() == Behavior.Status.RUNNING) {
                         running.add(index);
                     }
                 }
-                row.addProperty("activity", gate.frogGateActivity);
+                row.addProperty("activity", gate.gateActivity);
                 row.add("order", order);
                 row.add("running", running);
             }
@@ -2897,6 +2897,7 @@ public final class MobAiTickFixtures {
             private final List<CapturedActor> actors = new ArrayList<>();
             private final List<TickRandom> playerRandoms = new ArrayList<>();
             private final List<BlockPos> doors = new ArrayList<>();
+            private final Map<TickRandom, Integer> actionDraws = new java.util.IdentityHashMap<>();
             private final boolean universalAnger;
             private final boolean forgiveDeadPlayers;
             private net.minecraft.world.level.gameevent.GameEventListenerRegistry eventsRegistry;
@@ -2939,21 +2940,25 @@ public final class MobAiTickFixtures {
                 input.add("spawnDoors", observeDoors());
             }
 
-            void observeSpawn(Mob mob, JsonObject spec, TickRandom random) {
+            void observeSpawn(Mob mob, JsonObject spec, TickRandom random, TickRandom levelRandom) {
                 if (mob instanceof AbstractPiglin piglin && spec.has("immune")) {
                     piglin.setImmuneToZombification(spec.get("immune").getAsBoolean());
                 }
                 spec.add("spawnState", observeState(mob, null));
                 spec.addProperty("nextSpawnRandom", random.peek());
+                spec.addProperty("nextSpawnLevel", levelRandom.peek());
+                spec.addProperty("spawnLevelDrawsEnd", levelRandom.draws.size());
                 if (mob instanceof PiglinBrute) {
                     spec.add("spawnBrain", observeBrain(mob.getBrain()));
-                    spec.addProperty("savedSpawnBrain", packedBrain(mob));
+                    var tag = packedBrain(mob);
+                    spec.add("savedSpawnBrain", brainJson(tag));
+                    spec.addProperty("spawnBrainNbt", encode(tag));
                 }
             }
 
-            void addActor(Mob mob, JsonObject spec, TickRandom random, List<TickRandom> gates) {
+            void addActor(Mob mob, JsonObject spec, TickRandom random, List<TickRandom> gates, TickRandom levelRandom) {
                 spec.add("constructionDraws", random.draws.deepCopy());
-                observeSpawn(mob, spec, random);
+                observeSpawn(mob, spec, random, levelRandom);
                 actors.add(new CapturedActor(mob, random, gates, null));
             }
 
@@ -2987,6 +2992,7 @@ public final class MobAiTickFixtures {
                 soundOrigins = new JsonArray();
                 reloaded = null;
                 conversion = null;
+                actionDraws.clear();
                 for (var actor : actors) {
                     actor.random().draws = new JsonArray();
                     for (var gate : actor.gates()) {
@@ -3001,9 +3007,9 @@ public final class MobAiTickFixtures {
             static TickRandom seedGate(long seed, int priority,
                 net.minecraft.world.entity.ai.behavior.ShufflingList<?> children) {
                 var random = new TickRandom(seed + priority - 11);
-                random.frogGateActivity = priority == 11 ? "idle:look" : "idle:movement";
-                random.frogGateChildren = children;
-                random.initialFrogGateOrder = children.stream().toList();
+                random.gateActivity = priority == 11 ? "idle:look" : "idle:movement";
+                random.gateChildren = children;
+                random.initialGateOrder = children.stream().toList();
                 return random;
             }
 
@@ -3041,17 +3047,27 @@ public final class MobAiTickFixtures {
                         action.get("value").getAsBoolean(), server);
                     case "brute_forgive" -> level.getGameRules().set(GameRules.FORGIVE_DEAD_PLAYERS,
                         action.get("value").getAsBoolean(), server);
-                    case "brute_walk" -> {
-                        var target = corner(action.getAsJsonArray("position"));
-                        var walk = new net.minecraft.world.entity.ai.memory.WalkTarget(target,
-                            action.get("speed").getAsFloat(), action.get("closeEnough").getAsInt());
-                        body.getBrain().setMemory(MemoryModuleType.WALK_TARGET, walk);
-                    }
+                    case "brute_hold_path" -> holdPath(body, action);
                     default -> {
                         return false;
                     }
                 }
                 return true;
+            }
+
+            // The hold case fixes the follower's unfinished path at the threshold while the lead brute ticks normally.
+            private static void holdPath(Mob follower, JsonObject action) {
+                if (!(follower instanceof PiglinBrute) || !follower.isNoAi()) {
+                    throw new IllegalArgumentException("The declared door path requires an inert brute actor");
+                }
+                var nodes = new ArrayList<net.minecraft.world.level.pathfinder.Node>();
+                for (var entry : action.getAsJsonArray("nodes")) {
+                    var pos = corner(entry.getAsJsonArray());
+                    nodes.add(new net.minecraft.world.level.pathfinder.Node(pos.getX(), pos.getY(), pos.getZ()));
+                }
+                var path = new net.minecraft.world.level.pathfinder.Path(nodes, nodes.getLast().asBlockPos(), true);
+                path.setNextNodeIndex(action.get("nextIndex").getAsInt());
+                follower.getBrain().setMemory(MemoryModuleType.PATH, path);
             }
 
             private void hurt(PiglinBrute brute, Mob actor, List<ServerPlayer> players, JsonObject action) {
@@ -3090,6 +3106,12 @@ public final class MobAiTickFixtures {
             }
 
             void tick(List<Mob> order, TickRandom levelRandom) {
+                for (var actor : actors) {
+                    actionDraws.put(actor.random(), actor.random().draws.size());
+                }
+                for (var random : playerRandoms) {
+                    actionDraws.put(random, random.draws.size());
+                }
                 levelOffsets.add(levelRandom.draws.size());
                 for (var body : List.copyOf(order)) {
                     tickEntities(List.of(body));
@@ -3101,7 +3123,8 @@ public final class MobAiTickFixtures {
                 reloaded = new JsonObject();
                 reloaded.add("state", observeState(mob, null));
                 reloaded.add("brain", observeBrain(mob.getBrain()));
-                reloaded.addProperty("packedBrain", packedBrain(mob));
+                reloaded.add("savedBrain", brainJson(decodeBrain(lastSave)));
+                reloaded.add("loadedBrain", brainJson(decodeBrain(lastLoad)));
                 reloaded.add("tickOrder", BrainMobTicks.value(order));
                 var draws = new JsonArray();
                 for (int index = firstDraw; index < random.draws.size(); index++) {
@@ -3121,7 +3144,7 @@ public final class MobAiTickFixtures {
                 conversion.addProperty("toId", to.getId());
                 conversion.addProperty("uuidTransferred", from.getUUID().equals(to.getUUID()));
                 conversion.add("state", state);
-                conversion.addProperty("packedBrain", packedBrain(to));
+                conversion.add("packedBrain", brainJson(packedBrain(to)));
                 actors.add(new CapturedActor(to, random, List.of(), identity));
             }
 
@@ -3132,6 +3155,7 @@ public final class MobAiTickFixtures {
                 for (var actor : actors) {
                     var actorRow = observeState(actor.mob(), actor.identity());
                     actorRow.add("randomDraws", actor.random().draws);
+                    actorRow.addProperty("actionDraws", actionDraws.getOrDefault(actor.random(), 0));
                     actorRow.addProperty("nextRandom", actor.random().peek());
                     if (actor.mob() instanceof PiglinBrute) {
                         actorRow.add("brain", observeBrain(actor.mob().getBrain()));
@@ -3152,6 +3176,7 @@ public final class MobAiTickFixtures {
                     playerRow.add("equipment", equipment(target));
                     var random = playerRandoms.get(index);
                     playerRow.add("randomDraws", random.draws);
+                    playerRow.addProperty("actionDraws", actionDraws.get(random));
                     playerRow.addProperty("nextRandom", random.peek());
                     playerRows.add(playerRow);
                 }
@@ -3288,11 +3313,24 @@ public final class MobAiTickFixtures {
                 return row;
             }
 
-            private String packedBrain(Mob mob) {
+            private CompoundTag packedBrain(Mob mob) {
                 var output = net.minecraft.world.level.storage.TagValueOutput.createWithContext(
                     net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess());
                 mob.saveWithoutId(output);
-                return encode(output.buildResult().getCompoundOrEmpty("Brain"));
+                return output.buildResult().getCompoundOrEmpty("Brain");
+            }
+
+            private static CompoundTag decodeBrain(String encoded) {
+                var bytes = java.util.Base64.getDecoder().decode(encoded);
+                try (var input = new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes))) {
+                    return net.minecraft.nbt.NbtIo.read(input);
+                } catch (java.io.IOException error) {
+                    throw new java.io.UncheckedIOException(error);
+                }
+            }
+
+            private static com.google.gson.JsonElement brainJson(CompoundTag tag) {
+                return net.minecraft.nbt.NbtOps.INSTANCE.convertTo(com.mojang.serialization.JsonOps.INSTANCE, tag);
             }
 
             static String savedState(CompoundTag tag) {
