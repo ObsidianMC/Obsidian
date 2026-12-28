@@ -32,11 +32,22 @@ What the replay can't show, because of how it or the capture works:
 - **Sound categories.** The capture doesn't record them.
 - **A newly made frog.** The capture also records a frog before it joins a level. Only its random draws are compared,
   because Obsidian's has no terrain or move control yet.
+- **The draws a mob's constructor makes.** The replay gives a mob the captured random only after making it. It then
+  draws the bits of vanilla's UUID and starting yaw itself and sets that UUID, so it would still pass if the
+  constructor drew too much, too little or in another order.
+- **What a conversion leaves in the frog's memories.** The capture reseeds a converted frog's sensors, so the replay
+  gives the frog a new brain and copies only the jump cooldown into it. It would still pass if the conversion set
+  another memory too.
+- **Most saved values.** The reload scenarios compare the names of the saved keys, but the values of only `Brain`,
+  `variant`, `Age`, `ForcedAge`, `AgeLocked`, `InLove` and `LoveCause`. A wrong value under another key shows only if it
+  changes something the loaded frog's ticks compare. The capture saves the frog with `saveWithoutId`, so Obsidian's
+  `id` key has nothing to be compared with.
 
 These differ from vanilla:
 
-- **Follow range precision.** The random follow range bonus a mob gets when it spawns is stored as a float, so a
-  frog's follow range matches vanilla's only to a float's precision.
+- **Follow range precision.** The random follow range bonus a mob gets when it spawns is stored as a float, so its
+  follow range matches vanilla's only to a float's precision. The replay rounds vanilla's follow range to a float for
+  every mob in a row, not only for the frog.
 - **Slimes landing after a reload.** Vanilla saves whether a slime or magma cube was on the ground (`wasOnGround`).
   Here it isn't saved, so one standing on the ground squishes once when its chunk loads.
 - **What a tadpole hands its frog.** A frog a tadpole turns into keeps its rotation, motion, name, flags and equipment,
@@ -58,6 +69,21 @@ These differ from vanilla:
 - **Breeding statistics.** Breeding frogs gives the player neither vanilla's statistic nor its advancement criterion.
 - **Feeding from afar.** A slime ball must come from within 4 blocks and in sight (`Animal.FeedAsync`). Vanilla has no
   such check.
+- **Experience from prey a player wounded.** Vanilla drops a mob's experience inside `LivingEntity.dropAllDeathLoot`, at
+  the moment it dies. Obsidian awards it when the corpse finishes its death ticks (`Mob.RunTickAsync`), a rule every mob
+  shares. The tongue removes its prey at once, so a slime that a player wounded and a frog then eats gives no
+  experience here. No capture covers it.
+- **Slimes and magma cubes splitting.** Vanilla splits a dead cube when it is removed, spaces the children by half the
+  parent's width and draws a yaw for each. Obsidian splits it as it dies (`Slime.OnDeathAsync`), spaces the children by
+  `Size / 4` and draws no yaw. No capture covers it: the frog scenarios kill only cubes of size one, and they set a
+  spawned cube's size themselves, so they don't check how a spawn chooses it either.
+- **Pitch during a tongue chase.** Vanilla keeps the frog's pitch as long as its synced tongue target is in the level.
+  Obsidian keeps it while the frog holds its tongue pose (`Frog.ResetsPitchOnTick`), so the pitch can reset while the
+  frog still walks up to its prey, and stay after the prey is gone. No capture shows it, because the captured chases
+  update the look every tick.
+- **Laying beside a low block.** Vanilla lays spawn beside a block whose collision shape has an empty top face, such as
+  a waterlogged bottom slab. Obsidian wants no collision at all in that cell (`FrogBehaviors.LaySpawn`), so its frog
+  passes the slab over. No capture covers it.
 
 These follow vanilla's source, but no capture shows whether they match:
 
@@ -67,7 +93,10 @@ These follow vanilla's source, but no capture shows whether they match:
 - clearing a converted tadpole's left-handedness before the frog draws its own;
 - the exact end of the path a frog tries before it gives up on prey it can't reach;
 - a swim stroll at speed 0.75 that finds somewhere to go (the captured one falls back to a land stroll at speed 1);
-- dropping an existing look target when a jump search fails.
+- dropping an existing look target when a jump search fails;
+- playing the tongue, eating and laying sounds of a silent frog (no captured frog is silent);
+- looking for a shore from flowing water (no captured frog swims in any);
+- leaving prey at the frog's exact position without motion when the tongue catches it.
 
 Two mobs at the same distance from a frog are ordered by entity section, as in vanilla. Inside one section vanilla keeps
 the order they were added in, while Obsidian takes players first and then the lowest entity ID. No capture has such a
@@ -84,6 +113,17 @@ Vanilla keeps the pregnancy in the brain's memories, and so does Obsidian now. A
   nor the goals it shared with farm animals: `minecraft:panic`, `breed`, `tempt`, `follow_parent`, `look_at_player`,
   `random_look_around` and its stroll. A plugin that looked one up, removed or replaced it through `IGoalSet` no longer
   finds it, and can't remove or replace the brain's own behaviours.
+- **A bite a plugin holds up.** Vanilla bites and removes the prey in one step, and only removes prey that was alive
+  before the bite and dead after it. Here a plugin can hold the bite, and once it returns the frog removes prey that is
+  dead and still in the level, whatever killed it. If a player kills the prey in the meantime, the frog removes a corpse
+  its bite didn't kill, before the corpse has given its experience. No capture covers it.
+- **A target the frog can't eat.** A plugin can replace the frog's target with a mob it can't eat, or grow the slime
+  past size one before the tongue starts. The frog then keeps its tongue activity but never uses the tongue, until the
+  target dies, leaves the level, may no longer be attacked or can't be reached by a path. This is vanilla's behaviour
+  for an input vanilla never produces: `ShootTongue` doesn't start on such a target but forgets only one it has no path
+  to, and `StopAttackingIfTargetInvalid` doesn't ask whether the frog can eat it. Its limit of 200 ticks for a walk
+  target out of reach doesn't help, because the tongue activity sets no walk target until the tongue starts. No capture
+  covers it.
 
 **Where to start:** save the shared keys as vanilla does (`Mob.Persistence.cs`), then drop that exclusion from the
 replay; set a converted mob up before it joins the level; then capture two slimes at the same distance in one section

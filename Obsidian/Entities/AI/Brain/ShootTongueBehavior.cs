@@ -15,6 +15,7 @@ internal sealed class ShootTongueBehavior() : TimedBehavior(
     100)
 {
     private const float CatchDistance = 1.75f;
+    private const float ShortestPull = 1.0E-5f;
     private const int CatchTicks = 6;
     private const int EatTicks = 10;
 
@@ -77,7 +78,7 @@ internal sealed class ShootTongueBehavior() : TimedBehavior(
                     break;
 
                 this.phase = Phase.Eating;
-                frog.PlaySound("minecraft:entity.frog.eat", 2);
+                frog.PlayLevelSound("minecraft:entity.frog.eat", SoundCategory.Neutral, volume: 2);
                 var eating = context;
                 frog.Brain!.Defer(() => EatAsync(eating, frog, (Living)prey));
                 break;
@@ -103,11 +104,15 @@ internal sealed class ShootTongueBehavior() : TimedBehavior(
     private void Chase(in BrainContext context, Frog frog, ILiving prey)
     {
         var pull = frog.Position - prey.Position;
-        if ((float)pull.Magnitude < CatchDistance)
+        var distance = pull.Magnitude;
+        if ((float)distance < CatchDistance)
         {
-            frog.PlaySound("minecraft:entity.frog.tongue", 2);
+            frog.PlayLevelSound("minecraft:entity.frog.tongue", SoundCategory.Neutral, volume: 2);
             frog.ShowPose(Pose.UsingTongue);
-            ((Entity)prey).Motion = pull.Normalize() * 0.75;
+
+            // Vanilla's Vec3.normalize gives prey right on the frog no motion.
+            var direction = distance < ShortestPull ? VectorD.Zero : pull.Normalize();
+            ((Entity)prey).Motion = direction * 0.75;
             this.phaseTicks = 0;
             this.phase = Phase.Catching;
         }

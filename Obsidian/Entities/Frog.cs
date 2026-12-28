@@ -170,7 +170,8 @@ public sealed partial class Frog : FarmAnimal, ILongJumpMob
             return true;
         }
 
-        // Vanilla lets a frog land in or on a trapdoor, though it is no full block and the frog doesn't path through it.
+        // Vanilla lets a frog land in or on a trapdoor, though it is no full block and the frog doesn't path through
+        // it.
         var minimumY = mob.Level.DimensionType.Element.MinY;
         if (PathTypeClassifier.Static(mob.Terrain, cell.X, cell.Y, cell.Z, minimumY) == PathType.TRAPDOOR)
             return true;
@@ -248,8 +249,8 @@ public sealed partial class Frog : FarmAnimal, ILongJumpMob
         PlayLevelSound("minecraft:entity.frog.eat", SoundCategory.Neutral, volume: 2);
 
     /// <summary>
-    /// Plays a sound that follows the frog through its level, as vanilla's eating and laying sounds do: in the given
-    /// category, and even from a silent frog.
+    /// Plays a sound that follows the frog through its level, as vanilla's tongue, eating and laying sounds do: in the
+    /// given category, and even from a silent frog.
     /// </summary>
     internal void PlayLevelSound(string sound, SoundCategory category, float volume = 1)
     {

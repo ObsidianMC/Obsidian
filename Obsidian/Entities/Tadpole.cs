@@ -4,6 +4,7 @@ using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
+using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
@@ -102,7 +103,25 @@ public sealed partial class Tadpole : Fish, IAgeLockable
 
         frog.FinalizeConversion(Dimension);
         frog.SynchronizeMetadata();
-        PlaySound("minecraft:entity.tadpole.grow_up", 0.15f, 1);
+        PlayGrowUpSound();
+    }
+
+    // At the tadpole's position, as vanilla plays it: clients can't place a sound on the tadpole once it is removed.
+    private void PlayGrowUpSound()
+    {
+        if (Silent || Level is not AbstractLevel level)
+            return;
+
+        var packet = new SoundPacket
+        {
+            SoundLocation = "minecraft:entity.tadpole.grow_up",
+            SoundPosition = new SoundPosition(Position.X, Position.Y, Position.Z),
+            Category = MobSoundCategory,
+            Volume = 0.15f,
+            Pitch = 1,
+            Seed = level.NextSoundSeed()
+        };
+        level.PacketBroadcaster.QueuePacketToLevelInRange(level, Position, packet);
     }
 
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
