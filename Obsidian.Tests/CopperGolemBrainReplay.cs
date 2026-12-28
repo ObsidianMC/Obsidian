@@ -1299,12 +1299,14 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         };
     }
 
-    // Vanilla's arrows of every kind, tridents included, in the box the capture counts them in.
+    // Vanilla's arrows of every kind, tridents included, in the box the capture counts them in. The capture counts
+    // AbstractArrow, which a wither skull and a shulker bullet aren't; here both inherit Arrow.
     private static int CountArrows(AbstractLevel level)
     {
         var area = new BoundingBox(new VectorD(-64, 0, -64), new VectorD(64, 128, 64));
         return level.SnapshotEntities()
             .OfType<Arrow>()
+            .Where(arrow => arrow is not (WitherSkull or ShulkerBullet))
             .Count(arrow => MobTerrain.Overlaps(area, arrow.BoundingBox));
     }
 
