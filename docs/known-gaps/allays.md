@@ -86,6 +86,10 @@ These differ from vanilla, and no capture covers them:
 - **The velocity of other spawned items.** An item given a motion and spawned through `AbstractLevel.TrySpawnEntity`
   reaches clients with zero velocity in its spawn packet. The allay's throw sends its motion, but the other callers
   weren't checked.
+- **Two ticks of one allay at once.** The level ticks an allay once at a time. `Region.BeginTickAsync` is public and
+  takes no part in that, so a caller that runs it while the level ticks can tick an allay twice at once. Its note is
+  still counted down and delivered once, but the particle of a note restored by a load can be sent twice, and the rest
+  of the allay's tick isn't written for it.
 - **A held item with Curse of Vanishing.** Vanilla doesn't drop it when the allay dies. Obsidian drops the held item
   whatever its enchantments.
 
