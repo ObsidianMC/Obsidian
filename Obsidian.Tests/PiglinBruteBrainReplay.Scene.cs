@@ -15,6 +15,7 @@ using Obsidian.API.Registries;
 using Obsidian.API.Utilities;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
+using Obsidian.Nbt;
 using Obsidian.Registries;
 using Obsidian.WorldData;
 using Xunit;
@@ -94,7 +95,86 @@ public sealed partial class PiglinBruteBrainReplay
             }
         }
 
-        private async Task<JsonArray> ActAsync(int tick)
+        private void CheckScene()
+        {
+            var descriptions = new List<string>();
+            var expectedPosition = Vector(ReadVector(input.GetProperty("playerPosition")));
+            this.Report.Compare("spawn", expectedPosition, Vector(this.Player.Position), "players[0].position");
+            if (input.TryGetProperty("secondPlayer", out var second))
+            {
+                this.Report.Compare("spawn", Vector(ReadVector(second.GetProperty("position"))),
+                    Vector(this.players[1].Player.Position), "players[1].position");
+            }
+
+            if (input.TryGetProperty("fills", out var fills))
+            {
+                foreach (var fill in fills.EnumerateArray())
+                {
+                    descriptions.Add(this.CheckFill(fill));
+                }
+            }
+
+            var entities = this.order.Select(mob => (IEntity)mob).Concat(this.players.Select(player => player.Player));
+            var positions = entities.Select(entity => $"{entity.EntityId} at {Vector(entity.Position).ToJsonString()}");
+            var seeds = new List<string>
+            {
+                $"mob/gate {input.GetProperty("seed")}/{input.GetProperty("gateSeed")}",
+                $"level {input.GetProperty("levelSeed")}",
+                $"sound {root.GetProperty("soundSeed")}",
+                $"player {input.GetProperty("playerSeed")} + player index"
+            };
+            if (input.TryGetProperty("actors", out var specs))
+            {
+                seeds.AddRange(specs.EnumerateArray().Select(spec =>
+                    $"actor {spec.GetProperty("id")} mob/gate "
+                    + $"{spec.GetProperty("seed")}/{spec.GetProperty("gateSeed")}"));
+            }
+
+            if (input.TryGetProperty("childSeed", out var childSeed))
+                seeds.Add($"successor mob/gate {childSeed}/{input.GetProperty("childGateSeed")}");
+
+            var differences = this.Report.Differences.Count;
+            var status = differences == 0 ? "MATCH" : $"DIFF ({differences})";
+            var blocks = descriptions.Count == 0 ? "no fills" : string.Join(", ", descriptions);
+            this.Report.SceneSummary = $"{status}; seeds {string.Join(", ", seeds)}; {string.Join(", ", positions)}; "
+                + $"{this.world.LevelData.Difficulty}, sand arena, {blocks}, {this.doorPositions.Count} doors";
+        }
+
+        private string CheckFill(JsonElement fill)
+        {
+            var from = (Vector)ReadVector(fill.GetProperty("from"));
+            var to = (Vector)ReadVector(fill.GetProperty("to"));
+            var block = fill.GetProperty("block").GetString();
+            var count = 0;
+            for (var x = from.X; x <= to.X; x++)
+            {
+                for (var z = from.Z; z <= to.Z; z++)
+                {
+                    for (var y = from.Y; y <= to.Y; y++)
+                    {
+                        var position = new Vector(x, y, z);
+                        var placed = this.world.GetLoadedBlock(position)?.UnlocalizedName;
+                        this.Report.Compare("spawn", JsonValue.Create(block), JsonValue.Create(placed),
+                            $"fills[{x},{y},{z}]");
+                        count++;
+                    }
+                }
+            }
+
+            return $"{count} {block} from {from} to {to}";
+        }
+
+        private void SetGameRule(int tick, string rule, bool enabled)
+        {
+            var data = this.world.LevelData;
+            data.GameRules[rule] = enabled ? "true" : "false";
+            var observed = data.GetBooleanRule(rule);
+            var when = tick == 0 ? "spawn" : $"tick {tick}";
+            this.Report.Compare(when, JsonValue.Create(enabled), JsonValue.Create(observed), $"gameRules.{rule}");
+            this.Report.GameRules.Add($"{when} game rule {rule}={observed.ToString().ToLowerInvariant()}");
+        }
+
+        private async Task<JsonArray> ActAsync(int tick, JsonObject expected, JsonObject actual)
         {
             var results = new JsonArray();
             foreach (var action in input.GetProperty("actions").EnumerateArray())
@@ -114,7 +194,38 @@ public sealed partial class PiglinBruteBrainReplay
                         await PlaceMobAsync(actor ?? this.brute, action);
                         break;
                     case "brute_hurt":
-                        results.Add(await this.HurtBruteAsync(Assert.IsAssignableFrom<Mob>(actor), action));
+                        IEntity attacker = actor is not null ? actor : player;
+                        results.Add(await this.HurtBruteAsync(attacker, action));
+                        break;
+                    case "brute_health":
+                        (actor ?? this.brute).Health = action.GetProperty("value").GetSingle();
+                        break;
+                    case "brute_anger_ttl":
+                        this.ShortenAnger(tick, action.GetProperty("value").GetInt64());
+                        break;
+                    case "brute_universal_anger":
+                        this.SetGameRule(tick, "universal_anger", action.GetProperty("value").GetBoolean());
+                        break;
+                    case "brute_forgive":
+                        this.SetGameRule(tick, "forgive_dead_players", action.GetProperty("value").GetBoolean());
+                        break;
+                    case "brute_exposure":
+                        this.brute.TimeInOverworld = action.GetProperty("value").GetInt32();
+                        break;
+                    case "brute_immunity":
+                        this.brute.IsImmuneToZombification = action.GetProperty("value").GetBoolean();
+                        break;
+                    case "brute_name":
+                        this.brute.CustomName = ChatMessage.Simple(action.GetProperty("value").GetString()!);
+                        break;
+                    case "brute_drop_chance":
+                        SetMainHandDropChance(this.brute, action.GetProperty("value").GetSingle());
+                        break;
+                    case "brute_effect":
+                        AddEffect(this.brute, action);
+                        break;
+                    case "reload":
+                        await this.ReloadAsync(expected, actual);
                         break;
                     case "brute_hold_path":
                         HoldPath(Assert.IsType<PiglinBrute>(actor), action);
@@ -145,14 +256,15 @@ public sealed partial class PiglinBruteBrainReplay
             mob.Motion = VectorD.Zero;
         }
 
-        private async Task<JsonObject> HurtBruteAsync(Mob attacker, JsonElement action)
+        private async Task<JsonObject> HurtBruteAsync(IEntity attacker, JsonElement action)
         {
             var before = this.brute.Health;
             var hit = new Living.HitResult();
             await this.brute.DamageCombatAsync(attacker, action.GetProperty("amount").GetSingle(),
                 CombatDamageKind.Melee, result: hit);
 
-            var anger = new JsonArray([.. this.order.OfType<PiglinBrute>().Select(brute => (JsonNode)new JsonObject
+            var brutes = this.actors.Select(actor => actor.Mob).OfType<PiglinBrute>().Prepend(this.brute);
+            var anger = new JsonArray([.. brutes.Select(brute => (JsonNode)new JsonObject
             {
                 ["id"] = brute.EntityId,
                 ["angryAt"] = Memory(brute.MemoryStore, VanillaMemories.AngryAt),
@@ -166,6 +278,41 @@ public sealed partial class PiglinBruteBrainReplay
                 ["healthAfter"] = this.brute.Health,
                 ["anger"] = anger
             };
+        }
+
+        private void ShortenAnger(int tick, long ttl)
+        {
+            if (this.brute.MemoryStore.TryGet(VanillaMemories.AngryAt, out var target))
+            {
+                this.brute.MemoryStore.Set(VanillaMemories.AngryAt, target, ttl);
+                return;
+            }
+
+            // The action addresses the anger already set by the hit. Still run the reload if that hit left no anger.
+            this.Report.Differences.Add(new Difference(
+                $"tick {tick}", "action.brute_anger_ttl", "an existing anger target", "absent"));
+        }
+
+        private static void SetMainHandDropChance(PiglinBrute brute, float chance)
+        {
+            // The live setter is protected. Update the chance through the mob's equipment loader.
+            var tag = Assert.IsType<NbtCompound>(EntityNbt.Save(brute));
+            var equipment = Assert.IsType<NbtList>(tag["ObsidianEquipment"]);
+            var mainHand = Assert.Single(equipment.OfType<NbtCompound>(),
+                entry => entry.GetInt("slot") == (int)EquipmentSlot.MainHand);
+            mainHand.Set(new NbtTag<float>("drop_chance", chance));
+            brute.ReadNbt(tag);
+            Assert.Equal(chance, brute.GetEquipmentDropChance(EquipmentSlot.MainHand));
+        }
+
+        private static void AddEffect(PiglinBrute brute, JsonElement action)
+        {
+            var id = action.GetProperty("effect").GetString()!;
+            var effect = Enum.Parse<PotionEffect>(id["minecraft:".Length..], ignoreCase: true);
+            brute.AddPotionEffect(
+                (int)effect - 1,
+                action.GetProperty("duration").GetInt32(),
+                action.GetProperty("amplifier").GetInt32());
         }
 
         private static void HoldPath(PiglinBrute follower, JsonElement action)
@@ -216,7 +363,7 @@ public sealed partial class PiglinBruteBrainReplay
                 AttributeOperation.Add));
         }
 
-        private static JsonObject ObserveActor(SeededActor actor, int actionDraws)
+        private JsonObject ObserveActor(SeededActor actor, int actionDraws)
         {
             var bruteActor = actor.Mob as PiglinBrute;
             var row = bruteActor is null ? ObserveLiving(actor.Mob) : ObserveBrute(bruteActor);
@@ -226,6 +373,12 @@ public sealed partial class PiglinBruteBrainReplay
                 row["brain"] = ObserveBrain(bruteActor);
                 row["gates"] = new JsonArray([.. actor.Gates
                     .Select(gate => (JsonNode)ObserveGate(bruteActor.Brain!, gate))]);
+            }
+            else if (actor.Mob is ZombifiedPiglin successor)
+            {
+                AddSuccessorState(row, successor);
+                if (ReferenceEquals(successor, this.successor))
+                    this.NormalizeSuccessorState(row);
             }
             return row;
         }
