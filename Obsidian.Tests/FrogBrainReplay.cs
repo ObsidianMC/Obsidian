@@ -207,7 +207,11 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             if (this.Mob is Tadpole tadpole)
             {
                 tadpole.Age = input.GetProperty("tadpoleAge").GetInt32();
-                CompareNode(input.GetProperty("spawnTadpole"), this.ObserveTadpole(tadpole), "spawnTadpole", differences);
+                CompareNode(
+                    input.GetProperty("spawnTadpole"),
+                    this.ObserveTadpole(tadpole),
+                    "spawnTadpole",
+                    differences);
                 return;
             }
 
@@ -829,7 +833,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
 
     private static string PoseName(Pose pose) => pose == Pose.LongJumper
         ? "LONG_JUMPING"
-        : pose.ToString().ToUpperInvariant();
+        : pose.ToString().ToSnakeCase().ToUpperInvariant();
 
     private static Mob Create(World world, JsonElement spec, int id, TickRandom random)
     {
@@ -1139,9 +1143,11 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         if (value is null)
             return JsonValue.Create("absent");
 
+        // Vanilla's water and pregnancy memories hold a unit, which the capture writes as an empty object.
+        var isUnit = key == VanillaMemories.IsInWater || key == VanillaMemories.IsPregnant;
         return new JsonObject
         {
-            ["value"] = MemoryValue(value, ids),
+            ["value"] = isUnit ? new JsonObject() : MemoryValue(value, ids),
             ["ttl"] = memories.GetTimeToLive(key)
         };
     }
