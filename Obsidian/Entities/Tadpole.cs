@@ -62,25 +62,31 @@ public sealed partial class Tadpole : Fish, IAgeLockable
     // Vanilla's SmoothSwimmingLookControl, which turns the head at most 10 degrees from the body.
     private protected override void TickLook() => LookControl.TickSmoothSwimming(10);
 
-    protected override async ValueTask TickMobAsync()
+    // Vanilla's Tadpole.aiStep ages the tadpole once its AI and its move are done, also when it has no AI. An
+    // age-locked one doesn't age or turn into a frog.
+    private protected override async ValueTask AfterTravelAsync()
     {
-        if (MobBitMask.HasFlag(MobBitmask.NoAi))
-            return;
+        await base.AfterTravelAsync();
 
-        AgeLocks.Tick(this, this);
-
-        // An age-locked tadpole doesn't age or turn into a frog, but still flops on land as a fish does.
         if (!AgeLocked && ++Age >= MaturationTicks)
         {
-            if (await ConvertToAsync(EntityType.Frog) is not Frog frog)
+            await TurnIntoFrogAsync();
+            if (IsRemoved)
                 return;
-            frog.Health = frog.GetAttributeValue("minecraft:generic.max_health");
-            frog.SelectVariant();
-            frog.SynchronizeMetadata();
-            return;
         }
 
-        await base.TickMobAsync();
+        AgeLocks.Tick(this, this);
+    }
+
+    // Vanilla's Tadpole.ageUp: a new frog with its own brain and spawn draws, at full health and never despawning.
+    private async ValueTask TurnIntoFrogAsync()
+    {
+        if (await ConvertToAsync(EntityType.Frog, keepHealth: false) is not Frog frog)
+            return;
+
+        frog.FinalizeConversion(Dimension);
+        frog.SynchronizeMetadata();
+        PlaySound("minecraft:entity.tadpole.grow_up", 0.15f, 1);
     }
 
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)

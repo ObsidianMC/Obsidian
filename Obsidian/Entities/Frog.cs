@@ -4,6 +4,7 @@ using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
+using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
@@ -83,10 +84,42 @@ public sealed partial class Frog : FarmAnimal, ILongJumpMob
         ApplyMobSpawnDraws(draws);
     }
 
-    internal void SelectVariant()
+    /// <summary>
+    /// Sets up a frog a tadpole turned into as vanilla does: the spawn setup of a new frog, which also draws anew
+    /// whether it is left-handed; it never despawns, and its box moves to the nearest place it fits.
+    /// </summary>
+    /// <param name="tadpole">The size of the tadpole, where the frog stands.</param>
+    internal void FinalizeConversion(EntityDimension tadpole)
     {
-        if (Level is AbstractLevel level)
-            Variant = this.BiomeVariants(level)[0];
+        MobBitMask &= ~MobBitmask.LeftHanded;
+        this.FinalizeSpawn();
+        PersistenceRequired = true;
+        this.FitAfterConversion(tadpole);
+    }
+
+    // Clients were already told of the frog where the tadpole was, and its later moves are sent relative to where it
+    // is now, so they need its new position.
+    private void FitAfterConversion(EntityDimension tadpole)
+    {
+        if (Level is not AbstractLevel level)
+            return;
+
+        if (FreePositions.FitAfterGrowing(this, tadpole) is not VectorD fitted
+            || !level.TryMoveEntity(this, Position, fitted))
+        {
+            return;
+        }
+
+        Position = fitted;
+        BoundingBox = Dimension.CreateBBFromPosition(fitted);
+        PacketBroadcaster.BroadcastToLevelInRange(level, fitted, new EntityPositionSyncPacket
+        {
+            EntityId = EntityId,
+            Position = fitted,
+            Yaw = Yaw,
+            Pitch = Pitch,
+            OnGround = MovementFlags.HasFlag(MovementFlags.OnGround)
+        }, EntityId);
     }
 
     private int[] BiomeVariants(AbstractLevel level)

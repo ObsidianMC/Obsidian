@@ -645,7 +645,8 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             var row = this.ObserveEntity(tadpole);
             row["age"] = tadpole.Age;
             row["ageLocked"] = tadpole.AgeLocked;
-            row["inWater"] = tadpole.InWater;
+            // Vanilla's water flag is false until the first tick checks for water.
+            row["inWater"] = tadpole.AiTick > 0 && tadpole.InWater;
             return row;
         }
 
