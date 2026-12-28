@@ -102,7 +102,12 @@ public sealed partial class Goat : FarmAnimal, ILongJumpMob
             var id = instruments.Entries[hornRandom.NextInt(instruments.Count)];
             var instrument = InstrumentsRegistry.All.FirstOrDefault(definition => definition.Id == id);
             if (instrument is not null)
-                stack[DataComponentType.Instrument] = ComponentBuilder.Instrument with { Value = instrument.ToInstrumentData() };
+            {
+                stack[DataComponentType.Instrument] = ComponentBuilder.Instrument with
+                {
+                    Value = instrument.ToInstrumentData(),
+                };
+            }
         }
 
         var velocity = new Velocity(

@@ -154,7 +154,11 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
             this.SupplyAngles();
             this.gates = SeedGates(this.goat, this.GateSeed);
             CompareNode(input.GetProperty("spawnGoat"), ObserveGoat(this.goat, this.detailed), "spawnGoat", differences);
-            CompareNode(input.GetProperty("spawnBrain"), ObserveBrain(this.goat.Brain!, this.vanillaIds), "spawnBrain", differences);
+            CompareNode(
+                input.GetProperty("spawnBrain"),
+                ObserveBrain(this.goat.Brain!, this.vanillaIds),
+                "spawnBrain",
+                differences);
 
             foreach (var spec in input.GetProperty("actors").EnumerateArray())
             {
