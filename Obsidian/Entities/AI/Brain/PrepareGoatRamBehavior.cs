@@ -1,4 +1,5 @@
 using Obsidian.API.AI;
+using Obsidian.WorldData.Portals;
 
 namespace Obsidian.Entities.AI.Brain;
 
@@ -114,11 +115,21 @@ internal sealed class PrepareGoatRamBehavior() : TimedBehavior(
             return false;
         }
 
-        var bounds = target.Dimension.CreateBBFromPosition(target.Position);
+        var bounds = target is Entity entity ? entity.CurrentBox : target.BoundingBox;
         var border = goat.Level.LevelData;
         var half = border.BorderSize * 0.5;
-        return bounds.Max.X > border.BorderCenterX - half && bounds.Min.X < border.BorderCenterX + half
-            && bounds.Max.Z > border.BorderCenterZ - half && bounds.Min.Z < border.BorderCenterZ + half;
+        return InsideAxis(bounds.Min.X, bounds.Max.X, border.BorderCenterX)
+            && InsideAxis(bounds.Min.Z, bounds.Max.Z, border.BorderCenterZ);
+
+        bool InsideAxis(double min, double max, double center)
+        {
+            const int limit = LevelPortals.WorldBorderLimit;
+            var lower = Math.Clamp(center - half, -limit, limit);
+            var upper = Math.Clamp(center + half, -limit, limit);
+            // Vanilla's AABB check samples the upper corner just inside the box.
+            var insetMax = max - 1e-5f;
+            return min >= lower && min < upper && insetMax >= lower && insetMax < upper;
+        }
     }
 
     private static RunUp? FindRunUp(in BrainContext context, Goat goat, ILiving target)
