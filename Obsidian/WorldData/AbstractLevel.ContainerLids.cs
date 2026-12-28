@@ -24,7 +24,7 @@ public abstract partial class AbstractLevel
     // keeps a removed or unloaded one, or the golems that had it open.
     private sealed class ContainerOpeners
     {
-        /// <summary>The block the openers were last counted for: a copper chest's changes as it ages or is waxed.</summary>
+        /// <summary>The block last counted for: a copper chest's changes as it ages or is waxed.</summary>
         public int Block { get; set; }
 
         public int Count { get; set; }
@@ -258,10 +258,15 @@ public abstract partial class AbstractLevel
 
     private ValueTask ReconcileCopperChestLidsAsync()
     {
-        // The menu transition is published on the level's thread, outside the player's window lock.
-        Interlocked.Exchange(ref this.copperChestReconcileQueued, 0);
-        this.ReconcileContainerLids(copperOnly: true);
+        this.PublishCopperChestTransitions();
         return ValueTask.CompletedTask;
+    }
+
+    // The menu transitions queued so far are published on the level's thread, outside the player's window lock.
+    private void PublishCopperChestTransitions()
+    {
+        if (Interlocked.Exchange(ref this.copperChestReconcileQueued, 0) != 0)
+            this.ReconcileContainerLids(copperOnly: true);
     }
 
     private static IEnumerable<Vector> ContainerLidPositions(BaseContainer? container)

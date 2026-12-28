@@ -1190,6 +1190,10 @@ public abstract partial class AbstractLevel : ILevel
 
         this.AgePortalTickets();
 
+        // Vanilla's ContainerOpenersCounter counts a player as their menu opens or closes, so before a recheck due in
+        // this tick, which would otherwise see the closed menu first and close the chest with no player behind it.
+        this.PublishCopperChestTransitions();
+
         // Like vanilla, block ticks and then fluid ticks run before entities tick.
         TickStage = "block and fluid ticks";
         this.Fluids.Tick();
