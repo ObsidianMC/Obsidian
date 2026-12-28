@@ -118,15 +118,24 @@ public sealed partial class Frog : FarmAnimal, ILongJumpMob
     {
         var below = cell - new Vector(0, 1, 0);
         var cells = new[] { cell, below, cell + new Vector(0, 1, 0) };
-        if (cells.Any(each => mob.Terrain.GetBlock(each)?.GetFluid() is not null))
+        if (cells.Any(each => mob.Terrain.GetBlock(each)?.HasFluid() == true))
             return false;
 
+        var block = mob.Terrain.GetBlock(cell);
         if (PrefersLandingOn(mob, cell)
-            || mob.Terrain.GetBlock(cell) is IBlock block
-            && TagsRegistry.Block.FrogPreferJumpTo.Entries.Contains(block.RegistryId))
+            || block is not null && TagsRegistry.Block.FrogPreferJumpTo.Entries.Contains(block.RegistryId))
         {
             return true;
         }
+
+        // Vanilla lets a frog land in or on a trapdoor, though it is no full block and the frog doesn't path through it.
+        var minimumY = mob.Level.DimensionType.Element.MinY;
+        if (PathTypeClassifier.Static(mob.Terrain, cell.X, cell.Y, cell.Z, minimumY) == PathType.TRAPDOOR)
+            return true;
+
+        var isAir = block is null || block.IsAir;
+        if (isAir && PathTypeClassifier.Static(mob.Terrain, below.X, below.Y, below.Z, minimumY) == PathType.TRAPDOOR)
+            return true;
 
         return LongJumpSearchBehavior.DefaultLanding(mob, cell);
     }
