@@ -20,13 +20,18 @@ using Obsidian.API.Inventory.DataComponents;
 using Obsidian.API.Registries;
 using Obsidian.API.Utilities;
 using Obsidian.API.World.Generator.RandomSources;
+using Obsidian.Commands;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.Entities.Factories;
+using Obsidian.Events;
+using Obsidian.Nbt;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.Registries;
 using Obsidian.Tests.Fakes;
+using Obsidian.Tests.Utilities;
+using Obsidian.Utilities;
 using Obsidian.WorldData;
 using Xunit;
 using Xunit.Abstractions;
@@ -42,6 +47,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         "copper_golem_source_to_trapped_destination",
         "copper_golem_full_match_then_partial_deposit",
         "copper_golem_blocked_unreachable_and_changed_chest_retry",
+        "copper_golem_held_stack_and_loose_items_survive_reload",
     ];
 
     private sealed record Exclusion(string Name, string Gap);
@@ -134,12 +140,13 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         private readonly Dictionary<Vector, JsonObject?[]> lastSlots = [];
         private readonly List<Vector> containers = [];
         private readonly List<IDisposable> tickets = [];
-        private readonly JsonArray scheduled = [];
+        private readonly List<Chunk> scheduledChunks = [];
         private readonly JsonArray packets = [];
         private readonly JsonArray gameEvents = [];
         private readonly JsonArray order = [];
         private readonly JsonArray sounds = [];
         private readonly JsonArray events = [];
+        private readonly JsonArray mobBirths = [];
         private readonly List<Entity> entityOrder = [];
         private readonly Dictionary<ItemEntity, TickRandom> itemRandoms = [];
         private readonly long itemSeed = input.GetProperty("itemSeed").GetInt64();
@@ -148,6 +155,10 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         private Obsidian.Entities.Player player = null!;
         private TickRandom gateRandom = null!;
         private int seenPackets;
+        private JsonObject? golemReload;
+        private JsonObject? storageReload;
+        private string? savedBrain;
+        private string? loadedBrain;
 
         private TestClient Client => Assert.IsType<TestClient>(this.player.Client);
 
@@ -160,6 +171,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                 var x = chunk[0].GetInt32();
                 var z = chunk[1].GetInt32();
                 this.tickets.Add(this.world.AddChunkTicket(x, z));
+                this.scheduledChunks.Add(Assert.IsType<Chunk>(this.world.GetLoadedChunk(x, z)));
                 for (var dx = -1; dx <= 1; dx++)
                 {
                     for (var dz = -1; dz <= 1; dz++)
@@ -220,8 +232,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             this.entityCounter++;
 
             var brain = this.golem.Brain!;
-            this.gateRandom = new TickRandom(input.GetProperty("gateSeed").GetInt64());
-            brain.Behaviors().OfType<GateBehavior>().Single().Random = this.gateRandom;
+            this.SeedGate(brain);
             Compare(input.GetProperty("constructionDraws"), Draws(this.random), "constructionDraws", differences);
             CompareNode(input.GetProperty("spawnGolem"), this.ObserveGolem(), "spawnGolem", differences);
             CompareNode(input.GetProperty("spawnBrain"), ObserveBrain(brain, this.ids), "spawnBrain", differences);
@@ -247,16 +258,22 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                 playerId, input.GetProperty("playerPosition"));
             this.ids.Add(this.player, playerId);
             this.entityCounter++;
-            this.world.GameEventQueued = this.ObserveGameEvent;
-            this.world.GolemChestTicked = (position, block) => this.scheduled.Add(new JsonObject
+            foreach (var chunk in input.GetProperty("blockTickChunks").EnumerateArray())
             {
-                ["position"] = Vector(position),
-                ["block"] = block.UnlocalizedName,
-            });
+                this.player.LoadedChunks.Add(NumericsHelper.IntsToLong(chunk[0].GetInt32(), chunk[1].GetInt32()));
+            }
+
+            this.world.GameEventQueued = this.ObserveGameEvent;
         }
 
         private void SetSetupBlock(Vector position, IBlock block) =>
             this.world.GetLoadedChunk(position.X >> 4, position.Z >> 4)!.SetBlock(position, block);
+
+        private void SeedGate(MobBrain brain)
+        {
+            this.gateRandom = new TickRandom(input.GetProperty("gateSeed").GetInt64());
+            brain.Behaviors().OfType<GateBehavior>().Single().Random = this.gateRandom;
+        }
 
         internal async Task TickAsync(int tick)
         {
@@ -276,7 +293,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             var actionDraws = this.random.Draws.Count;
             var actions = this.levelRandom.Draws.Count;
             var beforeScheduled = this.ObservePendingBlockEvents();
-            this.world.BlockUpdates.Ticks.Tick();
+            var scheduled = this.TickScheduledBlocks();
             var scheduledBlocks = this.levelRandom.Draws.Count;
             var beforeEvents = this.ObservePendingBlockEvents();
             await this.world.ProcessBlockEventsAsync();
@@ -303,7 +320,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             row["golem"] = this.ObserveGolem();
             row["gameTime"] = this.world.LevelData.GameTime;
             row["containers"] = this.ObserveContainers(full: false);
-            row["scheduledBlocks"] = this.scheduled.DeepClone();
+            row["scheduledBlocks"] = scheduled;
             row["pendingBlockEvents"] = new JsonObject
             {
                 ["beforeScheduledBlocks"] = beforeScheduled,
@@ -339,18 +356,49 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             });
             row["soundRandomDraws"] = JsonSerializer.SerializeToNode(this.soundRandom.Draws);
             row["sounds"] = this.sounds.DeepClone();
-            row["born"] = new JsonArray([.. births.Select(birth => birth!["id"]!.DeepClone())]);
+            row["born"] = this.mobBirths.DeepClone();
             row["events"] = this.events.DeepClone();
             row["playerPosition"] = Vector(this.player.Position);
+            if (this.golemReload is not null)
+            {
+                row["golemReload"] = this.golemReload;
+                row["saved"] = this.savedBrain;
+                row["loaded"] = this.loadedBrain;
+                foreach (var key in new[] { "saved", "loaded" })
+                {
+                    var bytes = Convert.FromBase64String(expected[key]!.GetValue<string>());
+                    expected[key] = Snbt.Write(NbtReader.ReadTag(bytes, true, out _)!);
+                }
+            }
+            if (this.storageReload is not null)
+                row["storageReload"] = this.storageReload;
+
             CompareNode(JsonSerializer.SerializeToElement(expected), row, $"tick {tick}", differences);
         }
 
         private JsonArray ObservePendingBlockEvents() => new([.. this.world.SnapshotBlockEvents()
             .Select(key => (JsonNode)BlockEvent(key.Position, key.Block, key.Id, key.Parameter))]);
 
+        private JsonArray TickScheduledBlocks()
+        {
+            // The capture records dequeued ticks before the live block check, including ticks for removed blocks.
+            var due = this.scheduledChunks.SelectMany(chunk => chunk.BlockTicks.Pack())
+                .Where(tick => tick.Delay <= 0).ToArray();
+            this.world.BlockUpdates.Ticks.DispatchDueTicks();
+            var pending = this.scheduledChunks.SelectMany(chunk => chunk.BlockTicks.Pack())
+                .Where(tick => tick.Delay <= 0).Select(tick => (tick.Position, tick.Block)).ToHashSet();
+            return new JsonArray([.. due.Where(tick => !pending.Contains((tick.Position, tick.Block)))
+                .Select(tick => (JsonNode)new JsonObject
+                {
+                    ["position"] = Vector(tick.Position),
+                    ["block"] = tick.Block,
+                })]);
+        }
+
         private void StartTick(int tick, IReadOnlyList<int> stepDraws)
         {
             this.world.LevelData.GameTime = this.start + tick;
+            this.world.BlockUpdates.Ticks.AdvanceClock();
             this.random.Draws.Clear();
             this.levelRandom.Draws.Clear();
             this.soundRandom.StartTick(stepDraws);
@@ -358,12 +406,19 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
 
             this.Client.ClearPackets();
             this.seenPackets = 0;
-            this.scheduled.Clear();
             this.packets.Clear();
             this.gameEvents.Clear();
             this.order.Clear();
             this.sounds.Clear();
             this.events.Clear();
+            this.mobBirths.Clear();
+            this.golemReload = null;
+            this.storageReload = null;
+            foreach (var item in this.itemRandoms.Keys.Where(item => item.Removed).ToArray())
+            {
+                this.itemRandoms.Remove(item);
+            }
+
             foreach (var random in this.itemRandoms.Values)
             {
                 random.Draws.Clear();
@@ -378,6 +433,9 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                 this.entityOrder.Add(entity);
                 var id = ++this.entityCounter;
                 this.ids.Add(entity, id);
+                if (entity is Mob)
+                    this.mobBirths.Add(id);
+
                 if (entity is not ItemEntity item)
                     continue;
 
@@ -432,11 +490,149 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                         ["state"] = GolemState(this.golem.InteractionState),
                     });
                     break;
+                case "place":
+                    this.player.Position = ReadVector(action.GetProperty("position"));
+                    break;
+                case "golem_break":
+                    Assert.True(this.world.DestroyBlock(
+                        ReadBlock(action.GetProperty("position")), action.GetProperty("dropBlockItem").GetBoolean(),
+                        this.player));
+                    await this.world.RunQueuedEntityActionsAsync();
+                    break;
+                case "reload":
+                    await this.ReloadGolemAsync();
+                    break;
+                case "golem_storage_reload":
+                    await this.ReloadStorageAsync(action);
+                    break;
+                case "golem_interact":
+                    var hand = action.TryGetProperty("hand", out var handName) && handName.GetString() == "off"
+                        ? InteractionHand.OffHand : InteractionHand.MainHand;
+                    var firstEvent = this.gameEvents.Count;
+                    await MainEventHandler.InteractWithEntityAsync(this.player, this.golem, hand);
+                    var consumed = this.gameEvents.Skip(firstEvent).Any(gameEvent =>
+                        gameEvent!["event"]!.GetValue<string>() == MobGameEvent.EntityInteract.Identifier());
+                    interactions.Add(new JsonObject
+                    {
+                        ["kind"] = kind,
+                        ["player"] = this.player.EntityId,
+                        ["hand"] = hand == InteractionHand.MainHand ? "MAIN_HAND" : "OFF_HAND",
+                        ["result"] = consumed ? "Success" : "Pass",
+                        ["mainHand"] = Stack(this.golem.Carried),
+                        ["playerHand"] = Stack(hand == InteractionHand.MainHand
+                            ? this.player.GetHeldItem() : this.player.GetOffHandItem()),
+                        ["weatherState"] = WeatherName(this.golem.Weather),
+                        ["nextWeatheringTick"] = this.golem.WeatherDeadline,
+                    });
+                    break;
                 default:
                     throw new InvalidDataException($"Unknown copper golem action {kind}");
             }
 
             this.ObservePackets();
+        }
+
+        private async ValueTask ReloadGolemAsync()
+        {
+            var saved = Assert.IsType<NbtCompound>(EntityNbt.Save(this.golem));
+            var before = this.ObserveGolemSave(saved);
+            var constructionStart = this.random.Draws.Count;
+            var fresh = Assert.IsType<CopperGolem>(EntitySpawner.CreateMob(this.world, EntityType.CopperGolem));
+            ((MobRandom)fresh.Random).UseSource(this.random);
+            // A load consumes the constructor draws, then adopts the UUID read from saved data.
+            _ = TakeUuidAndYawDraws(this.random);
+            fresh.InitializeAi(false);
+            Assert.True(fresh.MemoryStore.TryGet(VanillaMemories.TransportItemsCooldownTicks, out var cooldown));
+            var loadStart = this.random.Draws.Count;
+            Assert.Same(fresh, EntityNbt.Restore(fresh, saved));
+            var loadEnd = this.random.Draws.Count;
+
+            var id = this.golem.EntityId;
+            await this.golem.RemoveAsync();
+            this.entityOrder.Remove(this.golem);
+            this.golem = fresh;
+            fresh.EntityId = id;
+            Assert.True(this.world.TrySpawnEntity(fresh));
+            this.ids.Add(fresh, id);
+            this.entityOrder.Add(fresh);
+            this.entityCounter++;
+            this.SeedGate(fresh.Brain!);
+
+            var loaded = Assert.IsType<NbtCompound>(EntityNbt.Save(fresh));
+            this.savedBrain = Snbt.Write(saved["Brain"]);
+            this.loadedBrain = Snbt.Write(loaded["Brain"]);
+            this.golemReload = new JsonObject
+            {
+                ["before"] = before,
+                ["constructorCooldown"] = cooldown,
+                ["constructionDrawStart"] = constructionStart,
+                ["loadDrawStart"] = loadStart,
+                ["loadDrawEnd"] = loadEnd,
+                ["after"] = this.ObserveGolemSave(loaded),
+            };
+        }
+
+        private JsonObject ObserveGolemSave(NbtCompound saved)
+        {
+            var state = new NbtCompound();
+            foreach (var name in new[] { "Brain", "equipment", "drop_chances", "weather_state", "next_weather_age" })
+            {
+                if (saved.TryGetTag(name, out var tag))
+                    state.Add(name, tag);
+            }
+
+            return new JsonObject
+            {
+                ["golem"] = this.ObserveGolem(),
+                ["brain"] = ObserveBrain(this.golem.Brain!, this.ids),
+                ["position"] = Vector(this.golem.Position),
+                ["motion"] = Vector(this.golem.Motion),
+                ["rotation"] = new JsonArray(
+                    (double)this.golem.Yaw, (double)this.golem.Pitch, (double)this.golem.LookControl.HeadYaw),
+                ["stateSnbt"] = Snbt.Write(state),
+            };
+        }
+
+        private async ValueTask ReloadStorageAsync(JsonElement action)
+        {
+            var position = ReadBlock(action.GetProperty("position"));
+            var chunk = Assert.IsType<Chunk>(this.world.GetLoadedChunk(position.X >> 4, position.Z >> 4));
+            var chest = Assert.IsAssignableFrom<ContainerBlockEntity>(this.world.GetResidentBlockEntity(position));
+            var savedChest = Assert.IsType<NbtCompound>(BlockEntityNbt.Save(chest));
+            var freshChest = Assert.IsAssignableFrom<ContainerBlockEntity>(
+                BlockEntityNbt.Load(savedChest, chest.Id, position));
+            Assert.True(chunk.ReplaceBlockEntity(chest, freshChest));
+            this.world.AttachBlockEntity(freshChest);
+            this.containerIds.Add(freshChest, this.containerIds.Count + 1);
+            var chestMatches = Snbt.Write(savedChest) == Snbt.Write(BlockEntityNbt.Save(freshChest)!);
+            // Chunk saves include the default keepPacked header, which is absent from saveWithFullMetadata.
+            savedChest.Remove("keepPacked");
+
+            var id = action.GetProperty("item").GetInt32();
+            var item = this.itemRandoms.Keys.Single(item => this.ids[item] == id);
+            var savedItem = Assert.IsType<NbtCompound>(EntityNbt.Save(item));
+            var before = this.ObserveItem(item);
+            var freshItem = Assert.IsType<ItemEntity>(EntityNbt.Load(savedItem, this.world));
+            freshItem.RestPhase = id;
+            await item.RemoveAsync();
+            this.entityOrder.Remove(item);
+            Assert.True(this.world.TrySpawnEntity(freshItem));
+            this.entityOrder.Add(freshItem);
+            this.ids.Add(freshItem, id);
+            this.entityCounter++;
+            this.itemRandoms.Remove(item, out var rng);
+            this.itemRandoms.Add(freshItem, rng!);
+
+            this.storageReload = new JsonObject
+            {
+                ["chestBefore"] = this.containerIds[chest],
+                ["chestNbt"] = Snbt.Write(savedChest),
+                ["chestAfter"] = this.containerIds[freshChest],
+                ["chestNbtMatches"] = chestMatches,
+                ["itemBefore"] = before,
+                ["itemAfter"] = this.ObserveItem(freshItem),
+                ["itemNbtMatches"] = Snbt.Write(savedItem) == Snbt.Write(EntityNbt.Save(freshItem)!),
+            };
         }
 
         private JsonObject ObserveGolem()
@@ -479,7 +675,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                 ["removed"] = this.golem.IsRemoved,
                 ["pose"] = this.golem.Pose.ToString().ToUpperInvariant(),
                 ["state"] = GolemState(this.golem.InteractionState),
-                ["weatherState"] = new[] { "unaffected", "exposed", "weathered", "oxidized" }[this.golem.Weather],
+                ["weatherState"] = WeatherName(this.golem.Weather),
                 ["nextWeatheringTick"] = this.golem.WeatherDeadline,
                 ["mainHand"] = Stack(this.golem.Carried),
                 ["antenna"] = Stack(this.golem.GetEquipment(EquipmentSlot.Saddle)),
@@ -500,24 +696,32 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             var rows = new JsonArray();
             foreach (var position in this.containers)
             {
-                var chest = Assert.IsAssignableFrom<ContainerBlockEntity>(this.world.GetResidentBlockEntity(position));
                 var block = this.world.GetLoadedBlock(position)!;
                 var row = new JsonObject
                 {
                     ["position"] = Vector(position),
                     ["state"] = State(block),
-                    ["id"] = this.containerIds[chest],
-                    ["openers"] = this.world.ChestOpenerCount(position),
-                    ["lidOpen"] = this.world.GolemChestLidOpen(position),
-                    ["locked"] = chest is VanillaContainerBlockEntity { LockPredicate: not null },
                 };
+                JsonObject?[] slots;
+                if (this.world.GetResidentBlockEntity(position) is ContainerBlockEntity chest)
+                {
+                    row["id"] = this.containerIds[chest];
+                    row["openers"] = this.world.ChestOpenerCount(position);
+                    row["lidOpen"] = this.world.GolemChestLidOpen(position);
+                    row["locked"] = chest is VanillaContainerBlockEntity { LockPredicate: not null };
+                    slots = chest.Inventory.Select(Stack).ToArray();
+                }
+                else
+                {
+                    slots = new JsonObject?[this.lastSlots[position].Length];
+                }
+
                 if (block.RegistryId == BlockIds.TrappedChest)
                 {
                     row["signal"] = this.world.GetSignal(position, BlockFace.North);
                     row["directSignalUp"] = this.world.GetDirectSignal(position, BlockFace.Up);
                 }
 
-                var slots = chest.Inventory.Select(Stack).ToArray();
                 if (full)
                 {
                     row["slots"] = new JsonArray([.. slots.Select(slot => slot?.DeepClone())]);
@@ -593,6 +797,16 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                         this.order.Add($"blockEvent:{this.packets.Count}");
                         this.packets.Add(BlockEvent(block.Position, block.BlockType, block.ActionId, block.ActionParam));
                         break;
+                    case LevelEventPacket levelEvent:
+                        this.order.Add($"levelEvent:{this.packets.Count}");
+                        this.packets.Add(new JsonObject
+                        {
+                            ["kind"] = "levelEvent",
+                            ["event"] = levelEvent.Type,
+                            ["data"] = levelEvent.Data,
+                            ["position"] = Vector(levelEvent.Position),
+                        });
+                        break;
                     case SoundPacket sound:
                         this.order.Add($"sound:{sound.SoundLocation}");
                         var coordinates = sound.SoundPosition;
@@ -617,7 +831,6 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         public void Dispose()
         {
             this.world.GameEventQueued = null;
-            this.world.GolemChestTicked = null;
             foreach (var ticket in this.tickets)
             {
                 ticket.Dispose();
@@ -638,6 +851,9 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
     };
 
     private static string Status(BrainBehavior behavior) => behavior.IsRunning ? "RUNNING" : "STOPPED";
+
+    private static string WeatherName(int weather) =>
+        new[] { "unaffected", "exposed", "weathered", "oxidized" }[weather];
 
     private static string GolemState(int state) => state switch
     {
@@ -669,8 +885,9 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         var properties = new[] { "facing", "type", "waterlogged" }
             .Select(name => (Name: name, Value: block.GetProperty(name)))
             .Where(property => property.Value is not null)
-            .Select(property => $"{property.Name}={property.Value}");
-        return $"Block{{{block.UnlocalizedName}}}[{string.Join(",", properties)}]";
+            .Select(property => $"{property.Name}={property.Value}").ToArray();
+        var name = $"Block{{{block.UnlocalizedName}}}";
+        return properties.Length == 0 ? name : $"{name}[{string.Join(",", properties)}]";
     }
 
     private static ItemStack? ReadStack(JsonElement spec)
@@ -1067,6 +1284,9 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         var equal = expected.ValueKind switch
         {
             JsonValueKind.Number => NumbersEqual(expected, actual),
+            JsonValueKind.String when field.EndsWith(".stateSnbt", StringComparison.Ordinal)
+                || field.EndsWith(".chestNbt", StringComparison.Ordinal) =>
+                Snbt.Write(SnbtReader.ReadCompound(expected.GetString()!)) == actual.GetString(),
             JsonValueKind.String => expected.GetString() == actual.GetString(),
             _ => expected.GetRawText() == actual.GetRawText(),
         };

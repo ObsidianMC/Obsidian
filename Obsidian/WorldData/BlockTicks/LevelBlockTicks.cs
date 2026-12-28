@@ -179,10 +179,29 @@ internal sealed class LevelBlockTicks
     {
         lock (this.sync)
         {
-            this.scheduler.Tick(this.IsTicking, this.RunDueTick);
-            if (this.scheduler.GameTime % PruneInterval == 0)
-                this.PruneUnloaded();
+            this.scheduler.AdvanceClock();
+            this.DispatchDueTicksUnderLock();
         }
+    }
+
+    // Captured actions can schedule at the current game time before its pending block ticks run.
+    internal void AdvanceClock()
+    {
+        lock (this.sync)
+            this.scheduler.AdvanceClock();
+    }
+
+    internal void DispatchDueTicks()
+    {
+        lock (this.sync)
+            this.DispatchDueTicksUnderLock();
+    }
+
+    private void DispatchDueTicksUnderLock()
+    {
+        this.scheduler.DispatchDueTicks(this.IsTicking, this.RunDueTick, BlockTickScheduler.MaxTicksPerTick);
+        if (this.scheduler.GameTime % PruneInterval == 0)
+            this.PruneUnloaded();
     }
 
     // Vanilla's tickBlock: the tick runs only if its block is still the block it was scheduled for.

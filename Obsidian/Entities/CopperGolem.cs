@@ -223,7 +223,25 @@ public sealed partial class CopperGolem : PathfinderMob
         }
 
         var item = hand == InteractionHand.OffHand ? player.GetOffHandItem() : player.GetHeldItem();
-        if (item is { Count: > 0, Holder.Id: ItemIds.Honeycomb } && nextWeather != -2)
+        if ((item is null || item.IsAir || item.Count <= 0) && !Carried.IsAir && Level is AbstractLevel level)
+        {
+            var direction = player.Position - Position;
+            var length = direction.Magnitude;
+            var thrown = new ItemEntity
+            {
+                Level = level,
+                EntityId = Server.GetNextEntityId(),
+                Position = new VectorD(Position.X, EyePosition.Y - 0.3f, Position.Z),
+                Item = Carried,
+                Motion = length < 1.0e-5 ? VectorD.Zero : direction / length * 0.3f,
+                Thrower = Uuid,
+            };
+            if (!level.TrySpawnEntity(thrown, hostOwned: true))
+                return false;
+
+            SetCarried(ItemStack.Air);
+        }
+        else if (item is { Count: > 0, Holder.Id: ItemIds.Honeycomb } && nextWeather != -2)
         {
             nextWeather = -2;
             await ConsumeInteractionItemAsync(player, hand);
@@ -263,6 +281,39 @@ public sealed partial class CopperGolem : PathfinderMob
         writer.WriteVarInt(weather);
         writer.WriteEntityMetadataType(17, EntityMetadataType.CopperGolemState);
         writer.WriteVarInt(interactionState);
+    }
+
+    internal override void WriteNbt(NbtCompound tag)
+    {
+        base.WriteNbt(tag);
+        var equipment = new NbtCompound("equipment");
+        var chances = new NbtCompound("drop_chances");
+        foreach (var (slot, name) in SavedEquipmentSlots)
+        {
+            var item = GetEquipment(slot);
+            if (!item.IsAir)
+                equipment.Add(item.ToNbt(name));
+
+            var chance = GetEquipmentDropChance(slot);
+            if (chance != 0.085f)
+                chances.Add(new NbtTag<float>(name, chance));
+        }
+
+        tag.SetOrRemove("equipment", equipment.Count == 0 ? null : equipment);
+        tag.SetOrRemove("drop_chances", chances.Count == 0 ? null : chances);
+    }
+
+    internal override void ReadNbt(NbtCompound tag)
+    {
+        InitializeAi(false);
+        if (tag.TryGetTag<NbtCompound>("Brain", out var packed) && packed.HasTag("memories"))
+        {
+            // The loaded brain starts fresh, including its sensor delays and its transient transport cooldown.
+            MemoryStore = new MobMemories(this);
+            Brain = CopperGolemAi.CreateBrain(this);
+        }
+
+        base.ReadNbt(tag);
     }
 
     protected override void WriteAdditionalSave(INbtWriter writer)

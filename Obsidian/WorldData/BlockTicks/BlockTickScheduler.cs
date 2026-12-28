@@ -44,7 +44,14 @@ internal sealed class BlockTickScheduler
     /// <param name="maxTicks">The per-tick limit; due ticks beyond it wait for the next game tick.</param>
     public void Tick(Func<long, bool> isTicking, Action<ScheduledBlockTick> run, int maxTicks = MaxTicksPerTick)
     {
-        this.GameTime++;
+        this.AdvanceClock();
+        this.DispatchDueTicks(isTicking, run, maxTicks);
+    }
+
+    internal void AdvanceClock() => this.GameTime++;
+
+    internal void DispatchDueTicks(Func<long, bool> isTicking, Action<ScheduledBlockTick> run, int maxTicks)
+    {
         this.SortContainersToTick(isTicking);
         this.DrainContainers(maxTicks);
 

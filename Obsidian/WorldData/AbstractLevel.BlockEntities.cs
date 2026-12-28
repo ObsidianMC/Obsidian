@@ -731,7 +731,8 @@ public abstract partial class AbstractLevel
         switch (removed)
         {
             case ContainerBlockEntity container:
-                var contents = new List<ItemStack>();
+                var contents = new List<ItemStack?>();
+                var scatterSlots = container is VanillaContainerBlockEntity and not LecternBlockEntity;
                 using (await container.Inventory.LockAsync())
                     container.Inventory.TryRetire();
 
@@ -740,13 +741,13 @@ public abstract partial class AbstractLevel
                     // Loot may load chunks: keep the retired inventory frozen, but hold no click or tick lock.
                     this.UnpackLootTable(container, null, removing: true);
                     using (await container.Inventory.LockAsync())
-                        TakeContents(container.Inventory, contents);
+                        TakeContents(container.Inventory, contents, scatterSlots);
                 }
 
                 await CloseWindowsAsync(container.Inventory);
 
                 foreach (var item in contents)
-                    this.DropItemStack(container.BlockPosition, item);
+                    this.DropItemStack(container.BlockPosition, item, pickupDelay: scatterSlots ? 0 : 10);
 
                 if (container is FurnaceBlockEntity furnace)
                 {
@@ -786,14 +787,19 @@ public abstract partial class AbstractLevel
         }
     }
 
-    // Vanilla's Containers.dropContents takes each stack out of the container, in slot order, to drop it.
-    private static void TakeContents(BaseContainer inventory, List<ItemStack> contents)
+    // Vanilla's Containers.dropContents picks a scatter position for every slot, including empty slots.
+    private static void TakeContents(BaseContainer inventory, List<ItemStack?> contents, bool scatterSlots)
     {
         for (var slot = 0; slot < inventory.Size; slot++)
         {
             var item = inventory[slot];
             if (item is null || item.IsAir || item.Count <= 0)
+            {
+                if (scatterSlots)
+                    contents.Add(null);
+
                 continue;
+            }
 
             inventory[slot] = null;
             contents.Add(item);
@@ -804,20 +810,18 @@ public abstract partial class AbstractLevel
     private void DropSavedItems(DataBlockEntity blockEntity)
     {
         var data = blockEntity.SnapshotData();
-        if (!data.TryGetTag<NbtList>("Items", out var items))
-            return;
-
-        var stacks = items
-            .OfType<NbtCompound>()
-            .OrderBy(item => item.TryGetTagValue<byte>("Slot", out var slot) ? slot : 0)
-            .Select(item => item.ItemFromNbt())
-            .OfType<ItemStack>();
+        var stacks = new ItemStack?[blockEntity.Id == "minecraft:campfire" ? 4 : 9];
+        if (data.TryGetTag<NbtList>("Items", out var items))
+        {
+            foreach (var item in items.OfType<NbtCompound>())
+            {
+                if (item.TryGetTagValue<byte>("Slot", out var slot) && slot < stacks.Length)
+                    stacks[slot] = item.ItemFromNbt();
+            }
+        }
 
         foreach (var stack in stacks)
-        {
-            if (!stack.IsAir && stack.Count > 0)
-                this.DropItemStack(blockEntity.BlockPosition, stack);
-        }
+            this.DropItemStack(blockEntity.BlockPosition, stack, pickupDelay: 0);
     }
 
     /// <summary>
@@ -826,13 +830,16 @@ public abstract partial class AbstractLevel
     /// vanilla's order; the motion the item entity's constructor gives it, which this replaces, comes from its own
     /// random in 26.3.
     /// </summary>
-    internal void DropItemStack(Vector position, ItemStack stack)
+    internal void DropItemStack(Vector position, ItemStack? stack, int pickupDelay = 10)
     {
         var random = this.GrowthRandom;
         var spread = 1 - ItemEntityWidth;
         var x = position.X + random.NextDouble() * spread + ItemEntityWidth / 2;
         var y = position.Y + random.NextDouble() * spread;
         var z = position.Z + random.NextDouble() * spread + ItemEntityWidth / 2;
+
+        if (stack is null || stack.IsAir)
+            return;
 
         var remaining = stack.Count;
         while (remaining > 0)
@@ -851,6 +858,7 @@ public abstract partial class AbstractLevel
                 EntityId = Server.GetNextEntityId(),
                 Position = new VectorD(x, y, z),
                 Item = new ItemStack(stack, count),
+                PickupDelay = pickupDelay,
                 Motion = motion
             };
 
