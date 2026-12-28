@@ -129,7 +129,7 @@ Source: `Entities/Villager*.cs`, `Entities/ZombieVillager.cs`, `Entities/Wanderi
 
 | Mob(s) | Missing or approximate behavior |
 | --- | --- |
-| Allay | Reduced inventory/item matching, Brain memories and delivery/throw trajectories; complete note-block/music memory and duplication behavior need validation. |
+| Allay | Runs on vanilla's brain, checked fetching items, filling its slot, throwing to its player or note block, flying idle, panicking, dancing, duplicating and reloaded (`AllayBrainReplay`). It drops a held item with Curse of Vanishing on death, which vanilla doesn't; potion matching, swimming and a song that plays to its end aren't captured (see [allays](known-gaps/allays.md)). |
 | Armadillo | Explicit threat list instead of full threat tags/context; exact shell timing, sounds and damage exceptions remain incomplete. Riding-player checks exist, but full mounted/leashed/environment and brushing/baby interaction parity is unverified. |
 | Axolotl | Runs vanilla's brain and matches its captures; buckets don't keep the hunting cooldown, and rain, guardians and group spawns aren't captured (see [axolotls](known-gaps/axolotls.md)). |
 | Bat | Approximate flight/roost selection, support checks and wake-up rules; full ambient presentation and spawn predicate equivalence unverified. |

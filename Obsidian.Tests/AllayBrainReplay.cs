@@ -39,16 +39,6 @@ namespace Obsidian.Tests;
 /// <summary>Replays the captured allay ticks through the server's entity and block-event paths.</summary>
 public sealed class AllayBrainReplay(ITestOutputHelper output)
 {
-    private static readonly string[] Scenarios =
-    [
-        "allay_match_pursue_and_throw_to_owner",
-        "allay_fill_slot_and_leave_remainder",
-        "allay_idle_flight_then_panic",
-        "allay_note_priority_refresh_and_expiry",
-        "allay_reload_with_inventory_and_vibration",
-        "allay_jukebox_duplication_and_reload",
-    ];
-
     private static readonly string[] SavedFields =
         ["Brain", "equipment", "Inventory", "listener", "DuplicationCooldown", "NoGravity", "CanPickUpLoot"];
 
@@ -81,17 +71,18 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
         var root = fixture.RootElement;
         Assert.Equal("26.3", root.GetProperty("version").GetString());
         Assert.Matches("^[0-9A-Fa-f]{64}$", root.GetProperty("jarSha256").GetString()!);
-        var cases = root.GetProperty("worldMobScenarios").EnumerateArray()
-            .ToDictionary(scenario => scenario.GetProperty("name").GetString()!);
+        var scenarios = root.GetProperty("worldMobScenarios").EnumerateArray().ToArray();
+        var names = scenarios.Select(scenario => scenario.GetProperty("name").GetString()!).ToArray();
+        Assert.NotEmpty(names);
+        Assert.Equal(names.Length, names.Distinct(StringComparer.Ordinal).Count());
 
         var failed = new List<string>();
-        foreach (var name in Scenarios)
+        foreach (var (scenario, name) in scenarios.Zip(names))
         {
             var differences = new List<string>();
             try
             {
                 await using var context = TestServerFactory.CreateServer($"allay-ticks-{Guid.NewGuid():N}");
-                var scenario = cases[name];
                 var run = new ScenarioRun(context, root, scenario, differences);
                 run.Spawn();
                 var ticks = scenario.GetProperty("ticks").GetInt32();
