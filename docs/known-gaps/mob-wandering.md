@@ -283,8 +283,8 @@ the replay checks its removal decision, idle counter and next signed integer tog
   The fixture covers a controlling mob and a non-controlling slime, not player-mount interaction sequences.
 - A mob keeps its last hit's vanilla damage type for panic, worked out from the damage kind, the attacker and the
   direct source: player and bee melee, each projectile's own type, and lava against in_fire for fire contact.
-  Explosions are always `explosion` (never `player_explosion`) and a goat's ram is a mob attack, so tags that tell
-  those apart differ from vanilla. Plugins add damage_type tags through their tag files, and
+  Explosions are always `explosion` (never `player_explosion`) and a goat's ram is a mob attack ([goats](goats.md)), so
+  tags that tell those apart differ from vanilla. Plugins add damage_type tags through their tag files, and
   `Vanilla.Panic(speed, damageTypeTag)` builds a panic goal on one.
 - Species panic goals still approximated: FoxPanicGoal (skips a defending fox, priority 2), the panda's
   (environmental causes, keeps going while sitting, priority 2), the rabbit's (changes speed each tick),
@@ -311,7 +311,6 @@ and distance-from-threat scoring with one. Stroll, panic, avoidance and fish swi
 
 | Caller | Native replacement / follow-up |
 |---|---|
-| Goat / long jump | Brain LongJumpToRandomPos candidate/landing behavior, phase 5 |
 | Hoglin / HoglinAvoidFungusGoal | Repellent memories and brain avoidance activity, phase 5 |
 | Villager / VillagerFleeGoal | Brain avoidance/panic activities and away-position selection, phase 5 |
 | Warden / WardenStrollGoal | Brain stroll activity and random-position selection, phase 5 |

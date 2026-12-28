@@ -334,7 +334,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
 
     private MobPath? Search(VectorD to, int reach) => SearchCell(NavigationTarget(to), reach);
 
-    private MobPath? SearchCell(Vector? cell, int reach)
+    private MobPath? SearchCell(Vector? cell, int reach, float? maxPathLength = null)
     {
         if (cell is not Vector target || mob is null)
             return null;
@@ -347,7 +347,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         {
             finder.RequiredPathLength = RequiredPathLength;
             finder.MaxVisitedNodesMultiplier = MaxVisitedNodesMultiplier;
-            return finder.FindPath((VectorD)target, reach);
+            return finder.FindPath((VectorD)target, reach, maxPathLength);
         }
         finally
         {
@@ -536,6 +536,44 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
             throw new ArgumentOutOfRangeException(nameof(to));
         ArgumentOutOfRangeException.ThrowIfNegative(reach);
         return Snapshot(Search(to, reach), 0);
+    }
+
+    /// <summary>
+    /// Probes a cell as vanilla's <c>PathNavigation.createPath</c> does for a jump or a ram.
+    /// A found path records its destination and reach without installing a route.
+    /// </summary>
+    internal MobPath? ProbePath(Vector to, int reach, float? maxPathLength = null)
+    {
+        if (mob is null || mob.Position.Y < mob.Level.DimensionType.Element.MinY || !CanUpdatePath())
+            return null;
+
+        var level = mob.Level;
+        var cell = NavigationTarget((VectorD)to);
+        long version;
+        lock (completionGate)
+        {
+            if (cell is not null && cell == targetCell && path is not null && nextNode < path.Nodes.Count)
+                return path;
+
+            version = requestVersion;
+        }
+
+        // Path costs may call a plugin's path rules, so the search runs outside the navigation lock.
+        var found = SearchCell(cell, reach, maxPathLength);
+        if (found is null)
+            return null;
+
+        lock (completionGate)
+        {
+            if (version == requestVersion && ReferenceEquals(level, mob.Level))
+            {
+                targetCell = cell;
+                this.reach = reach;
+                ResetStuckTimeoutLocked();
+            }
+        }
+
+        return found;
     }
 
     /// <summary>

@@ -191,7 +191,11 @@ public partial class Mob
             WriteSkeletonSave(writer, skeleton);
 
         if (this is Cow cow)
+        {
             writer.WriteInt("ObsidianVariant", cow.Variant);
+            if (cow.Type == EntityType.Cow)
+                writer.WriteString("sound_variant", cow.SoundVariant == 1 ? "minecraft:moody" : "minecraft:classic");
+        }
         if (this is Mooshroom mooshroom)
             WriteMooshroomSave(writer, mooshroom);
         if (this is Pig pig)
@@ -487,6 +491,14 @@ public partial class Mob
 
         if (tag.TryGetNumber<int>("ObsidianVariant", out var variant))
             this.ReadFarmAnimalVariant(variant);
+        if (this is Cow { Type: EntityType.Cow } cow
+            && tag.TryGetTagValue<string>("sound_variant", out var soundVariant))
+        {
+            if (soundVariant is "minecraft:classic" or "classic")
+                cow.SoundVariant = 0;
+            else if (soundVariant is "minecraft:moody" or "moody")
+                cow.SoundVariant = 1;
+        }
         if (this is Mooshroom mooshroom)
             ReadMooshroomSave(tag, mooshroom);
         if (this is Chicken bird)

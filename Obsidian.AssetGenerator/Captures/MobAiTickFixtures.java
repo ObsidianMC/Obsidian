@@ -1,12 +1,14 @@
 import com.google.gson.GsonBuilder;
 import com.mojang.datafixers.util.Pair;
 import com.google.common.collect.ImmutableList;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.ActivityData;
 import net.minecraft.world.entity.ai.Brain;
 import net.minecraft.world.entity.ai.behavior.Behavior;
 import net.minecraft.world.entity.ai.behavior.GateBehavior;
+import net.minecraft.world.entity.ai.behavior.LongJumpToRandomPos;
 import net.minecraft.world.entity.ai.behavior.declarative.BehaviorBuilder;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.MemoryStatus;
@@ -18,10 +20,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Map;
+import java.util.Random;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.LockSupport;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
@@ -33,17 +40,24 @@ import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
+import net.minecraft.world.entity.animal.goat.Goat;
 import net.minecraft.world.entity.animal.happyghast.HappyGhast;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.entity.PersistentEntitySectionManager;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.phys.Vec3;
 
 /** Native entity ticks in a fixed block view. No replacement goal, control, navigation or travel code. */
 public final class MobAiTickFixtures {
+    private static final java.util.List<ChunkPos> ARENA_CHUNKS = ChunkPos.rangeClosed(new ChunkPos(0, 0), 2).toList();
+
     private static MinecraftServer server;
 
     public static void main(String[] args) throws Exception {
@@ -62,11 +76,7 @@ public final class MobAiTickFixtures {
             startServer();
             server.submit(() -> {
                 var level = server.overworld();
-                for (int x = -2; x <= 2; x++) {
-                    for (int z = -2; z <= 2; z++) {
-                        level.getChunk(x, z);
-                    }
-                }
+                prepareArenaChunks(level);
                 server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set midnight");
                 level.updateSkyBrightness();
                 if (root.has("scenarios")) {
@@ -705,9 +715,15 @@ public final class MobAiTickFixtures {
         // The Brain compound as base64 of an unnamed root compound in NBT's binary form.
         private static String save(Brain<?> brain) {
             try {
+                var packed = (CompoundTag)pack(brain);
+                // Vanilla's memory iteration can reverse colliding NBT keys between JVM runs.
+                packed.getCompound("memories").ifPresent(memories -> {
+                    var ordered = new CompoundTag();
+                    memories.keySet().stream().sorted().forEach(key -> ordered.put(key, memories.get(key)));
+                    packed.put("memories", ordered);
+                });
                 var bytes = new java.io.ByteArrayOutputStream();
-                net.minecraft.nbt.NbtIo.write((net.minecraft.nbt.CompoundTag)pack(brain),
-                    new java.io.DataOutputStream(bytes));
+                net.minecraft.nbt.NbtIo.write(packed, new java.io.DataOutputStream(bytes));
                 return java.util.Base64.getEncoder().encodeToString(bytes.toByteArray());
             } catch (java.io.IOException error) {
                 throw new RuntimeException(error);
@@ -1023,6 +1039,7 @@ public final class MobAiTickFixtures {
             return switch (value) {
                 case Boolean flag -> new com.google.gson.JsonPrimitive(flag);
                 case Number number -> new com.google.gson.JsonPrimitive(number);
+                case Vec3 point -> vector(point.x, point.y, point.z);
                 case Entity entity -> new com.google.gson.JsonPrimitive(entity.getId());
                 case java.util.Collection<?> collection -> {
                     var elements = new JsonArray();
@@ -1119,12 +1136,41 @@ public final class MobAiTickFixtures {
                 MemoryModuleType.NEAREST_ATTACKABLE, MemoryModuleType.PLAY_DEAD_TICKS,
                 MemoryModuleType.HAS_HUNTING_COOLDOWN)).toList();
 
+        private static final java.util.List<MemoryModuleType<?>> GOAT_OBSERVED = java.util.stream.Stream.concat(
+            OBSERVED.stream(),
+            java.util.stream.Stream.of(
+                MemoryModuleType.LONG_JUMP_COOLDOWN_TICKS, MemoryModuleType.LONG_JUMP_MID_JUMP,
+                MemoryModuleType.RAM_COOLDOWN_TICKS, MemoryModuleType.RAM_TARGET)).toList();
+
         static void capture(ServerLevel level, JsonObject root, JsonObject input) {
+            if (!input.has("longJumpShuffleSeed")) {
+                capture(level, root, input, null);
+                return;
+            }
+
+            try {
+                var field = Collections.class.getDeclaredField("r");
+                field.setAccessible(true);
+                var original = (Random)field.get(null);
+                var shuffle = new LongJumpShuffle(input.get("longJumpShuffleSeed").getAsLong(), original);
+                field.set(null, shuffle);
+                try {
+                    capture(level, root, input, shuffle);
+                } finally {
+                    field.set(null, original);
+                }
+            } catch (ReflectiveOperationException error) {
+                throw new IllegalStateException("Cannot install the long-jump shuffle random", error);
+            }
+        }
+
+        private static void capture(ServerLevel level, JsonObject root, JsonObject input, LongJumpShuffle shuffle) {
             System.out.println("Capturing world mob ticks: " + input.get("name").getAsString());
             var ghastObserved = BrainMobTicks.withAttackablePlayers(input, GHAST_OBSERVED);
             buildArena(level, input.has("shallowWater") && input.get("shallowWater").getAsBoolean());
             buildBlocks(level, input);
             buildFills(level, input);
+            settleLight(level);
             var start = root.get("startGameTime").getAsLong();
             var spawnTime = input.has("spawnGameTime") ? input.get("spawnGameTime").getAsLong() : start;
             setTime(level, spawnTime);
@@ -1133,6 +1179,8 @@ public final class MobAiTickFixtures {
 
             var random = new TickRandom(input.get("seed").getAsLong());
             var mob = create(level, input.get("mob").getAsString(), root.get("entityId").getAsInt(), random);
+            var goatDetails = mob instanceof Goat
+                && input.has("observeGoatDetails") && input.get("observeGoatDetails").getAsBoolean();
             input.add("constructionDraws", random.draws);
 
             var levelRandom = new TickRandom(input.get("levelSeed").getAsLong());
@@ -1140,6 +1188,10 @@ public final class MobAiTickFixtures {
             set(level, "random", levelRandom);
             place(mob, input.getAsJsonArray("position"));
             finalizeSpawn(level, mob, input);
+            if (mob instanceof Goat goat) {
+                input.add("spawnGoat", observeGoat(goat, goatDetails));
+                input.add("spawnBrain", BrainMobTicks.observeBrain(goat.getBrain(), GOAT_OBSERVED));
+            }
             var gates = seedGates(mob, input.get("gateSeed").getAsLong());
 
             // Actors are built and finalized after the observed mob, so their spawn draws follow its own.
@@ -1221,6 +1273,9 @@ public final class MobAiTickFixtures {
                 for (var gate : gates) {
                     gate.draws = new JsonArray();
                 }
+                if (shuffle != null) {
+                    shuffle.draws = new JsonArray();
+                }
                 listener.sounds = new JsonArray();
                 listener.events = new JsonArray();
                 listener.order = new JsonArray();
@@ -1259,8 +1314,12 @@ public final class MobAiTickFixtures {
                         savedState = lastSaveState;
                         loadedState = lastLoadState;
                         gates = seedGates(mob, input.get("gateSeed").getAsLong());
-                    } else if (actOnAxolotl(level, mob, actors, players, action)) {
+                    } else if (actOnMob(level, mob, actors, players, action)) {
                         continue;
+                    } else if (kind.equals("goat_cooldown") && mob instanceof Goat goat) {
+                        actOnGoatCooldown(goat, action);
+                    } else if (kind.equals("set_block") && mob instanceof Goat) {
+                        setBlock(level, action);
                     } else if (actOnNautilus(level, mob, actors, players, action)) {
                         continue;
                     } else if (!actOnPlayer(players, action)) {
@@ -1273,17 +1332,28 @@ public final class MobAiTickFixtures {
                 tickEntities(new ArrayList<>(order));
 
                 var born = new JsonArray();
+                var goatBirths = new JsonArray();
+                var hornDrops = new JsonArray();
                 for (var entity : level.getAllEntities()) {
                     if (entity instanceof Mob child && !known.contains(child)) {
                         var childRandom = new TickRandom(input.get("childSeed").getAsLong());
                         set(child, "random", childRandom);
-                        BrainMobTicks.rebuildBrain(child, Brain.Packed.EMPTY);
+                        rebuildChildBrain(child);
                         seedGates(child, input.get("childGateSeed").getAsLong());
                         known.add(child);
                         actors.add(child);
                         order.add(child);
                         actorRandoms.add(childRandom);
                         born.add(child.getId());
+                        if (goatDetails && child instanceof Goat) {
+                            var birth = new JsonObject();
+                            birth.addProperty("id", child.getId());
+                            birth.add("constructionDraws", childRandom.draws.deepCopy());
+                            goatBirths.add(birth);
+                        }
+                    } else if (goatDetails && entity instanceof ItemEntity item
+                        && item.getItem().is(Items.GOAT_HORN) && known.add(item)) {
+                        hornDrops.add(observeHorn(item));
                     }
                 }
 
@@ -1303,6 +1373,9 @@ public final class MobAiTickFixtures {
                 } else if (mob instanceof net.minecraft.world.entity.animal.axolotl.Axolotl axolotl) {
                     row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), AXOLOTL_OBSERVED));
                     row.add("axolotl", observeAxolotl(axolotl, actors, players, listener));
+                } else if (mob instanceof Goat goat) {
+                    row.add("brain", BrainMobTicks.observeBrain(goat.getBrain(), GOAT_OBSERVED));
+                    row.add("goat", observeGoat(goat, goatDetails));
                 } else if (mob instanceof net.minecraft.world.entity.animal.nautilus.AbstractNautilus nautilus) {
                     row.add("brain", observeNautilusBrain(nautilus));
                     row.add("nautilus", observeNautilus(nautilus, actors, players, listener));
@@ -1310,13 +1383,16 @@ public final class MobAiTickFixtures {
                     row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), OBSERVED));
                     row.add("camel", observeCamel(mob));
                 }
-                row.add("actors", observeActors(actors, actorRandoms));
+                row.add("actors", observeActors(actors, actorRandoms, goatDetails));
                 row.addProperty("tick", tick);
                 row.add("randomDraws", random.draws);
                 row.addProperty("actionDraws", actionDraws);
                 row.addProperty("nextRandom", random.peek());
                 row.add("levelDraws", levelRandom.draws);
                 row.addProperty("nextLevel", levelRandom.peek());
+                if (shuffle != null) {
+                    row.add("longJumpShuffleDraws", shuffle.draws);
+                }
                 var gateRows = new JsonArray();
                 for (var gate : gates) {
                     var gateRow = new JsonObject();
@@ -1329,6 +1405,11 @@ public final class MobAiTickFixtures {
                 row.add("soundStepDraws", soundRandom.stepDraws);
                 row.add("sounds", listener.sounds);
                 row.add("born", born);
+                if (goatDetails) {
+                    row.add("goatBirths", goatBirths);
+                    row.add("hornDrops", hornDrops);
+                    row.add("broadcastOrder", listener.order);
+                }
                 row.add("events", listener.events);
                 row.add("playerPosition", vector(player.getX(), player.getY(), player.getZ()));
                 if (saved != null) {
@@ -1424,8 +1505,37 @@ public final class MobAiTickFixtures {
             }
         }
 
+        // Arena block changes propagate on the lighting executor. Vanilla stroll goals score destinations by light.
+        private static void settleLight(ServerLevel level) {
+            var engine = level.getChunkSource().getLightEngine();
+            var pending = new ArrayList<CompletableFuture<?>>();
+            for (var chunk : ARENA_CHUNKS) {
+                pending.add(engine.waitForPendingTasks(chunk.x(), chunk.z()));
+            }
+
+            var lighting = CompletableFuture.allOf(pending.toArray(CompletableFuture<?>[]::new));
+            var deadline = System.nanoTime() + 60_000_000_000L;
+            while (!lighting.isDone()) {
+                if (System.nanoTime() - deadline >= 0) {
+                    throw new IllegalStateException("Arena light updates did not finish");
+                }
+                engine.tryScheduleUpdate();
+                LockSupport.parkNanos(200_000);
+            }
+            lighting.join();
+        }
+
         private static BlockPos corner(JsonArray at) {
             return new BlockPos(at.get(0).getAsInt(), at.get(1).getAsInt(), at.get(2).getAsInt());
+        }
+
+        // Apply the same quiet block update as fills before this tick's mobs run.
+        private static void setBlock(ServerLevel level, JsonObject action) {
+            var pos = corner(action.getAsJsonArray("position"));
+            var id = Identifier.parse(action.get("block").getAsString());
+            var block = BuiltInRegistries.BLOCK.get(id).orElseThrow().value();
+            level.setBlock(pos, block.defaultBlockState(), 818);
+            level.getPathTypeCache().invalidate(pos);
         }
 
         // The last reload's Brain compound as the old mob saved it, before any extras, and as the new mob saves it
@@ -1433,8 +1543,7 @@ public final class MobAiTickFixtures {
         private static String lastSave;
         private static String lastLoad;
 
-        // The last reload's armadillo state and scute time, as the old armadillo saved them and as the new one saves
-        // them right after loading; null for other mobs.
+        // The last reload's selected species-specific tags, saved on either side of the load.
         private static String lastSaveState;
         private static String lastLoadState;
 
@@ -1459,7 +1568,7 @@ public final class MobAiTickFixtures {
             var tag = output.buildResult();
             var brain = tag.getCompoundOrEmpty("Brain");
             lastSave = encode(brain);
-            lastSaveState = armadilloState(mob, tag);
+            lastSaveState = savedSpeciesState(mob, tag);
             if (permanentDanger) {
                 var memories = brain.getCompoundOrEmpty("memories");
                 var danger = new net.minecraft.nbt.CompoundTag();
@@ -1491,14 +1600,20 @@ public final class MobAiTickFixtures {
             fresh.saveWithoutId(reloaded);
             var reloadedTag = reloaded.buildResult();
             lastLoad = encode(reloadedTag.getCompoundOrEmpty("Brain"));
-            lastLoadState = armadilloState(fresh, reloadedTag);
+            lastLoadState = savedSpeciesState(fresh, reloadedTag);
             mob.discard();
             level.addFreshEntity(fresh);
             return fresh;
         }
 
-        // An armadillo save's state and scute_time, encoded; null for other mobs.
-        private static String armadilloState(Mob mob, net.minecraft.nbt.CompoundTag tag) {
+        private static String savedSpeciesState(Mob mob, net.minecraft.nbt.CompoundTag tag) {
+            if (mob instanceof Goat) {
+                var state = new net.minecraft.nbt.CompoundTag();
+                state.put("IsScreamingGoat", tag.get("IsScreamingGoat"));
+                state.put("HasLeftHorn", tag.get("HasLeftHorn"));
+                state.put("HasRightHorn", tag.get("HasRightHorn"));
+                return encode(state);
+            }
             if (!(mob instanceof net.minecraft.world.entity.animal.armadillo.Armadillo)) {
                 return null;
             }
@@ -1506,6 +1621,20 @@ public final class MobAiTickFixtures {
             state.put("state", tag.get("state"));
             state.put("scute_time", tag.get("scute_time"));
             return encode(state);
+        }
+
+        // Both cooldowns are already set by Goat.getBreedOffspring before the capture reseeds the sensors.
+        private static void rebuildChildBrain(Mob child) {
+            if (!(child instanceof Goat goat)) {
+                BrainMobTicks.rebuildBrain(child, Brain.Packed.EMPTY);
+                return;
+            }
+
+            var jump = goat.getBrain().getMemory(MemoryModuleType.LONG_JUMP_COOLDOWN_TICKS);
+            var ram = goat.getBrain().getMemory(MemoryModuleType.RAM_COOLDOWN_TICKS);
+            BrainMobTicks.rebuildBrain(goat, Brain.Packed.EMPTY);
+            goat.getBrain().setMemory(MemoryModuleType.LONG_JUMP_COOLDOWN_TICKS, jump);
+            goat.getBrain().setMemory(MemoryModuleType.RAM_COOLDOWN_TICKS, ram);
         }
 
         // A compound as base64 of an unnamed root compound in NBT's binary form, as BrainMobTicks.save writes one.
@@ -1756,8 +1885,23 @@ public final class MobAiTickFixtures {
             return true;
         }
 
-        // An axolotl scenario's actions that carry values. An actor and a player are named by index. False for any
-        // other kind, and for any other observed mob:
+        // Set one counter before the mob ticks. A null value clears it so the native activity can become eligible.
+        private static void actOnGoatCooldown(Goat goat, JsonObject action) {
+            var name = action.get("memory").getAsString();
+            var type = switch (name) {
+                case "long_jump_cooling_down" -> MemoryModuleType.LONG_JUMP_COOLDOWN_TICKS;
+                case "ram_cooldown_ticks" -> MemoryModuleType.RAM_COOLDOWN_TICKS;
+                default -> throw new IllegalArgumentException("Unknown goat cooldown " + name);
+            };
+            var value = action.get("value");
+            if (value.isJsonNull()) {
+                goat.getBrain().eraseMemory(type);
+            } else {
+                goat.getBrain().setMemory(type, value.getAsInt());
+            }
+        }
+
+        // Structured action arguments. Actor and player use indices; goats share placement and damage.
         //   mob_health   health, and an actor when it isn't the axolotl's
         //   mob_air      air
         //   mob_hurt     amount, by an actor or a player, or by no entity (generic damage) when neither is named
@@ -1765,15 +1909,17 @@ public final class MobAiTickFixtures {
         //   actor_place  actor, position
         //   player_hold  item in the player's main hand
         //   player_effect  effect, duration, amplifier
-        private static boolean actOnAxolotl(ServerLevel level, Mob mob, java.util.List<Mob> actors,
+        private static boolean actOnMob(ServerLevel level, Mob mob, java.util.List<Mob> actors,
             java.util.List<ServerPlayer> players, JsonObject action) {
-            if (!(mob instanceof net.minecraft.world.entity.animal.axolotl.Axolotl)) {
+            var kind = action.get("kind").getAsString();
+            var goatAction = mob instanceof Goat && (kind.equals("actor_place") || kind.equals("mob_hurt"));
+            if (!goatAction && !(mob instanceof net.minecraft.world.entity.animal.axolotl.Axolotl)) {
                 return false;
             }
 
             var actor = action.has("actor") ? actors.get(action.get("actor").getAsInt()) : null;
             var player = players.get(action.has("player") ? action.get("player").getAsInt() : 0);
-            switch (action.get("kind").getAsString()) {
+            switch (kind) {
                 case "mob_health" -> {
                     var healed = actor == null ? mob : actor;
                     healed.setHealth(action.get("health").getAsFloat());
@@ -1955,6 +2101,41 @@ public final class MobAiTickFixtures {
             }
             row.add("players", playerRows);
             row.add("broadcastOrder", listener.order);
+            return row;
+        }
+
+        private static JsonObject observeGoat(Goat goat, boolean details) {
+            var row = new JsonObject();
+            row.addProperty("screaming", goat.isScreamingGoat());
+            row.addProperty("leftHorn", goat.hasLeftHorn());
+            row.addProperty("rightHorn", goat.hasRightHorn());
+            row.addProperty("age", goat.getAge());
+            row.addProperty("pose", goat.getPose().name());
+            row.addProperty("width", goat.getBbWidth());
+            row.addProperty("height", goat.getBbHeight());
+            row.addProperty("discardFriction", goat.shouldDiscardFriction());
+            if (details) {
+                row.addProperty("attackDamage", goat.getAttributeValue(Attributes.ATTACK_DAMAGE));
+                row.addProperty("inLove", (Number)get(goat, "inLove"));
+            }
+            return row;
+        }
+
+        private static JsonObject observeHorn(ItemEntity horn) {
+            var row = new JsonObject();
+            row.addProperty("id", horn.getId());
+            var stack = horn.getItem();
+            row.addProperty("item", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+            var component = stack.get(DataComponents.INSTRUMENT);
+            if (component == null) {
+                row.add("instrument", JsonNull.INSTANCE);
+            } else {
+                var key = component.instrument().unwrapKey().orElseThrow();
+                row.addProperty("instrument", key.identifier().toString());
+            }
+            row.add("position", vector(horn.getX(), horn.getY(), horn.getZ()));
+            var motion = horn.getDeltaMovement();
+            row.add("motion", vector(motion.x, motion.y, motion.z));
             return row;
         }
 
@@ -2237,8 +2418,9 @@ public final class MobAiTickFixtures {
             return row;
         }
 
-        // Each actor's position, health and random continuation, so the replay checks the mobs the observed one sees.
-        private static JsonArray observeActors(java.util.List<Mob> actors, java.util.List<TickRandom> randoms) {
+        // Actor state in tick order. The detailed goat capture also needs the ram victim's state and newborn brain.
+        private static JsonArray observeActors(java.util.List<Mob> actors, java.util.List<TickRandom> randoms,
+            boolean goatDetails) {
             var rows = new JsonArray();
             for (int index = 0; index < actors.size(); index++) {
                 var actor = actors.get(index);
@@ -2256,6 +2438,15 @@ public final class MobAiTickFixtures {
                         net.minecraft.world.entity.animal.camel.Camel.LAST_POSE_CHANGE_TICK));
                 }
                 row.addProperty("nextRandom", randoms.get(index).peek());
+                if (goatDetails) {
+                    row.addProperty("health", actor.getHealth());
+                    var motion = actor.getDeltaMovement();
+                    row.add("motion", vector(motion.x, motion.y, motion.z));
+                    if (actor instanceof Goat goat) {
+                        row.add("goat", observeGoat(goat, true));
+                        row.add("brain", BrainMobTicks.observeBrain(goat.getBrain(), GOAT_OBSERVED));
+                    }
+                }
                 rows.add(row);
             }
             return rows;
@@ -2307,6 +2498,36 @@ public final class MobAiTickFixtures {
             } catch (ReflectiveOperationException error) {
                 throw new RuntimeException(error);
             }
+        }
+    }
+
+    /** Records the JDK's bounded swaps from each native long-jump vector calculation. */
+    private static final class LongJumpShuffle extends Random {
+        private static final StackWalker STACK = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
+
+        private final Thread captureThread = Thread.currentThread();
+        private final Random original;
+        private JsonArray draws = new JsonArray();
+
+        LongJumpShuffle(long seed, Random original) {
+            super(seed);
+            this.original = original == null ? new Random() : original;
+        }
+
+        @Override
+        public int nextInt(int bound) {
+            if (Thread.currentThread() != captureThread || !STACK.walk(frames -> frames.anyMatch(frame ->
+                frame.getDeclaringClass() == LongJumpToRandomPos.class
+                    && frame.getMethodName().equals("calculateOptimalJumpVector")))) {
+                return original.nextInt(bound);
+            }
+
+            var result = super.nextInt(bound);
+            var draw = new JsonArray();
+            draw.add(bound);
+            draw.add(result);
+            draws.add(draw);
+            return result;
         }
     }
 
@@ -2378,6 +2599,28 @@ public final class MobAiTickFixtures {
 
     private static boolean hasArray(JsonObject root, String key) {
         return root.has(key) && root.get(key).isJsonArray();
+    }
+
+    // The arena's block data can load before its entities become visible to the level's spatial queries.
+    private static void prepareArenaChunks(ServerLevel level) {
+        for (int x = -2; x <= 2; x++) {
+            for (int z = -2; z <= 2; z++) {
+                level.getChunk(x, z);
+            }
+        }
+
+        var entities = (PersistentEntitySectionManager<?>)get(level, "entityManager");
+        var deadline = System.nanoTime() + 60_000_000_000L;
+        server.managedBlock(() -> {
+            entities.processPendingLoads();
+            if (ARENA_CHUNKS.stream().allMatch(chunk -> level.areEntitiesLoaded(chunk.pack()))) {
+                return true;
+            }
+            if (System.nanoTime() - deadline >= 0) {
+                throw new IllegalStateException("Arena chunks did not load their entities");
+            }
+            return false;
+        });
     }
 
     private static void startServer() throws Exception {

@@ -48,6 +48,12 @@ step: at the higher endpoint's height for a walking step, and across both endpoi
 A swimming step must also end where the terrain's `IsInFluid` reports water. A move trims its route for cauldrons
 before it takes the navigation's lock, so a plugin's chunk answers that read outside it.
 
+`Navigator.ProbePath` asks for a path without walking it, as vanilla's `createPath` does when a behaviour calls it
+directly. A path it finds, even one that stops short, leaves its target and reach on the navigator and resets the stuck
+timeout, but the current route stays. If the current route already leads there, it returns that one. Only the goat's
+long-jump search and ram preparation use it, and `GoatBrainReplay` checks the target it leaves. `FindPath` and
+`TryFindPath` still leave no target.
+
 The following boundaries remain:
 
 - The obsolete navigator's `Target`/`TargetLocation` setters still bypass request setup. Use `IMob.Navigation`
