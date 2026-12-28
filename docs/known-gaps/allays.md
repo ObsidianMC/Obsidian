@@ -149,7 +149,7 @@ clears what it held and checks that it stays cleared after a save and reload.
   can't remove or replace the brain's own behaviours.
 - **A throw is deferred.** The item spawns after the throwing behaviour returns, before the next behaviour in the same
   pass runs. If it can't be spawned, the allay keeps it.
-- **A stack that can't be dropped stays with the allay.** A player who takes the allay's item back gets it, and the
-  allay forgets that player, as in vanilla. Vanilla empties the allay's inventory before it drops the stack, so a
-  stack the level refuses is lost. Obsidian keeps it, and the allay can later deliver it to a note block it remembers
-  or to the next player who gives it an item.
+- **A stack that can't be dropped stays with the allay.** The player who takes the item from the allay's hand
+  receives it, and the allay clears its liked-player memory, as in vanilla. Vanilla empties the allay's inventory
+  before it drops the stack, so a stack the level refuses is lost. Obsidian keeps it, and the allay can later deliver
+  it to a note block it remembers or to the next player who gives it an item.

@@ -27,6 +27,9 @@ public sealed partial class Allay : PathfinderMob
     private bool dancing;
     private Vector? jukebox;
 
+    // Who gave it an item before its first tick built the brain, remembered once the brain is there.
+    private Guid? pendingLikedPlayer;
+
     /// <summary>The stack it carries, apart from the item it holds: vanilla's one-slot inventory.</summary>
     internal ItemStack Carried { get; private set; } = ItemStack.Air;
 
@@ -110,6 +113,11 @@ public sealed partial class Allay : PathfinderMob
     {
         MoveControl = new AllayMoveControl(this);
         Brain = AllayAi.CreateBrain(this);
+        if (pendingLikedPlayer is Guid giver)
+        {
+            MemoryStore.Set(VanillaMemories.LikedPlayer, giver);
+            pendingLikedPlayer = null;
+        }
     }
 
     private protected override void UpdateBrainActivity(MobBrain brain) => AllayAi.UpdateActivity(brain);
@@ -319,7 +327,10 @@ public sealed partial class Allay : PathfinderMob
         else if (template.IsAir && item is { Count: > 0 })
         {
             SetEquipment(EquipmentSlot.MainHand, new ItemStack(item, 1));
-            MemoryStore.Set(VanillaMemories.LikedPlayer, player.Uuid);
+            if (MemoryStore.IsRegistered(VanillaMemories.LikedPlayer))
+                MemoryStore.Set(VanillaMemories.LikedPlayer, player.Uuid);
+            else
+                pendingLikedPlayer = player.Uuid;
             PersistenceRequired = true;
             await ConsumeInteractionItemAsync(player, hand);
             if (this.IsStillIn(level)
@@ -338,12 +349,17 @@ public sealed partial class Allay : PathfinderMob
             // Returning the template tosses the collected stack straight down from the generic throw height.
             this.TryLaunchCarried(Carried.Count, VectorD.Zero, 0.3F);
             MemoryStore.Erase(VanillaMemories.LikedPlayer);
+            pendingLikedPlayer = null;
             var slots = PlayerBase.AddToInventory(player.Inventory, player.CurrentHeldItemSlot, template,
                 player.GameMode == GameMode.Creative);
             foreach (var slot in slots)
             {
                 await player.SendInventorySlotAsync(slot);
             }
+
+            // The hand was empty when the use began. If it filled since and nothing else has room, the item drops.
+            if (template.Count > 0)
+                ItemEntity.DropUncounted(player, new ItemStack(template, template.Count));
         }
         else
         {

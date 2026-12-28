@@ -116,7 +116,10 @@ public abstract partial class AbstractLevel
                     && entity.SnapshotTag<NbtCompound>("RecordItem")?.ItemFromNbt() is { } stack)
                 {
                     // Vanilla's setSongWithoutPlaying: a song saved as it ended isn't taken up, and saves as not playing.
-                    if (!StartJukebox(entity.BlockPosition, JukeboxSongsRegistry.GetSong(stack), (int)elapsed))
+                    // A record whose song isn't resolved here keeps its saved position.
+                    var song = JukeboxSongsRegistry.GetSong(stack);
+                    var known = (uint)song < JukeboxSongsRegistry.Songs.Length;
+                    if (!StartJukebox(entity.BlockPosition, song, (int)elapsed) && known)
                         entity.Remove(SongTicksField);
                 }
             }
