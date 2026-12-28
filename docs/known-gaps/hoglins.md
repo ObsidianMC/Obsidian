@@ -7,13 +7,14 @@ down near a repellent and walks away from it, how it reacts to a hit, and how it
 to retreat. These parts are missing:
 
 - **Blocked attacks.** An adult's attack that a shield blocks doesn't throw the defender.
-- **Breeding while pacified.** Vanilla doesn't let a pacified hoglin fall in love.
 - **Who fed it.** Vanilla saves the player who last made an animal ready to breed (`LoveCause`). Obsidian keeps it only
   while the animal is loaded.
+- **Breeding experience.** Vanilla drops it as one orb. Obsidian splits it into orbs of the usual sizes, as for most
+  animals, so 2, 4, 5 or 6 experience drops as more than one.
 - **A baby's experience.** Vanilla's baby drops 3 experience, Obsidian's none.
 
-`HoglinBrainReplay` compares the hoglin with seven of the ten captured scenarios (`hoglin_ticks.json`). This page lists
-what the replay leaves out.
+`HoglinBrainReplay` compares the hoglin with the ten captured scenarios (`hoglin_ticks.json`). All match but
+`hoglin_baby_conversion_and_reset`. This page lists what the replay leaves out.
 
 ## What the replay leaves out
 

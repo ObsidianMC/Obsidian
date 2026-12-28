@@ -29,6 +29,12 @@ public class Animal : AgeableMob
     protected override int GetExperienceReward() => IsBaby ? 0 : Random.Next(1, 4);
 
     internal virtual bool CanBreed => Alive && !IsRemoved && Age == 0 && LoveTicks > 0;
+
+    /// <summary>
+    /// Vanilla's <c>canFallInLove</c>: whether feeding an adult of breeding age makes it ready to breed now.
+    /// </summary>
+    internal virtual bool CanFallInLove => LoveTicks <= 0;
+
     internal virtual bool CanMateWith(Animal mate) => !ReferenceEquals(this, mate) && mate.Type == Type && mate.CanBreed;
     protected virtual bool CanEat(Obsidian.API.Inventory.ItemStack? item) => false;
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand) =>
@@ -85,12 +91,12 @@ public class Animal : AgeableMob
     /// <see cref="FeedAsync(IPlayer, InteractionHand)"/> by default, once the player may reach the animal: vanilla's
     /// <c>Animal.mobInteract</c>, which leaves the reach to the click that calls it.
     /// </summary>
-    internal async ValueTask<bool> FeedInReachAsync(IPlayer player, InteractionHand hand)
+    internal virtual async ValueTask<bool> FeedInReachAsync(IPlayer player, InteractionHand hand)
     {
         var slot = hand == InteractionHand.OffHand ? 45 : player.CurrentHeldItemSlot;
         var item = player.Inventory.GetItem(slot);
         // Vanilla's Animal.mobInteract: a baby whose age a golden dandelion locked doesn't eat.
-        if (!CanEat(item) || !IsBaby && (Age != 0 || LoveTicks > 0) || IsBaby && !CanAgeUp)
+        if (!CanEat(item) || !IsBaby && (Age != 0 || !CanFallInLove) || IsBaby && !CanAgeUp)
             return false;
 
         if (IsBaby)

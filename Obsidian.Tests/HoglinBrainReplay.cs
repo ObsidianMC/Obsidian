@@ -529,6 +529,7 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
 
                     this.ObservePackets();
                     this.TakePiglinReactionDraws();
+                    this.NumberNewEntities();
                 }
 
                 levelOffsets.Add(this.levelRandom.Draws.Count);
