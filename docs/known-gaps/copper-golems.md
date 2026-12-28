@@ -114,8 +114,8 @@ These differ from vanilla, and no capture covers them:
 - **`/item` during a transfer.** Vanilla runs commands and golems on one thread. Obsidian's `/item replace entity`
   doesn't wait for a golem that is moving items. If it sets the golem's hand between the transfer's last look at the
   hand and its change, the transfer overwrites the new item, and the item is lost.
-- **A held stack over its item's limit.** Vanilla puts everything the golem has left into the first empty slot, even
-  more than the item stacks to. Obsidian fills each slot to the item's limit and spreads the rest over the next ones.
+- **A held stack over its item's limit.** Vanilla puts the remainder into the first empty slot and the chest discards
+  anything above the slot limit, while Obsidian spreads the remainder across available slots.
 - **Queueing on an old count.** Vanilla looks for whoever has the chest open each time. Obsidian reads the last opener
   count. After a golem takes from a double chest or leaves an open one, that count stays up until the chest's next
   recheck, up to 5 ticks later, and another golem keeps queueing until then.
@@ -125,6 +125,10 @@ These differ from vanilla, and no capture covers them:
   its position is within 7 blocks of the chest's center. It counts every player in the level whose window shows that
   very chest, however far away. Vanilla also closes the window of a player who walks out of reach. Obsidian doesn't for
   a chest, so its lid stays open.
+- **A chest replaced while its viewers are counted.** Obsidian counts the viewers of each position and then looks up
+  the chest standing there (`ReconcileContainerLids`). If another thread replaces a trapped chest between those two
+  steps, the new chest takes the old one's count. It can then emit an open event and power its neighbours until its
+  next count. Vanilla counts on the thread that changes blocks, so it can't.
 - **A copper chest waxed or scraped while its lid is open.** The pending recheck is for the old block, and both servers
   drop it. Vanilla doesn't schedule another, so a lid whose golem left without closing it can stay open. Obsidian starts
   a new recheck 5 ticks from the change (`RearmChestRecheck`), which closes it.
@@ -179,7 +183,10 @@ Four changes made for the golem reach other blocks:
   the level's random.
 - **Containers replaced by a command** (`PlaceBlockAsync` in `WorldCommandModule.cs`). `/setblock` and `/fill` delete
   what a container they replace holds, as vanilla's do, and close its windows. Their `destroy` modes still break the old
-  block and spill it.
+  block and spill it. Like `/clone`, and as before this change, they also write into a chunk that is loaded but not
+  yet fully generated and report success; generation can then overwrite the block. Vanilla's commands take only a
+  position in a full chunk (`getLoadedBlockPos`, `ServerChunkCache.hasChunk`) and fail with "That position is not
+  loaded" otherwise.
 - **Chest lids** (`AbstractLevel.ContainerLids.cs`). Golems count as openers beside players. A copper chest rechecks its
   openers from a scheduled block tick every 5 ticks. It takes its lid sound's pitch from the level's random and the seed
   from the level's sound seeds. An ordinary or trapped chest does the same when a golem opens it and while that recheck
@@ -218,6 +225,11 @@ drops when the golem turns into a statue.
 - **A window without its container.** A lid moves only for a window that shows the container of the block entity at its
   position. The menu a block opens when it has no block entity, or a container a plugin opens with only a position set,
   no longer moves a lid there. An ender chest's window still does, as it shows the player's own inventory.
+- **A plugin window that throws.** After a scrape, Obsidian reads the player's open window to send the worn axe. If a
+  plugin window's `Revision` throws at that read, the player still gets the slot from their inventory. If it throws
+  later, when the queued update checks the window again (`WindowSnapshots`), neither slot packet is sent, and the client
+  shows the axe as it was until the next inventory update. The scrape, its sound and a broken axe's event still happen.
+  Ordinary item wear sends its slot the same way.
 - **A missed close event.** A container that was just removed can still be closing its windows when the level updates
   chest lids, before the tick's block events. If any container's lid has to be updated then, the level closes the window
   first. The player gets the close packet, but plugins don't get `ContainerClosedEventArgs`.
