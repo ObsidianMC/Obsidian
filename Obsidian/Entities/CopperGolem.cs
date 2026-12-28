@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Obsidian.API.AI;
 using Obsidian.API.Blocks;
 using Obsidian.Entities.AI.Brain;
@@ -15,6 +16,8 @@ public sealed partial class CopperGolem : PathfinderMob
 {
     // Vanilla's AbstractGolem.getAmbientSound: no ambient sound.
     protected internal override string? AmbientSound => null;
+
+    // Vanilla's EntityTypes.COPPER_GOLEM sets the eye height independently of the body dimensions.
     internal override float EyeHeight => 0.8125f;
 
     private static readonly string[] WeatherStates = ["unaffected", "exposed", "weathered", "oxidized"];
@@ -136,8 +139,7 @@ public sealed partial class CopperGolem : PathfinderMob
 
     protected override bool UsesAi => true;
     protected override bool CanDespawn => false;
-    // Vanilla's CopperGolemOxidationLevels: exposed golems sound like unaffected ones; weathered and oxidized ones have
-    // sounds of their own.
+    // Vanilla's CopperGolemOxidationLevels gives exposed golems unaffected sounds and the next stages their own.
     protected override string? SoundName => weather switch
     {
         2 => "copper_golem_weathered",
@@ -164,6 +166,7 @@ public sealed partial class CopperGolem : PathfinderMob
     protected override void ConfigureAi(IAiBuilder ai)
     {
         NavigationBackend.CanOpenDoors = false;
+        // Vanilla's CopperGolem constructor requires 48 blocks of navigation range.
         NavigationBackend.RequiredPathLength = 48;
         Brain = CopperGolemAi.CreateBrain(this);
         // Vanilla's CopperGolem constructor draws the initial transport cooldown from [60, 100).
@@ -287,7 +290,9 @@ public sealed partial class CopperGolem : PathfinderMob
             return false;
         }
 
-        var item = hand == InteractionHand.OffHand ? player.GetOffHandItem() : player.GetHeldItem();
+        var slot = hand == InteractionHand.OffHand ? 45 : player.CurrentHeldItemSlot;
+        var item = player.Inventory.GetItem(slot);
+        var version = item?.Version ?? 0;
         if ((item is null || item.IsAir || item.Count <= 0) && !Carried.IsAir)
         {
             var direction = player.Position - Position;
@@ -308,43 +313,13 @@ public sealed partial class CopperGolem : PathfinderMob
         }
         else if (item is { Count: > 0, Holder.Id: ItemIds.Honeycomb } && nextWeather != -2)
         {
-            var position = (Vector)Position.Floor();
-            level.BroadcastLevelEvent(3003, position, 0);
-            PlaySoundAt(level, (VectorD)position + 0.5, "minecraft:item.honeycomb.wax_on", SoundCategory.Blocks);
-            nextWeather = -2;
-            await ConsumeInteractionItemAsync(player, hand);
+            return await WaxAsync(level, player, hand, slot, item, version);
         }
         else if (item is { Count: > 0 }
             && TagsRegistry.Item.Axes.Entries.Contains(item.Holder.Id)
             && (weather > 0 || nextWeather == -2))
         {
-            level.PacketBroadcaster.BroadcastToLevelInRange(level, Position, new SoundEntityPacket
-            {
-                SoundLocation = "minecraft:item.axe.scrape",
-                EntityId = EntityId,
-                Category = MobSoundCategory,
-                Volume = 1,
-                Pitch = 1,
-                Seed = level.NextSoundSeed(),
-            });
-            var unwax = nextWeather == -2;
-            level.BroadcastLevelEvent(unwax ? 3004 : 3005, (Vector)Position.Floor(), 0);
-            nextWeather = -1;
-            if (!unwax)
-            {
-                weather--;
-                SynchronizeMetadata();
-            }
-
-            if (player is PlayerBase actor)
-            {
-                var slot = hand == InteractionHand.OffHand ? 45 : player.CurrentHeldItemSlot;
-                await actor.DamageInventoryItemAsync(slot, 1, expected: item);
-            }
-            else
-            {
-                await DamageInteractionToolAsync(player, hand);
-            }
+            return await ScrapeAsync(level, player, hand, slot, item, version);
         }
         else
         {
@@ -353,6 +328,129 @@ public sealed partial class CopperGolem : PathfinderMob
 
         return true;
     }
+
+    private async ValueTask<bool> WaxAsync(
+        AbstractLevel level, IPlayer player, InteractionHand hand, int slot, ItemStack item, long version)
+    {
+        if (!player.Inventory.TryLock(out var locked))
+            return false;
+
+        bool consumed;
+        using (locked)
+        using (level.TransferLock.Enter())
+        {
+            if (nextWeather == -2 || !CanTreatCopper(level, player, hand, slot, item, version))
+                return false;
+
+            consumed = player.GameMode != GameMode.Creative;
+            if (consumed)
+                player.Inventory.RemoveItem(slot, 1);
+
+            nextWeather = -2;
+        }
+
+        // Vanilla's CopperGolem.mobInteract publishes the wax event and plays the honeycomb sound at the block.
+        var position = (Vector)Position.Floor();
+        level.BroadcastLevelEvent(3003, position, 0);
+        PlaySoundAt(level, (VectorD)position + 0.5, "minecraft:item.honeycomb.wax_on", SoundCategory.Blocks);
+        if (consumed)
+            await player.SendInventorySlotAsync(slot);
+
+        return true;
+    }
+
+    private async ValueTask<bool> ScrapeAsync(
+        AbstractLevel level, IPlayer player, InteractionHand hand, int slot, ItemStack item, long version)
+    {
+        var creative = player.GameMode == GameMode.Creative;
+        DataComponent? wornDamage = null;
+        ItemStack? inventoryStack = null;
+        ItemStack? windowStack = null;
+        string? brokenIdentifier = null;
+        var wornCount = 0;
+        if (!creative)
+        {
+            try
+            {
+                var copy = new ItemStack(item, item.Count);
+                var damage = copy.Damage;
+                var broke = CombatItems.HurtItem(copy, 1);
+                if (broke || copy.Damage != damage)
+                {
+                    wornDamage = copy[DataComponentType.Damage];
+                    wornCount = copy.Count;
+                    brokenIdentifier = broke ? item.Holder.UnlocalizedName : null;
+                    if (wornCount > 0 && player is PlayerBase)
+                    {
+                        inventoryStack = copy;
+                        windowStack = new ItemStack(copy, wornCount);
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                level.Logger.LogWarning(exception, "Copper golem could not prepare axe wear");
+                return false;
+            }
+        }
+
+        if (!player.Inventory.TryLock(out var locked))
+            return false;
+
+        Func<ValueTask>? publishWear = null;
+        bool unwax;
+        using (locked)
+        using (level.TransferLock.Enter())
+        {
+            unwax = nextWeather == -2;
+            if ((!unwax && weather == 0) || creative != (player.GameMode == GameMode.Creative)
+                || !CanTreatCopper(level, player, hand, slot, item, version))
+            {
+                return false;
+            }
+
+            if (wornDamage is not null)
+            {
+                item[DataComponentType.Damage] = wornDamage;
+                item.Count = wornCount;
+                if (wornCount == 0)
+                    player.Inventory[slot] = null;
+            }
+
+            nextWeather = -1;
+            if (!unwax)
+                weather--;
+
+            if (wornDamage is not null && player is PlayerBase actor)
+                publishWear = actor.CaptureInteractionToolWear(slot, inventoryStack, windowStack, brokenIdentifier);
+        }
+
+        level.PacketBroadcaster.BroadcastToLevelInRange(level, Position, new SoundEntityPacket
+        {
+            SoundLocation = "minecraft:item.axe.scrape",
+            EntityId = EntityId,
+            Category = MobSoundCategory,
+            Volume = 1,
+            Pitch = 1,
+            Seed = level.NextSoundSeed(),
+        });
+        // Vanilla's CopperGolem.mobInteract distinguishes unwaxing from removing an oxidation stage.
+        level.BroadcastLevelEvent(unwax ? 3004 : 3005, (Vector)Position.Floor(), 0);
+        if (!unwax)
+            SynchronizeMetadata();
+
+        if (publishWear is not null)
+            await publishWear();
+        else if (wornDamage is not null)
+            await player.SendInventorySlotAsync(slot);
+
+        return true;
+    }
+
+    private bool CanTreatCopper(
+        AbstractLevel level, IPlayer player, InteractionHand hand, int slot, ItemStack item, long version) =>
+        Alive && !IsRemoved && ReferenceEquals(Level, level) && ReferenceEquals(player.Level, level)
+        && player.GameMode != GameMode.Spectator && MatchesInteractionItem(player, hand, slot, item, version);
 
     protected override ValueTask OnDeathAsync(IEntity source)
     {
