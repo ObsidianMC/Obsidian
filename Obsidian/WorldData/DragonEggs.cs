@@ -72,7 +72,7 @@ internal static class DragonEggs
     }
 
     // Vanilla's WorldBorder.isWithinBounds for a block: its corner inside the border's square.
-    private static bool InsideBorder(AbstractLevel level, Vector candidate)
+    internal static bool InsideBorder(AbstractLevel level, Vector candidate)
     {
         var data = level.LevelData;
         var half = data.BorderSize / 2;
