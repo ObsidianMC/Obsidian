@@ -1928,3 +1928,29 @@ before the brain ticks so the last positive, zero, erasure and fallback rows fit
 `allay_jukebox_start` inserts the declared disc through the native block entity and `allay_jukebox_stop`
 stops the song with the disc still in place. `allayBirths` and `allayChildren` show the newborn's pre-tick
 state and each subsequent native tick, including its seeded continuation and gate.
+
+## Copper golem brain oracle
+
+`copper_golem_ticks.json` records a vanilla 26.3 golem taking a stack from a waxed copper chest and
+depositing it in a trapped chest. Re-record it from the vanilla server jar with this command.
+
+```powershell
+pwsh Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -Fixture Obsidian.Tests/Assets/copper_golem_ticks.json
+```
+
+Tick actions run before scheduled block ticks, block events, registered nonplayer entities, and block
+entities. The chest chunk is forced for native tick eligibility. Players stay registered and are moved
+only by actions. An opener recheck can send its lid packet in the current tick. A block event that a
+golem queues during its entity tick is first eligible for delivery on the following tick.
+
+`spawnContainers` gives the complete slot list for each watched chest half. Later container rows
+report only changed slots by index, using null for an emptied slot. Container IDs distinguish block
+entity instances. Rows also give opener counts, the last lid target received by the block entity and,
+for trapped chests, weak signal and direct signal upward.
+
+The common position, motion, navigation and RNG rows are joined by the golem's transport target, mode,
+frame, carried stack, weather state and absolute deadline. The brain rows include active activities,
+sensor offsets and transport position memories with their remaining lifetime. Level draw offsets mark
+the end of actions, scheduled block ticks, block events and entity ticks. `pendingBlockEvents` shows
+native queue snapshots. `golemPackets` contains delivered block and level events. `gameEvents` records
+native game events with their actor IDs, and `broadcastOrder` orders these observations with sounds.
