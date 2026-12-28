@@ -9,7 +9,7 @@ ram's runs out it picks the nearest mob or player it may ram, walks to a run-up 
 20 ticks and charges. A charge ends on the first living thing it touches, on a block that snaps horns, or on a miss. A
 baby rams too, for 1 damage instead of 2.
 
-`GoatBrainReplay` replays the 13 captured scenarios (`goat_ticks.json`), 764 ticks in all:
+`GoatBrainReplay` replays the captured ticks in `goat_ticks.json`, including these scenarios:
 
 | Scenario | What it shows |
 |---|---|
@@ -28,7 +28,7 @@ baby rams too, for 1 damage instead of 2.
 | `goat_panic_during_ram_preparation` | A player's hit during the run-up: the goat panics and still rams |
 
 Every tick compares the goat's movement, route, controls, pose, health, running behaviours, 17 of its memories, its
-random draws and the level's, and the sounds and entity events the player gets. The nine scenarios with a ram, breeding
+random draws and the level's, and the sounds and entity events the player gets. The scenarios with a ram, breeding
 or a baby also compare the goat's attack damage and love, the other mobs' health and motion, and the order of sounds
 and events. The reload compares the saved brain, voice and horns. Two named exclusions leave something out, and both
 are gaps every mob shares:
@@ -71,12 +71,22 @@ These differ from vanilla, and no capture covers them:
   check. Milking needs the player within 4 blocks too.
 - **Babies in a group.** Vanilla may make a later goat of a group a baby, on a draw from the level's random as it
   finalizes the spawn. Obsidian's spawner makes the draw afterwards, from its own random.
+- **Simultaneous ram hits.** Obsidian takes players first and then the lowest entity ID. Vanilla takes the first
+  eligible victim in the order returned by its bounds query.
+- **Walking reach for long jumps.** Vanilla probes with a maximum path length of eight blocks. Obsidian probes
+  with its ordinary navigation range, which is at least 16 blocks.
+- **Long jump clearance.** Vanilla checks blocks, collidable entities and the world border along the arc.
+  Obsidian checks blocks.
+- **Levitation during a long jump.** Vanilla applies Levitation before discarding friction. Obsidian's long jump
+  travel omits Levitation.
 
 These follow vanilla's rules as we read them, but no capture shows whether they match:
 
-- ramming anything but a cow: a player, an armor stand (only with `mob_griefing` on), or one of several mobs touched at
-  once, where Obsidian takes players first and then the lowest entity ID;
-- leaving out teammates, other goats and targets outside the world border;
+- ramming a player or an armor stand (with `mob_griefing` on);
+- leaving out teammates, other goats and victims whose current hitbox extends beyond the world border;
+- abandoning a run-up when a victim dies, is removed or leaves the level;
+- an arc clearance check where multiplying the stride in double precision changes the result;
+- picking a cow's coat where the level's block-position biome differs from the raw quart cell;
 - a ram that reaches its victim on the first tick of the charge, one that times out after 200 ticks, or one stopped by
   a block that doesn't snap horns;
 - Speed and Slowness changing a ram's knockback, and Jump Boost and Slow Falling changing a jump;
@@ -98,3 +108,4 @@ in `ObsidianRamCooldown` and `ObsidianLongJumpCooldown`, which are still read wh
   stroll. A plugin that looked one up, removed or replaced it through `IGoalSet` no longer finds it, and can't remove
   or replace the brain's own behaviours.
 - **A ram raises no target event.** The goat keeps its victim inside the behaviour and never sets `Target`, as before.
+- A player a handler removes during the hit is still pushed because the level's player list retains them.
