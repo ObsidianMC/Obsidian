@@ -364,8 +364,6 @@ public sealed partial class CopperGolem : PathfinderMob
     {
         var creative = player.GameMode == GameMode.Creative;
         DataComponent? wornDamage = null;
-        ItemStack? inventoryStack = null;
-        ItemStack? windowStack = null;
         string? brokenIdentifier = null;
         var wornCount = 0;
         if (!creative)
@@ -380,11 +378,6 @@ public sealed partial class CopperGolem : PathfinderMob
                     wornDamage = copy[DataComponentType.Damage];
                     wornCount = copy.Count;
                     brokenIdentifier = broke ? item.Holder.UnlocalizedName : null;
-                    if (wornCount > 0 && player is PlayerBase)
-                    {
-                        inventoryStack = copy;
-                        windowStack = new ItemStack(copy, wornCount);
-                    }
                 }
             }
             catch (Exception exception)
@@ -397,7 +390,6 @@ public sealed partial class CopperGolem : PathfinderMob
         if (!player.Inventory.TryLock(out var locked))
             return false;
 
-        Func<ValueTask>? publishWear = null;
         bool unwax;
         using (locked)
         using (level.TransferLock.Enter())
@@ -420,9 +412,6 @@ public sealed partial class CopperGolem : PathfinderMob
             nextWeather = -1;
             if (!unwax)
                 weather--;
-
-            if (wornDamage is not null && player is PlayerBase actor)
-                publishWear = actor.CaptureInteractionToolWear(slot, inventoryStack, windowStack, brokenIdentifier);
         }
 
         level.PacketBroadcaster.BroadcastToLevelInRange(level, Position, new SoundEntityPacket
@@ -439,8 +428,9 @@ public sealed partial class CopperGolem : PathfinderMob
         if (!unwax)
             SynchronizeMetadata();
 
-        if (publishWear is not null)
-            await publishWear();
+        // Last, and outside the locks: reading an open plugin window runs its code.
+        if (wornDamage is not null && player is PlayerBase actor)
+            await actor.PublishInteractionToolWearAsync(slot, brokenIdentifier);
         else if (wornDamage is not null)
             await player.SendInventorySlotAsync(slot);
 
