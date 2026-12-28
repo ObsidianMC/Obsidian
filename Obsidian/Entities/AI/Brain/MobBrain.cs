@@ -507,6 +507,12 @@ internal sealed partial class MobBrain : IMobBrain
     internal IEnumerable<BrainBehavior> Behaviors() => this.Entries().Select(entry => entry.Behavior);
 
     /// <summary>
+    /// The activity the brain holds <paramref name="behavior"/> under, or null for one that isn't the brain's own.
+    /// </summary>
+    internal BrainActivity? ActivityOf(BrainBehavior behavior) =>
+        this.Entries().FirstOrDefault(entry => entry.Behavior == behavior).Activity;
+
+    /// <summary>
     /// The brain's sensors, in the order they tick.
     /// </summary>
     internal IReadOnlyList<BrainSensor> Sensors => this.sensors;

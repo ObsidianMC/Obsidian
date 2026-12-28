@@ -127,6 +127,9 @@ public partial class Mob
         foreach (var entity in GetEntitiesNear(1.5f).OfType<ItemEntity>().Where(item => item.CanPickup && item.Item.Count > 0).ToArray())
         {
             var item = entity.Item;
+            if (!WantsToPickUp(item))
+                continue;
+
             var name = item.Holder.UnlocalizedName;
             var slot = name.EndsWith("_helmet", StringComparison.Ordinal) ? EquipmentSlot.Helmet :
                 name.EndsWith("_chestplate", StringComparison.Ordinal) ? EquipmentSlot.Chestplate :
@@ -155,6 +158,11 @@ public partial class Mob
                 await entity.RemoveAsync();
         }
     }
+
+    /// <summary>
+    /// Vanilla's <c>wantsToPickUp</c>: whether the mob considers equipping the item; a species may refuse kinds.
+    /// </summary>
+    private protected virtual bool WantsToPickUp(ItemStack item) => true;
 
     protected static float GetWeaponDamage(ItemStack item)
     {

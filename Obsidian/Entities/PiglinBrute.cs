@@ -1,78 +1,112 @@
 using Obsidian.API.AI;
 using Obsidian.API.Inventory;
-using Obsidian.Entities.AI;
+using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
 using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
 
+/// <summary>
+/// A piglin brute, run by vanilla's brain (<see cref="PiglinBruteAi"/>) rather than goals; plugin goals still run on it.
+/// </summary>
 [MinecraftEntity("minecraft:piglin_brute")]
 public sealed partial class PiglinBrute : PathfinderMob
 {
+    // Vanilla's AbstractPiglin.CONVERSION_TIME.
+    private const int ConversionTicks = 300;
+
     internal override float GetWalkTargetValue(Vector position) =>
         -WalkLightValue(position);
 
     public bool IsImmuneToZombification { get; set; }
     internal int TimeInOverworld { get; set; }
-    public PiglinBrute() => Type = EntityType.PiglinBrute;
+
+    public PiglinBrute()
+    {
+        Type = EntityType.PiglinBrute;
+
+        // Vanilla's AbstractPiglin constructor lets every piglin pick up items; a brute wants few (WantsToPickUp).
+        CanPickUpLoot = true;
+    }
+
     protected override bool UsesAi => true;
     internal override bool Hostile => true;
     protected override bool CanDespawn => false;
     protected override string? SoundName => "piglin_brute";
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
     protected override int GetExperienceReward() => 20;
-    protected internal override float AttackDamage => base.AttackDamage + GetWeaponDamage(GetEquipment(EquipmentSlot.MainHand));
 
+    // Vanilla applies a held item's modifiers as a living entity ticks (LivingEntity.detectEquipmentUpdates), so a
+    // brute hits with its bare 7 until its first tick.
+    protected internal override float AttackDamage => AiTick > 0
+        ? base.AttackDamage + GetWeaponDamage(GetEquipment(EquipmentSlot.MainHand))
+        : base.AttackDamage;
+
+    // Vanilla's AbstractPiglin.playAmbientSound: only while idle.
+    protected internal override string? AmbientSound =>
+        Brain?.IsActive(BrainActivity.Idle) == true ? base.AmbientSound : null;
+
+    /// <summary>How it holds its arms, vanilla's <c>PiglinBrute.getArmPose</c>.</summary>
+    internal PiglinArmPose ArmPose => IsAggressive && CombatItems.IsTool(GetEquipment(EquipmentSlot.MainHand))
+        ? PiglinArmPose.AttackingWithMeleeWeapon
+        : PiglinArmPose.Default;
+
+    /// <summary>Vanilla's <c>PiglinBrute.wantsToPickUp</c>: a brute takes golden axes only.</summary>
+    internal static bool IsWanted(ItemStack item) =>
+        item.Holder.UnlocalizedName == ItemsRegistry.GoldenAxe.UnlocalizedName;
+
+    private protected override bool WantsToPickUp(ItemStack item) => IsWanted(item);
+
+    // Vanilla's PiglinBrute.finalizeSpawn: the home and the axe, which draw nothing, then Mob's draws from the level's
+    // random. The follow range's bonus is a modifier, as in vanilla, which keeps the range's exact double.
     protected override void FinalizeSpawn()
     {
         PersistenceRequired = true;
+        PiglinBruteAi.InitMemories(this);
         SetEquipment(EquipmentSlot.MainHand, ItemsRegistry.GetSingleItem(ItemsRegistry.GoldenAxe));
+        if (Level is not AbstractLevel level)
+            return;
+
+        (double FollowBonus, bool LeftHanded) draws;
+        var random = level.GrowthRandom;
+        lock (random)
+            draws = DrawMobSpawn(random);
+
+        SetAttributeModifier(
+            "minecraft:generic.follow_range",
+            "minecraft:random_spawn_bonus",
+            draws.FollowBonus,
+            AttributeOperation.MulBase);
+        if (draws.LeftHanded)
+            MobBitMask |= MobBitmask.LeftHanded;
     }
 
+    // Vanilla's brute has no goals: its brain runs it.
     protected override void ConfigureAi(IAiBuilder ai)
     {
-        ((Navigator)Navigator!).CanOpenDoors = true;
-        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
-        ai.Goals.Add(2, "minecraft:melee_attack", new MeleeAttackGoal(this));
-        ai.Goals.Add(5, "minecraft:random_stroll", new RandomStrollGoal(this, 0.6));
-        ai.Goals.Add(6, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
-        ai.Goals.Add(7, "minecraft:random_look_around", new RandomLookAroundGoal(this));
-        // Vanilla's PiglinBrute has no HurtByTargetGoal; Obsidian's stands in for its own targeting and
-        // alerts its type, as it always has.
-        ai.TargetGoals.Add(
-            1,
-            "minecraft:hurt_by_target",
-            new HurtByTargetGoal(this) { AlertsOthers = true });
-        ai.TargetGoals.Add(
-            2,
-            "minecraft:nearest_attackable_target",
-            new NearestAttackableTargetGoal(this, target => target is IPlayer && IsInRange(target, 12)));
-        ai.TargetGoals.Add(
-            3,
-            "minecraft:nearest_attackable_target_wither_skeleton",
-            new NearestAttackableTargetGoal(
-                this,
-                target => target.Type is EntityType.WitherSkeleton or EntityType.Wither));
+        // Vanilla's PathNavigation has no speed until its first path.
+        NavigationBackend.Speed = 0;
+        NavigationBackend.CanOpenDoors = true;
+        Brain = PiglinBruteAi.CreateBrain(this);
     }
 
-    protected override async ValueTask TickMobAsync()
+    // Vanilla's PiglinBrute.customServerAiStep: the activity after the brain, then AbstractPiglin's zombification.
+    private protected override void UpdateBrainActivity(MobBrain brain)
     {
-        if (MobBitMask.HasFlag(MobBitmask.NoAi))
-            return;
-        var safe = Level.PiglinsSafe((Vector)Position.Floor());
-        if (safe || IsImmuneToZombification)
-        {
+        PiglinBruteAi.UpdateActivity(this, brain);
+
+        if (Level.PiglinsSafe((Vector)Position.Floor()) || IsImmuneToZombification)
             TimeInOverworld = 0;
-            return;
-        }
-        if (++TimeInOverworld > 300)
-        {
-            PlayMobSound("converted_to_zombified");
-            if (await ConvertToAsync(EntityType.ZombifiedPiglin) is not ZombifiedPiglin zombie)
-                return;
+        else if (++TimeInOverworld > ConversionTicks)
+            brain.Defer(ZombifyAsync);
+    }
+
+    private async ValueTask ZombifyAsync()
+    {
+        PlayMobSound("converted_to_zombified");
+        if (await ConvertToAsync(EntityType.ZombifiedPiglin) is ZombifiedPiglin zombie)
             zombie.AddPotionEffect((int)PotionEffect.Nausea - 1, 200);
-        }
     }
 
     protected override ValueTask OnDeathAsync(IEntity source)
@@ -104,4 +138,11 @@ public sealed partial class PiglinBrute : PathfinderMob
         IsImmuneToZombification = tag.TryGetBool("IsImmuneToZombification", out var immune) && immune;
         TimeInOverworld = Math.Max(0, tag.TryGetNumber<int>("TimeInOverworld", out var ticks) ? ticks : 0);
     }
+}
+
+/// <summary>How a piglin holds its arms, of vanilla's <c>PiglinArmPose</c> those a brute has.</summary>
+internal enum PiglinArmPose
+{
+    Default,
+    AttackingWithMeleeWeapon,
 }

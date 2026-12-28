@@ -449,8 +449,8 @@ internal sealed class MoveToTargetBehavior(Func<Mob, bool>? refuses = null) : Ti
 
     protected override void Start(in BrainContext context)
     {
-        context.Memories.Set(VanillaMemories.Path, ToMemory(this.path));
         var navigator = context.Mob.NavigationBackend;
+        context.Memories.Set(VanillaMemories.Path, this.ToMemory(navigator, this.path));
         navigator.Speed = this.speed;
         navigator.MoveTo(this.pathTarget, 0);
     }
@@ -462,7 +462,7 @@ internal sealed class MoveToTargetBehavior(Func<Mob, bool>? refuses = null) : Ti
         if (!ReferenceEquals(this.path, current))
         {
             this.path = current;
-            context.Memories.Set(VanillaMemories.Path, ToMemory(current));
+            context.Memories.Set(VanillaMemories.Path, this.ToMemory(navigator, current));
         }
 
         if (current is null || this.lastTargetCell is not Vector last)
@@ -543,13 +543,24 @@ internal sealed class MoveToTargetBehavior(Func<Mob, bool>? refuses = null) : Ti
         return x * x + y * y + z * z;
     }
 
-    private MemoryPath? ToMemory(MobPath? found)
+    private MemoryPath? ToMemory(Navigator navigator, MobPath? found)
     {
         if (found is null)
             return null;
 
         var nodes = found.Nodes.Select(node => (Vector)node.Floor()).ToList();
-        return new MemoryPath(nodes, (Vector)this.pathTarget.Floor(), found.ReachedTarget);
+        var next = 0;
+        return new MemoryPath(nodes, (Vector)this.pathTarget.Floor(), found.ReachedTarget)
+        {
+            // The navigator keeps the cursor; a path it left stays where it was last read.
+            Cursor = () =>
+            {
+                if (ReferenceEquals(navigator.CurrentPath, found))
+                    next = navigator.NextNodeIndex;
+
+                return next;
+            }
+        };
     }
 }
 

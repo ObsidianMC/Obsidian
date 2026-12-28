@@ -55,7 +55,16 @@ public sealed record WalkTarget(PositionTarget Target, float Speed, int CloseEno
 /// <param name="Nodes">The path's block positions, in order.</param>
 /// <param name="Target">Where the path was asked to go.</param>
 /// <param name="CanReach">Whether the path ends at its target.</param>
-public sealed record MemoryPath(IReadOnlyList<Vector> Nodes, Vector Target, bool CanReach);
+public sealed record MemoryPath(IReadOnlyList<Vector> Nodes, Vector Target, bool CanReach)
+{
+    /// <summary>Reads how far along the path the mob's navigation is.</summary>
+    internal Func<int>? Cursor { private get; init; }
+
+    /// <summary>
+    /// The index in <see cref="Nodes"/> the mob walks to next, past the last once it's done, as vanilla's path has it.
+    /// </summary>
+    internal int NextNodeIndex => this.Cursor?.Invoke() ?? 0;
+}
 
 /// <summary>
 /// The living entities a mob's sensor last saw nearby, nearest first, like vanilla's

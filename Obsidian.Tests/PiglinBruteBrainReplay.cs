@@ -517,7 +517,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             row["nextLevel"] = this.levelRandom.Peek();
             row["soundRandomDraws"] = new JsonArray([.. this.soundRandom.Draws
                 .Select(draw => (JsonNode)new JsonArray(draw.Bits, draw.Value))]);
-            row["gates"] = new JsonArray([.. this.gates.Select(gate => (JsonNode)ObserveGate(gate))]);
+            row["gates"] = new JsonArray([.. this.gates.Select(gate => (JsonNode)ObserveGate(this.brute.Brain!, gate))]);
         }
 
         // The sounds and entity events the player received this tick, less the sounds the sound range exclusion names.
@@ -777,10 +777,10 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
         var navigator = mob.NavigationBackend;
         row["tickCount"] = mob.AiTick;
         row["maxHealth"] = mob.GetAttributeValueDouble("minecraft:max_health");
-        row["absorption"] = Unobserved("Mob.Absorption (float): the absorption hearts left");
+        row["absorption"] = mob.AbsorptionHealth;
         row["alive"] = mob.Alive && !mob.IsRemoved;
         row["removed"] = mob.IsRemoved;
-        row["hurtTime"] = Unobserved("Mob.HurtTime (int): the ticks left of the 10 a hit shows for");
+        row["hurtTime"] = mob.HurtTime;
         row["damageCooldown"] = mob.HurtCooldown;
         row["equipment"] = Equipment(mob);
         row["persistent"] = mob.PersistenceRequired;
@@ -800,7 +800,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
     private static JsonObject ObserveBrute(PiglinBrute brute)
     {
         var row = ObserveLiving(brute);
-        row["armPose"] = Unobserved("PiglinBrute.ArmPose: DEFAULT, or ATTACKING_WITH_MELEE_WEAPON");
+        row["armPose"] = brute.ArmPose.ToString().ToSnakeCase().ToUpperInvariant();
         row["immune"] = brute.IsImmuneToZombification;
         row["exposure"] = brute.TimeInOverworld;
         return row;
@@ -888,7 +888,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
         index >= 0 && index < path.Nodes.Count ? Vector(path.Nodes[index].Floor()) : null;
 
     // A gate's random and its children, named by their place in the order the brain declared them.
-    private static JsonObject ObserveGate(Gate gate)
+    private static JsonObject ObserveGate(MobBrain brain, Gate gate)
     {
         var order = gate.Behavior.Children.Select(child => Array.IndexOf(gate.Declared, child)).ToArray();
         var running = order.Where(child => gate.Declared[child].IsRunning);
@@ -896,7 +896,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
         {
             ["draws"] = Draws(gate.Random),
             ["next"] = gate.Random.Peek(),
-            ["activity"] = Unobserved($"the activity MobBrain holds a gate under, here \"{gate.Behavior.Name}\""),
+            ["activity"] = $"{brain.ActivityOf(gate.Behavior)?.Name}:{gate.Behavior.Name}",
             ["order"] = new JsonArray([.. order.Select(child => (JsonNode)child)]),
             ["running"] = new JsonArray([.. running.Select(child => (JsonNode)child)])
         };
@@ -948,6 +948,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
         NearestPlayersSensor => "minecraft:nearest_players",
         NearestWantedItemSensor => "minecraft:nearest_items",
         HurtBySensor => "minecraft:hurt_by",
+        PiglinBruteSensor => "minecraft:piglin_brute_specific_sensor",
         _ => sensor.GetType().Name
     };
 
@@ -993,23 +994,25 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
         _ => JsonValue.Create(value.GetType().Name)
     };
 
-    // Vanilla's memory holds the navigator's kind of path, cursor included; Obsidian's has the nodes alone. The
-    // navigator's cursor isn't read in its place, as vanilla's navigator keeps its old path when given an equal one.
+    // The cursor is read through the memory's own path, which vanilla's memory holds with its cursor.
     private static JsonObject PathMemory(MemoryPath path)
     {
-        const string cursor = "the cursor (next node index) of the path a MemoryPath holds";
+        var next = path.NextNodeIndex;
         return new JsonObject
         {
             ["nodes"] = new JsonArray([.. path.Nodes.Select(node => (JsonNode)Vector((VectorD)node))]),
             ["target"] = Vector((VectorD)path.Target),
             ["canReach"] = path.CanReach,
-            ["nextIndex"] = Unobserved(cursor),
-            ["notStarted"] = Unobserved(cursor),
-            ["done"] = Unobserved(cursor),
-            ["previous"] = Unobserved(cursor),
-            ["next"] = Unobserved(cursor)
+            ["nextIndex"] = next,
+            ["notStarted"] = next <= 0,
+            ["done"] = next >= path.Nodes.Count,
+            ["previous"] = CellAt(path, next - 1),
+            ["next"] = CellAt(path, next)
         };
     }
+
+    private static JsonArray? CellAt(MemoryPath path, int index) =>
+        index >= 0 && index < path.Nodes.Count ? Vector((VectorD)path.Nodes[index]) : null;
 
     private static JsonObject WalkMemory(WalkTarget walk)
     {
