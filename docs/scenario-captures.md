@@ -1935,7 +1935,8 @@ state and each subsequent native tick, including its seeded continuation and gat
 depositing it in a trapped chest, retrying a deposit when matching chests are full or have only
 part of the needed space, retrying sources after obstruction or a failed path, and queueing for a
 double chest while a player has it open. The reload case follows a held stack, a chest stack and a
-loose remainder through native save and load. Re-record the fixture from the vanilla server jar
+loose remainder through native save and load. The panic case records the idle gate and the hurt
+sensor interrupting an open chest interaction. Re-record the fixture from the vanilla server jar
 with this command.
 
 ```powershell
@@ -1954,7 +1955,9 @@ for trapped chests, weak signal and direct signal upward.
 
 The common position, motion, navigation and RNG rows are joined by the golem's transport target, mode,
 frame, carried stack, weather state and absolute deadline. The brain rows include active activities,
-sensor offsets and transport position memories with their remaining lifetime. Level draw offsets mark
+sensor offsets and transport position memories with their remaining lifetime. Walk and look targets
+include their tracker kind. The idle gate lists its current child order and the panic row exposes
+the native deadline while that behavior is running. Level draw offsets mark
 the end of actions, scheduled block ticks, block events and entity ticks. `pendingBlockEvents` shows
 native queue snapshots. `golemPackets` contains delivered block and level events. `gameEvents` records
 native game events with their actor IDs, and `broadcastOrder` orders these observations with sounds.

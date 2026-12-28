@@ -6,9 +6,13 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.ActivityData;
 import net.minecraft.world.entity.ai.Brain;
+import net.minecraft.world.entity.ai.behavior.AnimalPanic;
 import net.minecraft.world.entity.ai.behavior.Behavior;
+import net.minecraft.world.entity.ai.behavior.BehaviorControl;
+import net.minecraft.world.entity.ai.behavior.DoNothing;
 import net.minecraft.world.entity.ai.behavior.GateBehavior;
 import net.minecraft.world.entity.ai.behavior.LongJumpToRandomPos;
+import net.minecraft.world.entity.ai.behavior.ShufflingList;
 import net.minecraft.world.entity.ai.behavior.TransportItemsBetweenContainers;
 import net.minecraft.world.entity.ai.behavior.declarative.BehaviorBuilder;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
@@ -2829,8 +2833,7 @@ public final class MobAiTickFixtures {
 
         private static final class CopperGolemCapture implements GameEventListener {
             private static final List<MemoryModuleType<?>> MEMORIES = List.of(
-                MemoryModuleType.NEAREST_LIVING_ENTITIES, MemoryModuleType.WALK_TARGET, MemoryModuleType.LOOK_TARGET,
-                MemoryModuleType.PATH, MemoryModuleType.HURT_BY, MemoryModuleType.HURT_BY_ENTITY,
+                MemoryModuleType.NEAREST_LIVING_ENTITIES, MemoryModuleType.HURT_BY, MemoryModuleType.HURT_BY_ENTITY,
                 MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE, MemoryModuleType.GAZE_COOLDOWN_TICKS,
                 MemoryModuleType.IS_PANICKING, MemoryModuleType.TRANSPORT_ITEMS_COOLDOWN_TICKS);
 
@@ -3000,6 +3003,17 @@ public final class MobAiTickFixtures {
                         var row = new JsonObject();
                         row.addProperty("kind", kind);
                         row.addProperty("player", player.getId());
+                        interactions.add(row);
+                    }
+                    case "golem_hurt" -> {
+                        var applied = golem.hurtServer(level, golem.damageSources().playerAttack(player),
+                            action.get("amount").getAsFloat());
+                        var row = new JsonObject();
+                        row.addProperty("kind", kind);
+                        row.addProperty("player", player.getId());
+                        row.addProperty("applied", applied);
+                        row.addProperty("health", golem.getHealth());
+                        row.addProperty("state", golem.getState().getSerializedName());
                         interactions.add(row);
                     }
                     case "golem_interact" -> {
@@ -3205,6 +3219,11 @@ public final class MobAiTickFixtures {
                 row.add("antenna", observeStack(golem.getItemBySlot(EquipmentSlot.SADDLE)));
                 row.addProperty("mainHandDropChance", golem.getDropChances().byEquipment(EquipmentSlot.MAINHAND));
                 row.add("openedChest", point((BlockPos)get(golem, "openedChestPos")));
+                var panic = behavior(golem.getBrain(), AnimalPanic.class);
+                if (panic.getStatus() == Behavior.Status.RUNNING) {
+                    row.addProperty("panicEndTime", (Number)get(panic, "endTimestamp"));
+                }
+                row.add("idleGate", observeIdleGate(golem.getBrain()));
 
                 var transport = behavior(golem.getBrain(), TransportItemsBetweenContainers.class);
                 var state = new JsonObject();
@@ -3220,6 +3239,26 @@ public final class MobAiTickFixtures {
                 }
                 row.add("transport", state);
                 return row;
+            }
+
+            private static JsonArray observeIdleGate(Brain<?> brain) {
+                var gate = behavior(brain, GateBehavior.class);
+                var children = new JsonArray();
+                for (var child : (ShufflingList<?>)get(gate, "behaviors")) {
+                    var control = (BehaviorControl<?>)child;
+                    var row = new JsonObject();
+                    if (control instanceof DoNothing) {
+                        row.addProperty("behavior", "DoNothing");
+                        if (control.getStatus() == Behavior.Status.RUNNING) {
+                            row.addProperty("endTime", (Number)get(control, "endTimestamp"));
+                        }
+                    } else {
+                        row.addProperty("behavior", "RandomStroll");
+                    }
+                    row.addProperty("status", control.getStatus().name());
+                    children.add(row);
+                }
+                return children;
             }
 
             private static String enumName(Object value) {
@@ -3262,6 +3301,25 @@ public final class MobAiTickFixtures {
                 var brain = golem.getBrain();
                 var row = BrainMobTicks.observeBrain(brain, MEMORIES);
                 var memories = row.getAsJsonObject("memories");
+                AllayCapture.memory(memories, brain, MemoryModuleType.LOOK_TARGET, AllayCapture::tracker);
+                AllayCapture.memory(memories, brain, MemoryModuleType.WALK_TARGET, walk -> {
+                    var value = AllayCapture.tracker(walk.getTarget());
+                    value.addProperty("speed", walk.getSpeedModifier());
+                    value.addProperty("closeEnough", walk.getCloseEnoughDist());
+                    return value;
+                });
+                AllayCapture.memory(memories, brain, MemoryModuleType.PATH, path -> {
+                    var value = new JsonObject();
+                    var nodes = new JsonArray();
+                    for (int index = 0; index < path.getNodeCount(); index++) {
+                        nodes.add(point(path.getNodePos(index)));
+                    }
+                    value.add("nodes", nodes);
+                    value.addProperty("next", path.getNextNodeIndex());
+                    value.addProperty("reached", path.canReach());
+                    value.add("target", point(path.getTarget()));
+                    return value;
+                });
                 AllayCapture.memory(memories, brain, MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES, visible -> {
                     var ids = new JsonArray();
                     visible.nearbyEntities().forEach(entity -> ids.add(entity.getId()));
