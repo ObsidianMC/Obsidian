@@ -2204,12 +2204,51 @@ public final class MobAiTickFixtures {
                     for (var chunk : input.getAsJsonArray("blockTickChunks")) {
                         var coordinate = chunk.getAsJsonArray();
                         var position = new ChunkPos(coordinate.get(0).getAsInt(), coordinate.get(1).getAsInt());
-                        if (level.setChunkForced(position.x(), position.z(), true)) {
-                            forcedChunks.add(position);
-                        }
+                        forceChunk(position);
                     }
-                    level.getChunkSource().tick(() -> false, false);
                 }
+
+                // Scenario players bypass the login and movement ticks that keep their chunks visible to sensors.
+                forcePlayerChunk(input.getAsJsonArray("playerPosition"));
+                if (input.has("secondPlayer")) {
+                    forcePlayerChunk(input.getAsJsonObject("secondPlayer").getAsJsonArray("position"));
+                }
+                for (var entry : input.getAsJsonArray("actions")) {
+                    var action = entry.getAsJsonObject();
+                    if (action.get("kind").getAsString().equals("place") && action.has("position")) {
+                        forcePlayerChunk(action.getAsJsonArray("position"));
+                    }
+                }
+                level.getChunkSource().tick(() -> false, false);
+                awaitForcedChunks();
+            }
+
+            private void forcePlayerChunk(JsonArray position) {
+                int x = net.minecraft.core.SectionPos.posToSectionCoord(position.get(0).getAsDouble());
+                int z = net.minecraft.core.SectionPos.posToSectionCoord(position.get(2).getAsDouble());
+                forceChunk(new ChunkPos(x, z));
+            }
+
+            private void forceChunk(ChunkPos position) {
+                if (level.setChunkForced(position.x(), position.z(), true)) {
+                    forcedChunks.add(position);
+                }
+            }
+
+            private void awaitForcedChunks() {
+                // The native ticket update schedules section visibility changes on the server thread.
+                var entities = (PersistentEntitySectionManager<?>)get(level, "entityManager");
+                var deadline = System.nanoTime() + 60_000_000_000L;
+                server.managedBlock(() -> {
+                    entities.processPendingLoads();
+                    if (forcedChunks.stream().allMatch(level::areEntitiesActuallyLoadedAndTicking)) {
+                        return true;
+                    }
+                    if (System.nanoTime() - deadline >= 0) {
+                        throw new IllegalStateException("Forced allay chunks did not finish loading: " + forcedChunks);
+                    }
+                    return false;
+                });
             }
 
             void releaseBlockChunks() {
@@ -2222,6 +2261,13 @@ public final class MobAiTickFixtures {
             }
 
             void beginTick(java.util.List<Mob> mobs) {
+                // Entity pairing waits for the client to receive its chunk. Run the native sender before actions.
+                for (var player : level.players()) {
+                    var sender = player.connection.chunkSender;
+                    sender.sendNextChunks(player);
+                    sender.onChunkBatchReceivedByClient(9.0F);
+                }
+
                 ordered.removeIf(Entity::isRemoved);
                 ordered.addAll(mobs);
                 for (var child : children.values()) {

@@ -1904,8 +1904,11 @@ pwsh Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -Fixture Obsidian.Te
 Each allay tick applies the declared actions, runs vanilla block events, ticks the registered nonplayer
 entities in join order, then ticks block entities. Items and mobs created during the entity pass first tick on
 the next pass. A pre-tick interaction can create an entity in time for the current pass. `blockTickChunks`
-lists the chunk coordinates that need native block-event and block-entity ticking. Players are registered for
-targeting and packet observation and remain stationary between actions.
+lists the chunk coordinates that need native block-event and block-entity ticking. Every allay scenario also
+keeps the chunks at its players' initial positions and scripted destinations forced. The capture skips the
+normal player tick, so explicit tickets keep their entity sections visible to sensors. Before actions, the
+native chunk sender delivers pending batches to the capture listeners so nearby entities pair with the
+observer and can deliver packets such as take-item. Players remain stationary between actions.
 
 The `brain` rows record the active activities, running behaviors, sensor counters, and registered memories.
 `activityOrder` records which activity starts first at each priority. `allay` contains the held items,
