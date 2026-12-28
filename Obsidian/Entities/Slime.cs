@@ -123,7 +123,13 @@ public partial class Slime : CubeMob
     protected override ValueTask OnDeathAsync(IEntity source)
     {
         DropVanillaLoot(source);
-        if (Size > 1)
+        if (Size == 1)
+        {
+#pragma warning disable CS0618 // Plugins' slimes may still override it.
+            DropSmallLoot();
+#pragma warning restore CS0618
+        }
+        else
         {
             var count = Random.Next(2, 5);
             for (var index = 0; index < count; index++)
@@ -146,6 +152,15 @@ public partial class Slime : CubeMob
         return default;
     }
     protected virtual Slime CreateSplitChild() => new Slime { Level = Level };
+
+    /// <summary>
+    /// Called once when a slime of size one dies, after its loot table's drops. What an override drops is added to
+    /// those.
+    /// </summary>
+    [Obsolete("The slime's loot table gives its drops. An override adds to them.")]
+    protected virtual void DropSmallLoot()
+    {
+    }
 }
 
 internal sealed class SlimeMoveControl(Slime slime) : MoveControl(slime)
