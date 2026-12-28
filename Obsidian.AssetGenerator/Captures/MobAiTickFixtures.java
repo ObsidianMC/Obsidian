@@ -7,6 +7,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.ActivityData;
 import net.minecraft.world.entity.ai.Brain;
 import net.minecraft.world.entity.ai.behavior.AnimalMakeLove;
+import net.minecraft.world.entity.ai.behavior.AnimalPanic;
 import net.minecraft.world.entity.ai.behavior.Behavior;
 import net.minecraft.world.entity.ai.behavior.GateBehavior;
 import net.minecraft.world.entity.ai.behavior.LongJumpToPreferredBlock;
@@ -2493,6 +2494,8 @@ public final class MobAiTickFixtures {
                     row.add("tongue", state);
                 } else if (behavior instanceof AnimalMakeLove) {
                     row.addProperty("mateDeadline", (Number)get(behavior, "spawnChildAtTime"));
+                } else if (behavior instanceof AnimalPanic) {
+                    row.addProperty("panicDeadline", (Number)get(behavior, "endTimestamp"));
                 } else if (behavior instanceof LongJumpToPreferredBlock<?> jump) {
                     var state = new JsonObject();
                     state.addProperty("prefersSupport", (Boolean)get(jump, "currentlyWantingPreferredOnes"));
