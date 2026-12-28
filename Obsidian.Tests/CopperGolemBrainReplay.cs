@@ -1,0 +1,1080 @@
+#nullable enable
+
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading.Tasks;
+using Obsidian.API;
+using Obsidian.API.AI;
+using Obsidian.API.BlockEntities;
+using Obsidian.API.Blocks;
+using Obsidian.API.BlockStates.Builders;
+using Obsidian.API.ChunkData;
+using Obsidian.API.Inventory;
+using Obsidian.API.Inventory.DataComponents;
+using Obsidian.API.Registries;
+using Obsidian.API.Utilities;
+using Obsidian.API.World.Generator.RandomSources;
+using Obsidian.Entities;
+using Obsidian.Entities.AI;
+using Obsidian.Entities.AI.Brain;
+using Obsidian.Entities.Factories;
+using Obsidian.Net.Packets.Play.Clientbound;
+using Obsidian.Registries;
+using Obsidian.Tests.Fakes;
+using Obsidian.WorldData;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Obsidian.Tests;
+
+/// <summary>Replays the captured copper golem ticks through the server's entity and block-event paths.</summary>
+public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
+{
+    private static readonly string[] Scenarios = ["copper_golem_idle_gate_and_panic_interrupt_transport"];
+
+    // The level exposes the number of pending events. Event keys remain private to its queue.
+    private const string ExclusionPendingBlockEventKeys = "docs/known-gaps/copper-golems.md#pending-block-event-keys";
+    private const string ExclusionHurtSoundPacketOrigin = "docs/known-gaps/copper-golems.md#hurt-sound-packet-origin";
+
+    private static readonly MemoryKey[] Observed =
+    [
+        VanillaMemories.Mobs,
+        VanillaMemories.HurtBy,
+        VanillaMemories.HurtByEntity,
+        VanillaMemories.CantReachWalkTargetSince,
+        VanillaMemories.GazeCooldownTicks,
+        VanillaMemories.IsPanicking,
+        VanillaMemories.TransportItemsCooldownTicks,
+        VanillaMemories.LookTarget,
+        VanillaMemories.WalkTarget,
+        VanillaMemories.Path,
+        VanillaMemories.VisibleMobs,
+        VanillaMemories.DoorsToClose,
+        VanillaMemories.VisitedBlockPositions,
+        VanillaMemories.UnreachableTransportBlockPositions,
+    ];
+
+    [Fact]
+    public async Task ReplaysCapturedVanillaCopperGolemTicks()
+    {
+        using var fixture = ReadFixture();
+        var root = fixture.RootElement;
+        Assert.Equal("26.3", root.GetProperty("version").GetString());
+        Assert.Matches("^[0-9A-Fa-f]{64}$", root.GetProperty("jarSha256").GetString()!);
+        var cases = root.GetProperty("worldMobScenarios").EnumerateArray()
+            .ToDictionary(scenario => scenario.GetProperty("name").GetString()!);
+
+        var failed = new List<string>();
+        foreach (var name in Scenarios)
+        {
+            var differences = new List<string>();
+            try
+            {
+                await using var context = TestServerFactory.CreateServer($"copper-golem-ticks-{Guid.NewGuid():N}");
+                var scenario = cases[name];
+                using var run = new ScenarioRun(context, root, scenario, differences);
+                await run.SpawnAsync();
+                var ticks = scenario.GetProperty("ticks").GetInt32();
+                Assert.Equal(ticks, scenario.GetProperty("observations").GetArrayLength());
+                for (var tick = 1; tick <= ticks; tick++)
+                {
+                    await run.TickAsync(tick);
+                }
+            }
+            catch (Exception exception)
+            {
+                differences.Add($"stopped by {exception.GetType().Name}: {exception.Message}");
+                output.WriteLine(exception.ToString());
+            }
+
+            if (differences.Count == 0)
+            {
+                output.WriteLine($"MATCH: {name}");
+                continue;
+            }
+
+            foreach (var difference in differences.Take(250))
+            {
+                output.WriteLine($"{name}: {difference}");
+            }
+            failed.Add($"{name} ({differences.Count}, first {differences[0]})");
+        }
+
+        Assert.True(failed.Count == 0, $"Scenarios differing from vanilla: {string.Join("; ", failed)}");
+    }
+
+    private sealed class ScenarioRun(
+        RealServerContext context,
+        JsonElement root,
+        JsonElement input,
+        List<string> differences) : IDisposable
+    {
+        private readonly World world = context.World;
+        private readonly long start = root.GetProperty("startGameTime").GetInt64();
+        private readonly TickRandom random = new(input.GetProperty("seed").GetInt64());
+        private readonly TickRandom levelRandom = new(input.GetProperty("levelSeed").GetInt64());
+        private readonly TickRandom soundRandom = new(root.GetProperty("soundSeed").GetInt64());
+        private readonly Dictionary<IEntity, int> ids = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<ContainerBlockEntity, int> containerIds = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<Vector, JsonObject?[]> lastSlots = [];
+        private readonly List<Vector> containers = [];
+        private readonly List<IDisposable> tickets = [];
+        private readonly JsonArray scheduled = [];
+        private readonly JsonArray packets = [];
+        private readonly JsonArray gameEvents = [];
+        private readonly JsonArray order = [];
+        private readonly JsonArray sounds = [];
+        private readonly JsonArray events = [];
+        private readonly List<Entity> entityOrder = [];
+        private readonly Dictionary<ItemEntity, TickRandom> itemRandoms = [];
+        private readonly long itemSeed = input.GetProperty("itemSeed").GetInt64();
+        private int entityCounter = root.GetProperty("entityCounter").GetInt32();
+        private CopperGolem golem = null!;
+        private Obsidian.Entities.Player player = null!;
+        private TickRandom gateRandom = null!;
+        private int seenPackets;
+
+        private TestClient Client => Assert.IsType<TestClient>(this.player.Client);
+
+        internal async Task SpawnAsync()
+        {
+            PrepareArena(this.world, input);
+            this.world.LevelData.GameTime = this.start;
+            foreach (var chunk in input.GetProperty("blockTickChunks").EnumerateArray())
+            {
+                var x = chunk[0].GetInt32();
+                var z = chunk[1].GetInt32();
+                this.tickets.Add(this.world.AddChunkTicket(x, z));
+                for (var dx = -1; dx <= 1; dx++)
+                {
+                    for (var dz = -1; dz <= 1; dz++)
+                    {
+                        this.world.BlockUpdates.Ticks.Track(this.world.GetLoadedChunk(x + dx, z + dz)!);
+                    }
+                }
+            }
+
+            if (input.TryGetProperty("blocks", out var blocks))
+            {
+                foreach (var coordinates in blocks.EnumerateArray())
+                {
+                    var position = ReadBlock(coordinates);
+                    this.SetSetupBlock(position, BlocksRegistry.Sandstone);
+                }
+            }
+
+            foreach (var spec in input.GetProperty("containers").EnumerateArray())
+            {
+                var position = ReadBlock(spec.GetProperty("position"));
+                var block = ReadBlockState(spec.GetProperty("block").GetString()!);
+                this.SetSetupBlock(position, block);
+                var chest = Assert.IsAssignableFrom<ContainerBlockEntity>(
+                    await this.world.GetOrCreateBlockEntityAsync(position));
+                foreach (var slot in spec.GetProperty("slots").EnumerateObject())
+                {
+                    chest.Inventory[int.Parse(slot.Name)] = ReadStack(slot.Value);
+                }
+
+                this.containers.Add(position);
+                this.containerIds.Add(chest, this.containerIds.Count + 1);
+            }
+
+            this.world.GrowthRandom = this.levelRandom;
+            this.world.SoundSeedRandom = this.soundRandom;
+            var golemId = root.GetProperty("entityId").GetInt32();
+            this.golem = Assert.IsType<CopperGolem>(EntitySpawner.CreateMob(this.world, EntityType.CopperGolem));
+            this.golem.EntityId = golemId;
+            ((MobRandom)this.golem.Random).UseSource(this.random);
+            this.golem.Uuid = TakeUuidAndYawDraws(this.random);
+            this.golem.Position = ReadVector(input.GetProperty("position"));
+            this.golem.Yaw = 0;
+            this.golem.Pitch = 0;
+            this.golem.LookControl.SnapHeadYaw(0);
+            Assert.True(this.world.TrySpawnEntity(this.golem));
+            this.ids.Add(this.golem, golemId);
+            this.entityOrder.Add(this.golem);
+            this.entityCounter++;
+
+            var brain = this.golem.Brain!;
+            this.gateRandom = new TickRandom(input.GetProperty("gateSeed").GetInt64());
+            brain.Behaviors().OfType<GateBehavior>().Single().Random = this.gateRandom;
+            Compare(input.GetProperty("constructionDraws"), Draws(this.random), "constructionDraws", differences);
+            CompareNode(input.GetProperty("spawnGolem"), this.ObserveGolem(), "spawnGolem", differences);
+            CompareNode(input.GetProperty("spawnBrain"), ObserveBrain(brain, this.ids), "spawnBrain", differences);
+            CompareNode(input.GetProperty("spawnContainers"), this.ObserveContainers(full: true),
+                "spawnContainers", differences);
+
+            var activityOrder = new JsonObject();
+            foreach (var (priority, activities) in brain.ActivityOrder())
+            {
+                activityOrder[priority.ToString()] = new JsonArray([.. activities
+                    .Select(activity => (JsonNode)JsonValue.Create(activity.Name)!)]);
+            }
+
+            CompareNode(input.GetProperty("activityOrder"), activityOrder, "activityOrder", differences);
+            Compare(input.GetProperty("spawnDraws"), Draws(this.levelRandom), "spawnDraws", differences);
+            Compare(input.GetProperty("spawnSoundDraws"), Draws(this.soundRandom), "spawnSoundDraws", differences);
+
+            var playerId = root.GetProperty("playerId").GetInt32();
+            var playerRandom = new TickRandom(input.GetProperty("playerSeed").GetInt64());
+            this.player = AddPlayer(
+                context, "golem-replay-player", TakeUuidAndYawDraws(playerRandom),
+                playerId, input.GetProperty("playerPosition"));
+            this.ids.Add(this.player, playerId);
+            this.entityCounter++;
+            this.world.GameEventQueued = this.ObserveGameEvent;
+            this.world.GolemChestTicked = (position, block) => this.scheduled.Add(new JsonObject
+            {
+                ["position"] = Vector(position),
+                ["block"] = block.UnlocalizedName,
+            });
+        }
+
+        private void SetSetupBlock(Vector position, IBlock block) =>
+            this.world.GetLoadedChunk(position.X >> 4, position.Z >> 4)!.SetBlock(position, block);
+
+        internal async Task TickAsync(int tick)
+        {
+            this.StartTick(tick);
+            var interactions = new JsonArray();
+            var births = new JsonArray();
+            foreach (var action in input.GetProperty("actions").EnumerateArray())
+            {
+                if (action.GetProperty("tick").GetInt32() == tick)
+                {
+                    await this.ActAsync(action, interactions);
+                    this.ObserveBirths(births, "action");
+                }
+            }
+
+            var actionDraws = this.random.Draws.Count;
+            var actions = this.levelRandom.Draws.Count;
+            var beforeScheduled = this.world.PendingBlockEvents;
+            this.world.BlockUpdates.Ticks.Tick();
+            var scheduledBlocks = this.levelRandom.Draws.Count;
+            var beforeEvents = this.world.PendingBlockEvents;
+            await this.world.ProcessBlockEventsAsync();
+            var blockEvents = this.levelRandom.Draws.Count;
+
+            // A birth in this pass joins the following pass.
+            foreach (var entity in this.entityOrder.ToArray())
+            {
+                if (entity is Mob { IsRemoved: true } or ItemEntity { Removed: true })
+                    continue;
+
+                await entity.TickAsync();
+                await this.world.EntityContacts.TouchAsync(entity);
+                this.ObserveBirths(births, "entity");
+            }
+
+            var entityDraws = this.levelRandom.Draws.Count;
+            await this.world.TickBlockEntitiesAsync();
+            this.ObserveBirths(births, "blockEntity");
+            this.ObservePackets();
+
+            var row = ObserveMob(this.golem, this.player, this.ids);
+            row["golem"] = this.ObserveGolem();
+            row["gameTime"] = this.world.LevelData.GameTime;
+            row["containers"] = this.ObserveContainers(full: false);
+            row["scheduledBlocks"] = this.scheduled.DeepClone();
+            row["pendingBlockEvents"] = new JsonObject
+            {
+                ["beforeScheduledBlocks"] = beforeScheduled,
+                ["beforeBlockEvents"] = beforeEvents,
+                ["end"] = this.world.PendingBlockEvents,
+            };
+            row["gameEvents"] = this.gameEvents.DeepClone();
+            row["golemPackets"] = this.packets.DeepClone();
+            row["broadcastOrder"] = this.order.DeepClone();
+            row["interactions"] = interactions;
+            row["levelDrawOffsets"] = new JsonObject
+            {
+                ["actions"] = actions,
+                ["scheduledBlocks"] = scheduledBlocks,
+                ["blockEvents"] = blockEvents,
+                ["entities"] = entityDraws,
+            };
+            row["itemBirths"] = births;
+            row["items"] = new JsonArray([.. this.itemRandoms.Keys.Select(this.ObserveItem)]);
+            row["players"] = new JsonArray(this.ObservePlayer());
+            row["actors"] = new JsonArray([.. this.entityOrder.OfType<Mob>()
+                .Where(mob => mob != this.golem).Select(mob => (JsonNode)ObserveMob(mob, this.player, this.ids))]);
+            row["tick"] = tick;
+            row["randomDraws"] = Draws(this.random);
+            row["actionDraws"] = actionDraws;
+            row["nextRandom"] = this.random.Peek();
+            row["levelDraws"] = Draws(this.levelRandom);
+            row["nextLevel"] = this.levelRandom.Peek();
+            row["gates"] = new JsonArray(new JsonObject
+            {
+                ["draws"] = Draws(this.gateRandom),
+                ["next"] = this.gateRandom.Peek(),
+            });
+            row["soundRandomDraws"] = Draws(this.soundRandom);
+            row["soundStepDraws"] = new JsonArray();
+            row["sounds"] = this.sounds.DeepClone();
+            row["born"] = new JsonArray([.. births.Select(birth => birth!["id"]!.DeepClone())]);
+            row["events"] = this.events.DeepClone();
+            row["playerPosition"] = Vector(this.player.Position);
+            CompareNode(input.GetProperty("observations")[tick - 1], row, $"tick {tick}", differences);
+        }
+
+        private void StartTick(int tick)
+        {
+            this.world.LevelData.GameTime = this.start + tick;
+            this.random.Draws.Clear();
+            this.levelRandom.Draws.Clear();
+            this.soundRandom.Draws.Clear();
+            this.gateRandom.Draws.Clear();
+
+            this.Client.ClearPackets();
+            this.seenPackets = 0;
+            this.scheduled.Clear();
+            this.packets.Clear();
+            this.gameEvents.Clear();
+            this.order.Clear();
+            this.sounds.Clear();
+            this.events.Clear();
+            foreach (var random in this.itemRandoms.Values)
+            {
+                random.Draws.Clear();
+            }
+        }
+
+        private void ObserveBirths(JsonArray births, string phase)
+        {
+            foreach (var entity in this.world.SnapshotEntities().OfType<Entity>()
+                .Where(entity => !this.ids.ContainsKey(entity)).OrderBy(entity => entity.EntityId))
+            {
+                this.entityOrder.Add(entity);
+                var id = ++this.entityCounter;
+                this.ids.Add(entity, id);
+                if (entity is not ItemEntity item)
+                    continue;
+
+                item.RestPhase = id;
+                this.itemRandoms.Add(item, new TickRandom(this.itemSeed + id));
+                var row = this.ObserveItem(item);
+                row["phase"] = phase;
+                births.Add(row);
+            }
+        }
+
+        private JsonObject ObserveItem(ItemEntity item)
+        {
+            var random = this.itemRandoms[item];
+            return new JsonObject
+            {
+                ["id"] = this.ids[item],
+                ["stack"] = Stack(item.Item),
+                ["position"] = Vector(item.Position),
+                ["motion"] = Vector(item.Motion),
+                ["age"] = item.Age,
+                ["pickupDelay"] = item.PickupDelay,
+                ["removed"] = item.Removed,
+                ["randomDraws"] = Draws(random),
+                ["nextRandom"] = random.Peek(),
+            };
+        }
+
+        private async ValueTask ActAsync(JsonElement action, JsonArray interactions)
+        {
+            var kind = action.GetProperty("kind").GetString();
+            switch (kind)
+            {
+                case "golem_cooldown":
+                    this.golem.MemoryStore.Set(
+                        VanillaMemories.TransportItemsCooldownTicks, action.GetProperty("value").GetInt32());
+                    break;
+                case "golem_set_block":
+                    await this.world.SetBlockAsync(
+                        ReadBlock(action.GetProperty("position")),
+                        ReadBlockState(action.GetProperty("block").GetString()!), true);
+                    break;
+                case "golem_hurt":
+                    var before = this.golem.Health;
+                    await this.golem.DamageAsync(this.player, action.GetProperty("amount").GetSingle());
+                    interactions.Add(new JsonObject
+                    {
+                        ["kind"] = kind,
+                        ["player"] = this.player.EntityId,
+                        ["applied"] = this.golem.Health < before,
+                        ["health"] = this.golem.Health,
+                        ["state"] = GolemState(this.golem.InteractionState),
+                    });
+                    break;
+                default:
+                    throw new InvalidDataException($"Unknown copper golem action {kind}");
+            }
+
+            this.ObservePackets();
+        }
+
+        private JsonObject ObserveGolem()
+        {
+            var brain = this.golem.Brain!;
+            var transport = brain.Behaviors().OfType<CopperTransportBehavior>().Single();
+            var transportRow = new JsonObject
+            {
+                ["status"] = Status(transport),
+                ["mode"] = transport.Mode,
+                ["interaction"] = transport.Interaction,
+                ["frame"] = transport.Frame,
+            };
+            if (transport.TargetPosition is Vector target)
+            {
+                transportRow["target"] = Vector(target);
+                transportRow["targetState"] = State(transport.TargetState!);
+                transportRow["targetContainer"] = this.containerIds[transport.TargetEntity!];
+            }
+
+            var gate = brain.Behaviors().OfType<GateBehavior>().Single();
+            var gateRow = new JsonArray();
+            foreach (var child in gate.Children)
+            {
+                var row = new JsonObject
+                {
+                    ["behavior"] = child is DoNothingBehavior ? "DoNothing" : "RandomStroll",
+                    ["status"] = Status(child),
+                };
+                if (child is TimedBehavior { IsRunning: true } timed)
+                    row["endTime"] = timed.EndTime;
+
+                gateRow.Add(row);
+            }
+
+            var result = new JsonObject
+            {
+                ["id"] = this.golem.EntityId,
+                ["tickCount"] = this.golem.AiTick,
+                ["removed"] = this.golem.IsRemoved,
+                ["pose"] = this.golem.Pose.ToString().ToUpperInvariant(),
+                ["state"] = GolemState(this.golem.InteractionState),
+                ["weatherState"] = new[] { "unaffected", "exposed", "weathered", "oxidized" }[this.golem.Weather],
+                ["nextWeatheringTick"] = this.golem.WeatherDeadline,
+                ["mainHand"] = Stack(this.golem.Carried),
+                ["antenna"] = Stack(this.golem.GetEquipment(EquipmentSlot.Saddle)),
+                ["mainHandDropChance"] = this.golem.GetEquipmentDropChance(EquipmentSlot.MainHand),
+                ["openedChest"] = this.golem.OpenedChest is Vector opened ? Vector(opened) : null,
+                ["idleGate"] = gateRow,
+                ["transport"] = transportRow,
+            };
+            var panic = brain.Behaviors().OfType<AnimalPanicBehavior>().Single();
+            if (panic.IsRunning)
+                result["panicEndTime"] = panic.EndTime;
+
+            return result;
+        }
+
+        private JsonArray ObserveContainers(bool full)
+        {
+            var rows = new JsonArray();
+            foreach (var position in this.containers)
+            {
+                var chest = Assert.IsAssignableFrom<ContainerBlockEntity>(this.world.GetResidentBlockEntity(position));
+                var row = new JsonObject
+                {
+                    ["position"] = Vector(position),
+                    ["state"] = State(this.world.GetLoadedBlock(position)!),
+                    ["id"] = this.containerIds[chest],
+                    ["openers"] = this.world.ChestOpenerCount(position),
+                    ["lidOpen"] = this.world.GolemChestLidOpen(position),
+                    ["locked"] = chest is VanillaContainerBlockEntity { LockPredicate: not null },
+                };
+
+                var slots = chest.Inventory.Select(Stack).ToArray();
+                if (full)
+                {
+                    row["slots"] = new JsonArray([.. slots.Select(slot => slot?.DeepClone())]);
+                }
+                else
+                {
+                    var changed = new JsonObject();
+                    for (var index = 0; index < slots.Length; index++)
+                    {
+                        if (!JsonNode.DeepEquals(this.lastSlots[position][index], slots[index]))
+                            changed[index.ToString()] = slots[index]?.DeepClone();
+                    }
+
+                    if (changed.Count > 0)
+                        row["changedSlots"] = changed;
+                }
+
+                this.lastSlots[position] = slots;
+                rows.Add(row);
+            }
+
+            return rows;
+        }
+
+        private JsonObject ObservePlayer()
+        {
+            var inventory = new JsonObject();
+            for (var slot = 0; slot < this.player.Inventory.Size; slot++)
+            {
+                if (Stack(this.player.Inventory[slot]) is JsonObject stack)
+                    inventory[slot.ToString()] = stack;
+            }
+
+            return new JsonObject
+            {
+                ["id"] = this.player.EntityId,
+                ["mode"] = this.player.GameMode.ToString().ToLowerInvariant(),
+                ["position"] = Vector(this.player.Position),
+                ["rotation"] = new JsonArray((double)this.player.Yaw, (double)this.player.Pitch, (double)this.player.Yaw),
+                ["mainHand"] = Stack(this.player.GetHeldItem()),
+                ["offHand"] = Stack(this.player.GetOffHandItem()),
+                ["menu"] = this.player.OpenedContainer is null ? "InventoryMenu" : this.player.OpenedContainer.GetType().Name,
+                ["inventory"] = inventory,
+            };
+        }
+
+        private void ObserveGameEvent(MobVibration vibration)
+        {
+            this.ObservePackets();
+            this.order.Add($"gameEvent:{this.gameEvents.Count}");
+            this.gameEvents.Add(new JsonObject
+            {
+                ["event"] = vibration.Kind.Identifier(),
+                ["position"] = Vector(vibration.Position),
+                ["actor"] = vibration.Source is IEntity entity ? Id(entity, this.ids) : null,
+            });
+        }
+
+        private void ObservePackets()
+        {
+            foreach (var packet in this.Client.SentPackets.Skip(this.seenPackets))
+            {
+                switch (packet)
+                {
+                    case EntityEventPacket entityEvent:
+                        this.order.Add($"event:{entityEvent.Event}");
+                        this.events.Add(new JsonArray(entityEvent.EntityId, (int)entityEvent.Event));
+                        break;
+                    case BlockEventPacket block:
+                        this.order.Add($"blockEvent:{this.packets.Count}");
+                        this.packets.Add(new JsonObject
+                        {
+                            ["kind"] = "blockEvent",
+                            ["block"] = BlocksRegistry.GetDefault(block.BlockType).UnlocalizedName,
+                            ["position"] = Vector(block.Position),
+                            ["event"] = (int)block.ActionId,
+                            ["data"] = (int)block.ActionParam,
+                        });
+                        break;
+                    case SoundPacket sound:
+                        this.order.Add($"sound:{sound.SoundLocation}");
+                        var coordinates = sound.SoundPosition;
+                        var row = Sound(sound.SoundLocation, sound.Volume, sound.Pitch, sound.Seed);
+                        row["source"] = Category(sound.Category);
+                        row["position"] = new JsonArray(coordinates.X / 8d, coordinates.Y / 8d, coordinates.Z / 8d);
+                        this.sounds.Add(row);
+                        break;
+                    case SoundEntityPacket sound:
+                        this.order.Add($"sound:{sound.SoundLocation}");
+                        var entitySound = Sound(sound.SoundLocation, sound.Volume, sound.Pitch, sound.Seed);
+                        entitySound["source"] = Category(sound.Category);
+                        entitySound["entity"] = sound.EntityId;
+                        this.sounds.Add(entitySound);
+                        break;
+                }
+            }
+
+            this.seenPackets = this.Client.SentPackets.Count;
+        }
+
+        public void Dispose()
+        {
+            this.world.GameEventQueued = null;
+            this.world.GolemChestTicked = null;
+            foreach (var ticket in this.tickets)
+            {
+                ticket.Dispose();
+            }
+        }
+    }
+
+    private static string Category(SoundCategory category) =>
+        category == SoundCategory.Blocks ? "block" : category.ToString().ToLowerInvariant();
+
+    private static string Status(BrainBehavior behavior) => behavior.IsRunning ? "RUNNING" : "STOPPED";
+
+    private static string GolemState(int state) => state switch
+    {
+        1 => "getting_item",
+        2 => "getting_no_item",
+        3 => "dropping_item",
+        4 => "dropping_no_item",
+        _ => "idle",
+    };
+
+    private static IBlock ReadBlockState(string specification)
+    {
+        var start = specification.IndexOf('[');
+        if (start < 0)
+            return BlocksRegistry.Get(specification);
+
+        var block = BlocksRegistry.Get(specification[..start]);
+        foreach (var property in specification[(start + 1)..^1].Split(','))
+        {
+            var separator = property.IndexOf('=');
+            block = block.WithProperty(property[..separator], property[(separator + 1)..]);
+        }
+
+        return block;
+    }
+
+    private static string State(IBlock block)
+    {
+        var properties = new[] { "facing", "type", "waterlogged" }
+            .Select(name => (Name: name, Value: block.GetProperty(name)))
+            .Where(property => property.Value is not null)
+            .Select(property => $"{property.Name}={property.Value}");
+        return $"Block{{{block.UnlocalizedName}}}[{string.Join(",", properties)}]";
+    }
+
+    private static ItemStack? ReadStack(JsonElement spec)
+    {
+        if (spec.ValueKind == JsonValueKind.Null)
+            return null;
+
+        var item = ItemsRegistry.Get(spec.GetProperty("id").GetString()!);
+        var count = spec.GetProperty("count").GetInt32();
+        if (!spec.TryGetProperty("components", out var components))
+            return new ItemStack(item, count);
+
+        var patch = components.EnumerateObject().Select(property => property.Name switch
+        {
+            "minecraft:custom_name" => ComponentBuilder.CustomName with
+            {
+                Value = ChatMessage.Simple(property.Value.GetString()!),
+            },
+            _ => throw new InvalidDataException($"Unknown stack component {property.Name}"),
+        });
+        return new ItemStack(item, count, patch);
+    }
+
+    private static JsonObject? Stack(ItemStack? stack)
+    {
+        if (stack is null or { IsAir: true } or { Count: <= 0 })
+            return null;
+
+        var row = new JsonObject
+        {
+            ["id"] = stack.Holder.UnlocalizedName,
+            ["count"] = stack.Count,
+        };
+        if (stack.CustomName is ChatMessage name)
+            row["components"] = new JsonObject { ["minecraft:custom_name"] = name.Text };
+        return row;
+    }
+
+    private static JsonObject ObserveBrain(MobBrain brain, Dictionary<IEntity, int> ids)
+    {
+        var memories = new JsonObject();
+        foreach (var key in Observed)
+        {
+            memories[key.Identifier] = Memory(brain.Mob, key, ids);
+        }
+
+        var sensors = new JsonObject();
+        foreach (var sensor in brain.Sensors)
+        {
+            var name = sensor switch
+            {
+                NearestLivingEntitiesSensor => "minecraft:nearest_living_entities",
+
+                HurtBySensor => "minecraft:hurt_by",
+
+                _ => throw new InvalidDataException($"Unknown copper golem sensor {sensor.GetType().Name}"),
+            };
+            sensors[name] = sensor.TicksUntilScan;
+        }
+
+        return new JsonObject
+        {
+            ["activity"] = brain.Activity?.Name,
+            ["running"] = new JsonArray([.. brain.RunningSlots()
+                .Select(slot => (JsonNode)JsonValue.Create($"{slot.Priority}:{slot.Activity.Name}:{slot.Index}")!)]),
+            ["memories"] = memories,
+            ["activities"] = new JsonArray([.. new[] { BrainActivity.Core, BrainActivity.Idle }
+                .Where(brain.IsActive).Select(activity => (JsonNode)JsonValue.Create(activity.Name)!)]),
+            ["sensors"] = sensors,
+        };
+    }
+
+    private static JsonNode MemoryValue(object value, Dictionary<IEntity, int> ids) => value switch
+    {
+        bool flag => JsonValue.Create(flag),
+        int number => JsonValue.Create(number),
+        long number => JsonValue.Create(number),
+        Guid uuid => JsonValue.Create(uuid.ToString()),
+        GlobalPos global => new JsonObject
+        {
+            ["dimension"] = global.Dimension,
+            ["position"] = Vector(global.Pos),
+        },
+        IEntity entity => JsonValue.Create(Id(entity, ids)),
+        VisibleLivingEntities visible => new JsonArray([.. visible.Nearby
+            .Select(entity => MemoryValue(entity, ids))]),
+        IEnumerable collection => new JsonArray([.. collection.Cast<object>().Select(item => MemoryValue(item, ids))]),
+        Obsidian.API.Entities.DamageSource source => JsonValue.Create(source.Type),
+        WalkTarget walk => ObserveWalk(walk, ids),
+        PositionTarget target => ObserveTarget(target, ids),
+        VectorD position => Vector(position),
+        _ => throw new InvalidDataException($"Unobserved copper golem memory value {value}"),
+    };
+
+    private static JsonObject PathMemory(MemoryPath path, int next) => new()
+    {
+        ["nodes"] = new JsonArray([.. path.Nodes.Select(node => (JsonNode)Vector(node))]),
+        ["next"] = next,
+        ["reached"] = path.CanReach,
+        ["target"] = Vector(path.Target),
+    };
+
+    private static JsonObject ObserveWalk(WalkTarget walk, Dictionary<IEntity, int> ids)
+    {
+        var target = ObserveTarget(walk.Target, ids);
+        target["speed"] = walk.Speed;
+        target["closeEnough"] = walk.CloseEnoughDistance;
+        return target;
+    }
+
+    private static JsonObject ObserveTarget(PositionTarget target, Dictionary<IEntity, int> ids)
+    {
+        var position = AnimalBehaviors.PositionOf(target);
+        var row = new JsonObject
+        {
+            ["kind"] = target is PositionTarget.Entity ? "entity" : "block",
+            ["block"] = Vector(position.Floor()),
+            ["position"] = Vector(position),
+        };
+        if (target is PositionTarget.Entity entity)
+        {
+            row["entity"] = Id(entity.Target, ids);
+            row["trackEyeHeight"] = entity.TrackEyeHeight;
+            row["block"] = Vector(entity.Target.Position.Floor());
+        }
+
+        return row;
+    }
+
+    // Entity's UUID (Mth.createInsecureUUID: two longs of two 32-bit draws each), then the starting yaw (one float,
+    // 24 bits).
+    private static Guid TakeUuidAndYawDraws(TickRandom random)
+    {
+        var most = (unchecked((ulong)random.NextLong()) & 0xffff_ffff_ffff_0fffUL) | 0x4000UL;
+        var least = (unchecked((ulong)random.NextLong()) & 0x3fff_ffff_ffff_ffffUL) | 0x8000_0000_0000_0000UL;
+        random.NextFloat();
+        return Guid.ParseExact($"{most:x16}{least:x16}", "N");
+    }
+
+    // The capture's arena: sandstone below y 60, a sand floor at y 60 and air above, 49 blocks across, and the
+    // scenario's fills.
+    private static void PrepareArena(World world, JsonElement input)
+    {
+        for (var x = -2; x <= 2; x++)
+        {
+            for (var z = -2; z <= 2; z++)
+            {
+                var chunk = new Chunk(x, z);
+                chunk.SetChunkStatus(ChunkGenStage.full);
+                world.LoadRegionByChunk(x, z).SetChunk(chunk);
+            }
+        }
+
+        for (var x = -24; x <= 24; x++)
+        {
+            for (var z = -24; z <= 24; z++)
+            {
+                var chunk = world.GetLoadedChunk(x >> 4, z >> 4)!;
+                for (var y = 56; y <= 90; y++)
+                {
+                    var block = BlocksRegistry.Air;
+                    if (y < 60)
+                        block = BlocksRegistry.Sandstone;
+                    else if (y == 60)
+                        block = BlocksRegistry.Sand;
+                    chunk.SetBlock(x, y, z, block);
+                    chunk.SetLightLevel(x, y, z, LightType.Sky, 15);
+                }
+            }
+        }
+
+        if (input.TryGetProperty("fills", out var fills))
+        {
+            foreach (var fill in fills.EnumerateArray())
+            {
+                Fill(world, fill);
+            }
+        }
+
+        world.DayTime = 18000;
+        world.LevelData.Difficulty = Difficulty.Easy;
+    }
+
+    // A box of one block's default state, between two opposite corners in either order, as the capture tool fills it.
+    private static void Fill(World world, JsonElement fill)
+    {
+        var block = BlocksRegistry.Get(fill.GetProperty("block").GetString()!);
+        var from = ReadBlock(fill.GetProperty("from"));
+        var to = ReadBlock(fill.GetProperty("to"));
+        for (var x = Math.Min(from.X, to.X); x <= Math.Max(from.X, to.X); x++)
+        {
+            for (var y = Math.Min(from.Y, to.Y); y <= Math.Max(from.Y, to.Y); y++)
+            {
+                for (var z = Math.Min(from.Z, to.Z); z <= Math.Max(from.Z, to.Z); z++)
+                {
+                    world.GetLoadedChunk(x >> 4, z >> 4)!.SetBlock(x, y, z, block);
+                }
+            }
+        }
+    }
+
+    private static Obsidian.Entities.Player AddPlayer(
+        RealServerContext context,
+        string name,
+        Guid uuid,
+        int id,
+        JsonElement position)
+    {
+        var player = TestServerFactory.CreateConnectedPlayer(
+            context.Server,
+            context.World,
+            name,
+            ReadVector(position),
+            uuid);
+        player.EntityId = id;
+        player.GameMode = GameMode.Survival;
+        player.Health = 20;
+        player.Yaw = 0;
+        player.Pitch = 0;
+        Assert.True(context.Server.AddPlayer(player));
+        Assert.True(context.World.TryAddPlayer(player));
+        return player;
+    }
+
+    private static JsonObject ObserveMob(Mob mob, Obsidian.Entities.Player player, Dictionary<IEntity, int> ids)
+    {
+        var path = mob.NavigationBackend.CurrentPath;
+        var wantedMove = mob.MoveControl.WantedPosition;
+        var wantedLook = mob.LookControl.WantedPosition;
+        var targetCell = mob.NavigationBackend.TargetCell;
+        return new JsonObject
+        {
+            ["goals"] = Goals(mob.ActionGoals),
+            ["targetGoals"] = Goals(mob.TargetGoals),
+            ["target"] = mob.Target is ILiving target ? Id(target, ids) : null,
+            ["navigation"] = new JsonObject
+            {
+                ["nodes"] = path is null
+                    ? null
+                    : new JsonArray([.. path.Nodes.Select(node => (JsonNode)Vector(node.Floor()))]),
+                ["next"] = path is null ? null : mob.NavigationBackend.NextNodeIndex,
+                ["reached"] = path?.ReachedTarget,
+                ["done"] = !mob.NavigationBackend.IsNavigating,
+                ["target"] = targetCell is Vector cell ? Vector((VectorD)cell) : null
+            },
+            ["move"] = new JsonObject
+            {
+                ["operation"] = OperationName(mob.MoveControl.CurrentOperation),
+                ["wanted"] = wantedMove is VectorD move ? Vector(move) : null,
+                ["speed"] = mob.MoveControl.SpeedModifier
+            },
+            ["look"] = new JsonObject
+            {
+                ["wanted"] = wantedLook is VectorD look ? Vector(look) : null,
+                ["yawSpeed"] = mob.LookControl.YawSpeed,
+                ["pitchSpeed"] = mob.LookControl.PitchSpeed
+            },
+            ["jumpRequested"] = mob.JumpControl.Requested,
+            ["jumping"] = mob.JumpControl.Jumping,
+            ["position"] = Vector(mob.Position),
+            ["motion"] = Vector(mob.Motion),
+            ["rotation"] = new JsonArray((double)mob.Yaw, (double)mob.Pitch, (double)mob.LookControl.HeadYaw),
+            ["bodyYaw"] = mob.LookControl.BodyYaw,
+            ["onGround"] = mob.MovementFlags.HasFlag(MovementFlags.OnGround),
+            ["ai"] = mob.AiEnabled,
+            ["controller"] = mob.ControllingPassenger?.EntityId,
+            ["passengers"] = mob.Passengers.Count,
+            ["ambientTime"] = mob.AmbientSoundTime,
+            ["health"] = mob.Health,
+            ["playerHealth"] = player.Health,
+            ["arrows"] = 0,
+            ["meleePathDelay"] = null,
+            ["stillTimeout"] = null,
+            ["brain"] = mob.Brain is MobBrain brain ? ObserveBrain(brain, ids) : null
+        };
+    }
+
+    private static int Id(IEntity entity, Dictionary<IEntity, int> ids) =>
+        ids.TryGetValue(entity, out var id) ? id : entity.EntityId;
+
+    // Unregistered is null, registered and empty is "absent", and a value comes with its time to live (null when
+    // it never expires).
+    private static JsonNode? Memory(Mob mob, MemoryKey key, Dictionary<IEntity, int> ids)
+    {
+        var memories = mob.MemoryStore;
+        if (!memories.IsRegistered(key))
+            return null;
+
+        var value = memories.Peek(key);
+        if (value is null)
+            return JsonValue.Create("absent");
+
+        return new JsonObject
+        {
+            ["value"] = value is MemoryPath path ? PathMemory(path, mob.NavigationBackend.NextNodeIndex) : MemoryValue(value, ids),
+            ["ttl"] = memories.GetTimeToLive(key)
+        };
+    }
+
+    // Vanilla's MoveControl.Operation names for Obsidian's move control operations.
+    private static string OperationName(MoveControl.Operation operation) => operation switch
+    {
+        MoveControl.Operation.Wait => "WAIT",
+        MoveControl.Operation.MoveTo => "MOVE_TO",
+        MoveControl.Operation.Strafe => "STRAFE",
+        MoveControl.Operation.Jumping => "JUMPING",
+        _ => throw new InvalidDataException($"Unknown move control operation {operation}")
+    };
+
+    private static JsonArray Goals(GoalSelector selector) => new([.. selector.Entries
+        .Where(entry => entry.Running)
+        .Select(entry => (JsonNode)JsonValue.Create($"{entry.Priority}:{entry.Goal.GetType().Name}")!)]);
+
+    private static JsonObject Sound(string id, float volume, float pitch, long seed) => new()
+    {
+        ["id"] = id,
+        ["volume"] = volume,
+        ["pitch"] = pitch,
+        ["seed"] = seed
+    };
+
+    private static JsonArray Vector(VectorD position) => new(position.X, position.Y, position.Z);
+
+    private static JsonArray Draws(TickRandom random) =>
+        new([.. random.Draws.Select(draw => (JsonNode)new JsonArray(draw.Bits, draw.Value))]);
+
+    private static void Compare(JsonElement expected, JsonArray actual, string field, List<string> differences) =>
+        CompareNode(expected, actual, field, differences);
+
+    private static void CompareNode(JsonElement expected, JsonNode actual, string field, List<string> differences) =>
+        Compare(expected, JsonSerializer.SerializeToElement(actual), field, differences);
+
+    private static void Compare(JsonElement expected, JsonElement actual, string field, List<string> differences)
+    {
+        if (field.Contains(".pendingBlockEvents.", StringComparison.Ordinal)
+            && expected.ValueKind == JsonValueKind.Array && actual.ValueKind == JsonValueKind.Number)
+        {
+            if (expected.GetArrayLength() != actual.GetInt32())
+                differences.Add($"{field}: vanilla={expected.GetArrayLength()}, Obsidian={actual.GetInt32()} ({ExclusionPendingBlockEventKeys})");
+
+            return;
+        }
+
+        if (expected.ValueKind != actual.ValueKind)
+        {
+            differences.Add($"{field}: vanilla={Format(expected)}, Obsidian={Format(actual)}");
+            return;
+        }
+
+        if (expected.ValueKind == JsonValueKind.Object)
+        {
+            var originExclusion = field.Contains(".sounds[", StringComparison.Ordinal)
+                && expected.TryGetProperty("id", out var sound) && sound.GetString() == "minecraft:entity.copper_golem.hurt"
+                && expected.TryGetProperty("position", out _) && actual.TryGetProperty("entity", out _)
+                    ? ExclusionHurtSoundPacketOrigin : null;
+
+            foreach (var property in expected.EnumerateObject())
+            {
+                if (originExclusion is not null && property.Name == "position")
+                    continue;
+
+                if (!actual.TryGetProperty(property.Name, out var value))
+                {
+                    differences.Add($"{field}.{property.Name}: Obsidian doesn't observe it");
+                    continue;
+                }
+
+                Compare(property.Value, value, $"{field}.{property.Name}", differences);
+            }
+
+            // A field Obsidian observes and the capture doesn't hold was dropped from the capture.
+            foreach (var property in actual.EnumerateObject())
+            {
+                if (originExclusion is not null && property.Name == "entity")
+                    continue;
+
+                if (!expected.TryGetProperty(property.Name, out _))
+                    differences.Add($"{field}.{property.Name}: the capture doesn't record it");
+            }
+            return;
+        }
+
+        if (expected.ValueKind == JsonValueKind.Array)
+        {
+            var common = Math.Min(expected.GetArrayLength(), actual.GetArrayLength());
+            for (var index = 0; index < common; index++)
+            {
+                Compare(expected[index], actual[index], $"{field}[{index}]", differences);
+            }
+
+            // Whole unequal arrays, so missing draws, nodes and behaviours are all reviewable.
+            if (expected.GetArrayLength() != actual.GetArrayLength())
+                differences.Add($"{field}: vanilla={Format(expected)}, Obsidian={Format(actual)}");
+            return;
+        }
+
+        var equal = expected.ValueKind switch
+        {
+            JsonValueKind.Number => NumbersEqual(expected, actual),
+            JsonValueKind.String => expected.GetString() == actual.GetString(),
+            _ => expected.GetRawText() == actual.GetRawText(),
+        };
+        if (!equal)
+            differences.Add($"{field}: vanilla={Format(expected)}, Obsidian={Format(actual)}");
+    }
+
+    // Integers compare exactly; other numbers as doubles, which every float the rows hold converts to exactly.
+    private static bool NumbersEqual(JsonElement expected, JsonElement actual)
+    {
+        if (expected.TryGetInt64(out var expectedInteger) && actual.TryGetInt64(out var actualInteger))
+            return expectedInteger == actualInteger;
+
+        return expected.GetDouble() == actual.GetDouble();
+    }
+
+    private static string Format(JsonElement value) => JsonSerializer.Serialize(value);
+    private static VectorD ReadVector(JsonElement values) =>
+        new(values[0].GetDouble(), values[1].GetDouble(), values[2].GetDouble());
+
+    private static Vector ReadBlock(JsonElement values) =>
+        new(values[0].GetInt32(), values[1].GetInt32(), values[2].GetInt32());
+
+    private static JsonDocument ReadFixture([CallerFilePath] string source = "") =>
+        JsonDocument.Parse(File.ReadAllText(Path.Join(Path.GetDirectoryName(source), "Assets", "copper_golem_ticks.json")));
+
+    /// <summary>A Java-compatible random that records each draw's bits and value.</summary>
+    private sealed class TickRandom(long seed) : LegacyRandomSource(seed)
+    {
+        public List<(int Bits, int Value)> Draws { get; } = [];
+
+        public override int Next(int bits)
+        {
+            var value = base.Next(bits);
+            this.Draws.Add((bits, value));
+            return value;
+        }
+
+        public int Peek() => new LegacyRandomSource(this.State ^ 0x5DEECE66DL).NextInt();
+    }
+
+}

@@ -100,6 +100,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     }
     internal float RequiredPathLength { get; set; } = 16;
     internal float MaxVisitedNodesMultiplier { get; set; } = 1;
+    internal bool CanPathBelowSurface { get; set; }
     internal MobPath? CurrentPath => path;
     internal int NextNodeIndex => nextNode;
     internal Vector? TargetCell => targetCell;
@@ -278,8 +279,8 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
 
     /// <summary>
     /// Vanilla <c>GroundPathNavigation.createPath</c>'s target: none while its chunk isn't loaded, otherwise moved
-    /// onto the terrain surface by <see cref="SurfaceCell"/>. Every other navigation's <c>createPath</c> searches for
-    /// the target's own cell.
+    /// onto the terrain surface by <see cref="SurfaceCell"/> unless the mob is allowed to path below it.
+    /// Other navigation kinds search for the target's own cell.
     /// </summary>
     private Vector? NavigationTarget(VectorD to)
     {
@@ -291,7 +292,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         if (unloaded)
             return null;
 
-        return SurfaceCell(cell);
+        return CanPathBelowSurface ? cell : SurfaceCell(cell);
     }
 
     // Vanilla GroundPathNavigation.findSurfacePosition: an air target drops to the cell above the first block below

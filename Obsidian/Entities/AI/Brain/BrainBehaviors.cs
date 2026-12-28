@@ -56,6 +56,8 @@ internal abstract class TimedBehavior(
 {
     private long endTime;
 
+    internal long EndTime => this.endTime;
+
     public override IEnumerable<MemoryKey> Memories => conditions.Select(condition => condition.Key);
 
     public sealed override bool TryStart(in BrainContext context)

@@ -1,6 +1,7 @@
 using Obsidian.API.Containers;
 using Obsidian.API.BlockEntities;
 using Obsidian.Entities;
+using Obsidian.Entities.AI.Brain;
 using Obsidian.WorldData.Features;
 
 namespace Obsidian.WorldData;
@@ -24,6 +25,90 @@ public abstract partial class AbstractLevel
     private readonly Dictionary<Vector, int> trappedChestViewers = [];
 
     private long nextInactiveContainerLidCheck = long.MaxValue;
+    private readonly HashSet<int> golemChestTickTypes = [];
+    private readonly HashSet<Vector> golemChestTicks = [];
+    private readonly Dictionary<Vector, HashSet<CopperGolem>> golemChestOpeners = [];
+    private readonly Dictionary<Vector, bool> golemChestLids = [];
+
+    internal Action<Vector, IBlock>? GolemChestTicked { get; set; }
+
+    internal int ChestOpenerCount(Vector position) => this.openContainerLids.GetValueOrDefault(position).Count;
+
+    internal bool GolemChestLidOpen(Vector position) => this.golemChestLids.GetValueOrDefault(position);
+
+    internal void OpenChestForGolem(ContainerBlockEntity chest, CopperGolem golem)
+    {
+        var position = chest.BlockPosition;
+        if (chest.IsRemoved || this.GetLoadedBlock(position) is not IBlock block)
+            return;
+
+        if (!this.golemChestOpeners.TryGetValue(position, out var golems))
+            this.golemChestOpeners.Add(position, golems = []);
+
+        if (golems.Add(golem))
+            this.UpdateGolemChest(position, block, golem);
+    }
+
+    internal void CloseChestForGolem(ContainerBlockEntity chest, CopperGolem golem)
+    {
+        var position = chest.BlockPosition;
+        if (chest.IsRemoved || this.GetLoadedBlock(position) is not IBlock block)
+            return;
+
+        if (this.golemChestOpeners.TryGetValue(position, out var golems) && golems.Remove(golem))
+            this.UpdateGolemChest(position, block, golem);
+    }
+
+    private void UpdateGolemChest(Vector position, IBlock block, CopperGolem? actor)
+    {
+        var players = this.ViewerCount(position);
+        var golems = this.golemChestOpeners.GetValueOrDefault(position);
+        var count = players + (golems?.Count ?? 0);
+        var previous = this.ChestOpenerCount(position);
+        if ((previous > 0) != (count > 0))
+            this.ContainerOpenedOrClosed(position, block, count > 0, actor, vanillaRandom: true);
+
+        if (count > 0)
+        {
+            this.openContainerLids[position] = (block.RegistryId, count, long.MaxValue);
+            if (this.golemChestTickTypes.Add(block.RegistryId))
+                this.BlockUpdates.Ticks.Register(block.RegistryId, this.RecheckGolemChest);
+
+            if (this.golemChestTicks.Add(position))
+                this.ScheduleBlockTick(position, block, ContainerLidRecheckDelay);
+        }
+        else
+        {
+            this.openContainerLids.Remove(position);
+            this.golemChestOpeners.Remove(position);
+        }
+
+        this.QueueBlockEvent(position, block.RegistryId, 1, count, trigger: () =>
+        {
+            this.golemChestLids[position] = count > 0;
+            return ValueTask.FromResult(true);
+        });
+
+        if (block.RegistryId == BlockIds.TrappedChest)
+            this.SignalTrappedChestViewers(position, block, count);
+    }
+
+    private void RecheckGolemChest(Vector position, IBlock block)
+    {
+        if (!this.golemChestTicks.Remove(position))
+            return;
+
+        this.GolemChestTicked?.Invoke(position, block);
+        if (this.golemChestOpeners.TryGetValue(position, out var golems))
+        {
+            golems.RemoveWhere(golem => !golem.Alive || golem.IsRemoved || golem.Level != this
+                || golem.OpenedChest is not Vector opened
+                || opened != position && CopperTransportBehavior.ConnectedChest(this, block, position)?.BlockPosition != opened
+                || (golem.Position - ((VectorD)position + 0.5)).MagnitudeSquared() > 49);
+        }
+
+        this.UpdateGolemChest(position, block, null);
+    }
 
     internal long ContainerLidViewerScans { get; private set; }
 
@@ -199,6 +284,12 @@ public abstract partial class AbstractLevel
                 continue;
             }
 
+            if (this.golemChestTicks.Contains(position))
+            {
+                this.UpdateGolemChest(position, block, null);
+                continue;
+            }
+
             var count = counts.GetValueOrDefault(position);
             var previous = this.openContainerLids.GetValueOrDefault(position);
             var wasOpen = previous.Block == block.RegistryId && previous.Count > 0;
@@ -252,9 +343,9 @@ public abstract partial class AbstractLevel
     // Vanilla's ContainerOpenersCounter onOpen and onClose with their game events: the lid's sound, a barrel's open
     // state, and container_open from the first viewer or container_close from the final closing player. A periodic
     // recheck has no acting player and emits its close without a source.
-    private void ContainerOpenedOrClosed(Vector position, IBlock block, bool opening, IPlayer? viewer)
+    private void ContainerOpenedOrClosed(Vector position, IBlock block, bool opening, IEntity? viewer, bool vanillaRandom = false)
     {
-        this.PlayContainerLidSound(position, block, opening);
+        this.PlayContainerLidSound(position, block, opening, vanillaRandom);
 
         if (block.RegistryId == BlockIds.Barrel)
         {
@@ -341,7 +432,7 @@ public abstract partial class AbstractLevel
         return "copper_chest";
     }
 
-    private void PlayContainerLidSound(Vector position, IBlock block, bool opening)
+    private void PlayContainerLidSound(Vector position, IBlock block, bool opening, bool vanillaRandom)
     {
         // Vanilla plays one sound for a double chest, from the right half at the joined lid's center.
         if (block.GetProperty("type") == "left")
@@ -367,14 +458,28 @@ public abstract partial class AbstractLevel
             center += (VectorD)facing.CounterClockWise().ToVector() * 0.5;
         }
 
+        float draw;
+        if (vanillaRandom)
+        {
+            var random = this.GrowthRandom;
+            lock (random)
+            {
+                draw = random.NextFloat();
+            }
+        }
+        else
+        {
+            draw = Globals.Random.NextSingle();
+        }
+
         this.PacketBroadcaster.BroadcastToLevelInRange(this, center, new Net.Packets.Play.Clientbound.SoundPacket
         {
             SoundLocation = $"minecraft:block.{sound}.{action}",
             SoundPosition = new SoundPosition(center.X, center.Y, center.Z),
             Category = SoundCategory.Blocks,
             Volume = 0.5f,
-            Pitch = Globals.Random.NextSingle() * 0.1f + 0.9f,
-            Seed = Globals.Random.NextInt64()
+            Pitch = draw * 0.1f + 0.9f,
+            Seed = vanillaRandom ? this.NextSoundSeed() : Globals.Random.NextInt64()
         });
     }
 }
