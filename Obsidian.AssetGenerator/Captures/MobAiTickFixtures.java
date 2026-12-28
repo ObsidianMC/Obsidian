@@ -2337,14 +2337,8 @@ public final class MobAiTickFixtures {
         private static boolean actOnFrog(ServerLevel level, Frog frog, java.util.List<Mob> actors,
             java.util.List<ServerPlayer> players, JsonObject action) {
             switch (action.get("kind").getAsString()) {
-                case "actor_place" -> {
-                    var actor = actors.get(action.get("actor").getAsInt());
-                    var at = action.getAsJsonArray("position");
-                    actor.setPos(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble());
-                    if (action.has("resetMotion") && action.get("resetMotion").getAsBoolean()) {
-                        actor.setDeltaMovement(Vec3.ZERO);
-                    }
-                }
+                case "actor_place" -> moveFrogCaptureEntity(actors.get(action.get("actor").getAsInt()), action);
+                case "frog_place" -> moveFrogCaptureEntity(frog, action);
                 case "frog_cooldown" -> actOnFrogCooldown(frog, action);
                 case "set_block" -> setBlock(level, action);
                 case "frog_feed" -> {
@@ -2358,6 +2352,14 @@ public final class MobAiTickFixtures {
                 }
             }
             return true;
+        }
+
+        private static void moveFrogCaptureEntity(Mob mob, JsonObject action) {
+            var at = action.getAsJsonArray("position");
+            mob.setPos(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble());
+            if (action.has("resetMotion") && action.get("resetMotion").getAsBoolean()) {
+                mob.setDeltaMovement(Vec3.ZERO);
+            }
         }
 
         private static void actOnFrogCooldown(Frog frog, JsonObject action) {
