@@ -384,6 +384,17 @@ public sealed partial class CopperGolem : PathfinderMob
         }
 
         base.ReadNbt(tag);
+
+        // Old Obsidian pickups used the default chance. The current save also writes vanilla equipment for an
+        // occupied hand. Vanilla's TransportItemsBetweenContainers.pickUpItems guarantees the carried stack.
+        if (tag.TryGetTag<NbtList>("ObsidianEquipment", out _)
+            && !tag.HasTag("equipment")
+            && !tag.HasTag("drop_chances")
+            && Carried is { IsAir: false, Count: > 0 }
+            && GetEquipmentDropChance(EquipmentSlot.MainHand) == 0.085f)
+        {
+            GuaranteeDrop(EquipmentSlot.MainHand);
+        }
     }
 
     protected override void WriteAdditionalSave(INbtWriter writer)
