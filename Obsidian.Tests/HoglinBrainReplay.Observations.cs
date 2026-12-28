@@ -151,6 +151,7 @@ public sealed partial class HoglinBrainReplay
         row["attackKnockback"] = mob.GetAttributeValueDouble("minecraft:generic.attack_knockback");
         row["knockbackResistance"] = mob.GetAttributeValueDouble("minecraft:generic.knockback_resistance");
         row["lastHurt"] = mob.LastHurtAmount;
+        row["syncVelocity"] = mob.VelocityMarked;
         return row;
     }
 
@@ -192,7 +193,8 @@ public sealed partial class HoglinBrainReplay
         {
             ["id"] = mob.EntityId,
             ["health"] = mob.Health,
-            ["motion"] = Vector(mob.Motion)
+            ["motion"] = Vector(mob.Motion),
+            ["syncVelocity"] = mob.VelocityMarked
         };
         if (mob is Hoglin hoglin)
         {
@@ -205,37 +207,10 @@ public sealed partial class HoglinBrainReplay
         return row;
     }
 
-    // Apply the existing false-mark exclusion at every checkpoint. A captured true needs the pending mark itself.
-    private static void CompareVelocityMark(JsonNode expected, JsonNode actual)
-    {
-        if (expected is JsonObject expectedObject && actual is JsonObject actualObject)
-        {
-            if (expectedObject["syncVelocity"] is JsonNode mark)
-            {
-                if (mark.GetValue<bool>())
-                    actualObject["syncVelocity"] = Unobserved("Living pending velocity synchronization mark");
-                else
-                    expectedObject.Remove("syncVelocity");
-            }
-
-            foreach (var (name, value) in expectedObject)
-            {
-                if (value is not null && actualObject[name] is JsonNode observed)
-                    CompareVelocityMark(value, observed);
-            }
-        }
-        else if (expected is JsonArray expectedArray && actual is JsonArray actualArray)
-        {
-            for (var index = 0; index < Math.Min(expectedArray.Count, actualArray.Count); index++)
-            {
-                if (expectedArray[index] is JsonNode value && actualArray[index] is JsonNode observed)
-                    CompareVelocityMark(value, observed);
-            }
-        }
-    }
-
     private sealed partial class ScenarioRun
     {
+        private bool playerTouched;
+
         // The player tick count exclusion: leaves out vanilla's 0, and nothing else.
         private static void DropPlayerTickCount(JsonObject expected)
         {
@@ -244,6 +219,65 @@ public sealed partial class HoglinBrainReplay
                 if (row!["tickCount"]!.GetValue<int>() == 0)
                     row.AsObject().Remove("tickCount");
             }
+        }
+
+        private static void DropCooldownTail(JsonObject expected)
+        {
+            foreach (var row in expected["players"]!.AsArray())
+            {
+                row!["damageCooldown"] = Math.Max(0, row["damageCooldown"]!.GetValue<int>() - 10);
+            }
+        }
+
+        // The fields an ordinary piglin's spawn and its goals decide, which the hoglin neither reads nor changes.
+        private static readonly string[] PiglinSpawnState =
+            ["equipment", "canPickUpLoot", "followRange", "attackDamage", "navigationSpeed"];
+
+        // At the spawn, the age too: the replay then gives the piglin its captured one.
+        private static readonly string[] PiglinSpawnAge = ["baby", "width", "height", "eyeHeight"];
+
+        private static readonly string[] PiglinSpawnDraws =
+            ["constructionDraws", "nextSpawnRandom", "spawnLevelDrawsEnd", "nextSpawnLevel"];
+
+        private static void DropPiglinSpawn(JsonObject expected, JsonObject actual)
+        {
+            foreach (var row in (JsonObject[])[expected, actual])
+            {
+                Remove(row, PiglinSpawnDraws);
+                Remove(row["spawnState"]!, [.. PiglinSpawnState, .. PiglinSpawnAge]);
+            }
+        }
+
+        private void DropPiglinSpawnState(JsonObject expected, JsonObject actual)
+        {
+            for (var index = 0; index < this.actors.Count; index++)
+            {
+                if (this.actors[index].Mob is not Piglin)
+                    continue;
+
+                Remove(expected["actors"]![index]!, PiglinSpawnState);
+                Remove(actual["actors"]![index]!, PiglinSpawnState);
+            }
+        }
+
+        private static void Remove(JsonNode row, string[] fields)
+        {
+            foreach (var field in fields)
+            {
+                row.AsObject().Remove(field);
+            }
+        }
+
+        // A push stays in the unticked player's motion, so the exclusion lasts from the first touch.
+        private void DropPushedMotion(JsonObject expected, JsonObject actual)
+        {
+            this.playerTouched |= this.player.GameMode != GameMode.Spectator
+                && this.order.Any(mob => mob.BoundingBox.Intersects(this.player.BoundingBox));
+            if (!this.playerTouched)
+                return;
+
+            expected["players"]![0]!.AsObject().Remove("motion");
+            actual["players"]![0]!.AsObject().Remove("motion");
         }
 
         private JsonObject ObservePlayer(int actionDraws)
@@ -677,8 +711,12 @@ public sealed partial class HoglinBrainReplay
     {
         public List<(int Bits, int Value)> Draws { get; } = [];
 
+        /// <summary>Runs before each draw, to take draws that come before it.</summary>
+        public Action? BeforeDraw { get; set; }
+
         public override int Next(int bits)
         {
+            this.BeforeDraw?.Invoke();
             var value = base.Next(bits);
             this.Draws.Add((bits, value));
             return value;

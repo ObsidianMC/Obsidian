@@ -370,6 +370,7 @@ public partial class Mob : IMob
     private readonly Dictionary<int, bool> visibility = [];
     private float lastDamage;
     private long lastDamageTick = -100;
+    private long hurtTimeTick = -100;
 
     /// <summary>Vanilla's <c>lastHurt</c>: the amount of the last hit that counted, before armor.</summary>
     internal float LastHurtAmount => lastDamage;
@@ -379,7 +380,7 @@ public partial class Mob : IMob
 
     /// <summary>Vanilla's <c>hurtTime</c>: 10 at the hit that starts the cooldown, then down by one a tick.</summary>
     internal int HurtTime => (int)Math.Clamp(
-        Math.Max(10 - (AiTick - lastDamageTick), inheritedHurtTime - AiTick),
+        Math.Max(10 - (AiTick - hurtTimeTick), inheritedHurtTime - AiTick),
         0,
         10);
 
@@ -2079,7 +2080,10 @@ public partial class Mob : IMob
             AbsorptionHealth -= absorbed;
             lastDamage = incoming;
             if (!recentlyHurt)
+            {
                 lastDamageTick = AiTick;
+                hurtTimeTick = AiTick;
+            }
             amount = taken - absorbed;
             return amount;
         }
@@ -2098,6 +2102,11 @@ public partial class Mob : IMob
         {
             Motion = motion;
         }
+
+        // Vanilla's hurtServer marks the velocity for a hit that isn't cut short by the cooldown, knockback or not,
+        // except a drowning one (the damage type tag no_impact).
+        if (!recentlyHurt && damageType != "minecraft:drown")
+            VelocityMarked = true;
 
         AcceptedDamageCount++;
         if (hit?.Result is HitResult result)
@@ -2266,5 +2275,21 @@ public partial class Mob : IMob
             if (key != VanillaMemories.AttackTarget)
                 MemoryStore.Erase(key);
         }
+    }
+
+    /// <summary>
+    /// Vanilla's <c>syncVelocity</c>: a hit or a throw changed the mob's velocity. Vanilla's entity tracker clears it as
+    /// it sends the velocity; Obsidian has no such step, so nothing here clears it and no packet depends on it.
+    /// </summary>
+    internal bool VelocityMarked { get; set; }
+
+    /// <summary>
+    /// Sets where the mob is in its hurt cooldown: <see cref="HurtCooldown"/>, and the <see cref="LastHurtAmount"/> a
+    /// further hit in it must exceed.
+    /// </summary>
+    internal void SetHurtCooldown(int ticks, float lastHurt)
+    {
+        lastDamageTick = AiTick - (20 - ticks);
+        lastDamage = lastHurt;
     }
 }

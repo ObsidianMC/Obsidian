@@ -78,6 +78,15 @@ public class Animal : AgeableMob
             return false;
         }
 
+        return await FeedInReachAsync(player, hand);
+    }
+
+    /// <summary>
+    /// <see cref="FeedAsync(IPlayer, InteractionHand)"/> by default, once the player may reach the animal: vanilla's
+    /// <c>Animal.mobInteract</c>, which leaves the reach to the click that calls it.
+    /// </summary>
+    internal async ValueTask<bool> FeedInReachAsync(IPlayer player, InteractionHand hand)
+    {
         var slot = hand == InteractionHand.OffHand ? 45 : player.CurrentHeldItemSlot;
         var item = player.Inventory.GetItem(slot);
         // Vanilla's Animal.mobInteract: a baby whose age a golden dandelion locked doesn't eat.

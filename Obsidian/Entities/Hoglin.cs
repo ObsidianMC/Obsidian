@@ -160,6 +160,18 @@ public sealed partial class Hoglin : FarmAnimal
         }
     }
 
+    // Vanilla's Animal.actuallyHurt: a hit ends its love.
+    private protected override void OnActuallyHurt(IEntity? attacker, string damageType) => LoveTicks = 0;
+
+    // Vanilla's Hoglin.hurtServer: once a hit from a living attacker lands, its brain reacts, dying or not.
+    protected override ValueTask OnHurtAsync(IEntity source)
+    {
+        if (Brain is null || RecentDamageSource?.Attacker is not ILiving attacker)
+            return default;
+
+        return HoglinAi.ReactToHitAsync(this, attacker);
+    }
+
     // The attack of a melee goal a plugin gave it.
     protected internal override ValueTask PerformMeleeAttackAsync(IEntity target)
     {
@@ -167,16 +179,22 @@ public sealed partial class Hoglin : FarmAnimal
         return HoglinAttack.PerformAsync(this, target, IsBaby);
     }
 
-    // Vanilla's Hoglin.doHurtTarget: the attack event and sound, then HoglinBase.hurtAndThrowTarget, the zoglin's too.
-    internal override ValueTask PerformBrainMeleeAttackAsync(IEntity target)
+    // Vanilla's Hoglin.doHurtTarget: the attack event and sound, then the herd is called to fight or flee, whether or
+    // not the hit will land, then HoglinBase.hurtAndThrowTarget, the zoglin's too.
+    internal override async ValueTask PerformBrainMeleeAttackAsync(IEntity target)
     {
         if (target is not ILiving living)
-            return default;
+            return;
 
+        var level = Level;
         AttackAnimationTicks = AttackAnimationLength;
         SendEntityEvent(4);
         PlayMobSound("attack");
-        return ZoglinAttack.HurtAndThrowAsync(this, living, IsBaby);
+        await HoglinAi.CallHerdAsync(this, living);
+
+        // A plugin's handler of the herd's target changes may have taken the hoglin out of its level or of its AI.
+        if (CanGoOnIn(level))
+            await ZoglinAttack.HurtAndThrowAsync(this, living, IsBaby);
     }
 
     protected override ValueTask OnDeathAsync(IEntity source)
