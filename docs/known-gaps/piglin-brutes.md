@@ -9,8 +9,8 @@ the choice of target with its melee, two chases through doors, retaliation with 
 
 ## What differs from vanilla
 
-- **Telling piglins.** A brute that's hit gets angry at its attacker and tells the brutes near it. Vanilla's tells the
-  adult piglins near it too, but Obsidian's piglins still run on goals and have no memory for it.
+- **Telling piglins.** A brute that's hit gets angry at its attacker and tells the brutes near it. Vanilla's brute tells
+  the adult piglins near it too, but Obsidian's piglins still run on goals and have no memory for it.
 - **Fire.** Vanilla's piglins never path through fire and avoid the blocks beside it more than other mobs do
   (path costs of -1 and 16). The brute keeps the default costs.
 - **Despawning.** Every brute is persistent from its spawn. Vanilla's may despawn far from players unless something else

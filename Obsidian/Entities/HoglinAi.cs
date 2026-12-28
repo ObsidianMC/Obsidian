@@ -124,7 +124,8 @@ internal static class HoglinAi
         await FleeFromAsync(hoglin, target);
         foreach (var other in HerdOf(hoglin))
         {
-            await FleeFromNearestAsync(other, target);
+            if (IsInHerd(hoglin, other))
+                await FleeFromNearestAsync(other, target);
         }
     }
 
@@ -153,7 +154,7 @@ internal static class HoglinAi
     {
         foreach (var other in HerdOf(hoglin))
         {
-            if (!other.MemoryStore.Has(VanillaMemories.Pacified))
+            if (IsInHerd(hoglin, other) && !other.MemoryStore.Has(VanillaMemories.Pacified))
                 await AttackAsync(other, NearerOf(other, other.Target, target), TargetReason.AlertedByAlly);
         }
     }
@@ -204,8 +205,11 @@ internal static class HoglinAi
         if (!hoglin.MemoryStore.TryGet(VanillaMemories.NearestVisibleAdultHoglins, out var seen))
             return [];
 
-        return [.. seen!.OfType<Hoglin>().Where(other => !other.IsRemoved && other.Level == hoglin.Level)];
+        return [.. seen!.OfType<Hoglin>().Where(other => IsInHerd(hoglin, other))];
     }
+
+    // Asked again before each call: the handler of an earlier hoglin's target change may have removed this one.
+    private static bool IsInHerd(Hoglin hoglin, Hoglin other) => !other.IsRemoved && other.Level == hoglin.Level;
 
     // Vanilla's BehaviorUtils.getNearestTarget: the current one only when it's strictly nearer.
     private static ILiving NearerOf(Hoglin hoglin, ILiving? current, ILiving candidate)
