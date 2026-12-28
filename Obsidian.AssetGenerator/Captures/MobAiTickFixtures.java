@@ -44,9 +44,11 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.entity.animal.frog.Frog;
+import net.minecraft.world.entity.animal.frog.ShootTongue;
 import net.minecraft.world.entity.animal.goat.Goat;
 import net.minecraft.world.entity.animal.happyghast.HappyGhast;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.cubemob.AbstractCubeMob;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
@@ -1197,6 +1199,7 @@ public final class MobAiTickFixtures {
 
             var random = new TickRandom(input.get("seed").getAsLong());
             var mob = create(level, input.get("mob").getAsString(), root.get("entityId").getAsInt(), random);
+            var frogScenario = mob instanceof Frog;
             if (mob instanceof Frog frog) {
                 input.add("constructedFrog", observeFrog(frog));
             }
@@ -1223,6 +1226,7 @@ public final class MobAiTickFixtures {
             // Actors are built and finalized after the observed mob, so their spawn draws follow its own.
             var actors = new ArrayList<Mob>();
             var actorRandoms = new ArrayList<TickRandom>();
+            var frogActorSpawns = new JsonArray();
             if (input.has("actors")) {
                 for (var entry : input.getAsJsonArray("actors")) {
                     var spec = entry.getAsJsonObject();
@@ -1233,10 +1237,19 @@ public final class MobAiTickFixtures {
                     if (spec.has("noAi") && spec.get("noAi").getAsBoolean()) {
                         actor.setNoAi(true);
                     }
+                    if (frogScenario && spec.has("size") && actor instanceof AbstractCubeMob cube) {
+                        cube.setSize(spec.get("size").getAsInt(), true);
+                    }
                     seedGates(actor, spec.get("gateSeed").getAsLong());
                     actors.add(actor);
                     actorRandoms.add(actorRandom);
+                    if (frogScenario) {
+                        frogActorSpawns.add(observeFrogActor(actor, actorRandom));
+                    }
                 }
+            }
+            if (frogScenario) {
+                input.add("spawnActors", frogActorSpawns);
             }
             input.add("spawnDraws", levelRandom.draws);
 
@@ -1299,6 +1312,11 @@ public final class MobAiTickFixtures {
                 for (var gate : gates) {
                     gate.draws = new JsonArray();
                 }
+                if (frogScenario) {
+                    for (var actorRandom : actorRandoms) {
+                        actorRandom.draws = new JsonArray();
+                    }
+                }
                 if (shuffle != null) {
                     shuffle.draws = new JsonArray();
                 }
@@ -1346,6 +1364,8 @@ public final class MobAiTickFixtures {
                         actOnGoatCooldown(goat, action);
                     } else if (kind.equals("set_block") && mob instanceof Goat) {
                         setBlock(level, action);
+                    } else if (frogScenario && actOnFrog(level, (Frog)mob, actors, players, action)) {
+                        continue;
                     } else if (actOnNautilus(level, mob, actors, players, action)) {
                         continue;
                     } else if (!actOnPlayer(players, action)) {
@@ -1360,6 +1380,7 @@ public final class MobAiTickFixtures {
                 var born = new JsonArray();
                 var goatBirths = new JsonArray();
                 var hornDrops = new JsonArray();
+                var frogDrops = new JsonArray();
                 for (var entity : level.getAllEntities()) {
                     if (entity instanceof Mob child && !known.contains(child)) {
                         var childRandom = new TickRandom(input.get("childSeed").getAsLong());
@@ -1380,6 +1401,8 @@ public final class MobAiTickFixtures {
                     } else if (goatDetails && entity instanceof ItemEntity item
                         && item.getItem().is(Items.GOAT_HORN) && known.add(item)) {
                         hornDrops.add(observeHorn(item));
+                    } else if (frogScenario && entity instanceof ItemEntity item && known.add(item)) {
+                        frogDrops.add(observeFrogDrop(item));
                     }
                 }
 
@@ -1412,7 +1435,22 @@ public final class MobAiTickFixtures {
                     row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), OBSERVED));
                     row.add("camel", observeCamel(mob));
                 }
-                row.add("actors", observeActors(actors, actorRandoms, goatDetails));
+                if (frogScenario) {
+                    var actorRows = new JsonArray();
+                    for (int index = 0; index < actors.size(); index++) {
+                        actorRows.add(observeFrogActor(actors.get(index), actorRandoms.get(index)));
+                    }
+                    row.add("actors", actorRows);
+                    var playerRows = new JsonArray();
+                    for (var target : players) {
+                        playerRows.add(observeFrogPlayer(target));
+                    }
+                    row.add("players", playerRows);
+                    row.add("drops", frogDrops);
+                    row.add("broadcastOrder", listener.order);
+                } else {
+                    row.add("actors", observeActors(actors, actorRandoms, goatDetails));
+                }
                 row.addProperty("tick", tick);
                 row.add("randomDraws", random.draws);
                 row.addProperty("actionDraws", actionDraws);
@@ -2172,6 +2210,72 @@ public final class MobAiTickFixtures {
             return row;
         }
 
+        private static boolean actOnFrog(ServerLevel level, Frog frog, java.util.List<Mob> actors,
+            java.util.List<ServerPlayer> players, JsonObject action) {
+            if (!action.get("kind").getAsString().equals("actor_place")) {
+                return false;
+            }
+            var actor = actors.get(action.get("actor").getAsInt());
+            var at = action.getAsJsonArray("position");
+            actor.setPos(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble());
+            if (action.has("resetMotion") && action.get("resetMotion").getAsBoolean()) {
+                actor.setDeltaMovement(Vec3.ZERO);
+            }
+            return true;
+        }
+
+        private static JsonObject observeFrogEntity(LivingEntity entity) {
+            var row = new JsonObject();
+            row.addProperty("id", entity.getId());
+            row.addProperty("uuid", entity.getUUID().toString());
+            row.addProperty("type", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
+            row.addProperty("alive", entity.isAlive());
+            row.addProperty("removed", entity.isRemoved());
+            row.addProperty("pose", entity.getPose().name());
+            row.addProperty("width", entity.getBbWidth());
+            row.addProperty("height", entity.getBbHeight());
+            row.addProperty("health", entity.getHealth());
+            row.add("position", BrainMobTicks.value(entity.position()));
+            row.add("motion", BrainMobTicks.value(entity.getDeltaMovement()));
+            return row;
+        }
+
+        private static JsonObject observeFrogActor(Mob actor, TickRandom random) {
+            var row = observeFrogEntity(actor);
+            row.add("randomDraws", random.draws);
+            row.addProperty("nextRandom", random.peek());
+            if (actor instanceof AbstractCubeMob cube) {
+                row.addProperty("size", cube.getSize());
+            }
+            if (actor instanceof Frog frog) {
+                row.add("frog", observeFrog(frog));
+                row.add("brain", observeFrogBrain(frog));
+            }
+            return row;
+        }
+
+        private static JsonObject observeFrogPlayer(ServerPlayer player) {
+            var row = observeFrogEntity(player);
+            row.addProperty("gameMode", player.gameMode.getGameModeForPlayer().getName());
+            row.add("mainHand", observeFrogStack(player.getMainHandItem()));
+            row.add("offHand", observeFrogStack(player.getOffhandItem()));
+            return row;
+        }
+
+        private static JsonObject observeFrogDrop(ItemEntity item) {
+            var row = observeFrogStack(item.getItem());
+            row.addProperty("id", item.getId());
+            row.add("position", BrainMobTicks.value(item.position()));
+            return row;
+        }
+
+        private static JsonObject observeFrogStack(ItemStack stack) {
+            var row = new JsonObject();
+            row.addProperty("item", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+            row.addProperty("count", stack.getCount());
+            return row;
+        }
+
         private static JsonObject observeFrog(Frog frog) {
             var row = new JsonObject();
             row.addProperty("id", frog.getId());
@@ -2222,6 +2326,15 @@ public final class MobAiTickFixtures {
                 state.add("target", vector(target.getX(), target.getY(), target.getZ()));
                 row.add("pathState", state);
             });
+            for (var behavior : brain.getRunningBehaviors()) {
+                if (behavior instanceof ShootTongue tongue) {
+                    var state = new JsonObject();
+                    state.addProperty("state", get(tongue, "state").toString());
+                    state.addProperty("pathCounter", (Number)get(tongue, "calculatePathCounter"));
+                    state.addProperty("eatTimer", (Number)get(tongue, "eatAnimationTimer"));
+                    row.add("tongue", state);
+                }
+            }
             return row;
         }
 
