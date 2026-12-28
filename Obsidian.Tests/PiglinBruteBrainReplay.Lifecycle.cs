@@ -58,6 +58,8 @@ public sealed partial class PiglinBruteBrainReplay
             CompareReloadTag(expected, actual, "loaded", TypedNbt(loadedBrain));
             CompareReloadTag(expected, actual, "savedState", SavedSpeciesState(saved));
             CompareReloadTag(expected, actual, "loadedState", SavedSpeciesState(loaded));
+            MatchEquipmentFormat(actual["savedState"]!);
+            MatchEquipmentFormat(actual["loadedState"]!);
         }
 
         private static INbtTag? BrainTag(NbtCompound saved) => saved.HasTag("Brain") ? saved["Brain"] : null;
@@ -100,7 +102,7 @@ public sealed partial class PiglinBruteBrainReplay
                     this.ObserveConversion(row, replacement, seed.GetInt64(), actorActionDraws);
                 }
 
-                born.Add(this.CaptureId(mob.EntityId));
+                born.Add(mob.EntityId);
             }
 
             return born;
@@ -112,6 +114,7 @@ public sealed partial class PiglinBruteBrainReplay
             // The capture allocates an ID for each initial participant, even when it overrides it for the trace.
             var initialParticipants = 1 + this.actors.Count + this.players.Count;
             this.successorId = root.GetProperty("entityCounter").GetInt32() + initialParticipants + 1;
+            this.GiveCapturedId(replacement);
             var random = new TickRandom(seed);
             Assert.IsType<MobRandom>(replacement.Random).UseSource(random);
             var gates = SeedGates(replacement, input.GetProperty("childGateSeed").GetInt64());
@@ -133,30 +136,16 @@ public sealed partial class PiglinBruteBrainReplay
             actionDraws.Add(0);
         }
 
-        private int CaptureId(int id) => this.successor?.EntityId == id ? this.successorId : id;
-
-        private void NormalizeSuccessorEvents(JsonObject row)
+        // A mob chooses its goals on every other tick, by its entity id's parity. Obsidian's id comes from a counter
+        // other tests share, so the successor takes the captured one before its first tick.
+        private void GiveCapturedId(ZombifiedPiglin replacement)
         {
-            if (this.successor is null)
-                return;
-
-            foreach (var origin in row["soundOrigins"]!.AsArray())
-            {
-                if (origin!["entity"] is JsonValue id)
-                    origin["entity"] = this.CaptureId(id.GetValue<int>());
-            }
-
-            foreach (var sent in row["events"]!.AsArray())
-            {
-                sent![0] = this.CaptureId(sent[0]!.GetValue<int>());
-            }
+            Assert.True(this.world.RemoveEntity(replacement, transferring: true));
+            replacement.EntityId = this.successorId;
+            Assert.True(this.world.TryAddEntity(replacement));
         }
 
-        private void NormalizeSuccessorState(JsonObject row)
-        {
-            row["id"] = this.successorId;
-            row["uuid"] = $"conversion:{this.successorId}";
-        }
+        private void NormalizeSuccessorState(JsonObject row) => row["uuid"] = $"conversion:{this.successorId}";
 
         private static void AddSuccessorState(JsonObject row, ZombifiedPiglin successor)
         {

@@ -116,7 +116,13 @@ public sealed partial class PiglinBruteBrainReplay
             }
         }
 
-        private static string Category(SoundCategory category) =>
-            category == SoundCategory.Blocks ? "block" : category.ToString().ToLowerInvariant();
+        // Vanilla's SoundSource names, which are singular where Obsidian's enum isn't. The packet holds the number.
+        private static string Category(SoundCategory category) => category switch
+        {
+            SoundCategory.Blocks => "block",
+            SoundCategory.Players => "player",
+            SoundCategory.Records => "record",
+            _ => category.ToString().ToLowerInvariant()
+        };
     }
 }

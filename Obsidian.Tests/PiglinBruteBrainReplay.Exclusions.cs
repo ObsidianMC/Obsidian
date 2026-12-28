@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Obsidian.API;
+using Obsidian.API.Inventory;
 using Obsidian.Entities;
+using Obsidian.Nbt;
 
 namespace Obsidian.Tests;
 
@@ -32,6 +34,56 @@ public sealed partial class PiglinBruteBrainReplay
 
     // Vanilla plays a mob's death sound before it sends the death event; Obsidian sends them the other way around.
     private static readonly Exclusion DeathOrder = new("whether a mob's death sound or event goes first", GapPage);
+
+    // Obsidian saves a mob's equipment under a key and in a form of its own; the replay compares the stacks it holds.
+    private static readonly Exclusion EquipmentSaveFormat =
+        new("the key and form equipment is saved in, not its stacks and drop chances", GapPage);
+
+    // Vanilla moves a converted mob once more after it's discarded; Obsidian ends its tick there.
+    private static readonly Exclusion DiscardedLastMove =
+        new("the move a converted brute makes after it's discarded", GapPage);
+
+    // A slot's drop chance, which vanilla saves only when it isn't this.
+    private const float DefaultDropChance = 0.085f;
+
+    // Rewrites Obsidian's saved equipment list as vanilla's: the stacks by slot, and the drop chances that aren't the
+    // default. A stack's components, which Obsidian saves as bytes, aren't read.
+    private static void MatchEquipmentFormat(JsonNode state)
+    {
+        var tags = state["value"]!.AsObject();
+        if (tags["ObsidianEquipment"] is not JsonNode saved)
+            return;
+
+        var stacks = new JsonObject();
+        var dropChances = new JsonObject();
+        foreach (var entry in saved["value"]!.AsArray())
+        {
+            var item = entry!["value"]!;
+            var slot = (EquipmentSlot)item["slot"]!["value"]!.GetValue<int>();
+            var name = slot.ToString().ToLowerInvariant();
+            var stack = new JsonObject
+            {
+                ["id"] = item["id"]!.DeepClone(),
+                ["count"] = item["count"]!.DeepClone()
+            };
+            stacks[name] = Compound(stack);
+
+            var dropChance = item["drop_chance"]!;
+            if (dropChance["value"]!.GetValue<float>() != DefaultDropChance)
+                dropChances[name] = dropChance.DeepClone();
+        }
+
+        tags.Remove("ObsidianEquipment");
+        tags["equipment"] = Compound(stacks);
+        if (dropChances.Count > 0)
+            tags["drop_chances"] = Compound(dropChances);
+    }
+
+    private static JsonObject Compound(JsonObject tags) => new()
+    {
+        ["type"] = nameof(NbtTagType.Compound),
+        ["value"] = tags
+    };
 
     private static void DropUnusedNavigationSpeed(JsonNode expected, JsonNode actual, Mob mob)
     {
@@ -96,6 +148,10 @@ public sealed partial class PiglinBruteBrainReplay
     {
         private readonly HashSet<int> touchedPlayers = [];
 
+        // The capture's rows of the successor as it's born and of the discarded brute after its last move.
+        private JsonNode? birth;
+        private JsonNode? lastMove;
+
         private void ApplyExclusions(JsonObject expected, JsonObject actual)
         {
             DropPlayerTickCount(expected);
@@ -103,6 +159,14 @@ public sealed partial class PiglinBruteBrainReplay
             MatchSoundAddresses(expected, actual, this.order);
             MatchDeathOrder(actual);
             this.DropPushedMotion(expected, actual);
+            this.DropDiscardedLastMove(expected, actual);
+            if (this.successor is not null
+                && expected["conversion"]?["state"] is JsonNode born
+                && actual["conversion"]?["state"] is JsonNode bornHere)
+            {
+                DropUnusedNavigationSpeed(born, bornHere, this.successor);
+            }
+
             var recordedActors = expected["actors"]!.AsArray();
             var count = Math.Min(recordedActors.Count, this.actors.Count);
             for (var index = 0; index < count; index++)
@@ -111,6 +175,42 @@ public sealed partial class PiglinBruteBrainReplay
                 DropUnusedNavigationSpeed(recorded, actual["actors"]![index]!, this.actors[index].Mob);
             }
         }
+
+        // Leaves out the discarded brute's position and motion while vanilla's stays where one more move took it and
+        // Obsidian's where its successor was born.
+        private void DropDiscardedLastMove(JsonObject expected, JsonObject actual)
+        {
+            if (!this.brute.IsRemoved || this.successor is null)
+                return;
+
+            if (expected["conversion"]?["state"] is JsonNode born)
+            {
+                this.birth = born.DeepClone();
+                this.lastMove = expected["brute"]!.DeepClone();
+            }
+
+            var isLastMove = this.birth is not null
+                && this.lastMove is not null
+                && MovesAlike(expected, this.lastMove)
+                && MovesAlike(expected["brute"]!, this.lastMove)
+                && MovesAlike(actual, this.birth)
+                && MovesAlike(actual["brute"]!, this.birth);
+            if (!isLastMove)
+                return;
+
+            foreach (var row in new[] { expected, expected["brute"], actual, actual["brute"] })
+            {
+                row!.AsObject().Remove("position");
+                row.AsObject().Remove("motion");
+            }
+        }
+
+        private static bool MovesAlike(JsonNode row, JsonNode other) =>
+            Numbers(row["position"]!).SequenceEqual(Numbers(other["position"]!))
+            && Numbers(row["motion"]!).SequenceEqual(Numbers(other["motion"]!));
+
+        private static IEnumerable<double> Numbers(JsonNode vector) =>
+            vector.AsArray().Select(value => value!.GetValue<double>());
 
         // A push stays in the unticked player's motion, so the exclusion lasts from the first touch.
         private void DropPushedMotion(JsonObject expected, JsonObject actual)

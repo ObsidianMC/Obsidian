@@ -123,6 +123,8 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
         PlayerPush,
         DeathOrder,
         UnusedNavigationSpeed,
+        EquipmentSaveFormat,
+        DiscardedLastMove,
     ];
 
     [Fact]
@@ -482,7 +484,6 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             this.AddEvents(actual);
 
             this.ApplyExclusions(expected, actual);
-            this.NormalizeSuccessorEvents(actual);
             this.Report.Compare($"tick {tick}", expected, actual, string.Empty);
         }
 

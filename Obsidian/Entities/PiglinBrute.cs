@@ -23,6 +23,9 @@ public sealed partial class PiglinBrute : PathfinderMob
     public bool IsImmuneToZombification { get; set; }
     internal int TimeInOverworld { get; set; }
 
+    // What the weapon it held as its tick began adds to its hits.
+    private float weaponDamage;
+
     public PiglinBrute()
     {
         Type = EntityType.PiglinBrute;
@@ -41,9 +44,10 @@ public sealed partial class PiglinBrute : PathfinderMob
 
     // Vanilla applies a held item's modifiers as a living entity ticks (LivingEntity.detectEquipmentUpdates), so a
     // brute hits with its bare 7 until its first tick.
-    protected internal override float AttackDamage => AiTick > 0
-        ? base.AttackDamage + GetWeaponDamage(GetEquipment(EquipmentSlot.MainHand))
-        : base.AttackDamage;
+    protected internal override float AttackDamage => base.AttackDamage + weaponDamage;
+
+    // Vanilla's LivingEntity.hurtServer is silent for a hit that only adds to the last one.
+    private protected override bool PlaysFollowUpHurtSound => false;
 
     // Vanilla's AbstractPiglin.playAmbientSound: only while idle.
     protected internal override string? AmbientSound =>
@@ -87,6 +91,9 @@ public sealed partial class PiglinBrute : PathfinderMob
         Brain = PiglinBruteAi.CreateBrain(this);
     }
 
+    private protected override void OnTickStarted() =>
+        weaponDamage = GetWeaponDamage(GetEquipment(EquipmentSlot.MainHand));
+
     // Vanilla's PiglinBrute.customServerAiStep: the activity after the brain, then AbstractPiglin's zombification.
     private protected override void UpdateBrainActivity(MobBrain brain)
     {
@@ -101,7 +108,8 @@ public sealed partial class PiglinBrute : PathfinderMob
     private async ValueTask ZombifyAsync()
     {
         PlayMobSound("converted_to_zombified");
-        if (await ConvertToAsync(EntityType.ZombifiedPiglin) is ZombifiedPiglin zombie)
+        var converted = await ConvertToAsync(EntityType.ZombifiedPiglin, keepHealth: false, handsOver: true);
+        if (converted is ZombifiedPiglin zombie)
             zombie.AddPotionEffect((int)PotionEffect.Nausea - 1, 200);
     }
 

@@ -378,7 +378,11 @@ public partial class Mob : IMob
     internal int HurtCooldown => (int)Math.Clamp(20 - (AiTick - lastDamageTick), 0, 20);
 
     /// <summary>Vanilla's <c>hurtTime</c>: 10 at the hit that starts the cooldown, then down by one a tick.</summary>
-    internal int HurtTime => (int)Math.Clamp(10 - (AiTick - lastDamageTick), 0, 10);
+    internal int HurtTime => (int)Math.Clamp(
+        Math.Max(10 - (AiTick - lastDamageTick), inheritedHurtTime - AiTick),
+        0,
+        10);
+
     private int deathTicks;
 
     /// <summary>How many ticks the mob has been dead, vanilla's <c>deathTime</c>.</summary>
@@ -1115,7 +1119,11 @@ public partial class Mob : IMob
     /// <param name="keepHealth">
     /// Whether the new mob keeps the old one's health; vanilla's own conversions start it at full health.
     /// </param>
-    internal async ValueTask<Mob?> ConvertToAsync(EntityType type, bool keepHealth = true)
+    /// <param name="handsOver">
+    /// Whether the new mob also takes the old one's hurt time and effects, and starts calm, and the old one is left with
+    /// no equipment, effects or memories, as vanilla's conversions do (see <see cref="HandOver"/>).
+    /// </param>
+    internal async ValueTask<Mob?> ConvertToAsync(EntityType type, bool keepHealth = true, bool handsOver = false)
     {
         if (Level is not AbstractLevel level)
             return null;
@@ -1138,6 +1146,12 @@ public partial class Mob : IMob
         replacement.PersistenceRequired = PersistenceRequired;
         replacement.CanPickUpLoot = CanPickUpLoot;
         replacement.MobBitMask = MobBitMask;
+        if (handsOver)
+        {
+            replacement.MobBitMask &= ~MobBitmask.Agressive;
+            replacement.inheritedHurtTime = HurtTime;
+        }
+
         if (replacement is Zoglin zoglin && this is Hoglin hoglin)
             zoglin.IsBaby = hoglin.IsBaby;
         if (replacement is ZombifiedPiglin zombified && this is Piglin piglin)
@@ -1171,6 +1185,9 @@ public partial class Mob : IMob
 
         await RemoveAsync();
         replacement.SpawnEntity();
+        if (handsOver)
+            HandOver(replacement);
+
         return replacement;
     }
 
@@ -2112,7 +2129,7 @@ public partial class Mob : IMob
         }
 
         await OnHurtAsync(source);
-        if (Alive && !absorbedByEquipment)
+        if (Alive && !absorbedByEquipment && (!recentlyHurt || PlaysFollowUpHurtSound))
             PlayMobSound("hurt");
         SynchronizeMetadata();
         if (!Alive)
@@ -2208,5 +2225,46 @@ public partial class Mob : IMob
         // Vanilla's die sets the pose last, and its tracker sends it to the players watching the mob.
         Pose = Pose.Dying;
         SynchronizeMetadata();
+    }
+
+    // The hurt time of the mob this one was converted from, which counts down from its first tick. It brings no damage
+    // cooldown: the new mob can be hit at once.
+    private int inheritedHurtTime;
+
+    /// <summary>
+    /// Whether a stronger hit during the damage cooldown, which only deals the difference, plays the hurt sound again.
+    /// Vanilla's <c>LivingEntity.hurtServer</c> plays none for any mob; here only a species that overrides this
+    /// follows it.
+    /// </summary>
+    private protected virtual bool PlaysFollowUpHurtSound => true;
+
+    // Ends a conversion as vanilla's does: the effects go on with the new mob, and the discarded one keeps nothing.
+    // It runs once the new mob is in the level, so the players tracking it are sent the effects.
+    private void HandOver(Mob replacement)
+    {
+        foreach (var (id, active) in ActivePotionEffects)
+        {
+            // Innermost first: a stronger effect added over a longer one hides it again.
+            var layers = new Stack<PotionEffectData>();
+            layers.Push(active.EffectData with { Duration = active.CurrentDuration });
+            while (layers.Peek().HiddenEffect is PotionEffectData hidden)
+            {
+                layers.Push(hidden);
+            }
+
+            foreach (var layer in layers)
+            {
+                replacement.AddPotionEffect(id, layer.Duration, layer.Amplifier, PotionEffectFlags(layer));
+            }
+        }
+
+        ClearPotionEffects();
+        equipment.Clear();
+        foreach (var key in MemoryStore.Keys.ToArray())
+        {
+            // The target isn't the store's to erase, and removing the mob already dropped it.
+            if (key != VanillaMemories.AttackTarget)
+                MemoryStore.Erase(key);
+        }
     }
 }

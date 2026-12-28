@@ -2,20 +2,24 @@
 
 **Status:** open.
 
-The piglin brute runs on vanilla's brain (`PiglinBruteAi.cs`) instead of goals. `PiglinBruteBrainReplay` replays six
-of the ten captured scenarios (`piglin_brute_ticks.json`): the spawn and idling, the stroll back home, the stroll
-around home, the choice of target with its melee, and two chases through doors. The other four aren't replayed yet.
+The piglin brute runs on vanilla's brain (`PiglinBruteAi.cs`) instead of goals. `PiglinBruteBrainReplay` replays all
+ten captured scenarios (`piglin_brute_ticks.json`): the spawn and idling, the stroll back home, the stroll around home,
+the choice of target with its melee, two chases through doors, retaliation with the brutes it tells, the
+`universal_anger` and `forgive_dead_players` rules, a save and load while angry, and zombification.
 
 ## What differs from vanilla
 
 - **Telling piglins.** A brute that's hit gets angry at its attacker and tells the brutes near it. Vanilla's tells the
   adult piglins near it too, but Obsidian's piglins still run on goals and have no memory for it.
-- **Telling brutes and universal anger.** What a brute tells the others, and what the `universal_anger` rule changes,
-  follow vanilla's rules, but no replayed capture checks them yet.
 - **Fire.** Vanilla's piglins never path through fire and avoid the blocks beside it more than other mobs do
   (path costs of -1 and 16). The brute keeps the default costs.
 - **Despawning.** Every brute is persistent from its spawn. Vanilla's may despawn far from players unless something else
   made it persistent.
+- **Zombification.** The zombified piglin takes over the brute's place, motion, name, equipment, hurt time and effects,
+  but not its riders, vehicle, leash, fire, fall distance, silence, entity tags or team, which vanilla hands over too.
+- **Other mobs.** Two things vanilla does for every mob, Obsidian does for the brute only: a stronger hit during the
+  damage cooldown plays no second hurt sound (`Mob.PlaysFollowUpHurtSound`), and a conversion hands over hurt time and
+  effects (`handsOver` of `Mob.ConvertToAsync`).
 
 ## What the replay leaves out
 
@@ -35,3 +39,9 @@ around home, the choice of target with its melee, and two chases through doors. 
   (`Mob.DieAsync`), so the replay takes the two in either order.
 - **Navigation speed.** Vanilla's navigation has a speed of 0 until its first path. Obsidian's starts at 1 for every mob
   but the brute. The replay leaves it out for the zombie and wither skeleton while they have no path.
+- **Saved equipment.** Vanilla saves a mob's equipment as `equipment` and `drop_chances`. Obsidian saves both in
+  `ObsidianEquipment`, a format of its own (`Mob.Persistence.cs`). The replay compares the item, count and drop chance
+  in each slot, but not an item's components, which Obsidian saves as bytes.
+- **The discarded brute's last move.** Vanilla finishes the tick of a brute that zombified, so the discarded brute moves
+  once more. No player sees it. Obsidian ends a mob's tick once it has left the level (`Mob.CanGoOnIn`). The replay
+  leaves out that brute's position and motion while Obsidian's stays where the zombified piglin was born.
