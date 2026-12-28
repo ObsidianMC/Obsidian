@@ -1031,9 +1031,19 @@ public partial class Mob : IMob
     /// does: the follow range's spawn bonus, <c>triangle(0, 0.11485)</c> as a multiple of its base, then
     /// left-handedness one time in 20. The draws and their order are part of the level's random sequence.
     /// </summary>
-    internal void FinalizeMobSpawnFromLevel(API.World.Generator.RandomSources.IRandomSource random) =>
-        ApplyMobSpawnDraws(DrawMobSpawn(random));
+    internal void FinalizeMobSpawnFromLevel(API.World.Generator.RandomSources.IRandomSource random)
+    {
+        var followBonus = 0.11485000000000001 * (random.NextDouble() - random.NextDouble());
+        TryUpdateAttribute("minecraft:generic.follow_range", (float)(FollowRange * (1 + followBonus)));
+        if (random.NextFloat() < 0.05f)
+            MobBitMask |= MobBitmask.LeftHanded;
+    }
 
+    /// <summary>
+    /// The same draws as <see cref="FinalizeMobSpawnFromLevel"/>, for a caller that holds the random's lock while it
+    /// draws: it applies them with <see cref="ApplyMobSpawnDraws"/> once the lock is released, so the follow range's
+    /// attribute callback doesn't run under it.
+    /// </summary>
     internal static (double FollowBonus, bool LeftHanded) DrawMobSpawn(
         API.World.Generator.RandomSources.IRandomSource random)
     {

@@ -129,7 +129,9 @@ No test loads such a save.
 - **The end of a charge** clears the target with `TargetReason.Forgotten`, at most once a tick. A handler that cancels
   keeps the target. After a hit the charge stops twice, on that tick and the next, so a kept target is asked about on
   both.
-
+- **A player removed during the hit is still pushed.** A handler that calls `RemoveAsync` on a player while the
+  charge's hit is dealt takes the player out of their region, but the level's player list keeps them until they leave
+  it, so the charge still finds them and throws them. A mob or an armor stand removed that way isn't pushed.
 - **A held item's hook can run twice.** On an adult, the held item's `UseOnEntityAsync` runs before saddling and
   mounting. If it declines and the mount declines too, the general interaction path calls it again for the same click.
 
