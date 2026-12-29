@@ -71,6 +71,7 @@ internal sealed class EntityGrid
             this.Bucket(key).Add(concrete);
             concrete.Grid = this;
             concrete.GridChunk = key;
+            concrete.EnterSection();
             if (concrete is Mob { MayBePushed: true })
                 this.pushables++;
             return true;

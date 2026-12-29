@@ -21,8 +21,19 @@ internal abstract class VanillaSensor(string id) : BrainSensor(VanillaSensorType
     protected static double FollowRange(Mob mob) => mob.GetAttributeValueDouble("minecraft:generic.follow_range");
 
     /// <summary>
-    /// Vanilla's <c>Sensor.isEntityTargetable</c>: a living, non-spectating entity other than the mob, within its
-    /// follow range (scaled by how visible it is, unless it's the brain's attack target) and in its line of sight.
+    /// Vanilla's <c>Sensor.updateTargetingConditionRanges</c>: every scan of any mob sets the range all mobs of the
+    /// level target within, until the next scan. Vanilla keeps it in static fields, for the whole server.
+    /// </summary>
+    protected override void OnScanning(in BrainContext context) =>
+        context.Level.SensorTargetingRange = FollowRange(context.Mob);
+
+    // The range the last scan in the level left, which isn't the mob's own when another mob scanned after it.
+    private static double TargetingRange(Mob mob) =>
+        mob.Level is AbstractLevel level ? level.SensorTargetingRange : FollowRange(mob);
+
+    /// <summary>
+    /// Vanilla's <c>Sensor.isEntityTargetable</c>: a living, non-spectating entity other than the mob, within the
+    /// targeting range the level's last scan left (scaled by how visible it is, unless it's the brain's attack target) and in its line of sight.
     /// </summary>
     protected static bool IsTargetable(Mob mob, ILiving entity)
     {
@@ -31,7 +42,7 @@ internal abstract class VanillaSensor(string id) : BrainSensor(VanillaSensorType
 
         // Peek reads nothing for a brain without the attack-target memory, whatever target the mob has.
         var isAttackTarget = ReferenceEquals(mob.MemoryStore.Peek(VanillaMemories.AttackTarget), entity);
-        return TargetVisibility.InRange(mob, entity, FollowRange(mob), ignoreVisibility: isAttackTarget)
+        return TargetVisibility.InRange(mob, entity, TargetingRange(mob), ignoreVisibility: isAttackTarget)
             && mob.CanSee(entity);
     }
 
@@ -51,7 +62,7 @@ internal abstract class VanillaSensor(string id) : BrainSensor(VanillaSensorType
             return false;
 
         var isAttackTarget = ReferenceEquals(mob.MemoryStore.Peek(VanillaMemories.AttackTarget), entity);
-        return TargetVisibility.InRange(mob, entity, FollowRange(mob), ignoreVisibility: isAttackTarget);
+        return TargetVisibility.InRange(mob, entity, TargetingRange(mob), ignoreVisibility: isAttackTarget);
     }
 
     // Vanilla's Entity.isAlliedTo for entities without an owner: both on the same scoreboard team.
@@ -83,14 +94,15 @@ internal sealed class NearestLivingEntitiesSensor() : VanillaSensor("minecraft:n
         var bounds = mob.BoundingBox;
         var area = new BoundingBox(bounds.Min - range, bounds.Max + range);
 
-        // A sphere wide enough to hold the grown box, narrowed to the living entities whose boxes meet it: players
-        // first, then the others by entity id, filtered before they're sorted. Vanilla then sorts them by distance,
-        // and entities at the same distance keep the order its lookup walks their sections in.
+        // A sphere wide enough to hold the grown box, narrowed to the living entities whose boxes meet it, filtered
+        // before they're sorted. Vanilla then sorts them by distance, and entities at the same distance keep the order
+        // of its lookup: section by section, and in each the order they came into it.
         var reach = (float)((range + mob.Dimension.Width + mob.Dimension.Height) * 2);
         var nearby = context.Level.GetEntitiesInRange(mob.Position, reach, entity => IsNearby(mob, area, entity))
             .Cast<ILiving>()
             .OrderBy(entity => DistanceSquared(mob, entity))
             .ThenBy(SectionOrder)
+            .ThenBy(entity => (entity as Entity)?.SectionEntry ?? 0)
             .ToList();
 
         var known = new Dictionary<ILiving, bool>(ReferenceEqualityComparer.Instance);

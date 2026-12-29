@@ -104,7 +104,15 @@ internal abstract class BrainSensor(int interval)
             return;
 
         this.untilScan = this.Interval;
+        this.OnScanning(context);
         this.Scan(context);
+    }
+
+    /// <summary>
+    /// Runs as a scan begins, before <see cref="Scan"/>.
+    /// </summary>
+    protected virtual void OnScanning(in BrainContext context)
+    {
     }
 
     protected abstract void Scan(in BrainContext context);
