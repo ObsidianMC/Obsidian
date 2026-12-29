@@ -41,9 +41,9 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
 - **What guarded anger reads late.** The piglins asked are those near where the theft happened. The player's team and
   range, and with `universal_anger` the nearest player, are read only when the queue runs. So a thief who teleports far
   away in between isn't targeted, and in vanilla is.
-- **A hunter that leaves mid-hunt.** Piglins skip an ally that left the level (`PiglinAnger.StillWith`). A plugin on another
-  thread can still move one away between that check and the write of its hunting cooldown, which then changes a mob of
-  another level.
+- **A hunter that leaves mid-hunt.** Piglins skip an ally that left the level (`PiglinAnger.StillWith`). A plugin on
+  another thread can still move one away between that check and the write of its hunting cooldown, which then changes a
+  mob of another level.
 - **Sneaking at a chest boat.** A click on a chest boat waits for the level's queue and then asks whether the player
   sneaks at that moment (`ChestBoat.InteractAsync`). Vanilla uses what the click said. A player who lets go of sneak
   right after the click can board the boat instead of opening its chest.

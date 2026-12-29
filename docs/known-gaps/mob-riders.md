@@ -71,13 +71,13 @@ and for passengers in saves [Saved passenger trees and leads](saved-passenger-tr
 - **Previous positions of the riders above.** When a mob that carries others gets off, vanilla also resets their previous
   positions (`Entity.teleportPassengers`). `Entity.StepOff` only puts them on their seats, so until their next tick they
   seem to have moved there.
-- **The same mount twice.** `Entity.StepOff` looks for the spot without a lock. If a plugin on another thread puts the mob
-  back on the same mount and takes it off again at the same place meanwhile, the first search moves it.
+- **The same mount twice.** `Entity.StepOff` looks for the spot without a lock. If a plugin on another thread puts the
+  mob back on the same mount and takes it off again at the same place meanwhile, the first search moves it.
 - **A move sent before the spot.** The position after a dismount is queued (`Mob.SynchronizeTeleport`), and a move in the
-  same tick is sent at once (`Mob.SynchronizeMovement`). A client can apply them in the wrong order and show the mob in the
-  wrong place until its next full position. The same goes for every teleport of a mob that moves in the same tick.
-- **Mob-test pens.** In a mob-test world, `AbstractLevel.TryMoveEntity` reads the mob's `Dimension` to keep it in its pen,
-  and `Entity.StepOff` calls it under the transfer lock. A plugin's override that waits for another thread there can
+  same tick is sent at once (`Mob.SynchronizeMovement`). A client can apply them in the wrong order and show the mob in
+  the wrong place until its next full position. The same goes for every teleport of a mob that moves in the same tick.
+- **Mob-test pens.** In a mob-test world, `AbstractLevel.TryMoveEntity` reads the mob's `Dimension` to keep it in its
+  pen, and `Entity.StepOff` calls it under the transfer lock. A plugin's override that waits for another thread there can
   block the level.
 - **Who hears of it.** Vanilla sends a changed list of riders to the players tracking the vehicle (`ServerEntity.java:106`).
   `Entity.SynchronizePassengers` queues it for every player in range, also one whose client doesn't know the vehicle or
