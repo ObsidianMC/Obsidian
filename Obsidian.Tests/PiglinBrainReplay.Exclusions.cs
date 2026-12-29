@@ -18,6 +18,7 @@ public sealed partial class PiglinBrainReplay
     private static readonly string[] Exclusions =
     [
         $"Inert wither skeleton navigation speed ({GapPage}#inert-wither-skeleton-navigation-speed)",
+        $"Discarded piglin's motion ({GapPage}#discarded-piglins-motion)",
         $"Player cooldown tail ({GapPage}#player-cooldown-tail)",
         $"Step sounds ({GapPage}#step-sounds)",
         $"Sound address ({GapPage}#sound-address)",
@@ -145,6 +146,25 @@ public sealed partial class PiglinBrainReplay
                 actual["attributes"]!.AsArray().Remove(entry);
         }
 
+        // Vanilla finishes the tick of a piglin that turned, so the discarded one still falls.
+        private void DropDiscardedMotion(JsonObject expected, JsonObject actual, int tick)
+        {
+            if (this.name != "piglin_zombification")
+                return;
+
+            foreach (var row in new[] { expected, actual })
+            {
+                if (tick >= 5 && this.lead.Mob.IsRemoved)
+                {
+                    row.Remove("motion");
+                    row["piglin"]!.AsObject().Remove("motion");
+                }
+
+                if (tick >= 9 && this.actors[0].Mob.IsRemoved)
+                    row["actors"]![0]!.AsObject().Remove("motion");
+            }
+        }
+
         private void ApplyFrameExclusions(int tick, JsonObject expected, JsonObject actual)
         {
             DropStepSounds(expected);
@@ -155,6 +175,8 @@ public sealed partial class PiglinBrainReplay
                 var obsidian = actual["actors"]![0]!.AsObject();
                 DropIdleNavigationSpeed(vanilla, obsidian);
             }
+
+            this.DropDiscardedMotion(expected, actual, tick);
 
             foreach (var window in CooldownWindows)
             {

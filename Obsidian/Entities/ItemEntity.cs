@@ -131,6 +131,30 @@ public partial class ItemEntity : Entity
         PublishDrop(item);
     }
 
+    /// <summary>
+    /// Vanilla's <c>Entity.spawnAtLocation</c>: puts <paramref name="stack"/> in the level at
+    /// <paramref name="position"/>, turned and pushed as its own random draws.
+    /// </summary>
+    internal static void SpawnAt(AbstractLevel level, VectorD position, ItemStack stack)
+    {
+        var item = new ItemEntity
+        {
+            Level = level,
+            EntityId = Server.GetNextEntityId(),
+            Position = position,
+            Item = stack,
+        };
+
+        // The first draw is how far into its bobbing the item starts, which vanilla's server makes and never uses.
+        var random = level.CreateEntityRandom(item);
+        random.NextFloat();
+        item.Yaw = random.NextFloat() * 360;
+        var motion = new VectorD(random.NextDouble() * 0.2 - 0.1, 0.2, random.NextDouble() * 0.2 - 0.1);
+
+        if (level.TryAddEntity(item))
+            item.SpawnEntity(new Velocity(motion.X, motion.Y, motion.Z));
+    }
+
     private static void PublishDrop(ItemEntity item)
     {
         var added = item.Level is AbstractLevel level

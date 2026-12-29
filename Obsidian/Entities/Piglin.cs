@@ -99,7 +99,8 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     {
         get
         {
-            if (Admiring)
+            // Any gold thing in its off hand counts, whether or not it still has the memory of admiring it.
+            if (PiglinSensor.IsLoved(GetEquipment(EquipmentSlot.OffHand)))
                 return PiglinArmPose.AdmiringItem;
 
             var weapon = GetEquipment(EquipmentSlot.MainHand);
@@ -252,11 +253,39 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
             brain.Defer(ZombifyAsync);
     }
 
+    // Vanilla's Piglin.finishConversion: it drops the gold it admires and what it carries, then turns with the rest.
     private async ValueTask ZombifyAsync()
     {
-        PlayMobSound("converted_to_zombified");
-        if (await ConvertToAsync(EntityType.ZombifiedPiglin) is ZombifiedPiglin zombie)
-            zombie.AddPotionEffect((int)PotionEffect.Nausea - 1, 200);
+        if (!IsDueToTurn() || Level is not AbstractLevel level)
+            return;
+
+        if (Admiring)
+            DropOffHand(level);
+
+        for (var slot = 0; slot < Inventory.Length; slot++)
+        {
+            if (Inventory[slot] is not { Count: > 0 } carried)
+                continue;
+
+            Inventory[slot] = null;
+            ItemEntity.SpawnAt(level, Position, carried);
+        }
+
+        var zombification = new Zombification(KeepsLootPickup: true, IsDueToTurn);
+        await ConvertToAsync(EntityType.ZombifiedPiglin, keepHealth: false, zombification);
+    }
+
+    private bool IsDueToTurn() => IsConverting && TimeInOverworld > ConversionTicks;
+
+    // It lets go of the stack before the drop is in the level, so nothing sees it twice.
+    private void DropOffHand(AbstractLevel level)
+    {
+        var held = GetEquipment(EquipmentSlot.OffHand);
+        if (held.IsAir || held.Count <= 0)
+            return;
+
+        SetEquipment(EquipmentSlot.OffHand, ItemStack.Air);
+        ItemEntity.SpawnAt(level, Position, held);
     }
 
     // Vanilla's Piglin.canUseNonMeleeWeapon: it shoots crossbows and charges with spears.
@@ -303,7 +332,12 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     // The brain drops its target as it starts admiring (PiglinAi.UpdateActivity).
     private void BeginAdmiring()
     {
+        // Vanilla's PiglinAi.holdInOffhand: it drops what it held there, and always drops the gold if it's killed.
+        if (Level is AbstractLevel level)
+            DropOffHand(level);
+
         SetEquipment(EquipmentSlot.OffHand, ItemsRegistry.GetSingleItem(ItemsRegistry.GoldIngot));
+        GuaranteeDrop(EquipmentSlot.OffHand);
         MemoryStore.Set(VanillaMemories.AdmiringItem, true, AdmireTicks);
         MemoryStore.Erase(VanillaMemories.WalkTarget);
         NavigationBackend.Stop();

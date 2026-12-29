@@ -104,7 +104,7 @@ public sealed partial class PiglinBrainReplay
 
             // Vanilla's LivingEntity constructor draws where a new mob faces. Its body turns as the old mob's, its head
             // stays.
-            child.LookControl.SnapHeadYaw(random.NextFloat() * (float)(2 * Math.PI));
+            child.LookControl.HeadYaw = random.NextFloat() * (float)(2 * Math.PI);
         }
 
         private static TickRandom? NextBirthRandom(ref long? nextSeed)
