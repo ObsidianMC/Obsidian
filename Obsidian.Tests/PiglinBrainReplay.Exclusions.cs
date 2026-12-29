@@ -24,7 +24,6 @@ public sealed partial class PiglinBrainReplay
         $"Sound address ({GapPage}#sound-address)",
         $"Sound range ({GapPage}#sound-range)",
         $"Saved default attributes ({GapPage}#saved-default-attributes)",
-        $"Zoglin follow range ({GapPage}#zoglin-follow-range)",
         $"Player push ({GapPage}#player-push)",
     ];
 
@@ -66,46 +65,6 @@ public sealed partial class PiglinBrainReplay
         expected.Remove("navigationSpeed");
         actual.Remove("navigationSpeed");
     }
-
-    // The one scenario with a zoglin, and its place among the actors.
-    private const string ZoglinCase = "piglin_avoid_zombified_and_zoglin";
-    private const int ZoglinActor = 1;
-
-    // Obsidian keeps a zoglin's follow range as a float with its spawn bonus in it. Leaves the range out when it is
-    // exactly vanilla's rounded to a float.
-    private static void DropRoundedFollowRange(JsonObject expected, JsonObject actual)
-    {
-        var vanilla = expected["followRange"]!.GetValue<double>();
-        if ((float)vanilla != actual["followRange"]!.GetValue<double>())
-            return;
-
-        expected.Remove("followRange");
-        actual.Remove("followRange");
-    }
-
-    // The same gap in the saved attributes: a base that holds vanilla's base and its one modifier, the spawn bonus.
-    private static void DropRoundedFollowRangeAttribute(JsonObject expected, JsonObject actual)
-    {
-        var vanilla = FollowRangeEntry(expected);
-        var obsidian = FollowRangeEntry(actual);
-        if (vanilla?["modifiers"] is not JsonArray { Count: 1 } modifiers
-            || (string?)modifiers[0]!["id"] != "minecraft:random_spawn_bonus"
-            || obsidian is null
-            || obsidian["modifiers"] is JsonArray { Count: > 0 })
-        {
-            return;
-        }
-
-        var range = vanilla["base"]!.GetValue<double>() * (1 + modifiers[0]!["amount"]!.GetValue<double>());
-        if ((float)range != obsidian["base"]!.GetValue<double>())
-            return;
-
-        expected["attributes"]!.AsArray().Remove(vanilla);
-        actual["attributes"]!.AsArray().Remove(obsidian);
-    }
-
-    private static JsonNode? FollowRangeEntry(JsonObject saved) =>
-        saved["attributes"]!.AsArray().FirstOrDefault(entry => (string?)entry!["id"] == "minecraft:follow_range");
 
     // The scenario in which the fleeing piglin runs through a player: the first tick they overlap to the last tick.
     private const string PushCase = "piglin_avoid_zombified_and_zoglin";
@@ -252,13 +211,6 @@ public sealed partial class PiglinBrainReplay
                 var vanilla = expected["actors"]![skeleton.Actor]!.AsObject();
                 var obsidian = actual["actors"]![skeleton.Actor]!.AsObject();
                 DropIdleNavigationSpeed(vanilla, obsidian);
-            }
-
-            if (this.name == ZoglinCase && tick is >= 1 and <= 195)
-            {
-                DropRoundedFollowRange(
-                    expected["actors"]![ZoglinActor]!.AsObject(),
-                    actual["actors"]![ZoglinActor]!.AsObject());
             }
 
             if (this.name == PushCase && tick is >= PushFirst and <= PushLast)

@@ -84,9 +84,8 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
     // rule would let the player hear, from where the zoglin was as the tick began.
     private static readonly Exclusion SoundRange = new("mob sound range", "docs/known-gaps/camels.md");
 
-    // The capture's player isn't ticked, so every hit after the first lands within its hurt cooldown, where vanilla
-    // knocks no one back and Obsidian knocks a player back again; and a vanilla mob pushes a player it touches, which
-    // Obsidian's doesn't (docs/known-gaps/camels.md). So the player's motion is compared through the first hit, its
+    // A vanilla mob pushes a player it touches, which Obsidian's doesn't (docs/known-gaps/camels.md), and the capture's
+    // player isn't ticked, so its motion keeps every push. So the player's motion is compared through the first hit, its
     // knockback and throw, until vanilla's changes a second time; the actors' motion is compared on every tick.
     private static readonly Exclusion LaterPlayerMotion =
         new("player motion after the first hit", "docs/known-gaps/zoglins.md");

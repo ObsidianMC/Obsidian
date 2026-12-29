@@ -43,17 +43,11 @@ public sealed partial class PiglinBrainReplay
             if (mob is WitherSkeleton && InertSkeletons.Any(skeleton => skeleton.Case == this.name))
                 DropIdleNavigationSpeed(expectedState, actualState);
 
-            var isRoundedZoglin = this.name == ZoglinCase && mob is Zoglin;
-            if (isRoundedZoglin)
-                DropRoundedFollowRange(expectedState, actualState);
-
             this.Report.Compare(0, $"{field}.spawnState", expectedState, actualState);
             this.Report.Compare(0, $"{field}.spawnBrain", ReadNode(spec, "spawnBrain"), ObserveBrain(mob));
             var savedState = ObserveSpawnNbt(saved);
             var expectedSave = ReadNode(spec, "spawnNbt")!.AsObject();
             this.DropDefaultAttributes(expectedSave, savedState, mob);
-            if (isRoundedZoglin)
-                DropRoundedFollowRangeAttribute(expectedSave, savedState);
 
             this.Report.Compare(0, $"{field}.spawnNbt", expectedSave, savedState);
             this.Report.Compare(0, $"{field}.savedSpawnBrain", ReadNode(spec, "savedSpawnBrain"), PlainNbt(brain));
