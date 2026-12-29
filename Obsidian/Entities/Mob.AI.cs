@@ -2372,10 +2372,10 @@ public partial class Mob : IMob
     private protected virtual bool ShowsFullHitsOnly => false;
 
     /// <summary>
-    /// Whether the mob falls and slides on while it dies, with its target and path kept, as every mob does in vanilla.
-    /// Here only the hoglin does, whose corpse the hunt captures follow; the others stop where they died.
+    /// Whether the mob falls and slides on while it dies, with its target and path kept, as vanilla's do. The ender
+    /// dragon's own death ticks move it instead (<see cref="EnderDragon.TickDeathAsync"/>).
     /// </summary>
-    private bool MovesWhenDead => this is Hoglin;
+    private bool MovesWhenDead => this is not EnderDragon;
 
     // Vanilla's LivingEntity.aiStep for a dead mob: no input or jump, and then the same travel as a living one's.
     private void MoveCorpse(VectorD tickStart)
