@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.API.Inventory.DataComponents;
@@ -55,7 +56,8 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     /// <summary>Vanilla's <c>cannotHunt</c>, as a bastion's piglins are saved: it leaves hoglins alone.</summary>
     internal bool CannotHunt { get; set; }
 
-    internal bool Charging { get; set; }
+    /// <summary>Whether clients see it draw a crossbow, vanilla's <c>isChargingCrossbow</c>.</summary>
+    internal bool Charging { get; private set; }
 
     // What the weapon it held as its tick began adds to its hits.
     private float weaponDamage;
@@ -87,30 +89,11 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         (EquipmentSlot.Boots, ItemsRegistry.GoldenBoots),
     ];
 
-    internal ActiveWeaponUse? WeaponUse { get; set; }
-
-    internal CrossbowPhase CrossbowState { get; set; }
-
-    internal int CrossbowAttackDelay { get; set; }
-
-    internal bool CrossbowRunning { get; set; }
-
+    /// <summary>
+    /// The eight stacks it carries besides what it holds and wears, vanilla's <c>inventory</c>. It drops them as it
+    /// turns. Nothing puts items there yet, and they aren't saved (docs/known-gaps/piglins.md).
+    /// </summary>
     internal ItemStack?[] Inventory { get; } = new ItemStack?[8];
-
-    internal Dictionary<ILiving, long>? RecentSpearContacts { get; set; }
-
-    // Supplies a newborn's stream before launch or conversion initialization.
-    internal Action<Entity>? InitializeOffspringRandom { get; set; }
-
-    internal sealed record ActiveWeaponUse(InteractionHand Hand, ItemStack Item, int Ticks, int RemainingTicks);
-
-    internal enum CrossbowPhase
-    {
-        Uncharged,
-        Charging,
-        Charged,
-        ReadyToAttack,
-    }
 
     internal PiglinArmPose ArmPose
     {
@@ -126,15 +109,10 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
             if (Charging)
                 return PiglinArmPose.CrossbowCharge;
 
-            var charged = weapon.GetComponent<SimpleDataComponent<System.Collections.Immutable.ImmutableArray<ItemStack>>>(
-                DataComponentType.ChargedProjectiles);
-            if (charged is not null && !charged.Value.IsDefaultOrEmpty)
-                return PiglinArmPose.CrossbowHold;
-
-            return PiglinArmPose.Default;
+            var aims = IsHolding(ItemsRegistry.Crossbow) && !MobCrossbow.LoadOf(weapon).IsEmpty;
+            return aims ? PiglinArmPose.CrossbowHold : PiglinArmPose.Default;
         }
     }
-
     public Piglin()
     {
         Type = EntityType.Piglin;
@@ -276,6 +254,20 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
             zombie.AddPotionEffect((int)PotionEffect.Nausea - 1, 200);
     }
 
+    // Vanilla's Piglin.canUseNonMeleeWeapon: it shoots crossbows and charges with spears.
+    internal override bool CanUseNonMeleeWeapon(ItemStack item) =>
+        item.Is(ItemsRegistry.Crossbow)
+        || CombatItems.Component(item, "kinetic_weapon").ValueKind == JsonValueKind.Object;
+
+    internal void SetCharging(bool charging)
+    {
+        if (Charging == charging)
+            return;
+
+        Charging = charging;
+        SynchronizeMetadata();
+    }
+
     // The arm swing is the brain's melee behaviour's.
     internal override async ValueTask PerformBrainMeleeAttackAsync(IEntity target) => await HurtTargetAsync(target);
 
@@ -389,58 +381,6 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         }
 
         BeginAdmiring();
-    }
-
-    internal void LoadCrossbow(bool loaded)
-    {
-        var weapon = GetEquipment(EquipmentSlot.MainHand);
-        if (!weapon.Is(ItemsRegistry.Crossbow))
-            return;
-        var copy = new ItemStack(weapon, weapon.Count);
-        copy[DataComponentType.ChargedProjectiles] = ComponentBuilder.ChargedProjectiles with
-        {
-            Value = loaded ? [ItemsRegistry.GetSingleItem(ItemsRegistry.Arrow)] : []
-        };
-        SetEquipment(EquipmentSlot.MainHand, copy);
-    }
-
-    internal void Shoot(IEntity target)
-    {
-        var origin = EyePosition - new VectorD(0, 0.1, 0);
-        var delta = target.Position + new VectorD(0, target.Dimension.Height / 3, 0) - origin;
-        delta.Y += Math.Sqrt(delta.X * delta.X + delta.Z * delta.Z) * 0.2;
-        if (delta.Magnitude < 0.0001)
-            return;
-        var arrow = new Arrow
-        {
-            Level = Level,
-            EntityId = Server.GetNextEntityId(),
-            Position = origin,
-            Type = EntityType.Arrow,
-            Owner = this,
-        };
-        InitializeOffspringRandom?.Invoke(arrow);
-        var deviation = 0.0172275f * (14 - 4 * (int)Level.LevelData.Difficulty);
-        var spread = new VectorD(
-            Random.NextSingle() - Random.NextSingle(),
-            Random.NextSingle() - Random.NextSingle(),
-            Random.NextSingle() - Random.NextSingle());
-        var direction = delta / delta.Magnitude + spread * deviation;
-        arrow.Motion = direction * 1.6;
-        Level.SpawnEntity(arrow);
-
-        if (!Silent)
-        {
-            PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, new SoundEntityPacket
-            {
-                EntityId = EntityId,
-                SoundLocation = "minecraft:item.crossbow.shoot",
-                Category = SoundCategory.Hostile,
-                Volume = 1,
-                Pitch = 1,
-                Seed = Random.NextInt64()
-            });
-        }
     }
 
     protected override ValueTask OnDeathAsync(IEntity source)

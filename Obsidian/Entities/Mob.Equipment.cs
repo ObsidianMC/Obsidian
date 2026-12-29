@@ -482,8 +482,6 @@ public partial class Mob
             Position = Position + new VectorD(0, height, 0),
             Item = item
         };
-        if (this is Piglin piglin)
-            piglin.InitializeOffspringRandom?.Invoke(entity);
         if (Level.TryAddEntity(entity))
             entity.SpawnEntity(new Velocity(0, 0.2f, 0));
     }

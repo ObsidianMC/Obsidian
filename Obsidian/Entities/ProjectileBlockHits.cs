@@ -231,7 +231,7 @@ internal static class ProjectileBlockHits
             Category = SoundCategory.Neutral,
             Volume = volume,
             Pitch = pitch,
-            Seed = Globals.Random.NextInt64()
+            Seed = level.NextSoundSeed()
         });
     }
 

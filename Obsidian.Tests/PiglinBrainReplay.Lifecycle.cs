@@ -60,7 +60,7 @@ public sealed partial class PiglinBrainReplay
             var saved = Save(old.Mob);
             var firstDraw = old.Random.Draws.Count;
             var fresh = Assert.IsType<Piglin>(EntitySpawner.Create(EntityType.Piglin, this.world));
-            this.PrepareWeaponReload(fresh);
+            this.PrepareWeaponReload();
             Assert.IsType<MobRandom>(fresh.Random).UseSource(old.Random);
             Assert.Same(fresh, EntityNbt.Restore(fresh, saved));
             fresh.EntityId = old.Mob.EntityId;

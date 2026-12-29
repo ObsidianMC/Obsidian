@@ -1,4 +1,5 @@
 using Obsidian.API.AI;
+using Obsidian.API.Inventory;
 
 namespace Obsidian.Entities.AI.Brain;
 
@@ -126,8 +127,9 @@ internal static class CombatBehaviors
     /// Vanilla's <c>SetWalkTargetFromAttackTargetIfTargetOutOfReach</c>: with the target seen and within melee reach,
     /// stops walking; otherwise looks at the target's eyes and walks to it at <paramref name="speed"/>.
     /// </summary>
-    /// <remarks>Vanilla's reach for a mob with a usable projectile weapon is the weapon's range; no brain mob that
-    /// uses this behaviour has one yet.</remarks>
+    /// <remarks>
+    /// A mob with a crossbow it can use needn't come so near: within a block less than the crossbow's range is enough.
+    /// </remarks>
     public static OneShotBehavior WalkToAttackTargetOutOfReach(float speed) =>
         WalkToAttackTargetOutOfReach(_ => speed);
 
@@ -147,7 +149,7 @@ internal static class CombatBehaviors
             var memories = context.Memories;
             memories.TryGet(VanillaMemories.AttackTarget, out var target);
             var seen = memories.TryGet(VanillaMemories.VisibleMobs, out var visible) && visible.Contains(target!);
-            if (seen && context.Mob.IsWithinMeleeRange(target!))
+            if (seen && IsWithinAttackRange(context.Mob, target!, 1))
             {
                 memories.Erase(VanillaMemories.WalkTarget);
                 return true;
@@ -175,10 +177,7 @@ internal static class CombatBehaviors
     /// <see cref="Mob.PerformBrainMeleeAttackAsync"/> without swinging, or the <see cref="Mob.PerformMeleeAttackAsync"/>
     /// it calls by default, since the base attack swings for the goals that call it, and the mob would swing twice.
     /// </para>
-    /// <para>
-    /// Vanilla skips a mob holding a non-melee weapon it can use; no brain mob that uses this behaviour can use one
-    /// yet.
-    /// </para>
+    /// <para>A mob holding a non-melee weapon it can use, in either hand, doesn't hit with it.</para>
     /// </remarks>
     public static OneShotBehavior MeleeAttack(int cooldown) => new(
         "melee_attack",
@@ -194,8 +193,12 @@ internal static class CombatBehaviors
             var memories = context.Memories;
             memories.TryGet(VanillaMemories.AttackTarget, out var target);
             memories.TryGet(VanillaMemories.VisibleMobs, out var visible);
-            if (!mob.IsWithinMeleeRange(target!) || !visible!.Contains(target!))
+            if (mob.IsHolding(mob.CanUseNonMeleeWeapon)
+                || !mob.IsWithinMeleeRange(target!)
+                || !visible!.Contains(target!))
+            {
                 return false;
+            }
 
             memories.Set(VanillaMemories.LookTarget, new PositionTarget.Entity(target!, true));
             mob.SwingForAttack(InteractionHand.MainHand);
@@ -212,6 +215,48 @@ internal static class CombatBehaviors
             });
             return true;
         });
+
+    /// <summary>
+    /// Vanilla's <c>BackUpIfTooClose</c>: not walking, with the target seen and nearer than
+    /// <paramref name="distance"/>, faces the way it looks and strafes back at <paramref name="speed"/>.
+    /// </summary>
+    public static OneShotBehavior BackUpIfTooClose(double distance, float speed) => new(
+        "back_up_if_too_close",
+        [
+            (VanillaMemories.WalkTarget, MemoryState.Absent),
+            (VanillaMemories.LookTarget, MemoryState.Registered),
+            (VanillaMemories.AttackTarget, MemoryState.Present),
+            (VanillaMemories.VisibleMobs, MemoryState.Present),
+        ],
+        context =>
+        {
+            var mob = context.Mob;
+            var memories = context.Memories;
+            memories.TryGet(VanillaMemories.AttackTarget, out var target);
+            memories.TryGet(VanillaMemories.VisibleMobs, out var visible);
+            if (!IsCloserThan(mob, target!, distance) || !visible!.Contains(target!))
+                return false;
+
+            memories.Set(VanillaMemories.LookTarget, new PositionTarget.Entity(target!, true));
+            mob.MoveControl.Strafe(-speed, 0);
+            mob.Yaw = LookControl.RotateIfNecessary(mob.Yaw, mob.LookControl.HeadYaw, 0);
+            return true;
+        });
+
+    /// <summary>
+    /// Vanilla's <c>BehaviorUtils.isWithinAttackRange</c>: nearer than the range of the crossbow in its main hand, less
+    /// <paramref name="margin"/> blocks, if the mob can use one, and otherwise within melee reach.
+    /// </summary>
+    public static bool IsWithinAttackRange(Mob mob, ILiving target, int margin)
+    {
+        var weapon = mob.GetEquipment(EquipmentSlot.MainHand);
+        return weapon.Is(ItemsRegistry.Crossbow) && mob.CanUseNonMeleeWeapon(weapon)
+            ? IsCloserThan(mob, target, MobCrossbow.Range - margin)
+            : mob.IsWithinMeleeRange(target);
+    }
+
+    private static bool IsCloserThan(Mob mob, ILiving target, double distance) =>
+        (target.Position - mob.Position).MagnitudeSquared() < distance * distance;
 
     /// <summary>
     /// Vanilla's <c>BehaviorUtils.isOtherTargetMuchFurtherAwayThanCurrentAttackTarget</c>: whether

@@ -1140,8 +1140,6 @@ public partial class Mob : IMob
             ?? throw new ArgumentOutOfRangeException(nameof(type));
         replacement.EntityId = Server.GetNextEntityId();
         replacement.Position = Position;
-        if (this is Piglin parent)
-            parent.InitializeOffspringRandom?.Invoke(replacement);
         replacement.InitializeAi(false);
         replacement.Yaw = Yaw;
         replacement.Pitch = Pitch;
@@ -1476,6 +1474,11 @@ public partial class Mob : IMob
         await TickEnvironmentAsync();
         if (!Alive)
             return;
+
+        await TickItemUseAsync();
+        if (!Alive || IsRemoved)
+            return;
+
         await PickupEquipmentAsync();
         SettleSlowMotion();
 

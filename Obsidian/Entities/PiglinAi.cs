@@ -12,7 +12,7 @@ namespace Obsidian.Entities;
 /// </summary>
 /// <remarks>
 /// Hunting, dancing, riding and vanilla's item handling have no behaviours yet. The priorities they take in vanilla stay
-/// free: 11 and 13 to 15 and 18 in a fight, 12 and 14 when idle, and 6 always.
+/// free: 13 to 15 and 18 in a fight, 12 and 14 when idle, and 6 always.
 /// </remarks>
 internal static class PiglinAi
 {
@@ -33,6 +33,8 @@ internal static class PiglinAi
     private const int CelebrateDistance = 2;
     private const int CelebrateTicks = 300;
     private const int MeleeCooldown = 20;
+    private const int BackUpDistance = 5;
+    private const float BackUpSpeed = 0.75f;
     private const int AdmiringDisabledTicks = 400;
     private const int BabyFleeTicks = 100;
 
@@ -293,12 +295,11 @@ internal static class PiglinAi
         [
             (10, CombatBehaviors.StopAttackingIfTargetInvalid(
                 (context, target) => ReferenceEquals(FindNearestValidAttackTarget(context), target))),
-            (12, AnimalBehaviors.TriggerIf(
-                mob => !PiglinCrossbowBehavior.CanShoot(mob),
-                CombatBehaviors.WalkToAttackTargetOutOfReach(FightSpeed))),
-            (16, AnimalBehaviors.TriggerIf(
-                mob => !PiglinCrossbowBehavior.HoldsCrossbow(mob),
-                CombatBehaviors.MeleeAttack(MeleeCooldown))),
+            (11, AnimalBehaviors.TriggerIf(
+                mob => mob.IsHolding(ItemsRegistry.Crossbow),
+                CombatBehaviors.BackUpIfTooClose(BackUpDistance, BackUpSpeed))),
+            (12, CombatBehaviors.WalkToAttackTargetOutOfReach(FightSpeed)),
+            (16, CombatBehaviors.MeleeAttack(MeleeCooldown)),
             (17, new PiglinCrossbowBehavior()),
             (19, CombatBehaviors.ForgetTargetIf(IsNearZombified)),
         ],

@@ -29,15 +29,36 @@ public partial class Arrow : Entity
     protected int age;
     private int inGroundLife;
 
-    internal IRandomSource ReleaseRandom { get; set; } = new LegacyRandomSource(System.Random.Shared.NextInt64());
+    private IRandomSource? random;
+
+    /// <summary>The arrow's own random, made by its level when it first draws, as it's shot.</summary>
+    internal IRandomSource ReleaseRandom
+    {
+        get => random ??= Level is AbstractLevel level
+            ? level.CreateEntityRandom(this)
+            : new LegacyRandomSource(System.Random.Shared.NextInt64());
+        set => random = value;
+    }
+
+    private const string DefaultHitSound = "minecraft:entity.arrow.hit";
+
+    /// <summary>
+    /// What it sounds like as it hits, vanilla's <c>soundEvent</c>: a crossbow's arrow has its own until it's stuck.
+    /// </summary>
+    internal string HitSound { get; set; } = DefaultHitSound;
 
     internal int TicksExisted => age;
 
     internal bool InGround => embedded;
 
-    internal Action<IEntity, VectorD>? EntityImpact { get; set; }
-
-    internal Action<ProjectileBlockHit>? BlockImpact { get; set; }
+    /// <summary>
+    /// Puts the arrow where it's shot from, before it's in a level, so that its box is right before it first moves.
+    /// </summary>
+    internal void PlaceAt(VectorD position)
+    {
+        this.Position = position;
+        this.BoundingBox = this.Dimension.CreateBBFromPosition(position);
+    }
 
     /// <summary>
     /// The block an arrow entered when it stopped at <paramref name="stop"/> (on a block boundary, moving by
@@ -233,6 +254,10 @@ public partial class Arrow : Entity
     {
         IEntity? target = null;
         var range = (float)Motion.Magnitude + 20;
+
+        // Vanilla's ProjectileUtil.computeMargin: a projectile hits only what it touches at first, and further around
+        // the longer it flies.
+        var margin = Math.Clamp((age - 2) / 20.0f, 0, 0.3f);
         foreach (var candidate in Level.GetEntitiesInRange(Position, range))
         {
             if (IsIgnoredTarget(candidate))
@@ -245,8 +270,7 @@ public partial class Arrow : Entity
             }
 
             var targetBounds = candidate.Dimension.CreateBBFromPosition(candidate.Position);
-            targetBounds = new BoundingBox(targetBounds.Min - new VectorD(0.3f), targetBounds.Max + new VectorD(0.3f));
-            if (MobTerrain.RayIntersection(targetBounds, Position, Motion) is double hit && hit < fraction)
+            if (FindHit(targetBounds, margin) is double hit && hit < fraction)
             {
                 if (candidate is Enderman enderman)
                 {
@@ -260,6 +284,33 @@ public partial class Arrow : Entity
         }
 
         return (target, fraction);
+    }
+
+    /// <summary>
+    /// The fraction of its motion at which the projectile hits <paramref name="bounds"/> or passes within
+    /// <paramref name="margin"/> of it, or null when it does neither.
+    /// </summary>
+    private double? FindHit(BoundingBox bounds, float margin)
+    {
+        var around = new VectorD(margin);
+        var widened = new BoundingBox(bounds.Min - around, bounds.Max + around);
+        if (Type is EntityType.ShulkerBullet or EntityType.WitherSkull)
+            return MobTerrain.RayIntersection(widened, Position, Motion);
+
+        // Vanilla's ProjectileUtil.getManyEntityHitResult: an arrow hits the box itself where it can. One that only comes
+        // near hits there, if no block stands between it and the box.
+        if (MobTerrain.RayIntersection(bounds, Position, Motion) is double direct)
+            return direct;
+
+        if (margin <= 0 || MobTerrain.RayIntersection(widened, Position, Motion) is not double near)
+            return null;
+
+        var nearby = Position + Motion * near;
+        var inward = (bounds.Min + bounds.Max) / 2 - nearby;
+        if (ProjectileBlockHits.Find(new MobTerrain(Level), nearby, inward) is { } obstacle)
+            inward = obstacle.Location - nearby;
+
+        return MobTerrain.RayIntersection(bounds, nearby, inward) is null ? null : near;
     }
 
     private bool IsIgnoredTarget(IEntity candidate) =>
@@ -306,7 +357,6 @@ public partial class Arrow : Entity
     /// <summary>Damages and affects the entity the arrow hit, then pierces it, bounces off it or ends on it.</summary>
     private async ValueTask HitEntityAsync(AbstractLevel level, IEntity target)
     {
-        this.EntityImpact?.Invoke(target, Position);
         level.EmitGameEvent(MobGameEvent.ProjectileLand, Position, this, Owner);
         var damageTarget = target is EnderDragonPart part ? part.Parent : target;
         var health = damageTarget.Health;
@@ -317,6 +367,8 @@ public partial class Arrow : Entity
             || damageTarget is Living hitLiving && hitLiving.AcceptedDamageCount != accepted;
 
         await ApplyHitEffectsAsync(target, damaged);
+        if (damaged && Type is EntityType.Arrow or EntityType.SpectralArrow)
+            this.PlayHitSound(level, this.HitSound);
 
         if (PiercingLevel > 0 && damaged && Type is EntityType.Arrow or EntityType.SpectralArrow)
         {
@@ -441,7 +493,6 @@ public partial class Arrow : Entity
     // AbstractArrows to vanilla: they react in their own way (OnBlockHitAsync) and end as on any hit.
     private async ValueTask HitBlockAsync(AbstractLevel level, ProjectileBlockHit hit)
     {
-        this.BlockImpact?.Invoke(hit);
         if (Type is EntityType.ShulkerBullet or EntityType.WitherSkull)
         {
             if (await ProjectileBlockHits.HitAsync(level, this, Owner, hit, () => this.OnBlockHitAsync(level)))
@@ -481,15 +532,20 @@ public partial class Arrow : Entity
         this.BoundingBox = this.Dimension.CreateBBFromPosition(this.Position);
 
         Motion = VectorD.Zero;
-        var sound = Type == EntityType.Trident ? "minecraft:item.trident.hit_ground" : "minecraft:entity.arrow.hit";
-        // Vanilla's playSound draws the pitch either way and sends nothing for a silent arrow.
-        var pitch = 1.2f / (Globals.Random.NextSingle() * 0.2f + 0.9f);
-        if (!this.Silent)
-            ProjectileBlockHits.PlaySound(level, Position, sound, 1, pitch);
-
+        var sound = Type == EntityType.Trident ? "minecraft:item.trident.hit_ground" : this.HitSound;
+        this.PlayHitSound(level, sound);
+        this.HitSound = DefaultHitSound;
         Crit = false;
         var packet = new SetEntityDataPacket { EntityId = EntityId, Entity = this };
         PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, packet);
+    }
+
+    // Vanilla's playSound draws the pitch either way and sends nothing for a silent arrow.
+    private void PlayHitSound(AbstractLevel level, string sound)
+    {
+        var pitch = 1.2f / (this.ReleaseRandom.NextFloat() * 0.2f + 0.9f);
+        if (!this.Silent)
+            ProjectileBlockHits.PlaySound(level, Position, sound, 1, pitch);
     }
 
     // Channeling's hit_block effect: in a thunderstorm, a trident hitting a lightning rod under open sky calls
@@ -624,6 +680,7 @@ public partial class Arrow : Entity
         tag.Set(new NbtTag<byte>("PierceLevel", (byte)PiercingLevel));
         tag.Set(new NbtTag<byte>("pickup", (byte)Pickup));
         tag.Set(new NbtTag<int>("ObsidianPunch", KnockbackLevel));
+        tag.Set(new NbtTag<string>("SoundEvent", this.HitSound));
         tag.SetOrRemove("item", PickupItem?.ToNbt("item"));
         tag.SetOrRemove("weapon", Weapon?.ToNbt("weapon"));
     }
@@ -658,6 +715,7 @@ public partial class Arrow : Entity
         PiercingLevel = tag.TryGetNumber<byte>("PierceLevel", out var pierce) ? pierce : 0;
         var knownPickup = tag.TryGetNumber<byte>("pickup", out var pickup) && pickup <= 2;
         Pickup = knownPickup ? (ArrowPickup)pickup : ArrowPickup.Disallowed;
+        HitSound = tag.TryGetTag<NbtTag<string>>("SoundEvent", out var hitSound) ? hitSound.Value : DefaultHitSound;
         KnockbackLevel = tag.TryGetNumber<int>("ObsidianPunch", out var punch) ? Math.Clamp(punch, 0, 255) : 0;
         PickupItem = tag.TryGetTag<NbtCompound>("item", out var item) ? item.ItemFromNbt() : null;
         Weapon = tag.TryGetTag<NbtCompound>("weapon", out var weapon) ? weapon.ItemFromNbt() : null;
