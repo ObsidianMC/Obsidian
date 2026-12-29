@@ -277,6 +277,13 @@ public partial class ItemEntity : Entity
 
     public async override ValueTask TickAsync()
     {
+        // Vanilla's item without a stack, as a piglin throws one, is gone before its tick does anything.
+        if (this.Item.IsNullOrAir() || this.Item.Count <= 0)
+        {
+            await this.RemoveAsync();
+            return;
+        }
+
         await base.TickAsync();
         this.ticksExisted++;
         using (this.EnterOwningLevel(out _))

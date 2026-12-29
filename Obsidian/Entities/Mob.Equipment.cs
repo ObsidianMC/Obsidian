@@ -575,7 +575,7 @@ public partial class Mob
         return bothEmpty || sent.Count == current.Count && SameItem(sent, current);
     }
 
-    private static bool IsEmpty(ItemStack item) => item.IsAir || item.Count <= 0;
+    private protected static bool IsEmpty(ItemStack item) => item.IsAir || item.Count <= 0;
 
     private static ItemStack CopyOf(ItemStack item) => IsEmpty(item) ? ItemStack.Air : new ItemStack(item, item.Count);
 

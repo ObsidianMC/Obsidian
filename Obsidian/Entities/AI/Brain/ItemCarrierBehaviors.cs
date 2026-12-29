@@ -11,7 +11,11 @@ internal static class ItemCarrierBehaviors
     /// Walks to the nearest wanted item and looks at it, over any walk under way, unless it threw one lately or the
     /// item lies outside the world border.
     /// </summary>
-    public static OneShotBehavior GoToWantedItem(float speed, double maxDistance) => new(
+    /// <param name="fetches">Whether the mob would pick an item up now; an allay's own rule if null.</param>
+    public static OneShotBehavior GoToWantedItem(
+        float speed,
+        double maxDistance,
+        Func<Mob, bool>? fetches = null) => new(
         "go_to_wanted_item",
         [(VanillaMemories.NearestVisibleWantedItem, MemoryState.Present)],
         context =>
@@ -21,7 +25,7 @@ internal static class ItemCarrierBehaviors
                 || !context.Memories.TryGet(VanillaMemories.NearestVisibleWantedItem, out var item)
                 || (item.Position - mob.Position).MagnitudeSquared() >= maxDistance * maxDistance
                 || !DragonEggs.InsideBorder(context.Level, (Vector)item.Position.Floor())
-                || mob is not Allay { CarrierPicksUp: true })
+                || !(fetches?.Invoke(mob) ?? mob is Allay { CarrierPicksUp: true }))
             {
                 return false;
             }

@@ -8,11 +8,11 @@ namespace Obsidian.Entities;
 /// <summary>
 /// The ordinary piglin's brain, as vanilla's <c>Piglin</c> and <c>PiglinAi</c> lay it out: idle, it looks and walks
 /// about and starts fights; with a target it fights; with something to avoid it flees; after a kill it celebrates; with
-/// gold in its hand it admires. A hit angers it and the adults near it, or makes it and its kind flee.
+/// gold in sight or in its hand it admires. A hit angers it and the adults near it, or makes it and its kind flee.
 /// </summary>
 /// <remarks>
-/// Hunting, dancing, riding and vanilla's item handling have no behaviours yet. The priorities they take in vanilla stay
-/// free: 18 in a fight, 12 and 14 when idle, and 6 always.
+/// Hunting, dancing and riding have no behaviours yet. The priorities they take in vanilla stay free: 18 in a fight, and
+/// 12 and 14 when idle.
 /// </remarks>
 internal static class PiglinAi
 {
@@ -40,6 +40,10 @@ internal static class PiglinAi
     private const float SpearNearDistance = 2;
     private const int AdmiringDisabledTicks = 400;
     private const int BabyFleeTicks = 100;
+    private const float WantedItemSpeed = 1.0f;
+    private const int WantedItemDistance = 9;
+    private const int WantedItemPatience = 200;
+    private const int WantedItemRestTicks = 200;
 
     // Vanilla's PiglinAi.AVOID_ZOMBIFIED_DURATION and BABY_AVOID_NEMESIS_DURATION, 5 to 7 seconds.
     private const int MinFearTicks = 100;
@@ -92,7 +96,7 @@ internal static class PiglinAi
         [
             new NearestLivingEntitiesSensor(),
             new NearestPlayersSensor(),
-            new NearestWantedItemSensor(Piglin.IsBarterCurrency),
+            new NearestWantedItemSensor(piglin.WantsItem),
             new HurtBySensor(),
             new PiglinSensor(),
         ];
@@ -157,7 +161,8 @@ internal static class PiglinAi
     }
 
     /// <summary>
-    /// Vanilla's <c>PiglinAi.wasHurtBy</c>: a hit from anything but an ordinary piglin ends its joy. Then a baby flees
+    /// Vanilla's <c>PiglinAi.wasHurtBy</c>: a hit from anything but an ordinary piglin ends its joy and what it admires,
+    /// and an adult's ingot is lost. Then a baby flees
     /// from the attacker and tells the adults, an adult hit by a hoglin while hoglins outnumber its kind flees with
     /// them, and any other adult fights back (<see cref="PiglinAnger.Retaliate"/>).
     /// </summary>
@@ -165,6 +170,8 @@ internal static class PiglinAi
     {
         if (attacker is Piglin)
             return;
+
+        piglin.StopHoldingOffHand(barters: false);
 
         var memories = piglin.MemoryStore;
         memories.Erase(VanillaMemories.CelebrateLocation);
@@ -271,7 +278,8 @@ internal static class PiglinAi
                 IsNearZombified,
                 MinFearTicks,
                 MaxFearTicks)),
-            (5, FinishAdmiring()),
+            (5, PiglinItemBehaviors.StopHoldingItem()),
+            (6, PiglinItemBehaviors.StartAdmiring()),
             (7, PiglinBehaviors.CelebrateDeadTarget(CelebrateTicks)),
             (8, SocialBehaviors.StopBeingAngryIfTargetDead()),
         ],
@@ -344,27 +352,19 @@ internal static class PiglinAi
         [(VanillaMemories.CelebrateLocation, MemoryState.Present)],
         [VanillaMemories.CelebrateLocation]);
 
-    // The piglin stands with its gold: nothing else moves it while this activity runs. Vanilla's behaviours here walk to
-    // gold it hasn't picked up yet.
+    // With gold in its hand it stands still: these only walk to an item it hasn't picked up yet, or give up on it.
     private static ActivityGraph Admiring() => new(
         AdmireItem,
-        [],
+        [
+            (10, ItemCarrierBehaviors.GoToWantedItem(
+                WantedItemSpeed,
+                WantedItemDistance,
+                mob => mob.CanPickUpLoot && !PiglinSensor.IsLoved(mob.GetEquipment(EquipmentSlot.OffHand)))),
+            (11, PiglinItemBehaviors.ForgetFarItem(WantedItemDistance)),
+            (12, PiglinItemBehaviors.TireOfReaching(WantedItemPatience, WantedItemRestTicks)),
+        ],
         [(VanillaMemories.AdmiringItem, MemoryState.Present)],
         [VanillaMemories.AdmiringItem]);
-
-    // In the place of vanilla's StopHoldingItemIfNoLongerAdmiring: once an adult is done admiring its gold, it barters.
-    private static OneShotBehavior FinishAdmiring() => new(
-        "stop_holding_item_if_no_longer_admiring",
-        [(VanillaMemories.AdmiringItem, MemoryState.Absent)],
-        context =>
-        {
-            var piglin = (Piglin)context.Mob;
-            if (piglin.IsBaby || !Piglin.IsBarterCurrency(piglin.GetEquipment(EquipmentSlot.OffHand)))
-                return false;
-
-            piglin.Barter();
-            return true;
-        });
 
     private static BrainBehavior StartAttacking() =>
         AnimalBehaviors.TriggerIf(IsAdult, CombatBehaviors.StartAttacking(FindNearestValidAttackTarget));
