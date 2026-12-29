@@ -33,11 +33,10 @@ internal static class PiglinBehaviors
     /// <summary>
     /// Vanilla's <c>StartCelebratingIfTargetDead</c>: once the target is dead, remembers where for
     /// <paramref name="duration"/> ticks, and forgets it and the anger at it, but a player only while the
-    /// <c>forgive_dead_players</c> rule is on.
+    /// <c>forgive_dead_players</c> rule is on. It dances for as long if <paramref name="wantsToDance"/>, asked once for
+    /// the mob and its dead target, says so.
     /// </summary>
-    /// <remarks>Vanilla also starts a dance one time in ten when the target was a hoglin, which piglins don't hunt
-    /// here yet.</remarks>
-    public static OneShotBehavior CelebrateDeadTarget(int duration) => new(
+    public static OneShotBehavior CelebrateDeadTarget(int duration, Func<Mob, ILiving, bool> wantsToDance) => new(
         "start_celebrating_if_target_dead",
         [
             (VanillaMemories.AttackTarget, MemoryState.Present),
@@ -50,6 +49,9 @@ internal static class PiglinBehaviors
             context.Memories.TryGet(VanillaMemories.AttackTarget, out var target);
             if (target!.Health > 0)
                 return false;
+
+            if (wantsToDance(context.Mob, target))
+                context.Memories.Set(VanillaMemories.Dancing, true, duration);
 
             context.Memories.Set(VanillaMemories.CelebrateLocation, (Vector)target.Position.Floor(), duration);
             if (target is not IPlayer || context.Level.LevelData.GetBooleanRule("forgive_dead_players"))

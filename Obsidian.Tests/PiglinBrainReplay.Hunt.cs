@@ -177,7 +177,9 @@ public sealed partial class PiglinBrainReplay
         private readonly List<BarterStream> lootTables = [];
         private readonly Dictionary<int, bool> sentDancing = [];
         private readonly SortedSet<string> unreadMarkers = new(StringComparer.Ordinal);
+        private readonly List<(JsonObject Row, TickRandom Random)> danceRandoms = [];
         private JsonArray danceRolls = [];
+        private bool ranEntityActions;
         private JsonArray huntPackets = [];
         private JsonArray tickedRiders = [];
         private JsonArray? huntAfterActions;
@@ -205,13 +207,18 @@ public sealed partial class PiglinBrainReplay
                 states[stream.Sequence] = stream.State;
             }
 
+            foreach (var piglin in this.order.Select(actor => actor.Mob).OfType<Piglin>())
+                piglin.CreateDanceRandom = gameTime => this.DanceRandom(piglin, gameTime);
+
             this.barter!.SharesLevelWith = this.lootTables;
             this.Report.Compare(0, "lootSequences", ReadNode(input, "lootSequences"), states);
         }
 
         private void StartHuntFrame()
         {
+            this.danceRandoms.Clear();
             this.danceRolls = [];
+            this.ranEntityActions = false;
             this.huntPackets = [];
             this.tickedRiders = [];
             this.huntAfterActions = null;
@@ -219,18 +226,18 @@ public sealed partial class PiglinBrainReplay
 
         /// <summary>
         /// The random a piglin's roll to dance draws from. Vanilla makes a new one from the level's game time for each
-        /// roll. Nothing in Obsidian rolls yet: the roll's own hook has to be set to this in
-        /// <see cref="PrepareHuntReplay"/>, and every roll shows up in the frame.
+        /// roll. <see cref="PrepareHuntReplay"/> sets each piglin's hook to this, and every roll shows up in the frame.
         /// </summary>
         private TickRandom DanceRandom(Mob piglin, long gameTime)
         {
             var random = new TickRandom(gameTime);
-            this.danceRolls.Add(new JsonObject
+            var row = new JsonObject
             {
                 ["piglin"] = piglin.EntityId,
                 ["gameTime"] = gameTime,
-                ["draws"] = Draws(random),
-            });
+            };
+            this.danceRandoms.Add((row, random));
+            this.danceRolls.Add(row);
             return random;
         }
 
@@ -369,6 +376,13 @@ public sealed partial class PiglinBrainReplay
         // Riders tick right after what they ride. The tick order names those that rode before the tick began.
         private async Task TickWithRidersAsync(Entity entity)
         {
+            // The level runs what the last tick queued before any entity ticks.
+            if (!this.ranEntityActions)
+            {
+                this.ranEntityActions = true;
+                await this.world.RunQueuedEntityActionsAsync();
+            }
+
             var riders = Riders(entity).ToArray();
             var ticked = new HashSet<Entity>(ReferenceEqualityComparer.Instance);
             await this.TickItemCaseEntityAsync(entity);
@@ -493,7 +507,7 @@ public sealed partial class PiglinBrainReplay
             };
             if (mob is Piglin piglin)
             {
-                row["dancing"] = SyncedDancing(piglin);
+                row["dancing"] = piglin.Dancing;
                 row["rideTicker"] = HuntSeams.RideTicker(piglin);
                 row["rideGate"] = actor.RideGate is Gate gate ? ObserveGate(gate) : null;
             }
@@ -524,6 +538,9 @@ public sealed partial class PiglinBrainReplay
         {
             if (!this.HuntTrace)
                 return;
+
+            foreach (var (roll, random) in this.danceRandoms)
+                roll["draws"] = Draws(random);
 
             row["danceRolls"] = this.danceRolls;
             row["huntPackets"] = this.huntPackets;

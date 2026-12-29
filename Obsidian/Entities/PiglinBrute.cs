@@ -70,7 +70,6 @@ public sealed partial class PiglinBrute : PathfinderMob
     // random.
     protected override void FinalizeSpawn()
     {
-        PersistenceRequired = true;
         PiglinBruteAi.InitMemories(this);
         SetEquipment(EquipmentSlot.MainHand, ItemsRegistry.GetSingleItem(ItemsRegistry.GoldenAxe));
         if (Level is not AbstractLevel level)
@@ -167,4 +166,5 @@ internal enum PiglinArmPose
     AdmiringItem,
     CrossbowCharge,
     CrossbowHold,
+    Dancing,
 }

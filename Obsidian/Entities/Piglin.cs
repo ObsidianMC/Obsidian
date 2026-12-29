@@ -65,6 +65,20 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     /// <summary>Whether clients see it draw a crossbow, vanilla's <c>isChargingCrossbow</c>.</summary>
     internal bool Charging { get; private set; }
 
+    /// <summary>
+    /// Whether it dances, vanilla's <c>isDancing</c>. It follows the memory at the end of each brain tick, and clients
+    /// see it from the level's next tick.
+    /// </summary>
+    internal bool Dancing { get; private set; }
+
+    // What clients are told of Dancing.
+    private volatile bool showsDancing;
+
+    /// <summary>
+    /// Makes the random that decides whether it dances after a kill, from the level's game time. Replays set their own.
+    /// </summary>
+    internal Func<long, IRandomSource> CreateDanceRandom { get; set; } = gameTime => new LegacyRandomSource(gameTime);
+
     // What the weapon it held as its tick began adds to its hits.
     private float weaponDamage;
 
@@ -96,6 +110,9 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     {
         get
         {
+            if (Dancing)
+                return PiglinArmPose.Dancing;
+
             // Any gold thing in its off hand counts, whether or not it still has the memory of admiring it.
             if (PiglinSensor.IsLoved(GetEquipment(EquipmentSlot.OffHand)))
                 return PiglinArmPose.AdmiringItem;
@@ -308,6 +325,29 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         SynchronizeMetadata();
     }
 
+    internal void SetDancing(bool dancing)
+    {
+        if (Dancing == dancing)
+            return;
+
+        Dancing = dancing;
+        if (Level is AbstractLevel level)
+            level.EnqueueEntityAction(ShowDancing);
+    }
+
+    // Vanilla's entity tracker sends a changed flag in the next level tick, before the entities tick.
+    private ValueTask ShowDancing()
+    {
+        if (showsDancing == Dancing)
+            return default;
+
+        showsDancing = Dancing;
+        if (!IsRemoved)
+            SynchronizeMetadata();
+
+        return default;
+    }
+
     // The arm swing is the brain's melee behaviour's.
     internal override async ValueTask PerformBrainMeleeAttackAsync(IEntity target) => await HurtTargetAsync(target);
 
@@ -427,7 +467,7 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         writer.WriteEntityMetadataType(18, EntityMetadataType.Boolean);
         writer.WriteBoolean(Charging);
         writer.WriteEntityMetadataType(19, EntityMetadataType.Boolean);
-        writer.WriteBoolean(false);
+        writer.WriteBoolean(showsDancing);
     }
 
     protected override void WriteAdditionalSave(INbtWriter writer)
