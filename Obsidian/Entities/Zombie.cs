@@ -25,7 +25,15 @@ public partial class Zombie : PathfinderMob, IAgeable
     // Vanilla's LivingEntity.hurtServer: a stronger hit during the damage cooldown is silent, even one that kills.
     private protected override bool ShowsFullHitsOnly => true;
 
-    protected override float DimensionScale => IsBaby ? 0.5f : 1;
+    // Vanilla's BABY_DIMENSIONS, which aren't the adult's scaled: the zombie, husk, drowned, zombie villager and
+    // zombified piglin each have their own, all of this size.
+    private const float BabyWidth = 0.49f;
+    private const float BabyHeight = 0.98f;
+
+    // Vanilla's Zombie.getDefaultDimensions: a baby has its own box in place of its type's.
+    protected override EntityDimension ScaleDimensions(float width, float height) =>
+        IsBaby ? base.ScaleDimensions(BabyWidth, BabyHeight) : base.ScaleDimensions(width, height);
+
     public bool IsBaby
     {
         get => isBaby;

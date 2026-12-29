@@ -213,7 +213,7 @@ public partial class Entity : IEquatable<Entity>, IEntity
     private sealed record ScaleReading(float Scale, int Revision);
 
     // Each scale is read once, and multiplied in the same order as before, so the dimensions round the same.
-    protected EntityDimension ScaleDimensions(float width, float height)
+    protected virtual EntityDimension ScaleDimensions(float width, float height)
     {
         var dimensionScale = this.DimensionScale;
         var attributeScale = this.AttributeScale;
