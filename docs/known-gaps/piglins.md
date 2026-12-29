@@ -76,14 +76,16 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
 - **Turning into a zombified piglin.** The shared handover leaves out the mount and riders, the leash, the fall
   distance, the body's turn, the player-hit timer, the sleeping position, fire, invulnerability, tags and custom
   entity data, as in [Piglin brutes](piglin-brutes.md). A drop the level refuses as the piglin turns is tried again
-  while the server runs, but it isn't saved, so a shutdown before then loses it.
+  while the server runs, but it isn't saved, so a shutdown before then loses it. The drops join the level just after
+  the swap, so a save taken in that instant has neither the old piglin nor its drops.
 - **Bastion piglins.** Vanilla finalizes the mobs a structure places, so a Bastion's piglins start with their hunt
   memory and spawn state and keep the template's age and weapon. Obsidian's structure placement finalizes no mob.
 - **Players at the same distance.** Vanilla sorts them by when they entered the section. Obsidian stamps an entry
   before it commits it, so when two players enter a section at once a piglin can prefer the other one.
 - **Anger while a plugin decides.** While a piglin waits for a plugin's target hook, a retreat that resumes can erase
-  anger that came later, and a memory read or expiry at that moment can see or clear part of a newer write. Vanilla
-  does all of it on the level's thread.
+  anger that came later, and a memory read or expiry at that moment can see or clear part of a newer write. A second
+  hit in that wait still tells the adults nearby, and they stay angry after the piglin itself flees. Vanilla does all
+  of it on the level's thread.
 - **Fire.** Vanilla's piglins never path through fire and avoid the blocks beside it more than other mobs do (path
   costs of -1 and 16). Obsidian's keep the default costs, as the [piglin brute](piglin-brutes.md) does.
 - **Fleeing and plugins.** A piglin drops its target as it flees with its herd. A plugin that cancels that target change
@@ -116,8 +118,9 @@ still open.
 - **A dead player's cursor and crafting items.** Vanilla throws them the way the player faces, with four draws each,
   after the inventory's own drops. Obsidian drops them first and tosses them as it does the rest, with two draws.
 - **Spear pushes.** A mob's spear hit is dealt as a melee hit, and the push that comes with it is taken back
-  (`Mob.DealSpearDamageAsync`), since vanilla's spear damage pushes nobody. If a plugin's damage handler moves the
-  target during the hit, the push stays. A player's spear still pushes twice.
+  (`Mob.DealSpearDamageAsync`), since vanilla's spear damage pushes nobody. The push stays if a plugin's damage
+  handler moves the target during the hit, or if the target stands right on the piglin, where the push's direction is
+  rolled. A player's spear still pushes twice.
 
 ## Replay exclusions
 
