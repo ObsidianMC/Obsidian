@@ -52,6 +52,31 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     private int admireTicks;
     internal bool Charging { get; set; }
 
+    internal ActiveWeaponUse? WeaponUse { get; set; }
+
+    internal CrossbowPhase CrossbowState { get; set; }
+
+    internal int CrossbowAttackDelay { get; set; }
+
+    internal bool CrossbowRunning { get; set; }
+
+    internal ItemStack?[] Inventory { get; } = new ItemStack?[8];
+
+    internal Dictionary<ILiving, long>? RecentSpearContacts { get; set; }
+
+    // Supplies a newborn's stream before launch or conversion initialization.
+    internal Action<Entity>? InitializeOffspringRandom { get; set; }
+
+    internal sealed record ActiveWeaponUse(InteractionHand Hand, ItemStack Item, int Ticks, int RemainingTicks);
+
+    internal enum CrossbowPhase
+    {
+        Uncharged,
+        Charging,
+        Charged,
+        ReadyToAttack,
+    }
+
     internal PiglinArmPose ArmPose
     {
         get
@@ -279,9 +304,19 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         delta.Y += Math.Sqrt(delta.X * delta.X + delta.Z * delta.Z) * 0.2;
         if (delta.Magnitude < 0.0001)
             return;
+        var arrow = new Arrow
+        {
+            Level = Level,
+            EntityId = Server.GetNextEntityId(),
+            Position = origin,
+            Type = EntityType.Arrow,
+            Owner = this,
+        };
+        InitializeOffspringRandom?.Invoke(arrow);
         var deviation = 0.0172275f * (14 - 4 * (int)Level.LevelData.Difficulty);
         var direction = delta / delta.Magnitude + new VectorD(Random.NextSingle() - Random.NextSingle(), Random.NextSingle() - Random.NextSingle(), Random.NextSingle() - Random.NextSingle()) * deviation;
-        Level.SpawnEntity(new Arrow { Level = Level, EntityId = Server.GetNextEntityId(), Position = origin, Type = EntityType.Arrow, Motion = direction * 1.6, Owner = this });
+        arrow.Motion = direction * 1.6;
+        Level.SpawnEntity(arrow);
         if (!Silent)
         {
             PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, new SoundEntityPacket

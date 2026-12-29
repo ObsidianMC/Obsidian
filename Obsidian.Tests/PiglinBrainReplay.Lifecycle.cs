@@ -54,9 +54,11 @@ public sealed partial class PiglinBrainReplay
         private async Task ReloadAsync(JsonObject row)
         {
             var old = this.lead;
+            var weaponBefore = this.WeaponTrace is null ? null : this.ObserveWeapon((Piglin)old.Mob);
             var saved = Save(old.Mob);
             var firstDraw = old.Random.Draws.Count;
             var fresh = Assert.IsType<Piglin>(EntitySpawner.Create(EntityType.Piglin, this.world));
+            this.PrepareWeaponReload(fresh);
             Assert.IsType<MobRandom>(fresh.Random).UseSource(old.Random);
             Assert.Same(fresh, EntityNbt.Restore(fresh, saved));
             fresh.EntityId = old.Mob.EntityId;
@@ -84,6 +86,7 @@ public sealed partial class PiglinBrainReplay
                 ["loadDraws"] = new JsonArray([.. old.Random.Draws.Skip(firstDraw)
                     .Select(draw => (JsonNode)new JsonArray(draw.Bits, draw.Value))]),
             };
+            this.AddReloadWeapon(row["piglinReload"]!.AsObject(), weaponBefore, fresh);
         }
     }
 

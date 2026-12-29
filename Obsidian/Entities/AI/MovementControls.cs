@@ -71,6 +71,10 @@ public class MoveControl(Mob mob)
     /// <summary>The movement input as it stands: sideways, up and forward, vanilla's xxa, yya and zza.</summary>
     internal VectorD Input => new(sideways, vertical, forward);
 
+    internal float StrafeForwards => strafeForwards;
+
+    internal float StrafeRight => strafeRight;
+
     /// <summary>What the control was last asked to do.</summary>
     internal Operation CurrentOperation => operation;
 

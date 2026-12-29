@@ -1,5 +1,6 @@
 ﻿using Obsidian.API.Inventory;
 using Obsidian.Nbt;
+using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData;
@@ -36,6 +37,8 @@ public partial class ItemEntity : Entity
     private int pickupDelay = 10;
 
     internal int Age => this.age;
+
+    internal IRandomSource? BirthRandom { get; set; }
 
     internal int TicksExisted => this.ticksExisted;
 
