@@ -900,7 +900,10 @@ public partial class Mob : IMob
         return ChangeTargetAsync(target, reason, revision, Level, timeToLive ?? NeverExpires);
     }
 
-    private bool IsResidentIn(ILevel level) => Alive && !IsRemoved && ReferenceEquals(Level, level)
+    private bool IsResidentIn(ILevel level) => Alive && IsPresentIn(level);
+
+    // Whether the mob is in the level, dying or not.
+    private bool IsPresentIn(ILevel level) => !IsRemoved && ReferenceEquals(Level, level)
         && level is AbstractLevel resident && ReferenceEquals(resident.FindEntity(Uuid), this);
 
     private async ValueTask<bool> ChangeTargetAsync(
@@ -947,7 +950,10 @@ public partial class Mob : IMob
             cancelled = targeting.IsCancelled;
         }
 
-        var canCommit = IsResidentIn(level) && (!aiEnabled || AiEnabled);
+        // Vanilla's mobs react to a hit after it killed them (Hoglin.hurtServer), so a dying one still takes a target of
+        // its own choice.
+        var inLevel = byPlugin ? IsResidentIn(level) : IsPresentIn(level);
+        var canCommit = inLevel && (!aiEnabled || AiEnabled);
         if (cancelled)
         {
             // Cancelled, the dropped target comes back, unless something else changed the target meanwhile or it's
@@ -973,7 +979,7 @@ public partial class Mob : IMob
 
         // A deferred clear must not overwrite a reentrant SetTargetAsync or resurrect work after lifecycle cleanup.
         if (expectedRevision is int revision
-            && (targetChanges != revision || expectedLevel is null || !IsResidentIn(expectedLevel)))
+            && (targetChanges != revision || expectedLevel is null || !IsPresentIn(expectedLevel)))
         {
             return false;
         }
