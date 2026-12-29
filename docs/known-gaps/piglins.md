@@ -58,6 +58,12 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
 - **Golden spear.** The approach, the charge with its hits, going back for another run and the retreat follow vanilla.
   The spear only hits living entities, where vanilla's also hits boats, end crystals and the like. No capture covers a
   mounted piglin, throwing a rider off its mount, or a target that isn't a player.
+- **A mounted piglin's spear.** Vanilla steers the mount: the charge and the retreat go to the navigation of the mob
+  the piglin rides, and its reach counts the mount's width. Obsidian sends them to the piglin's own navigation and
+  measures from the piglin alone, so a mounted piglin doesn't charge. Riding comes with PR 13b.
+- **What a spear reaches.** Obsidian looks for targets by where their feet are, so it can miss a very large mob whose
+  box the spear crosses, and its ray stops at blocks but not at the world border. It reads the spear's rules from the
+  item type, so a stack a plugin took `kinetic_weapon` or `attack_range` from still charges as a spear.
 - **Death drops.** The piglin rolls each slot's drop chance with its own random. Vanilla's order and enchantment
   bonuses aren't checked by any capture here.
 - **Armor wear.** Hits wear no mob's armor except the body armor of a horse or a wolf (`Mob.BodyArmorWears`). That
@@ -110,7 +116,8 @@ still open.
 - **A dead player's cursor and crafting items.** Vanilla throws them the way the player faces, with four draws each,
   after the inventory's own drops. Obsidian drops them first and tosses them as it does the rest, with two draws.
 - **Spear pushes.** A mob's spear hit is dealt as a melee hit, and the push that comes with it is taken back
-  (`Mob.DealSpearDamageAsync`), since vanilla's spear damage pushes nobody. A player's spear still pushes twice.
+  (`Mob.DealSpearDamageAsync`), since vanilla's spear damage pushes nobody. If a plugin's damage handler moves the
+  target during the hit, the push stays. A player's spear still pushes twice.
 
 ## Replay exclusions
 
