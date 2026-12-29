@@ -59,7 +59,8 @@ internal static class PiglinAnger
             // The nearer of the two, the new one on a tie.
             var current = TargetOf(adult);
             var keepsCurrent = current is not null
-                && (ReferenceEquals(current, target) || DistanceSquared(adult, current) < DistanceSquared(adult, target));
+                && (ReferenceEquals(current, target)
+                    || DistanceSquared(adult, current) < DistanceSquared(adult, target));
             if (!keepsCurrent)
                 SetTarget(adult, target);
         }

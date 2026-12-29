@@ -34,7 +34,8 @@ internal sealed class PiglinSensor() : VanillaSensor("minecraft:piglin_specific_
 
         memories.Set(VanillaMemories.NearestVisibleNemesis, visible.FirstOrDefault(IsNemesis) as IMob);
         memories.Set(VanillaMemories.NearestVisibleZombified, visible.FirstOrDefault(IsZombified));
-        memories.Set(VanillaMemories.NearestVisibleHuntableHoglin, hoglins.FirstOrDefault(hoglin => hoglin.CanBeHunted));
+        var huntable = hoglins.FirstOrDefault(hoglin => hoglin.CanBeHunted);
+        memories.Set(VanillaMemories.NearestVisibleHuntableHoglin, huntable);
         memories.Set(VanillaMemories.NearestVisibleBabyHoglin, hoglins.FirstOrDefault(hoglin => hoglin.IsBaby));
         memories.Set(
             VanillaMemories.NearestTargetablePlayerNotWearingGold,

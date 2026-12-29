@@ -120,7 +120,7 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
 
     private protected override bool PicksUpLootByDefault => true;
 
-    // It takes gold through its own pickup (TryPickUpGoldAsync) and nothing else yet, so the shared one leaves all alone.
+    // It takes gold through its own pickup (TryPickUpGoldAsync) and nothing else yet, so the shared one takes nothing.
     private protected override bool WantsToPickUp(ItemStack item) => false;
 
     // Vanilla's Piglin.getDefaultDimensions: a baby has its own size, which the scale attribute scales.
@@ -143,6 +143,7 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     protected override string? SoundName => "piglin";
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
     protected override int GetExperienceReward() => IsBaby ? 0 : 5;
+
     // Vanilla applies a held item's modifiers as a living entity ticks (LivingEntity.detectEquipmentUpdates).
     protected internal override float AttackDamage => base.AttackDamage + weaponDamage;
 
@@ -386,8 +387,21 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         if (delta.Magnitude < 0.0001)
             return;
         var deviation = 0.0172275f * (14 - 4 * (int)Level.LevelData.Difficulty);
-        var direction = delta / delta.Magnitude + new VectorD(Random.NextSingle() - Random.NextSingle(), Random.NextSingle() - Random.NextSingle(), Random.NextSingle() - Random.NextSingle()) * deviation;
-        Level.SpawnEntity(new Arrow { Level = Level, EntityId = Server.GetNextEntityId(), Position = origin, Type = EntityType.Arrow, Motion = direction * 1.6, Owner = this });
+        var spread = new VectorD(
+            Random.NextSingle() - Random.NextSingle(),
+            Random.NextSingle() - Random.NextSingle(),
+            Random.NextSingle() - Random.NextSingle());
+        var direction = delta / delta.Magnitude + spread * deviation;
+        Level.SpawnEntity(new Arrow
+        {
+            Level = Level,
+            EntityId = Server.GetNextEntityId(),
+            Position = origin,
+            Type = EntityType.Arrow,
+            Motion = direction * 1.6,
+            Owner = this
+        });
+
         if (!Silent)
         {
             PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, new SoundEntityPacket

@@ -404,8 +404,11 @@ internal static class PiglinAi
         if (IsNearZombified(piglin))
             return null;
 
-        if (PiglinAnger.TargetOf(piglin) is ILiving offender && VanillaSensor.IsAttackableIgnoringSight(piglin, offender))
+        if (PiglinAnger.TargetOf(piglin) is ILiving offender
+            && VanillaSensor.IsAttackableIgnoringSight(piglin, offender))
+        {
             return offender;
+        }
 
         if (memories.Has(VanillaMemories.UniversalAnger) && PiglinAnger.NearestPlayer(piglin) is ILiving player)
             return player;
