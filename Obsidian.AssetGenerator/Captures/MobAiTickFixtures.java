@@ -73,6 +73,11 @@ import net.minecraft.world.entity.animal.golem.CopperGolem;
 import net.minecraft.world.entity.animal.happyghast.HappyGhast;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.cubemob.AbstractCubeMob;
+import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
+import net.minecraft.world.entity.monster.piglin.PiglinBrute;
+import net.minecraft.world.entity.monster.hoglin.Hoglin;
+import net.minecraft.world.entity.monster.Zoglin;
+import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.BlockEventData;
@@ -80,11 +85,15 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.WeatheringCopper.WeatherState;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.CopperGolemStatueBlockEntity;
 import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.block.state.properties.DoorHingeSide;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.entity.PersistentEntitySectionManager;
 import net.minecraft.world.level.gameevent.BlockPositionSource;
 import net.minecraft.world.level.gameevent.GameEvent;
@@ -463,9 +472,9 @@ public final class MobAiTickFixtures {
     /** Records every underlying LCG draw, including rejection/gaussian/compound calls, without adding draws. */
     private static final class TickRandom extends LegacyRandomSource {
         JsonArray draws = new JsonArray();
-        String frogGateActivity;
-        net.minecraft.world.entity.ai.behavior.ShufflingList<?> frogGateChildren;
-        java.util.List<?> initialFrogGateOrder;
+        String gateActivity;
+        net.minecraft.world.entity.ai.behavior.ShufflingList<?> gateChildren;
+        java.util.List<?> initialGateOrder;
 
         TickRandom(long seed) {
             super(seed);
@@ -497,6 +506,7 @@ public final class MobAiTickFixtures {
 
         // The ids of both, in the order the level sent them.
         JsonArray order = new JsonArray();
+        WorldMobTicks.CombatCapture combatCapture;
 
         TickListener(net.minecraft.network.Connection connection, ServerPlayer player,
             com.mojang.authlib.GameProfile profile) {
@@ -506,6 +516,9 @@ public final class MobAiTickFixtures {
 
         @Override
         public void send(net.minecraft.network.protocol.Packet<?> packet) {
+            if (combatCapture != null) {
+                combatCapture.observePacket(packet);
+            }
             if (packet instanceof net.minecraft.network.protocol.game.ClientboundSoundPacket sound) {
                 sound(sound.getSound().value(), sound.getVolume(), sound.getPitch(), sound.getSeed());
             } else if (packet instanceof net.minecraft.network.protocol.game.ClientboundSoundEntityPacket sound) {
@@ -1326,8 +1339,12 @@ public final class MobAiTickFixtures {
             buildFills(level, input);
             var copperCapture = input.get("mob").getAsString().equals("copper_golem")
                 ? new CopperGolemCapture(level, input) : null;
+            var combatCapture = CombatCapture.create(level, input);
             if (copperCapture != null) {
                 copperCapture.buildContainers();
+            }
+            if (combatCapture instanceof PiglinBruteCapture bruteCapture) {
+                bruteCapture.buildDoors();
             }
             var customBiome = input.has("arenaBiome");
             if (customBiome) {
@@ -1365,7 +1382,9 @@ public final class MobAiTickFixtures {
                 set(level, "soundSeedGenerator", copperSoundRandom);
             }
             finalizeSpawn(level, mob, input);
-            if (mob instanceof CopperGolem golem) {
+            if (combatCapture != null) {
+                combatCapture.observeSpawn(mob, input, random, levelRandom);
+            } else if (mob instanceof CopperGolem golem) {
                 copperCapture.observeSpawn(golem, copperSoundRandom);
             } else if (mob instanceof Goat goat) {
                 input.add("spawnGoat", observeGoat(goat, goatDetails));
@@ -1411,6 +1430,9 @@ public final class MobAiTickFixtures {
                     var actorGates = seedGates(actor, spec.get("gateSeed").getAsLong());
                     actors.add(actor);
                     actorRandoms.add(actorRandom);
+                    if (combatCapture != null) {
+                        combatCapture.addActor(actor, spec, actorRandom, actorGates, levelRandom);
+                    }
                     if (frogScenario) {
                         frogActorGates.add(actorGates);
                         frogActorSpawns.add(observeFrogActor(actor, actorRandom, actorGates, null));
@@ -1486,6 +1508,9 @@ public final class MobAiTickFixtures {
             var soundRandom = copperSoundRandom != null ? copperSoundRandom
                 : new SoundSeedRandom(root.get("soundSeed").getAsLong());
             set(level, "soundSeedGenerator", soundRandom);
+            if (combatCapture != null) {
+                combatCapture.start(players, listener);
+            }
             var observations = new JsonArray();
             Frog convertedFrog = null;
             String convertedIdentity = null;
@@ -1494,6 +1519,8 @@ public final class MobAiTickFixtures {
                     allayCapture.beginTick(order);
                 } else if (copperCapture != null) {
                     copperCapture.beginTick(order);
+                } else if (combatCapture != null) {
+                    combatCapture.beginTick();
                 }
                 random.draws = new JsonArray();
                 levelRandom.draws = new JsonArray();
@@ -1566,6 +1593,8 @@ public final class MobAiTickFixtures {
                         gates = seedGates(mob, input.get("gateSeed").getAsLong());
                         if (mob instanceof Allay allay) {
                             allayCapture.afterReload(allay);
+                        } else if (combatCapture != null) {
+                            combatCapture.afterReload(mob, order, random, firstReloadDraw);
                         } else if (reloaded instanceof Frog frog) {
                             frogReload = new JsonObject();
                             frogReload.add("frog", observeFrog(frog));
@@ -1584,6 +1613,8 @@ public final class MobAiTickFixtures {
                             frogReload.add("loadDraws", draws);
                         }
                     } else if (mob instanceof CopperGolem golem && copperCapture.act(golem, players, action)) {
+                        continue;
+                    } else if (combatCapture != null && combatCapture.act(mob, actors, players, action)) {
                         continue;
                     } else if (actOnMob(level, mob, actors, players, action)) {
                         continue;
@@ -1608,6 +1639,8 @@ public final class MobAiTickFixtures {
                     allayCapture.tick(levelRandom, known);
                 } else if (copperCapture != null) {
                     copperCapture.tick(levelRandom);
+                } else if (combatCapture != null) {
+                    combatCapture.tick(order, levelRandom);
                 } else {
                     tickEntities(new ArrayList<>(order));
                 }
@@ -1620,6 +1653,9 @@ public final class MobAiTickFixtures {
                 JsonObject conversion = null;
                 for (var entity : level.getAllEntities()) {
                     if (entity instanceof Mob child && !known.contains(child)) {
+                        if (combatCapture instanceof HoglinCapture hoglinCapture) {
+                            hoglinCapture.observeNativeNewMob(child);
+                        }
                         var childRandom = new TickRandom(input.get("childSeed").getAsLong());
                         set(child, "random", childRandom);
                         if (frogConversion && child instanceof Frog frog) {
@@ -1642,6 +1678,9 @@ public final class MobAiTickFixtures {
                             rebuildChildBrain(child);
                         }
                         var childGates = seedGates(child, input.get("childGateSeed").getAsLong());
+                        if (combatCapture != null) {
+                            combatCapture.addNewMob(mob, child, childRandom, childGates);
+                        }
                         known.add(child);
                         actors.add(child);
                         order.add(child);
@@ -1661,6 +1700,9 @@ public final class MobAiTickFixtures {
                         hornDrops.add(observeHorn(item));
                     } else if (frogScenario && entity instanceof ItemEntity item && known.add(item)) {
                         frogDrops.add(observeFrogDrop(item));
+                    } else if (combatCapture instanceof HoglinCapture hoglinCapture
+                        && entity instanceof ExperienceOrb orb && known.add(orb)) {
+                        hoglinCapture.observeExperience(orb);
                     } else if (frogScenario && entity instanceof ExperienceOrb orb && known.add(orb)) {
                         var xp = new JsonObject();
                         xp.addProperty("id", orb.getId());
@@ -1693,6 +1735,8 @@ public final class MobAiTickFixtures {
                     allayCapture.observeTick(row, allay, players, listener);
                 } else if (mob instanceof CopperGolem golem) {
                     copperCapture.observeTick(row, golem, players, listener);
+                } else if (combatCapture != null) {
+                    combatCapture.observeTick(row, mob, players, listener);
                 } else if (mob instanceof Frog frog) {
                     row.add("brain", observeFrogBrain(frog));
                     row.add("frog", observeFrog(frog));
@@ -1738,7 +1782,7 @@ public final class MobAiTickFixtures {
                         conversion.add("nextTickOrder", tickOrder);
                         row.add("conversion", conversion);
                     }
-                } else {
+                } else if (combatCapture == null) {
                     row.add("actors", observeActors(actors, actorRandoms, goatDetails));
                 }
                 row.addProperty("tick", tick);
@@ -1801,6 +1845,9 @@ public final class MobAiTickFixtures {
             }
             if (copperCapture != null) {
                 copperCapture.close();
+            }
+            if (combatCapture instanceof PiglinBruteCapture bruteCapture) {
+                bruteCapture.close();
             }
             for (var name : new String[] { "herd", "rivals" }) {
                 var team = level.getScoreboard().getPlayerTeam(name);
@@ -2020,6 +2067,12 @@ public final class MobAiTickFixtures {
                 state.put("HasRightHorn", tag.get("HasRightHorn"));
                 return encode(state);
             }
+            if (mob instanceof PiglinBrute) {
+                return PiglinBruteCapture.savedState(tag);
+            }
+            if (mob instanceof Hoglin) {
+                return HoglinCapture.savedState(tag);
+            }
             if (!(mob instanceof net.minecraft.world.entity.animal.armadillo.Armadillo)) {
                 return null;
             }
@@ -2116,13 +2169,19 @@ public final class MobAiTickFixtures {
             var randoms = new ArrayList<TickRandom>();
             var byPriority = (Map<Integer, Map<net.minecraft.world.entity.schedule.Activity, java.util.Set<?>>>)get(
                 mob.getBrain(), "availableBehaviorsByPriority");
-            for (var activities : byPriority.values()) {
-                for (var activity : activities.entrySet()) {
+            for (var priority : byPriority.entrySet()) {
+                for (var activity : priority.getValue().entrySet()) {
                     for (var behavior : activity.getValue()) {
                         if (behavior instanceof GateBehavior<?> gate) {
                             var children = get(gate, "behaviors");
                             TickRandom gateRandom;
-                            if (mob instanceof Frog) {
+                            if (mob instanceof PiglinBrute) {
+                                gateRandom = PiglinBruteCapture.seedGate(seed, priority.getKey(),
+                                    (net.minecraft.world.entity.ai.behavior.ShufflingList<?>)children);
+                            } else if (mob instanceof Hoglin) {
+                                gateRandom = HoglinCapture.seedGate(seed, activity.getKey().getName(),
+                                    (ShufflingList<?>)children);
+                            } else if (mob instanceof Frog) {
                                 var activityName = activity.getKey().getName();
                                 var offset = switch (activityName) {
                                     case "idle" -> 0;
@@ -2131,10 +2190,10 @@ public final class MobAiTickFixtures {
                                     default -> throw new IllegalArgumentException("Unknown frog gate " + activityName);
                                 };
                                 gateRandom = new TickRandom(seed + offset);
-                                gateRandom.frogGateActivity = activityName;
-                                gateRandom.frogGateChildren =
+                                gateRandom.gateActivity = activityName;
+                                gateRandom.gateChildren =
                                     (net.minecraft.world.entity.ai.behavior.ShufflingList<?>)children;
-                                gateRandom.initialFrogGateOrder = gateRandom.frogGateChildren.stream().toList();
+                                gateRandom.initialGateOrder = gateRandom.gateChildren.stream().toList();
                             } else {
                                 gateRandom = new TickRandom(seed + randoms.size());
                             }
@@ -2145,7 +2204,7 @@ public final class MobAiTickFixtures {
                 }
             }
             if (mob instanceof Frog) {
-                randoms.sort(java.util.Comparator.comparing(gate -> gate.frogGateActivity));
+                randoms.sort(java.util.Comparator.comparing(gate -> gate.gateActivity));
             }
             return randoms;
         }
@@ -2154,18 +2213,18 @@ public final class MobAiTickFixtures {
             var row = new JsonObject();
             row.add("draws", gate.draws);
             row.addProperty("next", gate.peek());
-            if (gate.frogGateActivity != null) {
+            if (gate.gateActivity != null) {
                 var order = new JsonArray();
                 var running = new JsonArray();
-                for (var child : gate.frogGateChildren) {
-                    var index = gate.initialFrogGateOrder.indexOf(child);
+                for (var child : gate.gateChildren) {
+                    var index = gate.initialGateOrder.indexOf(child);
                     order.add(index);
                     var behavior = (net.minecraft.world.entity.ai.behavior.BehaviorControl<?>)child;
                     if (behavior.getStatus() == Behavior.Status.RUNNING) {
                         running.add(index);
                     }
                 }
-                row.addProperty("activity", gate.frogGateActivity);
+                row.addProperty("activity", gate.gateActivity);
                 row.add("order", order);
                 row.add("running", running);
             }
@@ -2413,9 +2472,10 @@ public final class MobAiTickFixtures {
 
         // Puts one of an action's item in its slot, named as commands name it ("head"). A player that never ticked
         // makes no equip sound.
-        private static void equip(ServerPlayer player, JsonObject action) {
+        private static void equip(LivingEntity player, JsonObject action) {
             var item = BuiltInRegistries.ITEM.getValue(Identifier.parse(action.get("item").getAsString()));
-            player.setItemSlot(EquipmentSlot.byName(action.get("slot").getAsString()), new ItemStack(item));
+            var count = action.has("count") ? action.get("count").getAsInt() : 1;
+            player.setItemSlot(EquipmentSlot.byName(action.get("slot").getAsString()), new ItemStack(item, count));
         }
 
         // Puts the players a scenario's team lists by index, and the observed mob when its "mob" is true, on the
@@ -2825,6 +2885,949 @@ public final class MobAiTickFixtures {
             afterEntities.run();
             level.tickBlockEntities();
         }
+
+        private abstract static class CombatCapture {
+            record CapturedActor(Mob mob, TickRandom random, List<TickRandom> gates, String identity) {}
+
+            final ServerLevel level;
+            final JsonObject input;
+            final List<CapturedActor> actors = new ArrayList<>();
+            final Map<TickRandom, Integer> actionDraws = new java.util.IdentityHashMap<>();
+            private final List<TickRandom> playerRandoms = new ArrayList<>();
+            private final com.mojang.serialization.DynamicOps<com.google.gson.JsonElement> itemOps;
+            TickListener listener;
+            JsonArray actionResults;
+            JsonArray levelOffsets;
+            JsonArray soundOrigins;
+            JsonObject reloaded;
+            JsonObject conversion;
+
+            CombatCapture(ServerLevel level, JsonObject input) {
+                this.level = level;
+                this.input = input;
+                itemOps = level.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE);
+            }
+
+            static CombatCapture create(ServerLevel level, JsonObject input) {
+                return switch (input.get("mob").getAsString()) {
+                    case "piglin_brute" -> new PiglinBruteCapture(level, input);
+                    case "hoglin" -> new HoglinCapture(level, input);
+                    default -> null;
+                };
+            }
+
+            abstract void observeSpawn(Mob body, JsonObject spec, TickRandom random, TickRandom levelRandom);
+
+            abstract boolean act(Mob mob, List<Mob> actors, List<ServerPlayer> players, JsonObject action);
+
+            abstract void observeTick(JsonObject row, Mob mob, List<ServerPlayer> players, TickListener listener);
+
+            abstract void afterReload(Mob mob, List<Mob> order, TickRandom random, int firstDraw);
+
+            abstract void addNewMob(Mob parent, Mob child, TickRandom random, List<TickRandom> gates);
+
+            void addActor(Mob mob, JsonObject spec, TickRandom random, List<TickRandom> gates, TickRandom levelRandom) {
+                spec.add("constructionDraws", random.draws.deepCopy());
+                observeSpawn(mob, spec, random, levelRandom);
+                actors.add(new CapturedActor(mob, random, gates, null));
+            }
+
+            void start(List<ServerPlayer> players, TickListener listener) {
+                this.listener = listener;
+                listener.combatCapture = this;
+                for (int index = 0; index < players.size(); index++) {
+                    var random = new TickRandom(input.get("playerSeed").getAsLong() + index);
+                    set(players.get(index), "random", random);
+                    playerRandoms.add(random);
+                }
+            }
+
+            void beginTick() {
+                actionResults = new JsonArray();
+                levelOffsets = new JsonArray();
+                soundOrigins = new JsonArray();
+                reloaded = null;
+                conversion = null;
+                actionDraws.clear();
+                for (var actor : actors) {
+                    actor.random().draws = new JsonArray();
+                    for (var gate : actor.gates()) {
+                        gate.draws = new JsonArray();
+                    }
+                }
+                for (var random : playerRandoms) {
+                    random.draws = new JsonArray();
+                }
+            }
+
+            void tick(List<Mob> order, TickRandom levelRandom) {
+                for (var actor : actors) {
+                    actionDraws.put(actor.random(), actor.random().draws.size());
+                }
+                for (var random : playerRandoms) {
+                    actionDraws.put(random, random.draws.size());
+                }
+                levelOffsets.add(levelRandom.draws.size());
+                for (var body : List.copyOf(order)) {
+                    tickEntities(List.of(body));
+                    levelOffsets.add(levelRandom.draws.size());
+                    afterMobTick(body);
+                }
+            }
+
+            void afterMobTick(Mob mob) {
+            }
+
+            void addRandom(JsonObject row, TickRandom random) {
+                row.add("randomDraws", random.draws);
+                row.addProperty("actionDraws", actionDraws.getOrDefault(random, 0));
+                row.addProperty("nextRandom", random.peek());
+            }
+
+            JsonArray observePlayers(List<ServerPlayer> players) {
+                var rows = new JsonArray();
+                for (int index = 0; index < players.size(); index++) {
+                    var target = players.get(index);
+                    var row = observeLiving(target, null);
+                    row.addProperty("mode", target.gameMode.getGameModeForPlayer().getName());
+                    row.add("equipment", equipment(target));
+                    addRandom(row, playerRandoms.get(index));
+                    rows.add(row);
+                }
+                return rows;
+            }
+
+            static ServerPlayer player(List<ServerPlayer> players, JsonObject action) {
+                return players.get(action.has("player") ? action.get("player").getAsInt() : 0);
+            }
+
+            JsonObject observeState(Mob mob, String identity) {
+                var row = observeLiving(mob, identity);
+                row.add("equipment", equipment(mob));
+                row.addProperty("persistent", mob.isPersistenceRequired());
+                row.addProperty("canPickUpLoot", mob.canPickUpLoot());
+                row.addProperty("followRange", mob.getAttributeValue(Attributes.FOLLOW_RANGE));
+                row.addProperty("attackDamage", mob.getAttributeValue(Attributes.ATTACK_DAMAGE));
+                row.addProperty("aggressive", mob.isAggressive());
+                row.addProperty("leftHanded", mob.isLeftHanded());
+                row.addProperty("noAi", mob.isNoAi());
+                row.add("navigationPath", path(mob.getNavigation().getPath()));
+                row.addProperty("navigationSpeed", (Number)get(mob.getNavigation(), "speedModifier"));
+                return row;
+            }
+
+            static JsonObject observeLiving(LivingEntity entity, String identity) {
+                var row = new JsonObject();
+                row.addProperty("id", entity.getId());
+                row.addProperty("uuid", identity == null ? entity.getUUID().toString() : identity);
+                row.addProperty("type", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
+                row.addProperty("tickCount", entity.tickCount);
+                row.addProperty("health", entity.getHealth());
+                row.addProperty("maxHealth", entity.getMaxHealth());
+                row.addProperty("absorption", entity.getAbsorptionAmount());
+                row.addProperty("alive", entity.isAlive());
+                row.addProperty("removed", entity.isRemoved());
+                row.addProperty("hurtTime", entity.hurtTime);
+                row.addProperty("damageCooldown", entity.damageCooldownTime);
+                row.addProperty("swinging", entity.isSwinging());
+                row.addProperty("swingAnimation", entity.getSwingAnimation(1));
+                row.addProperty("pose", entity.getPose().name());
+                row.addProperty("name", entity.hasCustomName() ? entity.getCustomName().getString() : null);
+                row.add("position", BrainMobTicks.value(entity.position()));
+                row.add("motion", BrainMobTicks.value(entity.getDeltaMovement()));
+                row.add("effects", observeEffects(entity));
+                return row;
+            }
+
+            private JsonObject equipment(LivingEntity entity) {
+                var equipment = new JsonObject();
+                for (var slot : EquipmentSlot.values()) {
+                    var stack = entity.getItemBySlot(slot);
+                    if (!stack.isEmpty()) {
+                        var entry = new JsonObject();
+                        entry.add("stack", ItemStack.CODEC.encodeStart(itemOps, stack).getOrThrow());
+                        if (entity instanceof Mob mob) {
+                            entry.addProperty("dropChance", mob.getDropChances().byEquipment(slot));
+                        }
+                        equipment.add(slot.getName(), entry);
+                    }
+                }
+                return equipment;
+            }
+
+            CompoundTag packedBrain(Mob mob) {
+                var output = net.minecraft.world.level.storage.TagValueOutput.createWithContext(
+                    net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess());
+                mob.saveWithoutId(output);
+                return output.buildResult().getCompoundOrEmpty("Brain");
+            }
+
+            static CompoundTag decodeBrain(String encoded) {
+                var bytes = java.util.Base64.getDecoder().decode(encoded);
+                try (var input = new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes))) {
+                    return net.minecraft.nbt.NbtIo.read(input);
+                } catch (java.io.IOException error) {
+                    throw new java.io.UncheckedIOException(error);
+                }
+            }
+
+            static com.google.gson.JsonElement brainJson(CompoundTag tag) {
+                return net.minecraft.nbt.NbtOps.INSTANCE.convertTo(com.mojang.serialization.JsonOps.INSTANCE, tag);
+            }
+
+            void observePacket(net.minecraft.network.protocol.Packet<?> packet) {
+                if (soundOrigins == null) {
+                    return;
+                }
+                if (packet instanceof net.minecraft.network.protocol.game.ClientboundSoundEntityPacket sound) {
+                    var row = new JsonObject();
+                    row.addProperty("entity", sound.getId());
+                    row.addProperty("category", sound.getSource().getName());
+                    soundOrigins.add(row);
+                } else if (packet instanceof net.minecraft.network.protocol.game.ClientboundSoundPacket sound) {
+                    var row = new JsonObject();
+                    row.add("position", vector(sound.getX(), sound.getY(), sound.getZ()));
+                    row.addProperty("category", sound.getSource().getName());
+                    soundOrigins.add(row);
+                }
+            }
+
+            static void placeForTick(Mob body, JsonObject action) {
+                var at = action.getAsJsonArray("position");
+                body.setPos(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble());
+                body.setDeltaMovement(Vec3.ZERO);
+                body.setOnGround(true);
+            }
+
+            static void addEffect(Mob body, JsonObject action) {
+                var id = Identifier.parse(action.get("effect").getAsString());
+                var effect = BuiltInRegistries.MOB_EFFECT.get(id).orElseThrow();
+                body.addEffect(new net.minecraft.world.effect.MobEffectInstance(effect,
+                    action.get("duration").getAsInt(), action.get("amplifier").getAsInt()));
+            }
+
+            static net.minecraft.world.damagesource.DamageSource damageSource(Mob body, Mob actor,
+                List<ServerPlayer> players, JsonObject action) {
+                var source = body.damageSources().generic();
+                if (actor != null) {
+                    source = body.damageSources().mobAttack(actor);
+                } else if (action.has("player")) {
+                    source = body.damageSources().playerAttack(player(players, action));
+                }
+                return source;
+            }
+
+            JsonObject observeReload(Mob mob, List<Mob> order, TickRandom random, int firstDraw, JsonObject brain) {
+                var reloaded = new JsonObject();
+                reloaded.add("state", observeState(mob, null));
+                reloaded.add("brain", brain);
+                reloaded.add("savedBrain", brainJson(decodeBrain(lastSave)));
+                reloaded.add("loadedBrain", brainJson(decodeBrain(lastLoad)));
+                reloaded.add("tickOrder", BrainMobTicks.value(order));
+                var draws = new JsonArray();
+                for (int index = firstDraw; index < random.draws.size(); index++) {
+                    draws.add(random.draws.get(index));
+                }
+                reloaded.add("loadDraws", draws);
+                return reloaded;
+            }
+
+            static void observeTrackers(JsonObject memories, Brain<?> brain) {
+                AllayCapture.memory(memories, brain, MemoryModuleType.LOOK_TARGET, AllayCapture::tracker);
+                AllayCapture.memory(memories, brain, MemoryModuleType.WALK_TARGET, walk -> {
+                    var target = AllayCapture.tracker(walk.getTarget());
+                    target.addProperty("speed", walk.getSpeedModifier());
+                    target.addProperty("closeEnough", walk.getCloseEnoughDist());
+                    return target;
+                });
+                AllayCapture.memory(memories, brain, MemoryModuleType.PATH, CombatCapture::path);
+            }
+
+            static void observeBrainStatus(JsonObject row, Brain<?> brain) {
+                var activities = new JsonArray();
+                brain.getActiveActivities().stream().map(net.minecraft.world.entity.schedule.Activity::getName)
+                    .sorted().forEach(activities::add);
+                row.add("activities", activities);
+                var sensors = new JsonObject();
+                var sensorMap = (Map<?, ?>)get(brain, "sensors");
+                for (var entry : sensorMap.entrySet()) {
+                    var type = (net.minecraft.world.entity.ai.sensing.SensorType<?>)entry.getKey();
+                    sensors.addProperty(BuiltInRegistries.SENSOR_TYPE.getKey(type).toString(),
+                        (Number)get(entry.getValue(), "timeToTick"));
+                }
+                row.add("sensors", sensors);
+            }
+
+            private static com.google.gson.JsonElement path(net.minecraft.world.level.pathfinder.Path path) {
+                if (path == null) {
+                    return JsonNull.INSTANCE;
+                }
+                var row = new JsonObject();
+                row.add("nodes", BrainMobTicks.value(path));
+                row.add("target", AllayCapture.blockPosition(path.getTarget()));
+                row.addProperty("canReach", path.canReach());
+                row.addProperty("nextIndex", path.getNextNodeIndex());
+                row.addProperty("notStarted", path.notStarted());
+                row.addProperty("done", path.isDone());
+                var previous = path.getPreviousNode();
+                row.add("previous", previous == null ? JsonNull.INSTANCE : vector(previous.x, previous.y, previous.z));
+                row.add("next", path.isDone() ? JsonNull.INSTANCE : AllayCapture.blockPosition(path.getNextNodePos()));
+                return row;
+            }
+
+        }
+
+        private static final class PiglinBruteCapture extends CombatCapture implements GameEventListener {
+            @SuppressWarnings("unchecked")
+            private static final net.minecraft.network.syncher.EntityDataAccessor<Boolean> IMMUNE =
+                (net.minecraft.network.syncher.EntityDataAccessor<Boolean>)staticField(
+                    AbstractPiglin.class, "DATA_IMMUNE_TO_ZOMBIFICATION");
+
+            private static final List<MemoryModuleType<?>> MEMORIES = List.of(
+                MemoryModuleType.NEAREST_LIVING_ENTITIES, MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES,
+                MemoryModuleType.NEAREST_PLAYERS, MemoryModuleType.NEAREST_VISIBLE_PLAYER,
+                MemoryModuleType.NEAREST_VISIBLE_ATTACKABLE_PLAYER, MemoryModuleType.NEAREST_VISIBLE_ATTACKABLE_PLAYERS,
+                MemoryModuleType.NEAREST_VISIBLE_WANTED_ITEM, MemoryModuleType.HURT_BY, MemoryModuleType.HURT_BY_ENTITY,
+                MemoryModuleType.NEAREST_VISIBLE_NEMESIS, MemoryModuleType.NEARBY_ADULT_PIGLINS,
+                MemoryModuleType.NEAREST_VISIBLE_ADULT_PIGLINS, MemoryModuleType.ATTACK_TARGET,
+                MemoryModuleType.ATTACK_COOLING_DOWN, MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE,
+                MemoryModuleType.INTERACTION_TARGET, MemoryModuleType.ANGRY_AT, MemoryModuleType.UNIVERSAL_ANGER,
+                MemoryModuleType.HUNTED_RECENTLY, MemoryModuleType.AVOID_TARGET);
+
+            private final List<BlockPos> doors = new ArrayList<>();
+            private final boolean universalAnger;
+            private final boolean forgiveDeadPlayers;
+            private net.minecraft.world.level.gameevent.GameEventListenerRegistry eventsRegistry;
+            private JsonArray doorEvents;
+
+            PiglinBruteCapture(ServerLevel level, JsonObject input) {
+                super(level, input);
+                universalAnger = level.getGameRules().get(GameRules.UNIVERSAL_ANGER);
+                forgiveDeadPlayers = level.getGameRules().get(GameRules.FORGIVE_DEAD_PLAYERS);
+            }
+
+            void buildDoors() {
+                if (!input.has("doors")) {
+                    return;
+                }
+                for (var entry : input.getAsJsonArray("doors")) {
+                    var spec = entry.getAsJsonObject();
+                    var pos = corner(spec.getAsJsonArray("position"));
+                    var id = Identifier.parse(spec.get("block").getAsString());
+                    var block = (DoorBlock)BuiltInRegistries.BLOCK.getValue(id);
+                    var state = block.defaultBlockState()
+                        .setValue(DoorBlock.FACING, Direction.byName(spec.get("facing").getAsString()))
+                        .setValue(DoorBlock.HINGE, DoorHingeSide.valueOf(spec.get("hinge").getAsString()))
+                        .setValue(DoorBlock.OPEN, spec.get("open").getAsBoolean())
+                        .setValue(DoorBlock.POWERED, spec.get("powered").getAsBoolean());
+                    level.setBlock(pos, state.setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER), 818);
+                    level.setBlock(pos.above(), state.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER), 818);
+                    level.getPathTypeCache().invalidate(pos);
+                    level.getPathTypeCache().invalidate(pos.above());
+                    doors.add(pos);
+                }
+                input.add("spawnDoors", observeDoors());
+            }
+
+            @Override
+            void observeSpawn(Mob mob, JsonObject spec, TickRandom random, TickRandom levelRandom) {
+                if (mob instanceof AbstractPiglin piglin && spec.has("immune")) {
+                    piglin.setImmuneToZombification(spec.get("immune").getAsBoolean());
+                }
+                spec.add("spawnState", observeState(mob, null));
+                spec.addProperty("nextSpawnRandom", random.peek());
+                spec.addProperty("nextSpawnLevel", levelRandom.peek());
+                spec.addProperty("spawnLevelDrawsEnd", levelRandom.draws.size());
+                if (mob instanceof PiglinBrute) {
+                    spec.add("spawnBrain", observeBrain(mob.getBrain()));
+                    var tag = packedBrain(mob);
+                    spec.add("savedSpawnBrain", brainJson(tag));
+                    spec.addProperty("spawnBrainNbt", encode(tag));
+                }
+            }
+
+            @Override
+            void start(List<ServerPlayer> players, TickListener listener) {
+                super.start(players, listener);
+                if (!doors.isEmpty()) {
+                    var pos = doors.getFirst();
+                    eventsRegistry = level.getChunkAt(pos).getListenerRegistry(SectionPos.blockToSectionCoord(pos.getY()));
+                    eventsRegistry.register(this);
+                }
+            }
+
+            void close() {
+                if (eventsRegistry != null) {
+                    eventsRegistry.unregister(this);
+                }
+                level.getGameRules().set(GameRules.UNIVERSAL_ANGER, universalAnger, server);
+                level.getGameRules().set(GameRules.FORGIVE_DEAD_PLAYERS, forgiveDeadPlayers, server);
+            }
+
+            @Override
+            void beginTick() {
+                super.beginTick();
+                doorEvents = new JsonArray();
+            }
+
+            static TickRandom seedGate(long seed, int priority,
+                net.minecraft.world.entity.ai.behavior.ShufflingList<?> children) {
+                var random = new TickRandom(seed + priority - 11);
+                random.gateActivity = priority == 11 ? "idle:look" : "idle:movement";
+                random.gateChildren = children;
+                random.initialGateOrder = children.stream().toList();
+                return random;
+            }
+
+            @Override
+            boolean act(Mob mob, List<Mob> actors, List<ServerPlayer> players, JsonObject action) {
+                var brute = (PiglinBrute)mob;
+                var actor = action.has("actor") ? actors.get(action.get("actor").getAsInt()) : null;
+                var body = actor == null ? mob : actor;
+                switch (action.get("kind").getAsString()) {
+                    case "brute_place" -> placeForTick(body, action);
+                    case "brute_hurt" -> hurt(brute, actor, players, action);
+                    case "brute_exposure" -> brute.setTimeInOverworld(action.get("value").getAsInt());
+                    case "brute_immunity" -> brute.setImmuneToZombification(action.get("value").getAsBoolean());
+                    case "brute_health" -> body.setHealth(action.get("value").getAsFloat());
+                    case "brute_player_health" -> player(players, action).setHealth(action.get("value").getAsFloat());
+                    case "brute_name" -> brute.setCustomName(Component.literal(action.get("value").getAsString()));
+                    case "brute_drop_chance" -> brute.setDropChance(EquipmentSlot.MAINHAND,
+                        action.get("value").getAsFloat());
+                    case "brute_effect" -> addEffect(brute, action);
+                    case "brute_anger_ttl" -> {
+                        var target = brute.getBrain().getMemory(MemoryModuleType.ANGRY_AT).orElseThrow();
+                        brute.getBrain().setMemoryWithExpiry(MemoryModuleType.ANGRY_AT, target,
+                            action.get("value").getAsLong());
+                    }
+                    case "brute_universal_anger" -> level.getGameRules().set(GameRules.UNIVERSAL_ANGER,
+                        action.get("value").getAsBoolean(), server);
+                    case "brute_forgive" -> level.getGameRules().set(GameRules.FORGIVE_DEAD_PLAYERS,
+                        action.get("value").getAsBoolean(), server);
+                    case "brute_hold_path" -> holdPath(body, action);
+                    default -> {
+                        return false;
+                    }
+                }
+                return true;
+            }
+
+            // The hold case fixes the follower's unfinished path at the threshold while the lead brute ticks normally.
+            private static void holdPath(Mob follower, JsonObject action) {
+                if (!(follower instanceof PiglinBrute) || !follower.isNoAi()) {
+                    throw new IllegalArgumentException("The declared door path requires an inert brute actor");
+                }
+                var nodes = new ArrayList<net.minecraft.world.level.pathfinder.Node>();
+                for (var entry : action.getAsJsonArray("nodes")) {
+                    var pos = corner(entry.getAsJsonArray());
+                    nodes.add(new net.minecraft.world.level.pathfinder.Node(pos.getX(), pos.getY(), pos.getZ()));
+                }
+                var path = new net.minecraft.world.level.pathfinder.Path(nodes, nodes.getLast().asBlockPos(), true);
+                path.setNextNodeIndex(action.get("nextIndex").getAsInt());
+                follower.getBrain().setMemory(MemoryModuleType.PATH, path);
+            }
+
+            private void hurt(PiglinBrute brute, Mob actor, List<ServerPlayer> players, JsonObject action) {
+                var source = damageSource(brute, actor, players, action);
+                var result = new JsonObject();
+                result.addProperty("healthBefore", brute.getHealth());
+                result.addProperty("accepted", brute.hurtServer(level, source, action.get("amount").getAsFloat()));
+                result.addProperty("healthAfter", brute.getHealth());
+                var brains = new JsonArray();
+                brains.add(anger(brute));
+                for (var recipient : actors) {
+                    if (recipient.mob() instanceof PiglinBrute other) {
+                        brains.add(anger(other));
+                    }
+                }
+                result.add("anger", brains);
+                actionResults.add(result);
+            }
+
+            private static JsonObject anger(PiglinBrute brute) {
+                var row = new JsonObject();
+                var brain = brute.getBrain();
+                row.addProperty("id", brute.getId());
+                row.add("angryAt", BrainMobTicks.memory(brain, MemoryModuleType.ANGRY_AT));
+                row.add("attackTarget", BrainMobTicks.memory(brain, MemoryModuleType.ATTACK_TARGET));
+                return row;
+            }
+
+            @Override
+            void afterReload(Mob mob, List<Mob> order, TickRandom random, int firstDraw) {
+                reloaded = observeReload(mob, order, random, firstDraw, observeBrain(mob.getBrain()));
+            }
+
+            @Override
+            void addNewMob(Mob from, Mob to, TickRandom random, List<TickRandom> gates) {
+                if (!from.isRemoved() || !(to instanceof ZombifiedPiglin)) {
+                    throw new IllegalStateException("Unexpected actor birth in brute capture: " + to.getType());
+                }
+                var identity = "conversion:" + to.getId();
+                var state = observeState(to, identity);
+                conversion = new JsonObject();
+                conversion.addProperty("fromId", from.getId());
+                conversion.addProperty("toId", to.getId());
+                conversion.addProperty("uuidTransferred", from.getUUID().equals(to.getUUID()));
+                conversion.add("state", state);
+                conversion.add("packedBrain", brainJson(packedBrain(to)));
+                actors.add(new CapturedActor(to, random, List.of(), identity));
+            }
+
+            @Override
+            void observeTick(JsonObject row, Mob mob, List<ServerPlayer> players, TickListener listener) {
+                row.add("brute", observeState(mob, null));
+                row.add("brain", observeBrain(mob.getBrain()));
+                var observedActors = new JsonArray();
+                for (var actor : actors) {
+                    var actorRow = observeState(actor.mob(), actor.identity());
+                    addRandom(actorRow, actor.random());
+                    if (actor.mob() instanceof PiglinBrute) {
+                        actorRow.add("brain", observeBrain(actor.mob().getBrain()));
+                        var gates = new JsonArray();
+                        for (var gate : actor.gates()) {
+                            gates.add(observeGate(gate));
+                        }
+                        actorRow.add("gates", gates);
+                    }
+                    observedActors.add(actorRow);
+                }
+                row.add("actors", observedActors);
+                row.add("players", observePlayers(players));
+                row.add("actionResults", actionResults);
+                row.add("levelDrawOffsets", levelOffsets);
+                row.add("soundOrigins", soundOrigins);
+                row.add("broadcastOrder", listener.order);
+                if (!doors.isEmpty()) {
+                    row.add("doors", observeDoors());
+                    row.add("doorEvents", doorEvents);
+                }
+                if (reloaded != null) {
+                    row.add("bruteReload", reloaded);
+                }
+                if (conversion != null) {
+                    row.add("conversion", conversion);
+                }
+            }
+
+            @Override
+            JsonObject observeState(Mob mob, String identity) {
+                var row = super.observeState(mob, identity);
+                if (mob instanceof AbstractPiglin piglin) {
+                    row.addProperty("armPose", piglin.getArmPose().name());
+                    row.addProperty("immune", piglin.getEntityData().get(IMMUNE));
+                    row.addProperty("exposure", (Number)get(piglin, "timeInOverworld"));
+                }
+                if (mob instanceof ZombifiedPiglin zombified) {
+                    row.addProperty("angerEndTime", zombified.getPersistentAngerEndTime());
+                    var target = zombified.getPersistentAngerTarget();
+                    row.addProperty("angerTarget", target == null ? null : target.getUUID().toString());
+                }
+                return row;
+            }
+
+            private static JsonObject observeBrain(Brain<?> brain) {
+                var row = BrainMobTicks.observeBrain(brain, MEMORIES);
+                var memories = row.getAsJsonObject("memories");
+                AllayCapture.memory(memories, brain, MemoryModuleType.HOME, PiglinBruteCapture::globalPos);
+                observeTrackers(memories, brain);
+                AllayCapture.memory(memories, brain, MemoryModuleType.DOORS_TO_CLOSE, CopperGolemCapture::positions);
+                observeBrainStatus(row, brain);
+                return row;
+            }
+
+            private static JsonObject globalPos(GlobalPos pos) {
+                var row = new JsonObject();
+                row.addProperty("dimension", pos.dimension().identifier().toString());
+                row.add("position", AllayCapture.blockPosition(pos.pos()));
+                return row;
+            }
+
+            static String savedState(CompoundTag tag) {
+                var state = new CompoundTag();
+                for (var key : List.of("IsImmuneToZombification", "TimeInOverworld", "CanPickUpLoot",
+                    "PersistenceRequired", "LeftHanded", "equipment", "drop_chances")) {
+                    if (tag.contains(key)) {
+                        state.put(key, tag.get(key));
+                    }
+                }
+                return encode(state);
+            }
+
+            private JsonArray observeDoors() {
+                var rows = new JsonArray();
+                for (var pos : doors) {
+                    var row = new JsonObject();
+                    row.add("position", AllayCapture.blockPosition(pos));
+                    row.addProperty("lower", level.getBlockState(pos).toString());
+                    row.addProperty("upper", level.getBlockState(pos.above()).toString());
+                    rows.add(row);
+                }
+                return rows;
+            }
+
+            @Override
+            public PositionSource getListenerSource() {
+                return new BlockPositionSource(doors.getFirst());
+            }
+
+            @Override
+            public int getListenerRadius() {
+                return 16;
+            }
+
+            @Override
+            public boolean handleGameEvent(ServerLevel level, Holder<GameEvent> event, GameEvent.Context context,
+                Vec3 position) {
+                if (doorEvents == null || (event != GameEvent.BLOCK_OPEN && event != GameEvent.BLOCK_CLOSE)) {
+                    return false;
+                }
+                var key = event.unwrapKey().orElseThrow().identifier().toString();
+                var row = new JsonObject();
+                row.addProperty("event", key);
+                var source = context.sourceEntity();
+                row.add("source", source == null ? JsonNull.INSTANCE : BrainMobTicks.value(source));
+                row.add("position", BrainMobTicks.value(position));
+                doorEvents.add(row);
+                listener.order.add("gameEvent:" + key);
+                return true;
+            }
+        }
+
+        private static final class HoglinCapture extends CombatCapture {
+            @SuppressWarnings("unchecked")
+            private static final net.minecraft.network.syncher.EntityDataAccessor<Boolean> IMMUNE =
+                (net.minecraft.network.syncher.EntityDataAccessor<Boolean>)staticField(
+                    Hoglin.class, "DATA_IMMUNE_TO_ZOMBIFICATION");
+
+            private static final List<MemoryModuleType<?>> MEMORIES = List.of(
+                MemoryModuleType.NEAREST_LIVING_ENTITIES, MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES,
+                MemoryModuleType.NEAREST_PLAYERS, MemoryModuleType.NEAREST_VISIBLE_PLAYER,
+                MemoryModuleType.NEAREST_VISIBLE_ATTACKABLE_PLAYER, MemoryModuleType.NEAREST_VISIBLE_ATTACKABLE_PLAYERS,
+                MemoryModuleType.NEAREST_VISIBLE_ADULT, MemoryModuleType.NEAREST_VISIBLE_ADULT_PIGLIN,
+                MemoryModuleType.NEAREST_VISIBLE_ADULT_HOGLINS, MemoryModuleType.VISIBLE_ADULT_PIGLIN_COUNT,
+                MemoryModuleType.VISIBLE_ADULT_HOGLIN_COUNT, MemoryModuleType.ATTACK_TARGET,
+                MemoryModuleType.ATTACK_COOLING_DOWN, MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE,
+                MemoryModuleType.PACIFIED, MemoryModuleType.AVOID_TARGET, MemoryModuleType.BREED_TARGET,
+                MemoryModuleType.IS_PANICKING, MemoryModuleType.HUNTED_RECENTLY,
+                MemoryModuleType.HURT_BY, MemoryModuleType.HURT_BY_ENTITY);
+
+            private final List<BlockPos> repellentSites = new ArrayList<>();
+            private final boolean observeHerdSteps;
+            private JsonObject birth;
+            private JsonObject nativeNewMob;
+            private JsonArray experience;
+            private JsonArray herdSteps;
+            private Mob subject;
+
+            HoglinCapture(ServerLevel level, JsonObject input) {
+                super(level, input);
+                observeHerdSteps = input.has("observeHerdSteps") && input.get("observeHerdSteps").getAsBoolean();
+                if (input.has("repellentSites")) {
+                    for (var site : input.getAsJsonArray("repellentSites")) {
+                        repellentSites.add(corner(site.getAsJsonArray()));
+                    }
+                }
+            }
+
+            @Override
+            void beginTick() {
+                super.beginTick();
+                birth = null;
+                nativeNewMob = null;
+                experience = new JsonArray();
+                herdSteps = new JsonArray();
+            }
+
+            static TickRandom seedGate(long seed, String activity, ShufflingList<?> children) {
+                var offset = switch (activity) {
+                    case "idle" -> 0;
+                    case "avoid" -> 1;
+                    default -> throw new IllegalArgumentException("Unexpected hoglin gate " + activity);
+                };
+                var random = new TickRandom(seed + offset);
+                random.gateActivity = activity + ":movement";
+                random.gateChildren = children;
+                random.initialGateOrder = children.stream().toList();
+                return random;
+            }
+
+            @Override
+            void observeSpawn(Mob mob, JsonObject spec, TickRandom random, TickRandom levelRandom) {
+                if (spec == input) {
+                    subject = mob;
+                }
+                if (mob instanceof Hoglin hoglin) {
+                    if (spec.has("immune")) {
+                        hoglin.setImmuneToZombification(spec.get("immune").getAsBoolean());
+                    }
+                    if (spec.has("cannotBeHunted")) {
+                        set(hoglin, "cannotBeHunted", spec.get("cannotBeHunted").getAsBoolean());
+                    }
+                    if (spec.has("persistent")) {
+                        set(hoglin, "persistenceRequired", spec.get("persistent").getAsBoolean());
+                    }
+                    spec.add("spawnBrain", observeBrain(hoglin));
+                    var tag = packedBrain(hoglin);
+                    spec.add("savedSpawnBrain", brainJson(tag));
+                    spec.addProperty("spawnBrainNbt", encode(tag));
+                } else if (mob instanceof AbstractPiglin piglin) {
+                    if (spec.has("immune")) {
+                        piglin.setImmuneToZombification(spec.get("immune").getAsBoolean());
+                    }
+                    if (spec.has("baby")) {
+                        piglin.setBaby(spec.get("baby").getAsBoolean());
+                    }
+                }
+                spec.add("spawnState", observeState(mob, null));
+                spec.addProperty("nextSpawnRandom", random.peek());
+                spec.addProperty("nextSpawnLevel", levelRandom.peek());
+                spec.addProperty("spawnLevelDrawsEnd", levelRandom.draws.size());
+            }
+
+            @Override
+            boolean act(Mob mob, List<Mob> actors, List<ServerPlayer> players, JsonObject action) {
+                var actor = action.has("actor") ? actors.get(action.get("actor").getAsInt()) : null;
+                var body = actor == null ? mob : actor;
+                switch (action.get("kind").getAsString()) {
+                    case "mob_place", "actor_place" -> placeForTick(body, action);
+                    case "mob_hurt" -> hurt((Hoglin)mob, actor, players, action);
+                    case "mob_health" -> body.setHealth(action.get("value").getAsFloat());
+                    case "player_health" -> player(players, action).setHealth(action.get("value").getAsFloat());
+                    case "mob_damage_cooldown" -> {
+                        body.damageCooldownTime = action.get("ticks").getAsInt();
+                        set(body, "lastHurt", action.get("lastHurt").getAsFloat());
+                    }
+                    case "mob_equip" -> equip(body, action);
+                    case "mob_name" -> body.setCustomName(Component.literal(action.get("value").getAsString()));
+                    case "mob_drop_chance" -> body.setDropChance(EquipmentSlot.MAINHAND, action.get("value").getAsFloat());
+                    case "mob_effect" -> addEffect(body, action);
+                    case "hoglin_exposure" -> ((Hoglin)body).setTimeInOverworld(action.get("value").getAsInt());
+                    case "hoglin_immunity" -> ((Hoglin)body).setImmuneToZombification(action.get("value").getAsBoolean());
+                    case "hoglin_pacified_ttl" -> shorten(body.getBrain(), MemoryModuleType.PACIFIED, action);
+                    case "hoglin_avoid_ttl" -> shorten(body.getBrain(), MemoryModuleType.AVOID_TARGET, action);
+                    case "hoglin_feed" -> feed((Hoglin)body, player(players, action));
+                    case "set_block" -> setBlock(level, action);
+                    default -> {
+                        return false;
+                    }
+                }
+                return true;
+            }
+
+            private static <T> void shorten(Brain<?> brain, MemoryModuleType<T> type, JsonObject action) {
+                var value = brain.getMemory(type).orElseThrow();
+                brain.setMemoryWithExpiry(type, value, action.get("value").getAsLong());
+            }
+
+            private void feed(Hoglin hoglin, ServerPlayer player) {
+                var result = new JsonObject();
+                result.addProperty("kind", "feed");
+                result.addProperty("id", hoglin.getId());
+                result.addProperty("heldBefore", player.getMainHandItem().getCount());
+                result.addProperty("loveBefore", hoglin.getInLoveTime());
+                var interaction = hoglin.interact(player, InteractionHand.MAIN_HAND, hoglin.position());
+                result.addProperty("result", interaction.getClass().getSimpleName());
+                result.addProperty("consumesAction", interaction.consumesAction());
+                result.addProperty("heldAfter", player.getMainHandItem().getCount());
+                result.addProperty("loveAfter", hoglin.getInLoveTime());
+                result.addProperty("persistent", hoglin.isPersistenceRequired());
+                actionResults.add(result);
+            }
+
+            private void hurt(Hoglin hoglin, Mob actor, List<ServerPlayer> players, JsonObject action) {
+                var source = damageSource(hoglin, actor, players, action);
+                var result = new JsonObject();
+                result.addProperty("kind", "hurt");
+                result.addProperty("healthBefore", hoglin.getHealth());
+                result.addProperty("accepted", hoglin.hurtServer(level, source, action.get("amount").getAsFloat()));
+                result.addProperty("healthAfter", hoglin.getHealth());
+                result.add("herd", observeHerd());
+                actionResults.add(result);
+            }
+
+            @Override
+            void afterMobTick(Mob mob) {
+                if (observeHerdSteps) {
+                    var step = new JsonObject();
+                    step.addProperty("id", mob.getId());
+                    step.add("herd", observeHerd());
+                    herdSteps.add(step);
+                }
+            }
+
+            private JsonArray observeHerd() {
+                var rows = new JsonArray();
+                rows.add(herdState(subject));
+                for (var actor : actors) {
+                    rows.add(herdState(actor.mob()));
+                }
+                return rows;
+            }
+
+            private static JsonObject herdState(Mob mob) {
+                var row = new JsonObject();
+                row.addProperty("id", mob.getId());
+                row.addProperty("health", mob.getHealth());
+                row.addProperty("syncVelocity", mob.syncVelocity);
+                row.add("motion", BrainMobTicks.value(mob.getDeltaMovement()));
+                if (mob instanceof Hoglin) {
+                    var brain = mob.getBrain();
+                    row.add("attack", BrainMobTicks.memory(brain, MemoryModuleType.ATTACK_TARGET));
+                    row.add("avoid", BrainMobTicks.memory(brain, MemoryModuleType.AVOID_TARGET));
+                    row.add("pacified", BrainMobTicks.memory(brain, MemoryModuleType.PACIFIED));
+                    row.add("breed", BrainMobTicks.memory(brain, MemoryModuleType.BREED_TARGET));
+                }
+                return row;
+            }
+
+            @Override
+            void afterReload(Mob mob, List<Mob> order, TickRandom random, int firstDraw) {
+                subject = mob;
+                reloaded = observeReload(mob, order, random, firstDraw, observeBrain(mob));
+            }
+
+            void observeNativeNewMob(Mob mob) {
+                var identity = newMobIdentity(mob);
+                nativeNewMob = new JsonObject();
+                nativeNewMob.add("state", observeState(mob, identity));
+                nativeNewMob.add("packedBrain", brainJson(packedBrain(mob)));
+            }
+
+            private static String newMobIdentity(Mob mob) {
+                return (mob instanceof Zoglin ? "conversion:" : "birth:") + mob.getId();
+            }
+
+            @Override
+            void addNewMob(Mob parent, Mob child, TickRandom random, List<TickRandom> gates) {
+                var identity = newMobIdentity(child);
+                if (parent.isRemoved() && child instanceof Zoglin) {
+                    conversion = nativeNewMob;
+                    conversion.addProperty("fromId", parent.getId());
+                    conversion.addProperty("toId", child.getId());
+                    conversion.addProperty("uuidTransferred", parent.getUUID().equals(child.getUUID()));
+                } else if (child instanceof Hoglin) {
+                    birth = nativeNewMob;
+                } else {
+                    throw new IllegalStateException("Unexpected actor birth in hoglin capture: " + child.getType());
+                }
+                nativeNewMob.add("seededBrain", observeBrain(child));
+                nativeNewMob.add("seededDraws", random.draws.deepCopy());
+                actors.add(new CapturedActor(child, random, gates, identity));
+            }
+
+            void observeExperience(ExperienceOrb orb) {
+                var row = new JsonObject();
+                row.addProperty("id", orb.getId());
+                row.addProperty("value", orb.getValue());
+                row.add("position", BrainMobTicks.value(orb.position()));
+                experience.add(row);
+            }
+
+            @Override
+            void observeTick(JsonObject row, Mob mob, List<ServerPlayer> players, TickListener listener) {
+                row.add("hoglin", observeState(mob, null));
+                row.add("brain", observeBrain(mob));
+                var observedActors = new JsonArray();
+                for (var actor : actors) {
+                    var actorRow = observeState(actor.mob(), actor.identity());
+                    addRandom(actorRow, actor.random());
+                    if (actor.mob() instanceof Hoglin || actor.mob() instanceof Zoglin) {
+                        actorRow.add("brain", observeBrain(actor.mob()));
+                        var gates = new JsonArray();
+                        for (var gate : actor.gates()) {
+                            gates.add(observeGate(gate));
+                        }
+                        actorRow.add("gates", gates);
+                    }
+                    observedActors.add(actorRow);
+                }
+                row.add("actors", observedActors);
+                row.add("players", observePlayers(players));
+                row.add("actionResults", actionResults);
+                row.add("levelDrawOffsets", levelOffsets);
+                row.add("soundOrigins", soundOrigins);
+                row.add("broadcastOrder", listener.order);
+                if (observeHerdSteps) {
+                    row.add("herdSteps", herdSteps);
+                }
+                if (!repellentSites.isEmpty()) {
+                    var sites = new JsonArray();
+                    for (var site : repellentSites) {
+                        var state = new JsonObject();
+                        state.add("position", AllayCapture.blockPosition(site));
+                        state.addProperty("state", level.getBlockState(site).toString());
+                        sites.add(state);
+                    }
+                    row.add("repellentSites", sites);
+                }
+                if (reloaded != null) {
+                    row.add("hoglinReload", reloaded);
+                }
+                if (birth != null) {
+                    row.add("birth", birth);
+                }
+                if (!experience.isEmpty()) {
+                    row.add("experience", experience);
+                }
+                if (conversion != null) {
+                    row.add("conversion", conversion);
+                }
+            }
+
+            @Override
+            JsonObject observeState(Mob mob, String identity) {
+                var row = super.observeState(mob, identity);
+                row.addProperty("baby", mob.isBaby());
+                row.addProperty("width", mob.getBbWidth());
+                row.addProperty("height", mob.getBbHeight());
+                row.addProperty("eyeHeight", mob.getEyeHeight());
+                row.addProperty("attackKnockback", mob.getAttributeValue(Attributes.ATTACK_KNOCKBACK));
+                row.addProperty("knockbackResistance", mob.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE));
+                row.addProperty("syncVelocity", mob.syncVelocity);
+                row.addProperty("lastHurt", (Number)get(mob, "lastHurt"));
+                if (mob instanceof Hoglin hoglin) {
+                    row.addProperty("age", hoglin.getAge());
+                    row.addProperty("forcedAge", (Number)get(hoglin, "forcedAge"));
+                    row.addProperty("ageLocked", hoglin.isAgeLocked());
+                    row.addProperty("love", hoglin.getInLoveTime());
+                    var cause = hoglin.getLoveCause();
+                    row.add("loveCause", cause == null ? JsonNull.INSTANCE : BrainMobTicks.value(cause));
+                    row.addProperty("attackAnimation", hoglin.getAttackAnimationRemainingTicks());
+                    row.addProperty("immune", hoglin.getEntityData().get(IMMUNE));
+                    row.addProperty("exposure", (Number)get(hoglin, "timeInOverworld"));
+                    row.addProperty("cannotBeHunted", (Boolean)get(hoglin, "cannotBeHunted"));
+                    row.addProperty("canBeHunted", hoglin.canBeHunted());
+                } else if (mob instanceof Zoglin zoglin) {
+                    row.addProperty("attackAnimation", zoglin.getAttackAnimationRemainingTicks());
+                }
+                return row;
+            }
+
+            private static JsonObject observeBrain(Mob mob) {
+                var brain = mob.getBrain();
+                var row = BrainMobTicks.observeBrain(brain, mob instanceof Zoglin ? ZOGLIN_OBSERVED : MEMORIES);
+                var memories = row.getAsJsonObject("memories");
+                if (mob instanceof Hoglin) {
+                    AllayCapture.memory(memories, brain, MemoryModuleType.NEAREST_REPELLENT, AllayCapture::blockPosition);
+                }
+                observeTrackers(memories, brain);
+                observeBrainStatus(row, brain);
+                return row;
+            }
+
+            static String savedState(CompoundTag tag) {
+                var state = new CompoundTag();
+                for (var key : List.of("IsImmuneToZombification", "TimeInOverworld", "CannotBeHunted",
+                    "Age", "ForcedAge", "AgeLocked", "InLove", "LoveCause", "PersistenceRequired")) {
+                    if (tag.contains(key)) {
+                        state.put(key, tag.get(key));
+                    }
+                }
+                return encode(state);
+            }
+        }
+
 
         private static final class AllayCapture {
             private static final java.util.List<MemoryModuleType<?>> MEMORIES = java.util.List.of(

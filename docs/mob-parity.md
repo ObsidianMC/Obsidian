@@ -173,7 +173,7 @@ The mount and imitation requirements above use the [official Java Edition 1.21.1
 | Guardian, Elder Guardian | Approximate beam targeting, movement and thorns damage; exact mining-fatigue selection/timing/presentation and home restrictions need parity work. |
 | Iron Golem | Missing flower offering. Reduced village defense without full reputation and village patrol/home behavior; anger and attack context need comparison. |
 | Snow Golem | Approximate target selection, temperature/snow-placement rules and projectile behavior. |
-| Copper Golem | Runs on vanilla's brain, checked carrying items between chests, retrying full, blocked and unreachable ones, queueing at a double chest, panicking, weathering, waxed, scraped, turning into a statue and reloaded (`CopperGolemBrainReplay`). Shearing, building one, reviving a statue and opening doors are missing, and death drops differ; looking at players, locked chests and chests with a loot table aren't captured (see [copper golems](known-gaps/copper-golems.md)). |
+| Copper Golem | Runs on vanilla's brain, checked carrying items between chests, retrying full, blocked and unreachable ones, queueing at a double chest, panicking, weathering, waxed, scraped, turning into a statue and reloaded (`CopperGolemBrainReplay`). Shearing, building one and reviving a statue are missing, and death drops differ; opening doors, looking at players, locked chests and chests with a loot table aren't captured (see [copper golems](known-gaps/copper-golems.md)). |
 
 Source: `Entities/Fish.cs`, `Entities/Squid.cs`, `Entities/GlowSquid.cs`, `Entities/Dolphin.cs`, `Entities/Guardian.cs`, `Entities/IronGolem.cs`, `Entities/SnowGolem.cs`, `Entities/CopperGolem.cs` and their shared systems.
 
@@ -195,8 +195,10 @@ Source: `Entities/Fish.cs`, `Entities/Squid.cs`, `Entities/GlowSquid.cs`, `Entit
 | Blaze | Approximate hover height, burst aim/spread and navigation; full water/damage/particle and spawn-group behavior needs comparison. |
 | Ghast | Approximate flight/target/fireball behavior and explosion context; full projectile deflection/owner semantics, particles and spawn constraints need comparison. |
 | Zombified Piglin | Reduced group anger propagation, forgiveness, target retention and sound timing. |
-| Piglin, Piglin Brute | Missing complete Brain hunting/retreat/celebration/home/group memories. Simplified admiration, inventory, bartering/provocation and equipment selection; complete conversion and loot context unverified. |
-| Hoglin, Zoglin | Reduced herd retreat/group coordination, targeting and Brain behavior; exact knockback, conversion and baby rules need comparison. |
+| Piglin | Missing complete Brain hunting/retreat/celebration/home/group memories. Simplified admiration, inventory, bartering/provocation and equipment selection; complete conversion and loot context unverified. |
+| Piglin Brute | Runs on vanilla's brain, checked spawning and idling, strolling home, opening doors and holding one for another brute, choosing a target and melee, retaliating and telling nearby brutes, the anger game rules, reloaded and zombifying (`PiglinBruteBrainReplay`). It doesn't tell piglins, keeps the default fire path costs and never despawns (see [piglin brutes](known-gaps/piglin-brutes.md)). |
+| Hoglin | Runs on vanilla's brain, checked spawning as an adult and a baby, calming near a repellent and walking away, herd attack and retreat, adult and baby melee, reloaded, breeding and turning into a zoglin (`HoglinBrainReplay`). A blocked attack doesn't throw the defender, breeding experience drops as several orbs and a baby drops none (see [hoglins](known-gaps/hoglins.md)). |
+| Zoglin | Runs on vanilla's brain (`ZoglinBrainReplay`; see [zoglins](known-gaps/zoglins.md)). |
 | Pillager, Vindicator | Shared raid/patrol limitations; exact crossbow/melee targeting, doors, captain behavior, wave equipment and Johnny targeting rules need comparison. |
 | Evoker | Approximate spell decisions, fang placement and Vex summons; incomplete raid coordination and spell particles/animations. |
 | Vex | Approximate charging, owner targeting, limited-life/summoner behavior and no-collision movement; complete lifecycle/state transfer unverified. |

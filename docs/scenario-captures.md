@@ -2008,3 +2008,62 @@ The reload case gives pre-tick `golemReload` and `storageReload` snapshots. Its 
 offsets index that tick's mob draws. The watched chest and loose item are reconstructed from native
 tags. A loose stack's birth row gives its stack, position, launch motion and pickup delay before it
 ticks. The item ID tracks it through reload and later rows.
+
+## Piglin brute brain oracle
+
+`piglin_brute_ticks.json` records vanilla 26.3 brute spawn and sensing, home-directed walks, oak and copper
+doors, target selection and melee, retaliation and alerting, universal anger, reload, and conversion.
+Re-record it from the pinned server jar.
+
+```powershell
+pwsh Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -Fixture Obsidian.Tests/Assets/piglin_brute_ticks.json
+```
+
+The fixture applies actions at the start of each frame and ticks the registered nonplayer mobs in join order.
+Players move through declared actions. The melee case also decrements their damage cooldown before actions.
+`levelDrawOffsets` gives the cumulative draw count after actions and after each mob in tick order. The two
+idle gates record their shuffled child indexes, running children, draws and continuation. Each actor has its
+own seeded stream. `soundOrigins` follows the first player's sound packets in order. `broadcastOrder` also
+includes delivered entity events and the native door game events.
+
+`brain` records activities, running behaviors, sensor counters and memories. Memory values distinguish
+unregistered slots, registered empty slots and present values with their remaining TTL. The visible-mob
+value lists the snapshot's ordered candidates without evaluating visibility. Walk and look targets
+include a typed tracker. Path observations include their target, nodes, previous and next positions, cursor
+and reachability. `actionResults` records accepted damage and the anger and attack-target state immediately
+after the hurt call, before any brain ticks.
+
+The door cases create complete closed door pairs and record both block states, sounds and game events.
+The lead brute paths toward a native retaliation target. The hold case places an inert brute at the threshold
+and supplies its unfinished path in a declared action. The reload case shortens the existing anger TTL before
+native save and load and records the packed memories, load draws and rebuilt pre-tick brain. The conversion case
+declares exposure and immunity changes. It observes the newborn before its first tick, maps its fresh UUID
+to `conversion:<runtime ID>` and seeds its continuation after native creation.
+
+## Hoglin brain oracle
+
+`hoglin_ticks.json` records 476 frames from vanilla 26.3. The ten cases cover adult and baby COMMAND spawn,
+repellent sensing, pacification, herd retaliation and retreat, adult and baby melee, baby follow, reload,
+breeding, and conversion to a baby zoglin.
+
+```powershell
+pwsh Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -Fixture Obsidian.Tests/Assets/hoglin_ticks.json
+```
+
+The harness applies the declared actions before each frame and ticks mobs in join order. Players are positioned
+and switched between game modes by those actions. Each mob and player has an independent seeded random, and
+hoglins have separate IDLE and AVOID movement gate streams. `levelDrawOffsets` marks the draw count after
+actions and after each mob. `soundOrigins` and `broadcastOrder` give the first player's packet observations.
+
+`brain` records activities, running behaviors, sensor counters and memory values with their TTLs. The visible-mob
+snapshot lists ordered candidates without asking vanilla to evaluate visibility. `repellentSites` records the
+actual blocks at the declared positions so the stored repellent can be compared across scans. The herd cases
+add `herdSteps` with victim health and motion and the hoglins' attack, avoid, pacification, and breeding memories
+after each mob's step. This exposes same-frame TTL decrements and the retreat broadcast before a rejected hit.
+
+The fixture declares placement, incoming damage, shortened TTLs, the rejected victim's damage cooldown and
+previous hit strength, and the exposure controls. The breeding case calls the native interaction with crimson
+fungus and records whether the action consumed food, changed love, and made the parent persistent. It records
+the newborn and XP at birth. On birth and conversion, the harness reads native state and packed memories before
+seeding the continuation, and uses `birth:<runtime ID>` or `conversion:<runtime ID>` for the new UUID.
+The reload case records the saved and reloaded NBT, rebuilt brain, and new sensor draws before the first tick.

@@ -81,7 +81,18 @@ The following boundaries remain:
   `Level.noCollision` also counts entities that act as collision, such as boats and shulkers.
 - Goals other than navigation's own callers (`MobGoals`, cats, parrots, breezes, skeletons and villagers) still use the
   older Obsidian `WalkNodeEvaluator` for ground and neighbor checks. The door-opener capture replays the search with
-  `canOpenDoors`; the brain behavior that opens and closes the door is outside this work.
+  `canOpenDoors`; the brain behavior that opens and closes the door (`InteractWithDoorBehavior.cs`) is replayed with the
+  [piglin brute](piglin-brutes.md).
+- When a mob has dealt with the last door it remembered, `InteractWithDoorBehavior` erases its `doors_to_close` memory.
+  Vanilla empties the set in place, so the memory stays present with nothing in it. No captured route gets that far.
+- A mob opens or closes a door only if the door is still as it saw it (`InteractWithDoorBehavior.TrySetOpenAsync`). The
+  check that the chunk is loaded comes before that write, though, so a chunk that unloads between the two can be loaded
+  again by the write.
+- A path in a brain's memory reads its progress from the navigator (`MoveToTargetBehavior.ToMemory`). Once the navigator
+  replaces that path, the memory keeps the progress that was last read, until the move behavior stores the new path.
+  Vanilla's path carries its own progress, so the old one still says how far the mob got. Doors are handled before the
+  move behavior stores the new path, so a mob can act on a node it already passed, or hold a door open for another mob,
+  or close it on one, by out-of-date progress. The captured follower has a constant progress and doesn't show it.
 - Block writes remain coalesced until an unlocked entity-action drain or the pre-entity phase. The native
   `collision_notification.json` case `ordered_block_clear` records air -> stone -> air at `(4,65,0)`, game time 100:
   vanilla retains the intermediate step-up path through tick 120 and searches flat terrain at 121; Obsidian searches

@@ -163,11 +163,15 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
             DropItem(GetEquipment(EquipmentSlot.OffHand));
             SetEquipment(EquipmentSlot.OffHand, ItemStack.Air);
         }
-        foreach (var ally in GetEntitiesNear(16).OfType<Mob>().Where(ally => ally is Piglin { IsBaby: false } or PiglinBrute))
+
+        foreach (var ally in GetEntitiesNear(16).OfType<Piglin>().Where(ally => !ally.IsBaby))
         {
             if (ally.IsValidTarget(source))
                 ally.AlertedTarget = source;
         }
+
+        if (source is ILiving attacker)
+            PiglinBruteAi.AlertFromPiglin(this, attacker, GetEntitiesNear(16).OfType<PiglinBrute>());
 
         return default;
     }

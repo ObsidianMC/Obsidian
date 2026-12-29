@@ -269,8 +269,8 @@ the replay checks its removal decision, idle counter and next signed integer tog
   tick. Like vanilla's, they hold no controls, so they run beside the goal that moves the turtle, and stopping
   either one leaves that goal's path alone. Whole journeys, how the navigator swims each leg, and laying the egg on
   arrival aren't captured.
-- Hoglin scoring reads the nearest tagged repellent once per AI tick. Vanilla reads the brain's remembered nearest
-  repellent on the sensor's schedule. The distance/value rule is captured; sensor delay and stale memory are not.
+- Hoglin scoring reads the brain's remembered nearest repellent, as vanilla's does (`Hoglin.GetWalkTargetValue`). The
+  distance/value rule is captured here; the sensor's schedule is replayed with the hoglin's brain (`HoglinBrainReplay`).
 - Sampling now distinguishes ordinary ground, WaterBoundPathNavigation's non-solid destination,
   AmphibiousPathNavigation's non-air support, Turtle's travelling-water override and FlyingPathNavigation's
   full collision top (plus Bee's non-air support override). Guardian, Fish, Dolphin, Tadpole, Nautilus, Axolotl,
@@ -290,7 +290,7 @@ the replay checks its removal decision, idle counter and next signed integer tog
   (environmental causes, keeps going while sitting, priority 2), the rabbit's (changes speed each tick),
   TamableAnimalPanicGoal's teleport to the owner, the strider's 1.65 and the llamas'. `RandomStrollGoal.trigger` is
   wired for the guardian only, as vanilla uses it.
-- AvoidEntityGoal is shared, so Cat, Evoker, Fox, Hoglin, Ocelot, Piglin, Rabbit, Skeleton and Wolf take vanilla's
+- AvoidEntityGoal is shared, so Cat, Evoker, Fox, Ocelot, Piglin, Rabbit, Skeleton and Wolf take vanilla's
   canUse too, but only the creeper's and trader's predicates and distances are captured. Visibility counts only a
   player's armour, not a mob's armour or a worn mob head, and teams and alliances don't exempt anyone.
 - Swimmable positions accept any water block; vanilla asks whether the block is pathfindable as water, which
@@ -311,7 +311,6 @@ and distance-from-threat scoring with one. Stroll, panic, avoidance and fish swi
 
 | Caller | Native replacement / follow-up |
 |---|---|
-| Hoglin / HoglinAvoidFungusGoal | Repellent memories and brain avoidance activity, phase 5 |
 | Villager / VillagerFleeGoal | Brain avoidance/panic activities and away-position selection, phase 5 |
 | Warden / WardenStrollGoal | Brain stroll activity and random-position selection, phase 5 |
 | MobSpawner / village cats | Vanilla's CatSpawner position search, not captured |
@@ -495,7 +494,7 @@ even for expressions that already use the same primitive as vanilla.
 - `GlowSquid.cs`: 27.
 - `Goat.cs`: 25, 26, 27, 33, 34, 121, 137, 157.
 - `Guardian.cs`: 55, 56, 73, 74, 79, 81, 196.
-- `Hoglin.cs`: 147, 232, 254, 255, 257.
+- `Hoglin.cs`: 283, 305, 306, 308.
 - `Horse.cs`: 14, 29, 34, 37, 42.
 - `Illusioner.cs`: 86.
 - `IronGolem.cs`: 17, 68, 69, 95.
@@ -512,7 +511,7 @@ even for expressions that already use the same primitive as vanilla.
 - `Phantom.cs`: 62, 110, 111, 112, 113, 144, 145.
 - `Pig.cs`: 15, 41, 51, 122.
 - `Piglin.cs`: 36, 39, 52, 153, 204, 215, 224, 327.
-- `PiglinBrute.cs`: 68.
+- `PiglinBrute.cs`: 130.
 - `Pillager.cs`: 49, 50, 57, 63, 116.
 - `PolarBear.cs`: 17, 42, 84, 88.
 - `Rabbit.cs`: 50, 61, 109.

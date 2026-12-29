@@ -1,4 +1,5 @@
 using Obsidian.API.AI;
+using Obsidian.API.Inventory;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
@@ -21,6 +22,9 @@ public sealed partial class Zoglin : PathfinderMob, IAgeable
     // Vanilla's HoglinBase.PROBABILITY_OF_SPAWNING_AS_BABY.
     private const float BabyChance = 0.2f;
 
+    // Vanilla's HoglinBase.ATTACK_ANIMATION_DURATION.
+    private const int AttackAnimationLength = 10;
+
     // The adult's box, vanilla's EntityType.ZOGLIN size, and a baby's box and eyes, vanilla's BABY_DIMENSIONS, which
     // aren't the adult's scaled.
     private const float AdultWidth = 1.3965f;
@@ -34,6 +38,9 @@ public sealed partial class Zoglin : PathfinderMob, IAgeable
     private const double FurtherMargin = 4;
 
     private bool isBaby;
+
+    // What the weapon it held as its tick began adds to its hits.
+    private float weaponDamage;
 
     public Zoglin() => Type = EntityType.Zoglin;
 
@@ -53,6 +60,16 @@ public sealed partial class Zoglin : PathfinderMob, IAgeable
                 TryUpdateAttribute("minecraft:generic.attack_damage", BabyAttackDamage);
         }
     }
+
+    /// <summary>
+    /// Vanilla's <c>attackAnimationRemainingTicks</c>: how many ticks are left of the attack animation its last hit
+    /// started, 0 without one.
+    /// </summary>
+    internal int AttackAnimationTicks { get; private set; }
+
+    // Vanilla applies a held item's modifiers as a living entity ticks (LivingEntity.detectEquipmentUpdates), so a
+    // zoglin a hoglin turned into hits bare until its first tick.
+    protected internal override float AttackDamage => base.AttackDamage + weaponDamage;
 
     // Vanilla's Zoglin.getDefaultDimensions: a baby has its own size, which the scale attribute scales.
     public override EntityDimension Dimension
@@ -74,9 +91,27 @@ public sealed partial class Zoglin : PathfinderMob, IAgeable
         Target is not null ? "minecraft:entity.zoglin.angry" : base.AmbientSound;
 
     // Vanilla's zoglin has no goals: its brain runs it.
-    protected override void ConfigureAi(IAiBuilder ai) => Brain = ZoglinAi.CreateBrain(this);
+    protected override void ConfigureAi(IAiBuilder ai)
+    {
+        // Vanilla's PathNavigation has no speed until its first path.
+        NavigationBackend.Speed = 0;
+        Brain = ZoglinAi.CreateBrain(this);
+    }
 
     private protected override void UpdateBrainActivity(MobBrain brain) => ZoglinAi.UpdateActivity(this, brain);
+
+    private protected override void OnTickStarted() =>
+        weaponDamage = GetWeaponDamage(GetEquipment(EquipmentSlot.MainHand));
+
+    public override ValueTask TickAsync()
+    {
+        // Vanilla's Zoglin.aiStep counts the animation down before the AI, so a hit in this tick leaves it whole, and
+        // while the zoglin is dying too.
+        if (AttackAnimationTicks > 0)
+            AttackAnimationTicks--;
+
+        return base.TickAsync();
+    }
 
     // Vanilla's Zoglin.finalizeSpawn, from the level's random: one float makes it a baby below 0.2, then Mob's draws.
     protected override void FinalizeSpawn()
@@ -107,8 +142,10 @@ public sealed partial class Zoglin : PathfinderMob, IAgeable
     /// </summary>
     protected override async ValueTask OnHurtAsync(IEntity source)
     {
+        // This hit's own attacker: hits overlap, so the last recorded source may be another's.
+        var dealer = Incoming is IncomingHit hit ? hit.Attacker : source;
         if (Brain is null
-            || RecentDamageSource?.Attacker is not ILiving attacker
+            || dealer is not ILiving attacker
             || !CombatBehaviors.CanAttack(this, attacker)
             || CombatBehaviors.IsMuchFurtherThanTarget(this, attacker, FurtherMargin))
         {
@@ -125,6 +162,7 @@ public sealed partial class Zoglin : PathfinderMob, IAgeable
         if (target is not ILiving living)
             return default;
 
+        AttackAnimationTicks = AttackAnimationLength;
         SendEntityEvent(4);
         PlayMobSound("attack");
         return ZoglinAttack.HurtAndThrowAsync(this, living, IsBaby);
@@ -219,6 +257,8 @@ internal static class ZoglinAttack
         var turnedZ = pushZ * cos - pushX * sin;
         var vertical = power * NextFloat(level) * 0.5;
         target.Motion += new VectorD(turnedX, vertical, turnedZ);
+        if (target is Mob thrown)
+            thrown.VelocityMarked = true;
 
         var velocity = new Velocity(target.Motion.X, target.Motion.Y, target.Motion.Z);
         var packet = new SetEntityMotionPacket { EntityId = target.EntityId, Velocity = velocity };

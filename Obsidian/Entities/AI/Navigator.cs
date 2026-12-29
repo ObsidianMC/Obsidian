@@ -49,12 +49,25 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     /// </summary>
     internal double Speed { get; set; } = 1;
 
+    // Whether a path, a request's own speed or a plugin settled the speed. Until then a mob may report vanilla's 0,
+    // which a request without a speed doesn't move at (see ApplyMove).
+    private bool speedSettled;
+
     /// <summary>The speed modifier the mob follows its path at, as a float; it reads and writes <see cref="Speed"/>.</summary>
     public float SpeedModifier
     {
         get => (float)Speed;
-        set => Speed = value;
+        set
+        {
+            // With the gate ApplyMove holds, so a first path doesn't put its default over a speed set beside it.
+            lock (completionGate)
+            {
+                Speed = value;
+                speedSettled = true;
+            }
+        }
     }
+
     public bool CanOpenDoors { get; set; }
 
     /// <summary>
@@ -137,7 +150,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     public VectorD TargetLocation { get; set; }
     public IEntity? Target { get; set; }
 
-    public void NavigateTo(VectorD to) => MoveTo(to);
+    public void NavigateTo(VectorD to) => MoveTo(to, reach: 1, keepPathOnFailure: false, defaultsSpeed: true);
 
     public void NavigateTo(IEntity to)
     {
@@ -162,7 +175,8 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         IEntity? entity = null,
         float? speed = null,
         bool followTarget = false,
-        long? expectedRequestVersion = null)
+        long? expectedRequestVersion = null,
+        bool defaultsSpeed = false)
     {
         var request = PrepareMove(to, reach);
         bool result;
@@ -178,7 +192,9 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
             }
 
             CancelMoveLocked();
-            result = ApplyMove(request, to, reach, keepPathOnFailure, entity, speed, followTarget);
+            // Only the public adapter follows a live entity, and it takes no speed either.
+            defaultsSpeed |= followTarget;
+            result = ApplyMove(request, to, reach, keepPathOnFailure, entity, speed, followTarget, defaultsSpeed);
         }
 
         CompleteTick();
@@ -222,6 +238,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
 
     // Applying a request and attaching its completion are one transition. A concurrent Stop or start sees
     // either the previous request or the fully registered new one, never movement without its completion.
+    // With defaultsSpeed, a first path on a navigator still at vanilla's initial 0 is followed at a speed of 1.
     private bool ApplyMove(
         PathRequest request,
         VectorD to,
@@ -229,14 +246,19 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         bool keepPathOnFailure,
         IEntity? entity = null,
         double? speed = null,
-        bool followTarget = false)
+        bool followTarget = false,
+        bool defaultsSpeed = false)
     {
         if (request.Path is null && keepPathOnFailure)
             return false;
 
         requestVersion++;
         if (speed is double modifier)
+        {
             Speed = modifier;
+            speedSettled = true;
+        }
+
         if (mob is null)
         {
             Status = NavigationStatus.NoPath;
@@ -254,7 +276,13 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         followEntity = followTarget;
         // Vanilla keeps the stored target when a search fails.
         if (request.Path is not null)
+        {
             targetCell = request.Cell;
+            if (defaultsSpeed && !speedSettled && Speed == 0)
+                Speed = 1;
+            speedSettled = true;
+        }
+
         if (reuse)
         {
             stuckCheckTick = navigationTick;

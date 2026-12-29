@@ -23,6 +23,7 @@ internal static class CopperGolemAi
             (0, new AnimalPanicBehavior(1.5f)),
             (1, new LookAtTargetBehavior(45, 90)),
             (2, new MoveToTargetBehavior()),
+            (3, new InteractWithDoorBehavior()),
             (4, new CountDownCooldownBehavior(VanillaMemories.GazeCooldownTicks)),
             (5, new CountDownCooldownBehavior(VanillaMemories.TransportItemsCooldownTicks)),
         ],

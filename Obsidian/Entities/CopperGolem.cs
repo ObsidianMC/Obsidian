@@ -165,7 +165,7 @@ public sealed partial class CopperGolem : PathfinderMob
 
     protected override void ConfigureAi(IAiBuilder ai)
     {
-        NavigationBackend.CanOpenDoors = false;
+        NavigationBackend.CanOpenDoors = true;
         // Vanilla's CopperGolem constructor requires 48 blocks of navigation range.
         NavigationBackend.RequiredPathLength = 48;
         Brain = CopperGolemAi.CreateBrain(this);

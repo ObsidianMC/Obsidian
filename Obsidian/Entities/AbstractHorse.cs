@@ -125,7 +125,7 @@ public class AbstractHorse : Animal, IRideable
 
     // Vanilla's AbstractHorse.hurtServer: after one hit in three, drawn from the mob's random, a horse that can rear
     // stands up for 20 ticks (standIfPossible).
-    private protected override void OnHurtFinished()
+    private protected override void OnHurtFinished(Obsidian.API.Entities.DamageSource source)
     {
         if (Random.Next(3) == 0 && CanPerformRearing)
             Stand(20);

@@ -20,6 +20,12 @@ public sealed partial class ZombifiedPiglin : Zombie
     internal override bool Hostile => true;
     protected override string? SoundName => "zombified_piglin";
 
+    // Vanilla applies a held item's modifiers as a living entity ticks (LivingEntity.detectEquipmentUpdates), so one
+    // that has yet to tick hits with its bare 5.
+    protected internal override float AttackDamage => AiTick > 0
+        ? base.AttackDamage
+        : GetAttributeValue("minecraft:generic.attack_damage");
+
     // Vanilla's ZombifiedPiglin.addBehaviourGoals, after the turtle egg and look goals of every zombie
     // (Zombie.ConfigureAi). Vanilla's spear goal at 1 is left out until a mob's lowered spear hits (see
     // docs/known-gaps/mob-spear-hits.md): one in twenty of these piglins holds a spear and would stop attacking.

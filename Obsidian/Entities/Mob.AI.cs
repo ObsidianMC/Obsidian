@@ -370,9 +370,20 @@ public partial class Mob : IMob
     private readonly Dictionary<int, bool> visibility = [];
     private float lastDamage;
     private long lastDamageTick = -100;
+    private long hurtTimeTick = -100;
+
+    /// <summary>Vanilla's <c>lastHurt</c>: the amount of the last hit that counted, before armor.</summary>
+    internal float LastHurtAmount => lastDamage;
 
     /// <summary>Vanilla's <c>damageCooldownTime</c>: 20 at a hit, then down by one a tick.</summary>
     internal int HurtCooldown => (int)Math.Clamp(20 - (AiTick - lastDamageTick), 0, 20);
+
+    /// <summary>Vanilla's <c>hurtTime</c>: 10 at the hit that starts the cooldown, then down by one a tick.</summary>
+    internal int HurtTime => (int)Math.Clamp(
+        Math.Max(10 - (AiTick - hurtTimeTick), inheritedHurtTime - AiTick),
+        0,
+        10);
+
     private int deathTicks;
 
     /// <summary>How many ticks the mob has been dead, vanilla's <c>deathTime</c>.</summary>
@@ -1034,10 +1045,7 @@ public partial class Mob : IMob
     /// </summary>
     internal void FinalizeMobSpawnFromLevel(API.World.Generator.RandomSources.IRandomSource random)
     {
-        var followBonus = 0.11485000000000001 * (random.NextDouble() - random.NextDouble());
-        TryUpdateAttribute("minecraft:generic.follow_range", (float)(FollowRange * (1 + followBonus)));
-        if (random.NextFloat() < 0.05f)
-            MobBitMask |= MobBitmask.LeftHanded;
+        ApplyMobSpawnDraws(DrawMobSpawn(random));
     }
 
     /// <summary>
@@ -1052,9 +1060,27 @@ public partial class Mob : IMob
         return (followBonus, random.NextFloat() < 0.05f);
     }
 
+    /// <summary>
+    /// Whether the follow range's spawn bonus is a modifier, as vanilla's is, which keeps the range's exact double.
+    /// Otherwise the bonus goes into the range's base, a float.
+    /// </summary>
+    private protected virtual bool KeepsExactFollowRange => false;
+
     internal void ApplyMobSpawnDraws((double FollowBonus, bool LeftHanded) draws)
     {
-        TryUpdateAttribute("minecraft:generic.follow_range", (float)(FollowRange * (1 + draws.FollowBonus)));
+        if (KeepsExactFollowRange)
+        {
+            SetAttributeModifier(
+                "minecraft:generic.follow_range",
+                "minecraft:random_spawn_bonus",
+                draws.FollowBonus,
+                AttributeOperation.MulBase);
+        }
+        else
+        {
+            TryUpdateAttribute("minecraft:generic.follow_range", (float)(FollowRange * (1 + draws.FollowBonus)));
+        }
+
         if (draws.LeftHanded)
             MobBitMask |= MobBitmask.LeftHanded;
     }
@@ -1076,7 +1102,10 @@ public partial class Mob : IMob
     /// <c>LivingEntity.hurtServer</c> returns true (the horse's rearing check): after the hurt sound, or after the
     /// death a lethal hit brings, and also for a hit its absorption hearts took whole.
     /// </summary>
-    private protected virtual void OnHurtFinished() { }
+    /// <param name="source">
+    /// This hit's own source. <see cref="RecentDamageSource"/> may be another's by now, as hits overlap.
+    /// </param>
+    private protected virtual void OnHurtFinished(Obsidian.API.Entities.DamageSource source) { }
 
     /// <summary>
     /// The mob's own reaction to a player using it (right-clicking it), like vanilla's <c>mobInteract</c>.
@@ -1094,7 +1123,15 @@ public partial class Mob : IMob
     /// <param name="keepHealth">
     /// Whether the new mob keeps the old one's health; vanilla's own conversions start it at full health.
     /// </param>
-    internal async ValueTask<Mob?> ConvertToAsync(EntityType type, bool keepHealth = true)
+    /// <param name="zombification">
+    /// For a mob that turns as vanilla's piglin brute and hoglin do: the sound plays, the new mob also takes the old
+    /// one's hurt time, effects and more (see <see cref="StageHandover"/>), and the old one is left with no equipment,
+    /// effects or memories. It turns only while it's alive, has its AI and is still due.
+    /// </param>
+    internal async ValueTask<Mob?> ConvertToAsync(
+        EntityType type,
+        bool keepHealth = true,
+        Zombification? zombification = null)
     {
         if (Level is not AbstractLevel level)
             return null;
@@ -1117,6 +1154,7 @@ public partial class Mob : IMob
         replacement.PersistenceRequired = PersistenceRequired;
         replacement.CanPickUpLoot = CanPickUpLoot;
         replacement.MobBitMask = MobBitMask;
+
         if (replacement is Zoglin zoglin && this is Hoglin hoglin)
             zoglin.IsBaby = hoglin.IsBaby;
         if (replacement is ZombifiedPiglin zombified && this is Piglin piglin)
@@ -1132,6 +1170,14 @@ public partial class Mob : IMob
             replacement.equipmentDropChances[slot] = GetEquipmentDropChance(slot);
         }
         replacement.BoundingBox = replacement.Dimension.CreateBBFromPosition(Position);
+        if (zombification is not null)
+        {
+            StageHandover(replacement, zombification.KeepsLootPickup);
+
+            // Asked before the lock, as it reads the biome; a mob that moves after this doesn't turn.
+            if (!zombification.IsDue())
+                return null;
+        }
 
         // Preparation may run arbitrary entity code. Only membership changes belong under transfer, shared with
         // saving and unloading; a snapshot must see either the original or its replacement, never both.
@@ -1141,6 +1187,9 @@ public partial class Mob : IMob
                 || !level.AdmitsTravellersAt(replacement.Position))
                 return null;
 
+            if (zombification is not null && (!Alive || !AiEnabled))
+                return null;
+
             if (!level.TryAddEntity(replacement, hostOwned: true))
                 return null;
 
@@ -1148,10 +1197,31 @@ public partial class Mob : IMob
             IsRemoved = true;
         }
 
+        // Only a mob that turned makes the sound.
+        if (zombification is not null)
+            PlayZombifiedSound(level);
+
         await RemoveAsync();
+        if (zombification is not null)
+            HandOverTeam(replacement, level);
+
         replacement.SpawnEntity();
+        if (zombification is not null)
+        {
+            replacement.AnnouncePotionEffects();
+            ClearHandedOver();
+        }
+
         return replacement;
     }
+
+    /// <summary>How a mob turns into its zombified kind (see <see cref="ConvertToAsync"/>).</summary>
+    /// <param name="KeepsLootPickup">
+    /// Vanilla's <c>preserveCanPickUpLoot</c>: whether the new mob picks up items if the old one did, rather than as its
+    /// species does.
+    /// </param>
+    /// <param name="IsDue">Whether the mob still meets the species' condition, asked just before it turns.</param>
+    internal sealed record Zombification(bool KeepsLootPickup, Func<bool> IsDue);
 
     protected async ValueTask ConsumeInteractionItemAsync(IPlayer player, InteractionHand hand)
     {
@@ -2041,8 +2111,16 @@ public partial class Mob : IMob
             AbsorptionHealth -= absorbed;
             lastDamage = incoming;
             if (!recentlyHurt)
+            {
                 lastDamageTick = AiTick;
+                hurtTimeTick = AiTick;
+            }
             amount = taken - absorbed;
+
+            // Recorded here, under the lock: of hits that overlap, another may reach the death first.
+            if (amount > 0 && Health - amount <= 0)
+                diedOfFollowUp = recentlyHurt;
+
             return amount;
         }
 
@@ -2061,12 +2139,18 @@ public partial class Mob : IMob
             Motion = motion;
         }
 
+        // Vanilla's hurtServer marks the velocity for a hit that isn't cut short by the cooldown, knockback or not,
+        // except a drowning one (the damage type tag no_impact).
+        if (!recentlyHurt && damageType != "minecraft:drown")
+            VelocityMarked = true;
+
         AcceptedDamageCount++;
         if (hit?.Result is HitResult result)
             result.Accepted = true;
         recentDamageKind = kind;
         recentDamageType = damageType;
-        recentDamageSource = new Obsidian.API.Entities.DamageSource(damageType, attacker, hit?.DirectSource ?? attacker);
+        var damageSource = new Obsidian.API.Entities.DamageSource(damageType, attacker, hit?.DirectSource ?? attacker);
+        recentDamageSource = damageSource;
         recentDamageTick = Level.LevelData.GameTime;
         if (source is IPlayer player)
         {
@@ -2082,8 +2166,13 @@ public partial class Mob : IMob
             LastDamageKind = kind;
         OnDamageCommitted(source, kind, hit);
 
+        // Vanilla's hurtServer shows clients every full hit, absorbed or not, and no hit cut short by the cooldown.
+        var showsHit = !recentlyHurt || !ShowsFullHitsOnly;
         if (healthTaken)
-            await ShowDamageAsync(level, source);
+            await ShowDamageAsync(level, source, animated: showsHit);
+        else if (showsHit && ShowsFullHitsOnly)
+            SendHurtAnimation(level, source);
+
         if (source is IPlayer attackingPlayer && Health < previousHealth)
         {
             attackingPlayer.Statistics.Increment("minecraft:damage_dealt",
@@ -2091,17 +2180,17 @@ public partial class Mob : IMob
         }
 
         await OnHurtAsync(source);
-        if (Alive && !absorbedByEquipment)
+        if (Alive && !absorbedByEquipment && showsHit)
             PlayMobSound("hurt");
         SynchronizeMetadata();
         if (!Alive)
         {
             // The death keeps the hit, through KillAsync, which plugins may override.
-            using (HandOff(hit, HandOffTo.Death))
+            using (HandOff(hit, HandOffTo.Death, followUp: diedOfFollowUp))
                 await KillAsync(source);
         }
 
-        OnHurtFinished();
+        OnHurtFinished(damageSource);
     }
 
     // The motion a committed hit knocks the mob back with, or null for none.
@@ -2143,10 +2232,10 @@ public partial class Mob : IMob
     public override async ValueTask KillAsync(IEntity source)
     {
         using (EnterDispatched(HandOffTo.Death))
-            await DieAsync(source);
+            await DieAsync(source, IsKilledByFollowUp);
     }
 
-    private async ValueTask DieAsync(IEntity source)
+    private async ValueTask DieAsync(IEntity source, bool followUp)
     {
         if (!UsesAi)
         {
@@ -2172,7 +2261,8 @@ public partial class Mob : IMob
         CancelGoalsDroppingTarget(TargetGoals);
         NavigationBackend.Reset();
         SendEntityEvent(3);
-        PlayMobSound("death");
+        if (!followUp || !ShowsFullHitsOnly)
+            PlayMobSound("death");
         if (Level is AbstractLevel raids) raids.NotifyRaiderKilled(this, source);
         droppingDeathLoot = true;
         try
@@ -2187,5 +2277,118 @@ public partial class Mob : IMob
         // Vanilla's die sets the pose last, and its tracker sends it to the players watching the mob.
         Pose = Pose.Dying;
         SynchronizeMetadata();
+    }
+
+    // The hurt time of the mob this one was converted from, which counts down from its first tick. It brings no damage
+    // cooldown: the new mob can be hit at once.
+    private int inheritedHurtTime;
+
+    // Whether the hit that took the mob's health to zero only added to the last one, within the damage cooldown.
+    private volatile bool diedOfFollowUp;
+
+    // How long the Nausea lasts that vanilla gives a piglin brute or hoglin as it turns.
+    private const int ZombificationNauseaTicks = 200;
+
+    /// <summary>
+    /// Whether a stronger hit during the damage cooldown, which only deals the difference, is neither heard nor
+    /// animated, even when it kills. Vanilla's <c>LivingEntity.hurtServer</c> does so for every mob; here only a species
+    /// that overrides this follows it.
+    /// </summary>
+    private protected virtual bool ShowsFullHitsOnly => false;
+
+    // Gives the new mob of a zombification what vanilla's hands over, and the Nausea that comes with it, before it's
+    // in the level, so that no save or player sees it without them.
+    private void StageHandover(Mob replacement, bool keepsLootPickup)
+    {
+        replacement.MobBitMask &= ~MobBitmask.Agressive;
+        replacement.inheritedHurtTime = HurtTime;
+        replacement.NoGravity = NoGravity;
+        replacement.Silent = Silent;
+        replacement.PortalCooldownTicks = PortalCooldownTicks;
+        if (!keepsLootPickup)
+            replacement.CanPickUpLoot = replacement.PicksUpLootByDefault;
+
+        // Vanilla copies each effect without the weaker one it hides, and adds it as a new one: Absorption fills up
+        // again (AbsorptionMobEffect.onEffectStarted), however many hearts the old mob had left.
+        foreach (var (id, active) in ActivePotionEffects)
+        {
+            replacement.StagePotionEffect(active.EffectData with
+            {
+                Id = id,
+                Duration = active.CurrentDuration,
+                HiddenEffect = null
+            });
+        }
+
+        replacement.StagePotionEffect(new PotionEffectData
+        {
+            Id = (int)PotionEffect.Nausea - 1,
+            Duration = ZombificationNauseaTicks,
+            Amplifier = 0,
+            ShowParticles = true,
+            ShowIcon = true
+        });
+    }
+
+    // Plays at the mob's place, as vanilla's makeSound does, not from the mob: clients have already been told to remove
+    // it, and wouldn't play a sound that follows it.
+    private void PlayZombifiedSound(AbstractLevel level)
+    {
+        if (Silent)
+            return;
+
+        var packet = new SoundPacket
+        {
+            SoundLocation = $"minecraft:entity.{SoundName}.converted_to_zombified",
+            SoundPosition = new SoundPosition(Position.X, Position.Y, Position.Z),
+            Category = MobSoundCategory,
+            Volume = SoundVolume,
+            Pitch = VoicePitch,
+            Seed = level.NextSoundSeed()
+        };
+        level.PacketBroadcaster.QueuePacketToLevelInRange(level, Position, packet);
+    }
+
+    // Puts the new mob on the old one's team, which tells clients, so it runs outside any lock.
+    private void HandOverTeam(Mob replacement, AbstractLevel level)
+    {
+        if (level.OwningServer?.ScoreboardManager.DefaultScoreboard is not Scoreboard { HasTeams: true } teams)
+            return;
+
+        var name = ScoreHolderArgument.NameOf(this);
+        if (teams.TeamOf(name) is not Team team)
+            return;
+
+        team.AddEntities(ScoreHolderArgument.NameOf(replacement));
+        team.RemoveEntities(name);
+    }
+
+    // The discarded mob of a zombification keeps nothing.
+    private void ClearHandedOver()
+    {
+        ClearPotionEffects();
+        equipment.Clear();
+        foreach (var key in MemoryStore.Keys.ToArray())
+        {
+            // The target isn't the store's to erase, and removing the mob already dropped it.
+            if (key != VanillaMemories.AttackTarget)
+                MemoryStore.Erase(key);
+        }
+    }
+
+    /// <summary>
+    /// Vanilla's <c>syncVelocity</c>: a hit or a throw changed the mob's velocity. Vanilla's entity tracker clears it as
+    /// it sends the velocity; Obsidian has no such step, so nothing here clears it and no packet depends on it.
+    /// </summary>
+    internal bool VelocityMarked { get; set; }
+
+    /// <summary>
+    /// Sets where the mob is in its hurt cooldown: <see cref="HurtCooldown"/>, and the <see cref="LastHurtAmount"/> a
+    /// further hit in it must exceed.
+    /// </summary>
+    internal void SetHurtCooldown(int ticks, float lastHurt)
+    {
+        lastDamageTick = AiTick - (20 - ticks);
+        lastDamage = lastHurt;
     }
 }

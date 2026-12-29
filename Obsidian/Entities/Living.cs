@@ -75,13 +75,23 @@ public partial class Living : Entity, ILiving
     // A null Hit is damage dealt outright, which hides any hit on the same entity further out. A scope that hands its
     // hit off (see HandOff) gives it to the first DamageAsync or KillAsync on the entity that claims it, whichever it
     // was handed to: a kill never takes a hit handed to damage, nor damage one handed to a death.
-    private protected sealed class IncomingScope(Living target, IncomingHit? hit, IncomingScope? outer, HandOffTo to)
+    private protected sealed class IncomingScope(
+        Living target,
+        IncomingHit? hit,
+        IncomingScope? outer,
+        HandOffTo to,
+        bool followUp)
     {
         private int unclaimed = to == HandOffTo.None ? 0 : 1;
 
         public Living Target { get; } = target;
         public IncomingHit? Hit { get; } = hit;
         public IncomingScope? Outer { get; } = outer;
+
+        /// <summary>
+        /// Whether the hit that caused a death only added to the last one, within the damage cooldown.
+        /// </summary>
+        public bool FollowUp { get; } = followUp;
 
         public bool TryClaim(HandOffTo by) =>
             by == to && System.Threading.Interlocked.Exchange(ref this.unclaimed, 0) == 1;
@@ -117,8 +127,15 @@ public partial class Living : Entity, ILiving
     /// run first, and only the base implementation, through <see cref="EnterDispatched"/>, takes the hit. A hit handed
     /// to damage ends with the scope; one handed to a death is within the hit that caused it, which ends it.
     /// </summary>
-    private protected HitScope HandOff(IncomingHit? hit, HandOffTo to) =>
-        this.Push(hit, to, to == HandOffTo.Damage ? hit : null);
+    /// <param name="followUp">For a death: see <see cref="IncomingScope.FollowUp"/>.</param>
+    private protected HitScope HandOff(IncomingHit? hit, HandOffTo to, bool followUp = false) =>
+        this.Push(hit, to, to == HandOffTo.Damage ? hit : null, followUp);
+
+    /// <summary>
+    /// Whether the current scope is a death's that a follow-up hit caused (see <see cref="IncomingScope.FollowUp"/>).
+    /// </summary>
+    private protected bool IsKilledByFollowUp =>
+        incomingHits.Value is { FollowUp: true } scope && ReferenceEquals(scope.Target, this);
 
     /// <summary>
     /// Opens the scope that <see cref="Entity.DamageAsync"/> or <see cref="Entity.KillAsync(IEntity)"/> takes effect
@@ -135,10 +152,10 @@ public partial class Living : Entity, ILiving
         return this.BeginHit(null);
     }
 
-    private HitScope Push(IncomingHit? hit, HandOffTo to, IncomingHit? ending)
+    private HitScope Push(IncomingHit? hit, HandOffTo to, IncomingHit? ending, bool followUp = false)
     {
         var outer = incomingHits.Value;
-        incomingHits.Value = new IncomingScope(this, hit, outer, to);
+        incomingHits.Value = new IncomingScope(this, hit, outer, to, followUp);
         return new HitScope(ending, outer);
     }
 
@@ -319,10 +336,10 @@ public partial class Living : Entity, ILiving
 
     /// <summary>
     /// What a hit that took health shows, once committed (see <see cref="TryCommitDamage"/>) in
-    /// <paramref name="level"/>: its game events, the hurt animation and, for a player, its exhaustion, health and
-    /// death.
+    /// <paramref name="level"/>: its game events, the hurt animation unless <paramref name="animated"/> is false and,
+    /// for a player, its exhaustion, health and death.
     /// </summary>
-    private protected async ValueTask ShowDamageAsync(ILevel level, IEntity source)
+    private protected async ValueTask ShowDamageAsync(ILevel level, IEntity source, bool animated = true)
     {
         if (level is WorldData.AbstractLevel events)
         {
@@ -334,12 +351,8 @@ public partial class Living : Entity, ILiving
         if (this is IPlayer attackedPlayer && !ReferenceEquals(source, this))
             Wolf.AlertOwnedWolves(attackedPlayer, source);
 
-        var towardSource = Math.Atan2(source.Position.Z - this.Position.Z, source.Position.X - this.Position.X);
-        this.PacketBroadcaster.QueuePacketToLevel(level, new HurtAnimationPacket
-        {
-            EntityId = this.EntityId,
-            Yaw = (float)(towardSource * 180 / Math.PI - this.Yaw)
-        });
+        if (animated)
+            this.SendHurtAnimation(level, source);
 
         if (this is not IPlayer player)
             return;
@@ -350,6 +363,16 @@ public partial class Living : Entity, ILiving
 
         if (!player.Alive)
             await player.KillAsync(source, ChatMessage.Simple("You died xd"));
+    }
+
+    private protected void SendHurtAnimation(ILevel level, IEntity source)
+    {
+        var towardSource = Math.Atan2(source.Position.Z - this.Position.Z, source.Position.X - this.Position.X);
+        this.PacketBroadcaster.QueuePacketToLevel(level, new HurtAnimationPacket
+        {
+            EntityId = this.EntityId,
+            Yaw = (float)(towardSource * 180 / Math.PI - this.Yaw)
+        });
     }
 
     /// <summary>
@@ -614,52 +637,89 @@ public partial class Living : Entity, ILiving
 
     public void AddPotionEffect(int effectId, int duration, int amplifier = 0, EntityEffectFlags effect = EntityEffectFlags.None)
     {
-        if (Type is EntityType.Wither or EntityType.EnderDragon)
+        if (!this.CanBeAffectedBy(effectId))
             return;
+
+        if (!this.HasPotionEffect(effectId) && IsOmen(effectId))
+            this.PlayOmenSound(effectId);
+
+        var updated = this.StoreEffect(new PotionEffectData
+        {
+            Id = effectId,
+            Duration = duration,
+            Amplifier = amplifier,
+            Ambient = effect.HasFlag(EntityEffectFlags.IsAmbient),
+            ShowIcon = effect.HasFlag(EntityEffectFlags.ShowIcon),
+            ShowParticles = effect.HasFlag(EntityEffectFlags.ShowParticles)
+        });
+        this.UpdateInvisibilityStatus();
+        this.SendActivePotionEffect(effectId, updated.EffectData with { Duration = updated.CurrentDuration });
+    }
+
+    /// <summary>
+    /// Adds an effect as <see cref="AddPotionEffect"/> does, to an entity that isn't in its level yet: it sends and
+    /// plays nothing until <see cref="AnnouncePotionEffects"/>.
+    /// </summary>
+    internal void StagePotionEffect(PotionEffectData effect)
+    {
+        if (!this.CanBeAffectedBy(effect.Id))
+            return;
+
+        this.StoreEffect(effect);
+        this.UpdateInvisibilityStatus(broadcast: false);
+    }
+
+    /// <summary>
+    /// Sends the effects <see cref="StagePotionEffect"/> gave the entity, once players have been sent its spawn.
+    /// </summary>
+    internal void AnnouncePotionEffects()
+    {
+        foreach (var (id, active) in activePotionEffects)
+        {
+            if (IsOmen(id))
+                this.PlayOmenSound(id);
+
+            this.SendActivePotionEffect(id, active.EffectData with { Duration = active.CurrentDuration });
+        }
+    }
+
+    private static bool IsOmen(int effectId) =>
+        effectId == (int)PotionEffect.BadOmen - 1 || effectId == (int)PotionEffect.TrialOmen - 1;
+
+    private bool CanBeAffectedBy(int effectId)
+    {
+        if (Type is EntityType.Wither or EntityType.EnderDragon)
+            return false;
+
         if ((effectId == (int)PotionEffect.Poison - 1 || effectId == (int)PotionEffect.Regeneration - 1) &&
             TagsRegistry.EntityType.IgnoresPoisonAndRegen.Entries.Contains(TypeId))
         {
-            return;
+            return false;
         }
 
-        if (effectId == (int)PotionEffect.Poison - 1 && Type is EntityType.Spider or EntityType.CaveSpider ||
+        return !(effectId == (int)PotionEffect.Poison - 1 && Type is EntityType.Spider or EntityType.CaveSpider ||
             effectId == (int)PotionEffect.Wither - 1 && Type == EntityType.WitherSkeleton ||
-            effectId == (int)PotionEffect.Weakness - 1 && Type == EntityType.Parched)
-        {
-            return;
-        }
+            effectId == (int)PotionEffect.Weakness - 1 && Type == EntityType.Parched);
+    }
 
-        if (!this.HasPotionEffect(effectId)
-            && (effectId == (int)PotionEffect.BadOmen - 1 || effectId == (int)PotionEffect.TrialOmen - 1))
+    // Merges an effect into the one the entity has, if any, with what it does to its attributes and absorption.
+    private EffectWithCurrentDuration StoreEffect(PotionEffectData effect)
+    {
+        var added = new EffectWithCurrentDuration { EffectData = effect, CurrentDuration = effect.Duration };
+        var updated = activePotionEffects.AddOrUpdate(effect.Id, added, (_, current) =>
         {
-            this.PlayOmenSound(effectId);
-        }
-
-        var data = new EffectWithCurrentDuration
-        {
-            CurrentDuration = duration,
-            EffectData = new PotionEffectData
-            {
-                Id = effectId,
-                Duration = duration,
-                Amplifier = amplifier,
-                Ambient = effect.HasFlag(EntityEffectFlags.IsAmbient),
-                ShowIcon = effect.HasFlag(EntityEffectFlags.ShowIcon),
-                ShowParticles = effect.HasFlag(EntityEffectFlags.ShowParticles)
-            }
-        };
-
-        var updated = activePotionEffects.AddOrUpdate(effectId, data, (_, current) =>
-        {
-            var merged = MergeEffect(current.EffectData with { Duration = current.CurrentDuration }, data.EffectData);
+            var merged = MergeEffect(current.EffectData with { Duration = current.CurrentDuration }, effect);
             return new() { EffectData = merged, CurrentDuration = merged.Duration };
         });
-        this.RefreshPotionEffectAttributes(effectId);
-        this.UpdateInvisibilityStatus();
+        this.RefreshPotionEffectAttributes(effect.Id);
 
-        if (this is Mob && effectId == (int)PotionEffect.Absorption - 1)
-            AbsorptionHealth = Math.Min(4 * (updated.EffectData.Amplifier + 1), Math.Max(AbsorptionHealth, 4 * (amplifier + 1)));
-        this.SendActivePotionEffect(effectId, updated.EffectData with { Duration = updated.CurrentDuration });
+        if (this is Mob && effect.Id == (int)PotionEffect.Absorption - 1)
+        {
+            var granted = Math.Max(AbsorptionHealth, 4 * (effect.Amplifier + 1));
+            AbsorptionHealth = Math.Min(4 * (updated.EffectData.Amplifier + 1), granted);
+        }
+
+        return updated;
     }
 
     internal override void WriteNbt(NbtCompound tag)

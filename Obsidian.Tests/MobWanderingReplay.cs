@@ -637,6 +637,13 @@ public sealed class MobWanderingReplay
             {
                 turtle.GoingHome = Bool(input, "goingHome");
             }
+
+            // The capture sets the hoglin's remembered repellent itself: no sensor has run.
+            if (input.TryGetProperty("repellent", out var repellent))
+            {
+                mob.MemoryStore.Set(VanillaMemories.NearestRepellent, BlockPosition(repellent));
+            }
+
             var sample = BlockPosition(input.GetProperty("sample"));
             var light = input.GetProperty("rawLight").GetInt32();
             var chunk = context.World.GetLoadedChunk(sample.X >> 4, sample.Z >> 4)!;
