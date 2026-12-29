@@ -17,6 +17,7 @@ using Obsidian.Net.Packets;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.Net.Packets.Play.Serverbound;
 using Obsidian.WorldData;
+using Obsidian.Utilities;
 using Xunit;
 using Xunit.Sdk;
 using GamePlayer = Obsidian.Entities.Player;
@@ -297,8 +298,14 @@ public sealed partial class PiglinBrainReplay
                 writer.WriteVarInt(1);
             });
 
+            // The replay's client has no chunks. It's told of the drop only with the block's own.
+            var (chunkX, chunkZ) = ((VectorD)position).ToChunkCoord();
+            var chunk = NumericsHelper.IntsToLong(chunkX, chunkZ);
+            this.Player.LoadedChunks.Add(chunk);
+
             await packet.HandleAsync(context.Server, player);
             await this.world.RunQueuedEntityActionsAsync();
+            this.Player.LoadedChunks.TryRemove(chunk);
 
             result["broken"] = this.BlockState(position) != (string)result["stateBefore"]!;
             this.FinishBlockResult(result, position);
@@ -324,7 +331,9 @@ public sealed partial class PiglinBrainReplay
             // The capture uses the block below vanilla's packet listener, which is what shows the arm swinging.
             var swing = player.SwingStart;
             var used = await packet.UseAsync(context.Server, player);
-            player.SwingStart = swing;
+            if (player.SwingStart != swing)
+                MarkUseSwing(player);
+
             await this.world.RunQueuedEntityActionsAsync();
             await this.MoveContainerLidsAsync();
 
