@@ -256,8 +256,9 @@ reads from a player. Everything else about those items is compared.
 ### Gear at a reload
 
 A client that starts to see a mob is told its gear. The capture doesn't record that packet. In the item scenario with a
-reload, the replay leaves out one equipment packet of the reloaded piglin's spawn, the one that lists exactly what it
-wears, and fails if there's none. Any other equipment packet is compared.
+reload, the replay leaves out one equipment packet of the reloaded piglin's spawn: one that comes after the packet that
+adds the piglin and lists exactly what it wears, each slot once. It fails if there's none. Any other equipment packet is
+compared.
 
 ### Early swings
 
