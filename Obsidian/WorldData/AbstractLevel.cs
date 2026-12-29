@@ -1375,6 +1375,7 @@ public abstract partial class AbstractLevel : ILevel
             if (entity is Entity starting && entity is not IPlayer)
                 starting.TickStartPosition = starting.Position;
 
+            claimed?.TickBoardingCooldown();
             await entity.TickAsync();
 
             // Like vanilla's entity movement, the blocks it touches react now, before the next entity ticks; as in
