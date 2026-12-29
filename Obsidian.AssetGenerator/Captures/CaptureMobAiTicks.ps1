@@ -2,11 +2,15 @@ param(
     [string] $Cache = "$env:LOCALAPPDATA/Obsidian/vanilla/26.3",
     [string] $Fixture = "$PSScriptRoot/../../Obsidian.Tests/Assets/mob_ai_ticks.json",
     [switch] $PiglinWeapons,
-    [switch] $PiglinItems
+    [switch] $PiglinItems,
+    [switch] $PiglinHunt
 )
 $ErrorActionPreference = 'Stop'
 if ($PiglinItems -and !$PSBoundParameters.ContainsKey('Fixture')) {
     $Fixture = "$PSScriptRoot/../../Obsidian.Tests/Assets/piglin_item_ticks.json"
+}
+if ($PiglinHunt -and !$PSBoundParameters.ContainsKey('Fixture')) {
+    $Fixture = "$PSScriptRoot/../../Obsidian.Tests/Assets/piglin_hunt_ticks.json"
 }
 $jar = (Resolve-Path -LiteralPath (Join-Path $Cache 'versions/26.3/server-26.3.jar')).Path
 $fixturePath = (Resolve-Path -LiteralPath $Fixture).Path
@@ -25,7 +29,7 @@ try {
     try {
         $runtimeClasspath = @($scratch, $classpath) -join [IO.Path]::PathSeparator
         $agentArgs = @()
-        if ($PiglinWeapons -or $PiglinItems) {
+        if ($PiglinWeapons -or $PiglinItems -or $PiglinHunt) {
             $manifest = Join-Path $scratch 'agent.mf'
             $agentJar = Join-Path $scratch 'piglin-agent.jar'
             Set-Content -LiteralPath $manifest -Value 'Premain-Class: PiglinCaptureAgent' -Encoding ascii

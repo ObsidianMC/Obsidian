@@ -2207,3 +2207,53 @@ random sequence of the loot table. The case seeds that sequence with `barterSeed
   and merges two part stacks. The piglin finishes admiring and barters.
 - `piglin_pickup_disabled` leaves an ingot at its feet while `mob_griefing` is off, and while its loot pickup flag is
   off.
+
+`piglin_hunt_ticks.json` records 12 scenarios and 1,577 frames of piglins that hunt, celebrate, ride and guard blocks.
+
+```powershell
+pwsh Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -PiglinHunt
+```
+
+The switch records that fixture unless `-Fixture` names another. Every case also has the fields of the item cases.
+Hoglins are immune to zombification, and the player is in creative mode except where a case needs an attackable one. A
+case can start at its own `startGameTime`, because vanilla rolls for a dance with a random seeded from the game time.
+`danceRolls` shows each roll. Neighbouring game times give nearly the same roll, so one outcome often holds for
+hundreds of ticks.
+
+`piglin_hunt_cooldown` sets or clears the hunted-recently memory. `piglin_ride_ticker` sets how many eligible ticks a
+baby waits before it picks a mount. `block_break` and `block_use` run a player's real break and use of a block, and
+`container_close` closes the menu. Their `actionResults` show the block states and who got angry.
+
+`huntMobs` shows each mob's vehicle, passengers and boarding cooldown at the end of a frame. For a piglin it adds the
+dancing flag, the ride ticker and the gate that picks what a rider looks at. `huntAfterActions` shows the same after the
+frame's actions. `huntPackets` records passenger and dancing changes sent to the first player. The harness sends them
+as vanilla does, before the mobs tick, so a change that a mob makes in its tick shows in the next frame. A hoglin's row
+has its own state under `hoglin`. `lootDraws` and `lootStates` follow the random sequences of the tables a case names in
+`lootTables`.
+
+Riders tick within the tick of what they ride. `nativeTickOrder` lists them after it, and a step in `actorSteps` names
+them in `riders`. A step's `hunt` and `combatMemories` are null when they match the step before. `indentedLevels` keeps
+each field of a frame on one line.
+
+- `piglin_hunt_start` has an adult start a hunt. It draws cooldowns for itself, the adults it alerts and the adults it
+  sees. One piglin that cannot hunt gets no anger, and one behind a wall does.
+- `piglin_hunt_blocked` goes through a hoglin that cannot be hunted, an ally on cooldown, a piglin that cannot hunt, a
+  baby and its own cooldown. It then hunts though three hoglins outnumber two piglins.
+- `piglin_hunt_celebrate` kills a hoglin and celebrates without a dance. Both piglins eat a porkchop it dropped.
+- `piglin_hunt_dance` hurts a hoglin, chases it as it flees and kills it. Both piglins dance. A hit by the other piglin
+  changes nothing, and a hit by a player ends one celebration. The other lasts its 300 ticks.
+- `piglin_kill_wither_skeleton` celebrates without a roll at a time that would give a dance, then turns on a player
+  without gold.
+- `piglin_baby_ride_and_hurt` mounts a baby hoglin and looks around. It stays on when the hoglin is hurt and gets off
+  when it is hurt itself.
+- `piglin_baby_ride_lost_mount` gives up on a mount that is too far away. It then loses one that grows up and one that
+  dies, and waits out the boarding cooldown between them.
+- `piglin_baby_stack` puts three babies on one baby hoglin. A fourth waits until the top one's ride ends. A hit on the
+  middle one brings it and the one above it down.
+- `piglin_guarded_block_break` breaks a gold block, then a barrel. Idle piglins within reach get angry even behind a
+  wall. One that admires an ingot and one too far away don't.
+- `piglin_guarded_block_universal_anger` angers a piglin at the player it sees and a walled-off one at the player who
+  broke the block.
+- `piglin_guarded_container_sight` opens a chest while wearing gold. Only the piglin that sees the player gets angry.
+- `piglin_guarded_container_kinds` opens a crafting table and a blocked chest, which anger nobody. A chest, trapped
+  chest, barrel, ender chest, shulker box and copper chest each do.
