@@ -541,6 +541,15 @@ public sealed partial class PiglinBrainReplay
                 row[name] = Memory(mob.MemoryStore, key);
             }
 
+            // The snapshots between the mobs' ticks write a walk target short, as its place, speed and reach.
+            if (mob.MemoryStore.TryGet(VanillaMemories.WalkTarget, out var walk))
+            {
+                var place = Vector(AnimalBehaviors.PositionOf(walk.Target));
+                place.Add(walk.Speed);
+                place.Add(walk.CloseEnoughDistance);
+                row["walk_target"]!["value"] = place;
+            }
+
             return row;
         }
 

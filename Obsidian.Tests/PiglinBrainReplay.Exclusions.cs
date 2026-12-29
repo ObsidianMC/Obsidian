@@ -1,7 +1,12 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Nodes;
+using Obsidian.API;
+using Obsidian.Entities;
+using Obsidian.Entities.Factories;
 
 namespace Obsidian.Tests;
 
@@ -13,6 +18,9 @@ public sealed partial class PiglinBrainReplay
     [
         $"Inert wither skeleton navigation speed ({GapPage}#inert-wither-skeleton-navigation-speed)",
         $"Player cooldown tail ({GapPage}#player-cooldown-tail)",
+        $"Step sounds ({GapPage}#step-sounds)",
+        $"Sound address ({GapPage}#sound-address)",
+        $"Saved default attributes ({GapPage}#saved-default-attributes)",
     ];
 
     private sealed record CooldownWindow(string Case, int Player, int First, int Last);
@@ -38,10 +46,90 @@ public sealed partial class PiglinBrainReplay
         actual.Remove("navigationSpeed");
     }
 
+    // How far a mob may be from where vanilla placed its sound: what it moves in the rest of the tick.
+    private const double SoundOriginMargin = 1;
+
+    private static HashSet<int> StepDraws(JsonObject expected) =>
+        [.. expected["soundStepDraws"]!.AsArray().Select(index => index!.GetValue<int>())];
+
+    // Where vanilla's sound stream was before the frame's first mob and after each of them.
+    private static int[] StepSoundCursors(JsonObject expected) =>
+        [.. expected["actorSteps"]!.AsArray().Select(step => (int?)step!["soundDrawsEnd"] ?? 0)];
+
+    private static bool IsStepSound(string id) => id.EndsWith(".step", StringComparison.Ordinal);
+
+    // Leaves out the step sounds the player heard, and their places in each mob's broadcasts.
+    private static void DropStepSounds(JsonObject expected)
+    {
+        var sounds = expected["sounds"]!.AsArray();
+        var origins = expected["soundOrigins"]!.AsArray();
+        for (var index = sounds.Count - 1; index >= 0; index--)
+        {
+            if (!IsStepSound((string)sounds[index]!["id"]!))
+                continue;
+
+            sounds.RemoveAt(index);
+            origins.RemoveAt(index);
+        }
+
+        var broadcasts = expected["broadcastOrder"]!.AsArray();
+        for (var index = broadcasts.Count - 1; index >= 0; index--)
+        {
+            if (!IsStepSound((string)broadcasts[index]!))
+                continue;
+
+            broadcasts.RemoveAt(index);
+            foreach (var step in expected["actorSteps"]!.AsArray())
+            {
+                if ((int?)step!["broadcastEnd"] is int end && end > index)
+                    step["broadcastEnd"] = end - 1;
+            }
+        }
+
+        expected.Remove("soundStepDraws");
+    }
+
     private sealed partial class ScenarioRun
     {
+        // Vanilla sends a mob's voice from a place, Obsidian from the mob, so the mob has to be at that place.
+        private void MatchSoundAddresses(JsonObject expected, JsonObject actual)
+        {
+            var origins = expected["soundOrigins"]!.AsArray();
+            var sent = actual["soundOrigins"]!.AsArray();
+            for (var index = 0; index < Math.Min(origins.Count, sent.Count); index++)
+            {
+                if (origins[index]!["position"] is not JsonArray at || (int?)sent[index]!["entity"] is not int id)
+                    continue;
+
+                var place = new VectorD((double)at[0]!, (double)at[1]!, (double)at[2]!);
+                var source = this.order.Select(actor => actor.Mob).FirstOrDefault(mob => mob.EntityId == id);
+                if (source is null || (source.Position - place).Magnitude > SoundOriginMargin)
+                    continue;
+
+                origins[index]!.AsObject().Remove("position");
+                sent[index]!.AsObject().Remove("entity");
+            }
+        }
+
+        // Obsidian saves every attribute a mob has, vanilla only those something asked for. One vanilla leaves out is
+        // dropped here when it is exactly what a new mob of the type saves, so a changed base or a modifier still shows.
+        private void DropDefaultAttributes(JsonObject expected, JsonObject actual, Mob mob)
+        {
+            var defaults = ObserveSpawnNbt(Save(EntitySpawner.CreateMob(this.world, mob.Type)!));
+            var untouched = defaults["attributes"]!.AsArray();
+            var vanilla = expected["attributes"]!.AsArray();
+            var extra = actual["attributes"]!.AsArray()
+                .Where(entry => !vanilla.Any(kept => (string?)kept!["id"] == (string?)entry!["id"]))
+                .Where(entry => untouched.Any(value => JsonNode.DeepEquals(value, entry)))
+                .ToArray();
+            foreach (var entry in extra)
+                actual["attributes"]!.AsArray().Remove(entry);
+        }
+
         private void ApplyFrameExclusions(int tick, JsonObject expected, JsonObject actual)
         {
+            DropStepSounds(expected);
+            this.MatchSoundAddresses(expected, actual);
             if (this.name == "piglin_target_priority" && tick is >= 1 and <= 125)
             {
                 var vanilla = expected["actors"]![0]!.AsObject();

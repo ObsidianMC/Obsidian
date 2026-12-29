@@ -180,7 +180,7 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
 
     private sealed record Gate(string? Label, GateBehavior Behavior, TickRandom Random, BrainBehavior[] Declared);
 
-    private sealed class TickRandom(long seed) : LegacyRandomSource(seed)
+    private class TickRandom(long seed) : LegacyRandomSource(seed)
     {
         public List<(int Bits, int Value)> Draws { get; } = [];
 
@@ -198,13 +198,40 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
         public int Peek() => new LegacyRandomSource(this.State ^ 0x5DEECE66DL).NextInt();
     }
 
+    // The level's sound seeds. Obsidian plays no step sounds, so the draws the capture names as a step sound's are taken
+    // where vanilla took them, and every other seed is still Obsidian's own draw.
+    private sealed class SoundRandom(long seed) : TickRandom(seed)
+    {
+        private bool stepping;
+
+        public IReadOnlySet<int> StepDraws { get; set; } = new HashSet<int>();
+
+        /// <summary>Takes the step sounds' draws that come next, no further than vanilla's stream was at.</summary>
+        public void TakeStepSounds(int end)
+        {
+            this.stepping = true;
+            while (this.Draws.Count < end && this.StepDraws.Contains(this.Draws.Count))
+                base.Next(32);
+
+            this.stepping = false;
+        }
+
+        public override int Next(int bits)
+        {
+            if (!this.stepping)
+                this.TakeStepSounds(int.MaxValue);
+
+            return base.Next(bits);
+        }
+    }
+
     private sealed partial class ScenarioRun(RealServerContext context, JsonElement root, JsonElement input)
     {
         private readonly World world = context.World;
         private readonly string name = input.GetProperty("name").GetString()!;
         private readonly long start = root.GetProperty("startGameTime").GetInt64();
         private readonly TickRandom levelRandom = new(input.GetProperty("levelSeed").GetInt64());
-        private readonly TickRandom soundRandom = new(root.GetProperty("soundSeed").GetInt64());
+        private readonly SoundRandom soundRandom = new(root.GetProperty("soundSeed").GetInt64());
 
         // Registration order, including inert actors. The primary actor has a separate row in the fixture.
         private readonly List<SeededActor> order = [];
@@ -226,13 +253,14 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
             {
                 var expected = JsonNode.Parse(frames[tick - 1].GetRawText())!.AsObject();
                 DecodeFrameNbt(expected);
-                var actual = await this.TickAsync(tick);
+                this.soundRandom.StepDraws = StepDraws(expected);
+                var actual = await this.TickAsync(tick, StepSoundCursors(expected));
                 this.ApplyFrameExclusions(tick, expected, actual);
                 this.Report.Compare(tick, "frame", expected, actual);
             }
         }
 
-        private async Task<JsonObject> TickAsync(int tick)
+        private async Task<JsonObject> TickAsync(int tick, IReadOnlyList<int> soundCursors)
         {
             this.StartTick(tick);
             var actual = new JsonObject();
@@ -248,6 +276,7 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
                 if (!actor.Mob.IsRemoved)
                     await actor.Mob.TickAsync();
 
+                this.soundRandom.TakeStepSounds(soundCursors[steps.Count]);
                 offsets.Add(this.levelRandom.Draws.Count);
                 steps.Add(this.ObserveStep(actor));
             }

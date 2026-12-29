@@ -112,8 +112,9 @@ public sealed partial class PiglinBrainReplay
             mob.LookControl.SnapHeadYaw(mob.Yaw);
             mob.InitializeAi(finalizeSpawn: false);
             this.Report.Compare(0, $"{field}.constructionDraws", ReadNode(spec, "constructionDraws"), Draws(random));
-            this.Report.Compare(0, $"{field}.constructedNbt", ReadNode(spec, "constructedNbt"),
-                ObserveSpawnNbt(Save(mob)));
+            var constructed = ObserveSpawnNbt(Save(mob));
+            this.DropDefaultAttributes(ReadNode(spec, "constructedNbt")!.AsObject(), constructed, mob);
+            this.Report.Compare(0, $"{field}.constructedNbt", ReadNode(spec, "constructedNbt"), constructed);
 
             random.Draws.Clear();
             var position = ReadVector(spec.GetProperty("position"));
@@ -503,6 +504,7 @@ public sealed partial class PiglinBrainReplay
             gates.Add(new Gate(observed, behavior, random, [.. behavior.Children]));
         }
 
-        return gates;
+        // The capture lists a mob's gates by name.
+        return [.. gates.OrderBy(gate => gate.Label, StringComparer.Ordinal)];
     }
 }

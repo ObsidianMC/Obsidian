@@ -45,7 +45,9 @@ public sealed partial class PiglinBrainReplay
 
             this.Report.Compare(0, $"{field}.spawnState", expectedState, actualState);
             this.Report.Compare(0, $"{field}.spawnBrain", ReadNode(spec, "spawnBrain"), ObserveBrain(mob));
-            this.Report.Compare(0, $"{field}.spawnNbt", ReadNode(spec, "spawnNbt"), ObserveSpawnNbt(saved));
+            var savedState = ObserveSpawnNbt(saved);
+            this.DropDefaultAttributes(ReadNode(spec, "spawnNbt")!.AsObject(), savedState, mob);
+            this.Report.Compare(0, $"{field}.spawnNbt", ReadNode(spec, "spawnNbt"), savedState);
             this.Report.Compare(0, $"{field}.savedSpawnBrain", ReadNode(spec, "savedSpawnBrain"), PlainNbt(brain));
             var expectedBrain = ParseBrain(spec.GetProperty("spawnBrainNbt").GetString()!);
             this.Report.Compare(0, $"{field}.spawnBrainNbt", TypedNbt(expectedBrain), TypedNbt(brain));

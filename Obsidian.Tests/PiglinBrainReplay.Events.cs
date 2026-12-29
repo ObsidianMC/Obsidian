@@ -61,8 +61,6 @@ public sealed partial class PiglinBrainReplay
             row["broadcastOrder"] = this.broadcasts;
             row["soundRandomDraws"] = Draws(this.soundRandom);
 
-            // The capture labels the seed draws performed inside step sounds. Obsidian emits no mob step sounds.
-            row["soundStepDraws"] = new JsonArray();
             if (this.doorPosition is not null)
                 row["doorEvents"] = this.doorEvents;
         }

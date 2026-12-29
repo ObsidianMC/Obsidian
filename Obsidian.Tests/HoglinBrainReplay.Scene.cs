@@ -37,8 +37,6 @@ public sealed partial class HoglinBrainReplay
     private sealed partial class ScenarioRun
     {
         private readonly List<SeededActor> actors = [];
-        private readonly HashSet<int> suppliedSpawnDraws = [];
-        private readonly Dictionary<int, int> piglinReactions = [];
         private readonly bool observeHerdSteps =
             input.TryGetProperty("observeHerdSteps", out var steps) && steps.GetBoolean();
 
@@ -56,105 +54,11 @@ public sealed partial class HoglinBrainReplay
                 this.CompareSeeds(spec, capturedGates, path);
 
                 var random = new TickRandom(spec.GetProperty("seed").GetInt64());
-                var levelDrawStart = this.levelRandom.Draws.Count;
                 var mob = this.SpawnMob(spec, spec.GetProperty("id").GetInt32(), random);
                 var gates = mob is Hoglin ? SeedGates(mob, spec.GetProperty("gateSeed").GetInt64()) : [];
                 this.CompareSpawn(spec, mob, random, path);
-                if (mob is Piglin piglin)
-                {
-                    this.PreparePiglinActuator(piglin, spec, levelDrawStart);
-                    random = this.AlignPiglinRandom(piglin, spec);
-                }
 
                 this.actors.Add(new SeededActor(mob, random, gates));
-            }
-        }
-
-        // The goal-driven ordinary piglin spawns from its own RNG. After comparing that native spawn, use the
-        // captured age, equipment and shared stream boundary for the actor that the hoglin will sense and fight.
-        private void PreparePiglinActuator(Piglin piglin, JsonElement spec, int levelDrawStart)
-        {
-            var spawn = spec.GetProperty("spawnState");
-            var baby = spawn.GetProperty("baby").GetBoolean();
-            if (piglin.IsBaby != baby)
-            {
-                piglin.IsBaby = baby;
-                this.Report.ActorSetupControls.Add($"piglin {piglin.EntityId} age set from its captured spawn");
-            }
-
-            ApplyPiglinSpawnEquipment(piglin, spawn.GetProperty("equipment"));
-            this.Report.ActorSetupControls.Add($"piglin {piglin.EntityId} equipment set from its captured spawn");
-
-            if (this.levelRandom.Draws.Count != levelDrawStart)
-                return;
-
-            var end = spec.GetProperty("spawnLevelDrawsEnd").GetInt32();
-            var captured = input.GetProperty("spawnDraws");
-            for (var draw = levelDrawStart; draw < end; draw++)
-            {
-                this.suppliedSpawnDraws.Add(draw);
-                this.levelRandom.Next(captured[draw][0].GetInt32());
-            }
-
-            if (end > levelDrawStart)
-            {
-                this.Report.ActorSetupControls.Add(
-                    $"piglin {piglin.EntityId} used {end - levelDrawStart} captured level draw widths after spawn");
-            }
-        }
-
-        private static void ApplyPiglinSpawnEquipment(Piglin piglin, JsonElement equipment)
-        {
-            foreach (var slot in Enum.GetValues<EquipmentSlot>())
-            {
-                var stack = ItemStack.Air;
-                if (equipment.TryGetProperty(EquipmentSlotName(slot), out var piece))
-                {
-                    var captured = piece.GetProperty("stack");
-                    var item = ItemsRegistry.GetSingleItem(captured.GetProperty("id").GetString()!);
-                    stack = new ItemStack(item, captured.GetProperty("count").GetInt32());
-                }
-
-                piglin.SetEquipment(slot, stack);
-            }
-        }
-
-        // Gives the piglin its seed's random as the captured spawn left it, so the draws it takes from then on compare.
-        private TickRandom AlignPiglinRandom(Piglin piglin, JsonElement spec)
-        {
-            var random = new TickRandom(spec.GetProperty("seed").GetInt64());
-            foreach (var draw in spec.GetProperty("constructionDraws").EnumerateArray())
-            {
-                random.Next(draw[0].GetInt32());
-            }
-
-            this.Report.Compare("spawn", spec.GetProperty("nextSpawnRandom"),
-                JsonSerializer.SerializeToElement(random.Peek()), $"scene.mobs[{piglin.EntityId}].random");
-            Assert.IsType<MobRandom>(piglin.Random).UseSource(random);
-            this.Report.ActorSetupControls.Add($"piglin {piglin.EntityId} random set from its captured spawn");
-            return random;
-        }
-
-        // The level draws of the spawns, without those the replay took for the ordinary piglins.
-        private JsonArray WithoutSuppliedDraws(JsonArray draws) => new([.. draws
-            .Where((_, index) => !this.suppliedSpawnDraws.Contains(index))
-            .Select(draw => draw!.DeepClone())]);
-
-        // An ordinary piglin a hoglin's hit hurts turns on it, which in vanilla draws how long it won't hunt from the
-        // level's random, even without AI: right after its hurt, so before the next draw. Its goals here don't.
-        private void TakePiglinReactionDraws()
-        {
-            foreach (var piglin in this.actors.Select(actor => actor.Mob).OfType<Piglin>())
-            {
-                var hits = piglin.AcceptedDamageCount;
-                var drawn = this.piglinReactions.GetValueOrDefault(piglin.EntityId);
-                this.piglinReactions[piglin.EntityId] = hits;
-                for (var hit = drawn; hit < hits; hit++)
-                {
-                    this.levelRandom.Next(31);
-                    this.Report.ActorSetupControls.Add(
-                        $"piglin {piglin.EntityId} drew its hunting cooldown at tick {this.CurrentTick}");
-                }
             }
         }
 

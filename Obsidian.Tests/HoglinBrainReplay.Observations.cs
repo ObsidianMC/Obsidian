@@ -271,37 +271,6 @@ public sealed partial class HoglinBrainReplay
             }
         }
 
-        // The fields an ordinary piglin's spawn and its goals decide, apart from the compared equipment.
-        private static readonly string[] PiglinSpawnState =
-            ["canPickUpLoot", "followRange", "attackDamage", "navigationSpeed"];
-
-        // At the spawn, the age too: the replay then gives the piglin its captured one.
-        private static readonly string[] PiglinSpawnAge = ["baby", "width", "height", "eyeHeight"];
-
-        private static readonly string[] PiglinSpawnDraws =
-            ["constructionDraws", "nextSpawnRandom", "spawnLevelDrawsEnd", "nextSpawnLevel"];
-
-        private static void DropPiglinSpawn(JsonObject expected, JsonObject actual)
-        {
-            foreach (var row in (JsonObject[])[expected, actual])
-            {
-                Remove(row, PiglinSpawnDraws);
-                Remove(row["spawnState"]!, [.. PiglinSpawnState, .. PiglinSpawnAge, "equipment"]);
-            }
-        }
-
-        private void DropPiglinSpawnState(JsonObject expected, JsonObject actual)
-        {
-            for (var index = 0; index < this.actors.Count; index++)
-            {
-                if (this.actors[index].Mob is not Piglin)
-                    continue;
-
-                Remove(expected["actors"]![index]!, PiglinSpawnState);
-                Remove(actual["actors"]![index]!, PiglinSpawnState);
-            }
-        }
-
         private void DropUnusedNavigationSpeeds(JsonObject expected, JsonObject actual)
         {
             var recorded = expected["actors"]!.AsArray();
@@ -814,12 +783,8 @@ public sealed partial class HoglinBrainReplay
     {
         public List<(int Bits, int Value)> Draws { get; } = [];
 
-        /// <summary>Runs before each draw, to take draws that come before it.</summary>
-        public Action? BeforeDraw { get; set; }
-
         public override int Next(int bits)
         {
-            this.BeforeDraw?.Invoke();
             var value = base.Next(bits);
             this.Draws.Add((bits, value));
             return value;
