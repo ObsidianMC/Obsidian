@@ -15,6 +15,7 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
 - `piglin_item_ticks.json`: all 14 match. They cover walking to an ingot and giving up on one, the hand-over, barter with
   and without a player in sight, gold worn and stored, nuggets and a full inventory, food, better weapons and armor, a
   baby's ingots, hits while admiring, the pickup switches, death drops and a reload.
+
 ## Left for PR 13b
 
 - **Hunting, dancing and riding.** The piglin doesn't hunt hoglins, dance after a hunt or ride. Its brain has the
