@@ -18,8 +18,16 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
 - `piglin_hunt_ticks.json`: `piglin_hunt_start` and `piglin_hunt_blocked` match, so who starts a hunt, who joins and
   every cooldown follow vanilla. `piglin_hunt_celebrate`, `piglin_hunt_dance` and `piglin_kill_wither_skeleton` differ
   from the tick of the kill on, by what [A kill](#left-to-build) lists. The three riding cases differ where their
-  behaviour is missing. The four guarded cases match: who gets angry over a gold block or a barrel broken and a
-  container opened, with and without sight and with universal anger.
+  behaviour is missing. `piglin_guarded_container_sight` matches. In the other three guarded cases the anger, drops and
+  sounds follow vanilla, and what differs is outside them:
+  - The capture's chunks don't tell mobs of block changes, as a running server's do. There a piglin keeps its path when
+    a block breaks near it, and Obsidian's makes a new one (`piglin_guarded_block_universal_anger` from tick 25,
+    `piglin_guarded_block_break` from tick 60).
+  - The replay's barrel has no block entity, so breaking it takes none of the draws for its slots
+    (`piglin_guarded_block_break` tick 60).
+  - The [player cooldown tail](#player-cooldown-tail) (`piglin_guarded_block_break` from tick 52,
+    `piglin_guarded_container_kinds` from tick 86) and the [player push](#player-push)
+    (`piglin_guarded_container_kinds` from tick 80).
 
 ## Left to build
 
