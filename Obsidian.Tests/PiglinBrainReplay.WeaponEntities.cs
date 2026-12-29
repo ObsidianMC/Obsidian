@@ -36,9 +36,12 @@ public sealed partial class PiglinBrainReplay
         private JsonArray conversionBirths = [];
         private JsonArray itemBirths = [];
 
+        // The weapon and item captures tick the level's own entity list, newborn entities included.
+        private bool TicksNatively => this.WeaponTrace is not null || this.ItemTrace;
+
         private void PrepareWeaponReplay()
         {
-            if (this.WeaponTrace is null)
+            if (!this.TicksNatively)
                 return;
 
             // The capture allocates IDs for its initial actors and players before assigning their fixture handles.
@@ -46,6 +49,9 @@ public sealed partial class PiglinBrainReplay
                 + this.order.Count + this.players.Count;
             switch (this.WeaponTrace)
             {
+                case null:
+                    this.PrepareItemReplay();
+                    break;
                 case "crossbow":
                     this.nextArrowSeed = input.GetProperty("projectileSeed").GetInt64();
                     break;
@@ -67,7 +73,7 @@ public sealed partial class PiglinBrainReplay
         // Reload allocates a new entity and then restores the actor's prior handle.
         private void PrepareWeaponReload() => this.captureEntityCounter++;
 
-        private IRandomSource CreateBirthRandom(Entity entity)
+        private TickRandom CreateBirthRandom(Entity entity)
         {
             var random = entity switch
             {
@@ -93,18 +99,22 @@ public sealed partial class PiglinBrainReplay
         {
             var random = NextBirthRandom(ref this.nextChildSeed);
             Assert.NotNull(random);
-
-            // The level files entities by ID and UUID, so the child is filed again under the captured ones.
-            using var transfer = this.world.TransferLock.Enter();
-            Assert.True(this.world.RemoveEntity(child, transferring: true));
-            this.Identify(child, random);
-            Assert.True(this.world.TryAddEntity(child));
+            this.Refile(child, random);
 
             Assert.IsType<MobRandom>(child.Random).UseSource(random);
 
             // Vanilla's LivingEntity constructor draws where a new mob faces. Its body turns as the old mob's, its head
             // stays.
             child.LookControl.HeadYaw = random.NextFloat() * (float)(2 * Math.PI);
+        }
+
+        // The level files entities by ID and UUID, so a registered one is filed again under the captured ones.
+        private void Refile(Entity entity, TickRandom random)
+        {
+            using var transfer = this.world.TransferLock.Enter();
+            Assert.True(this.world.RemoveEntity(entity, transferring: true));
+            this.Identify(entity, random);
+            Assert.True(this.world.TryAddEntity(entity));
         }
 
         private static TickRandom? NextBirthRandom(ref long? nextSeed)
@@ -118,8 +128,11 @@ public sealed partial class PiglinBrainReplay
 
         private void StartWeaponFrame()
         {
-            if (this.WeaponTrace is null)
+            if (!this.TicksNatively)
                 return;
+
+            if (this.ItemTrace)
+                this.StartItemFrame();
 
             this.nativeTickOrder = [];
             this.projectileBirths = [];
@@ -135,13 +148,14 @@ public sealed partial class PiglinBrainReplay
                 this.OffspringRandom(drop)?.Draws.Clear();
         }
 
-        private async Task TickWeaponEntitiesAsync(JsonArray offsets, JsonArray steps, IReadOnlyList<int> soundCursors)
+        private async Task TickNativeEntitiesAsync(JsonArray offsets, JsonArray steps, IReadOnlyList<int> soundCursors)
         {
             var piglin = (Piglin)this.lead.Mob;
-            steps[0]!["weapon"] = this.ObserveWeapon(piglin);
+            if (this.WeaponTrace is not null)
+                steps[0]!["weapon"] = this.ObserveWeapon(piglin);
 
             // The level uses a fixed snapshot for this pass. Births are visible immediately but only tick next frame.
-            var snapshot = this.world.SnapshotEntities().ToArray();
+            var snapshot = this.EntitiesToTick();
             var actorsByMob = this.order.ToDictionary(actor => actor.Mob);
             foreach (var entity in snapshot)
             {
@@ -158,17 +172,24 @@ public sealed partial class PiglinBrainReplay
                 body.TickStartPosition = body.Position;
                 if (body is Arrow arrow)
                     await this.TickArrowAsync(arrow);
+                else if (this.ItemTrace)
+                    await this.TickItemCaseEntityAsync(body);
                 else
                     await body.TickAsync();
 
                 if (body is not Mob mob || !actorsByMob.TryGetValue(mob, out var actor))
                     continue;
 
-                this.soundRandom.TakeStepSounds(soundCursors[steps.Count]);
-                this.FindWeaponBirths(mob);
+                // A mob vanilla has removed by now takes no more step sounds than the last one it ticked.
+                this.soundRandom.TakeStepSounds(soundCursors[Math.Min(steps.Count, soundCursors.Count - 1)]);
+                if (this.ItemTrace)
+                    this.FindItemBirths("tick", mob);
+                else
+                    this.FindWeaponBirths(mob);
+
                 offsets.Add(this.levelRandom.Draws.Count);
                 var step = this.ObserveStep(actor);
-                if (ReferenceEquals(mob, piglin))
+                if (this.WeaponTrace is not null && ReferenceEquals(mob, piglin))
                     step["weapon"] = this.ObserveWeapon(piglin);
 
                 if (damageCounts is not null)

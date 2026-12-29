@@ -173,10 +173,6 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
     // rule would let the player hear, from where each mob was as the tick began.
     private static readonly Exclusion SoundRange = new("mob sound range", "docs/known-gaps/camels.md");
 
-    // Vanilla plays a dying mob's death sound before it sends the death event; Obsidian sends the event first. On the
-    // tick of an actor's death the two are compared in Obsidian's order.
-    private static readonly Exclusion DeathOrder = new("death event before its sound", "docs/known-gaps/creakings.md");
-
     // Vanilla's fish and drowned finalize from the level's random as they spawn; Obsidian's draw otherwise, so they
     // spawn from a random of their own here, the replay takes vanilla's draws from the level's, and their own randoms
     // start where vanilla's constructors leave them. Another axolotl's are compared.
@@ -205,7 +201,6 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
     [
         StepSounds,
         SoundRange,
-        DeathOrder,
         ActorSpawnDraws,
         DrownedWaterSounds,
         LiveActors,
@@ -769,7 +764,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
             actual["nextLevel"] = this.levelRandom.Peek();
         }
 
-        // The dead actor random and death order exclusions.
+        // The dead actor random exclusion.
         private void DropDeadActorState(JsonObject expected)
         {
             var rows = expected["actors"]!.AsArray();
@@ -779,17 +774,6 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
                 var actor = this.actors[index];
                 if (row["pose"]!.GetValue<string>() == "DYING" && actor.Health <= 0)
                     row["nextRandom"] = this.actorRandoms[index].Peek();
-            }
-
-            var order = expected["axolotl"]!["broadcastOrder"]!.AsArray();
-            for (var index = 1; index < order.Count; index++)
-            {
-                var sound = order[index - 1]!.GetValue<string>();
-                if (order[index]!.GetValue<string>() != "event:3" || !sound.Contains(".death"))
-                    continue;
-
-                order[index - 1] = "event:3";
-                order[index] = sound;
             }
         }
 

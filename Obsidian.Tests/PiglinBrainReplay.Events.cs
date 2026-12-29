@@ -70,6 +70,9 @@ public sealed partial class PiglinBrainReplay
             var packets = Assert.IsType<TestClient>(this.Player.Client).SentPackets;
             for (; this.seenPackets < packets.Count; this.seenPackets++)
             {
+                if (this.ItemTrace)
+                    this.ObserveItemPacket(packets[this.seenPackets]);
+
                 switch (packets[this.seenPackets])
                 {
                     case SoundEntityPacket sound:

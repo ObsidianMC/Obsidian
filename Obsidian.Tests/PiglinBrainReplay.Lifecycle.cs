@@ -15,6 +15,7 @@ using Obsidian.Entities.Factories;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
 using Obsidian.Net;
+using Obsidian.Utilities;
 using Xunit;
 
 namespace Obsidian.Tests;
@@ -68,13 +69,25 @@ public sealed partial class PiglinBrainReplay
             fresh.EntityId = old.Mob.EntityId;
 
             await old.Mob.RemoveAsync();
+
+            // The packets are read on both sides of the spawn, so only one it sent, after the one that adds the piglin,
+            // can pass as the pairing packet.
+            this.ObservePackets();
+            this.AwaitPairing(fresh);
+
+            // A client is only told of a mob in a chunk it has, and the replay sends its players no chunks.
+            var (chunkX, chunkZ) = fresh.Position.ToChunkCoord();
+            this.Player.LoadedChunks.Add(NumericsHelper.IntsToLong(chunkX, chunkZ));
             Assert.True(this.world.TrySpawnEntity(fresh));
+            this.ObservePackets();
+            this.FinishPairing();
             this.known.Remove(old.Mob);
             this.known.Add(fresh);
             this.order.Remove(old);
             var gates = SeedGates(fresh, input.GetProperty("gateSeed").GetInt64());
             this.lead = new SeededActor(fresh, old.Random, gates);
             this.order.Add(this.lead);
+            this.Join(fresh);
 
             var savedBrain = BrainTag(saved);
             var loadedBrain = BrainTag(Save(fresh));
@@ -91,6 +104,7 @@ public sealed partial class PiglinBrainReplay
                     .Select(draw => (JsonNode)new JsonArray(draw.Bits, draw.Value))]),
             };
             this.AddReloadWeapon(row["piglinReload"]!.AsObject(), weaponBefore, fresh);
+            this.AddReloadItems(row["piglinReload"]!.AsObject(), saved, fresh);
         }
     }
 

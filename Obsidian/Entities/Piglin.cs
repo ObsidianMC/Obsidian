@@ -8,7 +8,6 @@ using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData;
-using System.Threading;
 
 namespace Obsidian.Entities;
 
@@ -17,7 +16,6 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
 {
     private static readonly EntityAttributeModifier BabySpeed = new("minecraft:baby", 0.2f, AttributeOperation.MulBase);
     private volatile bool isBaby;
-    private readonly Lock admirationGate = new();
 
     internal override float GetWalkTargetValue(Vector position) =>
         -WalkLightValue(position);
@@ -86,9 +84,6 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     // Vanilla's AbstractPiglin.CONVERSION_TIME.
     private const int ConversionTicks = 300;
 
-    // How long it admires gold, as vanilla's memory of it counts: it's still there at 0, so that's one tick more.
-    private const int AdmireTicks = 119;
-
     private static readonly (EquipmentSlot Slot, Item Armor)[] SpawnArmor =
     [
         (EquipmentSlot.Helmet, ItemsRegistry.GoldenHelmet),
@@ -96,12 +91,6 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         (EquipmentSlot.Leggings, ItemsRegistry.GoldenLeggings),
         (EquipmentSlot.Boots, ItemsRegistry.GoldenBoots),
     ];
-
-    /// <summary>
-    /// The eight stacks it carries besides what it holds and wears, vanilla's <c>inventory</c>. It drops them as it
-    /// turns. Nothing puts items there yet, and they aren't saved (docs/known-gaps/piglins.md).
-    /// </summary>
-    internal ItemStack?[] Inventory { get; } = new ItemStack?[8];
 
     internal PiglinArmPose ArmPose
     {
@@ -132,9 +121,6 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     }
 
     private protected override bool PicksUpLootByDefault => true;
-
-    // It takes gold through its own pickup (TryPickUpGoldAsync) and nothing else yet, so the shared one takes nothing.
-    private protected override bool WantsToPickUp(ItemStack item) => false;
 
     // Vanilla's Piglin.getDefaultDimensions: a baby has its own size, which the scale attribute scales.
     public override EntityDimension Dimension
@@ -239,7 +225,20 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         // Vanilla's PathNavigation has no speed until its first path.
         NavigationBackend.Speed = 0;
         NavigationBackend.CanOpenDoors = true;
-        Brain = PiglinAi.CreateBrain(this);
+        var brain = PiglinAi.CreateBrain(this);
+        Brain = brain;
+        brainMemories = [.. HappyGhastAi.Memories(brain), .. PiglinAi.OtherMemories];
+    }
+
+    // The memories vanilla's brain has, which plugin keys and the attack target, the target path's own, aren't among.
+    private MemoryKey[] brainMemories = [];
+
+    // Vanilla's LivingEntity.remove clears the brain's memories.
+    public override async ValueTask RemoveAsync()
+    {
+        await base.RemoveAsync();
+        foreach (var key in brainMemories)
+            MemoryStore.Erase(key);
     }
 
     private protected override bool AppliesArmorOnTick => true;
@@ -273,23 +272,23 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
 
     private bool IsDueToTurn() => IsConverting && TimeInOverworld > ConversionTicks;
 
-    // The replacement has been admitted. Keep each stack in its slot until the level accepts its drop.
+    // The replacement has been admitted and this piglin has left the level, so it receives nothing more. Its stacks
+    // leave their slots before they're spawned.
     internal void DropConversionItems(AbstractLevel level, VectorD position, ItemStack? offHand)
     {
-        if (offHand is not null)
+        ItemStack?[] carried;
+        lock (carriedGate)
         {
-            var drop = ItemEntity.CreateDropAt(level, position, offHand);
-            ItemEntity.PublishDrop(drop, () => ReleaseConvertedOffHand(offHand));
+            if (offHand is not null)
+                ReleaseConvertedOffHand(offHand);
+
+            carried = TakeInventory();
         }
 
-        for (var slot = 0; slot < Inventory.Length; slot++)
+        foreach (var item in carried.Prepend(offHand))
         {
-            if (Inventory[slot] is not { Count: > 0 } carried)
-                continue;
-
-            var carriedSlot = slot;
-            var drop = ItemEntity.CreateDropAt(level, position, carried);
-            ItemEntity.PublishDrop(drop, () => Inventory[carriedSlot] = null);
+            if (item is { Count: > 0 })
+                ItemEntity.PublishDrop(ItemEntity.CreateDropAt(level, position, item));
         }
     }
 
@@ -313,42 +312,49 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
 
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
     {
-        var held = hand == InteractionHand.OffHand ? player.GetOffHandItem() : player.GetHeldItem();
         if (IsBaby
             || Admiring
             || MemoryStore.Has(VanillaMemories.AdmiringDisabled)
             || !Alive
             || IsRemoved
-            || player.Level != Level
-            || player.Health <= 0
-            || player.GameMode == GameMode.Spectator
-            || !IsInRange(player, 4)
-            || !CanSee(player)
-            || Level is not AbstractLevel level
-            || held is null
-            || !IsBarterCurrency(held))
+            || Level is not AbstractLevel level)
         {
             return false;
         }
 
-        // Read before the claim: nothing that can throw stands between the claim and the block that releases it.
-        var slot = hand == InteractionHand.OffHand ? 45 : player.CurrentHeldItemSlot;
-        var version = held.Version;
-        var gold = ItemsRegistry.GetSingleItem(ItemsRegistry.GoldIngot);
-        if (!TryClaimAdmiration())
+        // A plugin may implement the player, so all that's asked of them is asked here, once, before any lock.
+        var gameMode = player.GameMode;
+        if (player.Level != level || player.Health <= 0 || gameMode == GameMode.Spectator || !IsInRange(player, 4))
             return false;
 
-        try
-        {
-            var (offHand, drop) = PrepareAdmiringDrop(level);
-            if (!player.Inventory.TryLock(out var handLock))
-                return false;
+        var inventory = player.Inventory;
+        var slot = hand == InteractionHand.OffHand ? 45 : player.CurrentHeldItemSlot;
+        if (inventory.GetItem(slot) is not ItemStack held)
+            return false;
 
-            using (handLock)
-            using (level.TransferLock.Enter())
+        var version = held.Version;
+        if (!IsBarterCurrency(held))
+            return false;
+
+        var gold = new ItemStack(held, 1);
+        var (offHand, drop) = PrepareAdmiringDrop(level);
+        if (!inventory.TryLock(out var handLock))
+            return false;
+
+        using (handLock)
+        using (level.TransferLock.Enter())
+        {
+            lock (carriedGate)
             {
+                var isSameStack = ReferenceEquals(inventory.GetItem(slot), held)
+                    && held.Count > 0
+                    && held.Version == version;
+                var hasMovedOn = player is PlayerBase host
+                    && (host.Level != level || hand == InteractionHand.MainHand && host.CurrentHeldItemSlot != slot);
+
                 // A hit that landed since the first look can have put it off gold.
-                if (player.Level != level || !MatchesInteractionItem(player, hand, slot, held, version)
+                if (!isSameStack
+                    || hasMovedOn
                     || MemoryStore.Has(VanillaMemories.AdmiringDisabled)
                     || !CanTakeGold(level, drop)
                     || !TrySwapOffHandForGold(level, offHand, gold, drop))
@@ -356,30 +362,21 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
                     return false;
                 }
 
-                if (player.GameMode != GameMode.Creative && --held.Count == 0)
-                    player.Inventory.SetItem(slot, null);
+                // Vanilla's PiglinAi.holdInOffhand: it always drops the gold if it's killed.
+                GuaranteeDrop(EquipmentSlot.OffHand);
+                if (gameMode != GameMode.Creative && --held.Count == 0)
+                    inventory.SetItem(slot, null);
 
                 MemoryStore.Set(VanillaMemories.AdmiringItem, true, AdmireTicks);
             }
-
-            BeginAdmiring(gold, drop);
-        }
-        finally
-        {
-            ReleaseAdmirationClaim();
         }
 
-        if (player.GameMode != GameMode.Creative)
+        BeginAdmiring(offHand, gold, drop);
+        if (gameMode != GameMode.Creative)
             await player.SendInventorySlotAsync(slot);
+
         return true;
     }
-
-    // Taking or dropping the gold and changing its memory go together, as in PiglinAi.mobInteract and wasHurtBy. A
-    // second taker gives up; a hit waits its turn, so it always sees the gold a taker was given. Nothing awaits
-    // between a claim and its release.
-    private bool TryClaimAdmiration() => admirationGate.TryEnter();
-
-    private void ReleaseAdmirationClaim() => admirationGate.Exit();
 
     private (EquipmentRead Hand, ItemEntity? Drop) PrepareAdmiringDrop(AbstractLevel level)
     {
@@ -391,60 +388,23 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     }
 
     private bool CanTakeGold(AbstractLevel level, ItemEntity? drop) =>
-        Alive && !Admiring && IsTravelResident(level) && (drop is null || drop.Position == Position);
+        CanReceive(level) && !Admiring && (drop is null || drop.Position == Position);
 
-    // The brain drops its target as it starts admiring (PiglinAi.UpdateActivity). The taker has set the memory of it
-    // with the gold, under the level's transfer lock: a piglin that turns at that moment drops the gold it admires.
-    private void BeginAdmiring(ItemStack gold, ItemEntity? drop)
+    // What clients see of a hand-over, once the gold is the piglin's. The brain drops its target as it starts admiring
+    // (PiglinAi.UpdateActivity). The memory of it came with the gold, under the level's transfer lock: a piglin that
+    // turns at that moment drops the gold it admires.
+    private void BeginAdmiring(EquipmentRead replaced, ItemStack gold, ItemEntity? drop)
     {
-        // Vanilla's PiglinAi.holdInOffhand: it drops what it held there, and always drops the gold if it's killed.
         drop?.BroadcastDrop();
-        FinishEquipmentChange(EquipmentSlot.OffHand, gold, changed: AiTick != 0);
-        GuaranteeDrop(EquipmentSlot.OffHand);
+        FinishEquipmentChange(replaced.Slot, gold, changed: AiTick != 0);
         MemoryStore.Erase(VanillaMemories.WalkTarget);
         NavigationBackend.Stop();
-        SynchronizeMetadata();
-    }
-
-    /// <summary>
-    /// Trades the gold it admired for loot, dropped where it stands. The rules are still Obsidian's own: vanilla's
-    /// throws the loot at a player and draws it from the table's random sequence.
-    /// </summary>
-    internal void Barter()
-    {
-        SetEquipment(EquipmentSlot.OffHand, ItemStack.Air);
-        var table = LootTables.All["minecraft:gameplay/piglin_bartering"];
-        var context = new LootContext
-        {
-            Random = table.CreateRandom(Random.NextInt64()),
-            Origin = Position,
-            ThisEntity = this,
-            EntityVillagerVariant = LootEntityComponents.VillagerVariant
-        };
-        foreach (var stack in table.GetRandomItems(context))
-            DropItem(stack);
-
         SynchronizeMetadata();
     }
 
     // Vanilla's Piglin.hurtServer: once a hit from a living attacker lands, its brain reacts.
     protected override ValueTask OnHurtAsync(IEntity source)
     {
-        // Obsidian's own rule until vanilla's item handling is built: any hit makes it drop the gold it admires.
-        ItemStack? admired = null;
-        lock (admirationGate)
-        {
-            if (Admiring)
-            {
-                MemoryStore.Erase(VanillaMemories.AdmiringItem);
-                admired = GetEquipment(EquipmentSlot.OffHand);
-                SetEquipment(EquipmentSlot.OffHand, ItemStack.Air);
-            }
-        }
-
-        if (admired is not null)
-            DropItem(admired);
-
         // This hit's own attacker: hits overlap, so the last recorded source may be another's.
         var dealer = Incoming is IncomingHit hit ? hit.Attacker : source;
         if (Brain is null || dealer is not ILiving attacker)
@@ -453,80 +413,23 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         return PiglinAi.ReactToHitAsync(this, attacker);
     }
 
-    protected override async ValueTask TickMobAsync()
+    protected override ValueTask OnDeathAsync(IEntity source)
     {
-        var looksForGold = AiEnabled && AttackTarget is null && !Admiring && AiTick % 10 == 0;
-        if (looksForGold && (!IsBaby || GetEquipment(EquipmentSlot.OffHand).IsAir))
-            await TryPickUpGoldAsync();
-    }
+        if (IsRemoved || Level is not AbstractLevel level || !level.LevelData.GetBooleanRule("mob_drops"))
+            return default;
 
-    private async ValueTask TryPickUpGoldAsync()
-    {
-        if (Level is not AbstractLevel level || !CanPickUpLoot || !level.LevelData.GetBooleanRule("mob_griefing"))
-            return;
+        // A death nothing dealt names the piglin itself as its source.
+        var attacker = ReferenceEquals(source, this) ? null : source;
 
-        var source = GetEntitiesNear(1.5f)
-            .OfType<ItemEntity>()
-            .FirstOrDefault(item => item.CanPickup && IsBarterCurrency(item.Item));
-        // The stack it takes is the one checked here: the item can have been given another since the search.
-        if (source?.Item is not ItemStack expected || !IsBarterCurrency(expected))
-            return;
-
-        var gold = ItemsRegistry.GetSingleItem(ItemsRegistry.GoldIngot);
-        ItemEntity.Taken taken;
-        if (!TryClaimAdmiration())
-            return;
-
+        // Vanilla's LivingEntity.dropAllDeathLoot: its loot table comes first, which is empty unless it's replaced. A
+        // plugin's table or player can throw, and what the piglin carries drops all the same: it dies only once.
         try
         {
-            var (hand, drop) = PrepareAdmiringDrop(level);
-            using (level.TransferLock.Enter())
-            {
-                if (!CanPickUpLoot
-                    || !level.LevelData.GetBooleanRule("mob_griefing")
-                    || !source.CanTake(level, expected)
-                    || !CanTakeGold(level, drop)
-                    || !TrySwapOffHandForGold(level, hand, gold, drop))
-                {
-                    return;
-                }
-
-                taken = source.TakeKnownStack(expected, gold);
-                MemoryStore.Set(VanillaMemories.AdmiringItem, true, AdmireTicks);
-            }
-
-            BeginAdmiring(gold, drop);
+            DropEntityTable(attacker, IncomingDirectSource ?? attacker);
         }
         finally
         {
-            ReleaseAdmirationClaim();
-        }
-
-        PacketBroadcaster.QueuePacketToLevelInRange(level, Position, new TakeItemEntityPacket
-        {
-            CollectedEntityId = source.EntityId,
-            CollectorEntityId = EntityId,
-            PickupItemCount = 1
-        });
-        if (taken.Emptied)
-        {
-            await source.RemoveAsync();
-        }
-        else
-        {
-            PacketBroadcaster.QueuePacketToLevelInRange(
-                level,
-                source.Position,
-                new SetEntityDataPacket { EntityId = source.EntityId, Entity = source });
-        }
-    }
-
-    protected override ValueTask OnDeathAsync(IEntity source)
-    {
-        foreach (var slot in Enum.GetValues<EquipmentSlot>())
-        {
-            if (!GetEquipment(slot).IsAir && Random.NextSingle() < GetEquipmentDropChance(slot))
-                DropItem(GetEquipment(slot));
+            DropCarriedItems(level);
         }
 
         return default;
@@ -551,6 +454,7 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         writer.WriteBool("CannotHunt", CannotHunt);
         writer.WriteBool("IsImmuneToZombification", IsImmuneToZombification);
         writer.WriteInt("TimeInOverworld", TimeInOverworld);
+        SaveInventory(writer);
     }
 
     protected override void ReadAdditionalSave(NbtCompound tag)
@@ -559,6 +463,8 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         CannotHunt = tag.TryGetBool("CannotHunt", out var cannotHunt) && cannotHunt;
         IsImmuneToZombification = tag.TryGetBool("IsImmuneToZombification", out var immune) && immune;
         TimeInOverworld = Math.Max(0, tag.TryGetNumber<int>("TimeInOverworld", out var ticks) ? ticks : 0);
+
+        LoadInventory(tag);
 
         // Saves from before it had a brain counted the ticks left, down to 0 as it was done. The memory is still there
         // at 0 and gone the tick after.

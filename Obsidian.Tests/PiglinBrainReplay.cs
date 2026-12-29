@@ -49,6 +49,9 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
     [Fact]
     public Task ReplaysCapturedVanillaPiglinWeaponTicks() => this.ReplayFixtureAsync(WeaponFixture);
 
+    [Fact]
+    public Task ReplaysCapturedVanillaPiglinItemTicks() => this.ReplayFixtureAsync(ItemFixture);
+
     private async Task ReplayFixtureAsync(Fixture fixture)
     {
         var differing = new List<string>();
@@ -268,15 +271,17 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
             this.StartWeaponFrame();
             var actual = new JsonObject();
             actual["actionResults"] = await this.ActAsync(tick, actual);
+            foreach (var actor in this.order)
+                MarkActionSwing(actor.Mob);
 
             foreach (var random in this.EntityRandoms())
                 random.MarkActionEnd();
 
             var offsets = new JsonArray(this.levelRandom.Draws.Count);
             var steps = new JsonArray(new JsonObject { ["combatMemories"] = this.ObserveCombatMemories() });
-            if (this.WeaponTrace is not null)
+            if (this.TicksNatively)
             {
-                await this.TickWeaponEntitiesAsync(offsets, steps, soundCursors);
+                await this.TickNativeEntitiesAsync(offsets, steps, soundCursors);
             }
             else
             {
@@ -312,6 +317,7 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
             this.AddEvents(actual);
             this.ObserveBlocks(actual);
             this.AddWeaponObservations(actual);
+            this.AddItemObservations(actual);
             return actual;
         }
 

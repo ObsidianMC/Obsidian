@@ -526,6 +526,13 @@ public partial class Mob : IMob
     /// </summary>
     private protected virtual void OnHurtAttempted(IEntity? attacker, float amount) => OnHurtAttempted();
 
+    /// <summary>
+    /// Called just before <see cref="OnHurtAttempted(IEntity?, float)"/>, for a species whose reaction hurts another
+    /// entity, which has to finish before the hit is processed. Unlike that one, it isn't called for damage that does
+    /// nothing by contract (see <see cref="IEntity.DamageAsync"/>), nor for a removed mob or a source in another level.
+    /// </summary>
+    private protected virtual ValueTask OnHurtAttemptedAsync(IEntity source) => default;
+
     internal bool ShouldDespawn(double nearestPlayerDistanceSquared)
     {
         if (nearestPlayerDistanceSquared >= float.MaxValue)
@@ -1440,7 +1447,10 @@ public partial class Mob : IMob
 
         TickLeash();
         if (!UsesAi)
+        {
+            SendEquipmentChanges();
             return;
+        }
 
         InitializeAi();
         if (!aiHooksRun)
@@ -1492,7 +1502,11 @@ public partial class Mob : IMob
             // Vanilla's aiStep still runs for a dead mob that isn't removed yet, and with it the species' steps after
             // it, such as an animal's love countdown.
             if (!IsRemoved)
+            {
+                SendEquipmentChanges();
                 await AfterTravelAsync();
+            }
+
             return;
         }
 
@@ -1500,6 +1514,7 @@ public partial class Mob : IMob
             UnmodeledData.TryGetBool("ObsidianTestDisplay", out var display) && display)
         {
             Motion = VectorD.Zero;
+            SendEquipmentChanges();
             return;
         }
         OnTickStarted();
@@ -1516,6 +1531,7 @@ public partial class Mob : IMob
         if (!Alive || IsRemoved)
             return;
 
+        SendEquipmentChanges();
         await PickupEquipmentAsync();
         SettleSlowMotion();
 
@@ -2057,10 +2073,17 @@ public partial class Mob : IMob
             return;
         }
 
-        OnHurtAttempted(ReferenceEquals(attacker, this) ? null : attacker, amount);
-
         // The level the hit is dealt in: it lands there or nowhere, as the mob may travel while a hook suspends it.
         var level = Level;
+
+        // A call the damage API promises does nothing is no hit, so nobody is hurt in return for it; neither is a hit on
+        // a mob that is no longer in its level, such as one whose chunk unloaded.
+        var inLevel = level is not AbstractLevel owned || ReferenceEquals(Grid, owned.EntityGrid);
+        if (!IsRemoved && Alive && inLevel && source.Level == level && float.IsFinite(amount) && amount > 0)
+            await OnHurtAttemptedAsync(source);
+
+        OnHurtAttempted(ReferenceEquals(attacker, this) ? null : attacker, amount);
+
         if (IsRemoved || !Alive || source.Level != level || !float.IsFinite(amount) || amount <= 0
             || kind != CombatDamageKind.Void && !CanTakeDamage(attacker))
         {
@@ -2219,9 +2242,10 @@ public partial class Mob : IMob
                 (int)Math.Clamp(Math.Floor(Math.Min(previousHealth, amount) * 10 + 0.5), 0, int.MaxValue));
         }
 
-        await OnHurtAsync(source);
+        // Vanilla's LivingEntity.hurtServer plays the sound, and the species reacts after it.
         if (Alive && !absorbedByEquipment && showsHit)
             PlayMobSound("hurt");
+        await OnHurtAsync(source);
         SynchronizeMetadata();
         if (!Alive)
         {
@@ -2285,6 +2309,11 @@ public partial class Mob : IMob
         if (Interlocked.Exchange(ref deathStarted, 1) != 0)
             return;
         Health = 0;
+
+        // The voice, the kill's credit, the loot, then the entity event and the pose, in the order of vanilla's
+        // LivingEntity.hurtServer and die. The death's game event isn't sent here: a lethal hit queued it before this.
+        if (!followUp || !ShowsFullHitsOnly)
+            PlayMobSound("death");
         if (source is IPlayer killingPlayer)
             await killingPlayer.RecordProgressKillAsync(this);
 
@@ -2300,9 +2329,6 @@ public partial class Mob : IMob
         CancelGoalsDroppingTarget(goals);
         CancelGoalsDroppingTarget(TargetGoals);
         NavigationBackend.Reset();
-        SendEntityEvent(3);
-        if (!followUp || !ShowsFullHitsOnly)
-            PlayMobSound("death");
         if (Level is AbstractLevel raids) raids.NotifyRaiderKilled(this, source);
         droppingDeathLoot = true;
         try
@@ -2312,6 +2338,7 @@ public partial class Mob : IMob
         finally
         {
             droppingDeathLoot = false;
+            SendEntityEvent(3);
         }
 
         // Vanilla's die sets the pose last, and its tracker sends it to the players watching the mob.
@@ -2414,7 +2441,8 @@ public partial class Mob : IMob
         team.RemoveEntities(name);
     }
 
-    // A drop waiting for admission still owns its original slot.
+    // The off-hand stack a piglin drops as it turns has left its slot by now (Piglin.DropConversionItems), so every slot
+    // is cleared. If the slot still held that stack, it would stay.
     private void ClearHandedOver(ItemStack? droppedOffHand)
     {
         ClearPotionEffects();
