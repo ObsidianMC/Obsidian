@@ -5,8 +5,9 @@ removes from its item's defaults. Vanilla's `isSameItemSameComponents` compares 
 Two stacks that differ only because one removes a default component therefore compare equal in Obsidian and unequal
 in vanilla.
 
-A mob's gear is compared with what clients were last sent together with its removed defaults
-(`Mob.RemovesSameDefaults`), so taking one off a worn item is sent. Pick-block resolves the outer stack's defaults and
+A mob's gear is compared with what clients were last sent together with the components it removes
+(`Mob.RemovesSameComponents`). Taking one off a worn item is sent, whether it's the item's default or the stack's own,
+and also when a plugin only adds it to `RemoveComponents`. Pick-block resolves the outer stack's defaults and
 removals before comparing (`HasSameEffectiveComponents`). In both, the gap only shows for item stacks nested in a
 component, such as a picked chest's contents. A nested stack that removes a
 default component is matched as if it kept it. Vanilla compares nested stacks by their patch, so the fix is for

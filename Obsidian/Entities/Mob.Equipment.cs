@@ -516,7 +516,7 @@ public partial class Mob
             // The version counts every change to a stack but a direct edit of its list of removed components.
             if (ReferenceEquals(sent.Source.Item, current.Item)
                 && sent.Source.Version == current.Version
-                && RemovesSameDefaults(sent.Copy, current.Item))
+                && RemovesSameComponents(sent.Copy, current.Item))
             {
                 continue;
             }
@@ -574,7 +574,7 @@ public partial class Mob
     private ItemStack LastSent(EquipmentSlot slot) =>
         sentEquipment.TryGetValue(slot, out var sent) ? sent.Copy ?? ItemStack.Air : ItemStack.Air;
 
-    // Vanilla's ItemStack.matches, which unlike SameItem compares the counts and the removed defaults too.
+    // Vanilla's ItemStack.matches, which unlike SameItem compares the counts and the removed components too.
     private static bool MatchesSent(ItemStack sent, ItemStack current)
     {
         if (IsEmpty(sent) && IsEmpty(current))
@@ -582,24 +582,34 @@ public partial class Mob
 
         return sent.Count == current.Count
             && SameItem(sent, current)
-            && RemovesSameDefaults(sent, current);
+            && RemovesSameComponents(sent, current);
     }
 
-    // Whether two stacks of one item lack the same of its default components.
-    private static bool RemovesSameDefaults(ItemStack sent, ItemStack current)
+    // Whether the removals of two stacks of one item hide the same components from a client.
+    private static bool RemovesSameComponents(ItemStack sent, ItemStack current)
     {
         if (sent.RemoveComponents.Count == 0 && current.RemoveComponents.Count == 0)
             return true;
 
-        return RemovedDefaults(sent).SetEquals(RemovedDefaults(current));
+        // Holds the defaults every item has, and those a plugin gave its own item.
+        var fresh = new ItemStack(current.Holder);
+        return LacksRemoved(sent, current, fresh) && LacksRemoved(current, sent, fresh);
     }
 
-    // A stack may also list a component its item never had, which changes nothing.
-    private static HashSet<DataComponentType> RemovedDefaults(ItemStack item)
+    // Whether the other stack doesn't show anything this one removes: it removes it too, or has none of its own nor by
+    // default. A stack that lists a removal directly may still hold the component it hides, which its copy doesn't.
+    private static bool LacksRemoved(ItemStack item, ItemStack other, ItemStack fresh)
     {
-        // Holds the defaults every item has, and those a plugin gave its own item.
-        var fresh = new ItemStack(item.Holder);
-        return [.. item.RemoveComponents.Where(type => fresh.ContainsKey(type) || HasVanillaDefault(item, type))];
+        foreach (var type in item.RemoveComponents)
+        {
+            if (other.RemoveComponents.Contains(type))
+                continue;
+
+            if (other.ContainsKey(type) || fresh.ContainsKey(type) || HasVanillaDefault(other, type))
+                return false;
+        }
+
+        return true;
     }
 
     private static bool HasVanillaDefault(ItemStack item, DataComponentType type)
