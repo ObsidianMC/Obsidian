@@ -114,7 +114,8 @@ public sealed partial class PiglinBrainReplay
                     });
                     break;
                 default:
-                    throw new InvalidDataException($"Unknown piglin replay action '{kind}' at tick {tick}");
+                    await this.ApplyItemActionAsync(tick, kind, action);
+                    break;
             }
         }
 

@@ -18,6 +18,13 @@ internal static partial class BlockLoot
     internal static RandomSequences SequencesFor(ILevel level) => sequences.GetValue(level,
         current => new RandomSequences(WorldSeed.Parse(current.Seed)));
 
+    /// <summary>
+    /// Replaces the level's random sequences, which otherwise start from its seed. A replay sets those its capture
+    /// declares.
+    /// </summary>
+    internal static void UseSequences(ILevel level, RandomSequences replacement) =>
+        sequences.AddOrUpdate(level, replacement);
+
     public static List<ItemStack> GetDrops(
         IBlock block,
         ItemStack? tool,

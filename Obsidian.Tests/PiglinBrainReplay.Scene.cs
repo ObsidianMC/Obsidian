@@ -40,6 +40,7 @@ public sealed partial class PiglinBrainReplay
         "difficulty", "levelSeed", "universalAnger", "forgiveDeadPlayers", "mobGriefing", "fills",
         "repellentSite", "doorSite", "beforeFirstTick", "spawnDraws", "observations",
         "weaponTrace", "projectileSeed", "childSeed", "childGateSeed", "itemSeed", "kineticWeapon", "kineticAttackRange",
+        "itemTrace", "barterSeed", "barterSequence",
     };
 
     private sealed record SeededActor(Mob Mob, TickRandom Random, List<Gate> Gates);
@@ -122,7 +123,8 @@ public sealed partial class PiglinBrainReplay
             var position = ReadVector(spec.GetProperty("position"));
             await mob.UpdatePositionAsync(position, 0, 0, MovementFlags.OnGround);
             mob.LookControl.SnapHeadYaw(0);
-            mob.PersistenceRequired = true;
+            // The item capture undoes the persistence its placement gives, so what a piglin takes has to give it.
+            mob.PersistenceRequired = !this.ItemTrace;
             var companions = mob.FinalizeBareSpawn(this.world, this.levelRandom);
             Assert.Null(companions.Vehicle);
             Assert.Null(companions.Passenger);
@@ -181,11 +183,19 @@ public sealed partial class PiglinBrainReplay
         private async Task<JsonArray> ActAsync(int tick, JsonObject row)
         {
             var results = new JsonArray();
+            var acted = false;
             foreach (var action in input.GetProperty("actions").EnumerateArray())
             {
-                if (action.GetProperty("tick").GetInt32() == tick)
-                    await this.ApplyActionAsync(tick, action, results, row);
+                if (action.GetProperty("tick").GetInt32() != tick)
+                    continue;
+
+                acted = true;
+                await this.ApplyActionAsync(tick, action, results, row);
+                if (this.ItemTrace)
+                    this.FinishItemAction(action);
             }
+
+            this.FinishItemActions(acted);
 
             return results;
         }

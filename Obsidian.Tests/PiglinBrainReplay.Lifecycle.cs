@@ -75,6 +75,7 @@ public sealed partial class PiglinBrainReplay
             var gates = SeedGates(fresh, input.GetProperty("gateSeed").GetInt64());
             this.lead = new SeededActor(fresh, old.Random, gates);
             this.order.Add(this.lead);
+            this.Join(fresh);
 
             var savedBrain = BrainTag(saved);
             var loadedBrain = BrainTag(Save(fresh));
@@ -91,6 +92,7 @@ public sealed partial class PiglinBrainReplay
                     .Select(draw => (JsonNode)new JsonArray(draw.Bits, draw.Value))]),
             };
             this.AddReloadWeapon(row["piglinReload"]!.AsObject(), weaponBefore, fresh);
+            this.AddReloadItems(row["piglinReload"]!.AsObject(), saved, fresh);
         }
     }
 
