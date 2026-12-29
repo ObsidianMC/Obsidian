@@ -10,6 +10,7 @@ import net.minecraft.world.entity.ai.behavior.AnimalMakeLove;
 import net.minecraft.world.entity.ai.behavior.AnimalPanic;
 import net.minecraft.world.entity.ai.behavior.Behavior;
 import net.minecraft.world.entity.ai.behavior.BehaviorControl;
+import net.minecraft.world.entity.ai.behavior.CrossbowAttack;
 import net.minecraft.world.entity.ai.behavior.DoNothing;
 import net.minecraft.world.entity.ai.behavior.GateBehavior;
 import net.minecraft.world.entity.ai.behavior.LongJumpToPreferredBlock;
@@ -52,10 +53,12 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ExperienceOrb;
@@ -79,8 +82,12 @@ import net.minecraft.world.entity.monster.piglin.PiglinBrute;
 import net.minecraft.world.entity.monster.hoglin.Hoglin;
 import net.minecraft.world.entity.monster.Zoglin;
 import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.AttackRange;
+import net.minecraft.world.item.component.KineticWeapon;
 import net.minecraft.world.level.BlockEventData;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
@@ -95,7 +102,9 @@ import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.block.state.properties.DoorHingeSide;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.entity.EntityTickList;
 import net.minecraft.world.level.entity.PersistentEntitySectionManager;
+import net.minecraft.world.level.entity.Visibility;
 import net.minecraft.world.level.gameevent.BlockPositionSource;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.gameevent.GameEventListener;
@@ -106,13 +115,28 @@ import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /** Native entity ticks in a fixed block view. No replacement goal, control, navigation or travel code. */
 public final class MobAiTickFixtures {
     private static final java.util.List<ChunkPos> ARENA_CHUNKS = ChunkPos.rangeClosed(new ChunkPos(0, 0), 2).toList();
+    private static final ThreadLocal<WorldMobTicks.PiglinCapture> PIGLIN_BIRTH_CAPTURE = new ThreadLocal<>();
 
     private static MinecraftServer server;
+
+    public static RandomSource captureEntityRandom(EntityType<?> type) {
+        var capture = PIGLIN_BIRTH_CAPTURE.get();
+        return capture == null ? RandomSource.create() : capture.birthRandom(type);
+    }
+
+    public static void captureProjectileHit(Projectile projectile, HitResult hit) {
+        var capture = PIGLIN_BIRTH_CAPTURE.get();
+        if (capture != null) {
+            capture.projectileHit(projectile, hit);
+        }
+    }
 
     public static void main(String[] args) throws Exception {
         var fixture = Path.of(args[0]);
@@ -1597,6 +1621,9 @@ public final class MobAiTickFixtures {
                         if (mob instanceof Allay allay) {
                             allayCapture.beforeReload(allay);
                         }
+                        if (combatCapture instanceof PiglinCapture piglinCapture) {
+                            piglinCapture.beforeReload();
+                        }
                         var firstReloadDraw = random.draws.size();
                         var reloaded = mob instanceof CopperGolem golem ? copperCapture.reload(golem, random)
                             : reload(level, mob, random, kind.equals("reload_extras"),
@@ -1680,8 +1707,15 @@ public final class MobAiTickFixtures {
                         if (combatCapture instanceof HoglinCapture hoglinCapture) {
                             hoglinCapture.observeNativeNewMob(child);
                         }
-                        var childRandom = new TickRandom(input.get("childSeed").getAsLong());
-                        set(child, "random", childRandom);
+                        var nativePiglinConversion = combatCapture instanceof PiglinCapture piglinCapture
+                            && piglinCapture.isConversionChild(child);
+                        TickRandom childRandom;
+                        if (nativePiglinConversion) {
+                            childRandom = (TickRandom)get(child, "random");
+                        } else {
+                            childRandom = new TickRandom(input.get("childSeed").getAsLong());
+                            set(child, "random", childRandom);
+                        }
                         if (frogConversion && child instanceof Frog frog) {
                             // The conversion callback finalized the frog before it joined the level.
                             var jump = frog.getBrain().getMemory(MemoryModuleType.LONG_JUMP_COOLDOWN_TICKS);
@@ -1698,7 +1732,7 @@ public final class MobAiTickFixtures {
                             conversion.addProperty("uuidTransferred", mob.getUUID().equals(frog.getUUID()));
                             conversion.addProperty("firstTickPending", frog.tickCount == 0);
                             conversion.addProperty("persistent", frog.isPersistenceRequired());
-                        } else {
+                        } else if (!nativePiglinConversion) {
                             rebuildChildBrain(child);
                         }
                         var childGates = seedGates(child, input.get("childGateSeed").getAsLong());
@@ -2937,7 +2971,7 @@ public final class MobAiTickFixtures {
             final List<CapturedActor> actors = new ArrayList<>();
             final Map<TickRandom, Integer> actionDraws = new java.util.IdentityHashMap<>();
             private final List<TickRandom> playerRandoms = new ArrayList<>();
-            private final com.mojang.serialization.DynamicOps<com.google.gson.JsonElement> itemOps;
+            final com.mojang.serialization.DynamicOps<com.google.gson.JsonElement> itemOps;
             TickListener listener;
             JsonArray actionResults;
             JsonArray levelOffsets;
@@ -3012,10 +3046,16 @@ public final class MobAiTickFixtures {
                     actionDraws.put(random, random.draws.size());
                 }
                 levelOffsets.add(levelRandom.draws.size());
-                for (var body : List.copyOf(order)) {
-                    tickEntities(List.of(body));
+                tickActorOrder(order, body -> {
                     levelOffsets.add(levelRandom.draws.size());
                     afterMobTick(body);
+                });
+            }
+
+            void tickActorOrder(List<Mob> order, java.util.function.Consumer<Mob> afterActor) {
+                for (var body : List.copyOf(order)) {
+                    tickEntities(List.of(body));
+                    afterActor.accept(body);
                 }
             }
 
@@ -3248,11 +3288,25 @@ public final class MobAiTickFixtures {
             private final BlockPos repellent;
             private final BlockPos door;
             private final Direction doorFacing;
+            private final String weaponTrace;
+            private final Map<EntityType<?>, Long> birthSeeds = new IdentityHashMap<>();
+            private final Map<AbstractArrow, TickRandom> arrows = new LinkedHashMap<>();
+            private final Map<ItemEntity, TickRandom> drops = new LinkedHashMap<>();
+            private final Map<Mob, Mob> conversionParents = new IdentityHashMap<>();
+            private final Map<ChunkPos, Visibility> previousVisibility = new LinkedHashMap<>();
             private net.minecraft.world.level.gameevent.GameEventListenerRegistry doorRegistry;
             private CapturedActor lead;
             private List<ServerPlayer> players;
             private JsonArray steps;
             private JsonArray doorEvents;
+            private JsonArray nativeTickOrder;
+            private JsonArray arrowBirths;
+            private JsonArray arrowHits;
+            private JsonArray itemBirths;
+            private JsonArray conversions;
+            private JsonArray spearContacts;
+            private JsonObject preReloadWeapon;
+            private ItemStack stowedWeapon = ItemStack.EMPTY;
 
             PiglinCapture(ServerLevel level, JsonObject input) {
                 super(level, input);
@@ -3263,6 +3317,17 @@ public final class MobAiTickFixtures {
                 var doorSpec = input.getAsJsonObject("doorSite");
                 door = doorSpec == null ? null : corner(doorSpec.getAsJsonArray("position"));
                 doorFacing = doorSpec == null ? null : Direction.byName(doorSpec.get("facing").getAsString());
+                weaponTrace = input.has("weaponTrace") ? input.get("weaponTrace").getAsString() : "";
+                if (!weaponTrace.isEmpty() && !PiglinCaptureAgent.installed()) {
+                    throw new IllegalStateException("Run the piglin weapon capture with -PiglinWeapons");
+                }
+                if (weaponTrace.equals("crossbow")) {
+                    birthSeeds.put(EntityTypes.ARROW, input.get("projectileSeed").getAsLong());
+                }
+                if (weaponTrace.equals("conversion")) {
+                    birthSeeds.put(EntityTypes.ZOMBIFIED_PIGLIN, input.get("childSeed").getAsLong());
+                    birthSeeds.put(EntityTypes.ITEM, input.get("itemSeed").getAsLong());
+                }
             }
 
             void finishConstruction(Mob mob, JsonObject spec, TickRandom random) {
@@ -3295,6 +3360,13 @@ public final class MobAiTickFixtures {
                 spec.addProperty("nextSpawnLevel", levelRandom.peek());
                 spec.addProperty("spawnLevelDrawsEnd", levelRandom.draws.size());
 
+                if (weaponTrace.equals("spear")) {
+                    var weapon = mob.getMainHandItem();
+                    var kinetic = weapon.get(DataComponents.KINETIC_WEAPON);
+                    spec.add("kineticWeapon", KineticWeapon.CODEC.encodeStart(itemOps, kinetic).getOrThrow());
+                    var range = mob.getAttackRangeWith(weapon);
+                    spec.add("kineticAttackRange", AttackRange.CODEC.encodeStart(itemOps, range).getOrThrow());
+                }
                 if (mob instanceof AbstractPiglin piglin && spec.has("immune")) {
                     piglin.setImmuneToZombification(spec.get("immune").getAsBoolean());
                 }
@@ -3343,10 +3415,24 @@ public final class MobAiTickFixtures {
             }
 
             void setRules() {
+                if (!weaponTrace.isEmpty()) {
+                    enableArenaEntityTicks();
+                }
                 level.getGameRules().set(GameRules.UNIVERSAL_ANGER, input.get("universalAnger").getAsBoolean(), server);
                 level.getGameRules().set(GameRules.FORGIVE_DEAD_PLAYERS, input.get("forgiveDeadPlayers").getAsBoolean(),
                     server);
                 level.getGameRules().set(GameRules.MOB_GRIEFING, input.get("mobGriefing").getAsBoolean(), server);
+            }
+
+            @SuppressWarnings("unchecked")
+            private void enableArenaEntityTicks() {
+                var manager = (PersistentEntitySectionManager<?>)get(level, "entityManager");
+                var visibility = (it.unimi.dsi.fastutil.longs.Long2ObjectMap<Visibility>)get(manager, "chunkVisibility");
+                // The fixed block view loads chunks for queries. Enable their native entity tick callbacks too.
+                for (var chunk : ARENA_CHUNKS) {
+                    previousVisibility.put(chunk, visibility.get(chunk.pack()));
+                    manager.updateChunkStatus(chunk, Visibility.TICKING);
+                }
             }
 
             @Override
@@ -3367,6 +3453,10 @@ public final class MobAiTickFixtures {
                 level.getGameRules().set(GameRules.UNIVERSAL_ANGER, universalAnger, server);
                 level.getGameRules().set(GameRules.FORGIVE_DEAD_PLAYERS, forgiveDeadPlayers, server);
                 level.getGameRules().set(GameRules.MOB_GRIEFING, mobGriefing, server);
+                if (!previousVisibility.isEmpty()) {
+                    var manager = (PersistentEntitySectionManager<?>)get(level, "entityManager");
+                    previousVisibility.forEach(manager::updateChunkStatus);
+                }
             }
 
             @Override
@@ -3374,6 +3464,17 @@ public final class MobAiTickFixtures {
                 super.beginTick();
                 steps = new JsonArray();
                 doorEvents = new JsonArray();
+                if (!weaponTrace.isEmpty()) {
+                    nativeTickOrder = new JsonArray();
+                    arrowBirths = new JsonArray();
+                    arrowHits = new JsonArray();
+                    itemBirths = new JsonArray();
+                    conversions = new JsonArray();
+                    spearContacts = new JsonArray();
+                    preReloadWeapon = null;
+                    arrows.values().forEach(random -> random.draws = new JsonArray());
+                    drops.values().forEach(random -> random.draws = new JsonArray());
+                }
             }
 
             @Override
@@ -3382,6 +3483,37 @@ public final class MobAiTickFixtures {
                     case "mob_place" -> placeForTick(recipient(mob, actors, action), action);
                     case "mob_equip" -> equip(recipient(mob, actors, action), action);
                     case "mob_effect" -> addEffect(recipient(mob, actors, action), action);
+                    case "piglin_stow_crossbow" -> {
+                        stowedWeapon = mob.getMainHandItem();
+                        equip(mob, action);
+                    }
+                    case "piglin_restore_crossbow" -> {
+                        mob.setItemInHand(InteractionHand.MAIN_HAND, stowedWeapon);
+                        stowedWeapon = ItemStack.EMPTY;
+                    }
+                    case "piglin_cannot_hunt" -> set(mob, "cannotHunt", action.get("value").getAsBoolean());
+                    case "piglin_exposure" -> ((AbstractPiglin)recipient(mob, actors, action))
+                        .setTimeInOverworld(action.get("value").getAsInt());
+                    case "piglin_immunity" -> ((AbstractPiglin)recipient(mob, actors, action))
+                        .setImmuneToZombification(action.get("value").getAsBoolean());
+                    case "piglin_no_ai" -> recipient(mob, actors, action).setNoAi(action.get("value").getAsBoolean());
+                    case "piglin_can_pick_up_loot" -> recipient(mob, actors, action)
+                        .setCanPickUpLoot(action.get("value").getAsBoolean());
+                    case "piglin_inventory" -> {
+                        var piglin = (Piglin)recipient(mob, actors, action);
+                        var item = BuiltInRegistries.ITEM.getValue(Identifier.parse(action.get("item").getAsString()));
+                        var stack = new ItemStack(item, action.get("count").getAsInt());
+                        piglin.getInventory().setItem(action.get("slot").getAsInt(), stack);
+                    }
+                    case "piglin_interact" -> {
+                        var body = recipient(mob, actors, action);
+                        var result = body.interact(player(players, action), InteractionHand.MAIN_HAND, Vec3.ZERO);
+                        var row = new JsonObject();
+                        row.addProperty("kind", "interact");
+                        row.addProperty("actor", body.getId());
+                        row.addProperty("consumed", result.consumesAction());
+                        actionResults.add(row);
+                    }
                     case "piglin_baby" -> ((AbstractPiglin)recipient(mob, actors, action))
                         .setBaby(action.get("value").getAsBoolean());
                     case "hoglin_baby" -> ((Hoglin)recipient(mob, actors, action))
@@ -3450,8 +3582,74 @@ public final class MobAiTickFixtures {
             void tick(List<Mob> order, TickRandom levelRandom) {
                 var before = new JsonObject();
                 before.add("combatMemories", combatMemories());
+                if (!weaponTrace.isEmpty()) {
+                    before.add("weapon", observeWeapon((Piglin)lead.mob()));
+                }
                 steps.add(before);
                 super.tick(order, levelRandom);
+            }
+
+            @Override
+            void tickActorOrder(List<Mob> order, java.util.function.Consumer<Mob> afterActor) {
+                if (weaponTrace.isEmpty()) {
+                    super.tickActorOrder(order, afterActor);
+                    return;
+                }
+
+                // Keep the arena and its hand-controlled players. Use the level's actual snapshot of ticking entities.
+                var tickList = (EntityTickList)get(level, "entityTickList");
+                PIGLIN_BIRTH_CAPTURE.set(this);
+                try {
+                    tickList.forEach(entity -> {
+                        if (entity.isRemoved() || entity instanceof Player) {
+                            return;
+                        }
+                        entity.checkDespawn();
+                        if (entity.isRemoved()) {
+                            return;
+                        }
+                        nativeTickOrder.add(entity.getId());
+                        level.tickNonPassenger(entity);
+                        if (entity instanceof Mob mob && order.contains(mob)) {
+                            findBirths(mob);
+                            afterActor.accept(mob);
+                        }
+                    });
+                } finally {
+                    PIGLIN_BIRTH_CAPTURE.remove();
+                }
+            }
+
+            RandomSource birthRandom(EntityType<?> type) {
+                var seed = birthSeeds.get(type);
+                if (seed == null) {
+                    return RandomSource.create();
+                }
+                birthSeeds.put(type, seed + 1);
+                return new TickRandom(seed);
+            }
+
+            private void findBirths(Mob parent) {
+                var entities = new ArrayList<Entity>();
+                level.getAllEntities().forEach(entities::add);
+                entities.sort(java.util.Comparator.comparingInt(Entity::getId));
+                for (var entity : entities) {
+                    if (entity instanceof AbstractArrow arrow && !arrows.containsKey(arrow)) {
+                        var random = (TickRandom)get(arrow, "random");
+                        arrows.put(arrow, random);
+                        arrowBirths.add(observeArrow(arrow, random));
+                    } else if (weaponTrace.equals("conversion") && entity instanceof ItemEntity item
+                        && !drops.containsKey(item)) {
+                        var random = (TickRandom)get(item, "random");
+                        drops.put(item, random);
+                        var birth = observeDrop(item, random);
+                        birth.addProperty("source", parent.getId());
+                        itemBirths.add(birth);
+                    } else if (weaponTrace.equals("conversion") && entity instanceof ZombifiedPiglin child
+                        && child.tickCount == 0) {
+                        conversionParents.putIfAbsent(child, parent);
+                    }
+                }
             }
 
             @Override
@@ -3481,6 +3679,12 @@ public final class MobAiTickFixtures {
                 step.addProperty("soundDrawsEnd", soundRandom.draws.size());
                 step.addProperty("nextSound", soundRandom.peek());
                 step.addProperty("broadcastEnd", listener.order.size());
+                if (!weaponTrace.isEmpty() && mob == lead.mob()) {
+                    step.add("weapon", observeWeapon((Piglin)mob));
+                    if (weaponTrace.equals("spear")) {
+                        recordSpearContacts((Piglin)mob);
+                    }
+                }
                 steps.add(step);
             }
 
@@ -3521,14 +3725,181 @@ public final class MobAiTickFixtures {
                 return row;
             }
 
+            void beforeReload() {
+                if (!weaponTrace.isEmpty()) {
+                    preReloadWeapon = observeWeapon((Piglin)lead.mob());
+                }
+            }
+
             @Override
             void afterReload(Mob mob, List<Mob> order, TickRandom random, int firstDraw) {
                 reloaded = observeReload(mob, order, random, firstDraw, observeBrain(mob.getBrain()));
+                if (preReloadWeapon != null) {
+                    reloaded.add("weaponBefore", preReloadWeapon);
+                    reloaded.add("weaponAfter", observeWeapon((Piglin)mob));
+                }
+            }
+
+            boolean isConversionChild(Mob child) {
+                return conversionParents.containsKey(child);
             }
 
             @Override
             void addNewMob(Mob parent, Mob child, TickRandom random, List<TickRandom> gates) {
-                throw new IllegalStateException("Unexpected actor birth in piglin capture: " + child.getType());
+                var source = conversionParents.get(child);
+                if (source == null) {
+                    throw new IllegalStateException("Unexpected actor birth in piglin capture: " + child.getType());
+                }
+
+                actors.add(new CapturedActor(child, random, gates, null));
+                var birth = observeState(child, null);
+                birth.addProperty("source", source.getId());
+                birth.addProperty("sourceRemoved", source.isRemoved());
+                birth.addProperty("sourceExposure", (Number)get(source, "timeInOverworld"));
+                birth.add("brain", observeBrain(child.getBrain()));
+                birth.add("constructionDraws", random.draws.deepCopy());
+                birth.addProperty("nextRandom", random.peek());
+                conversions.add(birth);
+            }
+
+            private JsonObject observeWeapon(Piglin piglin) {
+                var row = new JsonObject();
+                row.addProperty("using", piglin.isUsingItem());
+                row.addProperty("hand", piglin.isUsingItem() ? piglin.getUsedItemHand().name() : null);
+                row.addProperty("useTicks", piglin.getTicksUsingItem());
+                row.addProperty("remainingUseTicks", piglin.getUseItemRemainingTicks());
+                row.add("useItem", observeStack(piglin.getUseItem()));
+                row.add("mainhand", observeStack(piglin.getMainHandItem()));
+                row.add("offhand", observeStack(piglin.getOffhandItem()));
+
+                if (weaponTrace.equals("crossbow")) {
+                    var crossbow = findCrossbow(piglin.getBrain());
+                    row.addProperty("crossbowRunning", crossbow.getStatus() == Behavior.Status.RUNNING);
+                    row.addProperty("crossbowState", get(crossbow, "crossbowState").toString());
+                    row.addProperty("attackDelay", (Number)get(crossbow, "attackDelay"));
+                    row.addProperty("charging", piglin.getEntityData().get(CHARGING_CROSSBOW));
+                    row.addProperty("strafeForwards", (Number)get(piglin.getMoveControl(), "strafeForwards"));
+                    row.addProperty("strafeRight", (Number)get(piglin.getMoveControl(), "strafeRight"));
+                    row.addProperty("forwardInput", piglin.zza);
+                    row.addProperty("sidewaysInput", piglin.xxa);
+                    row.add("stowedWeapon", observeStack(stowedWeapon));
+                }
+                if (weaponTrace.equals("spear")) {
+                    var memories = new JsonObject();
+                    var brain = piglin.getBrain();
+                    memory(memories, brain, MemoryModuleType.SPEAR_STATUS, status ->
+                        new com.google.gson.JsonPrimitive(status.name()));
+                    memory(memories, brain, MemoryModuleType.SPEAR_ENGAGE_TIME, BrainMobTicks::value);
+                    memory(memories, brain, MemoryModuleType.SPEAR_CHARGE_POSITION, BrainMobTicks::value);
+                    memory(memories, brain, MemoryModuleType.SPEAR_FLEEING_TIME, BrainMobTicks::value);
+                    memory(memories, brain, MemoryModuleType.SPEAR_FLEEING_POSITION, BrainMobTicks::value);
+                    row.add("spearMemories", memories);
+                }
+                if (weaponTrace.equals("conversion")) {
+                    var inventory = new JsonArray();
+                    var container = piglin.getInventory();
+                    for (int slot = 0; slot < container.getContainerSize(); slot++) {
+                        inventory.add(observeStack(container.getItem(slot)));
+                    }
+                    row.add("inventory", inventory);
+                }
+                return row;
+            }
+
+            @SuppressWarnings("unchecked")
+            private static final net.minecraft.network.syncher.EntityDataAccessor<Boolean> CHARGING_CROSSBOW =
+                (net.minecraft.network.syncher.EntityDataAccessor<Boolean>)staticField(Piglin.class,
+                    "DATA_IS_CHARGING_CROSSBOW");
+
+            @SuppressWarnings("unchecked")
+            private static final net.minecraft.network.syncher.EntityDataAccessor<Boolean> ARROW_IN_GROUND =
+                (net.minecraft.network.syncher.EntityDataAccessor<Boolean>)staticField(AbstractArrow.class, "IN_GROUND");
+
+            private static CrossbowAttack<?, ?> findCrossbow(Brain<?> brain) {
+                var priorities = (Map<?, ?>)get(brain, "availableBehaviorsByPriority");
+                for (var activities : priorities.values()) {
+                    for (var behaviors : ((Map<?, ?>)activities).values()) {
+                        for (var behavior : (Set<?>)behaviors) {
+                            if (behavior instanceof CrossbowAttack<?, ?> crossbow) {
+                                return crossbow;
+                            }
+                        }
+                    }
+                }
+                throw new IllegalStateException("Piglin brain has no crossbow behavior");
+            }
+
+            private JsonElement observeStack(ItemStack stack) {
+                return stack == null || stack.isEmpty() ? JsonNull.INSTANCE
+                    : ItemStack.CODEC.encodeStart(itemOps, stack).getOrThrow();
+            }
+
+            private void recordSpearContacts(Piglin piglin) {
+                var contacts = (Map<?, ?>)get(piglin, "recentKineticEnemies");
+                if (contacts == null) return;
+
+                for (var target : players) {
+                    if (!Long.valueOf(level.getGameTime()).equals(contacts.get(target))) {
+                        continue;
+                    }
+                    var row = new JsonObject();
+                    row.addProperty("source", piglin.getId());
+                    row.addProperty("target", target.getId());
+                    row.addProperty("useTicks", piglin.getTicksUsingItem());
+                    row.addProperty("healthAfter", target.getHealth());
+                    row.add("targetMotionAfter", BrainMobTicks.value(target.getDeltaMovement()));
+                    row.addProperty("damaged", (long)get(target, "lastDamageStamp") == level.getGameTime());
+                    spearContacts.add(row);
+                }
+            }
+
+            void projectileHit(Projectile projectile, HitResult hit) {
+                var row = new JsonObject();
+                row.addProperty("id", projectile.getId());
+                row.addProperty("kind", hit.getType().name());
+                row.add("position", BrainMobTicks.value(hit.getLocation()));
+                if (hit instanceof EntityHitResult entityHit) {
+                    var target = entityHit.getEntity();
+                    row.addProperty("target", target.getId());
+                    if (target instanceof LivingEntity living) {
+                        row.addProperty("healthBefore", living.getHealth());
+                    }
+                } else if (hit instanceof BlockHitResult blockHit) {
+                    row.add("block", AllayCapture.blockPosition(blockHit.getBlockPos()));
+                    row.addProperty("face", blockHit.getDirection().getName());
+                }
+                arrowHits.add(row);
+            }
+
+            private JsonObject observeArrow(AbstractArrow arrow, TickRandom random) {
+                var row = observeBirthEntity(arrow, random);
+                var owner = arrow.getOwner();
+                row.addProperty("owner", owner == null ? null : owner.getId());
+                row.add("ammunition", observeStack(arrow.getPickupItemStackOrigin()));
+                row.add("weapon", observeStack(arrow.getWeaponItem()));
+                row.addProperty("inGround", arrow.getEntityData().get(ARROW_IN_GROUND));
+                return row;
+            }
+
+            private JsonObject observeDrop(ItemEntity item, TickRandom random) {
+                var row = observeBirthEntity(item, random);
+                row.add("stack", observeStack(item.getItem()));
+                row.addProperty("pickupDelay", (Number)get(item, "pickupDelay"));
+                row.addProperty("age", item.getAge());
+                return row;
+            }
+
+            private static JsonObject observeBirthEntity(Entity entity, TickRandom random) {
+                var row = new JsonObject();
+                row.addProperty("id", entity.getId());
+                row.addProperty("uuid", entity.getUUID().toString());
+                row.addProperty("tickCount", entity.tickCount);
+                row.addProperty("removed", entity.isRemoved());
+                row.add("position", BrainMobTicks.value(entity.position()));
+                row.add("motion", BrainMobTicks.value(entity.getDeltaMovement()));
+                row.add("randomDraws", random.draws.deepCopy());
+                row.addProperty("nextRandom", random.peek());
+                return row;
             }
 
             @Override
@@ -3568,6 +3939,27 @@ public final class MobAiTickFixtures {
                 }
                 if (reloaded != null) {
                     row.add("piglinReload", reloaded);
+                }
+                if (!weaponTrace.isEmpty()) {
+                    row.add("weapon", observeWeapon((Piglin)mob));
+                    row.add("nativeTickOrder", nativeTickOrder);
+                }
+                if (weaponTrace.equals("crossbow")) {
+                    var projectileStates = new JsonArray();
+                    arrows.forEach((arrow, random) -> projectileStates.add(observeArrow(arrow, random)));
+                    row.add("projectiles", projectileStates);
+                    row.add("projectileBirths", arrowBirths);
+                    row.add("projectileHits", arrowHits);
+                }
+                if (weaponTrace.equals("spear")) {
+                    row.add("spearContacts", spearContacts);
+                }
+                if (weaponTrace.equals("conversion")) {
+                    var itemStates = new JsonArray();
+                    drops.forEach((item, random) -> itemStates.add(observeDrop(item, random)));
+                    row.add("conversionBirths", conversions);
+                    row.add("itemBirths", itemBirths);
+                    row.add("itemEntities", itemStates);
                 }
             }
 
