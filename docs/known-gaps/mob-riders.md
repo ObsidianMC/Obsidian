@@ -13,8 +13,9 @@ and for passengers in saves [Saved passenger trees and leads](saved-passenger-tr
   (`Entity.TryClaimTick`), and a rider is the exception.
 - **Range and despawning.** Vanilla checks every entity for despawning before it leaves riders to their vehicle
   (`ServerLevel.java:436-453`). Obsidian's mobs do it in their own tick, so a rider of a mob that doesn't tick is never
-  checked. A rider just outside the ticking range neither ticks nor takes its seat, even if its mount moves on. A boat or
-  minecart ticks wherever its chunk is loaded, also where vanilla would stop it.
+  checked. A rider just outside the ticking range neither ticks nor goes back to its seat by itself, even if its mount
+  moves on. Only a moving boat or minecart still seats it. Those tick wherever their chunk is loaded, also where vanilla
+  would stop them.
 - **A rider that changed mounts.** If a rider moved to another mount during its vehicle's tick, vanilla takes it off that
   one (`ServerLevel.java:847-849`). Obsidian skips it, so it stays on. When what a rider sat on is gone from the level,
   `AbstractLevel.TicksWithVehicle` calls `LeaveVehicle`, which takes it off whatever it rides by then, also a new mount.
@@ -26,7 +27,11 @@ and for passengers in saves [Saved passenger trees and leads](saved-passenger-tr
   (`Mob.RunTickAsync`): an item or other rider that isn't a mob moves with the speed it had, and a mob that got off, or
   whose tick ended early, keeps its fall distance. A dead rider that hasn't been removed yet doesn't travel.
 - **Boats and minecarts seat their riders early.** `VehicleEntity.FinishTick` and `Mob.MoveCorpse` put mob riders in their
-  seats before those have ticked, and the riders take the seat again after. Vanilla seats each once, after its tick.
+  seats before those have ticked, and the riders that tick take the seat again after. Vanilla seats each once, after its
+  tick.
+- **A seat worked out during travel.** `Entity.PositionPassengers` works out a rider's seat from its mount's position
+  without the transfer lock. If a plugin on another thread takes both to another level meanwhile, the rider can get its
+  old coordinates there.
 - **A mob that steers its mount.** Vanilla's `Mob.getNavigation` and `getMoveControl` are the mount's for a mob that steers
   one (`Mob.java:217-232`), so a jockey's goals and brain move the mount. In Obsidian only the limit on the head's turn
   (`LookControl`) and the replay's reading use `Mob.SteeredMob`. Goals and the brain's walk (`MoveToTargetBehavior`) still
@@ -35,7 +40,9 @@ and for passengers in saves [Saved passenger trees and leads](saved-passenger-tr
 ## Getting on
 
 - **Who may board.** Vanilla refuses a sneaking rider (`Entity.java:2550-2552`), and a species can refuse riders, as a
-  strider with its eyes in lava does (`Strider.java:371-373`). `Entity.TryBoard` checks only the cooldown and free seats.
+  strider with its eyes in lava does (`Strider.java:371-373`). `Entity.TryBoard` asks for neither. It checks the
+  cooldown and free seats, and refuses the entity itself, a vehicle in another level, one that rides the entity, and
+  either of them while it's on its way into a level.
 - **Travel starts the cooldown.** Vanilla keeps riders on through a teleport within the level, and a mob that changes levels
   arrives without a cooldown (`Entity.java:3187-3247`). Obsidian takes riders off and seats them again
   (`Entity.TeleportAsync`), which leaves them with 60 ticks to wait, also when the teleport fails.
@@ -61,6 +68,17 @@ and for passengers in saves [Saved passenger trees and leads](saved-passenger-tr
   (`HappyGhast.java:598-599`), boats (`AbstractBoat.java:665-697`) and minecarts (`AbstractMinecart.java:190-249`). It also
   tries the rider's other poses (`Animal.java:253-281`) and keeps its whole box inside the world border
   (`DismountHelper.java:40-55`). Players stay in the seat's place; see [Camels](camels.md).
+- **Previous positions of the riders above.** When a mob that carries others gets off, vanilla also resets their previous
+  positions (`Entity.teleportPassengers`). `Entity.StepOff` only puts them on their seats, so until their next tick they
+  seem to have moved there.
+- **The same mount twice.** `Entity.StepOff` looks for the spot without a lock. If a plugin on another thread puts the
+  mob back on the same mount and takes it off again at the same place meanwhile, the first search moves it.
+- **A move sent before the spot.** The position after a dismount is queued (`Mob.SynchronizeTeleport`), and a move in the
+  same tick is sent at once (`Mob.SynchronizeMovement`). A client can apply them in the wrong order and show the mob in
+  the wrong place until its next full position. The same goes for every teleport of a mob that moves in the same tick.
+- **Mob-test pens.** In a mob-test world, `AbstractLevel.TryMoveEntity` reads the mob's `Dimension` to keep it in its
+  pen, and `Entity.StepOff` calls it under the transfer lock. A plugin's override that waits for another thread there can
+  block the level.
 - **Who hears of it.** Vanilla sends a changed list of riders to the players tracking the vehicle (`ServerEntity.java:106`).
   `Entity.SynchronizePassengers` queues it for every player in range, also one whose client doesn't know the vehicle or
   the rider yet.

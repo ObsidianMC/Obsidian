@@ -152,6 +152,7 @@ public abstract partial class AbstractLevel
     internal void PopBlockResource(Vector position, ItemStack stack)
     {
         ItemEntity item;
+        bool added;
         lock (this.Fluids.TickLock)
         {
             // Vanilla's Block.popResource: three draws from the level's random place the item (Mth.nextDouble between
@@ -162,10 +163,13 @@ public abstract partial class AbstractLevel
             var z = position.Z + 0.5 + (random.NextDouble() * 0.5 + -0.25);
             var detached = new ItemStack(stack, stack.Count);
             item = ItemEntity.CreateDropAt(this, new VectorD(x, y, z), detached);
+
+            // Unloading takes a region out under this lock, so the item can't join one that is already gone.
+            added = this.TryAddEntity(item, hostOwned: true);
         }
 
         // Outside the lock: who sees the item is read from each player, whose type may be a plugin's.
-        if (this.TryAddEntity(item, hostOwned: true))
+        if (added)
             item.BroadcastDrop();
     }
 

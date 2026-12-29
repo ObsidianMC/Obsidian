@@ -13,7 +13,8 @@ The native `stops` checkpoints verify both resume after the throttle expires. Le
 instead discard the request and the path, so navigation cannot revive across those lifecycle boundaries.
 
 A mob's death ends its request but keeps its path to be read, as vanilla's corpse does (`Navigator.EndRequest`): a
-plugin's `MoveToAsync` completes as cancelled, and block changes don't make the corpse search again. Vanilla's corpse
+plugin's `MoveToAsync` completes as cancelled, also one that is still searching, and block changes don't make the corpse
+search again. Vanilla's corpse
 can still get a new path from a block change until it's removed. The ender dragon drops its path too.
 
 Whether a chunk ticks blocks is asked as the change is published. A block use publishes its changes after it stored them

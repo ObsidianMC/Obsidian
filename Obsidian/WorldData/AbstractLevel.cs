@@ -1349,7 +1349,8 @@ public abstract partial class AbstractLevel : ILevel
     private bool IsInTickingRange(IEntity entity) =>
         entity is not (Mob { HasAi: true } or ItemEntity or ExperienceOrb) || this.IsMobTicking(entity.Position);
 
-    private bool Holds(Entity entity) => ReferenceEquals(this.FindEntity(entity.Uuid), entity);
+    /// <summary>Whether <paramref name="entity"/> itself is in the level.</summary>
+    internal bool Holds(Entity entity) => ReferenceEquals(this.FindEntity(entity.Uuid), entity);
 
     // A player its vehicle carried over a region's border is listed in the new region only as the tick ends, so what
     // rides is looked up in the level.

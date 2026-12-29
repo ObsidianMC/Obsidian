@@ -33,9 +33,9 @@ public partial class Navigator
         lock (completionGate)
         {
             // Checked again under the gate unload cancels under, before clearing the stop it may have left pending.
-            // A request cancelled meanwhile leaves the current move alone.
+            // A request cancelled meanwhile leaves the current move alone. A mob that died keeps the path it had.
             if (plugin?.IsClosing == true || cancellationToken.IsCancellationRequested || owner.IsRemoved
-                || !ReferenceEquals(request.Level, owner.Level))
+                || !owner.Alive || !ReferenceEquals(request.Level, owner.Level))
                 return new ValueTask<NavigationStatus>(NavigationStatus.Cancelled);
 
             CancelMoveLocked();

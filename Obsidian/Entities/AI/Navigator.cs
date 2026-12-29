@@ -450,7 +450,8 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
 
     internal void RecomputePath()
     {
-        if (mob is null)
+        // A corpse keeps its path and never searches again (see EndRequest).
+        if (mob is not { Alive: true })
             return;
 
         var level = mob.Level;

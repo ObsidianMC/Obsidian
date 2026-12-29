@@ -106,6 +106,10 @@ internal sealed class VehicleInventory
         if (vehicle.IsRemoved || vehicle.Level is not AbstractLevel level || player.Level != level)
             return false;
 
+        // A vehicle taken out of its level directly isn't marked as removed.
+        if (!level.Holds(vehicle))
+            return false;
+
         if (this.LootTable is not null && player.GameMode == GameMode.Spectator)
             return true;
 
@@ -122,13 +126,16 @@ internal sealed class VehicleInventory
     /// <returns>Whether the click was used.</returns>
     public async ValueTask<bool> OpenGuardedAsync(IPlayer player, VehicleEntity vehicle)
     {
+        // Read before the menu opens: a plugin can move the vehicle meanwhile.
+        var openedIn = vehicle.Level as AbstractLevel;
+        var position = vehicle.Position;
         if (!await this.OpenAsync(player, vehicle))
             return false;
 
-        if (vehicle.Level is AbstractLevel level)
+        if (openedIn is not null)
         {
-            level.EmitGameEvent(MobGameEvent.ContainerOpen, vehicle.Position, player);
-            PiglinAnger.QueueTheft(level, player, mustSee: true);
+            openedIn.EmitGameEvent(MobGameEvent.ContainerOpen, position, player);
+            PiglinAnger.QueueTheft(openedIn, player, mustSee: true);
         }
 
         return true;
