@@ -76,8 +76,8 @@ internal static class PiglinAnger
     /// gets angry at the nearest player it sees instead. Nobody tells the others.
     /// </summary>
     /// <remarks>
-    /// Callable from any thread: brains only change on their level's tick, so the level's queue runs it. It counts where
-    /// the player is now and whether they may be attacked now, and does nothing if they left the level by then.
+    /// Callable from any thread: brains only change on their level's tick, so the level's queue runs it. It counts
+    /// where the player is now and whether they may be attacked now, and does nothing if they left the level by then.
     /// </remarks>
     /// <param name="mustSee">Whether only piglins whose last scan sees the player mind.</param>
     public static void QueueTheft(AbstractLevel level, IPlayer thief, bool mustSee)

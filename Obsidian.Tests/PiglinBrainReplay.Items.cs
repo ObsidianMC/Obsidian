@@ -305,8 +305,9 @@ public sealed partial class PiglinBrainReplay
         // The client is told of a block's drop with the motion it's born with, which the capture has.
         private void CheckAddedMotion(ItemEntity item)
         {
-            var added = Assert.IsType<TestClient>(this.Player.Client).SentPackets
-                .SelectMany(IEnumerable<IClientboundPacket> (packet) => packet is BundledPacket bundle ? bundle.Packets : [packet])
+            var packets = Assert.IsType<TestClient>(this.Player.Client).SentPackets;
+            var bundled = packets.OfType<BundledPacket>().SelectMany(bundle => bundle.Packets);
+            var added = packets.Concat(bundled)
                 .OfType<AddEntityPacket>()
                 .Single(packet => packet.EntityId == item.EntityId);
 
