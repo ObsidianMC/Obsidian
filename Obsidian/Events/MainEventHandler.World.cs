@@ -185,7 +185,12 @@ public partial class MainEventHandler
         }
 
         foreach (var droppedItem in drops)
-            SpawnBlockDrop(player, parts.DropPosition, droppedItem);
+        {
+            if (world is AbstractLevel dropLevel)
+                dropLevel.PopBlockResource(parts.DropPosition, droppedItem);
+            else
+                SpawnBlockDrop(player, parts.DropPosition, droppedItem);
+        }
     }
 
     // A break that cracked a decorated pot and then couldn't remove it puts the pot back whole, unless something else
