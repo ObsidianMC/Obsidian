@@ -21,7 +21,7 @@ are still Obsidian's own, or not covered by those captures:
 - **A dying horse stops its AI step.** Vanilla's `AbstractHorse.isImmobile` is false for a dead horse unless a rider
   sits on its saddle, so a dying camel keeps its brain, walking and draws until it's removed (`AbstractHorse.java`
   `isImmobile`, `LivingEntity.java` `aiStep`). Obsidian's dead mob counts its death ticks and runs only the species'
-  steps after the move (`Mob.AI.cs` `TickAsync`); it doesn't move, so a lethal hit's knockback doesn't slide it either.
+  steps after the move (`Mob.AI.cs` `TickAsync`). It falls and slides with a lethal hit's knockback, but doesn't walk.
   Vanilla drops the experience as the mob dies (`LivingEntity.dropAllDeathLoot`); Obsidian drops it when the mob
   is removed. For a player-killed adult
   horse with mob drops on, vanilla draws the experience reward before the rearing `nextInt(3)`
