@@ -41,13 +41,26 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
 ## What else differs from vanilla
 
 - **Guarded blocks and containers without a capture.** Piglins mind every block of the `guarded_by_piglins` tag and
-  every container vanilla names (`PiglinAnger.WitnessTheft`). The captures break a gold block and a barrel, and open a
+  every container vanilla names (`PiglinAnger.QueueTheft`). The captures break a gold block and a barrel, and open a
   chest, trapped chest, barrel, ender chest, shulker box and copper chest. Built from vanilla's code alone: the tag's
   other blocks, a double chest, opening a chest boat or chest minecart, and breaking one or a hopper minecart by hand.
+- **When guarded anger lands.** Vanilla angers the piglins as the block breaks or the container opens. Obsidian does it
+  the next time the level runs its queue, so for a chest boat or cart it's a tick after the click or the hit. It goes by
+  the player's place and game mode at the theft, and nobody gets angry if the player left the level by then. A save
+  between a break and that turn can keep the broken block without the anger.
+- **Sneaking at a chest boat.** A click on a chest boat waits for the level's queue and then asks whether the player
+  sneaks at that moment (`ChestBoat.InteractAsync`). Vanilla uses what the click said. A player who lets go of sneak
+  right after the click can board the boat instead of opening its chest.
 - **A chest boat's rider.** Vanilla opens the chest, and angers piglins, when a player riding the boat presses the
   inventory key. Obsidian opens nothing then (`PlayerCommandPacket`).
 - **When clients see a dance.** The dancing flag goes out in the next level tick, as in vanilla. Vanilla sends every
-  other changed flag then too, and Obsidian sends those at once.
+  other changed flag then too, and Obsidian sends those at once. It goes to every player in range, also one whose client
+  hasn't loaded the piglin's chunk, where vanilla tells the players tracking it. Changed gear has the same gap; see
+  [Equipment and removal packets](equipment-and-removal-packets.md).
+- **A wither skeleton's gear.** `piglin_kill_wither_skeleton` covers only a piglin's kill of one that holds a plain
+  sword. For a player's kill Obsidian draws for a worn slot even if its chance is zero, and drops gear that a curse
+  should destroy (`WitherSkeleton.OnDeathAsync`). It also leaves out Looting and the random wear of what drops, and
+  the slot isn't emptied (`Mob.dropCustomDeathLoot`). Each species rolls its own gear here, with no shared step to fix.
 - **Crossbow.** For a plain crossbow the charge, the wait, the shot and backing away follow vanilla, and the captures
   cover them. Multishot, firework rockets, Quick Charge and a crossbow in the off hand are built from vanilla's code
   with no capture; the bullets below say where they differ.
@@ -206,7 +219,8 @@ still open.
 
 The wither skeleton has no navigation path at spawn or on any tick of `piglin_target_priority` (actor 2010, ticks 1 to
 125) and `piglin_baby_hurt_and_nemesis_fear` (actor 2012, ticks 1 to 195). Vanilla initializes its unused navigation
-speed to 0 and Obsidian initializes it to 1. The replay leaves out only that actor's `spawnState.navigationSpeed` and
+speed to 0 and Obsidian initializes it to 1. The same holds for the skeleton of `piglin_kill_wither_skeleton` on ticks 1
+to 105. The replay leaves out only that actor's `spawnState.navigationSpeed` and
 `navigationSpeed`, when both paths are absent and the two speeds are 0 and 1. This is "Navigation speed" in [Piglin brutes](piglin-brutes.md).
 
 ### Discarded piglin's last move
@@ -303,11 +317,17 @@ replay counts a swing that an action began before the entity's tick one step fur
 (`PiglinBrainReplay.Swing`). So it doesn't show that such a swing can hold off the next one a tick longer, which is
 "A swing after a hit" above.
 
+The capture uses a block below vanilla's packet handler, which is what swings the arm. The replay sends the whole click,
+so its player swings. In `piglin_guarded_container_sight` and `piglin_guarded_container_kinds` it counts the swing of a
+block use as none, until that player's next swing (`PiglinBrainReplay.MarkUseSwing`). So it doesn't show how long that
+swing lasts or that it resets the attack strength.
+
 ### Loose item packets
 
 The capture records when items appear and what each loose item is like after a tick, but not the packets that add an item
 to a client or remove it. The replay of the item scenarios doesn't compare those packets or their place among the sounds
-and events, so a drop sent after its owner's death event passes. Both sides look for new items after the actions and
+and events, so a drop sent after its owner's death event passes. For a broken guarded block it does check that the
+packet that adds the drop has the motion the drop is born with. Both sides look for new items after the actions and
 after each mob's tick, so an item that appears and is gone in between isn't seen.
 
 ### Item removal reason
