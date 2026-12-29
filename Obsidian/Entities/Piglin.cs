@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.API.Inventory.DataComponents;
@@ -289,10 +288,9 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         ItemEntity.SpawnAt(level, Position, held);
     }
 
-    // Vanilla's Piglin.canUseNonMeleeWeapon: it shoots crossbows and charges with spears.
-    internal override bool CanUseNonMeleeWeapon(ItemStack item) =>
-        item.Is(ItemsRegistry.Crossbow)
-        || CombatItems.Component(item, "kinetic_weapon").ValueKind == JsonValueKind.Object;
+    // Vanilla's Piglin.canUseNonMeleeWeapon also accepts a spear, any item with a kinetic_weapon component. Until the
+    // piglin can charge with one, it hits with it instead (docs/known-gaps/piglins.md).
+    internal override bool CanUseNonMeleeWeapon(ItemStack item) => item.Is(ItemsRegistry.Crossbow);
 
     internal void SetCharging(bool charging)
     {
