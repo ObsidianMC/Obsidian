@@ -185,7 +185,11 @@ public partial class Mob
         return CombatItems.Attribute(item, "attack_damage", "mainhand");
     }
 
-    public ItemStack GetEquipment(EquipmentSlot slot) => equipment.GetValueOrDefault(slot, ItemStack.Air);
+    public ItemStack GetEquipment(EquipmentSlot slot)
+    {
+        lock (equipment)
+            return equipment.GetValueOrDefault(slot, ItemStack.Air);
+    }
 
     public void SetEquipment(EquipmentSlot slot, ItemStack item)
     {
@@ -204,7 +208,43 @@ public partial class Mob
         return changed;
     }
 
-    private protected void StoreEquipment(EquipmentSlot slot, ItemStack item) => equipment[slot] = item;
+    private protected void StoreEquipment(EquipmentSlot slot, ItemStack item)
+    {
+        lock (equipment)
+            equipment[slot] = item;
+    }
+
+    internal readonly record struct EquipmentRead(EquipmentSlot Slot, ItemStack Item, long Version)
+    {
+        internal EquipmentRead(EquipmentSlot slot, ItemStack item) : this(slot, item, item.Version) { }
+    }
+
+    private bool StillEquipped(EquipmentRead read) =>
+        ReferenceEquals(equipment.GetValueOrDefault(read.Slot, ItemStack.Air), read.Item)
+        && read.Item.Version == read.Version;
+
+    // Prepare stack copies and run component code before committing either slot.
+    internal bool TryReplaceEquipment(
+        EquipmentRead expected,
+        ItemStack replacement,
+        EquipmentRead? ammo = null,
+        ItemStack? ammoLeft = null)
+    {
+        lock (equipment)
+        {
+            if (!StillEquipped(expected) || ammo is EquipmentRead read && !StillEquipped(read))
+                return false;
+
+            equipment[expected.Slot] = replacement;
+            if (ammo is EquipmentRead used && ammoLeft is not null)
+                equipment[used.Slot] = ammoLeft;
+        }
+
+        if (initialized)
+            SynchronizeEquipment();
+
+        return true;
+    }
 
     private protected void FinishEquipmentChange(EquipmentSlot slot, ItemStack item, bool changed)
     {
@@ -308,7 +348,7 @@ public partial class Mob
                 {
                     removal = FindShearableEquipment(creative);
                     if (removal is not null)
-                        equipment[removal.Slot] = ItemStack.Air;
+                        StoreEquipment(removal.Slot, ItemStack.Air);
                 }
 
                 if ((removal is not null || leads is not null) && !creative
@@ -442,21 +482,30 @@ public partial class Mob
 
     private void SynchronizeEquipment()
     {
-        if (equipment.Count > 0)
+        var snapshot = EquipmentPacket();
+        if (snapshot.Equipment.Count > 0)
         {
-            PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, new SetEquipmentPacket
-            {
-                EntityId = EntityId,
-                Equipment = equipment.Select(pair => new Equipment { Slot = pair.Key, Item = pair.Value }).ToList()
-            }, EntityId);
+            PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, snapshot, EntityId);
         }
     }
 
-    internal ValueTask SendEquipmentToAsync(Player player) => equipment.Count == 0 ? default : player.Client.QueuePacketAsync(new SetEquipmentPacket
+    internal ValueTask SendEquipmentToAsync(Player player)
     {
-        EntityId = EntityId,
-        Equipment = equipment.Select(pair => new Equipment { Slot = pair.Key, Item = pair.Value }).ToList()
-    });
+        var snapshot = EquipmentPacket();
+        return snapshot.Equipment.Count == 0 ? default : player.Client.QueuePacketAsync(snapshot);
+    }
+
+    private SetEquipmentPacket EquipmentPacket()
+    {
+        lock (equipment)
+        {
+            return new SetEquipmentPacket
+            {
+                EntityId = EntityId,
+                Equipment = equipment.Select(pair => new Equipment { Slot = pair.Key, Item = pair.Value }).ToList()
+            };
+        }
+    }
 
     internal bool DamageEquipment(EquipmentSlot slot, int amount)
     {
