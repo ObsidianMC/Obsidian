@@ -39,6 +39,7 @@ public sealed partial class PiglinBrainReplay
         new("piglin_avoid_zombified_and_zoglin", 0, 50, 69),
         new("piglin_avoid_zombified_and_zoglin", 0, 109, 128),
         new("piglin_hoglin_outnumbered_retreat", 0, 34, 115),
+        new("piglin_crossbow_interruption_and_recovery", 0, 120, 139),
     ];
 
     private static void DropIdleNavigationSpeed(JsonObject expected, JsonObject actual)

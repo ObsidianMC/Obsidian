@@ -233,8 +233,13 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         Brain = PiglinAi.CreateBrain(this);
     }
 
-    private protected override void OnTickStarted() =>
+    private protected override bool AppliesArmorOnTick => true;
+
+    private protected override void OnTickStarted()
+    {
         weaponDamage = GetWeaponDamage(GetEquipment(EquipmentSlot.MainHand));
+        ApplyWornArmor();
+    }
 
     // Vanilla's Piglin.customServerAiStep: the activity after the brain, then AbstractPiglin's zombification.
     private protected override void UpdateBrainActivity(MobBrain brain)

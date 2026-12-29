@@ -227,6 +227,11 @@ public partial class Arrow : Entity
         {
             await HitEntityAsync(level, target);
             this.EmitShotOnce(Owner);
+
+            // Vanilla's AbstractArrow slows and falls on after a hit, even one that ends it.
+            if (!shotBeforeHit)
+                this.SlowAndFall(terrain);
+
             return;
         }
 
@@ -237,13 +242,17 @@ public partial class Arrow : Entity
             return;
         }
 
+        this.SlowAndFall(terrain);
+        this.EmitShotOnce(Owner);
+    }
+
+    // Vanilla flight applies float inertia before double-precision gravity.
+    private void SlowAndFall(MobTerrain terrain)
+    {
         var water = terrain.GetBlock((Vector)Position.Floor())?.RegistryId == BlockIds.Water;
-        // Vanilla flight applies float inertia before double-precision gravity.
         Motion *= GetDrag(water);
         if (!NoGravity)
             Motion -= new VectorD(0, 0.05, 0);
-
-        this.EmitShotOnce(Owner);
     }
 
     /// <summary>

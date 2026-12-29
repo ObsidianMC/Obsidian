@@ -74,8 +74,24 @@ public partial class Mob
         };
     }
 
-    private float EquipmentArmor => armorSlots.Sum(slot => GetArmorStats(GetEquipment(slot), slot).Armor) + GetArmorStats(GetEquipment(EquipmentSlot.Body), EquipmentSlot.Body).Armor;
-    private float EquipmentToughness => armorSlots.Sum(slot => GetArmorStats(GetEquipment(slot), slot).Toughness);
+    // The armor that counts for a mob whose armor applies as it ticks (AppliesArmorOnTick): what it wore by then.
+    private (float Armor, float Toughness) appliedArmor;
+
+    private float EquipmentArmor => AppliesArmorOnTick ? appliedArmor.Armor : WornArmor;
+    private float EquipmentToughness => AppliesArmorOnTick ? appliedArmor.Toughness : WornToughness;
+
+    private float WornArmor => armorSlots.Append(EquipmentSlot.Body)
+        .Sum(slot => GetArmorStats(GetEquipment(slot), slot).Armor);
+
+    private float WornToughness => armorSlots.Sum(slot => GetArmorStats(GetEquipment(slot), slot).Toughness);
+
+    /// <summary>
+    /// Whether armor protects the mob only once it has ticked with it on (<see cref="ApplyWornArmor"/>), as vanilla's
+    /// <c>detectEquipmentUpdates</c> applies it to every mob; here only a species that overrides this follows it.
+    /// </summary>
+    private protected virtual bool AppliesArmorOnTick => false;
+
+    private protected void ApplyWornArmor() => appliedArmor = (WornArmor, WornToughness);
 
     protected void PopulateDefaultArmor() =>
         this.PopulateDefaultArmor(this.Random.NextSingle, this.Random.Next, this.SpecialDifficulty);
