@@ -32,17 +32,22 @@ the choice of target with its melee, two chases through doors, retaliation with 
   silence, lack of gravity, portal cooldown and team, but not its riders, vehicle or leash, nor its fire, fall distance,
   entity tags or custom data, which vanilla hands over too. The effects are copied and the brute's
   immunity checked just before the swap, outside the level's lock, so a change in that instant is missed: an effect a
-  command gives or takes then isn't carried over, and a brute made immune then still turns. A plugin that removes the
-  zombified piglin in that instant can have its removal reach players before the piglin's spawn does.
+  command gives or takes then isn't carried over, and a brute made immune then still turns. There is a second
+  gap after the swap: a plugin that removes the zombified piglin once it has joined the level, but before its spawn is
+  sent, can have its removal reach players first.
 - **Other mobs.** Two things vanilla does for every mob, Obsidian does for some only. A stronger hit during the damage
-  cooldown is neither heard nor animated for the brute, even when it kills (`Mob.ShowsFullHitsOnly`). A conversion hands
+  cooldown is neither heard nor animated for the brute, even when it kills (`Mob.ShowsFullHitsOnly`). Whether a death is
+  heard is settled just before the hit's health write, so a plugin that writes the brute's health from another thread
+  between the two can make a silent death heard, or a heard one silent. A conversion hands
   over hurt time, effects and the rest above for the brute and the [hoglin](hoglins.md) (`Mob.Zombification`).
 
 ## What the replay leaves out
 
 - **Step sounds.** Obsidian doesn't play a mob's step sounds, so they and their seed draws aren't compared.
 - **Sound range.** Vanilla sends a mob's sound to players within 16 blocks, more for a louder one. Obsidian sends it to
-  every player in entity broadcast range. Sounds vanilla wouldn't send are counted, not compared.
+  every player in entity broadcast range. Sounds vanilla wouldn't send are counted, not compared. For the sound of
+  zombifying the replay measures from the packet's position, which is cut to an eighth of a block, so a listener that
+  close to the edge of the range could be counted on the wrong side. No captured listener is.
 - **Constructor draws.** Vanilla draws a mob's UUID and starting yaw from its random. Obsidian doesn't, so the replay
   takes those five draws itself.
 - **Player tick count.** Obsidian's players have none; the capture's is always 0.
