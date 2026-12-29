@@ -46,6 +46,10 @@ public partial class Mob
         var affected = false;
         foreach (var target in SpearTargets(use.Item).ToArray())
         {
+            // An earlier hit's handlers can have removed this one or moved it to another level.
+            if (!StillInReach(target))
+                continue;
+
             var gameTime = Level.LevelData.GameTime;
             if (use.Contacts.TryGetValue(target, out var touched)
                 && gameTime - touched < KineticSpear.ContactCooldownTicks(kinetic))
@@ -157,10 +161,17 @@ public partial class Mob
         return MobTerrain.RayIntersection(bounds, nearby, inward) is not null;
     }
 
+    private bool StillInReach(Living target) =>
+        ReferenceEquals(target.Level, Level) && target is not Mob { IsRemoved: true };
+
     /// <summary>Deals what one touch of the spear does, and returns whether it did anything.</summary>
     private async ValueTask<bool> StabAsync(Living target, ItemStack weapon, KineticSpear.Contact contact)
     {
         var dealt = contact.Damages && await DealSpearDamageAsync(target, weapon, contact.SpeedDamage);
+
+        // The hit's handlers can have removed the target or moved it to another level: the spear no longer touches it.
+        if (!StillInReach(target))
+            return dealt;
 
         if (contact.KnocksBack)
         {

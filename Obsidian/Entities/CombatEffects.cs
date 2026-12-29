@@ -140,9 +140,9 @@ internal static class CombatEffects
         or EntityType.GlowSquid or EntityType.Turtle or EntityType.Dolphin or EntityType.Guardian
         or EntityType.ElderGuardian or EntityType.Nautilus;
 
-    internal static void Knockback(Living target, VectorD direction, double strength)
+    internal static void Knockback(Living target, VectorD direction, double strength, Random? overlapRandom = null)
     {
-        if (KnockbackMotion(target, direction, strength) is not VectorD motion)
+        if (KnockbackMotion(target, direction, strength, overlapRandom: overlapRandom) is not VectorD motion)
             return;
 
         target.Motion = motion;
@@ -172,7 +172,8 @@ internal static class CombatEffects
         var x = direction.X;
         var z = direction.Z;
         var squared = x * x + z * z;
-        // Vanilla rerolls a melee hit's direction when the attacker nearly overlaps the target.
+        // Vanilla rerolls a direction with almost no horizontal part: an attacker that nearly overlaps the target, or
+        // a projectile that falls straight down.
         while (overlapRandom is not null && squared < 1.0e-5f)
         {
             x = -(overlapRandom.NextDouble() - overlapRandom.NextDouble()) * 0.01;

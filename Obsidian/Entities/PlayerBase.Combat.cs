@@ -195,10 +195,11 @@ public partial class PlayerBase
         if (freshHit && kind is CombatDamageKind.Melee or CombatDamageKind.Projectile && !ReferenceEquals(source, this))
         {
             // Vanilla's LivingEntity.dealDefaultKnockback: a projectile knocks along its own flight
-            // (Projectile.calculateHorizontalHurtKnockbackDirection), anything else away from where it is.
+            // (Projectile.calculateHorizontalHurtKnockbackDirection), anything else away from where it is. Straight
+            // down or from the same spot, LivingEntity.knockback rolls a direction from the player's random.
             var projectile = kind == CombatDamageKind.Projectile ? directSource as Entity : null;
             var direction = projectile?.Motion ?? Position - source.Position;
-            CombatEffects.Knockback(this, direction, 0.4f);
+            CombatEffects.Knockback(this, direction, 0.4f, this.ContactRandom);
         }
 
         this.RecordProgressDamage(source, amount, previousHealth);

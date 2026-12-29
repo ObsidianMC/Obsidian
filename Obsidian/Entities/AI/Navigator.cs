@@ -176,9 +176,10 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         float? speed = null,
         bool followTarget = false,
         long? expectedRequestVersion = null,
-        bool defaultsSpeed = false)
+        bool defaultsSpeed = false,
+        bool exactReach = false)
     {
-        var request = PrepareMove(to, reach);
+        var request = PrepareMove(to, reach, exactReach);
         bool result;
         lock (completionGate)
         {
@@ -194,14 +195,15 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
             CancelMoveLocked();
             // Only the public adapter follows a live entity, and it takes no speed either.
             defaultsSpeed |= followTarget;
-            result = ApplyMove(request, to, reach, keepPathOnFailure, entity, speed, followTarget, defaultsSpeed);
+            result = ApplyMove(
+                request, to, reach, keepPathOnFailure, entity, speed, followTarget, defaultsSpeed, exactReach);
         }
 
         CompleteTick();
         return result;
     }
 
-    private PathRequest PrepareMove(VectorD to, int reach)
+    private PathRequest PrepareMove(VectorD to, int reach, bool exactReach = false)
     {
         if (!double.IsFinite(to.X) || !double.IsFinite(to.Y) || !double.IsFinite(to.Z))
             throw new ArgumentOutOfRangeException(nameof(to));
@@ -217,8 +219,9 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         PreparedPath? prepared;
         lock (completionGate)
         {
-            // Vanilla's createPath keeps a path to the same block, whatever reach it was searched with.
-            if (cell is not null && targetCell == cell
+            // Vanilla's createPath keeps a path to the same block, whatever reach it was searched with. A plugin's
+            // request is told when its own reach is met, so it keeps only a path searched with that reach.
+            if (cell is not null && targetCell == cell && (!exactReach || this.reach == reach)
                 && path is not null && nextNode < path.Nodes.Count)
             {
                 return new PathRequest(path, pathKind, level, cell, from, path);
@@ -248,7 +251,8 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         IEntity? entity = null,
         double? speed = null,
         bool followTarget = false,
-        bool defaultsSpeed = false)
+        bool defaultsSpeed = false,
+        bool exactReach = false)
     {
         if (request.Path is null && keepPathOnFailure)
             return false;
@@ -266,7 +270,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
             return false;
         }
 
-        var reuse = request.Cell is not null && targetCell == request.Cell
+        var reuse = request.Cell is not null && targetCell == request.Cell && (!exactReach || this.reach == reach)
             && path is not null && nextNode < path.Nodes.Count;
         // Publish the identity and destination together only after the entity request is accepted.
         TargetType = entity is null ? TargetType.Location : TargetType.Entity;
@@ -621,6 +625,16 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
             return false;
 
         var cell = NavigationTarget(to);
+        lock (completionGate)
+        {
+            // Vanilla's createPath answers with the path it already follows to that block.
+            if (cell is not null && targetCell == cell && path is not null && nextNode < path.Nodes.Count)
+            {
+                found = path;
+                return true;
+            }
+        }
+
         found = SearchCell(cell, reach);
         preparedPath = new PreparedPath(found, mob.Position, cell, Kind, reach, mob.AiTick);
         return true;
@@ -886,14 +900,14 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     bool IMobNavigation.MoveTo(VectorD target, float speed, int reach)
     {
         ValidateSpeed(speed);
-        return MoveTo(target, reach, keepPathOnFailure: false, speed: speed);
+        return MoveTo(target, reach, keepPathOnFailure: false, speed: speed, exactReach: true);
     }
 
     bool IMobNavigation.MoveTo(IEntity target, float speed, int reach)
     {
         ArgumentNullException.ThrowIfNull(target);
         ValidateSpeed(speed);
-        return MoveTo(target.Position, reach, keepPathOnFailure: true, entity: target, speed: speed);
+        return MoveTo(target.Position, reach, keepPathOnFailure: true, entity: target, speed: speed, exactReach: true);
     }
 
     NavigationPath? IMobNavigation.FindPath(VectorD target, int reach) => FindPath(target, reach);
