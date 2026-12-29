@@ -1,7 +1,7 @@
 # Piglins
 
-**Status:** open. The piglin fights, flees, turns, takes items and barters as vanilla's does. Hunting, dancing and riding
-come with PR 13b of the [brain plan](../mob-ai-brains-plan.md).
+**Status:** open. The piglin fights, flees, turns, takes items, barters, hunts and dances as vanilla's does. Riding and
+guarded blocks are still missing from the [brain plan](../mob-ai-brains-plan.md).
 
 The ordinary piglin runs on vanilla's brain (`PiglinAi.cs`) instead of goals. `PiglinBrainReplay` replays 33 captured
 scenarios and compares every recorded field, apart from what [Replay exclusions](#replay-exclusions) lists.
@@ -15,16 +15,27 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
 - `piglin_item_ticks.json`: all 14 match. They cover walking to an ingot and giving up on one, the hand-over, barter with
   and without a player in sight, gold worn and stored, nuggets and a full inventory, food, better weapons and armor, a
   baby's ingots, hits while admiring, the pickup switches, death drops and a reload.
+- `piglin_hunt_ticks.json`: `piglin_hunt_start` and `piglin_hunt_blocked` match, so who starts a hunt, who joins and
+  every cooldown follow vanilla. `piglin_hunt_celebrate`, `piglin_hunt_dance` and `piglin_kill_wither_skeleton` differ
+  from the tick of the kill on, by what [A kill](#left-to-build) lists. The three riding and four guarded cases differ
+  where their behaviour is missing.
 
-## Left for PR 13b
+## Left to build
 
-- **Hunting, dancing and riding.** The piglin doesn't hunt hoglins, dance after a hunt or ride. Its brain has the
-  memories, and the priorities vanilla gives those behaviours are free. After a kill it celebrates without dancing.
+- **A kill.** A dead mob's event 3 goes out before its death sound, and vanilla's after. A drop doesn't get vanilla's
+  turn and sideways push (`Mob.DropItem`), so who picks it up can differ. A hoglin killed by a hit doesn't take its
+  killer as its target in that hit (`Mob.ChangeTargetAsync`), and one that's removed keeps its memories.
+- **Riding.** A baby piglin doesn't ride baby hoglins. Its brain has the memory, and the priority vanilla gives the
+  behaviour is free.
 - **Guarded blocks and chests.** Vanilla angers the idle piglins nearby when a player breaks a guarded block, or opens
   a guarded chest in their sight. Obsidian's piglins only get angry over hits.
 
 ## What else differs from vanilla
 
+- **Corpses.** In vanilla every dead mob still falls, slides and keeps its target and path until it's removed. Here only
+  the hoglin's corpse moves (`Mob.MovesWhenDead`), and other mobs stop where they died and drop both.
+- **When clients see a dance.** The dancing flag goes out in the next level tick, as in vanilla. Vanilla sends every
+  other changed flag then too, and Obsidian sends those at once.
 - **Crossbow.** For a plain crossbow the charge, the wait, the shot and backing away follow vanilla, and the captures
   cover them. Multishot, firework rockets, Quick Charge and a crossbow in the off hand are built from vanilla's code
   with no capture; the bullets below say where they differ.
