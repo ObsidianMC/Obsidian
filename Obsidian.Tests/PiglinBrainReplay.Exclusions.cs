@@ -43,6 +43,13 @@ public sealed partial class PiglinBrainReplay
         new("piglin_avoid_zombified_and_zoglin", 0, 109, 128),
         new("piglin_hoglin_outnumbered_retreat", 0, 34, 115),
         new("piglin_crossbow_interruption_and_recovery", 0, 120, 139),
+        new("piglin_golden_spear", 0, 60, 79),
+        new("piglin_golden_spear", 0, 126, 145),
+        new("piglin_golden_spear", 0, 185, 204),
+        new("piglin_golden_spear", 0, 251, 270),
+        new("piglin_golden_spear", 0, 310, 329),
+        new("piglin_golden_spear", 0, 356, 375),
+        new("piglin_golden_spear", 0, 406, 425),
     ];
 
     // A wither skeleton that never moves, by its place among the actors, and the scenario's last tick.

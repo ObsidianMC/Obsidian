@@ -11,9 +11,9 @@ namespace Obsidian.Entities.AI;
 /// compares.
 /// </summary>
 /// <remarks>
-/// Obsidian doesn't yet give a mob's lowered spear its kinetic hits, so the goal never starts and a spear-holding
-/// mob keeps fighting with its melee goal (see docs/known-gaps/mob-spear-hits.md). Its checks draw nothing from the
-/// mob's random, so leaving it idle changes no other goal's draws.
+/// The goal doesn't use a mob's kinetic hits (<see cref="Mob.TickSpearAsync"/>) yet, so it never starts and a
+/// spear-holding mob keeps fighting with its melee goal (see docs/known-gaps/mob-spear-hits.md). Its checks draw
+/// nothing from the mob's random, so leaving it idle changes no other goal's draws.
 /// </remarks>
 internal sealed class SpearUseGoal(
     PathfinderMob mob,
@@ -35,7 +35,9 @@ internal sealed class SpearUseGoal(
 
     private bool UsingSpear => mob.LivingBitMask.HasFlag(LivingBitMask.HandActive);
 
-    /// <summary>Whether a mob's lowered spear hits anything yet; until it does, the goal leaves fighting to melee.</summary>
+    /// <summary>
+    /// Whether the goal's lowered spear hits anything yet; until it does, the goal leaves fighting to melee.
+    /// </summary>
     internal static bool SpearHitsImplemented => false;
 
     public override bool CanStart() => SpearHitsImplemented && AbleToAttack() && !UsingSpear;
@@ -129,26 +131,16 @@ internal sealed class SpearUseGoal(
     }
 
     private bool AbleToAttack() =>
-        mob.AttackTarget is not null && KineticWeapon(mob.GetEquipment(EquipmentSlot.MainHand)) is not null;
+        mob.AttackTarget is not null && KineticSpear.Of(mob.GetEquipment(EquipmentSlot.MainHand)) is not null;
 
     // Vanilla's KineticWeapon.computeDamageUseDuration, counted in selection checks: the delay before the spear
     // hits, then the longest it keeps doing damage.
     private int SpearDownTime()
     {
-        if (KineticWeapon(mob.GetEquipment(EquipmentSlot.MainHand)) is not JsonElement kinetic)
+        if (KineticSpear.Of(mob.GetEquipment(EquipmentSlot.MainHand)) is not JsonElement kinetic)
             return 0;
 
-        var delay = (int)CombatItems.Number(kinetic, "delay_ticks");
-        var damaging = kinetic.TryGetProperty("damage_conditions", out var conditions)
-            ? (int)CombatItems.Number(conditions, "max_duration_ticks")
-            : 0;
-        return ReducedTickDelay(delay + damaging);
-    }
-
-    private static JsonElement? KineticWeapon(ItemStack item)
-    {
-        var kinetic = CombatItems.Component(item, "kinetic_weapon");
-        return kinetic.ValueKind == JsonValueKind.Object ? kinetic : null;
+        return ReducedTickDelay(KineticSpear.DamageUseTicks(kinetic));
     }
 
     private void MoveTo(IEntity target, double speed)

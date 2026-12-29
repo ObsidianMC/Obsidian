@@ -25,8 +25,9 @@ loaded crossbow match. The others don't yet (see [Scenarios that differ](#scenar
   the one whose position is nearest to the arrow.
 - **Inventory.** The piglin has vanilla's eight slots and drops what is in them as it turns. Nothing puts items there
   yet, they aren't saved, and it doesn't drop them when it dies.
-- **Golden spear.** One adult in ten that would get a sword spawns with a golden spear, as in vanilla, but fights with
-  it as with a sword. Vanilla charges with it.
+- **Golden spear.** The approach, the charge with its hits, going back for another run and the retreat follow vanilla.
+  The spear only hits living entities, where vanilla's also hits boats, end crystals and the like. No capture covers a
+  mounted piglin, throwing a rider off its mount, or a target that isn't a player.
 - **Death drops.** The piglin rolls each slot's drop chance with its own random. Vanilla's order and enchantment
   bonuses aren't checked by any capture here.
 - **Fire.** Vanilla's piglins never path through fire and avoid the blocks beside it more than other mobs do (path
@@ -42,7 +43,6 @@ loaded crossbow match. The others don't yet (see [Scenarios that differ](#scenar
 
 ## Scenarios that differ
 
-- **`piglin_golden_spear`.** It differs from tick 22, where vanilla's piglin starts its approach.
 - **`piglin_crossbow_interruption_and_recovery`.** An arrow knocks a player away from the one who shot it
   (`PlayerBase.Combat.cs`). Vanilla knocks them along the arrow's flight. Only the player's motion differs, from tick
   120.
@@ -85,6 +85,7 @@ and [Hoglins](hoglins.md).
 | `piglin_avoid_zombified_and_zoglin` | 2001 | 50 to 69 and 109 to 128 |
 | `piglin_hoglin_outnumbered_retreat` | 2001 | 34 to 115 |
 | `piglin_crossbow_interruption_and_recovery` | 2001 | 120 to 139 |
+| `piglin_golden_spear` | 2001 | the 20 ticks from each hit: 60, 126, 185, 251, 310, 356 and 406 |
 
 ### Step sounds
 

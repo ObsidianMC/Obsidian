@@ -1321,12 +1321,28 @@ public partial class Mob : IMob
         Yaw = LookControl.RotateTowards(Yaw, wantedYaw, maxYaw);
     }
 
+    /// <summary>
+    /// Vanilla's <c>isWithinMeleeAttackRange</c>: whether the target is within the mob's reach, or, for a mob that
+    /// fights with a spear, within the spear's and not too near for it.
+    /// </summary>
     internal bool IsWithinMeleeRange(IEntity target)
     {
+        var weapon = ActiveItemUse?.Item ?? GetEquipment(EquipmentSlot.MainHand);
+
+        // A mob that only hits with its spear keeps the plain reach, or it could never hit a target next to it
+        // (docs/known-gaps/mob-spear-hits.md).
+        if (CanUseNonMeleeWeapon(weapon) && SpearReachOf(weapon) is SpearReach spear)
+            return ReachesSideways(target, spear.Greatest) && !ReachesSideways(target, spear.Least);
+
+        return ReachesSideways(target, MathF.Sqrt(2.04f) - 0.6f);
+    }
+
+    private bool ReachesSideways(IEntity target, float reach)
+    {
         var bounds = Dimension.CreateBBFromPosition(Position);
-        var reach = MathF.Sqrt(2.04f) - 0.6f;
-        return MobTerrain.Overlaps(new BoundingBox(bounds.Min - new VectorD(reach, 0, reach),
-            bounds.Max + new VectorD(reach, 0, reach)), target.Dimension.CreateBBFromPosition(target.Position));
+        var widening = new VectorD(reach, 0, reach);
+        var reached = new BoundingBox(bounds.Min - widening, bounds.Max + widening);
+        return MobTerrain.Overlaps(reached, target.Dimension.CreateBBFromPosition(target.Position));
     }
 
     protected internal virtual async ValueTask PerformMeleeAttackAsync(IEntity target)
@@ -1351,16 +1367,7 @@ public partial class Mob : IMob
         var damage = AttackDamage;
         if (ActivePotionEffects.TryGetValue((int)PotionEffect.Strength - 1, out var stronger)) damage += 3 * (stronger.EffectData.Amplifier + 1);
         if (ActivePotionEffects.TryGetValue((int)PotionEffect.Weakness - 1, out var weaker)) damage = Math.Max(0, damage - 4 * (weaker.EffectData.Amplifier + 1));
-        if (target is IPlayer)
-        {
-            damage = Level.LevelData.Difficulty switch
-            {
-                Difficulty.Peaceful => 0,
-                Difficulty.Easy => MathF.Min(damage / 2 + 1, damage),
-                Difficulty.Hard => damage * 1.5f,
-                _ => damage
-            };
-        }
+        damage = ScaleForDifficulty(target, damage);
 
         var weapon = GetEquipment(EquipmentSlot.MainHand);
         damage += CombatEffects.DamageBonus(weapon, target);
@@ -1377,6 +1384,21 @@ public partial class Mob : IMob
             await CombatEffects.PostAttackAsync(this, living, weapon);
 
         return result.Accepted;
+    }
+
+    // Vanilla's Player.hurtServer: the difficulty scales what a mob deals to a player.
+    private float ScaleForDifficulty(IEntity target, float damage)
+    {
+        if (target is not IPlayer)
+            return damage;
+
+        return Level.LevelData.Difficulty switch
+        {
+            Difficulty.Peaceful => 0,
+            Difficulty.Easy => MathF.Min(damage / 2 + 1, damage),
+            Difficulty.Hard => damage * 1.5f,
+            _ => damage
+        };
     }
 
     public override async ValueTask TickAsync()
@@ -1397,6 +1419,7 @@ public partial class Mob : IMob
     {
         // Where the mob was as its tick began, vanilla's previous position, which turning the body compares with.
         var tickStart = Position;
+        TrackKnownSpeed();
         await base.TickAsync();
         if (IsRemoved)
             return;
