@@ -8,6 +8,7 @@ using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData;
+using System.Threading;
 
 namespace Obsidian.Entities;
 
@@ -16,6 +17,7 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
 {
     private static readonly EntityAttributeModifier BabySpeed = new("minecraft:baby", 0.2f, AttributeOperation.MulBase);
     private volatile bool isBaby;
+    private int admirationClaimed;
 
     internal override float GetWalkTargetValue(Vector position) =>
         -WalkLightValue(position);
@@ -312,27 +314,56 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
 
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
     {
-        var held = hand == InteractionHand.OffHand ? player.GetOffHandItem() : player.GetHeldItem();
-        if (IsBaby
-            || Admiring
-            || MemoryStore.Has(VanillaMemories.AdmiringDisabled)
-            || !Alive
-            || IsRemoved
-            || player.Level != Level
-            || player.Health <= 0
-            || player.GameMode == GameMode.Spectator
-            || !IsInRange(player, 4)
-            || !CanSee(player)
-            || held is null
-            || !IsBarterCurrency(held))
-        {
+        var slot = hand == InteractionHand.OffHand ? 45 : player.CurrentHeldItemSlot;
+        if (player.Inventory.GetItem(slot) is not ItemStack held || !IsBarterCurrency(held) || !TryClaimAdmiration())
             return false;
+
+        var version = held.Version;
+        bool consumed;
+        try
+        {
+            if (IsBaby
+                || Admiring
+                || MemoryStore.Has(VanillaMemories.AdmiringDisabled)
+                || !Alive
+                || IsRemoved
+                || player.Level != Level
+                || player.Health <= 0
+                || player.GameMode == GameMode.Spectator
+                || !IsInRange(player, 4)
+                || !CanSee(player)
+                || !player.Inventory.TryLock(out var inventoryLock))
+            {
+                return false;
+            }
+
+            using (inventoryLock)
+            {
+                if (!MatchesInteractionItem(player, hand, slot, held, version) || !IsBarterCurrency(held))
+                    return false;
+
+                consumed = player.GameMode != GameMode.Creative;
+                if (consumed && !player.Inventory.RemoveItem(slot, 1))
+                    return false;
+            }
+
+            BeginAdmiring();
+        }
+        finally
+        {
+            ReleaseAdmirationClaim();
         }
 
-        await ConsumeInteractionItemAsync(player, hand);
-        BeginAdmiring();
+        if (consumed)
+            await player.SendInventorySlotAsync(slot);
+
         return true;
     }
+
+    // Taking or dropping the gold and changing its memory go together, as in PiglinAi.mobInteract and wasHurtBy.
+    private bool TryClaimAdmiration() => Interlocked.CompareExchange(ref admirationClaimed, 1, 0) == 0;
+
+    private void ReleaseAdmirationClaim() => Volatile.Write(ref admirationClaimed, 0);
 
     // The brain drops its target as it starts admiring (PiglinAi.UpdateActivity).
     private void BeginAdmiring()
@@ -374,11 +405,22 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     protected override ValueTask OnHurtAsync(IEntity source)
     {
         // Obsidian's own rule until vanilla's item handling is built: any hit makes it drop the gold it admires.
-        if (Admiring)
+        if (TryClaimAdmiration())
         {
-            MemoryStore.Erase(VanillaMemories.AdmiringItem);
-            DropItem(GetEquipment(EquipmentSlot.OffHand));
-            SetEquipment(EquipmentSlot.OffHand, ItemStack.Air);
+            try
+            {
+                if (Admiring)
+                {
+                    MemoryStore.Erase(VanillaMemories.AdmiringItem);
+                    var gold = GetEquipment(EquipmentSlot.OffHand);
+                    SetEquipment(EquipmentSlot.OffHand, ItemStack.Air);
+                    DropItem(gold);
+                }
+            }
+            finally
+            {
+                ReleaseAdmirationClaim();
+            }
         }
 
         // This hit's own attacker: hits overlap, so the last recorded source may be another's.
@@ -401,18 +443,34 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         var gold = GetEntitiesNear(1.5f)
             .OfType<ItemEntity>()
             .FirstOrDefault(item => item.CanPickup && IsBarterCurrency(item.Item));
-
-        // Taken as a player's pickup takes it, so gold something else took meanwhile isn't admired as well.
-        if (gold?.TryTake(Level, 1, IsBarterCurrency) is not { } taken)
+        if (gold is null || !TryClaimAdmiration())
             return;
 
-        PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, new TakeItemEntityPacket
+        bool emptied;
+        try
         {
-            CollectedEntityId = gold.EntityId,
-            CollectorEntityId = EntityId,
-            PickupItemCount = 1
-        });
-        if (taken.Emptied)
+            if (Admiring || !CanPickUpLoot || !Level.LevelData.GetBooleanRule("mob_griefing"))
+                return;
+
+            // Taken as a player's pickup takes it, so gold something else took meanwhile isn't admired as well.
+            if (gold.TryTake(Level, 1, IsBarterCurrency) is not { } taken)
+                return;
+
+            emptied = taken.Emptied;
+            PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, new TakeItemEntityPacket
+            {
+                CollectedEntityId = gold.EntityId,
+                CollectorEntityId = EntityId,
+                PickupItemCount = 1
+            });
+            BeginAdmiring();
+        }
+        finally
+        {
+            ReleaseAdmirationClaim();
+        }
+
+        if (emptied)
         {
             await gold.RemoveAsync();
         }
@@ -423,8 +481,6 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
                 gold.Position,
                 new SetEntityDataPacket { EntityId = gold.EntityId, Entity = gold });
         }
-
-        BeginAdmiring();
     }
 
     protected override ValueTask OnDeathAsync(IEntity source)
