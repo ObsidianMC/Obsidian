@@ -340,7 +340,7 @@ public partial class Zombie : PathfinderMob, IAgeable
             return;
 
         chicken.IsChickenJockey = true;
-        StartRiding(chicken);
+        TryBoard(chicken);
     }
 
     // Vanilla's second jockey chance: a new chicken where the zombie stands, turned its way, finalized from the

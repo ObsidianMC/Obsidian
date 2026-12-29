@@ -102,18 +102,27 @@ public partial class Entity
 
     IReadOnlyList<IEntity> IEntity.Passengers => this.Passengers;
 
-    public virtual bool StartRiding(IEntity vehicle) => vehicle is Entity entity && this.Ride(entity);
+    public virtual bool StartRiding(IEntity vehicle) =>
+        vehicle is Entity entity && this.TryBoard(entity, ignoreCooldown: true);
+
+    /// <summary>
+    /// Boards <paramref name="vehicle"/> as the game's own rules do, which wait for the boarding cooldown, unlike
+    /// <see cref="StartRiding"/>. A species may take another seat instead.
+    /// </summary>
+    internal virtual bool TryBoard(Entity vehicle, bool ignoreCooldown = false) =>
+        this.Ride(vehicle, ignoreCooldown: ignoreCooldown);
 
     public virtual void StopRiding() => this.LeaveVehicle();
 
     /// <summary>
-    /// Boards <paramref name="vehicle"/>, leaving any current vehicle. <paramref name="force"/> skips the seat limit,
-    /// as when travel puts passengers back on their vehicle.
+    /// Boards <paramref name="vehicle"/>, leaving any current vehicle. <paramref name="force"/> skips the seat limit
+    /// and the boarding cooldown, as when travel puts passengers back on their vehicle;
+    /// <paramref name="ignoreCooldown"/> skips only the cooldown.
     /// </summary>
     /// <returns>Whether the entity boarded, or its boarding was queued until the inventory transaction ends.</returns>
-    internal bool Ride(Entity vehicle, bool force = false)
+    internal bool Ride(Entity vehicle, bool force = false, bool ignoreCooldown = false)
     {
-        if (DeferRidingChange(() => this.Ride(vehicle, force)))
+        if (DeferRidingChange(() => this.Ride(vehicle, force, ignoreCooldown)))
             return true;
 
         // Evaluate the virtual seat policy without the graph lock. The graph shares the level's transfer lock so its
@@ -138,7 +147,8 @@ public partial class Entity
                     return false;
             }
 
-            if (!force && (this.BoardingCooldown > 0 || vehicle.passengers.Count >= seats))
+            var waits = !ignoreCooldown && this.BoardingCooldown > 0;
+            if (!force && (waits || vehicle.passengers.Count >= seats))
                 return false;
 
             previous = this.Vehicle;
@@ -160,6 +170,9 @@ public partial class Entity
         previous?.SynchronizePassengers();
         vehicle.SynchronizePassengers();
         vehicle.OnPassengerAdded(this);
+        if (previous is not null)
+            this.StepOff(previous);
+
         return true;
     }
 
@@ -168,7 +181,7 @@ public partial class Entity
     {
     }
 
-    /// <summary>Gets off the vehicle the entity rides, if any.</summary>
+    /// <summary>Gets off the vehicle the entity rides, if any. A mob then stands beside or on top of it.</summary>
     internal void LeaveVehicle()
     {
         if (DeferRidingChange(this.LeaveVehicle))
@@ -187,6 +200,7 @@ public partial class Entity
         }
 
         vehicle.SynchronizePassengers();
+        this.StepOff(vehicle);
     }
 
     /// <summary>Takes every passenger off this entity.</summary>
@@ -195,12 +209,14 @@ public partial class Entity
         if (DeferRidingChange(this.EjectPassengers))
             return;
 
+        IReadOnlyList<Entity> riders;
         using (this.EnterOwningLevel(out _))
         {
-            if (this.passengers.Count == 0)
+            riders = this.passengers;
+            if (riders.Count == 0)
                 return;
 
-            foreach (var passenger in this.passengers)
+            foreach (var passenger in riders)
             {
                 passenger.vehicle = null;
                 passenger.StartBoardingCooldown();
@@ -210,6 +226,27 @@ public partial class Entity
         }
 
         this.SynchronizePassengers();
+        foreach (var rider in riders)
+            rider.StepOff(this);
+    }
+
+    // Vanilla's LivingEntity.dismountVehicle, for mobs. Travel detaches riders under its level's transfer lock and
+    // places them itself.
+    private void StepOff(Entity vehicle)
+    {
+        if (this is not Mob { IsRemoved: false } || EntityTransferLock.IsAnyHeldByCurrentThread)
+            return;
+
+        if (this.Level is not AbstractLevel level || vehicle.Level != level)
+            return;
+
+        var spot = DismountSpots.Find(level, this, vehicle);
+        if (!level.TryMoveEntity(this, this.Position, spot))
+            return;
+
+        this.Position = spot;
+        this.TickStartPosition = spot;
+        this.BoundingBox = this.Dimension.CreateBBFromPosition(spot);
     }
 
     // Vanilla's Player.removeVehicle clears the cooldown, so a player can board again at once.
@@ -237,11 +274,27 @@ public partial class Entity
     /// Moves every passenger to its seat, and their passengers to theirs. A passenger whose new position its level
     /// can't hold gets off.
     /// </summary>
-    internal void PositionPassengers()
+    internal void PositionPassengers() => this.PositionPassengers(_ => true);
+
+    /// <summary>
+    /// Moves the players that ride this to their seats, at the end of its tick. Anything else takes its seat after its
+    /// own tick (<see cref="ReturnToSeat"/>), as in vanilla: until then it sees and moves from where it was.
+    /// </summary>
+    internal void PositionPlayers() => this.PositionPassengers(passenger => passenger is IPlayer);
+
+    /// <summary>
+    /// Puts the entity back in its seat, as vanilla does once a rider has had its own tick.
+    /// </summary>
+    internal void ReturnToSeat() =>
+        this.Vehicle?.PositionPassengers(passenger => passenger == this || passenger is IPlayer);
+
+    private void PositionPassengers(Func<Entity, bool> takesSeat)
     {
         var riders = this.Passengers;
         for (var index = 0; index < riders.Count; index++)
         {
+            if (!takesSeat(riders[index]))
+                continue;
             var passenger = riders[index];
             var player = passenger as PlayerBase;
             var generation = player?.CaptureMovementGeneration();
@@ -262,7 +315,14 @@ public partial class Entity
                 if (!player.PositionFromVehicle(this, position, seatGeneration))
                     passenger.LeaveVehicle();
 
-                passenger.PositionPassengers();
+                passenger.PositionPassengers(takesSeat);
+                continue;
+            }
+
+            // Already there: it keeps the last position that says how it moved this tick.
+            if (position == passenger.Position)
+            {
+                passenger.PositionPassengers(takesSeat);
                 continue;
             }
 
@@ -277,7 +337,7 @@ public partial class Entity
             if (passenger is not IPlayer)
                 passenger.BoundingBox = passenger.Dimension.CreateBBFromPosition(position);
 
-            passenger.PositionPassengers();
+            passenger.PositionPassengers(takesSeat);
         }
     }
 

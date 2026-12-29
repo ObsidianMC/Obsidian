@@ -215,7 +215,8 @@ public interface IEntity : Data.IAttachmentHolder
     /// A player boards only a mob, and only while alive, not a spectator and not already riding. A plugin's mob
     /// carries as many passengers as its type has passenger attachments, at least one, and its first passenger steers
     /// it. From an inventory hook, boarding waits until its transaction releases the click locks; the seat and
-    /// cycle checks run then.
+    /// cycle checks run then. A plugin's call ignores the 60 ticks a mob otherwise waits before it boards again after
+    /// getting off.
     /// </remarks>
     /// <returns>Whether boarding succeeded, or was queued by an inventory hook.</returns>
     public bool StartRiding(IEntity vehicle) => false;

@@ -1448,7 +1448,15 @@ public partial class Mob : IMob
     private async ValueTask RunTickAsync()
     {
         // Where the mob was as its tick began, vanilla's previous position, which turning the body compares with.
-        var tickStart = Position;
+        // Getting off a mount resets it, so that doesn't count as moving.
+        TickStartPosition = Position;
+
+        // Vanilla's Entity.rideTick: a rider starts from rest, has an ordinary tick, travel included, and then goes back
+        // to its seat.
+        var isRideTick = Vehicle is not null;
+        if (isRideTick)
+            Motion = VectorD.Zero;
+
         TrackKnownSpeed();
         await base.TickAsync();
         if (IsRemoved)
@@ -1514,7 +1522,7 @@ public partial class Mob : IMob
             {
                 SendEquipmentChanges();
                 if (MovesWhenDead)
-                    MoveCorpse(tickStart);
+                    MoveCorpse();
 
                 await AfterTravelAsync();
             }
@@ -1613,19 +1621,15 @@ public partial class Mob : IMob
         var oldPosition = Position;
         var oldMovementFlags = MovementFlags;
 
-        // A passenger is carried: its vehicle moves it to its seat (see PositionPassengers). It gets off a vehicle
-        // that's gone or elsewhere, as players' vehicles don't check their passengers.
+        // It gets off a vehicle that's gone or elsewhere, as players' vehicles don't check their passengers.
         if (Vehicle is Entity vehicle && (!vehicle.IsActive || vehicle.Level != Level))
             LeaveVehicle();
-
-        if (Vehicle is not null)
-            Motion = VectorD.Zero;
 
         var clientMob = this.Vehicle is null ? this as PluginMob : null;
         var clientControlled = clientMob is not null && clientMob.ClientControl.ControlledBy(clientMob.Rider);
         var clientMove = clientControlled ? clientMob!.ClientControl.AcceptedMove : null;
         // Like vanilla's LivingEntity.aiStep, a mob without AI travels only while a player steers it.
-        var travels = Vehicle is null && !clientControlled && (aiEnabled || SteeringPlayer is not null);
+        var travels = !clientControlled && (aiEnabled || SteeringPlayer is not null);
         var position = travels ? Travel() : Position;
         LastPosition = oldPosition;
         bool movementAccepted;
@@ -1666,8 +1670,15 @@ public partial class Mob : IMob
         if (!movementAccepted || IsRemoved)
             return;
 
-        PositionPassengers();
-        TickBodyRotation(tickStart);
+        PositionPlayers();
+        TickBodyRotation();
+        if (isRideTick && Vehicle is not null)
+        {
+            ReturnToSeat();
+            fallDistance = 0;
+            ResetFallDistance();
+        }
+
         if (Level is AbstractLevel events) await events.EmitMovementGameEventsAsync(this, oldPosition, oldMovementFlags);
         SynchronizeMovement(oldPosition);
     }
@@ -1886,14 +1897,13 @@ public partial class Mob : IMob
     private protected virtual void TickLook() => LookControl.Tick();
 
     // LivingEntity.tick turns the head and body after the move; a mob counts as moving past 0.0005 blocks across.
-    private void TickBodyRotation(VectorD tickStart)
+    private void TickBodyRotation()
     {
         if (!TurnsBody)
             return;
 
-        var x = Position.X - tickStart.X;
-        var z = Position.Z - tickStart.Z;
-        LookControl.TickBody(x * x + z * z > 2.5000003E-7F);
+        var moved = TickMovement;
+        LookControl.TickBody(moved.X * moved.X + moved.Z * moved.Z > 2.5000003E-7F);
     }
 
     /// <summary>
@@ -2388,7 +2398,7 @@ public partial class Mob : IMob
     private bool MovesWhenDead => this is not EnderDragon;
 
     // Vanilla's LivingEntity.aiStep for a dead mob: no input or jump, and then the same travel as a living one's.
-    private void MoveCorpse(VectorD tickStart)
+    private void MoveCorpse()
     {
         if (Vehicle is not null || !AiEnabled || Level is not AbstractLevel level)
             return;
@@ -2410,7 +2420,7 @@ public partial class Mob : IMob
         BoundingBox = Dimension.CreateBBFromPosition(position);
         PushEntities();
         PositionPassengers();
-        TickBodyRotation(tickStart);
+        TickBodyRotation();
         SynchronizeMovement(oldPosition);
     }
 
