@@ -110,7 +110,7 @@ public partial class PlayerBase
             return;
 
         var incoming = amount;
-        if (PastHurtCooldown(incoming) is null)
+        if (PastHurtCooldown(incoming) is not float gettingThrough)
             return;
 
         var armored = kind is CombatDamageKind.Melee or CombatDamageKind.Projectile or CombatDamageKind.Explosion
@@ -122,12 +122,13 @@ public partial class PlayerBase
         if (armored)
         {
             // Worn items' armour is in the attributes' modifiers. Like vanilla, the armour wears before protection
-            // reduces the hit, so the wear comes before the commit; the rest of the hit follows it.
+            // reduces the hit, so the wear comes before the commit; the rest of the hit follows it. It wears by what
+            // the cooldown lets through (LivingEntity.hurtServer calls actuallyHurt with damage - lastHurt).
             UpdateEquipmentAttributes();
             armor = (float)Math.Floor(GetAttributeValueDouble("minecraft:armor"));
             toughness = GetAttributeValue("minecraft:armor_toughness");
             for (var slot = 5; slot <= 8; slot++)
-                await DamageInventoryItemAsync(slot, Math.Max(1, (int)(incoming / 4)), true);
+                await DamageInventoryItemAsync(slot, Math.Max(1, (int)(gettingThrough / 4)), true);
         }
 
         // The hit as it commits: another hit may have landed while the armour wore, or beside it on another thread,
@@ -172,19 +173,25 @@ public partial class PlayerBase
         LastDamageKind = kind;
         if (absorbed > 0)
             SyncFoodMetadata();
-        if (kind is CombatDamageKind.Melee or CombatDamageKind.Projectile && !ReferenceEquals(source, this))
+
+        // Vanilla's hurtServer knocks back only for a hit that took full damage, not for a stronger one that adds the
+        // difference inside the cooldown.
+        if (freshHit && kind is CombatDamageKind.Melee or CombatDamageKind.Projectile && !ReferenceEquals(source, this))
             CombatEffects.Knockback(this, Position - source.Position, 0.4f);
+
         this.RecordProgressDamage(source, amount, previousHealth);
-        if (healthTaken)
-            await ShowDamageAsync(level, source);
 
         // Like vanilla's hurtServer, only a fresh hit, one past the hurt cooldown, sends the damage event and the hurt
-        // or death sound, even when absorption takes all of it; a stronger hit inside the cooldown sends neither.
-        if (!freshHit)
-            return;
+        // or death sound, even when absorption takes all of it; a stronger hit inside the cooldown sends neither. Both
+        // come before the death, whose drops and entity event 3 follow the death sound.
+        if (freshHit)
+        {
+            this.QueueDamageEvent(source, directSource, kind, sourcePosition);
+            PlayHurtSounds(level, kind, dying);
+        }
 
-        this.QueueDamageEvent(source, directSource, kind, sourcePosition);
-        PlayHurtSounds(level, kind, dying);
+        if (healthTaken)
+            await ShowDamageAsync(level, source);
     }
 
     // Vanilla's hurtServer goes on with a hit a shield took all of as a hit of no damage: a fresh one starts the hurt
