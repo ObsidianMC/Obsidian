@@ -2123,3 +2123,36 @@ entity events in delivery order, along with door game events.
 - `piglin_repellent_and_door` records a soul campfire going out and the later repellent scan. A fixed reposition
   and hit bring the piglin to a closed oak door. Slowness keeps it near the opened door until it closes the door
   itself. The trace includes both halves, sounds and game events.
+
+`piglin_weapon_ticks.json` records five more scenarios and 860 frames from the same jar.
+
+```powershell
+pwsh Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -Fixture Obsidian.Tests/Assets/piglin_weapon_ticks.json -PiglinWeapons
+```
+
+The weapon capture uses the level's native entity tick list. `nativeTickOrder` shows which entities stepped
+in each frame. An optional Java agent supplies declared RNGs when vanilla constructs arrows, items and
+zombified piglins, and records projectile impacts. Vanilla computes launch motion, performs the impacts and
+applies damage. Seed sequences are separate by entity type and advance by one per birth. Players remain
+hand-controlled as in the first fixture.
+
+`weapon` records item use and held stacks with their components. Crossbow frames also record the charging
+flag, local attack phase and delay, and strafe input. `projectileBirths`, `projectiles` and `projectileHits`
+connect arrows to their owner, launch draws, motion and impacts. Birth frames show zero ticks on the arrow.
+`kineticWeapon`, `kineticAttackRange` and `spearContacts` record the spear's native components and contacts.
+The associated frames include the engage and retreat memories and the target's health and movement.
+
+- `piglin_crossbow_charge_and_shot` approaches an unarmored player. A fixed player move triggers a backward
+  strafe during charge. The case records load completion, the countdown, the shot and the arrow hitting stone.
+- `piglin_crossbow_interruption_and_recovery` uses real retaliation to keep the target through two temporary
+  stone walls. One interrupts active use and the other stops the countdown with an arrow loaded. The piglin
+  later swaps to a sword and restores the same crossbow, then shoots and hits the player.
+- `piglin_golden_spear` uses the golden spear from COMMAND spawn. It records approach, successful contacts,
+  repositioning and engage expiry. A fixed target move at expiry lets the piglin start a retreat path.
+- `piglin_crossbow_reload_while_readying` saves a loaded crossbow and a shield in the offhand. The loaded
+  stack and persistent anger survive the reload. The new brain reacquires its target, cycles through item
+  use and shoots. `piglinReload` records the weapon and brain around save and load.
+- `piglin_zombification` records an immunity reset and the adult and baby exposure thresholds. The adult
+  drops a gold ingot received through interaction and the quartz in its inventory. `conversionBirths` and
+  `itemBirths` show the replacements, transferred equipment, nausea and the initial dropped stacks. The
+  following frames show the newborns and drops enter the tick order.
