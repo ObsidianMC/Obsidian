@@ -3,9 +3,9 @@
 **Status:** open.
 
 The ordinary piglin runs on vanilla's brain (`PiglinAi.cs`) instead of goals. `PiglinBrainReplay` replays the captured
-scenarios in `piglin_ticks.json`. These match: the four spawns, idling, the sword chase, the choice of target and
-universal anger. The other six don't yet, each because of a system the piglin shares with other mobs or players (see
-[Scenarios that differ](#scenarios-that-differ)).
+scenarios in `piglin_ticks.json`. All fourteen match, apart from what [Replay exclusions](#replay-exclusions) lists: the
+four spawns, idling, the sword chase, the choice of target, retaliation with the piglins it tells, universal anger, the
+two ways of fleeing, the hoglin retreat, the loss and death of a target, and the repellent with the door.
 
 ## What differs from vanilla
 
@@ -30,41 +30,21 @@ universal anger. The other six don't yet, each because of a system the piglin sh
   costs of -1 and 16). Obsidian's keep the default costs, as the [piglin brute](piglin-brutes.md) does.
 - **Fleeing and plugins.** A piglin drops its target as it flees with its herd. A plugin that cancels that target change
   keeps the piglin fighting, so it doesn't flee.
-
-## Scenarios that differ
-
-Each cause below is outside the piglin's own code and changes other mobs or players too.
-
-- **`piglin_target_loss_and_death`.** The zombie's navigation speed starts at 1 instead of 0, its reinforcement chance
-  is a field and not the `spawn_reinforcements` attribute, and a stronger hit in its damage cooldown plays a death sound
-  vanilla doesn't. A player who dies tosses each item with two draws from their own random in vanilla
-  (`Inventory.dropAll`); Obsidian's don't come from the player's random. Obsidian sends a player's death event before
-  the death sound, vanilla after it.
-- **`piglin_retaliation_and_alerts` and `piglin_hoglin_outnumbered_retreat`.** A stronger hit during a player's damage
-  cooldown knocks the player back again in Obsidian. Vanilla's `LivingEntity.hurtServer` knocks back only for a full
-  hit. Worn armor also wears by the whole hit, where vanilla wears it by the part that goes through
-  (`PlayerBase.Combat.cs`).
-- **`piglin_avoid_zombified_and_zoglin`.** The zombified piglin draws its spawn attributes as floats where vanilla draws
-  doubles, so its random runs differently from its spawn on. See "Follow range of zombies and wither skeletons" in
-  [Piglin brutes](piglin-brutes.md).
-- **`piglin_baby_hurt_and_nemesis_fear`.** Vanilla keeps one targeting range for the whole server (the static fields of
-  `Sensor`), which each mob's scan sets to its own follow range. Until a mob scans again it targets within the range of
-  whichever mob scanned last. Obsidian always uses the mob's own range, so here a piglin attacks a player four ticks
-  early. Two entities at the same place are also sensed in another order: players first, where vanilla has them in the
-  order they came into the section.
-- **`piglin_repellent_and_door`.** Vanilla's `Entity.move` leaves an entity where it is when a collision cuts its move
-  to almost nothing. Obsidian does that for items only (`EntityMovement.cs`), so a piglin pressed against a door creeps
-  sideways. Later, once the piglin has closed the door behind it, vanilla keeps an empty `doors_to_close` memory and
-  Obsidian none.
+- **Targeting range.** Until a mob scans again, it targets within the follow range of whichever mob scanned last.
+  Vanilla keeps that range in the static fields of `Sensor`, for the whole server. Obsidian keeps one per level
+  (`AbstractLevel.SensorTargetingRange`), because levels tick in parallel, so a scan in one level doesn't change the
+  range in another. A mob that has a brain in vanilla but still runs on goals in Obsidian doesn't set it.
+- **Called zombies.** A zombie that calls another loses 0.05 of its chance to call more. Vanilla saves that as a modifier
+  of `spawn_reinforcements`, Obsidian as a lower base value. The chance is the same.
 
 ## Replay exclusions
 
 ### Inert wither skeleton navigation speed
 
-In `piglin_target_priority`, the wither skeleton (actor 2010) has no navigation path at spawn or on ticks 1 to 125.
-Vanilla initializes its unused navigation speed to 0 and Obsidian initializes it to 1. The replay leaves out only
-`actors[0].spawnState.navigationSpeed` and `actors[0].navigationSpeed` when both paths are absent and the two speeds
-are 0 and 1. This is the same initial speed gap described for the wither skeleton in [Piglin brutes](piglin-brutes.md).
+The wither skeleton has no navigation path at spawn or on any tick of `piglin_target_priority` (actor 2010, ticks 1 to
+125) and `piglin_baby_hurt_and_nemesis_fear` (actor 2012, ticks 1 to 195). Vanilla initializes its unused navigation
+speed to 0 and Obsidian initializes it to 1. The replay leaves out only that actor's `spawnState.navigationSpeed` and
+`navigationSpeed`, when both paths are absent and the two speeds are 0 and 1. This is the same initial speed gap described for the wither skeleton in [Piglin brutes](piglin-brutes.md).
 
 ### Player cooldown tail
 
@@ -105,9 +85,25 @@ range, another player's hurt sound included. This is the same gap described in [
 
 ### Saved default attributes
 
-Obsidian saves every attribute a mob has. Vanilla saves only those something has asked for. In the spawn data of every
-scenario the replay leaves out an attribute that vanilla didn't save, when it's exactly what a new mob of that type
-saves. A changed base or a modifier still shows as a difference.
+Obsidian saves every attribute a mob has. Vanilla saves only those something has asked for. The replay leaves out
+entries of `spawnNbt.attributes` alone, for the piglin and every actor of every scenario, and only an entry that meets
+both conditions: vanilla's list has no attribute with that ID, and the entry equals the one a new mob of that type saves,
+base and modifiers included. An attribute vanilla did save is always compared, and so is one with a changed base or a
+modifier.
+
+### Zoglin follow range
+
+Obsidian adds the zoglin's random spawn bonus to the base of its follow range, a float. Vanilla keeps it as a modifier,
+with a double's precision (see [Zoglins](zoglins.md)). In `piglin_avoid_zombified_and_zoglin` the replay leaves out the
+zoglin's (actor 2011) `followRange`, at spawn and on ticks 1 to 195, and its saved `follow_range`, but only when
+Obsidian's value is exactly vanilla's rounded to a float.
+
+### Player push
+
+Vanilla's server adds a mob's push to a player's motion. Obsidian leaves the player's motion alone. In
+`piglin_avoid_zombified_and_zoglin` the fleeing piglin runs through player 2001 on ticks 132 to 136 and no hit lands
+after that, so the push stays in the recorded motion to the end. The replay leaves out that player's sideways motion on
+ticks 132 to 195. This is "Pushed players" in [Piglin brutes](piglin-brutes.md).
 
 ## What the replay sets up itself
 

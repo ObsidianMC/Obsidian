@@ -25,9 +25,6 @@ to retreat. These parts are missing:
 - **A threat that leaves during a herd call.** A hoglin told to retreat drops its target first, which a plugin can
   handle. If that handler moves the threat to another level, the hoglin has dropped its target for nothing; it then
   neither flees nor spends the retreat draw.
-- **Entities at the same distance.** The brain's senses list living entities nearest first. At the same distance vanilla
-  keeps the order the entities joined their section in. Obsidian lists them by entity ID within a section
-  (`NearestLivingEntitiesSensor`), so a hoglin can pick another of two equally near ones.
 - **Silent hoglins.** Vanilla draws the pitch of an attack, activity or zombification sound from the mob's random even
   when the mob is silent. Obsidian's silent mob draws nothing (`Mob.PlayMobSound`), so its later random choices differ.
 
@@ -63,15 +60,6 @@ a number added to their own damage, worked out from the main hand alone (`Mob.Ge
   of the item, so the replay doesn't cover how that use reaches the hoglin.
 - **Player damage cooldown.** Vanilla counts it from 20 and lets a hit through at 10. Obsidian counts only those first
   10 ticks, so the last 10 aren't compared.
-- **Ordinary piglins.** Obsidian's piglin still runs on goals and spawns with its own draws and gear. The replay leaves
-  out its spawn draws and gear, its age and size at the spawn, and on every tick its loot pickup, follow range, attack
-  damage and navigation speed. It then gives the piglin its captured age and gear, moves its random and the level's to
-  where vanilla's spawn left them, and takes the level draw vanilla's piglin makes for its hunting cooldown when a hoglin
-  hurts it. It prints each of these steps. The piglin's position, motion, health, hurt state, sounds, other draws and,
-  after the spawn, its equipment (item, count and drop chance) are compared.
-- **Navigation speed.** Vanilla's navigation has a speed of 0 until its first path. Obsidian's starts at 1 for the
-  zombie, as for most mobs. The replay leaves it out for the zombie while it has no path. The hoglin's and the zoglin's
-  start at 0.
 - **The discarded hoglin's last move.** Vanilla finishes the tick of a hoglin that turned into a zoglin, so the discarded
   hoglin moves once more. No player sees it. Obsidian ends a mob's tick once it has left the level (`Mob.CanGoOnIn`). The
   replay leaves out that hoglin's position and motion while Obsidian's stays where the zoglin was born.

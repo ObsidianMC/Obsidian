@@ -271,29 +271,6 @@ public sealed partial class HoglinBrainReplay
             }
         }
 
-        private void DropUnusedNavigationSpeeds(JsonObject expected, JsonObject actual)
-        {
-            var recorded = expected["actors"]!.AsArray();
-            var count = Math.Min(recorded.Count, this.actors.Count);
-            for (var index = 0; index < count; index++)
-            {
-                DropUnusedNavigationSpeed(recorded[index]!, actual["actors"]![index]!, this.actors[index].Mob);
-            }
-        }
-
-        private static void DropUnusedNavigationSpeed(JsonNode expected, JsonNode actual, Mob mob)
-        {
-            var isUnused = mob is Zombie
-                && mob.NavigationBackend.CurrentPath is null
-                && expected["navigationSpeed"]!.GetValue<double>() == 0
-                && mob.NavigationBackend.Speed == 1;
-            if (!isUnused)
-                return;
-
-            Remove(expected, ["navigationSpeed"]);
-            Remove(actual, ["navigationSpeed"]);
-        }
-
         // Leaves out the discarded hoglin's position and motion while vanilla's stays where one more move took it and
         // Obsidian's where its zoglin was born.
         private void DropDiscardedLastMove(JsonObject expected, JsonObject actual)

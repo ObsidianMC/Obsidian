@@ -40,14 +40,22 @@ public sealed partial class PiglinBrainReplay
                 this.levelRandom.Draws.Count);
             var expectedState = ReadNode(spec, "spawnState")!.AsObject();
             var actualState = ObserveState(mob);
-            if (this.name == "piglin_target_priority" && mob is WitherSkeleton)
+            if (mob is WitherSkeleton && InertSkeletons.Any(skeleton => skeleton.Case == this.name))
                 DropIdleNavigationSpeed(expectedState, actualState);
+
+            var isRoundedZoglin = this.name == ZoglinCase && mob is Zoglin;
+            if (isRoundedZoglin)
+                DropRoundedFollowRange(expectedState, actualState);
 
             this.Report.Compare(0, $"{field}.spawnState", expectedState, actualState);
             this.Report.Compare(0, $"{field}.spawnBrain", ReadNode(spec, "spawnBrain"), ObserveBrain(mob));
             var savedState = ObserveSpawnNbt(saved);
-            this.DropDefaultAttributes(ReadNode(spec, "spawnNbt")!.AsObject(), savedState, mob);
-            this.Report.Compare(0, $"{field}.spawnNbt", ReadNode(spec, "spawnNbt"), savedState);
+            var expectedSave = ReadNode(spec, "spawnNbt")!.AsObject();
+            this.DropDefaultAttributes(expectedSave, savedState, mob);
+            if (isRoundedZoglin)
+                DropRoundedFollowRangeAttribute(expectedSave, savedState);
+
+            this.Report.Compare(0, $"{field}.spawnNbt", expectedSave, savedState);
             this.Report.Compare(0, $"{field}.savedSpawnBrain", ReadNode(spec, "savedSpawnBrain"), PlainNbt(brain));
             var expectedBrain = ParseBrain(spec.GetProperty("spawnBrainNbt").GetString()!);
             this.Report.Compare(0, $"{field}.spawnBrainNbt", TypedNbt(expectedBrain), TypedNbt(brain));

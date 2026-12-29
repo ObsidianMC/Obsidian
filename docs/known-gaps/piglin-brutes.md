@@ -9,21 +9,13 @@ the choice of target with its melee, two chases through doors, retaliation with 
 
 ## What differs from vanilla
 
-- **Telling piglins.** A brute that's hit gets angry at its attacker and tells the brutes near it. Vanilla's brute tells
-  the adult piglins near it too, but Obsidian's piglins still run on goals and have no memory for it.
-- **Being told by piglins.** A piglin that's hit angers the brutes near it with vanilla's checks
-  (`PiglinBruteAi.AlertFromPiglin`), but it finds them by distance: every brute within 16 blocks. Vanilla's piglin tells
-  those its sensor last saw in the box its follow range reaches. An adult that is fleeing tells nobody in vanilla, and
-  Obsidian doesn't check that. No captured scenario covers this alert.
 - **Picking up weapons.** The brute takes a better axe, but `Mob.PickupEquipmentAsync` settles ties its own way. Between
   two of equal damage, vanilla prefers the one with more enchantments, then the less worn one, then the one with a
   custom name. Obsidian compares the wear only. It also looks for items within 1.5 blocks of the brute's position, where
   vanilla uses the brute's box grown by a block to each side.
 - **Follow range of zombies and wither skeletons.** Vanilla gives every spawned mob a small random follow range bonus,
   drawn from the level's random. Obsidian's zombies and wither skeletons get it from `FinalizeBareSpawn`, which the
-  replay calls, but not from an ordinary spawn (`FinalizeSpawn`). Vanilla's zombified piglin also gets the zombie's own
-  larger bonus as a permanent modifier. Obsidian's rounds it into the base value, and draws floats for its knockback
-  resistance and leader's health where vanilla draws doubles (`ZombifiedPiglin.HandleSpawnAttributes`).
+  replay calls, but not from an ordinary spawn (`FinalizeSpawn`).
 - **Fire.** Vanilla's piglins never path through fire and avoid the blocks beside it more than other mobs do
   (path costs of -1 and 16). The brute keeps the default costs.
 - **Despawning.** Every brute is persistent from its spawn. Vanilla's may despawn far from players unless something else
@@ -36,7 +28,8 @@ the choice of target with its melee, two chases through doors, retaliation with 
   gap after the swap: a plugin that removes the zombified piglin once it has joined the level, but before its spawn is
   sent, can have its removal reach players first.
 - **Other mobs.** Two things vanilla does for every mob, Obsidian does for some only. A stronger hit during the damage
-  cooldown is neither heard nor animated for the brute, even when it kills (`Mob.ShowsFullHitsOnly`). Whether a death is
+  cooldown is neither heard nor animated for the brute, the piglin and the zombies, even when it kills
+  (`Mob.ShowsFullHitsOnly`). Whether a death is
   heard is settled just before the hit's health write, so a plugin that writes the brute's health from another thread
   between the two can make a silent death heard, or a heard one silent. A conversion hands
   over hurt time, effects and the rest above for the brute and the [hoglin](hoglins.md) (`Mob.Zombification`).
@@ -63,8 +56,8 @@ the choice of target with its melee, two chases through doors, retaliation with 
 - **Death order.** Vanilla plays a mob's death sound, then sends the death event. Obsidian sends the event first
   (`Mob.DieAsync`), so the replay takes the two in either order.
 - **Navigation speed.** Vanilla's navigation has a speed of 0 until its first path. Obsidian's starts at 1 for every mob
-  but the brute, hoglin, zoglin and allay. The replay leaves it out for the zombie and wither skeleton while they have
-  no path.
+  but the piglin, brute, hoglin, zoglin, allay and the zombies. The replay leaves it out for the wither skeleton while
+  it has no path.
 - **Saved equipment.** Vanilla saves a mob's equipment as `equipment` and `drop_chances`. Obsidian saves both in
   `ObsidianEquipment`, a format of its own (`Mob.Persistence.cs`). The replay compares the item, count and drop chance
   in each slot, but not an item's components, which Obsidian saves as bytes.
