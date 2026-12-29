@@ -90,6 +90,11 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
 - **Gold and a plugin's player.** While a piglin takes gold from a player it reads that player's level, game mode and
   inventory. A plugin's own `IPlayer` that hits the piglin from inside one of those reads does so in the middle of the
   hand-over.
+- **Gold taken as admiring runs out.** A player's hand-over runs on that player's connection, not on the piglin's
+  tick, and a mob's memories aren't locked. If the piglin's tick is clearing the admiring memory, at the end of its
+  time, in the instant a new hand-over writes it, the new memory can lose its time and the piglin admires that ingot
+  until it's hit. The same holds for any memory a hit or an interaction writes on any mob with a brain. Vanilla does
+  all of it on the level's thread.
 - **A plugin's tighter reach.** A plugin that sends a piglin, or any mob, to a block and then asks again with a smaller
   reach gets a new search. If the new route has the same nodes, the mob keeps the old one, as vanilla's `moveTo` does,
   and with it the old route's answer to whether it reaches the target.
