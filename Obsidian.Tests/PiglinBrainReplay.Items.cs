@@ -19,6 +19,7 @@ using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.Registries;
+using Obsidian.Tests.Fakes;
 using Obsidian.WorldData;
 using Xunit;
 using Xunit.Sdk;
@@ -295,7 +296,21 @@ public sealed partial class PiglinBrainReplay
                 birth["phase"] = phase;
                 birth["source"] = source?.EntityId;
                 this.itemBirths.Add(birth);
+
+                if (this.HuntTrace && phase == "action")
+                    this.CheckAddedMotion(item);
             }
+        }
+
+        // The client is told of a block's drop with the motion it's born with, which the capture has.
+        private void CheckAddedMotion(ItemEntity item)
+        {
+            var added = Assert.IsType<TestClient>(this.Player.Client).SentPackets
+                .SelectMany(IEnumerable<IClientboundPacket> (packet) => packet is BundledPacket bundle ? bundle.Packets : [packet])
+                .OfType<AddEntityPacket>()
+                .Single(packet => packet.EntityId == item.EntityId);
+
+            Assert.Equal(new Velocity(item.Motion.X, item.Motion.Y, item.Motion.Z), added.Velocity);
         }
 
         // Places are never given back, so a reloaded piglin joins behind everything already in the level.
