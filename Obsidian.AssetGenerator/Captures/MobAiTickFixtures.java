@@ -15,6 +15,7 @@ import net.minecraft.world.entity.ai.behavior.DoNothing;
 import net.minecraft.world.entity.ai.behavior.GateBehavior;
 import net.minecraft.world.entity.ai.behavior.LongJumpToPreferredBlock;
 import net.minecraft.world.entity.ai.behavior.LongJumpToRandomPos;
+import net.minecraft.world.entity.ai.behavior.SetEntityLookTargetSometimes;
 import net.minecraft.world.entity.ai.behavior.ShufflingList;
 import net.minecraft.world.entity.ai.behavior.TransportItemsBetweenContainers;
 import net.minecraft.world.entity.ai.behavior.declarative.BehaviorBuilder;
@@ -139,6 +140,12 @@ public final class MobAiTickFixtures {
         }
     }
 
+    public static RandomSource captureDanceRandom(long gameTime, LivingEntity body) {
+        var capture = PIGLIN_BIRTH_CAPTURE.get();
+        return capture == null ? RandomSource.createThreadLocalInstance(gameTime)
+            : capture.danceRandom(gameTime, body);
+    }
+
     public static void main(String[] args) throws Exception {
         var fixture = Path.of(args[0]);
         var root = JsonParser.parseString(Files.readString(fixture)).getAsJsonObject();
@@ -206,17 +213,21 @@ public final class MobAiTickFixtures {
 
         var output = new java.io.StringWriter();
         var gson = new GsonBuilder().serializeNulls().create();
+        var indentedLevels = root.has("indentedLevels") ? root.get("indentedLevels").getAsInt() : Integer.MAX_VALUE;
         try (var writer = gson.newJsonWriter(output)) {
             writer.setIndent("  ");
-            writeFixtureValue(writer, gson, root);
+            writeFixtureValue(writer, gson, root, indentedLevels);
         }
         return output.toString();
     }
 
-    // Keep the rows readable while avoiding several lines per vector, draw pair, or short memory value.
+    // Keep the rows readable while avoiding several lines per vector, draw pair, or short memory value. A fixture
+    // with indentedLevels writes everything nested deeper than that on one line.
     private static void writeFixtureValue(com.google.gson.stream.JsonWriter writer, com.google.gson.Gson gson,
-        com.google.gson.JsonElement value) throws java.io.IOException {
-        if (value.isJsonArray()) {
+        com.google.gson.JsonElement value, int indentedLevels) throws java.io.IOException {
+        if (indentedLevels == 0) {
+            writer.jsonValue(gson.toJson(value));
+        } else if (value.isJsonArray()) {
             var array = value.getAsJsonArray();
             if (array.size() <= 8) {
                 var shortValue = gson.toJson(array);
@@ -227,7 +238,7 @@ public final class MobAiTickFixtures {
             }
             writer.beginArray();
             for (var child : array) {
-                writeFixtureValue(writer, gson, child);
+                writeFixtureValue(writer, gson, child, indentedLevels - 1);
             }
             writer.endArray();
         } else if (value.isJsonObject()) {
@@ -242,7 +253,7 @@ public final class MobAiTickFixtures {
             writer.beginObject();
             for (var entry : object.entrySet()) {
                 writer.name(entry.getKey());
-                writeFixtureValue(writer, gson, entry.getValue());
+                writeFixtureValue(writer, gson, entry.getValue(), indentedLevels - 1);
             }
             writer.endObject();
         } else {
@@ -1380,7 +1391,7 @@ public final class MobAiTickFixtures {
                 setArenaBiome(level, Identifier.parse(input.get("arenaBiome").getAsString()));
             }
             settleLight(level);
-            var start = root.get("startGameTime").getAsLong();
+            var start = (input.has("startGameTime") ? input : root).get("startGameTime").getAsLong();
             var spawnTime = input.has("spawnGameTime") ? input.get("spawnGameTime").getAsLong() : start;
             setTime(level, spawnTime);
             var counter = (java.util.concurrent.atomic.AtomicInteger)staticField(ServerLevel.class, "ENTITY_COUNTER");
@@ -3312,6 +3323,7 @@ public final class MobAiTickFixtures {
             // The weapon and item cases tick the level's own entity list, so arrows and loose items move too.
             private final boolean nativeTicks;
             private final ItemTrace itemTrace;
+            private final HuntTrace huntTrace;
 
             PiglinCapture(ServerLevel level, JsonObject input) {
                 super(level, input);
@@ -3341,6 +3353,11 @@ public final class MobAiTickFixtures {
                         throw new IllegalStateException("Run the piglin item capture with -PiglinItems");
                     }
                     birthSeeds.put(EntityTypes.ITEM, input.get("itemSeed").getAsLong());
+                }
+
+                huntTrace = input.has("huntTrace") && input.get("huntTrace").getAsBoolean() ? new HuntTrace() : null;
+                if (huntTrace != null && itemTrace == null) {
+                    throw new IllegalArgumentException("A hunt case also needs itemTrace, for the loot it drops");
                 }
             }
 
@@ -3387,6 +3404,9 @@ public final class MobAiTickFixtures {
                 }
                 if (mob instanceof AbstractPiglin piglin && spec.has("immune")) {
                     piglin.setImmuneToZombification(spec.get("immune").getAsBoolean());
+                }
+                if (huntTrace != null && mob instanceof Hoglin hoglin && spec.has("immune")) {
+                    hoglin.setImmuneToZombification(spec.get("immune").getAsBoolean());
                 }
             }
 
@@ -3439,6 +3459,9 @@ public final class MobAiTickFixtures {
                 if (itemTrace != null) {
                     itemTrace.seedBarter();
                 }
+                if (huntTrace != null) {
+                    huntTrace.seedLoot();
+                }
                 level.getGameRules().set(GameRules.UNIVERSAL_ANGER, input.get("universalAnger").getAsBoolean(), server);
                 level.getGameRules().set(GameRules.FORGIVE_DEAD_PLAYERS, input.get("forgiveDeadPlayers").getAsBoolean(),
                     server);
@@ -3464,6 +3487,9 @@ public final class MobAiTickFixtures {
                     doorRegistry = level.getChunkAt(door).getListenerRegistry(SectionPos.blockToSectionCoord(door.getY()));
                     doorRegistry.register(this);
                 }
+                if (huntTrace != null) {
+                    huntTrace.start();
+                }
                 input.add("beforeFirstTick", combatMemories());
             }
 
@@ -3477,6 +3503,9 @@ public final class MobAiTickFixtures {
                 if (!previousVisibility.isEmpty()) {
                     var manager = (PersistentEntitySectionManager<?>)get(level, "entityManager");
                     previousVisibility.forEach(manager::updateChunkStatus);
+                }
+                if (huntTrace != null) {
+                    huntTrace.requireSeededLoot();
                 }
                 if (itemTrace != null) {
                     server.getRandomSequences().clear();
@@ -3502,6 +3531,9 @@ public final class MobAiTickFixtures {
                 if (itemTrace != null) {
                     itemTrace.beginTick();
                 }
+                if (huntTrace != null) {
+                    huntTrace.beginTick();
+                }
             }
 
             @Override
@@ -3517,7 +3549,10 @@ public final class MobAiTickFixtures {
                     if (itemTrace.act(action)) {
                         return true;
                     }
-                    var applied = applyAction(mob, actors, players, action);
+                    var applied = huntTrace != null && huntTrace.act(mob, actors, players, action);
+                    if (!applied) {
+                        applied = applyAction(mob, actors, players, action);
+                    }
                     itemTrace.findBirths("action", null);
                     return applied;
                 } finally {
@@ -3538,7 +3573,8 @@ public final class MobAiTickFixtures {
                         mob.setItemInHand(InteractionHand.MAIN_HAND, stowedWeapon);
                         stowedWeapon = ItemStack.EMPTY;
                     }
-                    case "piglin_cannot_hunt" -> set(mob, "cannotHunt", action.get("value").getAsBoolean());
+                    case "piglin_cannot_hunt" -> set(recipient(mob, actors, action), "cannotHunt",
+                        action.get("value").getAsBoolean());
                     case "piglin_exposure" -> ((AbstractPiglin)recipient(mob, actors, action))
                         .setTimeInOverworld(action.get("value").getAsInt());
                     case "piglin_immunity" -> ((AbstractPiglin)recipient(mob, actors, action))
@@ -3638,6 +3674,9 @@ public final class MobAiTickFixtures {
                 if (itemTrace != null && itemTrace.acted) {
                     itemTrace.afterActions = itemTrace.carried();
                 }
+                if (huntTrace != null) {
+                    huntTrace.beforeMobTicks(before);
+                }
                 super.tick(order, levelRandom);
             }
 
@@ -3660,8 +3699,22 @@ public final class MobAiTickFixtures {
                         if (entity.isRemoved()) {
                             return;
                         }
+
+                        // As ServerLevel.tick does, leave a rider to the tick of what it rides.
+                        var vehicle = entity.getVehicle();
+                        if (vehicle != null) {
+                            if (!vehicle.isRemoved() && vehicle.hasPassenger(entity)) {
+                                return;
+                            }
+                            entity.stopRiding();
+                        }
+
                         nativeTickOrder.add(entity.getId());
-                        level.tickNonPassenger(entity);
+                        if (huntTrace != null) {
+                            huntTrace.tickWithRiders(entity);
+                        } else {
+                            level.tickNonPassenger(entity);
+                        }
                         if (entity instanceof Mob mob && order.contains(mob)) {
                             findBirths(mob);
                             afterActor.accept(mob);
@@ -3670,6 +3723,11 @@ public final class MobAiTickFixtures {
                 } finally {
                     PIGLIN_BIRTH_CAPTURE.remove();
                 }
+            }
+
+            RandomSource danceRandom(long gameTime, LivingEntity body) {
+                return huntTrace == null ? RandomSource.createThreadLocalInstance(gameTime)
+                    : huntTrace.danceRandom(gameTime, body);
             }
 
             RandomSource birthRandom(EntityType<?> type) {
@@ -3745,6 +3803,9 @@ public final class MobAiTickFixtures {
                     if (weaponTrace.equals("spear")) {
                         recordSpearContacts((Piglin)mob);
                     }
+                }
+                if (huntTrace != null) {
+                    huntTrace.addStep(step);
                 }
                 steps.add(step);
             }
@@ -3881,6 +3942,10 @@ public final class MobAiTickFixtures {
                     "DATA_IS_CHARGING_CROSSBOW");
 
             @SuppressWarnings("unchecked")
+            private static final net.minecraft.network.syncher.EntityDataAccessor<Boolean> IS_DANCING =
+                (net.minecraft.network.syncher.EntityDataAccessor<Boolean>)staticField(Piglin.class, "DATA_IS_DANCING");
+
+            @SuppressWarnings("unchecked")
             private static final net.minecraft.network.syncher.EntityDataAccessor<Boolean> ARROW_IN_GROUND =
                 (net.minecraft.network.syncher.EntityDataAccessor<Boolean>)staticField(AbstractArrow.class, "IN_GROUND");
 
@@ -3979,7 +4044,11 @@ public final class MobAiTickFixtures {
                 for (var actor : actors) {
                     var body = actor.mob();
                     var state = observeState(body, actor.identity());
-                    state.add("brain", observeBrain(body.getBrain()));
+                    state.add("brain", huntTrace != null && body instanceof Hoglin
+                        ? HoglinCapture.observeBrain(body) : observeBrain(body.getBrain()));
+                    if (huntTrace != null && body instanceof Hoglin hoglin) {
+                        state.add("hoglin", HuntTrace.observeHoglin(hoglin));
+                    }
                     state.add("control", observeControl(body, players.getFirst()));
                     addRandom(state, actor.random());
                     var gates = new JsonArray();
@@ -4016,6 +4085,9 @@ public final class MobAiTickFixtures {
                 if (itemTrace != null) {
                     row.add("nativeTickOrder", nativeTickOrder);
                     itemTrace.observeTick(row);
+                }
+                if (huntTrace != null) {
+                    huntTrace.observeTick(row);
                 }
                 if (weaponTrace.equals("crossbow")) {
                     var projectileStates = new JsonArray();
@@ -4130,6 +4202,22 @@ public final class MobAiTickFixtures {
                 if (itemTrace != null && itemTrace.packets != null) {
                     itemTrace.observePacket(packet);
                 }
+                if (huntTrace != null && huntTrace.packets != null) {
+                    huntTrace.observePacket(packet);
+                }
+            }
+
+            // Vanilla makes a table's sequence from the world seed and the table's name. A case declares that seed.
+            private static LoggedXoroshiro seedSequence(Identifier name, long worldSeed) {
+                var sequences = server.getRandomSequences();
+                sequences.reset(name, worldSeed);
+
+                var sequence = ((Map<?, ?>)get(sequences, "sequences")).get(name);
+                var source = get(sequence, "source");
+                var generator = get(source, "randomNumberGenerator");
+                var logged = new LoggedXoroshiro((long)get(generator, "seedLo"), (long)get(generator, "seedHi"));
+                set(source, "randomNumberGenerator", logged);
+                return logged;
             }
 
             /**
@@ -4153,17 +4241,9 @@ public final class MobAiTickFixtures {
                 private JsonArray packets;
                 private JsonObject savedItems;
 
-                // Vanilla makes the sequence from the world seed and the table's name. The case declares that seed.
                 private void seedBarter() {
                     var worldSeed = input.get("barterSeed").getAsLong();
-                    var sequences = server.getRandomSequences();
-                    sequences.reset(BARTER_SEQUENCE, worldSeed);
-
-                    var sequence = ((Map<?, ?>)get(sequences, "sequences")).get(BARTER_SEQUENCE);
-                    var source = get(sequence, "source");
-                    var generator = get(source, "randomNumberGenerator");
-                    barterRandom = new LoggedXoroshiro((long)get(generator, "seedLo"), (long)get(generator, "seedHi"));
-                    set(source, "randomNumberGenerator", barterRandom);
+                    barterRandom = seedSequence(BARTER_SEQUENCE, worldSeed);
 
                     var declared = new JsonObject();
                     declared.addProperty("sequence", BARTER_SEQUENCE.toString());
@@ -4338,6 +4418,398 @@ public final class MobAiTickFixtures {
                     row.add("carried", carried());
                     row.add("barterDraws", barterRandom.draws);
                     row.add("barterState", barterRandom.state());
+                }
+            }
+
+            /**
+             * What a hunt case adds to an item case: the celebration and its dance roll, riding with its two hidden
+             * random sources, the hoglins' own state, loot sequences, and players breaking and opening blocks.
+             */
+            private final class HuntTrace {
+                private static final int RIDE_GATE_OFFSET = 5;
+                private static final int SEEK_RIDE_PRIORITY = 14;
+                private static final int RIDE_LOOK_PRIORITY = 12;
+
+                // The packages whose closures and wrappers can hold a captured random.
+                private static final List<String> CAPTURED_PACKAGES = List.of(
+                    "net.minecraft.world.entity.ai.behavior.", "net.minecraft.world.entity.monster.piglin.",
+                    "com.mojang.datafixers.");
+
+                private record Rider(Piglin piglin, SetEntityLookTargetSometimes.Ticker ticker, TickRandom gate) {
+                }
+
+                private record DanceRoll(LivingEntity body, long gameTime, TickRandom random) {
+                }
+
+                private final Map<Identifier, LoggedXoroshiro> loot = new LinkedHashMap<>();
+                private final List<Rider> riders = new ArrayList<>();
+                private List<DanceRoll> danceRolls;
+                private JsonArray packets;
+                private JsonArray afterActions;
+                private JsonArray tickedRiders;
+                private JsonElement lastCombatMemories;
+                private JsonElement lastHunt;
+
+                private void seedLoot() {
+                    var worldSeed = input.get("lootSeed").getAsLong();
+                    var states = new JsonObject();
+                    for (var entry : input.getAsJsonArray("lootTables")) {
+                        var name = Identifier.parse(entry.getAsString());
+                        var sequence = seedSequence(name, worldSeed);
+                        loot.put(name, sequence);
+                        states.add(name.toString(), sequence.state());
+                    }
+                    input.add("lootSequences", states);
+                }
+
+                // A roll from a sequence the case didn't declare would depend on the capture server's own seed.
+                private void requireSeededLoot() {
+                    var used = new java.util.HashSet<Object>(
+                        ((Map<?, ?>)get(server.getRandomSequences(), "sequences")).keySet());
+                    used.removeAll(loot.keySet());
+                    used.remove(ItemTrace.BARTER_SEQUENCE);
+                    if (!used.isEmpty()) {
+                        throw new IllegalStateException("The case rolled undeclared loot sequences: " + used);
+                    }
+                }
+
+                // Both randoms are captured by the behaviours' own closures, so they are found by walking those.
+                private void start() {
+                    addRider(lead.mob(), input);
+                    var specs = input.has("actors") ? input.getAsJsonArray("actors") : new JsonArray();
+                    for (int index = 0; index < specs.size(); index++) {
+                        addRider(actors.get(index).mob(), specs.get(index).getAsJsonObject());
+                    }
+                }
+
+                private void addRider(Mob mob, JsonObject spec) {
+                    if (!(mob instanceof Piglin piglin)) {
+                        return;
+                    }
+
+                    var ticker = findCaptured(
+                        behaviors(piglin, SEEK_RIDE_PRIORITY, net.minecraft.world.entity.schedule.Activity.IDLE),
+                        SetEntityLookTargetSometimes.Ticker.class);
+                    var children = findCaptured(
+                        behaviors(piglin, RIDE_LOOK_PRIORITY, net.minecraft.world.entity.schedule.Activity.RIDE),
+                        ShufflingList.class);
+                    var gate = new TickRandom(spec.get("gateSeed").getAsLong() + RIDE_GATE_OFFSET);
+                    gate.gateActivity = "ride:" + RIDE_LOOK_PRIORITY;
+                    gate.gateChildren = children;
+                    gate.initialGateOrder = children.stream().toList();
+                    set(children, "random", gate);
+                    riders.add(new Rider(piglin, ticker, gate));
+                }
+
+                private static Object behaviors(Piglin piglin, int priority,
+                    net.minecraft.world.entity.schedule.Activity activity) {
+                    var priorities = (Map<?, ?>)get(piglin.getBrain(), "availableBehaviorsByPriority");
+                    return ((Map<?, ?>)priorities.get(priority)).get(activity);
+                }
+
+                private static <T> T findCaptured(Object root, Class<T> type) {
+                    var seen = java.util.Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>());
+                    var pending = new java.util.ArrayDeque<Object>();
+                    pending.add(root);
+                    while (!pending.isEmpty()) {
+                        var value = pending.poll();
+                        if (type.isInstance(value)) {
+                            return type.cast(value);
+                        }
+                        if (!seen.add(value)) {
+                            continue;
+                        }
+
+                        if (value instanceof java.util.Collection<?> collection) {
+                            pending.addAll(collection);
+                        } else if (CAPTURED_PACKAGES.stream().anyMatch(value.getClass().getName()::startsWith)) {
+                            addFields(value, pending);
+                        }
+                    }
+                    throw new IllegalStateException("No " + type.getSimpleName() + " below " + root);
+                }
+
+                private static void addFields(Object value, java.util.Queue<Object> pending) {
+                    for (Class<?> type = value.getClass(); type != Object.class; type = type.getSuperclass()) {
+                        for (var field : type.getDeclaredFields()) {
+                            if (java.lang.reflect.Modifier.isStatic(field.getModifiers())
+                                || field.getType().isPrimitive()) {
+                                continue;
+                            }
+                            try {
+                                field.setAccessible(true);
+                                var child = field.get(value);
+                                if (child != null) {
+                                    pending.add(child);
+                                }
+                            } catch (IllegalAccessException error) {
+                                throw new IllegalStateException(error);
+                            }
+                        }
+                    }
+                }
+
+                private void beginTick() {
+                    danceRolls = new ArrayList<>();
+                    packets = new JsonArray();
+                    afterActions = null;
+                    tickedRiders = new JsonArray();
+                    loot.values().forEach(sequence -> sequence.draws = new JsonArray());
+                    riders.forEach(rider -> rider.gate().draws = new JsonArray());
+                }
+
+                private RandomSource danceRandom(long gameTime, LivingEntity body) {
+                    // Vanilla's thread-local random is the same generator as TickRandom, seeded with the game time.
+                    var random = new TickRandom(gameTime);
+                    danceRolls.add(new DanceRoll(body, gameTime, random));
+                    return random;
+                }
+
+                private boolean act(Mob mob, List<Mob> actors, List<ServerPlayer> players, JsonObject action) {
+                    switch (action.get("kind").getAsString()) {
+                        case "piglin_hunt_cooldown" -> setHuntCooldown(recipient(mob, actors, action), action);
+                        case "piglin_ride_ticker" -> set(rider(recipient(mob, actors, action)).ticker(),
+                            "ticksUntilNextStart", action.get("value").getAsInt());
+                        case "hoglin_cannot_be_hunted" -> set(recipient(mob, actors, action), "cannotBeHunted",
+                            action.get("value").getAsBoolean());
+                        case "block_break" -> breakBlock(player(players, action), action);
+                        case "block_use" -> useBlock(player(players, action), action);
+                        case "container_close" -> player(players, action).doCloseContainer();
+                        default -> {
+                            return false;
+                        }
+                    }
+                    return true;
+                }
+
+                private static void setHuntCooldown(Mob mob, JsonObject action) {
+                    var ticks = action.get("ticks").getAsInt();
+                    if (ticks == 0) {
+                        mob.getBrain().eraseMemory(MemoryModuleType.HUNTED_RECENTLY);
+                    } else {
+                        mob.getBrain().setMemoryWithExpiry(MemoryModuleType.HUNTED_RECENTLY, true, ticks);
+                    }
+                }
+
+                private Rider rider(Mob mob) {
+                    return riders.stream()
+                        .filter(rider -> rider.piglin() == mob)
+                        .findFirst()
+                        .orElseThrow(() -> new IllegalArgumentException("Not a piglin: " + mob));
+                }
+
+                private void breakBlock(ServerPlayer player, JsonObject action) {
+                    var pos = corner(action.getAsJsonArray("position"));
+                    var result = blockResult("blockBreak", player, pos);
+                    result.addProperty("broken", player.gameMode.destroyBlock(pos));
+                    finishBlockResult(result, pos);
+                }
+
+                private void useBlock(ServerPlayer player, JsonObject action) {
+                    var pos = corner(action.getAsJsonArray("position"));
+                    var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
+                    var result = blockResult("blockUse", player, pos);
+                    var used = player.gameMode.useItemOn(
+                        player, level, player.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
+                    result.addProperty("consumed", used.consumesAction());
+                    result.addProperty("menuOpen", player.containerMenu != player.inventoryMenu);
+                    finishBlockResult(result, pos);
+                }
+
+                private JsonObject blockResult(String kind, ServerPlayer player, BlockPos pos) {
+                    var result = new JsonObject();
+                    result.addProperty("kind", kind);
+                    result.addProperty("player", player.getId());
+                    result.add("position", AllayCapture.blockPosition(pos));
+                    result.addProperty("stateBefore", level.getBlockState(pos).toString());
+                    return result;
+                }
+
+                private void finishBlockResult(JsonObject result, BlockPos pos) {
+                    result.addProperty("stateAfter", level.getBlockState(pos).toString());
+                    result.add("combatMemories", combatMemories());
+                    actionResults.add(result);
+                }
+
+                private void beforeMobTicks(JsonObject step) {
+                    if (itemTrace.acted) {
+                        afterActions = observeMobs();
+                    }
+                    step.add("hunt", huntMemories());
+                    lastCombatMemories = step.get("combatMemories");
+                    lastHunt = step.get("hunt");
+                    sendTrackedChanges();
+                }
+
+                // Vanilla sends entity changes at the start of a level tick, before the entities tick. The tick
+                // clears syncVelocity as it sends; that is undone, so the flag means what it does in other captures.
+                private void sendTrackedChanges() {
+                    var tracked = (Map<?, ?>)get(level.getChunkSource().chunkMap, "entityMap");
+                    for (var mob : mobs()) {
+                        var entry = tracked.get(mob.getId());
+                        if (entry == null) {
+                            continue;
+                        }
+                        var syncVelocity = mob.syncVelocity;
+                        ((net.minecraft.server.level.ServerEntity)get(entry, "serverEntity")).sendChanges();
+                        mob.syncVelocity = syncVelocity;
+                    }
+                }
+
+                private List<Mob> mobs() {
+                    var mobs = new ArrayList<Mob>();
+                    mobs.add(lead.mob());
+                    actors.forEach(actor -> mobs.add(actor.mob()));
+                    return mobs;
+                }
+
+                private void observePacket(net.minecraft.network.protocol.Packet<?> packet) {
+                    if (packet instanceof net.minecraft.network.protocol.game.ClientboundSetPassengersPacket riding) {
+                        var row = new JsonObject();
+                        row.addProperty("kind", "passengers");
+                        row.addProperty("vehicle", riding.getVehicle());
+                        var passengers = new JsonArray();
+                        for (var id : riding.getPassengers()) {
+                            passengers.add(id);
+                        }
+                        row.add("passengers", passengers);
+                        addPacket(row);
+                    } else if (packet instanceof
+                        net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket data) {
+                        observeDancing(data);
+                    }
+                }
+
+                private void observeDancing(net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket data) {
+                    if (!(level.getEntity(data.id()) instanceof Piglin)) {
+                        return;
+                    }
+                    for (var item : data.packedItems()) {
+                        if (item.id() == IS_DANCING.id()) {
+                            var row = new JsonObject();
+                            row.addProperty("kind", "dancing");
+                            row.addProperty("entity", data.id());
+                            row.addProperty("index", item.id());
+                            row.addProperty("value", (Boolean)item.value());
+                            addPacket(row);
+                        }
+                    }
+                }
+
+                private void addPacket(JsonObject row) {
+                    packets.add(row);
+                    listener.order.add(row.get("kind").getAsString());
+                }
+
+                // Riders tick inside the tick of what they ride. The tick order lists them right after it.
+                private void tickWithRiders(Entity entity) {
+                    var before = new LinkedHashMap<Entity, Integer>();
+                    entity.getIndirectPassengers().forEach(rider -> before.put(rider, rider.tickCount));
+                    level.tickNonPassenger(entity);
+
+                    tickedRiders = new JsonArray();
+                    before.forEach((rider, ticks) -> {
+                        if (rider.tickCount != ticks) {
+                            nativeTickOrder.add(rider.getId());
+                            tickedRiders.add(rider.getId());
+                        }
+                    });
+                }
+
+                // Hunts have many mobs, so a step leaves out what the frame or an earlier step already shows: the
+                // gates, and memories that are the same as after the step before it.
+                private void addStep(JsonObject step) {
+                    step.getAsJsonObject("leadStream").remove("gates");
+                    for (var stream : step.getAsJsonArray("actorStreams")) {
+                        stream.getAsJsonObject().remove("gates");
+                    }
+                    step.add("riders", tickedRiders);
+
+                    var hunt = huntMemories();
+                    var combat = step.get("combatMemories");
+                    step.add("hunt", hunt.equals(lastHunt) ? JsonNull.INSTANCE : hunt);
+                    step.add("combatMemories", combat.equals(lastCombatMemories) ? JsonNull.INSTANCE : combat);
+                    lastHunt = hunt;
+                    lastCombatMemories = combat;
+                }
+
+                private JsonArray huntMemories() {
+                    var rows = new JsonArray();
+                    for (var mob : mobs()) {
+                        var memories = new JsonObject();
+                        var brain = mob.getBrain();
+                        memories.addProperty("id", mob.getId());
+                        memories.add("vehicle", id(mob.getVehicle()));
+                        if (mob instanceof Piglin) {
+                            memory(memories, brain, MemoryModuleType.CELEBRATE_LOCATION, AllayCapture::blockPosition);
+                            memory(memories, brain, MemoryModuleType.DANCING, BrainMobTicks::value);
+                            memory(memories, brain, MemoryModuleType.RIDE_TARGET, BrainMobTicks::value);
+                        } else if (mob instanceof Hoglin) {
+                            memory(memories, brain, MemoryModuleType.ATTACK_TARGET, BrainMobTicks::value);
+                            memory(memories, brain, MemoryModuleType.AVOID_TARGET, BrainMobTicks::value);
+                        }
+                        rows.add(memories);
+                    }
+                    return rows;
+                }
+
+                private static JsonElement id(Entity entity) {
+                    return entity == null ? JsonNull.INSTANCE : new com.google.gson.JsonPrimitive(entity.getId());
+                }
+
+                private JsonArray observeMobs() {
+                    var rows = new JsonArray();
+                    for (var mob : mobs()) {
+                        var row = new JsonObject();
+                        row.addProperty("id", mob.getId());
+                        row.add("vehicle", id(mob.getVehicle()));
+                        var passengers = new JsonArray();
+                        mob.getPassengers().forEach(passenger -> passengers.add(passenger.getId()));
+                        row.add("passengers", passengers);
+                        row.addProperty("boardingCooldown", (Number)get(mob, "boardingCooldown"));
+                        if (mob instanceof Piglin piglin) {
+                            var rider = rider(piglin);
+                            row.addProperty("dancing", piglin.isDancing());
+                            row.addProperty("rideTicker", (Number)get(rider.ticker(), "ticksUntilNextStart"));
+                            row.add("rideGate", observeGate(rider.gate()));
+                        }
+                        rows.add(row);
+                    }
+                    return rows;
+                }
+
+                private static JsonObject observeHoglin(Hoglin hoglin) {
+                    var row = new JsonObject();
+                    row.addProperty("attackKnockback", hoglin.getAttributeValue(Attributes.ATTACK_KNOCKBACK));
+                    row.addProperty("knockbackResistance", hoglin.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE));
+                    row.addProperty("lastHurt", (Number)get(hoglin, "lastHurt"));
+                    row.addProperty("deathTime", hoglin.deathTime);
+                    HoglinCapture.addSpeciesState(row, hoglin);
+                    return row;
+                }
+
+                private void observeTick(JsonObject row) {
+                    var rolls = new JsonArray();
+                    for (var roll : danceRolls) {
+                        var rolled = new JsonObject();
+                        rolled.addProperty("piglin", roll.body().getId());
+                        rolled.addProperty("gameTime", roll.gameTime());
+                        rolled.add("draws", roll.random().draws);
+                        rolls.add(rolled);
+                    }
+                    row.add("danceRolls", rolls);
+                    row.add("huntPackets", packets);
+                    row.add("huntAfterActions", afterActions == null ? JsonNull.INSTANCE : afterActions);
+                    row.add("huntMobs", observeMobs());
+
+                    var draws = new JsonObject();
+                    var states = new JsonObject();
+                    loot.forEach((name, sequence) -> {
+                        draws.add(name.toString(), sequence.draws);
+                        states.add(name.toString(), sequence.state());
+                    });
+                    row.add("lootDraws", draws);
+                    row.add("lootStates", states);
                 }
             }
         }
@@ -4975,21 +5447,25 @@ public final class MobAiTickFixtures {
                 row.addProperty("syncVelocity", mob.syncVelocity);
                 row.addProperty("lastHurt", (Number)get(mob, "lastHurt"));
                 if (mob instanceof Hoglin hoglin) {
-                    row.addProperty("age", hoglin.getAge());
-                    row.addProperty("forcedAge", (Number)get(hoglin, "forcedAge"));
-                    row.addProperty("ageLocked", hoglin.isAgeLocked());
-                    row.addProperty("love", hoglin.getInLoveTime());
-                    var cause = hoglin.getLoveCause();
-                    row.add("loveCause", cause == null ? JsonNull.INSTANCE : BrainMobTicks.value(cause));
-                    row.addProperty("attackAnimation", hoglin.getAttackAnimationRemainingTicks());
-                    row.addProperty("immune", hoglin.getEntityData().get(IMMUNE));
-                    row.addProperty("exposure", (Number)get(hoglin, "timeInOverworld"));
-                    row.addProperty("cannotBeHunted", (Boolean)get(hoglin, "cannotBeHunted"));
-                    row.addProperty("canBeHunted", hoglin.canBeHunted());
+                    addSpeciesState(row, hoglin);
                 } else if (mob instanceof Zoglin zoglin) {
                     row.addProperty("attackAnimation", zoglin.getAttackAnimationRemainingTicks());
                 }
                 return row;
+            }
+
+            private static void addSpeciesState(JsonObject row, Hoglin hoglin) {
+                row.addProperty("age", hoglin.getAge());
+                row.addProperty("forcedAge", (Number)get(hoglin, "forcedAge"));
+                row.addProperty("ageLocked", hoglin.isAgeLocked());
+                row.addProperty("love", hoglin.getInLoveTime());
+                var cause = hoglin.getLoveCause();
+                row.add("loveCause", cause == null ? JsonNull.INSTANCE : BrainMobTicks.value(cause));
+                row.addProperty("attackAnimation", hoglin.getAttackAnimationRemainingTicks());
+                row.addProperty("immune", hoglin.getEntityData().get(IMMUNE));
+                row.addProperty("exposure", (Number)get(hoglin, "timeInOverworld"));
+                row.addProperty("cannotBeHunted", (Boolean)get(hoglin, "cannotBeHunted"));
+                row.addProperty("canBeHunted", hoglin.canBeHunted());
             }
 
             private static JsonObject observeBrain(Mob mob) {
