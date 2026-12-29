@@ -103,7 +103,20 @@ public sealed partial class Hoglin : FarmAnimal
     {
         // Vanilla's PathNavigation has no speed until its first path.
         NavigationBackend.Speed = 0;
-        Brain = HoglinAi.CreateBrain(this);
+        var brain = HoglinAi.CreateBrain(this);
+        Brain = brain;
+        brainMemories = HappyGhastAi.Memories(brain);
+    }
+
+    // The memories vanilla's brain has, which plugin keys and the attack target, the target path's own, aren't among.
+    private IReadOnlyList<MemoryKey> brainMemories = [];
+
+    // Vanilla's LivingEntity.remove clears the brain's memories.
+    public override async ValueTask RemoveAsync()
+    {
+        await base.RemoveAsync();
+        foreach (var key in brainMemories)
+            MemoryStore.Erase(key);
     }
 
     private protected override void OnTickStarted() =>
