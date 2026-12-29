@@ -13,13 +13,14 @@ internal static class EntityNbt
 {
     /// <summary>
     /// Saves <paramref name="entity"/> with its <c>id</c>, or returns <c>null</c> for entities that aren't saved: players
-    /// (they have their own files), types Obsidian can't restore, and transient text displays.
+    /// (they have their own files), types Obsidian can't restore, transient text displays, and an item entity marked
+    /// removed, whose stack may already be saved with whoever took it.
     /// </summary>
     public static NbtCompound? Save(Entity entity)
     {
         if (entity.Type is EntityType type && !IsSaved(type)
             || entity is Mob { HasAi: true } mob && (!mob.Alive && mob is not EnderDragon || mob.IsRemoved)
-            || entity is TextDisplay { Transient: true })
+            || entity is TextDisplay { Transient: true } or ItemEntity { Removed: true })
         {
             return null;
         }
