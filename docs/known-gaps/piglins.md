@@ -45,8 +45,6 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
   other blocks, a double chest, opening a chest boat or chest minecart, and breaking one or a hopper minecart by hand.
 - **A chest boat's rider.** Vanilla opens the chest, and angers piglins, when a player riding the boat presses the
   inventory key. Obsidian opens nothing then (`PlayerCommandPacket`).
-- **Corpses.** In vanilla every dead mob still falls, slides and keeps its target and path until it's removed. Here only
-  the hoglin's corpse moves (`Mob.MovesWhenDead`), and other mobs stop where they died and drop both.
 - **When clients see a dance.** The dancing flag goes out in the next level tick, as in vanilla. Vanilla sends every
   other changed flag then too, and Obsidian sends those at once.
 - **Crossbow.** For a plain crossbow the charge, the wait, the shot and backing away follow vanilla, and the captures
@@ -206,6 +204,11 @@ adult from tick 5 and of the discarded baby (actor 2010) from tick 9. From tick 
 Obsidian's has no path, it also leaves out the baby's `navigationPath` and `control.navigation.nodes`, `next`,
 `reached`, `done` and `target`. The path in the baby's memories is still compared. This is "The discarded brute's
 last move" in [Piglin brutes](piglin-brutes.md).
+
+A hoglin the hunt killed keeps its path in vanilla too once it's removed. For the hoglin of `piglin_hunt_celebrate` (from
+tick 66) and `piglin_hunt_dance` (from tick 94) the replay leaves out `navigationPath` and `control.navigation`, while it's
+removed and Obsidian's has no path. Before that the dying hoglin's movement, target and path are compared. The path in
+its memories is always compared.
 
 ### Player cooldown tail
 

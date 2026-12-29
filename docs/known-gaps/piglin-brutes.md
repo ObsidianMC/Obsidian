@@ -18,8 +18,8 @@ the choice of target with its melee, two chases through doors, retaliation with 
   replay calls, but not from an ordinary spawn (`FinalizeSpawn`).
 - **Fire.** Vanilla's piglins never path through fire and avoid the blocks beside it more than other mobs do
   (path costs of -1 and 16). The brute keeps the default costs.
-- **Despawning.** Every brute is persistent from its spawn. Vanilla's may despawn far from players unless something else
-  made it persistent.
+- **Despawning.** No brute ever despawns (`PiglinBrute.CanDespawn`), though its spawn doesn't make it persistent. Vanilla's
+  may despawn far from players unless something else made it persistent.
 - **Zombification.** The zombified piglin takes over the brute's place, motion, name, equipment, hurt time, effects,
   silence, lack of gravity, portal cooldown and team, but not its riders, vehicle or leash, nor its fire, fall distance,
   entity tags or custom data, which vanilla hands over too. The effects are copied and the brute's
