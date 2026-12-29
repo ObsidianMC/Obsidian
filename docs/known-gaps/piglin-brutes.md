@@ -28,11 +28,12 @@ the choice of target with its melee, two chases through doors, retaliation with 
   (path costs of -1 and 16). The brute keeps the default costs.
 - **Despawning.** Every brute is persistent from its spawn. Vanilla's may despawn far from players unless something else
   made it persistent.
-- **Zombification.** The zombified piglin takes over the brute's place, motion, name, equipment, hurt time and effects,
-  but not its riders, vehicle, leash, fire, fall distance, silence, entity tags or team, which vanilla hands over too.
-- **Other mobs.** Two things vanilla does for every mob, Obsidian does for some only: a stronger hit during the damage
-  cooldown plays no second hurt sound for the brute (`Mob.PlaysFollowUpHurtSound`), and a conversion hands over hurt
-  time and effects for the brute and the [hoglin](hoglins.md) (`handsOver` of `Mob.ConvertToAsync`).
+- **Zombification.** The zombified piglin takes over the brute's place, motion, name, equipment, hurt time, effects,
+  silence, lack of gravity, portal cooldown and team, but not its riders, vehicle or leash, nor its fire, fall distance,
+  entity tags or custom data, which vanilla hands over too.
+- **Other mobs.** Two things vanilla does for every mob, Obsidian does for some only. A stronger hit during the damage
+  cooldown is neither heard nor animated for the brute, even when it kills (`Mob.ShowsFullHitsOnly`). A conversion hands
+  over hurt time, effects and the rest above for the brute and the [hoglin](hoglins.md) (`Mob.Zombification`).
 
 ## What the replay leaves out
 
@@ -43,7 +44,8 @@ the choice of target with its melee, two chases through doors, retaliation with 
   takes those five draws itself.
 - **Player tick count.** Obsidian's players have none; the capture's is always 0.
 - **Sound packets.** Vanilla plays a mob's voice at its position. Obsidian sends a sound that follows the mob
-  (`Mob.QueueSound`). The replay checks that the mob is within a block of vanilla's position.
+  (`Mob.QueueSound`), all but the sound of zombifying. The replay checks that the mob is within a block of vanilla's
+  position.
 - **Player damage cooldown.** Vanilla counts it from 20 and lets a hit through again at 10. Obsidian counts only the 10
   ticks that protect, so the replay compares those.
 - **Pushed players.** Vanilla's server adds a mob's push to a player's motion. Obsidian's pushes other mobs only and
