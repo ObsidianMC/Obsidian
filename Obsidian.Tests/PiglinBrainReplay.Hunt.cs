@@ -372,6 +372,7 @@ public sealed partial class PiglinBrainReplay
             if (!this.ranEntityActions)
             {
                 this.ranEntityActions = true;
+                this.SendRidersOfLastTick();
                 await this.world.RunQueuedEntityActionsAsync();
             }
 
@@ -405,13 +406,8 @@ public sealed partial class PiglinBrainReplay
             switch (packet)
             {
                 case SetPassengersPacket riding:
-                    row = new JsonObject
-                    {
-                        ["kind"] = "passengers",
-                        ["vehicle"] = riding.EntityId,
-                        ["passengers"] = new JsonArray([.. riding.Passengers.Select(id => (JsonNode)id)]),
-                    };
-                    break;
+                    this.HoldRiders(riding);
+                    return;
 
                 // Vanilla sends the flag when it changes. Obsidian sends all of a mob's data each time any of it
                 // changes, so only a packet that gives the client a new value counts.
@@ -508,7 +504,7 @@ public sealed partial class PiglinBrainReplay
             if (!this.HuntTrace)
                 return;
 
-            this.ReadSteeredMount(row["control"]!.AsObject(), mob);
+            this.ReadSteeredMount(row["control"]!.AsObject(), row, mob);
             if (mob is not Hoglin hoglin)
                 return;
 
@@ -522,18 +518,19 @@ public sealed partial class PiglinBrainReplay
 
         // Vanilla's Mob.getNavigation and getMoveControl, which the capture reads, are the mount's for a mob that steers
         // one. Obsidian's mob has only its own.
-        private void ReadSteeredMount(JsonObject controls, Mob mob)
+        private void ReadSteeredMount(JsonObject controls, JsonObject state, Mob mob)
         {
-            var steered = mob;
-            while (steered.Vehicle is Mob mount && ReferenceEquals(mount.ControllingPassenger, steered))
-                steered = mount;
-
+            var steered = mob.SteeredMob;
             if (ReferenceEquals(steered, mob))
                 return;
 
             var mountControls = ObserveMob(steered, this.Player);
             foreach (var name in new[] { "navigation", "move" })
                 controls[name] = mountControls[name]!.DeepClone();
+
+            var navigator = steered.NavigationBackend;
+            state["navigationPath"] = NavigationPath(navigator);
+            state["navigationSpeed"] = navigator.Speed;
         }
 
         private void AddHuntObservations(JsonObject row)
@@ -541,19 +538,34 @@ public sealed partial class PiglinBrainReplay
             if (!this.HuntTrace)
                 return;
 
-            this.ReadSteeredMount(row, this.lead.Mob);
+            this.ReadSteeredMount(row, row["piglin"]!.AsObject(), this.lead.Mob);
 
             foreach (var (roll, random) in this.danceRandoms)
                 roll["draws"] = Draws(random);
 
             row["danceRolls"] = this.danceRolls;
             row["huntPackets"] = this.huntPackets;
-            row["huntAfterActions"] = this.huntAfterActions;
             row["huntMobs"] = this.ObserveHuntMobs();
+            this.ListFrameDraws(row["huntMobs"]!.AsArray());
+            row["huntAfterActions"] = this.huntAfterActions;
             row["lootDraws"] = new JsonObject(this.lootTables.Select(table =>
                 new KeyValuePair<string, JsonNode?>(table.Sequence, table.FrameDraws)));
             row["lootStates"] = new JsonObject(this.lootTables.Select(table =>
                 new KeyValuePair<string, JsonNode?>(table.Sequence, table.State)));
+        }
+
+        // The capture's rows after the actions share each gate's list of draws with the frame, so they end up with all of
+        // the frame's. The gate's order, next draw and running behaviours are from after the actions.
+        private void ListFrameDraws(JsonArray frameMobs)
+        {
+            if (this.huntAfterActions is null)
+                return;
+
+            foreach (var (acted, final) in this.huntAfterActions.Zip(frameMobs))
+            {
+                if (acted!["rideGate"] is JsonObject gate && final!["rideGate"] is JsonObject frameGate)
+                    gate["draws"] = frameGate["draws"]!.DeepClone();
+            }
         }
 
         // Leaves out what Obsidian has no state for, as long as vanilla's own is at rest.
