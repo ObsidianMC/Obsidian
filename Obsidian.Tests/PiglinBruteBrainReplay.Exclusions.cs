@@ -32,9 +32,6 @@ public sealed partial class PiglinBruteBrainReplay
     private static readonly Exclusion PlayerPush = new(
         "second player's horizontal contact motion in target priority and melee, ticks 52–65", GapPage);
 
-    // Vanilla plays a mob's death sound before it sends the death event; Obsidian sends them the other way around.
-    private static readonly Exclusion DeathOrder = new("whether a mob's death sound or event goes first", GapPage);
-
     // Obsidian saves a mob's equipment under a key and in a form of its own; the replay compares the stacks it holds.
     private static readonly Exclusion EquipmentSaveFormat =
         new("the key and form equipment is saved in, not its stacks and drop chances", GapPage);
