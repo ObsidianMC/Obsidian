@@ -228,7 +228,7 @@ public sealed partial class PiglinBrainReplay
                     row["actors"]![0]!.AsObject().Remove("motion");
             }
 
-            // Only the path the navigator follows: the path in its memories is still compared.
+            // The navigator's path and controls are cleared together. The path in the brain's memories is still compared.
             if (tick < 9 || !this.actors[0].Mob.IsRemoved || actual["actors"]![0]!["navigationPath"] is not null)
                 return;
 
