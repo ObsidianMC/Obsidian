@@ -99,8 +99,8 @@ public sealed partial class PiglinBrainReplay
         ];
     }
 
-    // The one tick that has two passenger packets for one vehicle: the baby on the hoglin gets off and the one that rode it
-    // takes the seat. Vanilla's tracker sends only the last.
+    // The one tick with two passenger packets for one vehicle: a baby gets off actor 2011 and another takes its seat.
+    // Vanilla's tracker sends only the last.
     private static class ReseatedStack
     {
         public const string Case = "piglin_baby_stack";
