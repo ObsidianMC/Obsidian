@@ -2076,8 +2076,9 @@ public partial class Mob : IMob
         // The level the hit is dealt in: it lands there or nowhere, as the mob may travel while a hook suspends it.
         var level = Level;
 
-        // A call the damage API promises does nothing is no hit, so nobody is hurt in return for it.
-        if (!IsRemoved && Alive && source.Level == level && float.IsFinite(amount) && amount > 0)
+        // A call the damage API promises does nothing is no hit, so nobody is hurt in return for it; neither is a hit on
+        // a mob that is no longer in its level, such as one whose chunk unloaded.
+        if (IsResidentIn(level) && source.Level == level && float.IsFinite(amount) && amount > 0)
             await OnHurtAttemptedAsync(source);
 
         OnHurtAttempted(ReferenceEquals(attacker, this) ? null : attacker, amount);
