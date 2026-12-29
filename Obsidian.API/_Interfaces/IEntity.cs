@@ -212,11 +212,11 @@ public interface IEntity : Data.IAttachmentHolder
     /// level that has a free seat, leaving its current vehicle first. A vehicle can't ride its own passenger.
     /// </summary>
     /// <remarks>
-    /// A player boards only a mob, and only while alive, not a spectator and not already riding. A plugin's mob
-    /// carries as many passengers as its type has passenger attachments, at least one, and its first passenger steers
-    /// it. From an inventory hook, boarding waits until its transaction releases the click locks; the seat and
-    /// cycle checks run then. A plugin's call ignores the 60 ticks a mob otherwise waits before it boards again after
-    /// getting off.
+    /// A player boards only a mob, a boat or a minecart, and only while not already riding. A mob takes only a living
+    /// player that isn't a spectator. A plugin's mob carries as many passengers as its type has passenger attachments,
+    /// at least one, and its first passenger steers it. From an inventory hook, boarding waits until its transaction
+    /// releases the click locks; the seat and cycle checks run then. A plugin's call ignores the 60 ticks a mob
+    /// otherwise waits before it boards again after getting off.
     /// </remarks>
     /// <returns>Whether boarding succeeded, or was queued by an inventory hook.</returns>
     public bool StartRiding(IEntity vehicle) => false;

@@ -5,6 +5,7 @@
 - **Changed gear goes to the players in range.** Vanilla sends a mob's changed equipment to the players tracking it.
   `Mob.SendEquipmentChanges` queues it for every player in range, also one whose client hasn't loaded the mob's chunk
   and doesn't know the mob.
+- **Changed riders go to the players in range too**, not to those tracking the vehicle; see [Mob riders](mob-riders.md).
 - **Swapped hands are sent as two slots.** When a mob's two hands hold what the other held a tick before, vanilla sends
   entity event 55 and no equipment (`LivingEntity.handleHandSwap`). Obsidian sends both slots. A player who starts to
   see the mob gets its gear directly (`Mob.SendEquipmentToAsync`), and a swap event queued just before could arrive
