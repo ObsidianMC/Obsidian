@@ -1497,6 +1497,9 @@ public partial class Mob : IMob
             if (!IsRemoved)
             {
                 SendEquipmentChanges();
+                if (MovesWhenDead)
+                    MoveCorpse(tickStart);
+
                 await AfterTravelAsync();
             }
 
@@ -2307,9 +2310,15 @@ public partial class Mob : IMob
             if (charged && LastAttacker is PlayerBase attacker)
                 attacker.QueueProgress("kill_mob_near_sculk_catalyst", entity: this);
         }
-        CancelGoalsDroppingTarget(goals);
-        CancelGoalsDroppingTarget(TargetGoals);
-        NavigationBackend.Reset();
+
+        // Vanilla's mob keeps its goals, target and path until it's removed.
+        if (!MovesWhenDead)
+        {
+            CancelGoalsDroppingTarget(goals);
+            CancelGoalsDroppingTarget(TargetGoals);
+            NavigationBackend.Reset();
+        }
+
         if (!AnnouncesDeathLast)
             SendEntityEvent(3);
         if (!followUp || !ShowsFullHitsOnly)
@@ -2355,6 +2364,39 @@ public partial class Mob : IMob
     /// than before both. The captures of other mobs have it first, so only a species that overrides this follows it.
     /// </summary>
     private protected virtual bool AnnouncesDeathLast => false;
+
+    /// <summary>
+    /// Whether the mob falls and slides on while it dies, with its target and path kept, as every mob does in vanilla.
+    /// Here only the hoglin does, whose corpse the hunt captures follow; the others stop where they died.
+    /// </summary>
+    private bool MovesWhenDead => this is Hoglin;
+
+    // Vanilla's LivingEntity.aiStep for a dead mob: no input or jump, and then the same travel as a living one's.
+    private void MoveCorpse(VectorD tickStart)
+    {
+        if (Vehicle is not null || !AiEnabled || Level is not AbstractLevel level)
+            return;
+
+        SettleSlowMotion();
+        MoveControl.ClearInput();
+        JumpControl.Cancel();
+
+        var oldPosition = Position;
+        var position = Travel();
+        LastPosition = oldPosition;
+        if (!level.TryMoveEntity(this, oldPosition, position))
+        {
+            Motion = VectorD.Zero;
+            return;
+        }
+
+        Position = position;
+        BoundingBox = Dimension.CreateBBFromPosition(position);
+        PushEntities();
+        PositionPassengers();
+        TickBodyRotation(tickStart);
+        SynchronizeMovement(oldPosition);
+    }
 
     /// <summary>
     /// Whether hits wear the body armor the mob has on. Vanilla's <c>LivingEntity.hurtArmor</c> does nothing, so armor
