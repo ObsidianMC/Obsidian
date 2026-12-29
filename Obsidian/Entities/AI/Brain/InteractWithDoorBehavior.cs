@@ -30,6 +30,7 @@ internal sealed class InteractWithDoorBehavior() : BrainBehavior("interact_with_
 
     private Vector? lastNode;
     private int cooldown;
+    private HashSet<GlobalPos>? rememberedDoors;
 
     public override IEnumerable<MemoryKey> Memories => Conditions.Select(condition => condition.Key);
 
@@ -50,7 +51,7 @@ internal sealed class InteractWithDoorBehavior() : BrainBehavior("interact_with_
         this.lastNode = next;
         this.IsRunning = true;
         var tick = context;
-        context.Mob.Brain!.Defer(() => UseDoorsAsync(tick, previous, next));
+        context.Mob.Brain!.Defer(() => this.UseDoorsAsync(tick, previous, next));
         return true;
     }
 
@@ -59,17 +60,17 @@ internal sealed class InteractWithDoorBehavior() : BrainBehavior("interact_with_
     public override void Stop(in BrainContext context) => this.IsRunning = false;
 
     // Opens the doors the mob is between, then closes the ones it left behind.
-    private static async ValueTask UseDoorsAsync(BrainContext context, Vector previous, Vector next)
+    private async ValueTask UseDoorsAsync(BrainContext context, Vector previous, Vector next)
     {
         var level = context.Level;
         context.Memories.TryGet(VanillaMemories.DoorsToClose, out var stored);
 
-        // Vanilla adds to and removes from the remembered set itself, so once it has closed every door the memory
-        // stays present with an empty set. Only a set from elsewhere, a plugin's say, is copied first.
+        // Copy any remembered doors that this behaviour did not put there. Vanilla edits its own set in place,
+        // which leaves the memory present even after it has closed every door.
         HashSet<GlobalPos> remembered = stored switch
         {
             null => [],
-            HashSet<GlobalPos> doors => doors,
+            HashSet<GlobalPos> doors when ReferenceEquals(doors, this.rememberedDoors) => doors,
             _ => new(stored)
         };
 
@@ -93,7 +94,10 @@ internal sealed class InteractWithDoorBehavior() : BrainBehavior("interact_with_
 
         // Setting a memory to an empty set erases it, so it's set before the doors left behind leave the set.
         if (!ReferenceEquals(stored, remembered) && remembered.Count > 0)
+        {
             context.Memories.Set(VanillaMemories.DoorsToClose, remembered);
+            this.rememberedDoors = remembered;
+        }
 
         remembered.ExceptWith(behind);
 
