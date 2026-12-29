@@ -1,9 +1,9 @@
 # Piglins
 
-**Status:** open. The piglin fights, flees and turns as vanilla's does. Its items, barter, hunting, dancing and riding
+**Status:** open. The piglin fights, flees, turns, takes items and barters as vanilla's does. Hunting, dancing and riding
 come with PR 13b of the [brain plan](../mob-ai-brains-plan.md).
 
-The ordinary piglin runs on vanilla's brain (`PiglinAi.cs`) instead of goals. `PiglinBrainReplay` replays 19 captured
+The ordinary piglin runs on vanilla's brain (`PiglinAi.cs`) instead of goals. `PiglinBrainReplay` replays 33 captured
 scenarios and compares every recorded field, apart from what [Replay exclusions](#replay-exclusions) lists.
 
 - `piglin_ticks.json`: all 14 match. They cover four spawns, idling, the sword chase, the choice of target, retaliation
@@ -12,22 +12,15 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
 - `piglin_weapon_ticks.json`: all five match. They cover the crossbow's charge and shot, its interruption and recovery,
   a reload while the piglin readies a loaded crossbow, an adult and a baby that zombify, and a fight with the golden
   spear.
-
+- `piglin_item_ticks.json`: all 14 match. They cover walking to an ingot and giving up on one, the hand-over, barter with
+  and without a player in sight, gold worn and stored, nuggets and a full inventory, food, better weapons and armor, a
+  baby's ingots, hits while admiring, the pickup switches, death drops and a reload.
 ## Left for PR 13b
 
 - **Hunting, dancing and riding.** The piglin doesn't hunt hoglins, dance after a hunt or ride. Its brain has the
   memories, and the priorities vanilla gives those behaviours are free. After a kill it celebrates without dancing.
-- **Items.** It takes gold ingots within 1.5 blocks, every tenth tick, and nothing else: no gold items to keep, no
-  food, no better weapon or armor. It doesn't walk to gold. Any hit makes it drop the ingot it admires, where in
-  vanilla the ingot of an adult hit by anything but a piglin is lost. A baby keeps an ingot it picked up in its off
-  hand, where vanilla's moves it to its main hand once it's done admiring. The ingot it admires is a new one, so a
-  named or otherwise changed ingot loses its components.
 - **Guarded blocks and chests.** Vanilla angers the idle piglins nearby when a player breaks a guarded block, or opens
   a guarded chest in their sight. Obsidian's piglins only get angry over hits.
-- **Barter.** The loot drops where the piglin stands. Vanilla throws it at a player and draws it from the loot table's
-  own random sequence.
-- **Inventory.** The piglin has vanilla's eight slots and drops what is in them as it turns. Nothing puts items there
-  yet, they aren't saved, and it doesn't drop them when it dies.
 
 ## What else differs from vanilla
 
@@ -65,8 +58,16 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
   box the spear crosses, and its ray stops at blocks but not at the world border. A stack a plugin took `attack_range`
   from has no spear reach at all, where vanilla's falls back to the mob's own reach. The targets of a tick are found
   once: if one hit's handler moves a later target elsewhere in the same level, the spear still touches it.
-- **Death drops.** The piglin rolls each slot's drop chance with its own random. Vanilla's order and enchantment
-  bonuses aren't checked by any capture here.
+- **Death drops.** The order and the rolls follow vanilla. Looting doesn't raise a slot's drop chance, which it does in
+  vanilla, and no capture covers a player's kill.
+- **Which item it takes first.** Of several items in reach, the piglin takes the one with the lowest entity ID. Vanilla
+  goes through them in the order its entity sections hold them.
+- **Handing it an ingot.** The piglin refuses a player more than four blocks away (`Piglin.InteractAsync`). Vanilla leaves
+  that to the player's own reach.
+- **Better armor and weapons.** They are compared by the item's modifiers alone. Vanilla starts from the piglin's own base
+  values, which matters only for modifiers that multiply. An item that names who may wear it is worn by any piglin.
+- **A swing after a hit.** Vanilla counts a swing on in each of the entity's ticks, and Obsidian from the game time it
+  began (`Living.Swing`). A swing that a hit starts before the piglin's tick can hold off the next one a tick longer.
 - **Armor wear.** Hits wear no mob's armor except the body armor of a horse or a wolf (`Mob.BodyArmorWears`). That
   follows vanilla's source, but a capture covers it for the piglin only.
 - **Armor attributes.** Vanilla applies an item's modifiers by slot, after the item use, on every living mob, and also
@@ -214,6 +215,11 @@ ticks 132 to 195. This is "Pushed players" in [Piglin brutes](piglin-brutes.md).
   attribute modifiers, and the mark that leaves on the item isn't compared.
 - **Constructor draws.** Vanilla draws a mob's UUID and starting yaw from its random. Obsidian doesn't, so the replay
   takes those draws itself, as for the brute.
+
+- **Gear at a reload.** A client that starts to see a mob is told its gear. The capture doesn't record those packets, so
+  the replay leaves out the ones a reloaded piglin sends as it spawns.
+- **Early swings.** Obsidian keeps only when a swing began. The replay counts one that a hit started a step further, as
+  vanilla's tick does.
 
 ## What the replay can miss
 
