@@ -9,6 +9,7 @@ using Obsidian.API.Inventory;
 using Obsidian.Entities;
 using Obsidian.Entities.Factories;
 using Obsidian.Net.Packets.Play.Clientbound;
+using Obsidian.Tests.Fakes;
 using Xunit;
 
 namespace Obsidian.Tests;
@@ -156,8 +157,9 @@ public sealed partial class PiglinBrainReplay
 
     private sealed partial class ScenarioRun
     {
-        // A reloaded piglin and all it wears, until the packet that tells the player of it as they start to see it.
-        private (int EntityId, JsonObject Gear)? pairing;
+        // A reloaded piglin, all it wears and the first packet its spawn can send, until the packet that tells the player
+        // of its gear as they start to see it.
+        private (int EntityId, JsonObject Gear, int FirstPacket)? pairing;
 
         private void AwaitPairing(Piglin piglin)
         {
@@ -169,18 +171,39 @@ public sealed partial class PiglinBrainReplay
             }
 
             if (this.ItemTrace && gear.Count > 0)
-                this.pairing = (piglin.EntityId, gear);
+                this.pairing = (piglin.EntityId, gear, this.seenPackets);
         }
 
-        // Leaves out the one packet that lists exactly that gear. Any other equipment packet is compared.
+        // Leaves out the one packet that lists exactly that gear, each slot once, after the client was told of the piglin.
+        // Any other equipment packet is compared. Called for the packet that's being read.
         private bool TakePairing(int entityId, JsonObject slots)
         {
-            if (this.pairing is not var (awaited, gear) || awaited != entityId || !JsonNode.DeepEquals(gear, slots))
+            if (this.pairing is not var (awaited, gear, first)
+                || awaited != entityId
+                || !JsonNode.DeepEquals(gear, slots))
+            {
+                return false;
+            }
+
+            var packets = Assert.IsType<TestClient>(this.Player.Client).SentPackets;
+            var listed = Assert.IsType<SetEquipmentPacket>(packets[this.seenPackets]).Equipment.Count;
+            var isAdded = packets
+                .Take(this.seenPackets)
+                .Skip(first)
+                .Any(packet => Adds(packet, entityId));
+            if (listed != gear.Count || !isAdded)
                 return false;
 
             this.pairing = null;
             return true;
         }
+
+        private static bool Adds(IClientboundPacket packet, int entityId) => packet switch
+        {
+            AddEntityPacket added => added.EntityId == entityId,
+            BundledPacket bundle => bundle.Packets.Any(inner => Adds(inner, entityId)),
+            _ => false,
+        };
 
         private void FinishPairing() =>
             Assert.True(this.pairing is null, $"{this.name}: the player wasn't told what the reloaded piglin wears");

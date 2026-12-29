@@ -15,6 +15,7 @@ using Obsidian.Entities.Factories;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
 using Obsidian.Net;
+using Obsidian.Utilities;
 using Xunit;
 
 namespace Obsidian.Tests;
@@ -69,9 +70,14 @@ public sealed partial class PiglinBrainReplay
 
             await old.Mob.RemoveAsync();
 
-            // The packets are read on both sides of the spawn, so only one it sent can pass as the pairing packet.
+            // The packets are read on both sides of the spawn, so only one it sent, after the one that adds the piglin,
+            // can pass as the pairing packet.
             this.ObservePackets();
             this.AwaitPairing(fresh);
+
+            // A client is only told of a mob in a chunk it has, and the replay sends its players no chunks.
+            var (chunkX, chunkZ) = fresh.Position.ToChunkCoord();
+            this.Player.LoadedChunks.Add(NumericsHelper.IntsToLong(chunkX, chunkZ));
             Assert.True(this.world.TrySpawnEntity(fresh));
             this.ObservePackets();
             this.FinishPairing();

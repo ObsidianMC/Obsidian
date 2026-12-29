@@ -16,9 +16,6 @@ public sealed partial class PiglinBruteBrainReplay
     // How far a mob can be, as its tick ends, from where vanilla places a sound it made in that tick.
     private const double SoundOriginMargin = 1;
 
-    // Vanilla's entity event for a death.
-    private const int DeathEvent = 3;
-
     // Vanilla plays a mob's voice at its position (a sound packet with coordinates); Obsidian sends a sound that
     // follows the mob. The replay checks that the mob Obsidian names is where vanilla places the sound.
     private static readonly Exclusion SoundAddress = new("mob sounds sent by entity instead of position", GapPage);
@@ -34,9 +31,6 @@ public sealed partial class PiglinBruteBrainReplay
     // The unticked creative player keeps the horizontal velocity from vanilla's contact pushes.
     private static readonly Exclusion PlayerPush = new(
         "second player's horizontal contact motion in target priority and melee, ticks 52–65", GapPage);
-
-    // Vanilla plays a mob's death sound before it sends the death event; Obsidian sends them the other way around.
-    private static readonly Exclusion DeathOrder = new("whether a mob's death sound or event goes first", GapPage);
 
     // Obsidian saves a mob's equipment under a key and in a form of its own; the replay compares the stacks it holds.
     private static readonly Exclusion EquipmentSaveFormat =
@@ -151,25 +145,6 @@ public sealed partial class PiglinBruteBrainReplay
 
     private static VectorD SoundPosition(JsonArray position) => new(
         position[0]!.GetValue<double>(), position[1]!.GetValue<double>(), position[2]!.GetValue<double>());
-
-    // Reorder an adjacent death event and voice when both packets identify the same mob.
-    private static void MatchDeathOrder(List<(string Message, int? Source)> order)
-    {
-        for (var index = 0; index < order.Count - 1; index++)
-        {
-            var current = order[index];
-            var next = order[index + 1];
-            if (current.Message != $"event:{DeathEvent}" || current.Source != next.Source
-                || !next.Message.StartsWith("sound:", StringComparison.Ordinal)
-                || !next.Message.EndsWith(".death", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            (order[index], order[index + 1]) = (next, current);
-            index++;
-        }
-    }
 
     private static void DropCooldownTail(JsonObject expected)
     {

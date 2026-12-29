@@ -123,7 +123,6 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
         PlayerTickCount,
         CooldownTail,
         PlayerPush,
-        DeathOrder,
         UnusedNavigationSpeed,
         EquipmentSaveFormat,
         DiscardedLastMove,

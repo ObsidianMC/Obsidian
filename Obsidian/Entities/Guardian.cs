@@ -75,8 +75,8 @@ public partial class Guardian : PathfinderMob
     // Vanilla's Guardian.hurtServer triggers the stroll before the hit is tested, so a refused hit triggers it too.
     private protected override void OnHurtAttempted() => StrollGoal?.Trigger();
 
-    // Vanilla's Guardian.hurtServer deals its thorns before the hit is tested, so a refused hit is answered too, and the
-    // attacker is hurt before the guardian.
+    // Vanilla's Guardian.hurtServer deals its thorns before the hit is tested, so one that an immunity or the hurt
+    // cooldown refuses is answered too, and the attacker is hurt before the guardian.
     private protected override async ValueTask OnHurtAttemptedAsync(IEntity source)
     {
         if (!moving && !ReferenceEquals(source, this) && (IncomingDirectSource ?? source) is Living attacker && IsValidTarget(attacker) &&
