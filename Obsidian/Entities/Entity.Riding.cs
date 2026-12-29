@@ -1,5 +1,6 @@
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData;
+using System.Threading;
 
 namespace Obsidian.Entities;
 
@@ -13,6 +14,16 @@ public partial class Entity
     // so reads never wait for that lock, which a container click lock comes before.
     private volatile IReadOnlyList<Entity> passengers = Array.AsReadOnly<Entity>([]);
     private volatile Entity? vehicle;
+
+    // Vanilla's Entity.boardingCooldown after any dismount.
+    private const int BoardingCooldownTicks = 60;
+    private int boardingCooldown;
+
+    /// <summary>
+    /// The entity's ticks left until it may board again after getting off, vanilla's <c>boardingCooldown</c>, which
+    /// isn't saved. Players have none.
+    /// </summary>
+    internal int BoardingCooldown => Volatile.Read(ref this.boardingCooldown);
 
     /// <summary>The entity this one rides, or null.</summary>
     internal Entity? Vehicle => this.vehicle;
@@ -59,7 +70,12 @@ public partial class Entity
 
     /// <summary>The vehicle's passenger attachment point for seat <paramref name="index"/>: by default its top.</summary>
     private protected virtual VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount) =>
-        new(0, this.Dimension.Height, 0);
+        new(0, this is Hoglin { IsBaby: true } ? BabyHoglinSeat * this.AttributeScale : this.Dimension.Height, 0);
+
+    // The passenger attachment of vanilla's Hoglin.BABY_DIMENSIONS, a little above its box, and the vehicle attachment
+    // of Piglin.BABY_DIMENSIONS.
+    private const double BabyHoglinSeat = 0.875;
+    private const double BabyPiglinAttachment = 0.1875;
 
     // An attachment along the vehicle's length rotates with its yaw.
     private protected VectorD RotatePassengerAttachment(double height, double forward, float yawOffset = 0)
@@ -77,6 +93,7 @@ public partial class Entity
         {
             IPlayer => new VectorD(0, 0.6 * passenger.AttributeScale, 0),
             { Type: EntityType.Skeleton } => new VectorD(0, -0.7f * (double)passenger.AttributeScale, 0),
+            Piglin { IsBaby: true } => new VectorD(0, BabyPiglinAttachment * passenger.AttributeScale, 0),
             _ => VectorD.Zero
         };
     }
@@ -121,12 +138,15 @@ public partial class Entity
                     return false;
             }
 
-            if (!force && vehicle.passengers.Count >= seats)
+            if (!force && (this.BoardingCooldown > 0 || vehicle.passengers.Count >= seats))
                 return false;
 
             previous = this.Vehicle;
             if (previous is not null)
+            {
                 previous.passengers = Array.AsReadOnly(previous.passengers.Where(rider => rider != this).ToArray());
+                this.StartBoardingCooldown();
+            }
 
             this.vehicle = vehicle;
 
@@ -163,6 +183,7 @@ public partial class Entity
             vehicle = current;
             this.vehicle = null;
             vehicle.passengers = Array.AsReadOnly(vehicle.passengers.Where(rider => rider != this).ToArray());
+            this.StartBoardingCooldown();
         }
 
         vehicle.SynchronizePassengers();
@@ -180,12 +201,31 @@ public partial class Entity
                 return;
 
             foreach (var passenger in this.passengers)
+            {
                 passenger.vehicle = null;
+                passenger.StartBoardingCooldown();
+            }
 
             this.passengers = Array.AsReadOnly<Entity>([]);
         }
 
         this.SynchronizePassengers();
+    }
+
+    // Vanilla's Player.removeVehicle clears the cooldown, so a player can board again at once.
+    private void StartBoardingCooldown()
+    {
+        if (this is not IPlayer)
+            Volatile.Write(ref this.boardingCooldown, BoardingCooldownTicks);
+    }
+
+    /// <summary>Counts the boarding cooldown down as a tick of the entity begins, as vanilla's base tick does.</summary>
+    internal void TickBoardingCooldown()
+    {
+        // A dismount on another thread starts the cooldown anew, which this mustn't overwrite.
+        var ticks = this.BoardingCooldown;
+        if (ticks > 0)
+            Interlocked.CompareExchange(ref this.boardingCooldown, ticks - 1, ticks);
     }
 
     // Inventory hooks must not acquire a transfer lock after a click lock. Travel that already owns its level's

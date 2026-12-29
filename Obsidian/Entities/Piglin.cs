@@ -71,6 +71,12 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     /// </summary>
     internal bool Dancing { get; private set; }
 
+    /// <summary>
+    /// The ticks left until a baby that sees a baby hoglin sets out to ride it, or 0 before the wait is drawn. It counts
+    /// only while the piglin is idle, and vanilla doesn't save it.
+    /// </summary>
+    internal int RideTicker { get; set; }
+
     // What clients are told of Dancing.
     private volatile bool showsDancing;
 
@@ -166,6 +172,24 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     protected internal override string? AmbientSound => Brain?.IsActive(BrainActivity.Idle) == true
         ? $"minecraft:entity.piglin.{PiglinAi.SoundKind(this)}"
         : null;
+
+    /// <summary>
+    /// Makes the sound for what it does now, as vanilla's does when its activity changes. Unlike the sound it makes now
+    /// and then, the ambient one also comes with an activity other than idling, such as riding.
+    /// </summary>
+    internal void PlayActivitySound()
+    {
+        var kind = PiglinAi.SoundKind(this);
+        if (kind != "ambient")
+        {
+            PlayMobSound(kind);
+            return;
+        }
+
+        // The voice's pitch is drawn even for a silent mob.
+        var pitch = VoicePitch;
+        PlaySound("minecraft:entity.piglin.ambient", SoundVolume, pitch);
+    }
 
     /// <summary>Whether it admires gold: the brain's memory of it is the only clock for that.</summary>
     internal bool Admiring => MemoryStore.Has(VanillaMemories.AdmiringItem);
@@ -322,6 +346,25 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
 
         Charging = charging;
         SynchronizeMetadata();
+    }
+
+    // Vanilla's Piglin.getTopPassenger: how many riders up from the hoglin a baby may sit.
+    private const int MaxRidersBelow = 2;
+
+    /// <summary>
+    /// Boards <paramref name="vehicle"/>. A baby that boards a hoglin sits on the topmost of its first riders instead,
+    /// up to the second one.
+    /// </summary>
+    public override bool StartRiding(IEntity vehicle)
+    {
+        if (!IsBaby || vehicle is not Hoglin hoglin)
+            return base.StartRiding(vehicle);
+
+        Entity seat = hoglin;
+        for (var step = 0; step < MaxRidersBelow && seat.Passengers is [var rider, ..]; step++)
+            seat = rider;
+
+        return base.StartRiding(seat);
     }
 
     internal void SetDancing(bool dancing)

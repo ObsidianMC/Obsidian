@@ -18,6 +18,7 @@ using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.Net.Packets.Play.Serverbound;
 using Obsidian.WorldData;
 using Xunit;
+using Xunit.Sdk;
 using GamePlayer = Obsidian.Entities.Player;
 
 namespace Obsidian.Tests;
@@ -88,14 +89,12 @@ public sealed partial class PiglinBrainReplay
     private static class HuntSeams
     {
         /// <summary>The ticks left before the entity may board again after getting off, or null without such a wait.</summary>
-        public static int? BoardingCooldown(Entity entity) => null;
+        public static int? BoardingCooldown(Entity entity) => entity.BoardingCooldown;
 
         /// <summary>The ticks left until the baby looks for a hoglin to ride, or null without such a ticker.</summary>
-        public static int? RideTicker(Piglin piglin) => null;
+        public static int? RideTicker(Piglin piglin) => piglin.RideTicker;
 
-        public static void SetRideTicker(Piglin piglin, int ticks)
-        {
-        }
+        public static void SetRideTicker(Piglin piglin, int ticks) => piglin.RideTicker = ticks;
     }
 
     /// <summary>
@@ -364,20 +363,9 @@ public sealed partial class PiglinBrainReplay
         // phase, which comes in the same tick and before the entities.
         private ValueTask MoveContainerLidsAsync() => this.world.ProcessBlockEventsAsync();
 
-        // Vanilla's level leaves a rider to the tick of what it rides, and takes it off one that is gone.
-        private bool TicksWithVehicle(Entity entity)
-        {
-            if (!this.HuntTrace || entity.Vehicle is not Entity vehicle)
-                return false;
+        private bool TicksWithVehicle(Entity entity) => this.HuntTrace && this.world.TicksWithVehicle(entity);
 
-            if (ReferenceEquals(this.world.FindEntity(vehicle.Uuid), vehicle))
-                return true;
-
-            entity.LeaveVehicle();
-            return false;
-        }
-
-        // Riders tick right after what they ride. The tick order names those that rode before the tick began.
+        // The level ticks riders right after what they ride. The tick order names those that rode before the tick began.
         private async Task TickWithRidersAsync(Entity entity)
         {
             // The level runs what the last tick queued before any entity ticks.
@@ -387,34 +375,24 @@ public sealed partial class PiglinBrainReplay
                 await this.world.RunQueuedEntityActionsAsync();
             }
 
-            var riders = Riders(entity).ToArray();
-            var ticked = new HashSet<Entity>(ReferenceEqualityComparer.Instance);
-            await this.TickItemCaseEntityAsync(entity);
-            await this.TickPassengersAsync(entity, ticked);
+            var riders = Riders(entity)
+                .OfType<Mob>()
+                .Select(rider => (Mob: rider, Ticks: rider.AiTick))
+                .ToArray();
+            try
+            {
+                await this.world.TickWithRidersAsync(entity);
+            }
+            catch (Exception error) when (error is not (InvalidDataException or XunitException))
+            {
+                this.tickFailure ??= $"{entity.EntityId} {error.GetType().Name}: {error.Message}";
+            }
 
             this.tickedRiders = [];
-            foreach (var rider in riders.Where(ticked.Contains))
+            foreach (var (rider, _) in riders.Where(rider => rider.Mob.AiTick != rider.Ticks))
             {
                 this.nativeTickOrder.Add(rider.EntityId);
                 this.tickedRiders.Add(rider.EntityId);
-            }
-        }
-
-        private async Task TickPassengersAsync(Entity vehicle, HashSet<Entity> ticked)
-        {
-            foreach (var passenger in vehicle.Passengers)
-            {
-                if (!ReferenceEquals(this.world.FindEntity(passenger.Uuid), passenger)
-                    || !ReferenceEquals(passenger.Vehicle, vehicle))
-                {
-                    passenger.LeaveVehicle();
-                    continue;
-                }
-
-                ticked.Add(passenger);
-                passenger.TickStartPosition = passenger.Position;
-                await this.TickItemCaseEntityAsync(passenger);
-                await this.TickPassengersAsync(passenger, ticked);
             }
         }
 
@@ -527,7 +505,11 @@ public sealed partial class PiglinBrainReplay
 
         private void AddHuntActorState(JsonObject row, Mob mob)
         {
-            if (!this.HuntTrace || mob is not Hoglin hoglin)
+            if (!this.HuntTrace)
+                return;
+
+            this.ReadSteeredMount(row["control"]!.AsObject(), mob);
+            if (mob is not Hoglin hoglin)
                 return;
 
             var memories = new JsonObject();
@@ -538,10 +520,28 @@ public sealed partial class PiglinBrainReplay
             row["hoglin"] = ObserveHoglin(hoglin);
         }
 
+        // Vanilla's Mob.getNavigation and getMoveControl, which the capture reads, are the mount's for a mob that steers
+        // one. Obsidian's mob has only its own.
+        private void ReadSteeredMount(JsonObject controls, Mob mob)
+        {
+            var steered = mob;
+            while (steered.Vehicle is Mob mount && ReferenceEquals(mount.ControllingPassenger, steered))
+                steered = mount;
+
+            if (ReferenceEquals(steered, mob))
+                return;
+
+            var mountControls = ObserveMob(steered, this.Player);
+            foreach (var name in new[] { "navigation", "move" })
+                controls[name] = mountControls[name]!.DeepClone();
+        }
+
         private void AddHuntObservations(JsonObject row)
         {
             if (!this.HuntTrace)
                 return;
+
+            this.ReadSteeredMount(row, this.lead.Mob);
 
             foreach (var (roll, random) in this.danceRandoms)
                 roll["draws"] = Draws(random);

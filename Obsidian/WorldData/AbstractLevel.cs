@@ -1243,49 +1243,8 @@ public abstract partial class AbstractLevel : ILevel
 
         foreach (var entity in this.SnapshotEntities())
         {
-            if (entity is Mob { HasAi: true } or ItemEntity or ExperienceOrb && !IsMobTicking(entity.Position))
-                continue;
-
-            // Not while travel still moves it or another level's tick of it is under way (see Entity.TryClaimTick).
-            var claimed = entity as Entity;
-            if (claimed is not null && !claimed.TryClaimTick(this))
-                continue;
-
-            try
-            {
-                if (GetRegionForLocation(entity.Position)?.Entities.ContainsKey(entity.EntityId) == true)
-                {
-                    this.tickingEntity = entity;
-
-                    // Vanilla's setOldPosAndRot before the tick; a player's client moves them before it instead.
-                    if (entity is Entity starting && entity is not IPlayer)
-                        starting.TickStartPosition = starting.Position;
-
-                    await entity.TickAsync();
-
-                    // Like vanilla's entity movement, the blocks it touches react now, before the next entity ticks;
-                    // as in vanilla, only where entities tick (players everywhere), and not once its tick removed it
-                    // (an arrow despawning, a projectile breaking: removal takes it out of the level's grid) or moved
-                    // it to another level.
-                    if (entity is Entity toucher
-                        && entity.Level == this
-                        && (entity is IPlayer || toucher.Grid == this.EntityGrid && this.IsMobTicking(entity.Position)))
-                    {
-                        await this.EntityContacts.TouchAsync(toucher);
-                    }
-
-                    if (entity is PlayerBase moved)
-                        moved.TickStartPosition = moved.Position;
-
-                    if (entity is Entity concrete && entity is not IPlayer && entity.Level == this)
-                        await concrete.TickEntityPortalAsync();
-                    timings.LapEntity(entity.GetType());
-                }
-            }
-            finally
-            {
-                claimed?.ReleaseTick(this);
-            }
+            if (!this.TicksWithVehicle(entity))
+                await this.TickWithRidersAsync(entity, timings);
         }
         timings.Lap("entities");
 
@@ -1332,6 +1291,117 @@ public abstract partial class AbstractLevel : ILevel
         TickStage = "idle";
         timings.RecordTo(this.TickTimes);
         timings.ReportIfSlow(this.Logger, DimensionName);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="entity"/> has no turn of its own in the level's tick because it rides something that's
+    /// still in the level, whose tick it follows. One that rides something gone from the level gets off.
+    /// </summary>
+    internal bool TicksWithVehicle(IEntity entity)
+    {
+        if (entity is not Entity { Vehicle: Entity vehicle } rider)
+            return false;
+
+        if (!this.Holds(vehicle))
+        {
+            rider.LeaveVehicle();
+            return false;
+        }
+
+        // Vanilla ticks a player from its connection too, so one whose mount stands where no mobs tick isn't held up.
+        return entity is not IPlayer || this.IsInTickingRange(rider.RootVehicle);
+    }
+
+    /// <summary>
+    /// Ticks <paramref name="entity"/> and then everything that rides it by then, each followed by its own riders, as
+    /// vanilla's level does. So one that boards an entity later in the tick's order ticks again with it. Riders of an
+    /// entity that doesn't tick don't tick either.
+    /// </summary>
+    internal ValueTask TickWithRidersAsync(Entity entity) => this.TickWithRidersAsync(entity, timings: null);
+
+    private async ValueTask TickWithRidersAsync(IEntity entity, TickTimings? timings)
+    {
+        if (!await this.TickEntityAsync(entity, timings) || entity is not Entity vehicle)
+            return;
+
+        foreach (var rider in vehicle.Passengers)
+        {
+            // Its riders went with one that left for another level, which ticks them from now on.
+            if (vehicle.Level != this)
+                return;
+
+            // One that got off, or changed mounts, since its vehicle ticked has its turn elsewhere.
+            if (!ReferenceEquals(rider.Vehicle, vehicle))
+                continue;
+
+            if (this.Holds(rider))
+                await this.TickWithRidersAsync(rider, timings);
+            else if (rider.Level == this)
+                rider.LeaveVehicle();
+        }
+    }
+
+    // Vanilla's entity ticking range, which Obsidian asks for only what these are.
+    private bool IsInTickingRange(IEntity entity) =>
+        entity is not (Mob { HasAi: true } or ItemEntity or ExperienceOrb) || this.IsMobTicking(entity.Position);
+
+    private bool Holds(Entity entity) => ReferenceEquals(this.FindEntity(entity.Uuid), entity);
+
+    // A player its vehicle carried over a region's border is listed in the new region only as the tick ends, so what
+    // rides is looked up in the level.
+    private bool IsResident(IEntity entity) => entity is Entity { Vehicle: not null } rider
+        ? this.Holds(rider)
+        : this.GetRegionForLocation(entity.Position)?.Entities.ContainsKey(entity.EntityId) == true;
+
+    // Returns whether the level may tick the entity now.
+    private async ValueTask<bool> TickEntityAsync(IEntity entity, TickTimings? timings)
+    {
+        if (!this.IsInTickingRange(entity))
+            return false;
+
+        // Not while travel still moves it or another level's tick of it is under way (see Entity.TryClaimTick).
+        var claimed = entity as Entity;
+        if (claimed is not null && !claimed.TryClaimTick(this))
+            return false;
+
+        try
+        {
+            if (!this.IsResident(entity))
+                return false;
+
+            this.tickingEntity = entity;
+
+            // Vanilla's setOldPosAndRot before the tick; a player's client moves them before it instead.
+            if (entity is Entity starting && entity is not IPlayer)
+                starting.TickStartPosition = starting.Position;
+
+            claimed?.TickBoardingCooldown();
+            await entity.TickAsync();
+
+            // Like vanilla's entity movement, the blocks it touches react now, before the next entity ticks; as in
+            // vanilla, only where entities tick (players everywhere), and not once its tick removed it (an arrow
+            // despawning, a projectile breaking: removal takes it out of the level's grid) or moved it to another
+            // level.
+            if (entity is Entity toucher
+                && entity.Level == this
+                && (entity is IPlayer || toucher.Grid == this.EntityGrid && this.IsMobTicking(entity.Position)))
+            {
+                await this.EntityContacts.TouchAsync(toucher);
+            }
+
+            if (entity is PlayerBase moved)
+                moved.TickStartPosition = moved.Position;
+
+            if (entity is Entity concrete && entity is not IPlayer && entity.Level == this)
+                await concrete.TickEntityPortalAsync();
+
+            timings?.LapEntity(entity.GetType());
+            return true;
+        }
+        finally
+        {
+            claimed?.ReleaseTick(this);
+        }
     }
 
     /// <summary>
