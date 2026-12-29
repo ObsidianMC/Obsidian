@@ -110,6 +110,7 @@ public sealed partial class PiglinBruteBrainReplay
 
         private void ObserveConversion(JsonObject row, ZombifiedPiglin replacement, long seed, List<int> actionDraws)
         {
+            this.CheckSuccessorSpawn(replacement);
             this.successor = replacement;
             // The capture allocates an ID for each initial participant, even when it overrides it for the trace.
             var initialParticipants = 1 + this.actors.Count + this.players.Count;

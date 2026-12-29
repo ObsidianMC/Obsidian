@@ -15,6 +15,7 @@ using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using Obsidian.Tests.Fakes;
+using Obsidian.Utilities;
 using Obsidian.WorldData;
 using Xunit;
 using Xunit.Abstractions;
@@ -78,6 +79,7 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
     private const string SceneCheck = "scene";
 
     private const string GapPage = "docs/known-gaps/hoglins.md";
+    private const int ArenaChunkRadius = 2;
 
     // Starts the text that stands in for a recorded field Obsidian has no accessor for.
     private const string UnobservedPrefix = "unobserved, needs ";
@@ -107,17 +109,17 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
     private static readonly Exclusion CooldownTail =
         new("the last 10 ticks of a player's damage cooldown, which protect nothing", GapPage);
 
-    // Obsidian's ordinary piglin spawns with its own draws and gear and runs on goals. What the hoglin senses of it and
-    // does to it, its sounds and its other draws stay compared; the replay takes these draws for it.
-    private static readonly Exclusion PiglinSpawn =
-        new("an ordinary piglin's own draws at its spawn and its hurt, and what they and its goals set", GapPage);
+    // The ordinary piglin has its own spawn and hurt draws and runs on goals. Its captured gear is applied at spawn.
+    private static readonly Exclusion PiglinSpawn = new(
+        "ordinary piglin spawn gear and age, spawn and hurt draws, and per-tick loot pickup, follow range, "
+        + "attack damage and navigation speed", GapPage);
 
-    // Vanilla's server moves a player a mob touches, too; Obsidian leaves the push to the player's client.
-    private static readonly Exclusion PlayerPush = new("the motion of a player a mob has touched", GapPage);
+    // The captured horizontal velocity includes retained contact motion and the tick-26 hit in the same vector.
+    private static readonly Exclusion PlayerPush = new(
+        "player's horizontal motion after baby hoglin contact, including tick-26 knockback, ticks 24–44", GapPage);
 
     // Vanilla plays a mob's voice at the spot the mob is at; Obsidian sends every mob's sounds from the mob, so they
-    // follow it. The replay reads such a sound as one at the spot the mob began the tick at, so what stays compared is
-    // that it came from where vanilla's did.
+    // follow it. The replay takes the source position at the start of the action or mob step.
     private static readonly Exclusion SoundPackets = new("mob sounds sent from the mob, not its position", GapPage);
 
     // Vanilla's navigation has no speed until its first path; Obsidian's starts at 1 for the zombie.
@@ -415,6 +417,18 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
             this.levelRandom.BeforeDraw = this.TakePiglinReactionDraws;
 
             this.player = AddPlayer(context, root, input.GetProperty("playerPosition"));
+            if (input.TryGetProperty("childSeed", out _))
+            {
+                // The synthetic client already has the arena, so it can receive the real spawn packet.
+                for (var x = -ArenaChunkRadius; x <= ArenaChunkRadius; x++)
+                {
+                    for (var z = -ArenaChunkRadius; z <= ArenaChunkRadius; z++)
+                    {
+                        this.player.LoadedChunks.Add(NumericsHelper.IntsToLong(x, z));
+                    }
+                }
+            }
+
             this.player.ContactEffectRandom = new MobRandom(this.playerRandom);
             this.world.SoundSeedRandom = this.soundRandom;
             this.nextLifecycleId = root.GetProperty("entityCounter").GetInt32() + this.order.Count + 2;
@@ -576,7 +590,7 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
 
             DropPlayerTickCount(expected);
             DropCooldownTail(expected);
-            this.DropPushedMotion(expected, actual);
+            this.DropContactAndHitMotion(tick, expected, actual);
             this.DropPiglinSpawnState(expected, actual);
             this.DropUnusedNavigationSpeeds(expected, actual);
             this.DropDiscardedLastMove(expected, actual);

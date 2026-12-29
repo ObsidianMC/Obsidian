@@ -4,8 +4,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Obsidian.API;
+using Obsidian.Entities;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.Tests.Fakes;
+using Obsidian.Utilities;
 using Obsidian.WorldData;
 using Xunit;
 
@@ -22,7 +24,7 @@ public sealed partial class PiglinBruteBrainReplay
         private JsonArray soundOrigins = [];
         private JsonArray entityEvents = [];
         private JsonArray doorEvents = [];
-        private JsonArray broadcastOrder = [];
+        private readonly List<(string Message, int? Source)> broadcasts = [];
 
         private void StartEvents()
         {
@@ -31,7 +33,7 @@ public sealed partial class PiglinBruteBrainReplay
             this.soundOrigins = [];
             this.entityEvents = [];
             this.doorEvents = [];
-            this.broadcastOrder = [];
+            this.broadcasts.Clear();
             this.RecordSoundPositions();
         }
 
@@ -60,7 +62,7 @@ public sealed partial class PiglinBruteBrainReplay
                 ["source"] = vibration.Source?.EntityId,
                 ["position"] = Vector(vibration.Position)
             });
-            this.broadcastOrder.Add($"gameEvent:{id}");
+            this.broadcasts.Add(($"gameEvent:{id}", vibration.Source?.EntityId));
         }
 
         private void AddEvents(JsonObject row)
@@ -69,7 +71,8 @@ public sealed partial class PiglinBruteBrainReplay
             row["sounds"] = this.sounds;
             row["soundOrigins"] = this.soundOrigins;
             row["events"] = this.entityEvents;
-            row["broadcastOrder"] = this.broadcastOrder;
+            MatchDeathOrder(this.broadcasts);
+            row["broadcastOrder"] = Texts(this.broadcasts.Select(entry => entry.Message));
             if (this.doorPositions.Count > 0)
             {
                 row["doors"] = this.ObserveDoors();
@@ -95,7 +98,7 @@ public sealed partial class PiglinBruteBrainReplay
                             ["entity"] = sound.EntityId,
                             ["category"] = Category(sound.Category)
                         });
-                        this.broadcastOrder.Add($"sound:{sound.SoundLocation}");
+                        this.broadcasts.Add(($"sound:{sound.SoundLocation}", sound.EntityId));
                         break;
                     case SoundPacket sound:
                         // The packet holds eighths of a block.
@@ -106,14 +109,37 @@ public sealed partial class PiglinBruteBrainReplay
                             ["position"] = new JsonArray(at.X / 8.0, at.Y / 8.0, at.Z / 8.0),
                             ["category"] = Category(sound.Category)
                         });
-                        this.broadcastOrder.Add($"sound:{sound.SoundLocation}");
+                        this.broadcasts.Add(($"sound:{sound.SoundLocation}", null));
                         break;
                     case EntityEventPacket sent:
                         this.entityEvents.Add(new JsonArray(sent.EntityId, (int)sent.Event));
-                        this.broadcastOrder.Add($"event:{(int)sent.Event}");
+                        this.broadcasts.Add(($"event:{(int)sent.Event}", sent.EntityId));
                         break;
                 }
             }
+        }
+
+        private void CheckSuccessorSpawn(ZombifiedPiglin successor)
+        {
+            Assert.True(successor.EntityId > 0);
+            Assert.NotEqual(System.Guid.Empty, successor.Uuid);
+            Assert.DoesNotContain(this.order, mob => mob.EntityId == successor.EntityId || mob.Uuid == successor.Uuid);
+            Assert.DoesNotContain(this.players, player =>
+                player.Player.EntityId == successor.EntityId || player.Player.Uuid == successor.Uuid);
+            Assert.Same(successor, this.world.FindEntity(successor.Uuid));
+            var (chunkX, chunkZ) = successor.Position.ToChunkCoord();
+            var region = Assert.IsType<Region>(this.world.GetRegionForChunk(chunkX, chunkZ));
+            Assert.Same(successor, region.Entities[successor.EntityId]);
+
+            var packets = Assert.IsType<TestClient>(this.Player.Client).SentPackets;
+            var bundles = packets.OfType<BundledPacket>().SelectMany(bundle => bundle.Packets);
+            var spawns = packets.Concat(bundles).OfType<AddEntityPacket>();
+            var spawn = Assert.Single(spawns,
+                sent => sent.EntityId == successor.EntityId || sent.Uuid == successor.Uuid);
+            Assert.Equal(successor.EntityId, spawn.EntityId);
+            Assert.Equal(successor.Uuid, spawn.Uuid);
+            Assert.Equal(successor.TypeId, spawn.Type);
+            Assert.Equal(successor.Position, spawn.Position);
         }
 
         // Vanilla's SoundSource names, which are singular where Obsidian's enum isn't. The packet holds the number.

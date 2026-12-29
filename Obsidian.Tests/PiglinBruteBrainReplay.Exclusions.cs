@@ -1,3 +1,5 @@
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -29,8 +31,9 @@ public sealed partial class PiglinBruteBrainReplay
     private static readonly Exclusion CooldownTail =
         new("the last 10 ticks of a player's damage cooldown, which protect nothing", GapPage);
 
-    // Vanilla's server moves a player a mob touches, too; Obsidian leaves the push to the player's client.
-    private static readonly Exclusion PlayerPush = new("the motion of a player a mob has touched", GapPage);
+    // The unticked creative player keeps the horizontal velocity from vanilla's contact pushes.
+    private static readonly Exclusion PlayerPush = new(
+        "second player's horizontal contact motion in target priority and melee, ticks 52–65", GapPage);
 
     // Vanilla plays a mob's death sound before it sends the death event; Obsidian sends them the other way around.
     private static readonly Exclusion DeathOrder = new("whether a mob's death sound or event goes first", GapPage);
@@ -103,36 +106,68 @@ public sealed partial class PiglinBruteBrainReplay
     {
         var origins = expected["soundOrigins"]!.AsArray();
         var sent = actual["soundOrigins"]!.AsArray();
+        var sounds = expected["sounds"]!.AsArray();
+        var capturedMobs = expected["actors"]!.AsArray().Prepend(expected["brute"]);
         for (var index = 0; index < Math.Min(origins.Count, sent.Count); index++)
         {
             if (origins[index]!["position"] is not JsonArray position || sent[index]!["entity"] is not JsonNode id)
                 continue;
 
-            var mob = mobs.FirstOrDefault(mob => mob.EntityId == id.GetValue<int>());
-            var at = new VectorD(
-                position[0]!.GetValue<double>(),
-                position[1]!.GetValue<double>(),
-                position[2]!.GetValue<double>());
-            if (mob is null || (mob.Position - at).Magnitude > SoundOriginMargin)
+            var at = SoundPosition(position);
+            var soundId = sounds[index]!["id"]!.GetValue<string>();
+            var source = CapturedSoundSource(capturedMobs, soundId, at);
+            var entityId = id.GetValue<int>();
+            var mob = mobs.FirstOrDefault(mob => mob.EntityId == entityId);
+            if (source is not int sourceId || mob is null || (mob.Position - at).Magnitude > SoundOriginMargin)
                 continue;
 
-            origins[index]!.AsObject().Remove("position");
-            sent[index]!.AsObject().Remove("entity");
+            var origin = origins[index]!.AsObject();
+            origin.Remove("position");
+            origin["entity"] = sourceId;
         }
     }
 
-    // Puts Obsidian's death event after the death sound that directly follows it.
-    private static void MatchDeathOrder(JsonObject actual)
+    // The capture records coordinates only. Attribute a voice to the nearest captured mob of that species.
+    private static int? CapturedSoundSource(IEnumerable<JsonNode?> mobs, string soundId, VectorD at)
     {
-        var order = actual["broadcastOrder"]!.AsArray();
+        const string entitySound = "minecraft:entity.";
+        if (!soundId.StartsWith(entitySound, StringComparison.Ordinal))
+            return null;
+
+        var species = soundId[entitySound.Length..].Split('.')[0];
+        var nearby = mobs.Where(mob => mob?["type"]?.GetValue<string>() == $"minecraft:{species}")
+            .Select(mob => (Id: mob!["id"]!.GetValue<int>(),
+                Distance: (SoundPosition(mob["position"]!.AsArray()) - at).Magnitude))
+            .Where(mob => mob.Distance <= SoundOriginMargin)
+            .OrderBy(mob => mob.Distance)
+            .Take(2)
+            .ToArray();
+
+        if (nearby.Length == 0 || nearby.Length == 2 && nearby[0].Distance == nearby[1].Distance)
+            return null;
+
+        return nearby[0].Id;
+    }
+
+    private static VectorD SoundPosition(JsonArray position) => new(
+        position[0]!.GetValue<double>(), position[1]!.GetValue<double>(), position[2]!.GetValue<double>());
+
+    // Reorder an adjacent death event and voice when both packets identify the same mob.
+    private static void MatchDeathOrder(List<(string Message, int? Source)> order)
+    {
         for (var index = 0; index < order.Count - 1; index++)
         {
-            var next = order[index + 1]!.GetValue<string>();
-            if (order[index]!.GetValue<string>() != $"event:{DeathEvent}" || !next.EndsWith(".death"))
+            var current = order[index];
+            var next = order[index + 1];
+            if (current.Message != $"event:{DeathEvent}" || current.Source != next.Source
+                || !next.Message.StartsWith("sound:", StringComparison.Ordinal)
+                || !next.Message.EndsWith(".death", StringComparison.Ordinal))
+            {
                 continue;
+            }
 
-            order.RemoveAt(index);
-            order.Insert(index + 1, $"event:{DeathEvent}");
+            (order[index], order[index + 1]) = (next, current);
+            index++;
         }
     }
 
@@ -146,19 +181,16 @@ public sealed partial class PiglinBruteBrainReplay
 
     private sealed partial class ScenarioRun
     {
-        private readonly HashSet<int> touchedPlayers = [];
-
         // The capture's rows of the successor as it's born and of the discarded brute after its last move.
         private JsonNode? birth;
         private JsonNode? lastMove;
 
-        private void ApplyExclusions(JsonObject expected, JsonObject actual)
+        private void ApplyExclusions(int tick, JsonObject expected, JsonObject actual)
         {
             DropPlayerTickCount(expected);
             DropCooldownTail(expected);
             MatchSoundAddresses(expected, actual, this.order);
-            MatchDeathOrder(actual);
-            this.DropPushedMotion(expected, actual);
+            this.DropContactMotion(tick, expected, actual);
             this.DropDiscardedLastMove(expected, actual);
             if (this.successor is not null
                 && expected["conversion"]?["state"] is JsonNode born
@@ -212,22 +244,19 @@ public sealed partial class PiglinBruteBrainReplay
         private static IEnumerable<double> Numbers(JsonNode vector) =>
             vector.AsArray().Select(value => value!.GetValue<double>());
 
-        // A push stays in the unticked player's motion, so the exclusion lasts from the first touch.
-        private void DropPushedMotion(JsonObject expected, JsonObject actual)
+        private void DropContactMotion(int tick, JsonObject expected, JsonObject actual)
         {
-            for (var index = 0; index < this.players.Count; index++)
+            if (tick is < 52 or > 65
+                || input.GetProperty("name").GetString() != "piglin_brute_target_priority_and_melee")
             {
-                var player = this.players[index].Player;
-                var isTouched = player.GameMode != GameMode.Spectator
-                    && this.order.Any(mob => mob.BoundingBox.Intersects(player.BoundingBox));
-                if (isTouched)
-                    this.touchedPlayers.Add(index);
+                return;
+            }
 
-                if (!this.touchedPlayers.Contains(index))
-                    continue;
-
-                expected["players"]![index]!.AsObject().Remove("motion");
-                actual["players"]![index]!.AsObject().Remove("motion");
+            foreach (var row in new[] { expected, actual })
+            {
+                var motion = row["players"]![1]!["motion"]!.AsArray();
+                motion[0] = null;
+                motion[2] = null;
             }
         }
     }

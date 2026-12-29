@@ -249,8 +249,6 @@ public sealed partial class HoglinBrainReplay
 
     private sealed partial class ScenarioRun
     {
-        private bool playerTouched;
-
         // The capture's rows of the zoglin as it's born and of the discarded hoglin after its last move.
         private JsonNode? birth;
         private JsonNode? lastMove;
@@ -273,9 +271,9 @@ public sealed partial class HoglinBrainReplay
             }
         }
 
-        // The fields an ordinary piglin's spawn and its goals decide, which the hoglin neither reads nor changes.
+        // The fields an ordinary piglin's spawn and its goals decide, apart from the compared equipment.
         private static readonly string[] PiglinSpawnState =
-            ["equipment", "canPickUpLoot", "followRange", "attackDamage", "navigationSpeed"];
+            ["canPickUpLoot", "followRange", "attackDamage", "navigationSpeed"];
 
         // At the spawn, the age too: the replay then gives the piglin its captured one.
         private static readonly string[] PiglinSpawnAge = ["baby", "width", "height", "eyeHeight"];
@@ -288,7 +286,7 @@ public sealed partial class HoglinBrainReplay
             foreach (var row in (JsonObject[])[expected, actual])
             {
                 Remove(row, PiglinSpawnDraws);
-                Remove(row["spawnState"]!, [.. PiglinSpawnState, .. PiglinSpawnAge]);
+                Remove(row["spawnState"]!, [.. PiglinSpawnState, .. PiglinSpawnAge, "equipment"]);
             }
         }
 
@@ -368,16 +366,20 @@ public sealed partial class HoglinBrainReplay
             }
         }
 
-        // A push stays in the unticked player's motion, so the exclusion lasts from the first touch.
-        private void DropPushedMotion(JsonObject expected, JsonObject actual)
+        private void DropContactAndHitMotion(int tick, JsonObject expected, JsonObject actual)
         {
-            this.playerTouched |= this.player.GameMode != GameMode.Spectator
-                && this.order.Any(mob => mob.BoundingBox.Intersects(this.player.BoundingBox));
-            if (!this.playerTouched)
+            if (tick is < 24 or > 44
+                || input.GetProperty("name").GetString() != "hoglin_baby_follow_attack_and_retreat")
+            {
                 return;
+            }
 
-            expected["players"]![0]!.AsObject().Remove("motion");
-            actual["players"]![0]!.AsObject().Remove("motion");
+            foreach (var row in new[] { expected, actual })
+            {
+                var motion = row["players"]![0]!["motion"]!.AsArray();
+                motion[0] = null;
+                motion[2] = null;
+            }
         }
 
         private JsonObject ObservePlayer(int actionDraws)

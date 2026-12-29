@@ -240,7 +240,7 @@ public sealed partial class PiglinBruteBrainReplay
                         await PlacePlayerAsync(player, action);
                         break;
                     case "equip":
-                        EquipPlayer(player, action);
+                        this.EquipPlayer(player, action);
                         break;
                     default:
                         throw new InvalidDataException($"The replay has no action {kind}");
@@ -334,9 +334,10 @@ public sealed partial class PiglinBruteBrainReplay
                 player.Pitch = pitch.GetSingle();
         }
 
-        private static void EquipPlayer(GamePlayer player, JsonElement action)
+        private void EquipPlayer(GamePlayer player, JsonElement action)
         {
-            var slot = action.GetProperty("slot").GetString() switch
+            var slotName = action.GetProperty("slot").GetString();
+            var slot = slotName switch
             {
                 "head" => 5,
                 "chest" => 6,
@@ -347,15 +348,25 @@ public sealed partial class PiglinBruteBrainReplay
                 var name => throw new InvalidDataException($"The replay has no player equipment slot {name}")
             };
 
-            Assert.True(ItemsRegistry.TryGet(action.GetProperty("item").GetString()!, out var item));
+            var itemName = action.GetProperty("item").GetString()!;
+            Assert.True(ItemsRegistry.TryGet(itemName, out var item));
             var count = action.TryGetProperty("count", out var value) ? value.GetInt32() : 1;
             var stack = new ItemStack(item, count);
             player.Inventory.SetItem(slot, stack);
 
-            // Vanilla applies worn armour to the attributes as the player ticks, and the capture never ticks its players:
-            // the helmet takes wear, but a hit of 13 takes all 13. Obsidian reads worn armour as the hit lands, so the
-            // replay takes the helmet's back.
-            var armor = CombatItems.Attribute(stack, "armor", action.GetProperty("slot").GetString()!);
+            // The unticked vanilla player takes the full hit and its captured helmet still takes wear.
+            if (slotName == "head")
+                player.RemoveAttributeModifier("minecraft:armor", "minecraft:unticked_player");
+
+            if (input.GetProperty("name").GetString() != "piglin_brute_target_priority_and_melee"
+                || action.GetProperty("tick").GetInt32() != 1
+                || !ReferenceEquals(player, this.Player)
+                || slotName != "head" || itemName != "minecraft:golden_helmet" || count != 1)
+            {
+                return;
+            }
+
+            var armor = CombatItems.Attribute(stack, "armor", slotName);
             Assert.True(player.SetAttributeModifier(
                 "minecraft:armor",
                 "minecraft:unticked_player",

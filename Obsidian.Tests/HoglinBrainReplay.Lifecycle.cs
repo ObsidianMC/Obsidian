@@ -8,7 +8,6 @@ using Obsidian.API;
 using Obsidian.API.Inventory;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
-using Obsidian.Entities.AI.Brain;
 using Obsidian.Entities.Factories;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
@@ -141,16 +140,15 @@ public sealed partial class HoglinBrainReplay
                 lifecycle["uuidTransferred"] = this.hoglin.Uuid == mob.Uuid;
             }
 
-            // The capture records native state first, then rebuilds from an empty brain using the child seeds.
+            // Supply the capture's initial sensor delays on the production brain before its first tick.
             var random = new TickRandom(seed);
             Assert.IsType<MobRandom>(mob.Random).UseSource(random);
-            mob.MemoryStore = new MobMemories(mob);
-            mob.Brain = mob switch
+            Assert.NotNull(mob.Brain);
+            foreach (var sensor in mob.Brain.Sensors)
             {
-                Hoglin child => HoglinAi.CreateBrain(child),
-                Zoglin zoglin => ZoglinAi.CreateBrain(zoglin),
-                _ => throw new System.InvalidOperationException($"Unexpected new mob {mob.Type}")
-            };
+                sensor.DelayStart(mob.Random);
+            }
+
             var gates = SeedGates(mob, input.GetProperty("childGateSeed").GetInt64());
             lifecycle["seededBrain"] = ObserveBrain(mob);
             lifecycle["seededDraws"] = Draws(random);
@@ -175,6 +173,9 @@ public sealed partial class HoglinBrainReplay
                     && !this.known.Contains(added)
                     && this.numbered.Add(added))
                 {
+                    if (added is Mob mob)
+                        this.CheckNewMobSpawn(mob);
+
                     this.GiveCapturedId(added);
                 }
             }

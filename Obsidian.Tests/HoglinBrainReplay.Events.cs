@@ -4,7 +4,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Obsidian.API;
+using Obsidian.Entities;
 using Obsidian.Net.Packets.Play.Clientbound;
+using Obsidian.Utilities;
+using Obsidian.WorldData;
+using Xunit;
 
 namespace Obsidian.Tests;
 
@@ -30,15 +34,14 @@ public sealed partial class HoglinBrainReplay
             this.broadcast = [];
         }
 
+        // The positioned sound comparison uses the start of each scripted action or mob step.
         private void RecordSoundPositions()
         {
             this.heardFrom = this.order.ToDictionary(mob => mob.EntityId, mob => mob.Position);
             this.listener = this.player.Position;
         }
 
-        // The sound packet exclusion: a mob's sound as one at the spot it began the action or mob step at, in the
-        // eighths of a block a positioned sound's packet holds. A sound of an entity that isn't in the tick list keeps
-        // its ID, which no capture holds.
+        // Use the phase-start position in eighths of a block. A source absent from the tick list keeps its entity ID.
         private static JsonObject MobSoundOrigin(SoundEntityPacket sound, Dictionary<int, VectorD> heardFrom)
         {
             var row = new JsonObject { ["category"] = sound.Category.ToString().ToLowerInvariant() };
@@ -88,6 +91,29 @@ public sealed partial class HoglinBrainReplay
                         break;
                 }
             }
+        }
+
+        private void CheckNewMobSpawn(Mob mob)
+        {
+            Assert.True(mob.EntityId > 0);
+            Assert.NotEqual(System.Guid.Empty, mob.Uuid);
+            Assert.NotEqual(this.player.EntityId, mob.EntityId);
+            Assert.NotEqual(this.player.Uuid, mob.Uuid);
+            Assert.DoesNotContain(this.order,
+                previous => previous.EntityId == mob.EntityId || previous.Uuid == mob.Uuid);
+            Assert.Same(mob, this.world.FindEntity(mob.Uuid));
+            var (chunkX, chunkZ) = mob.Position.ToChunkCoord();
+            var region = Assert.IsType<Region>(this.world.GetRegionForChunk(chunkX, chunkZ));
+            Assert.Same(mob, region.Entities[mob.EntityId]);
+
+            var packets = this.Client.SentPackets;
+            var bundles = packets.OfType<BundledPacket>().SelectMany(bundle => bundle.Packets);
+            var spawns = packets.Concat(bundles).OfType<AddEntityPacket>();
+            var spawn = Assert.Single(spawns, sent => sent.EntityId == mob.EntityId || sent.Uuid == mob.Uuid);
+            Assert.Equal(mob.EntityId, spawn.EntityId);
+            Assert.Equal(mob.Uuid, spawn.Uuid);
+            Assert.Equal(mob.TypeId, spawn.Type);
+            Assert.Equal(mob.Position, spawn.Position);
         }
 
         private void AddEvents(JsonObject row)
