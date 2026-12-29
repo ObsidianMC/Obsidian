@@ -209,6 +209,45 @@ Vanilla's server adds a mob's push to a player's motion. Obsidian leaves the pla
 after that, so the push stays in the recorded motion to the end. The replay leaves out that player's sideways motion on
 ticks 132 to 195. This is "Pushed players" in [Piglin brutes](piglin-brutes.md).
 
+### Worn armor marker
+
+The capture never runs a player's own tick, where vanilla applies what the player wears. The replay's players wear armor
+without its attribute modifiers instead, and the replay leaves the mark of that removal
+(`!minecraft:attribute_modifiers`) out of the `equipment` it reads from a player. Everything else about those items is
+compared.
+
+### Gear at a reload
+
+A client that starts to see a mob is told its gear. The capture doesn't record that packet. In the item scenario with a
+reload, the replay leaves out one equipment packet of the reloaded piglin's spawn, the one that lists exactly what it
+wears, and fails if there's none. Any other equipment packet is compared.
+
+### Early swings
+
+Obsidian keeps only when a swing began, and vanilla counts it on in each of the entity's ticks. In every scenario the
+replay counts a swing that an action began before the entity's tick one step further than Obsidian's own state
+(`PiglinBrainReplay.Swing`). So it doesn't show that such a swing can hold off the next one a tick longer, which is
+"A swing after a hit" above.
+
+### Loose item packets
+
+The capture records when items appear and what each loose item is like after a tick, but not the packets that add an item
+to a client or remove it. The replay of the item scenarios doesn't compare those packets or their place among the sounds
+and events, so a drop sent after its owner's death event passes. Both sides look for new items after the actions and
+after each mob's tick, so an item that appears and is gone in between isn't seen.
+
+### Item removal reason
+
+Vanilla records why an entity was removed, and Obsidian doesn't. In the item scenarios the replay gives every removed
+item the reason `DISCARDED`, so it compares that an item is gone but not why.
+
+### Entity tick order
+
+Vanilla ticks entities in the order they joined the level. Obsidian's level ticks them by entity ID, which differs for an
+entity that joins after one with a higher ID. The replay ticks the entities itself: in the item scenarios in the order
+they joined, whatever their IDs, and in every scenario without the level's check of which chunks tick. So neither the
+level's own order nor that check is compared.
+
 ## What the replay sets up itself
 
 - **Worn armor.** The capture never runs a player's own tick, where vanilla applies what the player wears, so there a
