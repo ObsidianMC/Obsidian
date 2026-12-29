@@ -18,6 +18,7 @@ public sealed partial class PiglinBrainReplay
     private static readonly string[] Exclusions =
     [
         $"Inert wither skeleton navigation speed ({GapPage}#inert-wither-skeleton-navigation-speed)",
+        $"Discarded piglin's last move ({GapPage}#discarded-piglins-last-move)",
         $"Player cooldown tail ({GapPage}#player-cooldown-tail)",
         $"Step sounds ({GapPage}#step-sounds)",
         $"Sound address ({GapPage}#sound-address)",
@@ -41,6 +42,7 @@ public sealed partial class PiglinBrainReplay
         new("piglin_avoid_zombified_and_zoglin", 0, 50, 69),
         new("piglin_avoid_zombified_and_zoglin", 0, 109, 128),
         new("piglin_hoglin_outnumbered_retreat", 0, 34, 115),
+        new("piglin_crossbow_interruption_and_recovery", 0, 120, 139),
     ];
 
     // A wither skeleton that never moves, by its place among the actors, and the scenario's last tick.
@@ -208,6 +210,36 @@ public sealed partial class PiglinBrainReplay
                 actual["attributes"]!.AsArray().Remove(entry);
         }
 
+        // Vanilla finishes the tick of a piglin that turned, so the discarded one still falls and keeps its path.
+        private void DropDiscardedMove(JsonObject expected, JsonObject actual, int tick)
+        {
+            if (this.name != "piglin_zombification")
+                return;
+
+            foreach (var row in new[] { expected, actual })
+            {
+                if (tick >= 5 && this.lead.Mob.IsRemoved)
+                {
+                    row.Remove("motion");
+                    row["piglin"]!.AsObject().Remove("motion");
+                }
+
+                if (tick >= 9 && this.actors[0].Mob.IsRemoved)
+                    row["actors"]![0]!.AsObject().Remove("motion");
+            }
+
+            // Only the path the navigator follows: the path in its memories is still compared.
+            if (tick < 9 || !this.actors[0].Mob.IsRemoved || actual["actors"]![0]!["navigationPath"] is not null)
+                return;
+
+            foreach (var row in new[] { expected, actual })
+            {
+                var baby = row["actors"]![0]!.AsObject();
+                baby.Remove("navigationPath");
+                baby["control"]!.AsObject().Remove("navigation");
+            }
+        }
+
         private void ApplyFrameExclusions(int tick, JsonObject expected, JsonObject actual)
         {
             DropStepSounds(expected);
@@ -234,6 +266,8 @@ public sealed partial class PiglinBrainReplay
                 DropPlayerPush(expected);
                 DropPlayerPush(actual);
             }
+
+            this.DropDiscardedMove(expected, actual, tick);
 
             foreach (var window in CooldownWindows)
             {

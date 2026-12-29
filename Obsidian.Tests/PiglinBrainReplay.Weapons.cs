@@ -11,6 +11,7 @@ using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.API.Utilities;
 using Obsidian.Entities;
+using Obsidian.Entities.AI.Brain;
 using Xunit;
 
 namespace Obsidian.Tests;
@@ -139,7 +140,7 @@ public sealed partial class PiglinBrainReplay
 
         private JsonObject ObserveWeapon(Piglin piglin)
         {
-            var use = piglin.WeaponUse;
+            var use = piglin.ActiveItemUse;
             var row = new JsonObject
             {
                 ["using"] = use is not null,
@@ -154,14 +155,15 @@ public sealed partial class PiglinBrainReplay
             switch (this.WeaponTrace)
             {
                 case "crossbow":
-                    row["crossbowRunning"] = piglin.CrossbowRunning;
-                    row["crossbowState"] = piglin.CrossbowState.ToString().ToSnakeCase().ToUpperInvariant();
-                    row["attackDelay"] = piglin.CrossbowAttackDelay;
+                    var behavior = Assert.Single(piglin.Brain!.Behaviors().OfType<PiglinCrossbowBehavior>());
+                    row["crossbowRunning"] = behavior.IsRunning;
+                    row["crossbowState"] = behavior.Phase.ToString().ToSnakeCase().ToUpperInvariant();
+                    row["attackDelay"] = behavior.AttackDelay;
                     row["charging"] = piglin.Charging;
                     row["strafeForwards"] = piglin.MoveControl.StrafeForwards;
                     row["strafeRight"] = piglin.MoveControl.StrafeRight;
-                    row["forwardInput"] = piglin.MoveControl.Input.Z;
-                    row["sidewaysInput"] = piglin.MoveControl.Input.X;
+                    row["forwardInput"] = (float)piglin.MoveControl.Input.Z;
+                    row["sidewaysInput"] = (float)piglin.MoveControl.Input.X;
                     row["stowedWeapon"] = Stack(this.stowedWeapon);
                     break;
                 case "spear":
@@ -202,20 +204,20 @@ public sealed partial class PiglinBrainReplay
 
         private void ObserveSpearContacts(Piglin piglin, int[] damageCounts)
         {
-            if (piglin.RecentSpearContacts is not { } contacts)
+            if (piglin.ActiveItemUse is not { } use)
                 return;
 
             for (var i = 0; i < this.players.Count; i++)
             {
                 var target = this.players[i].Player;
-                if (!contacts.TryGetValue(target, out var time) || time != this.world.LevelData.GameTime)
+                if (!use.Contacts.TryGetValue(target, out var time) || time != this.world.LevelData.GameTime)
                     continue;
 
                 this.spearContacts.Add(new JsonObject
                 {
                     ["source"] = piglin.EntityId,
                     ["target"] = target.EntityId,
-                    ["useTicks"] = piglin.WeaponUse?.Ticks ?? 0,
+                    ["useTicks"] = use.Ticks,
                     ["healthAfter"] = target.Health,
                     ["targetMotionAfter"] = Vector(target.Motion),
                     ["damaged"] = damageCounts[i] != target.AcceptedDamageCount,

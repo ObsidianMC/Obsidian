@@ -269,6 +269,7 @@ public sealed partial class PiglinBrainReplay
             .SelectMany(entry => entry.Activities)
             .Distinct()
             .Where(brain.IsActive)
+            .Union(brain.Activity is BrainActivity active ? [active] : [])
             .Select(activity => activity.Name)
             .Order(StringComparer.Ordinal);
     }

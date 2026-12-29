@@ -278,7 +278,7 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
             var steps = new JsonArray(new JsonObject { ["combatMemories"] = this.ObserveCombatMemories() });
             if (this.WeaponTrace is not null)
             {
-                await this.TickWeaponEntitiesAsync(offsets, steps);
+                await this.TickWeaponEntitiesAsync(offsets, steps, soundCursors);
             }
             else
             {

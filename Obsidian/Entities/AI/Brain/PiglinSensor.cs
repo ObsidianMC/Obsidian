@@ -56,7 +56,8 @@ internal sealed class PiglinSensor() : VanillaSensor("minecraft:piglin_specific_
     public static bool HoldsLovedItem(ILiving entity) => entity is IPlayer player
         && (IsLoved(player.GetHeldItem()) || IsLoved(player.GetOffHandItem()));
 
-    private static bool IsLoved(ItemStack? item) =>
+    /// <summary>Vanilla's <c>PiglinAi.isLovedItem</c>: gold things.</summary>
+    internal static bool IsLoved(ItemStack? item) =>
         item is { Count: > 0 } && TagsRegistry.Item.PiglinLoved.Entries.Contains(item.Holder.Id);
 
     private static bool IsNemesis(ILiving entity) => entity.Type is EntityType.WitherSkeleton or EntityType.Wither;

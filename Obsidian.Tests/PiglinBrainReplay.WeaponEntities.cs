@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Obsidian.API;
+using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.API.Entities;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
@@ -58,50 +59,52 @@ public sealed partial class PiglinBrainReplay
                     throw new InvalidDataException($"Unknown piglin replay weapon trace '{this.WeaponTrace}'");
             }
 
-            foreach (var piglin in this.order.Select(actor => actor.Mob).OfType<Piglin>())
-                piglin.InitializeOffspringRandom = this.SeedOffspring;
+            // An arrow or a drop asks its level for its random before its first draw. A converted mob draws nothing before
+            // its first tick, so it's seeded once it's there, as the brute and hoglin replays do.
+            this.world.CreateEntityRandom = this.CreateBirthRandom;
         }
 
-        private void PrepareWeaponReload(Piglin fresh)
-        {
-            if (this.WeaponTrace is null)
-                return;
+        // Reload allocates a new entity and then restores the actor's prior handle.
+        private void PrepareWeaponReload() => this.captureEntityCounter++;
 
-            // Reload allocates a new entity and then restores the actor's prior handle.
-            this.captureEntityCounter++;
-            fresh.InitializeOffspringRandom = this.SeedOffspring;
-        }
-
-        private void SeedOffspring(Entity entity)
+        private IRandomSource CreateBirthRandom(Entity entity)
         {
             var random = entity switch
             {
                 Arrow => NextBirthRandom(ref this.nextArrowSeed),
-                ZombifiedPiglin => NextBirthRandom(ref this.nextChildSeed),
                 ItemEntity => NextBirthRandom(ref this.nextItemSeed),
                 _ => null,
             };
-            if (random is null)
-                return;
 
+            return this.Identify(entity, random
+                ?? throw new InvalidDataException($"The capture seeds no {entity.Type} in {this.name}"));
+        }
+
+        private TickRandom Identify(Entity entity, TickRandom random)
+        {
             // Use the declared stream at the birth seam. Observed UUIDs and trajectory never drive the simulation.
             entity.EntityId = ++this.captureEntityCounter;
             entity.Uuid = SeededUuid(random);
             this.offspringRandoms.Add(entity, random);
-            switch ((IEntity)entity)
-            {
-                case Arrow arrow:
-                    arrow.ReleaseRandom = random;
-                    break;
-                case ItemEntity item:
-                    item.BirthRandom = random;
-                    break;
-                case ZombifiedPiglin child:
-                    Assert.IsType<MobRandom>(child.Random).UseSource(random);
-                    child.Yaw = random.NextFloat() * (float)(2 * Math.PI);
-                    child.LookControl.SnapHeadYaw(child.Yaw);
-                    break;
-            }
+            return random;
+        }
+
+        private void SeedConversion(ZombifiedPiglin child)
+        {
+            var random = NextBirthRandom(ref this.nextChildSeed);
+            Assert.NotNull(random);
+
+            // The level files entities by ID and UUID, so the child is filed again under the captured ones.
+            using var transfer = this.world.TransferLock.Enter();
+            Assert.True(this.world.RemoveEntity(child, transferring: true));
+            this.Identify(child, random);
+            Assert.True(this.world.TryAddEntity(child));
+
+            Assert.IsType<MobRandom>(child.Random).UseSource(random);
+
+            // Vanilla's LivingEntity constructor draws where a new mob faces. Its body turns as the old mob's, its head
+            // stays.
+            child.LookControl.HeadYaw = random.NextFloat() * (float)(2 * Math.PI);
         }
 
         private static TickRandom? NextBirthRandom(ref long? nextSeed)
@@ -132,7 +135,7 @@ public sealed partial class PiglinBrainReplay
                 this.OffspringRandom(drop)?.Draws.Clear();
         }
 
-        private async Task TickWeaponEntitiesAsync(JsonArray offsets, JsonArray steps)
+        private async Task TickWeaponEntitiesAsync(JsonArray offsets, JsonArray steps, IReadOnlyList<int> soundCursors)
         {
             var piglin = (Piglin)this.lead.Mob;
             steps[0]!["weapon"] = this.ObserveWeapon(piglin);
@@ -153,11 +156,15 @@ public sealed partial class PiglinBrainReplay
                     ? this.players.Select(player => player.Player.AcceptedDamageCount).ToArray()
                     : null;
                 body.TickStartPosition = body.Position;
-                await body.TickAsync();
+                if (body is Arrow arrow)
+                    await this.TickArrowAsync(arrow);
+                else
+                    await body.TickAsync();
 
                 if (body is not Mob mob || !actorsByMob.TryGetValue(mob, out var actor))
                     continue;
 
+                this.soundRandom.TakeStepSounds(soundCursors[steps.Count]);
                 this.FindWeaponBirths(mob);
                 offsets.Add(this.levelRandom.Draws.Count);
                 var step = this.ObserveStep(actor);
@@ -180,7 +187,6 @@ public sealed partial class PiglinBrainReplay
                 if (this.WeaponTrace == "crossbow" && entity is Arrow arrow && !this.arrows.Contains(arrow))
                 {
                     this.arrows.Add(arrow);
-                    this.WatchArrowImpacts(arrow);
                     this.projectileBirths.Add(this.ObserveArrow(arrow));
                 }
                 else if (this.WeaponTrace == "conversion" && source is Piglin piglin)
@@ -201,6 +207,7 @@ public sealed partial class PiglinBrainReplay
             }
             else if (entity is ZombifiedPiglin child && this.conversionParents.TryAdd(child, source))
             {
+                this.SeedConversion(child);
                 this.pendingConversions.Add(child);
             }
         }
@@ -293,30 +300,48 @@ public sealed partial class PiglinBrainReplay
             return row;
         }
 
-        private void WatchArrowImpacts(Arrow arrow)
+        // The capture hooks vanilla's impact. Here the arrow's own state tells it: an arrow that got stuck hit the block
+        // its last flight ran into, and one that's gone hit the entity its tick hurt, where it stopped.
+        private async Task TickArrowAsync(Arrow arrow)
         {
-            arrow.EntityImpact = (target, position) =>
+            var from = arrow.Position;
+            var flight = arrow.Motion;
+            var wasStuck = arrow.InGround;
+            var victims = this.order.Select(actor => (Living)actor.Mob)
+                .Concat(this.players.Select(player => (Living)player.Player))
+                .Select(victim => (Victim: victim, Hits: victim.AcceptedDamageCount, victim.Health))
+                .ToArray();
+
+            await arrow.TickAsync();
+
+            if (!wasStuck && arrow.InGround)
             {
-                var hit = new JsonObject
+                var hit = ProjectileBlockHits.Find(new MobTerrain(this.world), from, flight);
+                Assert.True(hit.HasValue, "A stuck arrow must have hit a block.");
+                this.projectileHits.Add(new JsonObject
+                {
+                    ["id"] = arrow.EntityId,
+                    ["kind"] = "BLOCK",
+                    ["position"] = Vector(hit.Value.Location),
+                    ["block"] = Vector((VectorD)hit.Value.Block),
+                    ["face"] = hit.Value.Face.ToString().ToLowerInvariant(),
+                });
+            }
+
+            foreach (var (victim, hits, health) in victims)
+            {
+                if (victim.AcceptedDamageCount == hits)
+                    continue;
+
+                this.projectileHits.Add(new JsonObject
                 {
                     ["id"] = arrow.EntityId,
                     ["kind"] = "ENTITY",
-                    ["position"] = Vector(position),
-                    ["target"] = target.EntityId,
-                };
-                if (target is ILiving living)
-                    hit["healthBefore"] = living.Health;
-
-                this.projectileHits.Add(hit);
-            };
-            arrow.BlockImpact = hit => this.projectileHits.Add(new JsonObject
-            {
-                ["id"] = arrow.EntityId,
-                ["kind"] = "BLOCK",
-                ["position"] = Vector(hit.Location),
-                ["block"] = Vector((VectorD)hit.Block),
-                ["face"] = hit.Face.ToString().ToLowerInvariant(),
-            });
+                    ["position"] = Vector(arrow.Position),
+                    ["target"] = victim.EntityId,
+                    ["healthBefore"] = health,
+                });
+            }
         }
     }
 }
