@@ -31,8 +31,9 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
 
 ## What else differs from vanilla
 
-- **Crossbow.** The charge, the wait, the shot and backing away follow vanilla. Multishot, firework rockets and a
-  crossbow in the off hand are built from vanilla's code, but no capture covers them.
+- **Crossbow.** For a plain crossbow the charge, the wait, the shot and backing away follow vanilla, and the captures
+  cover them. Multishot, firework rockets, Quick Charge and a crossbow in the off hand are built from vanilla's code
+  with no capture; the bullets below say where they differ.
 - **Multishot.** Vanilla marks the two extra rounds intangible, and their arrows can only be picked up in creative.
   Obsidian keeps plain copies of the rounds, and no piglin's arrow can be picked up. For a shot almost straight up or
   down, vanilla spreads the side arrows around the shooter's up vector and Obsidian around the world's Z axis.
@@ -67,8 +68,9 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
   modifiers, and the tick a swap takes effect, can differ. Making the piglin's rule the general one broke the brute
   and hoglin replays, so it stays the piglin's.
 - **Turning into a zombified piglin.** The shared handover leaves out the mount and riders, the leash, the fall
-  distance, the body's turn, the player-hit timer, fire, invulnerability and tags, as in
-  [Piglin brutes](piglin-brutes.md).
+  distance, the body's turn, the player-hit timer, the sleeping position, fire, invulnerability, tags and custom
+  entity data, as in [Piglin brutes](piglin-brutes.md). A drop the level refuses as the piglin turns is tried again
+  while the server runs, but it isn't saved, so a shutdown before then loses it.
 - **Bastion piglins.** Vanilla finalizes the mobs a structure places, so a Bastion's piglins start with their hunt
   memory and spawn state and keep the template's age and weapon. Obsidian's structure placement finalizes no mob.
 - **Players at the same distance.** Vanilla sorts them by when they entered the section. Obsidian stamps an entry
