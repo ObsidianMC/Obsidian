@@ -17,7 +17,7 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
 {
     private static readonly EntityAttributeModifier BabySpeed = new("minecraft:baby", 0.2f, AttributeOperation.MulBase);
     private volatile bool isBaby;
-    private int admirationClaimed;
+    private readonly Lock admirationGate = new();
 
     internal override float GetWalkTargetValue(Vector position) =>
         -WalkLightValue(position);
@@ -344,10 +344,14 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
             using (handLock)
             using (level.TransferLock.Enter())
             {
+                // A hit that landed since the first look can have put it off gold.
                 if (player.Level != level || !MatchesInteractionItem(player, hand, slot, held, version)
+                    || MemoryStore.Has(VanillaMemories.AdmiringDisabled)
                     || !CanTakeGold(level, drop)
                     || !TrySwapOffHandForGold(level, offHand, gold, drop))
+                {
                     return false;
+                }
 
                 if (player.GameMode != GameMode.Creative && --held.Count == 0)
                     player.Inventory.SetItem(slot, null);
@@ -365,10 +369,12 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         return true;
     }
 
-    // Taking or dropping the gold and changing its memory go together, as in PiglinAi.mobInteract and wasHurtBy.
-    private bool TryClaimAdmiration() => Interlocked.CompareExchange(ref admirationClaimed, 1, 0) == 0;
+    // Taking or dropping the gold and changing its memory go together, as in PiglinAi.mobInteract and wasHurtBy. A
+    // second taker gives up; a hit waits its turn, so it always sees the gold a taker was given. Nothing awaits
+    // between a claim and its release.
+    private bool TryClaimAdmiration() => admirationGate.TryEnter();
 
-    private void ReleaseAdmirationClaim() => Volatile.Write(ref admirationClaimed, 0);
+    private void ReleaseAdmirationClaim() => admirationGate.Exit();
 
     private (EquipmentRead Hand, ItemEntity? Drop) PrepareAdmiringDrop(AbstractLevel level)
     {
@@ -420,23 +426,19 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     protected override ValueTask OnHurtAsync(IEntity source)
     {
         // Obsidian's own rule until vanilla's item handling is built: any hit makes it drop the gold it admires.
-        if (TryClaimAdmiration())
+        ItemStack? admired = null;
+        lock (admirationGate)
         {
-            try
+            if (Admiring)
             {
-                if (Admiring)
-                {
-                    MemoryStore.Erase(VanillaMemories.AdmiringItem);
-                    var gold = GetEquipment(EquipmentSlot.OffHand);
-                    SetEquipment(EquipmentSlot.OffHand, ItemStack.Air);
-                    DropItem(gold);
-                }
-            }
-            finally
-            {
-                ReleaseAdmirationClaim();
+                MemoryStore.Erase(VanillaMemories.AdmiringItem);
+                admired = GetEquipment(EquipmentSlot.OffHand);
+                SetEquipment(EquipmentSlot.OffHand, ItemStack.Air);
             }
         }
+
+        if (admired is not null)
+            DropItem(admired);
 
         // This hit's own attacker: hits overlap, so the last recorded source may be another's.
         var dealer = Incoming is IncomingHit hit ? hit.Attacker : source;
@@ -461,7 +463,8 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         var source = GetEntitiesNear(1.5f)
             .OfType<ItemEntity>()
             .FirstOrDefault(item => item.CanPickup && IsBarterCurrency(item.Item));
-        if (source?.Item is not ItemStack expected || !TryClaimAdmiration())
+        // The stack it takes is the one checked here: the item can have been given another since the search.
+        if (source?.Item is not ItemStack expected || !IsBarterCurrency(expected) || !TryClaimAdmiration())
             return;
 
         var gold = ItemsRegistry.GetSingleItem(ItemsRegistry.GoldIngot);
@@ -471,10 +474,14 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
             var (hand, drop) = PrepareAdmiringDrop(level);
             using (level.TransferLock.Enter())
             {
-                if (!source.CanTake(level, expected)
+                if (!CanPickUpLoot
+                    || !level.LevelData.GetBooleanRule("mob_griefing")
+                    || !source.CanTake(level, expected)
                     || !CanTakeGold(level, drop)
                     || !TrySwapOffHandForGold(level, hand, gold, drop))
+                {
                     return;
+                }
 
                 taken = source.TakeKnownStack(expected, gold);
             }

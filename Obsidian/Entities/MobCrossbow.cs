@@ -104,7 +104,7 @@ internal static class MobCrossbow
             var round = load[index];
             var isRocket = round.Is(ItemsRegistry.FireworkRocket);
             expected = new Mob.EquipmentRead(slot, crossbow);
-            Entity projectile = isRocket ? CreateRocket(mob, round) : CreateArrow(mob, crossbow, round);
+            Entity projectile = isRocket ? CreateRocket(mob, level, round) : CreateArrow(mob, level, crossbow, round);
             projectile.Motion = Aim(mob, target, projectile, angle, uncertainty);
 
             var pitch = index == 0 ? 1 : ExtraShotPitch(mob, index % 2 == 1);
@@ -168,12 +168,13 @@ internal static class MobCrossbow
         crossbow.RemoveComponents.Remove(DataComponentType.ChargedProjectiles);
     }
 
-    private static Arrow CreateArrow(Mob mob, ItemStack crossbow, ItemStack round)
+    // The shot belongs to the level it's fired in, also if the mob has left it by now.
+    private static Arrow CreateArrow(Mob mob, AbstractLevel level, ItemStack crossbow, ItemStack round)
     {
         var spectral = round.Is(ItemsRegistry.SpectralArrow);
         var arrow = new Arrow
         {
-            Level = mob.Level,
+            Level = level,
             EntityId = Server.GetNextEntityId(),
             Type = spectral ? EntityType.SpectralArrow : EntityType.Arrow,
             Owner = mob,
@@ -188,9 +189,9 @@ internal static class MobCrossbow
         return arrow;
     }
 
-    private static FireworkRocket CreateRocket(Mob mob, ItemStack round) => new()
+    private static FireworkRocket CreateRocket(Mob mob, AbstractLevel level, ItemStack round) => new()
     {
-        Level = mob.Level,
+        Level = level,
         EntityId = Server.GetNextEntityId(),
         Position = mob.EyePosition - new VectorD(0, 0.15f, 0),
         Owner = mob,
