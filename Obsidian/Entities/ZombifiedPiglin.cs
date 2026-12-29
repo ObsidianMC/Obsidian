@@ -20,6 +20,9 @@ public sealed partial class ZombifiedPiglin : Zombie
     internal override bool Hostile => true;
     protected override string? SoundName => "zombified_piglin";
 
+    // Vanilla's eye heights of the type and of its own baby dimensions, not the zombie's.
+    internal override float EyeHeight => (IsBaby ? 0.78f : 1.79f) * this.AttributeScale;
+
     // Vanilla applies a held item's modifiers as a living entity ticks (LivingEntity.detectEquipmentUpdates), so one
     // that has yet to tick hits with its bare 5.
     protected internal override float AttackDamage => AiTick > 0
@@ -55,23 +58,8 @@ public sealed partial class ZombifiedPiglin : Zombie
         SetEquipment(EquipmentSlot.MainHand, ItemsRegistry.GetSingleItem(weapon));
     }
 
-    // Zombie.handleAttributes from the mob's own random, where a zombified piglin never calls reinforcements.
-    private protected override void HandleSpawnAttributes(float special)
-    {
-        ReinforcementChance = 0;
-        TryUpdateAttribute("minecraft:generic.knockback_resistance", Random.NextSingle() * 0.05f);
-        var rangeBonus = Random.NextDouble() * 1.5 * special;
-        if (rangeBonus > 1)
-            TryUpdateAttribute("minecraft:generic.follow_range", (float)(FollowRange * (1 + rangeBonus)));
-
-        if (Random.NextSingle() < special * 0.05f)
-        {
-            var health = GetAttributeValue("minecraft:generic.max_health") * (Random.NextSingle() * 3 + 2);
-            TryUpdateAttribute("minecraft:generic.max_health", health);
-            Health = health;
-            CanBreakDoors = true;
-        }
-    }
+    // Vanilla's ZombifiedPiglin.randomizeReinforcementsChance: no chance of its own, and no draw.
+    private protected override double DrawReinforcementChance() => 0;
 
     /// <summary>
     /// The ambient sound vanilla's <c>EntityType.spawn</c> plays for a new mob: at its position, with its voice's
