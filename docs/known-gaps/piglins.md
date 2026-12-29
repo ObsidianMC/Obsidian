@@ -62,8 +62,9 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
   the piglin rides, and its reach counts the mount's width. Obsidian sends them to the piglin's own navigation and
   measures from the piglin alone, so a mounted piglin doesn't charge. Riding comes with PR 13b.
 - **What a spear reaches.** Obsidian looks for targets by where their feet are, so it can miss a very large mob whose
-  box the spear crosses, and its ray stops at blocks but not at the world border. It reads the spear's rules from the
-  item type, so a stack a plugin took `kinetic_weapon` or `attack_range` from still charges as a spear.
+  box the spear crosses, and its ray stops at blocks but not at the world border. A stack a plugin took `attack_range`
+  from has no spear reach at all, where vanilla's falls back to the mob's own reach. The targets of a tick are found
+  once: if one hit's handler moves a later target elsewhere in the same level, the spear still touches it.
 - **Death drops.** The piglin rolls each slot's drop chance with its own random. Vanilla's order and enchantment
   bonuses aren't checked by any capture here.
 - **Armor wear.** Hits wear no mob's armor except the body armor of a horse or a wolf (`Mob.BodyArmorWears`). That
@@ -86,6 +87,12 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
   anger that came later, and a memory read or expiry at that moment can see or clear part of a newer write. A second
   hit in that wait still tells the adults nearby, and they stay angry after the piglin itself flees. Vanilla does all
   of it on the level's thread.
+- **Gold and a plugin's player.** While a piglin takes gold from a player it reads that player's level, game mode and
+  inventory. A plugin's own `IPlayer` that hits the piglin from inside one of those reads does so in the middle of the
+  hand-over.
+- **A plugin's tighter reach.** A plugin that sends a piglin, or any mob, to a block and then asks again with a smaller
+  reach gets a new search. If the new route has the same nodes, the mob keeps the old one, as vanilla's `moveTo` does,
+  and with it the old route's answer to whether it reaches the target.
 - **Fire.** Vanilla's piglins never path through fire and avoid the blocks beside it more than other mobs do (path
   costs of -1 and 16). Obsidian's keep the default costs, as the [piglin brute](piglin-brutes.md) does.
 - **Fleeing and plugins.** A piglin drops its target as it flees with its herd. A plugin that cancels that target change
@@ -183,10 +190,10 @@ range, another player's hurt sound included. This is the same gap described in [
 ### Saved default attributes
 
 Obsidian saves every attribute a mob has. Vanilla saves only those something has asked for. The replay leaves out
-entries of `spawnNbt.attributes` alone, for the piglin and every actor of every scenario, and only an entry that meets
-both conditions: vanilla's list has no attribute with that ID, and the entry equals the one a new mob of that type saves,
-base and modifiers included. An attribute vanilla did save is always compared, and so is one with a changed base or a
-modifier.
+entries of `spawnNbt.attributes` and `constructedNbt.attributes` alone, for the piglin and every actor of every
+scenario, and in both only an entry that meets both conditions: vanilla's list has no attribute with that ID, and the
+entry equals the one a new mob of that type saves, base and modifiers included. An attribute vanilla did save is always
+compared, and so is one with a changed base or a modifier.
 
 ### Player push
 
