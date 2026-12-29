@@ -40,7 +40,8 @@ public partial class Arrow : Entity
         set => random = value;
     }
 
-    private const string DefaultHitSound = "minecraft:entity.arrow.hit";
+    internal const string DefaultHitSound = "minecraft:entity.arrow.hit";
+    internal const string CrossbowHitSound = "minecraft:item.crossbow.hit";
 
     /// <summary>
     /// What it sounds like as it hits, vanilla's <c>soundEvent</c>: a crossbow's arrow has its own until it's stuck.
@@ -321,7 +322,7 @@ public partial class Arrow : Entity
         if (ProjectileBlockHits.Find(new MobTerrain(Level), nearby, inward) is { } obstacle)
             inward = obstacle.Location - nearby;
 
-        return MobTerrain.RayIntersection(bounds, nearby, inward) is null ? null : near;
+        return MobTerrain.RayIntersection(bounds, nearby, inward) is < 1 ? near : null;
     }
 
     private bool IsIgnoredTarget(IEntity candidate) =>

@@ -62,7 +62,7 @@ public sealed partial class Pillager : PathfinderMob
         var direction = delta / delta.Magnitude + new VectorD(Random.NextSingle() - Random.NextSingle(),
             Random.NextSingle() - Random.NextSingle(), Random.NextSingle() - Random.NextSingle()) * deviation;
         Level.SpawnEntity(new Arrow { Level = Level, Type = EntityType.Arrow, EntityId = Server.GetNextEntityId(),
-            Position = origin, Owner = this, Motion = direction * 1.6, Damage = 2 });
+            Position = origin, Owner = this, Motion = direction * 1.6, Damage = 2, HitSound = Arrow.CrossbowHitSound });
         if (!Silent)
         {
             PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, new Obsidian.Net.Packets.Play.Clientbound.SoundEntityPacket

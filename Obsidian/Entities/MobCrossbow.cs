@@ -160,7 +160,7 @@ internal static class MobCrossbow
             Weapon = new ItemStack(crossbow),
             PickupItem = new ItemStack(round),
             PiercingLevel = CombatItems.EnchantmentLevel(crossbow, EnchantmentsRegistry.Piercing),
-            HitSound = "minecraft:item.crossbow.hit",
+            HitSound = Arrow.CrossbowHitSound,
             Effect = spectral ? (int)PotionEffect.Glowing - 1 : -1,
             EffectDuration = spectral ? 200 : 0,
         };
