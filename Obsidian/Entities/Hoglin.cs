@@ -36,8 +36,6 @@ public sealed partial class Hoglin : FarmAnimal
     // Vanilla's Hoglin.CONVERSION_TIME: how long a hoglin stands where piglins zombify before it turns.
     private const int ConversionTicks = 300;
 
-    private const int ConversionNauseaTicks = 200;
-
     // What the weapon it held as its tick began adds to its hits.
     private float weaponDamage;
 
@@ -125,10 +123,11 @@ public sealed partial class Hoglin : FarmAnimal
 
     private async ValueTask ZombifyAsync()
     {
-        PlayMobSound("converted_to_zombified");
-        var converted = await ConvertToAsync(EntityType.Zoglin, keepHealth: false, handsOver: true);
-        if (converted is Zoglin zoglin)
-            zoglin.AddPotionEffect((int)PotionEffect.Nausea - 1, ConversionNauseaTicks);
+        // Vanilla's Hoglin.finishConversion leaves the zoglin its own loot pickup.
+        var zombification = new Zombification(
+            KeepsLootPickup: false,
+            IsDue: () => IsConverting && TimeInOverworld > ConversionTicks);
+        await ConvertToAsync(EntityType.Zoglin, keepHealth: false, zombification);
     }
 
     private protected override void AgeBoundaryReached() => TryUpdateAttribute(
@@ -172,13 +171,14 @@ public sealed partial class Hoglin : FarmAnimal
             MobBitMask |= MobBitmask.LeftHanded;
     }
 
-    protected override ValueTask TickMobAsync()
+    public override ValueTask TickAsync()
     {
-        // Vanilla's Hoglin.aiStep counts the animation down before the AI, so a hit in this tick leaves it whole.
+        // Vanilla's Hoglin.aiStep counts the animation down before the AI, so a hit in this tick leaves it whole, and
+        // while the hoglin is dying too.
         if (AttackAnimationTicks > 0)
             AttackAnimationTicks--;
 
-        return base.TickMobAsync();
+        return base.TickAsync();
     }
 
     // Vanilla's Hoglin.canFallInLove: a calmed hoglin doesn't.
@@ -204,7 +204,33 @@ public sealed partial class Hoglin : FarmAnimal
         child.IsBaby = true;
         child.InitializeAi(false);
         child.PersistenceRequired = true;
-        return Level.SpawnEntity(child);
+
+        // As in vanilla, a child the level doesn't take still leaves its parents done breeding.
+        if (Level is AbstractLevel level)
+            level.TrySpawnEntity(child);
+        else
+            Level.SpawnEntity(child);
+
+        return child;
+    }
+
+    // Vanilla drops breeding experience as one orb of the whole value, and goes on if the level doesn't take it.
+    private protected override void DropBreedingExperience(int value)
+    {
+        if (Level is not AbstractLevel level)
+        {
+            base.DropBreedingExperience(value);
+            return;
+        }
+
+        var orb = new ExperienceOrb
+        {
+            Level = level,
+            EntityId = Server.GetNextEntityId(),
+            Position = Position,
+            Value = value
+        };
+        level.TrySpawnEntity(orb, hostOwned: true);
     }
 
     // Vanilla's Animal.actuallyHurt: a hit ends its love.
@@ -213,7 +239,9 @@ public sealed partial class Hoglin : FarmAnimal
     // Vanilla's Hoglin.hurtServer: once a hit from a living attacker lands, its brain reacts, dying or not.
     protected override ValueTask OnHurtAsync(IEntity source)
     {
-        if (Brain is null || RecentDamageSource?.Attacker is not ILiving attacker)
+        // This hit's own attacker: hits overlap, so the last recorded source may be another's.
+        var dealer = Incoming is IncomingHit hit ? hit.Attacker : source;
+        if (Brain is null || dealer is not ILiving attacker)
             return default;
 
         return HoglinAi.ReactToHitAsync(this, attacker);
