@@ -2067,3 +2067,92 @@ fungus and records whether the action consumed food, changed love, and made the 
 the newborn and XP at birth. On birth and conversion, the harness reads native state and packed memories before
 seeding the continuation, and uses `birth:<runtime ID>` or `conversion:<runtime ID>` for the new UUID.
 The reload case records the saved and reloaded NBT, rebuilt brain, and new sensor draws before the first tick.
+
+## Piglin brain oracle
+
+`piglin_ticks.json` records 14 ordinary piglin scenarios and 1,337 frames from vanilla 26.3.
+
+```powershell
+pwsh Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -Fixture Obsidian.Tests/Assets/piglin_ticks.json
+```
+
+Each case sets its spawn reason, seeds and gamerules in a stone arena in the Overworld. The harness uses the
+registered-mob mode. It applies declared actions before each frame and ticks the mobs in join order. Players
+stay registered and move through declared actions. Cases that declare player cooldowns step them before actions.
+`constructedNbt` and `constructionDraws` record the seeded constructor prefix. `spawnNbt`, `spawnState` and
+`spawnBrain` record native finalization before immunity and inert-actor overrides. Spawn fields retain item
+components, sensor offsets and separate mob and level draws.
+
+The trace records arm pose, equipment, health and motion, active and running behaviors, typed targets, navigation
+and controls. Brain slots distinguish unregistered, absent and present values. Present slots include their TTL.
+`actorSteps` shows combat memories before and after each actor ticks, with mob, player, level, gate and sound
+random cursors after each actor. Gates record their native shuffled order, running child indexes and draws.
+`actionResults` shows the synchronous effects of damage. `broadcastOrder` records the first player's sounds and
+entity events in delivery order, along with door game events.
+
+- `piglin_spawn_crossbow` and `piglin_spawn_sword` exercise the COMMAND equipment branches. Both spawn with
+  gold boots. The sword case takes the extra weapon-selection draw. Their level spawn draws match.
+- `piglin_spawn_baby` uses the level age roll. It records bare hands, the baby dimensions and movement speed,
+  and the common spawn work including a hunt cooldown.
+- `piglin_spawn_structure` uses STRUCTURE for creation and finalization. The piglin stays adult and bare,
+  with the armor rolls and hunt cooldown still present in the trace.
+- `piglin_idle_look_and_stroll` has a gold-armored player hold an ingot until tick 40. The piglin senses it,
+  looks at the player, interacts with an inert piglin, and later takes a random stroll.
+- `piglin_sword_chase_and_melee` starts with an unarmored player eight blocks away. It records target acquisition,
+  the chase, knockback, swings and three hits with cooldown expiry between them.
+- `piglin_target_priority` starts with a gold-armored player, an unarmored player and a farther wither skeleton.
+  The piglin picks the skeleton first and the unarmored player after the next scan clears the skeleton memory.
+  Retaliation then makes it acquire the gold-armored attacker through a wall.
+- `piglin_retaliation_and_alerts` records immediate anger in a walled-off adult and a nearby brute. A baby and
+  a distant adult receive no alert. A later hit on the brute broadcasts anger back to the ordinary piglins.
+- `piglin_universal_anger` puts the lead and one adult behind walls from both players. The lead falls back to
+  its attacker. The other ordinary adult and the brute pick the player they see. The brute's universal anger
+  slot is unregistered.
+- `piglin_avoid_zombified_and_zoglin` moves the two threats into view in turns. A scan interrupts the fight
+  each time, then the piglin starts a flee path. Removing each threat from sensing clears the corresponding
+  avoid target on a later scan while its TTL is still positive.
+- `piglin_baby_hurt_and_nemesis_fear` distinguishes the baby's 100-tick retreat from an attacker from its
+  later fear of a nearby wither skeleton. On the hit, nearby adults take the alert while the baby retreats.
+- `piglin_hoglin_outnumbered_retreat` has four adult hoglins against three adult piglins including the brute.
+  A hoglin hits during a player fight. The lead drops its attack and walk targets and avoids the hoglin.
+  Its ordinary ally retreats from its own nearer target. The brute keeps fighting. Moving three hoglins away
+  ends the lead's retreat when the visible count refreshes.
+- `piglin_target_loss_and_death` records two gold-armored attackers dying with different forgiveness settings.
+  A zombie then hits the lead, leaves follow range while UUID anger remains, returns, and dies while targeted.
+  The case ends on the transition to celebration.
+- `piglin_repellent_and_door` records a soul campfire going out and the later repellent scan. A fixed reposition
+  and hit bring the piglin to a closed oak door. Slowness keeps it near the opened door until it closes the door
+  itself. The trace includes both halves, sounds and game events.
+
+`piglin_weapon_ticks.json` records five more scenarios and 860 frames from the same jar.
+
+```powershell
+pwsh Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -Fixture Obsidian.Tests/Assets/piglin_weapon_ticks.json -PiglinWeapons
+```
+
+The weapon capture uses the level's native entity tick list. `nativeTickOrder` shows which entities stepped
+in each frame. An optional Java agent supplies declared RNGs when vanilla constructs arrows, items and
+zombified piglins, and records projectile impacts. Vanilla computes launch motion, performs the impacts and
+applies damage. Seed sequences are separate by entity type and advance by one per birth. Players remain
+hand-controlled as in the first fixture.
+
+`weapon` records item use and held stacks with their components. Crossbow frames also record the charging
+flag, local attack phase and delay, and strafe input. `projectileBirths`, `projectiles` and `projectileHits`
+connect arrows to their owner, launch draws, motion and impacts. Birth frames show zero ticks on the arrow.
+`kineticWeapon`, `kineticAttackRange` and `spearContacts` record the spear's native components and contacts.
+The associated frames include the engage and retreat memories and the target's health and movement.
+
+- `piglin_crossbow_charge_and_shot` approaches an unarmored player. A fixed player move triggers a backward
+  strafe during charge. The case records load completion, the countdown, the shot and the arrow hitting stone.
+- `piglin_crossbow_interruption_and_recovery` uses real retaliation to keep the target through two temporary
+  stone walls. One interrupts active use and the other stops the countdown with an arrow loaded. The piglin
+  later swaps to a sword and restores the same crossbow, then shoots and hits the player.
+- `piglin_golden_spear` uses the golden spear from COMMAND spawn. It records approach, successful contacts,
+  repositioning and engage expiry. A fixed target move at expiry lets the piglin start a retreat path.
+- `piglin_crossbow_reload_while_readying` saves a loaded crossbow and a shield in the offhand. The loaded
+  stack and persistent anger survive the reload. The new brain reacquires its target, cycles through item
+  use and shoots. `piglinReload` records the weapon and brain around save and load.
+- `piglin_zombification` records an immunity reset and the adult and baby exposure thresholds. The adult
+  drops a gold ingot received through interaction and the quartz in its inventory. `conversionBirths` and
+  `itemBirths` show the replacements, transferred equipment, nausea and the initial dropped stacks. The
+  following frames show the newborns and drops enter the tick order.

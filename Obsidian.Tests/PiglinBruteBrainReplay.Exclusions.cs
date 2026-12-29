@@ -23,9 +23,9 @@ public sealed partial class PiglinBruteBrainReplay
     // follows the mob. The replay checks that the mob Obsidian names is where vanilla places the sound.
     private static readonly Exclusion SoundAddress = new("mob sounds sent by entity instead of position", GapPage);
 
-    // Vanilla's navigation has no speed until its first path, as the brute's; Obsidian's other mobs start at 1.
+    // Vanilla's navigation has no speed until its first path; Obsidian's wither skeleton starts at 1.
     private static readonly Exclusion UnusedNavigationSpeed =
-        new("the navigation speed of other mobs that never had a path", GapPage);
+        new("the navigation speed of a wither skeleton that never had a path", GapPage);
 
     // Vanilla counts a player's damage cooldown from 20 and lets a hit through at 10; Obsidian counts those 10 only.
     private static readonly Exclusion CooldownTail =
@@ -90,7 +90,7 @@ public sealed partial class PiglinBruteBrainReplay
 
     private static void DropUnusedNavigationSpeed(JsonNode expected, JsonNode actual, Mob mob)
     {
-        var isUnused = mob is not PiglinBrute
+        var isUnused = mob is WitherSkeleton
             && mob.NavigationBackend.CurrentPath is null
             && expected["navigationSpeed"]!.GetValue<double>() == 0
             && mob.NavigationBackend.Speed == 1;

@@ -82,6 +82,7 @@ public sealed partial class Zoglin : PathfinderMob, IAgeable
 
     protected override bool UsesAi => true;
     internal override bool Hostile => true;
+    private protected override bool KeepsExactFollowRange => true;
     protected override string? SoundName => "zoglin";
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
     protected override int GetExperienceReward() => 5;

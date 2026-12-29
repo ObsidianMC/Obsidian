@@ -109,11 +109,6 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
     private static readonly Exclusion CooldownTail =
         new("the last 10 ticks of a player's damage cooldown, which protect nothing", GapPage);
 
-    // The ordinary piglin has its own spawn and hurt draws and runs on goals. Its captured gear is applied at spawn.
-    private static readonly Exclusion PiglinSpawn = new(
-        "ordinary piglin spawn gear and age, spawn and hurt draws, and per-tick loot pickup, follow range, "
-        + "attack damage and navigation speed", GapPage);
-
     // The captured horizontal velocity includes retained contact motion and the tick-26 hit in the same vector.
     private static readonly Exclusion PlayerPush = new(
         "player's horizontal motion after baby hoglin contact, including tick-26 knockback, ticks 24–44", GapPage);
@@ -121,10 +116,6 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
     // Vanilla plays a mob's voice at the spot the mob is at; Obsidian sends every mob's sounds from the mob, so they
     // follow it. The replay takes the source position at the start of the action or mob step.
     private static readonly Exclusion SoundPackets = new("mob sounds sent from the mob, not its position", GapPage);
-
-    // Vanilla's navigation has no speed until its first path; Obsidian's starts at 1 for the zombie.
-    private static readonly Exclusion UnusedNavigationSpeed =
-        new("the navigation speed of a zombie that never had a path", GapPage);
 
     // Vanilla moves a converted mob once more after it's discarded; Obsidian ends its tick there.
     private static readonly Exclusion DiscardedLastMove =
@@ -138,9 +129,7 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
         PlayerTickCount,
         PlayerPush,
         CooldownTail,
-        PiglinSpawn,
         SoundPackets,
-        UnusedNavigationSpeed,
         DiscardedLastMove
     ];
 
@@ -410,11 +399,11 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
 
             this.SpawnActors();
             var spawnDraws = input.GetProperty("spawnDraws");
-            this.Report.Compare("spawn",
-                this.WithoutSuppliedDraws(JsonNode.Parse(spawnDraws.GetRawText())!.AsArray()),
-                this.WithoutSuppliedDraws(Draws(this.levelRandom)),
+            this.Report.Compare(
+                "spawn",
+                JsonNode.Parse(spawnDraws.GetRawText())!.AsArray(),
+                Draws(this.levelRandom),
                 "spawnDraws");
-            this.levelRandom.BeforeDraw = this.TakePiglinReactionDraws;
 
             this.player = AddPlayer(context, root, input.GetProperty("playerPosition"));
             if (input.TryGetProperty("childSeed", out _))
@@ -517,10 +506,6 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
                     : JsonNode.Parse(value.GetRawText());
             }
 
-            if (mob is Piglin)
-                DropPiglinSpawn(expected, actual);
-
-            DropUnusedNavigationSpeed(expected["spawnState"]!, actual["spawnState"]!, mob);
             this.Report.Compare("spawn", expected, actual, field);
         }
 
@@ -553,7 +538,6 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
                     }
 
                     this.ObservePackets();
-                    this.TakePiglinReactionDraws();
                     this.NumberNewEntities();
                 }
 
@@ -591,8 +575,6 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
             DropPlayerTickCount(expected);
             DropCooldownTail(expected);
             this.DropContactAndHitMotion(tick, expected, actual);
-            this.DropPiglinSpawnState(expected, actual);
-            this.DropUnusedNavigationSpeeds(expected, actual);
             this.DropDiscardedLastMove(expected, actual);
             this.Report.Compare($"tick {tick}", expected, actual, string.Empty);
         }

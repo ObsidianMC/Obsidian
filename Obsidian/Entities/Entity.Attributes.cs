@@ -75,6 +75,10 @@ public partial class Entity
         }
     }
 
+    /// <summary>The attribute's base, without modifiers, or 0 if the entity doesn't have it.</summary>
+    internal double GetAttributeBase(string attributeResourceName) =>
+        this.Attributes.GetValueOrDefault(this.ResolveAttributeName(attributeResourceName));
+
     /// <summary>Computes an interaction range with its creative addition before multiplication and clamping.</summary>
     internal double GetInteractionRange(string attribute, double addition, double fallback)
     {

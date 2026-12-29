@@ -110,7 +110,7 @@ public partial class PlayerBase
             return;
 
         var incoming = amount;
-        if (PastHurtCooldown(incoming) is null)
+        if (PastHurtCooldown(incoming) is not float gettingThrough)
             return;
 
         var armored = kind is CombatDamageKind.Melee or CombatDamageKind.Projectile or CombatDamageKind.Explosion
@@ -122,12 +122,13 @@ public partial class PlayerBase
         if (armored)
         {
             // Worn items' armour is in the attributes' modifiers. Like vanilla, the armour wears before protection
-            // reduces the hit, so the wear comes before the commit; the rest of the hit follows it.
+            // reduces the hit, so the wear comes before the commit; the rest of the hit follows it. It wears by what
+            // the cooldown lets through (LivingEntity.hurtServer calls actuallyHurt with damage - lastHurt).
             UpdateEquipmentAttributes();
             armor = (float)Math.Floor(GetAttributeValueDouble("minecraft:armor"));
             toughness = GetAttributeValue("minecraft:armor_toughness");
             for (var slot = 5; slot <= 8; slot++)
-                await DamageInventoryItemAsync(slot, Math.Max(1, (int)(incoming / 4)), true);
+                await DamageInventoryItemAsync(slot, Math.Max(1, (int)(gettingThrough / 4)), true);
         }
 
         // The hit as it commits: another hit may have landed while the armour wore, or beside it on another thread,
@@ -172,19 +173,54 @@ public partial class PlayerBase
         LastDamageKind = kind;
         if (absorbed > 0)
             SyncFoodMetadata();
-        if (kind is CombatDamageKind.Melee or CombatDamageKind.Projectile && !ReferenceEquals(source, this))
-            CombatEffects.Knockback(this, Position - source.Position, 0.4f);
-        this.RecordProgressDamage(source, amount, previousHealth);
+
+        // Player.actuallyHurt publishes the damage vibration with the health change, before the hit's effects.
         if (healthTaken)
-            await ShowDamageAsync(level, source);
+        {
+            if (level is AbstractLevel events)
+                events.EmitGameEvent(MobGameEvent.EntityDamage, Position, this);
 
-        // Like vanilla's hurtServer, only a fresh hit, one past the hurt cooldown, sends the damage event and the hurt
-        // or death sound, even when absorption takes all of it; a stronger hit inside the cooldown sends neither.
-        if (!freshHit)
-            return;
+            if (!ReferenceEquals(source, this))
+                Wolf.AlertOwnedWolves(this, source);
 
-        this.QueueDamageEvent(source, directSource, kind, sourcePosition);
-        PlayHurtSounds(level, kind, dying);
+            AddExhaustion(0.1f);
+            await QueuePacketAsync(new SetHealthPacket(Math.Max(0, Health), FoodLevel, FoodSaturationLevel));
+        }
+
+        if (freshHit)
+            this.QueueDamageEvent(source, directSource, kind, sourcePosition);
+
+        // Vanilla's hurtServer knocks back only for a hit that took full damage, not for a stronger one that adds the
+        // difference inside the cooldown.
+        if (freshHit && kind is CombatDamageKind.Melee or CombatDamageKind.Projectile && !ReferenceEquals(source, this))
+        {
+            // Vanilla's LivingEntity.dealDefaultKnockback: a projectile knocks along its own flight
+            // (Projectile.calculateHorizontalHurtKnockbackDirection), anything else away from where it is. Straight
+            // down or from the same spot, LivingEntity.knockback rolls a direction from the player's random.
+            var projectile = kind == CombatDamageKind.Projectile ? directSource as Entity : null;
+            var direction = projectile?.Motion ?? Position - source.Position;
+            CombatEffects.Knockback(this, direction, 0.4f, this.ContactRandom);
+        }
+
+        this.RecordProgressDamage(source, amount, previousHealth);
+
+        // LivingEntity.hurtServer gates the hurt animation and sound on the fresh hit as well.
+        if (freshHit)
+        {
+            if (healthTaken)
+                SendHurtAnimation(level, source);
+
+            PlayHurtSounds(level, kind, dying);
+        }
+
+        // ServerPlayer.die publishes the death vibration and drops only after the death sound.
+        if (dying)
+        {
+            if (level is AbstractLevel events)
+                events.EmitGameEvent(MobGameEvent.EntityDie, Position, this);
+
+            await KillAsync(source, ChatMessage.Simple("You died xd"));
+        }
     }
 
     // Vanilla's hurtServer goes on with a hit a shield took all of as a hit of no damage: a fresh one starts the hurt

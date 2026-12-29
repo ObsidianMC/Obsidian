@@ -27,7 +27,7 @@ public partial class Navigator
         if (plugin?.IsClosing == true || cancellationToken.IsCancellationRequested)
             return new ValueTask<NavigationStatus>(NavigationStatus.Cancelled);
 
-        var request = PrepareMove(target, reach);
+        var request = PrepareMove(target, reach, exactReach: true);
         MoveCompletion completion;
         ValueTask<NavigationStatus> result;
         lock (completionGate)
@@ -48,7 +48,7 @@ public partial class Navigator
             }
 
             activeMove = completion;
-            ApplyMove(request, target, reach, keepPathOnFailure: false, speed: speed);
+            ApplyMove(request, target, reach, keepPathOnFailure: false, speed: speed, exactReach: true);
             if (Status is NavigationStatus.NoPath or NavigationStatus.Reached or NavigationStatus.Partial)
                 FinishMoveLocked(Status);
         }

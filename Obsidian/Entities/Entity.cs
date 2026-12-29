@@ -40,6 +40,7 @@ public partial class Entity : IEquatable<Entity>, IEntity
         get => this.position;
         set
         {
+            this.TrackSectionEntry(value);
             if (this is IPlayer player)
             {
                 var state = LazyInitializer.EnsureInitialized(ref this.PlayerQueryState);
@@ -70,6 +71,28 @@ public partial class Entity : IEquatable<Entity>, IEntity
     }
 
     private VectorD position;
+
+    private static long sectionEntries;
+
+    /// <summary>
+    /// When the entity joined its level or last came into another 16-block section, as a place in the order of all such
+    /// entries. Vanilla's <c>EntitySection</c> lists its entities in that order, so lookups find the one that came
+    /// first first.
+    /// </summary>
+    internal long SectionEntry { get; private set; }
+
+    /// <summary>
+    /// Puts the entity last in its section, as it joins the level (see <see cref="SectionEntry"/>).
+    /// </summary>
+    internal void EnterSection() => this.SectionEntry = Interlocked.Increment(ref sectionEntries);
+
+    private void TrackSectionEntry(VectorD next)
+    {
+        var from = (this.position / 16).Floor();
+        var to = (next / 16).Floor();
+        if (from != to)
+            this.EnterSection();
+    }
 
     // Created only for players; serializes whole positions and migration between per-level grids.
     internal PlayerGrid.PlayerState? PlayerQueryState;
@@ -190,7 +213,7 @@ public partial class Entity : IEquatable<Entity>, IEntity
     private sealed record ScaleReading(float Scale, int Revision);
 
     // Each scale is read once, and multiplied in the same order as before, so the dimensions round the same.
-    protected EntityDimension ScaleDimensions(float width, float height)
+    protected virtual EntityDimension ScaleDimensions(float width, float height)
     {
         var dimensionScale = this.DimensionScale;
         var attributeScale = this.AttributeScale;

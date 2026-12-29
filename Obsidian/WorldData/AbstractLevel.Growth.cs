@@ -1,5 +1,6 @@
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.ChunkData;
+using Obsidian.Entities;
 using Obsidian.Registries;
 using System.Threading;
 
@@ -15,6 +16,13 @@ public abstract partial class AbstractLevel
     /// Tests set their own.
     /// </summary>
     internal IRandomSource GrowthRandom { get; set; } = new LegacyRandomSource(Random.Shared.NextInt64());
+
+    /// <summary>
+    /// Supplies the random a projectile or drop uses for its own draws. A drop asks at construction, while an arrow
+    /// can ask as late as its first hit. Replays can supply the capture's seed.
+    /// </summary>
+    internal Func<Entity, IRandomSource> CreateEntityRandom { get; set; } =
+        _ => new LegacyRandomSource(Random.Shared.NextInt64());
 
     /// <summary>
     /// Where plants find and place the features they grow into (see <see cref="WorldData.GrowthFeatures"/>). Tests

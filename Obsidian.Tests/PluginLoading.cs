@@ -640,8 +640,9 @@ public sealed class PluginLoading : IDisposable
         Assert.Equal(1, mainSlot.SlotData!.Count);
 
         // A tick hook may hurt its holder, which wears their armour under the inventory lock the hooks hold: the wear
-        // waits for the hooks and comes in the same tick. A lethal hurt stops the ticks, and its wear (100 / 4) then
-        // the death's drops follow. The timeouts fail the test rather than hang it, should the lock deadlock again.
+        // waits for the hooks and comes in the same tick. A lethal hurt inside the first one's cooldown stops the
+        // ticks, and its wear ((100 - 4) / 4, as vanilla's hurtServer deals the difference) then the death's drops
+        // follow. The timeouts fail the test rather than hang it, should the lock deadlock again.
         var world = (World)server.DefaultWorld;
         var chunk = new Chunk(0, 0);
         chunk.SetChunkStatus(ChunkGenStage.full);
@@ -679,7 +680,7 @@ public sealed class PluginLoading : IDisposable
             .Select(entity => entity.Item)
             .ToList();
         Assert.Equal(2, deathDrops.Count(item => item.Is(charm)));
-        Assert.Contains(deathDrops, item => item.Is(ItemsRegistry.IronChestplate) && item.Damage == 26);
+        Assert.Contains(deathDrops, item => item.Is(ItemsRegistry.IronChestplate) && item.Damage == 25);
 
         // A separately requested respawn cannot overtake a death queued by an inventory hook. Its location and XP
         // are captured before deferral; a second queue drain cannot take items gained in the next life.

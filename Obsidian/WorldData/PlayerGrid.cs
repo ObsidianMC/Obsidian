@@ -66,6 +66,9 @@ internal sealed class PlayerGrid
             if (state.Grid is PlayerGrid previous && previous != this)
                 previous.Remove(player);
 
+            if (state.Grid != this)
+                entity.EnterSection();
+
             lock (this.Gate)
             {
                 state.Grid = this;

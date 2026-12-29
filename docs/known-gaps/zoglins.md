@@ -21,11 +21,9 @@ except what its three named exclusions leave out: step sounds ([mob step sounds]
 vanilla's hearing range and the player's motion after the first hit (below). The motion each hit and throw
 gives the actors is compared on every tick. These parts are still Obsidian's own, or not covered by those captures:
 
-- **A hit within a player's hurt cooldown knocks it back.** Vanilla's `LivingEntity.hurtServer` knocks a target back
-  only on a hit past the hurt cooldown (its `tookFullDamage`). Obsidian's `PlayerBase.DamageCombatAsync` knocks a
-  player back on every accepted melee or projectile hit; its mobs follow vanilla. The capture's player isn't ticked,
-  so every hit after the first lands within its cooldown, and vanilla's mobs also push a player they touch
-  ([camels](camels.md)): the replay compares the player's motion through the first hit's knockback and throw only.
+- **A zoglin doesn't push a player it touches.** Vanilla's mobs do ([camels](camels.md)), and the capture's player isn't
+  ticked, so its motion keeps every push: the replay compares the player's motion through the first hit's knockback and
+  throw only.
 - **A shield doesn't throw its holder.** Vanilla's `Zoglin.blockedByItem` throws a target that blocked the hit with a
   shield. A blocked hit tells its attacker nothing in Obsidian (`PlayerBase.DamageCombatAsync`), so the zoglin doesn't.
 - **A hit's enchantments do nothing after it.** Vanilla's `HoglinBase.hurtAndThrowTarget` runs
@@ -51,8 +49,6 @@ gives the actors is compared on every tick. These parts are still Obsidian's own
   that the mob fits, and only then finalizes one from bare data. Obsidian's (`MobSpawner.Blocks.cs`) finalizes every
   mob as it initializes its AI, before it reads custom spawn data and before the last fit check, so a zoglin with
   custom data, or one that then doesn't fit, draws from the level's random where vanilla's doesn't.
-- **The follow range's spawn bonus joins its base value.** Vanilla's `Mob.finalizeSpawn` adds the `random_spawn_bonus`
-  attribute modifier. Obsidian folds the bonus into the base value, so a save holds no modifier.
 - **A creeper and a ghast don't finalize from the level's random.** Vanilla's `Mob.finalizeSpawn` draws two doubles and
   a float for every mob. The replay takes those draws itself for its creeper and ghast actors.
 - **A hoglin's conversion leaves some state behind.** Vanilla's `ConversionType.SINGLE` moves the leash, the passenger

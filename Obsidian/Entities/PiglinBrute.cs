@@ -159,9 +159,12 @@ public sealed partial class PiglinBrute : PathfinderMob
     }
 }
 
-/// <summary>How a piglin holds its arms, of vanilla's <c>PiglinArmPose</c> those a brute has.</summary>
+/// <summary>How a piglin holds its arms.</summary>
 internal enum PiglinArmPose
 {
     Default,
     AttackingWithMeleeWeapon,
+    AdmiringItem,
+    CrossbowCharge,
+    CrossbowHold,
 }

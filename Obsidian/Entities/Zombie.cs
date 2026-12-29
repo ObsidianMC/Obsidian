@@ -20,10 +20,20 @@ public partial class Zombie : PathfinderMob, IAgeable
 
     protected override bool UsesAi => true;
 
-    // A zombified piglin's own spawn attributes still multiply the range's base, which would count a modifier twice.
-    private protected override bool KeepsExactFollowRange => this is not ZombifiedPiglin;
+    private protected override bool KeepsExactFollowRange => true;
 
-    protected override float DimensionScale => IsBaby ? 0.5f : 1;
+    // Vanilla's LivingEntity.hurtServer: a stronger hit during the damage cooldown is silent, even one that kills.
+    private protected override bool ShowsFullHitsOnly => true;
+
+    // Vanilla's BABY_DIMENSIONS, which aren't the adult's scaled: the zombie, husk, drowned, zombie villager and
+    // zombified piglin each have their own, all of this size.
+    private const float BabyWidth = 0.49f;
+    private const float BabyHeight = 0.98f;
+
+    // Vanilla's Zombie.getDefaultDimensions: a baby has its own box in place of its type's.
+    protected override EntityDimension ScaleDimensions(float width, float height) =>
+        IsBaby ? base.ScaleDimensions(BabyWidth, BabyHeight) : base.ScaleDimensions(width, height);
+
     public bool IsBaby
     {
         get => isBaby;
@@ -61,7 +71,24 @@ public partial class Zombie : PathfinderMob, IAgeable
                 navigation.CanOpenDoors = value;
         }
     }
-    public float ReinforcementChance { get; internal set; }
+
+    internal const string ReinforcementsAttribute = "minecraft:spawn_reinforcements";
+
+    /// <summary>
+    /// The chance to call another zombie when hurt on hard, vanilla's <c>spawn_reinforcements</c> attribute.
+    /// </summary>
+    public float ReinforcementChance
+    {
+        get => GetAttributeValue(ReinforcementsAttribute);
+        internal set => SetReinforcementsBase(value);
+    }
+
+    private void SetReinforcementsBase(double chance)
+    {
+        Attributes[ReinforcementsAttribute] = chance;
+        OnAttributeChanged(ReinforcementsAttribute);
+    }
+
     internal int DrowningWaterTicks { get; set; } = -1;
     internal int DrowningConversionTicks { get; set; } = -1;
     protected override string? SoundName => "zombie";
@@ -81,6 +108,8 @@ public partial class Zombie : PathfinderMob, IAgeable
     // around come before the behaviour goals every zombie-family mob adds after them.
     protected override void ConfigureAi(IAiBuilder ai)
     {
+        // Vanilla's PathNavigation has no speed until its first path.
+        NavigationBackend.Speed = 0;
         ai.Goals.Add(4, "minecraft:zombie_attack_turtle_egg", new ZombieAttackTurtleEggGoal(this));
         ai.Goals.Add(8, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
         ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
@@ -256,11 +285,11 @@ public partial class Zombie : PathfinderMob, IAgeable
     /// <summary>
     /// Vanilla's <c>Zombie.handleAttributes</c>, from the mob's own random: its chance to call reinforcements, a
     /// little knockback resistance, perhaps a longer follow range and, rarely, a leader's bonuses.
-    /// The resistance and range are modifiers, as in vanilla, which keeps their exact doubles.
+    /// The resistance, the range and the leader's chance are modifiers, as in vanilla, which keeps their exact doubles.
     /// </summary>
-    private protected virtual void HandleSpawnAttributes(float special)
+    private void HandleSpawnAttributes(float special)
     {
-        ReinforcementChance = (float)(Random.NextDouble() * 0.1f);
+        SetReinforcementsBase(DrawReinforcementChance());
         SetAttributeModifier(
             "minecraft:generic.knockback_resistance",
             "minecraft:random_spawn_bonus",
@@ -278,13 +307,22 @@ public partial class Zombie : PathfinderMob, IAgeable
 
         if (Random.NextSingle() < special * 0.05f)
         {
-            ReinforcementChance += (float)(Random.NextDouble() * 0.25 + 0.5);
+            SetAttributeModifier(
+                ReinforcementsAttribute,
+                "minecraft:leader_zombie_bonus",
+                Random.NextDouble() * 0.25 + 0.5,
+                AttributeOperation.Add);
             var health = GetAttributeValue("minecraft:generic.max_health") * (float)(Random.NextDouble() * 3 + 2);
             TryUpdateAttribute("minecraft:generic.max_health", health);
             Health = health;
             CanBreakDoors = true;
         }
     }
+
+    /// <summary>
+    /// Vanilla's <c>Zombie.randomizeReinforcementsChance</c>: the base of the chance to call reinforcements.
+    /// </summary>
+    private protected virtual double DrawReinforcementChance() => Random.NextDouble() * 0.1f;
 
     // Vanilla takes the first eligible chicken in the entity query, without a draw or nearest-distance sort:
     // alive, carrying nobody and riding nothing, within 5 blocks across and 3 up or down of the zombie's box.
@@ -351,8 +389,14 @@ public partial class Zombie : PathfinderMob, IAgeable
 
             var reinforcement = (Zombie)Level.GetNewEntitySpawner().WithEntityType(EntityType.Zombie).AtPosition(point).Spawn();
             reinforcement.AlertedTarget = target;
-            reinforcement.ReinforcementChance -= 0.05f;
-            ReinforcementChance -= 0.05f;
+            reinforcement.SetAttributeModifier(
+                ReinforcementsAttribute,
+                "minecraft:reinforcement_callee_charge",
+                -0.05f,
+                AttributeOperation.Add);
+
+            // Vanilla sums the caller's charges in one modifier; taken off the base they come to the same chance.
+            SetReinforcementsBase(Attributes[ReinforcementsAttribute] - 0.05);
             break;
         }
         return default;

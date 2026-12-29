@@ -1,11 +1,13 @@
 param(
     [string] $Cache = "$env:LOCALAPPDATA/Obsidian/vanilla/26.3",
-    [string] $Fixture = "$PSScriptRoot/../../Obsidian.Tests/Assets/mob_ai_ticks.json"
+    [string] $Fixture = "$PSScriptRoot/../../Obsidian.Tests/Assets/mob_ai_ticks.json",
+    [switch] $PiglinWeapons
 )
 $ErrorActionPreference = 'Stop'
 $jar = (Resolve-Path -LiteralPath (Join-Path $Cache 'versions/26.3/server-26.3.jar')).Path
 $fixturePath = (Resolve-Path -LiteralPath $Fixture).Path
 $source = Join-Path $PSScriptRoot 'MobAiTickFixtures.java'
+$agentSource = Join-Path $PSScriptRoot 'PiglinCaptureAgent.java'
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ("obsidian-mob-ticks-" + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $scratch | Out-Null
 $classpath = (@($jar) + @(Get-ChildItem -LiteralPath (Join-Path $Cache 'libraries') -Recurse -Filter '*.jar' |
@@ -13,12 +15,21 @@ $classpath = (@($jar) + @(Get-ChildItem -LiteralPath (Join-Path $Cache 'librarie
 $completed = $false
 $hash = (Get-FileHash -LiteralPath $jar -Algorithm SHA256).Hash
 try {
-    & javac -cp $classpath -d $scratch $source
+    & javac -cp $classpath -d $scratch $source $agentSource
     if ($LASTEXITCODE -ne 0) { throw "javac exited $LASTEXITCODE" }
     Push-Location $scratch
     try {
         $runtimeClasspath = @($scratch, $classpath) -join [IO.Path]::PathSeparator
-        & java '--add-opens=java.base/java.lang=ALL-UNNAMED' '--add-opens=java.base/java.util=ALL-UNNAMED' `
+        $agentArgs = @()
+        if ($PiglinWeapons) {
+            $manifest = Join-Path $scratch 'agent.mf'
+            $agentJar = Join-Path $scratch 'piglin-agent.jar'
+            Set-Content -LiteralPath $manifest -Value 'Premain-Class: PiglinCaptureAgent' -Encoding ascii
+            & jar --create --file $agentJar --manifest $manifest -C $scratch PiglinCaptureAgent.class
+            if ($LASTEXITCODE -ne 0) { throw "jar exited $LASTEXITCODE" }
+            $agentArgs += "-javaagent:$agentJar"
+        }
+        & java @agentArgs '--add-opens=java.base/java.lang=ALL-UNNAMED' '--add-opens=java.base/java.util=ALL-UNNAMED' `
             -Xmx1G -cp $runtimeClasspath `
             MobAiTickFixtures $fixturePath $hash
         if ($LASTEXITCODE -ne 0) { throw "capture exited $LASTEXITCODE; scratch: $scratch" }

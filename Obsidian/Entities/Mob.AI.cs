@@ -1164,11 +1164,6 @@ public partial class Mob : IMob
             zombie.IsBaby = original.IsBaby;
             zombie.CanBreakDoors = original.CanBreakDoors && zombie is not Drowned and not ZombifiedPiglin;
         }
-        foreach (var (slot, item) in equipment)
-        {
-            replacement.equipment[slot] = item;
-            replacement.equipmentDropChances[slot] = GetEquipmentDropChance(slot);
-        }
         replacement.BoundingBox = replacement.Dimension.CreateBBFromPosition(Position);
         if (zombification is not null)
         {
@@ -1181,7 +1176,10 @@ public partial class Mob : IMob
 
         // Preparation may run arbitrary entity code. Only membership changes belong under transfer, shared with
         // saving and unloading; a snapshot must see either the original or its replacement, never both.
+        ItemStack? droppedOffHand = null;
+        var conversionPosition = replacement.Position;
         using (level.TransferLock.Enter())
+        lock (equipment)
         {
             if (Position != replacement.Position || !IsTravelResident(level)
                 || !level.AdmitsTravellersAt(replacement.Position))
@@ -1190,6 +1188,19 @@ public partial class Mob : IMob
             if (zombification is not null && (!Alive || !AiEnabled))
                 return null;
 
+            foreach (var (slot, item) in equipment)
+            {
+                if (slot == EquipmentSlot.OffHand && zombification is not null && this is Piglin { Admiring: true }
+                    && !item.IsAir && item.Count > 0)
+                {
+                    droppedOffHand = item;
+                    continue;
+                }
+
+                replacement.equipment[slot] = item;
+                replacement.equipmentDropChances[slot] = GetEquipmentDropChance(slot);
+            }
+
             if (!level.TryAddEntity(replacement, hostOwned: true))
                 return null;
 
@@ -1197,9 +1208,12 @@ public partial class Mob : IMob
             IsRemoved = true;
         }
 
-        // Only a mob that turned makes the sound.
         if (zombification is not null)
+        {
             PlayZombifiedSound(level);
+            if (this is Piglin turningPiglin)
+                turningPiglin.DropConversionItems(level, conversionPosition, droppedOffHand);
+        }
 
         await RemoveAsync();
         if (zombification is not null)
@@ -1209,7 +1223,7 @@ public partial class Mob : IMob
         if (zombification is not null)
         {
             replacement.AnnouncePotionEffects();
-            ClearHandedOver();
+            ClearHandedOver(droppedOffHand);
         }
 
         return replacement;
@@ -1321,12 +1335,28 @@ public partial class Mob : IMob
         Yaw = LookControl.RotateTowards(Yaw, wantedYaw, maxYaw);
     }
 
+    /// <summary>
+    /// Vanilla's <c>isWithinMeleeAttackRange</c>: whether the target is within the mob's reach, or, for a mob that
+    /// fights with a spear, within the spear's and not too near for it.
+    /// </summary>
     internal bool IsWithinMeleeRange(IEntity target)
     {
+        var weapon = ActiveItemUse?.Item ?? GetEquipment(EquipmentSlot.MainHand);
+
+        // A mob that only hits with its spear keeps the plain reach, or it could never hit a target next to it
+        // (docs/known-gaps/mob-spear-hits.md).
+        if (CanUseNonMeleeWeapon(weapon) && SpearReachOf(weapon) is SpearReach spear)
+            return ReachesSideways(target, spear.Greatest) && !ReachesSideways(target, spear.Least);
+
+        return ReachesSideways(target, MathF.Sqrt(2.04f) - 0.6f);
+    }
+
+    private bool ReachesSideways(IEntity target, float reach)
+    {
         var bounds = Dimension.CreateBBFromPosition(Position);
-        var reach = MathF.Sqrt(2.04f) - 0.6f;
-        return MobTerrain.Overlaps(new BoundingBox(bounds.Min - new VectorD(reach, 0, reach),
-            bounds.Max + new VectorD(reach, 0, reach)), target.Dimension.CreateBBFromPosition(target.Position));
+        var widening = new VectorD(reach, 0, reach);
+        var reached = new BoundingBox(bounds.Min - widening, bounds.Max + widening);
+        return MobTerrain.Overlaps(reached, target.Dimension.CreateBBFromPosition(target.Position));
     }
 
     protected internal virtual async ValueTask PerformMeleeAttackAsync(IEntity target)
@@ -1351,16 +1381,7 @@ public partial class Mob : IMob
         var damage = AttackDamage;
         if (ActivePotionEffects.TryGetValue((int)PotionEffect.Strength - 1, out var stronger)) damage += 3 * (stronger.EffectData.Amplifier + 1);
         if (ActivePotionEffects.TryGetValue((int)PotionEffect.Weakness - 1, out var weaker)) damage = Math.Max(0, damage - 4 * (weaker.EffectData.Amplifier + 1));
-        if (target is IPlayer)
-        {
-            damage = Level.LevelData.Difficulty switch
-            {
-                Difficulty.Peaceful => 0,
-                Difficulty.Easy => MathF.Min(damage / 2 + 1, damage),
-                Difficulty.Hard => damage * 1.5f,
-                _ => damage
-            };
-        }
+        damage = ScaleForDifficulty(target, damage);
 
         var weapon = GetEquipment(EquipmentSlot.MainHand);
         damage += CombatEffects.DamageBonus(weapon, target);
@@ -1377,6 +1398,21 @@ public partial class Mob : IMob
             await CombatEffects.PostAttackAsync(this, living, weapon);
 
         return result.Accepted;
+    }
+
+    // Vanilla's Player.hurtServer: the difficulty scales what a mob deals to a player.
+    private float ScaleForDifficulty(IEntity target, float damage)
+    {
+        if (target is not IPlayer)
+            return damage;
+
+        return Level.LevelData.Difficulty switch
+        {
+            Difficulty.Peaceful => 0,
+            Difficulty.Easy => MathF.Min(damage / 2 + 1, damage),
+            Difficulty.Hard => damage * 1.5f,
+            _ => damage
+        };
     }
 
     public override async ValueTask TickAsync()
@@ -1397,6 +1433,7 @@ public partial class Mob : IMob
     {
         // Where the mob was as its tick began, vanilla's previous position, which turning the body compares with.
         var tickStart = Position;
+        TrackKnownSpeed();
         await base.TickAsync();
         if (IsRemoved)
             return;
@@ -1474,6 +1511,11 @@ public partial class Mob : IMob
         await TickEnvironmentAsync();
         if (!Alive)
             return;
+
+        await TickItemUseAsync();
+        if (!Alive || IsRemoved)
+            return;
+
         await PickupEquipmentAsync();
         SettleSlowMotion();
 
@@ -2072,13 +2114,11 @@ public partial class Mob : IMob
             // Vanilla's getArmorValue floors the armour attribute, worn armour included.
             armor = (float)Math.Floor(GetAttributeValueDouble("minecraft:generic.armor") + EquipmentArmor);
             toughness = GetAttributeValue("minecraft:generic.armor_toughness") + EquipmentToughness;
-            // Vanilla's hurtArmor wears nothing for a hit that does no damage, such as one a species reduced to zero.
-            if (incoming > 0)
-            {
-                foreach (var slot in armorSlots)
-                    DamageEquipment(slot, Math.Max(1, (int)(incoming / 4)));
-                DamageEquipment(EquipmentSlot.Body, Math.Max(1, (int)(incoming / 4)));
-            }
+
+            // Vanilla's hurtArmor wears nothing for a hit that does no damage, such as one a species reduced to zero,
+            // and wears by what the cooldown lets through (LivingEntity.doHurtEquipment).
+            if (amount > 0 && BodyArmorWears)
+                DamageEquipment(EquipmentSlot.Body, Math.Max(1, (int)(amount / 4)));
         }
 
         var absorbed = 0f;
@@ -2296,6 +2336,13 @@ public partial class Mob : IMob
     /// </summary>
     private protected virtual bool ShowsFullHitsOnly => false;
 
+    /// <summary>
+    /// Whether hits wear the body armor the mob has on. Vanilla's <c>LivingEntity.hurtArmor</c> does nothing, so armor
+    /// on a mob's head, chest, legs and feet never wears. Besides the player only <c>Horse</c> and <c>Wolf</c> override
+    /// it, both for the body slot alone.
+    /// </summary>
+    private bool BodyArmorWears => this is Horse or Wolf;
+
     // Gives the new mob of a zombification what vanilla's hands over, and the Nausea that comes with it, before it's
     // in the level, so that no save or player sees it without them.
     private void StageHandover(Mob replacement, bool keepsLootPickup)
@@ -2337,6 +2384,10 @@ public partial class Mob : IMob
         if (Silent)
             return;
 
+        // AbstractPiglin.customServerAiStep skips this sound on Peaceful. Hoglin.customServerAiStep still plays it.
+        if (this is Piglin or PiglinBrute && level.LevelData.Difficulty == Difficulty.Peaceful)
+            return;
+
         var packet = new SoundPacket
         {
             SoundLocation = $"minecraft:entity.{SoundName}.converted_to_zombified",
@@ -2363,11 +2414,26 @@ public partial class Mob : IMob
         team.RemoveEntities(name);
     }
 
-    // The discarded mob of a zombification keeps nothing.
-    private void ClearHandedOver()
+    // A drop waiting for admission still owns its original slot.
+    private void ClearHandedOver(ItemStack? droppedOffHand)
     {
         ClearPotionEffects();
-        equipment.Clear();
+        lock (equipment)
+        {
+            if (droppedOffHand is not null
+                && ReferenceEquals(equipment.GetValueOrDefault(EquipmentSlot.OffHand), droppedOffHand))
+            {
+                foreach (var slot in equipment.Keys.ToArray())
+                {
+                    if (slot != EquipmentSlot.OffHand)
+                        equipment.Remove(slot);
+                }
+            }
+            else
+            {
+                equipment.Clear();
+            }
+        }
         foreach (var key in MemoryStore.Keys.ToArray())
         {
             // The target isn't the store's to erase, and removing the mob already dropped it.

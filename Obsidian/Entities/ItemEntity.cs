@@ -1,5 +1,6 @@
-﻿using Obsidian.API.Inventory;
+using Obsidian.API.Inventory;
 using Obsidian.Nbt;
+using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData;
@@ -109,14 +110,16 @@ public partial class ItemEntity : Entity
     /// Drops a stack around the player, like vanilla's <c>Player.drop(stack, dropAround: true)</c> as a death drops
     /// their items: pushed up to half a block a tick in a random direction, and 0.2 up. It counts no statistics.
     /// </summary>
-    internal static void DropAround(IPlayer player, ItemStack stack)
-        => DropAround(player.Level, player.Position, player.HeadY - 0.3, stack);
-
-    // A death can be deferred past a teleport: its drop belongs to the captured level and position.
-    internal static void DropAround(ILevel level, VectorD position, double dropY, ItemStack stack)
+    /// <remarks>
+    /// A death can be deferred past a teleport: its drop belongs to the captured level and position.
+    /// </remarks>
+    /// <param name="random">
+    /// The dying player's own random, which <c>LivingEntity.createItemStackToDrop</c> draws from twice an item.
+    /// </param>
+    internal static void DropAround(ILevel level, VectorD position, double dropY, ItemStack stack, Random random)
     {
-        var power = Globals.Random.NextSingle() * 0.5f;
-        var angle = Globals.Random.NextSingle() * MathF.Tau;
+        var power = random.NextSingle() * 0.5f;
+        var angle = random.NextSingle() * MathF.Tau;
 
         var item = new ItemEntity
         {
@@ -130,7 +133,31 @@ public partial class ItemEntity : Entity
         PublishDrop(item);
     }
 
-    private static void PublishDrop(ItemEntity item)
+    /// <summary>
+    /// Vanilla's <c>Entity.spawnAtLocation</c>: prepares <paramref name="stack"/> as a drop at
+    /// <paramref name="position"/>, turned and pushed as its own random draws.
+    /// </summary>
+    internal static ItemEntity CreateDropAt(AbstractLevel level, VectorD position, ItemStack stack)
+    {
+        var item = new ItemEntity
+        {
+            Level = level,
+            EntityId = Server.GetNextEntityId(),
+            Position = position,
+            Item = stack,
+        };
+
+        // The first draw is how far into its bobbing the item starts, which vanilla's server makes and never uses.
+        var random = level.CreateEntityRandom(item);
+        random.NextFloat();
+        item.Yaw = random.NextFloat() * 360;
+        item.Motion = new VectorD(random.NextDouble() * 0.2 - 0.1, 0.2, random.NextDouble() * 0.2 - 0.1);
+        return item;
+    }
+
+    internal void BroadcastDrop() => this.SpawnEntity(new Velocity(Motion.X, Motion.Y, Motion.Z));
+
+    internal static void PublishDrop(ItemEntity item, Action? onAdded = null)
     {
         var added = item.Level is AbstractLevel level
             ? level.TryAddEntity(item, hostOwned: true)
@@ -138,13 +165,14 @@ public partial class ItemEntity : Entity
 
         if (added)
         {
-            item.SpawnEntity(new Velocity(item.Motion.X, item.Motion.Y, item.Motion.Z));
+            onAdded?.Invoke();
+            item.BroadcastDrop();
         }
         else if (item.Level is AbstractLevel pending)
         {
             pending.EnqueueEntityAction(() =>
             {
-                PublishDrop(item);
+                PublishDrop(item, onAdded);
                 return ValueTask.CompletedTask;
             });
         }
@@ -440,19 +468,19 @@ public partial class ItemEntity : Entity
     internal Taken? TryTake(ILevel level, ItemStack expected, ItemStack transfer)
     {
         using var ownership = this.EnterOwningLevel(out var owner);
-        if (owner != level
-            || this.Removed
-            || !this.CanPickup
-            || !this.IsMemberOf(level)
-            || !ReferenceEquals(this.Item, expected))
-        {
+        if (owner != level || !this.CanTake(level, expected))
             return null;
-        }
 
+        if (transfer.Count <= 0)
+            return null;
+
+        return this.TakeKnownStack(expected, transfer);
+    }
+
+    // Call after CanTake while still holding the level's transfer lock and with a positive transfer count.
+    internal Taken TakeKnownStack(ItemStack expected, ItemStack transfer)
+    {
         var amount = Math.Min(transfer.Count, expected.Count);
-        if (amount <= 0)
-            return null;
-
         transfer.Count = amount;
         this.Removed = amount == expected.Count;
         if (!this.Removed)
@@ -461,6 +489,11 @@ public partial class ItemEntity : Entity
         // A carrier discards a fully taken item without rewriting the discarded stack.
         return new Taken(transfer, this.Removed);
     }
+
+    // Call under the level's transfer lock before committing a pickup with another entity.
+    internal bool CanTake(ILevel level, ItemStack expected) =>
+        this.Level == level && !this.Removed && this.CanPickup && this.IsMemberOf(level)
+        && ReferenceEquals(this.Item, expected) && expected.Count > 0;
 
     internal void SendItemUpdate() => this.PacketBroadcaster.QueuePacketToLevel(this.Level,
         new SetEntityDataPacket { EntityId = this.EntityId, Entity = this });

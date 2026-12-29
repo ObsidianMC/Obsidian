@@ -271,60 +271,6 @@ public sealed partial class HoglinBrainReplay
             }
         }
 
-        // The fields an ordinary piglin's spawn and its goals decide, apart from the compared equipment.
-        private static readonly string[] PiglinSpawnState =
-            ["canPickUpLoot", "followRange", "attackDamage", "navigationSpeed"];
-
-        // At the spawn, the age too: the replay then gives the piglin its captured one.
-        private static readonly string[] PiglinSpawnAge = ["baby", "width", "height", "eyeHeight"];
-
-        private static readonly string[] PiglinSpawnDraws =
-            ["constructionDraws", "nextSpawnRandom", "spawnLevelDrawsEnd", "nextSpawnLevel"];
-
-        private static void DropPiglinSpawn(JsonObject expected, JsonObject actual)
-        {
-            foreach (var row in (JsonObject[])[expected, actual])
-            {
-                Remove(row, PiglinSpawnDraws);
-                Remove(row["spawnState"]!, [.. PiglinSpawnState, .. PiglinSpawnAge, "equipment"]);
-            }
-        }
-
-        private void DropPiglinSpawnState(JsonObject expected, JsonObject actual)
-        {
-            for (var index = 0; index < this.actors.Count; index++)
-            {
-                if (this.actors[index].Mob is not Piglin)
-                    continue;
-
-                Remove(expected["actors"]![index]!, PiglinSpawnState);
-                Remove(actual["actors"]![index]!, PiglinSpawnState);
-            }
-        }
-
-        private void DropUnusedNavigationSpeeds(JsonObject expected, JsonObject actual)
-        {
-            var recorded = expected["actors"]!.AsArray();
-            var count = Math.Min(recorded.Count, this.actors.Count);
-            for (var index = 0; index < count; index++)
-            {
-                DropUnusedNavigationSpeed(recorded[index]!, actual["actors"]![index]!, this.actors[index].Mob);
-            }
-        }
-
-        private static void DropUnusedNavigationSpeed(JsonNode expected, JsonNode actual, Mob mob)
-        {
-            var isUnused = mob is Zombie
-                && mob.NavigationBackend.CurrentPath is null
-                && expected["navigationSpeed"]!.GetValue<double>() == 0
-                && mob.NavigationBackend.Speed == 1;
-            if (!isUnused)
-                return;
-
-            Remove(expected, ["navigationSpeed"]);
-            Remove(actual, ["navigationSpeed"]);
-        }
-
         // Leaves out the discarded hoglin's position and motion while vanilla's stays where one more move took it and
         // Obsidian's where its zoglin was born.
         private void DropDiscardedLastMove(JsonObject expected, JsonObject actual)
@@ -814,12 +760,8 @@ public sealed partial class HoglinBrainReplay
     {
         public List<(int Bits, int Value)> Draws { get; } = [];
 
-        /// <summary>Runs before each draw, to take draws that come before it.</summary>
-        public Action? BeforeDraw { get; set; }
-
         public override int Next(int bits)
         {
-            this.BeforeDraw?.Invoke();
             var value = base.Next(bits);
             this.Draws.Add((bits, value));
             return value;
