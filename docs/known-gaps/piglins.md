@@ -4,7 +4,7 @@
 vanilla's does, and its babies ride hoglins. [Left to build](#left-to-build) lists what riding still lacks; see also the
 [brain plan](../mob-ai-brains-plan.md).
 
-The ordinary piglin runs on vanilla's brain (`PiglinAi.cs`) instead of goals. `PiglinBrainReplay` replays 33 captured
+The ordinary piglin runs on vanilla's brain (`PiglinAi.cs`) instead of goals. `PiglinBrainReplay` replays 45 captured
 scenarios and compares every recorded field, apart from what [Replay exclusions](#replay-exclusions) lists.
 
 - `piglin_ticks.json`: all 14 match. They cover four spawns, idling, the sword chase, the choice of target, retaliation
