@@ -160,7 +160,8 @@ public sealed partial class PiglinBrainReplay
             foreach (var entity in snapshot)
             {
                 if (entity is not Entity body || body is GamePlayer
-                    || !ReferenceEquals(this.world.FindEntity(body.Uuid), body))
+                    || !ReferenceEquals(this.world.FindEntity(body.Uuid), body)
+                    || this.TicksWithVehicle(body))
                 {
                     continue;
                 }
@@ -172,6 +173,8 @@ public sealed partial class PiglinBrainReplay
                 body.TickStartPosition = body.Position;
                 if (body is Arrow arrow)
                     await this.TickArrowAsync(arrow);
+                else if (this.HuntTrace)
+                    await this.TickWithRidersAsync(body);
                 else if (this.ItemTrace)
                     await this.TickItemCaseEntityAsync(body);
                 else

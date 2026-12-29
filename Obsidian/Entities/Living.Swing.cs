@@ -16,8 +16,15 @@ public partial class Living
     /// <summary>The length in ticks of the last swing.</summary>
     internal int SwingDurationTicks => this.swingDuration;
 
-    /// <summary>The level time the last swing started at, or -1 before the first.</summary>
-    internal long SwingStart => this.swingStart;
+    /// <summary>
+    /// The level time the last swing started at, or -1 before the first. Set only by a replay, to take back a swing its
+    /// capture leaves out.
+    /// </summary>
+    internal long SwingStart
+    {
+        get => this.swingStart;
+        set => this.swingStart = value;
+    }
 
     /// <summary>
     /// Swings the arm in <paramref name="hand"/> for an attack, with the held item's attack animation, and shows the

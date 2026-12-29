@@ -562,8 +562,9 @@ public sealed partial class PiglinBrainReplay
             row["control"] = new JsonObject(ControlFields.Select(name =>
                 new KeyValuePair<string, JsonNode?>(name, motion[name]?.DeepClone())));
             row["brain"] = ObserveBrain(actor.Mob);
+            this.AddHuntActorState(row, actor.Mob);
             AddRandom(row, actor.Random);
-            row["gates"] = new JsonArray([.. actor.Gates.Select(ObserveGate)]);
+            row["gates"] = new JsonArray([.. actor.OwnGates.Select(ObserveGate)]);
             return row;
         }
 

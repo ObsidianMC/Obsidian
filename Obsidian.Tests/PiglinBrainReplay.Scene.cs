@@ -29,7 +29,7 @@ public sealed partial class PiglinBrainReplay
 {
     private static readonly HashSet<string> ActorFields = new(StringComparer.Ordinal)
     {
-        "id", "mob", "seed", "gateSeed", "spawnReason", "position", "immune", "noAi",
+        "id", "mob", "seed", "gateSeed", "spawnReason", "position", "immune", "noAi", "age",
         "constructionDraws", "constructedNbt", "spawnState", "spawnBrain", "spawnNbt", "savedSpawnBrain",
         "spawnBrainNbt", "spawnMobDraws", "nextSpawnRandom", "nextSpawnLevel", "spawnLevelDrawsEnd",
     };
@@ -41,9 +41,17 @@ public sealed partial class PiglinBrainReplay
         "repellentSite", "doorSite", "beforeFirstTick", "spawnDraws", "observations",
         "weaponTrace", "projectileSeed", "childSeed", "childGateSeed", "itemSeed", "kineticWeapon", "kineticAttackRange",
         "itemTrace", "barterSeed", "barterSequence",
+        "huntTrace", "lootSeed", "lootTables", "lootSequences", "startGameTime",
     };
 
-    private sealed record SeededActor(Mob Mob, TickRandom Random, List<Gate> Gates);
+    private sealed record SeededActor(Mob Mob, TickRandom Random, List<Gate> Gates)
+    {
+        /// <summary>The gate a piglin looks around with while it rides, which the capture lists apart.</summary>
+        public Gate? RideGate => this.Gates.Find(gate => gate.Label == RideGateLabel);
+
+        /// <summary>The gates the capture lists with the mob.</summary>
+        public IEnumerable<Gate> OwnGates => this.Gates.Where(gate => gate.Label != RideGateLabel);
+    }
 
     private sealed record SeededPlayer(GamePlayer Player, TickRandom Random);
 
@@ -105,7 +113,8 @@ public sealed partial class PiglinBrainReplay
                 : PiglinSpawnReason.Command;
             if (mob is Piglin piglin)
                 piglin.SpawnReason = reason;
-            else if (reason != PiglinSpawnReason.Command)
+            // Vanilla's brute and wither skeleton spawn the same for every reason, which the recorded spawn confirms.
+            else if (reason != PiglinSpawnReason.Command && mob is not (PiglinBrute or WitherSkeleton))
                 throw new InvalidDataException($"No spawn reason seam for {type} with {reason}");
 
             // The vanilla capture reseeds an existing mob, then takes the constructor identity and yaw draws
@@ -128,6 +137,9 @@ public sealed partial class PiglinBrainReplay
             var companions = mob.FinalizeBareSpawn(this.world, this.levelRandom);
             Assert.Null(companions.Vehicle);
             Assert.Null(companions.Passenger);
+            if (spec.TryGetProperty("age", out var age))
+                Assert.IsType<Hoglin>(mob).Age = age.GetInt32();
+
             this.CompareSpawn(spec, mob, random, field);
             this.CompareKineticComponents(spec, mob, field);
 
@@ -136,6 +148,8 @@ public sealed partial class PiglinBrainReplay
                 ordinary.IsImmuneToZombification = immune;
             else if (mob is PiglinBrute brute)
                 brute.IsImmuneToZombification = immune;
+            else if (this.HuntTrace && mob is Hoglin hoglin)
+                hoglin.IsImmuneToZombification = immune;
 
             mob.AiEnabled = !spec.TryGetProperty("noAi", out var noAi) || !noAi.GetBoolean();
             var actor = new SeededActor(mob, random, SeedGates(mob, spec.GetProperty("gateSeed").GetInt64()));
@@ -512,6 +526,7 @@ public sealed partial class PiglinBrainReplay
                     "avoid:11" => 2,
                     "avoid:12" => 3,
                     "celebrate:15" => 4,
+                    RideGateLabel => 5,
                     _ => throw new InvalidDataException($"Unknown ordinary piglin gate '{label}'"),
                 },
                 Hoglin => activity switch

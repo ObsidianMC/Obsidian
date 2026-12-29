@@ -58,6 +58,7 @@ public sealed partial class PiglinBrainReplay
     [
         new("piglin_target_priority", 0, 125),
         new("piglin_baby_hurt_and_nemesis_fear", 2, 195),
+        new("piglin_kill_wither_skeleton", 0, 105),
     ];
 
     private static void DropIdleNavigationSpeed(JsonObject expected, JsonObject actual)

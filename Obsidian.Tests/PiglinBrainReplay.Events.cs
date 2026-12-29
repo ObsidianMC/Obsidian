@@ -73,6 +73,9 @@ public sealed partial class PiglinBrainReplay
                 if (this.ItemTrace)
                     this.ObserveItemPacket(packets[this.seenPackets]);
 
+                if (this.HuntTrace)
+                    this.ObserveHuntPacket(packets[this.seenPackets]);
+
                 switch (packets[this.seenPackets])
                 {
                     case SoundEntityPacket sound:
