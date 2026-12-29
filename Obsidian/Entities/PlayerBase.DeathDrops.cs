@@ -227,7 +227,7 @@ public partial class PlayerBase
         }
 
         foreach (var item in drops)
-            ItemEntity.DropAround(death.Level, death.Position, death.DropY, item);
+            ItemEntity.DropAround(death.Level, death.Position, death.DropY, item, this.ContactRandom);
 
         if (!death.Keeps && death.Level is AbstractLevel level)
             DropExperience(level, death.Position, death.Experience);

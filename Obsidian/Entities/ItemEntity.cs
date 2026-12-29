@@ -1,4 +1,4 @@
-﻿using Obsidian.API.Inventory;
+using Obsidian.API.Inventory;
 using Obsidian.Nbt;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
@@ -112,14 +112,16 @@ public partial class ItemEntity : Entity
     /// Drops a stack around the player, like vanilla's <c>Player.drop(stack, dropAround: true)</c> as a death drops
     /// their items: pushed up to half a block a tick in a random direction, and 0.2 up. It counts no statistics.
     /// </summary>
-    internal static void DropAround(IPlayer player, ItemStack stack)
-        => DropAround(player.Level, player.Position, player.HeadY - 0.3, stack);
-
-    // A death can be deferred past a teleport: its drop belongs to the captured level and position.
-    internal static void DropAround(ILevel level, VectorD position, double dropY, ItemStack stack)
+    /// <remarks>
+    /// A death can be deferred past a teleport: its drop belongs to the captured level and position.
+    /// </remarks>
+    /// <param name="random">
+    /// The dying player's own random, which <c>LivingEntity.createItemStackToDrop</c> draws from twice an item.
+    /// </param>
+    internal static void DropAround(ILevel level, VectorD position, double dropY, ItemStack stack, Random random)
     {
-        var power = Globals.Random.NextSingle() * 0.5f;
-        var angle = Globals.Random.NextSingle() * MathF.Tau;
+        var power = random.NextSingle() * 0.5f;
+        var angle = random.NextSingle() * MathF.Tau;
 
         var item = new ItemEntity
         {
