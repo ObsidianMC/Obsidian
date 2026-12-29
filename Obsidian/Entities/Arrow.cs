@@ -265,6 +265,7 @@ public partial class Arrow : Entity
     private (IEntity? Target, double Fraction) FindEntityHit(double fraction)
     {
         IEntity? target = null;
+        var blockLimit = fraction;
         var range = (float)Motion.Magnitude + 20;
 
         // Vanilla's ProjectileUtil.computeMargin: a projectile hits only what it touches at first, and further around
@@ -282,7 +283,7 @@ public partial class Arrow : Entity
             }
 
             var targetBounds = candidate.Dimension.CreateBBFromPosition(candidate.Position);
-            if (FindHit(targetBounds, margin) is double hit && hit < fraction)
+            if (FindHit(targetBounds, margin, blockLimit) is double hit && hit < fraction)
             {
                 if (candidate is Enderman enderman)
                 {
@@ -300,9 +301,10 @@ public partial class Arrow : Entity
 
     /// <summary>
     /// The fraction of its motion at which the projectile hits <paramref name="bounds"/> or passes within
-    /// <paramref name="margin"/> of it, or null when it does neither.
+    /// <paramref name="margin"/> of it, or null when it does neither. Its flight ends at <paramref name="blockLimit"/>,
+    /// where a block stops it.
     /// </summary>
-    private double? FindHit(BoundingBox bounds, float margin)
+    private double? FindHit(BoundingBox bounds, float margin, double blockLimit)
     {
         var around = new VectorD(margin);
         var widened = new BoundingBox(bounds.Min - around, bounds.Max + around);
@@ -310,8 +312,9 @@ public partial class Arrow : Entity
             return MobTerrain.RayIntersection(widened, Position, Motion);
 
         // Vanilla's ProjectileUtil.getManyEntityHitResult: an arrow hits the box itself where it can. One that only comes
-        // near hits there, if no block stands between it and the box.
-        if (MobTerrain.RayIntersection(bounds, Position, Motion) is double direct)
+        // near hits there, if no block stands between it and the box. Both look only as far as the block that stops
+        // the flight, so a box it would reach behind that block can still be grazed before it.
+        if (MobTerrain.RayIntersection(bounds, Position, Motion) is double direct && direct < blockLimit)
             return direct;
 
         if (margin <= 0 || MobTerrain.RayIntersection(widened, Position, Motion) is not double near)

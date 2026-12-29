@@ -3360,7 +3360,7 @@ public final class MobAiTickFixtures {
                 spec.addProperty("nextSpawnLevel", levelRandom.peek());
                 spec.addProperty("spawnLevelDrawsEnd", levelRandom.draws.size());
 
-                if (weaponTrace.equals("spear")) {
+                if (weaponTrace.equals("spear") && spec == input) {
                     var weapon = mob.getMainHandItem();
                     var kinetic = weapon.get(DataComponents.KINETIC_WEAPON);
                     spec.add("kineticWeapon", KineticWeapon.CODEC.encodeStart(itemOps, kinetic).getOrThrow());
