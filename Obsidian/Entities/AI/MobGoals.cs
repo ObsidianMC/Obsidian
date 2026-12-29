@@ -656,11 +656,15 @@ internal static class TargetVisibility
     /// TargetingConditions' range test: whether <paramref name="target"/> is within <paramref name="range"/> of
     /// <paramref name="from"/>, scaled by how visible it is unless <paramref name="ignoreVisibility"/>.
     /// </summary>
-    internal static bool InRange(IEntity from, IEntity target, double range, bool ignoreVisibility = false)
+    internal static bool InRange(IEntity from, IEntity target, double range, bool ignoreVisibility = false) =>
+        InRange(from, target, target.Position, range, ignoreVisibility);
+
+    /// <summary>The same for a target that stood at <paramref name="place"/>.</summary>
+    internal static bool InRange(IEntity from, IEntity target, VectorD place, double range, bool ignoreVisibility = false)
     {
         var visibility = ignoreVisibility ? 1 : Percent(target);
         var reach = Math.Max(range * visibility, 2.0);
-        return (target.Position - from.Position).MagnitudeSquared() <= reach * reach;
+        return (place - from.Position).MagnitudeSquared() <= reach * reach;
     }
 }
 

@@ -78,16 +78,17 @@ internal static class PiglinAnger
     /// <remarks>
     /// Callable from any thread: brains only change on their level's tick, so the level's queue runs it. It counts
     /// where the player is now and whether they may be attacked now, and does nothing if they left the level by then.
+    /// Where the piglins are, and how well they see the player, is read as the queue runs.
     /// </remarks>
     /// <param name="mustSee">Whether only piglins whose last scan sees the player mind.</param>
     public static void QueueTheft(AbstractLevel level, IPlayer thief, bool mustSee)
     {
-        var reach = TheftReach(thief);
+        var place = thief.Position;
         var attackable = MayBeAttacked(level, thief);
         level.EnqueueEntityAction(() =>
         {
             if (thief.Level == level)
-                WitnessTheft(level, thief, reach, mustSee, attackable);
+                WitnessTheft(level, thief, place, mustSee, attackable);
 
             return ValueTask.CompletedTask;
         });
@@ -96,11 +97,12 @@ internal static class PiglinAnger
     private static void WitnessTheft(
         AbstractLevel level,
         IPlayer thief,
-        BoundingBox reach,
+        VectorD place,
         bool mustSee,
         bool attackable)
     {
         // A sphere around the whole box, narrowed to the piglins whose own boxes meet it.
+        var reach = TheftReach(thief, place);
         var center = (reach.Min + reach.Max) / 2;
         var radius = (float)(reach.Max - reach.Min).Magnitude;
         var piglins = level.GetEntitiesInRange(center, radius)
@@ -116,7 +118,7 @@ internal static class PiglinAnger
             var nearest = IsUniversal(piglin) ? NearestPlayer(piglin) : null;
             if (nearest is not null && !ReferenceEquals(nearest, thief))
                 SetTarget(piglin, nearest);
-            else if (attackable && MayTurnOn(level, piglin, thief))
+            else if (attackable && MayTurnOn(level, piglin, thief, place))
                 RememberTarget(piglin, thief);
         }
     }
@@ -136,13 +138,13 @@ internal static class PiglinAnger
     }
 
     // The rest of it, between the two of them.
-    private static bool MayTurnOn(AbstractLevel level, Piglin piglin, IPlayer thief) =>
+    private static bool MayTurnOn(AbstractLevel level, Piglin piglin, IPlayer thief, VectorD place) =>
         !VanillaSensor.IsTeammate(piglin, thief)
-        && TargetVisibility.InRange(piglin, thief, level.SensorTargetingRange);
+        && TargetVisibility.InRange(piglin, thief, place, level.SensorTargetingRange);
 
-    private static BoundingBox TheftReach(IPlayer thief)
+    private static BoundingBox TheftReach(IPlayer thief, VectorD place)
     {
-        var bounds = thief.Dimension.CreateBBFromPosition(thief.Position);
+        var bounds = thief.Dimension.CreateBBFromPosition(place);
         return new BoundingBox(bounds.Min - TheftRange, bounds.Max + TheftRange);
     }
 

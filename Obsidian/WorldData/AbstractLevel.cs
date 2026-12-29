@@ -1305,7 +1305,10 @@ public abstract partial class AbstractLevel : ILevel
 
         if (!this.Holds(vehicle))
         {
-            rider.LeaveVehicle();
+            // One that left for another level with its vehicle is that level's, and still rides there.
+            if (this.Holds(rider))
+                rider.LeaveVehicle();
+
             return false;
         }
 
@@ -1494,7 +1497,8 @@ public abstract partial class AbstractLevel : ILevel
 
     /// <summary>
     /// The level's entities in entity id order, each once, even while crossing a region boundary. Taken once per tick,
-    /// so entities spawned during the tick wait for the next one. Valid until the next call.
+    /// so entities spawned during the tick wait for the next one, unless they get on one that still ticks (see
+    /// <see cref="TickWithRidersAsync(Entity)"/>). Valid until the next call.
     /// </summary>
     internal List<IEntity> SnapshotEntities()
     {

@@ -376,8 +376,15 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         if (showsDancing == Dancing)
             return default;
 
+        // One that changed levels meanwhile may have been shown there with the old flag, so that level's queue shows it.
+        if (Level is AbstractLevel current && current != level)
+        {
+            current.EnqueueEntityAction(() => ShowDancing(current));
+            return default;
+        }
+
         showsDancing = Dancing;
-        if (!IsRemoved && Level == level)
+        if (!IsRemoved)
             SynchronizeMetadata();
 
         return default;
