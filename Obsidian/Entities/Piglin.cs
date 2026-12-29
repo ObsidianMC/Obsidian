@@ -47,8 +47,34 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
 
     public bool IsImmuneToZombification { get; set; }
     internal int TimeInOverworld { get; set; }
+    internal PiglinSpawnReason SpawnReason { get; set; }
+    internal bool CannotHunt { get; set; }
     private int admireTicks;
     internal bool Charging { get; set; }
+
+    internal PiglinArmPose ArmPose
+    {
+        get
+        {
+            if (Admiring)
+                return PiglinArmPose.AdmiringItem;
+
+            var weapon = GetEquipment(EquipmentSlot.MainHand);
+            if (IsAggressive && CombatItems.IsTool(weapon))
+                return PiglinArmPose.AttackingWithMeleeWeapon;
+
+            if (Charging)
+                return PiglinArmPose.CrossbowCharge;
+
+            var charged = weapon.GetComponent<SimpleDataComponent<System.Collections.Immutable.ImmutableArray<ItemStack>>>(
+                DataComponentType.ChargedProjectiles);
+            if (charged is not null && !charged.Value.IsDefaultOrEmpty)
+                return PiglinArmPose.CrossbowHold;
+
+            return PiglinArmPose.Default;
+        }
+    }
+
     public Piglin() => Type = EntityType.Piglin;
     protected override bool UsesAi => true;
     internal override bool Hostile => true;
@@ -311,6 +337,12 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     }
 
     internal bool Admiring => admireTicks > 0;
+}
+
+internal enum PiglinSpawnReason
+{
+    Command,
+    Structure,
 }
 
 internal sealed class PiglinAdmireGoal(Piglin piglin) : Goal

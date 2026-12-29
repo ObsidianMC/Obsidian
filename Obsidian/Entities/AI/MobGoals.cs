@@ -1309,6 +1309,7 @@ public class MeleeAttackGoal(PathfinderMob mob, double speed = 1) : NavigationGo
     private long nextPathTick;
     private VectorD lastTargetPosition;
     protected int AttackCooldown => (int)Math.Max(0, nextAttackTick - Mob.AiTick);
+    internal long PathDelay => Math.Max(0, nextPathTick - Mob.AiTick);
     public override bool TickEveryTick => true;
     public override GoalControls Controls => GoalControls.Move | GoalControls.Look;
 
