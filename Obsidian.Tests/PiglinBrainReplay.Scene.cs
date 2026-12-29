@@ -39,6 +39,7 @@ public sealed partial class PiglinBrainReplay
         "name", "ticks", "actions", "actors", "playerPosition", "playerSeed", "secondPlayer", "playerCooldowns",
         "difficulty", "levelSeed", "universalAnger", "forgiveDeadPlayers", "mobGriefing", "fills",
         "repellentSite", "doorSite", "beforeFirstTick", "spawnDraws", "observations",
+        "weaponTrace", "projectileSeed", "childSeed", "childGateSeed", "itemSeed", "kineticWeapon", "kineticAttackRange",
     };
 
     private sealed record SeededActor(Mob Mob, TickRandom Random, List<Gate> Gates);
@@ -82,6 +83,7 @@ public sealed partial class PiglinBrainReplay
 
             this.Report.Compare(0, "spawnDraws", ReadNode(input, "spawnDraws"), Draws(this.levelRandom));
             this.SpawnPlayers();
+            this.PrepareWeaponReplay();
             foreach (var actor in this.order)
                 Assert.True(this.world.TrySpawnEntity(actor.Mob));
 
@@ -125,6 +127,7 @@ public sealed partial class PiglinBrainReplay
             Assert.Null(companions.Vehicle);
             Assert.Null(companions.Passenger);
             this.CompareSpawn(spec, mob, random, field);
+            this.CompareKineticComponents(spec, mob, field);
 
             var immune = spec.TryGetProperty("immune", out var immunity) && immunity.GetBoolean();
             if (mob is Piglin ordinary)
@@ -264,7 +267,8 @@ public sealed partial class PiglinBrainReplay
                     await this.ReloadAsync(row);
                     break;
                 default:
-                    throw new InvalidDataException($"Unknown piglin replay action '{kind}' at tick {tick}");
+                    await this.ApplyWeaponActionAsync(tick, kind, action, hits);
+                    break;
             }
         }
 

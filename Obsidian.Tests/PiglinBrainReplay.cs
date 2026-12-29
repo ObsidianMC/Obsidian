@@ -44,6 +44,7 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
             "piglin_target_loss_and_death",
             "piglin_repellent_and_door",
         ]),
+        WeaponFixture,
     ];
 
     [Fact]
@@ -254,6 +255,9 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
                 var expected = JsonNode.Parse(frames[tick - 1].GetRawText())!.AsObject();
                 DecodeFrameNbt(expected);
                 this.soundRandom.StepDraws = StepDraws(expected);
+                if (this.WeaponTrace == "crossbow")
+                    ExpandChargedStackCounts(expected);
+
                 var actual = await this.TickAsync(tick, StepSoundCursors(expected));
                 this.ApplyFrameExclusions(tick, expected, actual);
                 this.Report.Compare(tick, "frame", expected, actual);
@@ -263,6 +267,7 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
         private async Task<JsonObject> TickAsync(int tick, IReadOnlyList<int> soundCursors)
         {
             this.StartTick(tick);
+            this.StartWeaponFrame();
             var actual = new JsonObject();
             actual["actionResults"] = await this.ActAsync(tick, actual);
 
@@ -271,14 +276,21 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
 
             var offsets = new JsonArray(this.levelRandom.Draws.Count);
             var steps = new JsonArray(new JsonObject { ["combatMemories"] = this.ObserveCombatMemories() });
-            foreach (var actor in this.order)
+            if (this.WeaponTrace is not null)
             {
-                if (!actor.Mob.IsRemoved)
-                    await actor.Mob.TickAsync();
+                await this.TickWeaponEntitiesAsync(offsets, steps);
+            }
+            else
+            {
+                foreach (var actor in this.order)
+                {
+                    if (!actor.Mob.IsRemoved)
+                        await actor.Mob.TickAsync();
 
-                this.soundRandom.TakeStepSounds(soundCursors[steps.Count]);
-                offsets.Add(this.levelRandom.Draws.Count);
-                steps.Add(this.ObserveStep(actor));
+                    this.soundRandom.TakeStepSounds(soundCursors[steps.Count]);
+                    offsets.Add(this.levelRandom.Draws.Count);
+                    steps.Add(this.ObserveStep(actor));
+                }
             }
 
             foreach (var (name, value) in ObserveMob(this.lead.Mob, this.Player))
@@ -301,6 +313,7 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
             AddRandom(actual, this.lead.Random);
             this.AddEvents(actual);
             this.ObserveBlocks(actual);
+            this.AddWeaponObservations(actual);
             return actual;
         }
 

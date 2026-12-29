@@ -31,6 +31,14 @@ public partial class Arrow : Entity
 
     internal IRandomSource ReleaseRandom { get; set; } = new LegacyRandomSource(System.Random.Shared.NextInt64());
 
+    internal int TicksExisted => age;
+
+    internal bool InGround => embedded;
+
+    internal Action<IEntity, VectorD>? EntityImpact { get; set; }
+
+    internal Action<ProjectileBlockHit>? BlockImpact { get; set; }
+
     /// <summary>
     /// The block an arrow entered when it stopped at <paramref name="stop"/> (on a block boundary, moving by
     /// <paramref name="motion"/>), and the face it came through.
@@ -298,6 +306,7 @@ public partial class Arrow : Entity
     /// <summary>Damages and affects the entity the arrow hit, then pierces it, bounces off it or ends on it.</summary>
     private async ValueTask HitEntityAsync(AbstractLevel level, IEntity target)
     {
+        this.EntityImpact?.Invoke(target, Position);
         level.EmitGameEvent(MobGameEvent.ProjectileLand, Position, this, Owner);
         var damageTarget = target is EnderDragonPart part ? part.Parent : target;
         var health = damageTarget.Health;
@@ -432,6 +441,7 @@ public partial class Arrow : Entity
     // AbstractArrows to vanilla: they react in their own way (OnBlockHitAsync) and end as on any hit.
     private async ValueTask HitBlockAsync(AbstractLevel level, ProjectileBlockHit hit)
     {
+        this.BlockImpact?.Invoke(hit);
         if (Type is EntityType.ShulkerBullet or EntityType.WitherSkull)
         {
             if (await ProjectileBlockHits.HitAsync(level, this, Owner, hit, () => this.OnBlockHitAsync(level)))
