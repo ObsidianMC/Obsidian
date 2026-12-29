@@ -1,4 +1,5 @@
 using Obsidian.API.AI;
+using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.WorldData;
 
@@ -19,6 +20,9 @@ internal static class PiglinAnger
 
     // Vanilla's PiglinAi.maybeRetaliate: an attacker this much further than the target doesn't distract from it.
     private const double FurtherMargin = 4;
+
+    // How far around a player's box their theft reaches, in vanilla's PiglinAi.angerNearbyPiglins.
+    private const double TheftRange = 16;
 
     /// <summary>
     /// Vanilla's <c>PiglinAi.maybeRetaliate</c>: one that isn't fleeing gets angry at an attacker it may attack, unless
@@ -65,6 +69,58 @@ internal static class PiglinAnger
                 SetTarget(adult, target);
         }
     }
+
+    /// <summary>
+    /// <see cref="WitnessTheft"/> on the level's next tick, for a caller outside it: brains only change on their
+    /// level's tick. Piglins near where the player is now witness it.
+    /// </summary>
+    public static void QueueTheft(AbstractLevel level, IPlayer thief, bool mustSee)
+    {
+        var reach = TheftReach(thief);
+        level.EnqueueEntityAction(() =>
+        {
+            WitnessTheft(level, thief, reach, mustSee);
+            return ValueTask.CompletedTask;
+        });
+    }
+
+    /// <summary>
+    /// Vanilla's <c>PiglinAi.angerNearbyPiglins</c>: a player who broke a guarded block or opened a guarded container
+    /// angers the idle piglins around them, babies too but never brutes. With the <c>universal_anger</c> rule on, each
+    /// gets angry at the nearest player it sees instead. Nobody tells the others. Call it on the level's tick.
+    /// </summary>
+    /// <param name="mustSee">Whether only piglins whose last scan sees the player mind.</param>
+    public static void WitnessTheft(AbstractLevel level, IPlayer thief, bool mustSee) =>
+        WitnessTheft(level, thief, TheftReach(thief), mustSee);
+
+    private static void WitnessTheft(AbstractLevel level, IPlayer thief, BoundingBox reach, bool mustSee)
+    {
+        // A sphere around the whole box, narrowed to the piglins whose own boxes meet it.
+        var center = (reach.Min + reach.Max) / 2;
+        var radius = (float)(reach.Max - reach.Min).Magnitude;
+        var piglins = level.GetEntitiesInRange(center, radius)
+            .OfType<Piglin>()
+            .Where(piglin => MobTerrain.Overlaps(reach, piglin.Dimension.CreateBBFromPosition(piglin.Position)))
+            .ToList();
+
+        foreach (var piglin in piglins)
+        {
+            if (piglin.Brain?.IsActive(BrainActivity.Idle) != true || (mustSee && !Sees(piglin, thief)))
+                continue;
+
+            var target = IsUniversal(piglin) ? NearestPlayer(piglin) ?? thief : thief;
+            SetTarget(piglin, target);
+        }
+    }
+
+    private static BoundingBox TheftReach(IPlayer thief)
+    {
+        var bounds = thief.Dimension.CreateBBFromPosition(thief.Position);
+        return new BoundingBox(bounds.Min - TheftRange, bounds.Max + TheftRange);
+    }
+
+    private static bool Sees(Mob mob, ILiving entity) =>
+        mob.MemoryStore.TryGet(VanillaMemories.VisibleMobs, out var visible) && visible.Contains(entity);
 
     /// <summary>Whom the mob is angry at, if they're in its level.</summary>
     public static ILiving? TargetOf(Mob mob) =>

@@ -144,6 +144,21 @@ internal sealed class VehicleInventory
     }
 
     /// <summary>
+    /// The end of vanilla's <c>chestVehicleDestroyed</c>: piglins that see a player break the vehicle by hand get
+    /// angry, where <c>entity_drops</c> is on. Runs on the level's tick.
+    /// </summary>
+    public static void AngerPiglinsAtBreaker(VehicleEntity vehicle, IEntity? attacker, VehicleDamage source)
+    {
+        if (source == VehicleDamage.Attack
+            && attacker is IPlayer player
+            && vehicle.Level is AbstractLevel level
+            && level.LevelData.GetBooleanRule("entity_drops"))
+        {
+            PiglinAnger.WitnessTheft(level, player, mustSee: true);
+        }
+    }
+
+    /// <summary>
     /// The inventory's part of its vehicle's tick: players looking at it see what hoppers moved, and those that went
     /// too far lose its screen, like vanilla's <c>stillValid</c>.
     /// </summary>

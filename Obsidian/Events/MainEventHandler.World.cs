@@ -128,6 +128,10 @@ public partial class MainEventHandler
         {
             gameEvents.EmitGameEvent(MobGameEvent.BlockDestroy, (VectorD)location + 0.5, player,
                 affectedBlock: block);
+
+            // Vanilla's Block.playerWillDestroy: piglins mind the loss of a guarded block even unseen.
+            if (TagsRegistry.Block.GuardedByPiglins.Entries.Contains(block.RegistryId))
+                PiglinAnger.QueueTheft(gameEvents, player, mustSee: false);
         }
 
         player.AddExhaustion(0.005f);

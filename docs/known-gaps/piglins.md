@@ -1,7 +1,7 @@
 # Piglins
 
-**Status:** open. The piglin fights, flees, turns, takes items, barters, hunts and dances as vanilla's does. Riding and
-guarded blocks are still missing from the [brain plan](../mob-ai-brains-plan.md).
+**Status:** open. The piglin fights, flees, turns, takes items, barters, hunts, dances and guards its gold and chests as
+vanilla's does. Riding is still missing from the [brain plan](../mob-ai-brains-plan.md).
 
 The ordinary piglin runs on vanilla's brain (`PiglinAi.cs`) instead of goals. `PiglinBrainReplay` replays 33 captured
 scenarios and compares every recorded field, apart from what [Replay exclusions](#replay-exclusions) lists.
@@ -17,8 +17,9 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
   baby's ingots, hits while admiring, the pickup switches, death drops and a reload.
 - `piglin_hunt_ticks.json`: `piglin_hunt_start` and `piglin_hunt_blocked` match, so who starts a hunt, who joins and
   every cooldown follow vanilla. `piglin_hunt_celebrate`, `piglin_hunt_dance` and `piglin_kill_wither_skeleton` differ
-  from the tick of the kill on, by what [A kill](#left-to-build) lists. The three riding and four guarded cases differ
-  where their behaviour is missing.
+  from the tick of the kill on, by what [A kill](#left-to-build) lists. The three riding cases differ where their
+  behaviour is missing. The four guarded cases match: who gets angry over a gold block or a barrel broken and a
+  container opened, with and without sight and with universal anger.
 
 ## Left to build
 
@@ -27,11 +28,15 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
   killer as its target in that hit (`Mob.ChangeTargetAsync`), and one that's removed keeps its memories.
 - **Riding.** A baby piglin doesn't ride baby hoglins. Its brain has the memory, and the priority vanilla gives the
   behaviour is free.
-- **Guarded blocks and chests.** Vanilla angers the idle piglins nearby when a player breaks a guarded block, or opens
-  a guarded chest in their sight. Obsidian's piglins only get angry over hits.
 
 ## What else differs from vanilla
 
+- **Guarded blocks and containers without a capture.** Piglins mind every block of the `guarded_by_piglins` tag and
+  every container vanilla names (`PiglinAnger.WitnessTheft`). The captures break a gold block and a barrel, and open a
+  chest, trapped chest, barrel, ender chest, shulker box and copper chest. Built from vanilla's code alone: the tag's
+  other blocks, a double chest, opening a chest boat or chest minecart, and breaking one or a hopper minecart by hand.
+- **A chest boat's rider.** Vanilla opens the chest, and angers piglins, when a player riding the boat presses the
+  inventory key. Obsidian opens nothing then (`PlayerCommandPacket`).
 - **Corpses.** In vanilla every dead mob still falls, slides and keeps its target and path until it's removed. Here only
   the hoglin's corpse moves (`Mob.MovesWhenDead`), and other mobs stop where they died and drop both.
 - **When clients see a dance.** The dancing flag goes out in the next level tick, as in vanilla. Vanilla sends every

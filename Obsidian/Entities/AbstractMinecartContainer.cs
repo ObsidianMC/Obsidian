@@ -61,6 +61,12 @@ public abstract class AbstractMinecartContainer : AbstractMinecart, IVehicleCont
 
     private protected override async ValueTask AfterMoveAsync() => await this.Contents.TickAsync(this);
 
+    private protected override async ValueTask DestroyAsync(IEntity? attacker, VehicleDamage source)
+    {
+        await base.DestroyAsync(attacker, source);
+        VehicleInventory.AngerPiglinsAtBreaker(this, attacker, source);
+    }
+
     private protected override ValueTask OnDiscardedAsync() => this.Contents.DropAsync(this);
 
     internal override void WriteNbt(NbtCompound tag)

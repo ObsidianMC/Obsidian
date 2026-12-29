@@ -322,7 +322,8 @@ internal static partial class UseBehaviors
 
     internal static IBlockUseBehavior EnderChestBlock { get; } = new EnderChestMenuUse();
 
-    internal static IBlockUseBehavior BarrelBlock { get; } = new MenuUse("minecraft:open_barrel");
+    internal static IBlockUseBehavior BarrelBlock { get; } = new MenuUse("minecraft:open_barrel",
+        guardedByPiglins: true);
 
     internal static IBlockUseBehavior ShulkerBoxBlock { get; } = new ShulkerBoxMenuUse();
 

@@ -280,6 +280,8 @@ public sealed partial class PiglinBrainReplay
         }
 
         // A survival player's client reports the end of its digging, a creative one's only the start.
+        // Vanilla's piglins mind a broken or opened block at once. Obsidian's do when the level next runs its queued
+        // entity actions, which comes in the same tick and before the entities.
         private async Task<JsonObject> BreakBlockAsync(JsonElement action)
         {
             var player = this.RecipientPlayer(action);
@@ -297,6 +299,7 @@ public sealed partial class PiglinBrainReplay
             });
 
             await packet.HandleAsync(context.Server, player);
+            await this.world.RunQueuedEntityActionsAsync();
 
             result["broken"] = this.BlockState(position) != (string)result["stateBefore"]!;
             this.FinishBlockResult(result, position);
@@ -323,6 +326,7 @@ public sealed partial class PiglinBrainReplay
             var swing = player.SwingStart;
             var used = await packet.UseAsync(context.Server, player);
             player.SwingStart = swing;
+            await this.world.RunQueuedEntityActionsAsync();
             await this.MoveContainerLidsAsync();
 
             result["consumed"] = used?.ConsumesAction() ?? false;
