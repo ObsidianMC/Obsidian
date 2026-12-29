@@ -209,7 +209,9 @@ public partial class Arrow : Entity
         var blockHit = ProjectileBlockHits.Find(terrain, this.Position, this.Motion);
         var blockFraction = blockHit?.Fraction ?? 1;
         var (target, fraction) = FindEntityHit(blockFraction);
-        var next = Position + Motion * fraction;
+        var next = target is null && blockHit is { } stop
+            ? stop.Location
+            : Position + Motion * fraction;
         if (!level.TryMoveEntity(this, Position, next))
             return;
 

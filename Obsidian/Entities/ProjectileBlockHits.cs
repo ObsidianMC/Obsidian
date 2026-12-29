@@ -40,7 +40,9 @@ internal static class ProjectileBlockHits
     /// </summary>
     public static ProjectileBlockHit? Find(MobTerrain terrain, VectorD position, VectorD motion)
     {
+        // As vanilla clips: the move is what separates its rounded ends, and the point lies along it.
         var end = position + motion;
+        var move = end - position;
         var min = VectorD.Min(position, end) - new VectorD(0.3f);
         var max = VectorD.Max(position, end) + new VectorD(0.3f);
         var bounds = new BoundingBox(min, max);
@@ -49,7 +51,7 @@ internal static class ProjectileBlockHits
         foreach (var (shape, block) in terrain.GetBlockCollisions(bounds))
         {
             var local = shape.OffsetBy(-(VectorD)block);
-            var clipped = BlockShapeRaycast.Clip([local], block, VectorD.Zero, position, motion);
+            var clipped = BlockShapeRaycast.Clip([local], block, VectorD.Zero, position, move);
             if (clipped is not { } collision)
                 continue;
 
@@ -57,7 +59,7 @@ internal static class ProjectileBlockHits
                 continue;
 
             var hit = collision.Hit;
-            var location = (VectorD)hit.Position + hit.ClickedAt;
+            var location = position + move * collision.Distance;
             nearest = new ProjectileBlockHit(hit.Position, hit.Face, location, collision.Distance);
         }
 
