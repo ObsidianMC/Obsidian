@@ -82,9 +82,10 @@ internal static class DatagenAssets
 
             if (category == "gameplay")
             {
-                // Only fishing is evaluated so far; the other gameplay tables need their own owners.
+                // Fishing, a piglin's barter and a sniffer's dig are evaluated so far; the other gameplay tables need
+                // their own owners.
                 var excluded = tables.Select(table => table.Key)
-                    .Where(id => !id.StartsWith("minecraft:gameplay/fishing", StringComparison.Ordinal))
+                    .Where(id => !IsEvaluatedGameplayTable(id))
                     .ToList();
                 foreach (var id in excluded)
                 {
@@ -95,6 +96,10 @@ internal static class DatagenAssets
             WriteJson(Path.Combine(outputDirectory, "loot_table", $"{category}.json"), tables);
         }
     }
+
+    private static bool IsEvaluatedGameplayTable(string id) =>
+        id.StartsWith("minecraft:gameplay/fishing", StringComparison.Ordinal)
+        || id is "minecraft:gameplay/piglin_bartering" or "minecraft:gameplay/sniffer_digging";
 
     /// <summary>A resource location of the <c>minecraft</c> namespace from its path.</summary>
     public static string ToId(string path) => $"minecraft:{path}";

@@ -55,6 +55,8 @@ public sealed partial class PiglinBrainReplay
             this.Report.Compare(0, $"{field}.spawnBrainNbt", TypedNbt(expectedBrain), TypedNbt(brain));
         }
 
+        private bool pairing;
+
         private async Task ReloadAsync(JsonObject row)
         {
             var old = this.lead;
@@ -68,7 +70,14 @@ public sealed partial class PiglinBrainReplay
             fresh.EntityId = old.Mob.EntityId;
 
             await old.Mob.RemoveAsync();
+
+            // What a client is told of the gear as it starts to see the mob (vanilla's ServerEntity.sendPairingData) isn't
+            // among the recorded packets. The packets are read here, so the flag covers those of the spawn alone.
+            this.ObservePackets();
+            this.pairing = true;
             Assert.True(this.world.TrySpawnEntity(fresh));
+            this.ObservePackets();
+            this.pairing = false;
             this.known.Remove(old.Mob);
             this.known.Add(fresh);
             this.order.Remove(old);

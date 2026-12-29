@@ -16,6 +16,7 @@ using Obsidian.Entities.AI.Brain;
 using Obsidian.Utilities;
 using Obsidian.WorldData;
 using GamePlayer = Obsidian.Entities.Player;
+using System.Runtime.CompilerServices;
 
 namespace Obsidian.Tests;
 
@@ -133,6 +134,17 @@ public sealed partial class PiglinBrainReplay
         return row;
     }
 
+    // The start of each piglin's last swing that an action began, before the piglin's own tick.
+    private static readonly ConditionalWeakTable<Living, StrongBox<long>> actionSwings = [];
+
+    private static void MarkActionSwing(Living entity)
+    {
+        if (entity.SwingStart == entity.Level.LevelData.GameTime)
+            actionSwings.AddOrUpdate(entity, new StrongBox<long>(entity.SwingStart));
+    }
+
+    // Obsidian keeps when a swing began. Vanilla counts it on in each of the entity's ticks (LivingEntity.baseTick), so
+    // one that began before the tick is a step further than one that began in it.
     private static (bool Swinging, float Animation) Swing(Living entity)
     {
         if (entity.SwingStart < 0)
@@ -140,6 +152,9 @@ public sealed partial class PiglinBrainReplay
 
         var length = entity.SwingDurationTicks;
         var elapsed = entity.Level.LevelData.GameTime - entity.SwingStart;
+        if (actionSwings.TryGetValue(entity, out var early) && early.Value == entity.SwingStart)
+            elapsed++;
+
         var swinging = elapsed <= length + 1;
         if (elapsed > length + 2)
             return (swinging, 0);

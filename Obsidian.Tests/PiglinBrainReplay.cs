@@ -289,6 +289,8 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
             this.StartWeaponFrame();
             var actual = new JsonObject();
             actual["actionResults"] = await this.ActAsync(tick, actual);
+            foreach (var actor in this.order)
+                MarkActionSwing(actor.Mob);
 
             foreach (var random in this.EntityRandoms())
                 random.MarkActionEnd();

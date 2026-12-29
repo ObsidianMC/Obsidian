@@ -1440,7 +1440,10 @@ public partial class Mob : IMob
 
         TickLeash();
         if (!UsesAi)
+        {
+            SendEquipmentChanges();
             return;
+        }
 
         InitializeAi();
         if (!aiHooksRun)
@@ -1492,7 +1495,11 @@ public partial class Mob : IMob
             // Vanilla's aiStep still runs for a dead mob that isn't removed yet, and with it the species' steps after
             // it, such as an animal's love countdown.
             if (!IsRemoved)
+            {
+                SendEquipmentChanges();
                 await AfterTravelAsync();
+            }
+
             return;
         }
 
@@ -1500,6 +1507,7 @@ public partial class Mob : IMob
             UnmodeledData.TryGetBool("ObsidianTestDisplay", out var display) && display)
         {
             Motion = VectorD.Zero;
+            SendEquipmentChanges();
             return;
         }
         OnTickStarted();
@@ -1516,6 +1524,7 @@ public partial class Mob : IMob
         if (!Alive || IsRemoved)
             return;
 
+        SendEquipmentChanges();
         await PickupEquipmentAsync();
         SettleSlowMotion();
 
@@ -2219,9 +2228,10 @@ public partial class Mob : IMob
                 (int)Math.Clamp(Math.Floor(Math.Min(previousHealth, amount) * 10 + 0.5), 0, int.MaxValue));
         }
 
-        await OnHurtAsync(source);
+        // Vanilla's LivingEntity.hurtServer plays the sound, and the species reacts after it.
         if (Alive && !absorbedByEquipment && showsHit)
             PlayMobSound("hurt");
+        await OnHurtAsync(source);
         SynchronizeMetadata();
         if (!Alive)
         {
@@ -2300,7 +2310,8 @@ public partial class Mob : IMob
         CancelGoalsDroppingTarget(goals);
         CancelGoalsDroppingTarget(TargetGoals);
         NavigationBackend.Reset();
-        SendEntityEvent(3);
+        if (!AnnouncesDeathLast)
+            SendEntityEvent(3);
         if (!followUp || !ShowsFullHitsOnly)
             PlayMobSound("death");
         if (Level is AbstractLevel raids) raids.NotifyRaiderKilled(this, source);
@@ -2312,6 +2323,9 @@ public partial class Mob : IMob
         finally
         {
             droppingDeathLoot = false;
+
+            if (AnnouncesDeathLast)
+                SendEntityEvent(3);
         }
 
         // Vanilla's die sets the pose last, and its tracker sends it to the players watching the mob.
@@ -2335,6 +2349,12 @@ public partial class Mob : IMob
     /// that overrides this follows it.
     /// </summary>
     private protected virtual bool ShowsFullHitsOnly => false;
+
+    /// <summary>
+    /// Whether clients are told of the death after its sound and loot, as vanilla's <c>LivingEntity.die</c> does, rather
+    /// than before both. The captures of other mobs have it first, so only a species that overrides this follows it.
+    /// </summary>
+    private protected virtual bool AnnouncesDeathLast => false;
 
     /// <summary>
     /// Whether hits wear the body armor the mob has on. Vanilla's <c>LivingEntity.hurtArmor</c> does nothing, so armor

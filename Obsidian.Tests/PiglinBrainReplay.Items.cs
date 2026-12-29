@@ -388,6 +388,8 @@ public sealed partial class PiglinBrainReplay
                         ["duration"] = swing.Animation.Duration,
                     };
                     break;
+                case SetEquipmentPacket when this.pairing:
+                    return;
                 case SetEquipmentPacket equipment:
                     var slots = new JsonObject();
                     foreach (var entry in equipment.Equipment)
