@@ -71,7 +71,6 @@ public sealed partial class PiglinBruteBrainReplay
             row["sounds"] = this.sounds;
             row["soundOrigins"] = this.soundOrigins;
             row["events"] = this.entityEvents;
-            MatchDeathOrder(this.broadcasts);
             row["broadcastOrder"] = Texts(this.broadcasts.Select(entry => entry.Message));
             if (this.doorPositions.Count > 0)
             {
