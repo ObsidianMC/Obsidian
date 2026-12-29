@@ -42,10 +42,9 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
   the thief measures its distance to that place. Where the piglins stand by then, and the player's team and how well
   they're seen, are read only when the queue runs. With `universal_anger` the nearest player is the one each piglin's
   last scan found.
-- **A chest boat or cart that changes level as it opens.** `VehicleInventory.OpenGuardedAsync` notes the vehicle's level
-  and place before the menu opens, for the vibration and the anger. A plugin on another thread that moves the vehicle
-  and the player to another level in that instant gets the menu there, and both effects in the level they left, where
-  the anger then finds no thief.
+- **Where the player stood at a container.** For a container, the theft is the moment its menu has opened
+  (`BlockMenus.OpenAsync`, `VehicleInventory.OpenGuardedAsync`). A player who moves while the menu is still opening is
+  counted where they stand by then, not where they clicked.
 - **An ender chest gone before it opens.** A plugin's handler of the click can remove the ender chest before the server's
   handler opens its menu. No menu opens then (`AbstractLevel.IsContainerWindowValid`), but the player still gets the
   statistic and the piglins' anger. Vanilla asks for the chest's block entity first (`EnderChestBlock.java:79`).

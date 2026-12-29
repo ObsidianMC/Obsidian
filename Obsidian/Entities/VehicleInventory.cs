@@ -101,22 +101,28 @@ internal sealed class VehicleInventory
     /// <c>interactWithContainerVehicle</c>. Spectators can't open one that still waits for its loot.
     /// </summary>
     /// <returns>Whether the click was used: not once the vehicle is gone or the player is in another level.</returns>
-    public async ValueTask<bool> OpenAsync(IPlayer player, VehicleEntity vehicle)
+    public async ValueTask<bool> OpenAsync(IPlayer player, VehicleEntity vehicle) =>
+        await this.OpenInAsync(player, vehicle) is not null;
+
+    // Where the click was used, if it was: the level that held the vehicle and the player, and the vehicle's place in
+    // it, as read before the menu opens. A plugin can move either meanwhile.
+    private async ValueTask<(AbstractLevel Level, VectorD Position)?> OpenInAsync(IPlayer player, VehicleEntity vehicle)
     {
         if (vehicle.IsRemoved || vehicle.Level is not AbstractLevel level || player.Level != level)
-            return false;
+            return null;
 
         // A vehicle taken out of its level directly isn't marked as removed.
         if (!level.Holds(vehicle))
-            return false;
+            return null;
 
+        var position = vehicle.Position;
         if (this.LootTable is not null && player.GameMode == GameMode.Spectator)
-            return true;
+            return (level, position);
 
-        level.UnpackVehicleLoot(this, player, vehicle.Position);
+        level.UnpackVehicleLoot(this, player, position);
         this.Items.Title = vehicle.CustomName ?? this.Items.Title;
         await player.OpenInventoryAsync(this.Items);
-        return true;
+        return (level, position);
     }
 
     /// <summary>
@@ -126,18 +132,11 @@ internal sealed class VehicleInventory
     /// <returns>Whether the click was used.</returns>
     public async ValueTask<bool> OpenGuardedAsync(IPlayer player, VehicleEntity vehicle)
     {
-        // Read before the menu opens: a plugin can move the vehicle meanwhile.
-        var openedIn = vehicle.Level as AbstractLevel;
-        var position = vehicle.Position;
-        if (!await this.OpenAsync(player, vehicle))
+        if (await this.OpenInAsync(player, vehicle) is not var (level, position))
             return false;
 
-        if (openedIn is not null)
-        {
-            openedIn.EmitGameEvent(MobGameEvent.ContainerOpen, position, player);
-            PiglinAnger.QueueTheft(openedIn, player, mustSee: true);
-        }
-
+        level.EmitGameEvent(MobGameEvent.ContainerOpen, position, player);
+        PiglinAnger.QueueTheft(level, player, mustSee: true);
         return true;
     }
 

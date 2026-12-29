@@ -545,6 +545,9 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
             requestVersion++;
             requested = false;
             delayedRecompute = false;
+
+            // The rest of the mob's tick still ticks the navigator, which must not follow its target to a new path.
+            followEntity = false;
             CancelMoveLocked();
         }
 
