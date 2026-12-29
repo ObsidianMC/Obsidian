@@ -462,10 +462,10 @@ internal sealed partial class TrialSpawnerBlockEntity
             return null;
 
         if (companions.Vehicle is Mob ridden)
-            entity.StartRiding(ridden);
+            entity.TryBoard(ridden);
 
         if (companions.Passenger is Mob passenger && level.TrySpawnEntity(passenger, hostOwned: true))
-            passenger.StartRiding(entity);
+            passenger.TryBoard(entity);
 
         var flames = trial.Ominous ? 1 : 0;
         level.BroadcastLevelEvent(SpawnerFlamesEvent, spawner, flames);
