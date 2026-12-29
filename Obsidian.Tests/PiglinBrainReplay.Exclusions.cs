@@ -69,6 +69,15 @@ public sealed partial class PiglinBrainReplay
         new("piglin_kill_wither_skeleton", 0, 105),
     ];
 
+    // A hoglin the hunt killed, by its place among the actors, and the tick it's removed in.
+    private sealed record RemovedHoglin(string Case, int Actor, int First);
+
+    private static readonly RemovedHoglin[] RemovedHoglins =
+    [
+        new("piglin_hunt_celebrate", 0, 66),
+        new("piglin_hunt_dance", 0, 94),
+    ];
+
     private static void DropIdleNavigationSpeed(JsonObject expected, JsonObject actual)
     {
         if (expected["navigationPath"] is not null || actual["navigationPath"] is not null
@@ -214,9 +223,16 @@ public sealed partial class PiglinBrainReplay
                 actual["attributes"]!.AsArray().Remove(entry);
         }
 
-        // Vanilla finishes the tick of a piglin that turned, so the discarded one still falls and keeps its path.
+        // Vanilla finishes the tick of a piglin that turned, so the discarded one still falls and keeps its path. A
+        // killed hoglin keeps its path as it's removed too.
         private void DropDiscardedMove(JsonObject expected, JsonObject actual, int tick)
         {
+            foreach (var hoglin in RemovedHoglins)
+            {
+                if (this.name == hoglin.Case && tick >= hoglin.First)
+                    this.DropRemovedPath(expected, actual, hoglin.Actor);
+            }
+
             if (this.name != "piglin_zombification")
                 return;
 
@@ -232,15 +248,21 @@ public sealed partial class PiglinBrainReplay
                     row["actors"]![0]!.AsObject().Remove("motion");
             }
 
-            // The navigator's path and controls are cleared together. The path in the brain's memories is still compared.
-            if (tick < 9 || !this.actors[0].Mob.IsRemoved || actual["actors"]![0]!["navigationPath"] is not null)
+            if (tick >= 9)
+                this.DropRemovedPath(expected, actual, 0);
+        }
+
+        // The navigator's path and controls are cleared together. The path in the brain's memories is still compared.
+        private void DropRemovedPath(JsonObject expected, JsonObject actual, int actor)
+        {
+            if (!this.actors[actor].Mob.IsRemoved || actual["actors"]![actor]!["navigationPath"] is not null)
                 return;
 
             foreach (var row in new[] { expected, actual })
             {
-                var baby = row["actors"]![0]!.AsObject();
-                baby.Remove("navigationPath");
-                baby["control"]!.AsObject().Remove("navigation");
+                var removed = row["actors"]![actor]!.AsObject();
+                removed.Remove("navigationPath");
+                removed["control"]!.AsObject().Remove("navigation");
             }
         }
 
