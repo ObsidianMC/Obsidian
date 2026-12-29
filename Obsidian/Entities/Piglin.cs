@@ -25,7 +25,11 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         get => isBaby;
         set
         {
+            var changed = isBaby != value;
             isBaby = value;
+            if (changed)
+                BoundingBox = Dimension.CreateBBFromPosition(Position);
+
             // A modifier change can call plugins. Recheck the flag after the change without locking the callback.
             var current = value;
             bool applied;
@@ -43,6 +47,9 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
                 current = isBaby;
             }
             while (current != applied);
+
+            if (changed && Grid is not null)
+                SynchronizeMetadata();
         }
     }
 
@@ -145,7 +152,7 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     private protected override bool ShowsFullHitsOnly => true;
     protected override string? SoundName => "piglin";
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
-    protected override int GetExperienceReward() => IsBaby ? 0 : 5;
+    protected override int GetExperienceReward() => 5;
 
     // Vanilla applies a held item's modifiers as a living entity ticks (LivingEntity.detectEquipmentUpdates).
     protected internal override float AttackDamage => base.AttackDamage + weaponDamage;
