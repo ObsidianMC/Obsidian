@@ -938,6 +938,7 @@ public partial class Mob : IMob
         var changes = targetChanges;
         var remaining = droppedTimeToLive;
         var aiEnabled = AiEnabled;
+        var wasAlive = Alive;
         var forgets = !byPlugin && target is null && reason == TargetReason.Forgotten;
         var cancelled = forgets && ReferenceEquals(previous, askedToForget);
         if (!cancelled)
@@ -950,10 +951,10 @@ public partial class Mob : IMob
             cancelled = targeting.IsCancelled;
         }
 
-        // Vanilla's mobs react to a hit after it killed them (Hoglin.hurtServer), so a dying one still takes a target of
-        // its own choice.
-        var inLevel = byPlugin ? IsResidentIn(level) : IsPresentIn(level);
-        var canCommit = inLevel && (!aiEnabled || AiEnabled);
+        // Vanilla's mobs react to a hit after it killed them (Hoglin.hurtServer), so one that was dying as it chose still
+        // takes its target. One that a handler of the event killed doesn't.
+        var mayBeDying = !byPlugin && !wasAlive;
+        var canCommit = StillIn(level) && (!aiEnabled || AiEnabled);
         if (cancelled)
         {
             // Cancelled, the dropped target comes back, unless something else changed the target meanwhile or it's
@@ -979,10 +980,12 @@ public partial class Mob : IMob
 
         // A deferred clear must not overwrite a reentrant SetTargetAsync or resurrect work after lifecycle cleanup.
         if (expectedRevision is int revision
-            && (targetChanges != revision || expectedLevel is null || !IsPresentIn(expectedLevel)))
+            && (targetChanges != revision || expectedLevel is null || !StillIn(expectedLevel)))
         {
             return false;
         }
+
+        bool StillIn(ILevel resident) => mayBeDying ? IsPresentIn(resident) : IsResidentIn(resident);
 
         // The remembered target goes, by this clear or by any other change such as a plugin's own, so the same target
         // taken up again this tick is a new one to ask about.
