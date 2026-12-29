@@ -69,7 +69,7 @@ internal static class PiglinAi
 
     // Memories vanilla's piglin has that no sensor or behaviour here names: a saved one still loads, and a plugin can
     // set it.
-    private static readonly MemoryKey[] OtherMemories =
+    internal static readonly MemoryKey[] OtherMemories =
     [
         VanillaMemories.UniversalAnger,
         VanillaMemories.AteRecently,
@@ -171,7 +171,9 @@ internal static class PiglinAi
         if (attacker is Piglin)
             return;
 
-        piglin.StopHoldingOffHand(barters: false);
+        // Vanilla reacts after the death, when a killed piglin has dropped what it admired.
+        if (piglin.Alive)
+            piglin.StopHoldingOffHand(barters: false);
 
         var memories = piglin.MemoryStore;
         memories.Erase(VanillaMemories.CelebrateLocation);

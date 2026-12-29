@@ -356,8 +356,8 @@ public sealed partial class Piglin
     // Vanilla's Mob.canReplaceEqualItem.
     private static bool IsBetterCopy(ItemStack item, ItemStack current)
     {
-        var enchantments = item.Enchantments.Count();
-        var currentEnchantments = current.Enchantments.Count();
+        var enchantments = item.Enchantments.Count;
+        var currentEnchantments = current.Enchantments.Count;
         if (enchantments != currentEnchantments)
             return enchantments > currentEnchantments;
 

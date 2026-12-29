@@ -138,6 +138,7 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     internal override bool Hostile => true;
     private protected override bool KeepsExactFollowRange => true;
     private protected override bool ShowsFullHitsOnly => true;
+    private protected override bool AnnouncesDeathLast => true;
     protected override string? SoundName => "piglin";
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
     protected override int GetExperienceReward() => 5;
@@ -225,7 +226,20 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         // Vanilla's PathNavigation has no speed until its first path.
         NavigationBackend.Speed = 0;
         NavigationBackend.CanOpenDoors = true;
-        Brain = PiglinAi.CreateBrain(this);
+        var brain = PiglinAi.CreateBrain(this);
+        Brain = brain;
+        brainMemories = [.. HappyGhastAi.Memories(brain), .. PiglinAi.OtherMemories];
+    }
+
+    // The memories vanilla's brain has, which plugin keys and the attack target, the target path's own, aren't among.
+    private MemoryKey[] brainMemories = [];
+
+    // Vanilla's LivingEntity.remove clears the brain's memories.
+    public override async ValueTask RemoveAsync()
+    {
+        await base.RemoveAsync();
+        foreach (var key in brainMemories)
+            MemoryStore.Erase(key);
     }
 
     private protected override bool AppliesArmorOnTick => true;

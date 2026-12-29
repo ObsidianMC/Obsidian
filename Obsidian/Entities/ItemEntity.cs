@@ -280,6 +280,7 @@ public partial class ItemEntity : Entity
         // Vanilla's item without a stack, as a piglin throws one, is gone before its tick does anything.
         if (this.Item.IsNullOrAir() || this.Item.Count <= 0)
         {
+            this.ticksExisted++;
             await this.RemoveAsync();
             return;
         }
