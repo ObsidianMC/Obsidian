@@ -9,9 +9,9 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
 - `piglin_ticks.json`: all 14 match. They cover four spawns, idling, the sword chase, the choice of target, retaliation
   with the piglins it tells, universal anger, the two ways of fleeing, the hoglin retreat, the loss and death of a
   target, and the repellent with the door.
-- `piglin_weapon_ticks.json`: four of five match. They cover the crossbow's charge and shot, its interruption and
-  recovery, a reload while the piglin readies a loaded crossbow, and an adult and a baby that zombify. The fifth is
-  under [Scenarios that differ](#scenarios-that-differ).
+- `piglin_weapon_ticks.json`: all five match. They cover the crossbow's charge and shot, its interruption and recovery,
+  a reload while the piglin readies a loaded crossbow, an adult and a baby that zombify, and a fight with the golden
+  spear.
 
 ## Left for PR 13b
 
@@ -36,8 +36,9 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
   one who shot it (`Mob.ApplyDamageAsync`), and Punch halves the motion the mob had before it adds its own
   (`Arrow.ApplyHitEffectsAsync`). Vanilla knocks a mob along the flight too, and Punch keeps all of its motion. No brain
   replay covers an arrow's hit on a mob, or Punch on a player or a mob.
-- **Golden spear.** One adult in ten that would get a sword spawns with a golden spear, as in vanilla, but fights with
-  it as with a sword. Vanilla charges with it.
+- **Golden spear.** The approach, the charge with its hits, going back for another run and the retreat follow vanilla.
+  The spear only hits living entities, where vanilla's also hits boats, end crystals and the like. No capture covers a
+  mounted piglin, throwing a rider off its mount, or a target that isn't a player.
 - **Death drops.** The piglin rolls each slot's drop chance with its own random. Vanilla's order and enchantment
   bonuses aren't checked by any capture here.
 - **A dead player's items.** An item a player dies with on the cursor or in a crafting grid draws twice from the
@@ -54,10 +55,6 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
   range in another. A mob that has a brain in vanilla but still runs on goals in Obsidian doesn't set it.
 - **Called zombies.** A zombie that calls another loses 0.05 of its chance to call more. Vanilla saves that as a modifier
   of `spawn_reinforcements`, Obsidian as a lower base value. The chance is the same.
-
-## Scenarios that differ
-
-- **`piglin_golden_spear`.** It differs from tick 22, where vanilla's piglin starts its approach.
 
 ## Replay exclusions
 
@@ -95,6 +92,7 @@ and [Hoglins](hoglins.md).
 | `piglin_avoid_zombified_and_zoglin` | 2001 | 50 to 69 and 109 to 128 |
 | `piglin_hoglin_outnumbered_retreat` | 2001 | 34 to 115 |
 | `piglin_crossbow_interruption_and_recovery` | 2001 | 120 to 139 |
+| `piglin_golden_spear` | 2001 | the 20 ticks from each hit: 60, 126, 185, 251, 310, 356 and 406 |
 
 ### Step sounds
 

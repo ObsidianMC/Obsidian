@@ -721,7 +721,7 @@ public partial class PlayerBase
 
     private async ValueTask TickSpearAsync(ItemStack item, JsonElement kinetic)
     {
-        var elapsed = weaponTicks - (int)CombatItems.Number(kinetic, "delay_ticks");
+        var elapsed = weaponTicks - KineticSpear.DelayTicks(kinetic);
         if (elapsed < 0)
             return;
 
@@ -731,7 +731,7 @@ public partial class PlayerBase
         foreach (var target in SpearTargets(item).ToArray())
         {
             if (spearContacts.TryGetValue(target.EntityId, out var tick)
-                && weaponTicks - tick < CombatItems.Number(kinetic, "contact_cooldown_ticks", 10))
+                && weaponTicks - tick < KineticSpear.ContactCooldownTicks(kinetic))
             {
                 continue;
             }
@@ -755,41 +755,26 @@ public partial class PlayerBase
     {
         var targetMotion = target is PlayerBase player ? player.CombatMotion : target.Motion;
         var targetSpeed = (targetMotion.X * look.X + targetMotion.Y * look.Y + targetMotion.Z * look.Z) * 20;
-        var relative = Math.Max(0, speed - targetSpeed);
-        var damage = MeetsSpearCondition(kinetic, "damage_conditions", elapsed, speed, relative);
-        var knockback = MeetsSpearCondition(kinetic, "knockback_conditions", elapsed, speed, relative);
-        var dismount = MeetsSpearCondition(kinetic, "dismount_conditions", elapsed, speed, relative);
-        if (damage || knockback || dismount)
+        var contact = KineticSpear.Touch(kinetic, elapsed, speed, targetSpeed);
+        if (contact.HasEffect)
         {
             var hand = weaponSlot == 45 ? "offhand" : "mainhand";
             var baseDamage = CombatItems.Attribute(item, "attack_damage", hand, 1);
-            var speedDamage = (float)Math.Floor(relative * CombatItems.Number(kinetic, "damage_multiplier", 1));
-            var amount = baseDamage + speedDamage + CombatEffects.DamageBonus(item, target);
+            var amount = baseDamage + contact.SpeedDamage + CombatEffects.DamageBonus(item, target);
             var attack = new PlayerAttackEntityEventArgs(this, target, Server, Sneaking)
             {
-                Damage = damage ? amount : 0,
+                Damage = contact.Damages ? amount : 0,
                 Weapon = item,
                 WeaponSlot = weaponSlot,
                 ChargeAttack = true,
-                ChargeKnockback = knockback,
-                ChargeDismount = dismount
+                ChargeKnockback = contact.KnocksBack,
+                ChargeDismount = contact.Dismounts
             };
 
             // Charge damage has its own per-target contact cooldown, independent of jab cooldown.
             await EventDispatcher.ExecuteEventAsync(attack);
         }
     }
-
-    private static bool MeetsSpearCondition(
-        JsonElement kinetic,
-        string name,
-        int elapsed,
-        double speed,
-        double relative) =>
-        kinetic.TryGetProperty(name, out var condition)
-        && elapsed <= CombatItems.Number(condition, "max_duration_ticks")
-        && speed >= CombatItems.Number(condition, "min_speed")
-        && relative >= CombatItems.Number(condition, "min_relative_speed");
 
     // Blocks the damage with a raised shield facing incomingFrom, where it comes from.
     private async ValueTask<bool> TryBlockDamageAsync(

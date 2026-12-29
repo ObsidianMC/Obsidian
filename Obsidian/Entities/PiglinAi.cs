@@ -12,7 +12,7 @@ namespace Obsidian.Entities;
 /// </summary>
 /// <remarks>
 /// Hunting, dancing, riding and vanilla's item handling have no behaviours yet. The priorities they take in vanilla stay
-/// free: 13 to 15 and 18 in a fight, 12 and 14 when idle, and 6 always.
+/// free: 18 in a fight, 12 and 14 when idle, and 6 always.
 /// </remarks>
 internal static class PiglinAi
 {
@@ -35,6 +35,9 @@ internal static class PiglinAi
     private const int MeleeCooldown = 20;
     private const int BackUpDistance = 5;
     private const float BackUpSpeed = 0.75f;
+    private const double SpearSpeed = 1;
+    private const float SpearApproachDistance = 10;
+    private const float SpearNearDistance = 2;
     private const int AdmiringDisabledTicks = 400;
     private const int BabyFleeTicks = 100;
 
@@ -298,6 +301,9 @@ internal static class PiglinAi
                 mob => mob.IsHolding(ItemsRegistry.Crossbow),
                 CombatBehaviors.BackUpIfTooClose(BackUpDistance, BackUpSpeed))),
             (12, CombatBehaviors.WalkToAttackTargetOutOfReach(FightSpeed)),
+            (13, new SpearApproachBehavior(SpearSpeed, SpearApproachDistance)),
+            (14, new SpearAttackBehavior(SpearSpeed, SpearSpeed, SpearNearDistance)),
+            (15, new SpearRetreatBehavior(SpearSpeed)),
             (16, CombatBehaviors.MeleeAttack(MeleeCooldown)),
             (17, new PiglinCrossbowBehavior()),
             (19, CombatBehaviors.ForgetTargetIf(IsNearZombified)),

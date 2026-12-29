@@ -287,9 +287,11 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         ItemEntity.SpawnAt(level, Position, held);
     }
 
-    // Vanilla's Piglin.canUseNonMeleeWeapon also accepts a spear, any item with a kinetic_weapon component. Until the
-    // piglin can charge with one, it hits with it instead (docs/known-gaps/piglins.md).
-    internal override bool CanUseNonMeleeWeapon(ItemStack item) => item.Is(ItemsRegistry.Crossbow);
+    // Vanilla's Piglin.canUseNonMeleeWeapon: a crossbow or a spear.
+    internal override bool CanUseNonMeleeWeapon(ItemStack item) =>
+        item.Is(ItemsRegistry.Crossbow) || KineticSpear.Of(item) is not null;
+
+    private protected override ValueTask TickHeldWeaponAsync(ItemUse use) => TickSpearAsync(use);
 
     internal void SetCharging(bool charging)
     {
