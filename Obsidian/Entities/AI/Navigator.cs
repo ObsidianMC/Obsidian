@@ -372,11 +372,19 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
 
     private MobPath? SearchCell(Vector? cell, int reach, float? maxPathLength = null)
     {
-        if (cell is not Vector target || mob is null)
-            return null;
-        if (mob.Position.Y < mob.Level.DimensionType.Element.MinY || !CanUpdatePath())
+        if (cell is not Vector target || !MayPath())
             return null;
 
+        return FindCellPath(target, reach, maxPathLength);
+    }
+
+    // Vanilla's createPath gives no path to a mob below the world or one that can't update its path.
+    private bool MayPath() =>
+        mob is not null && !(mob.Position.Y < mob.Level.DimensionType.Element.MinY) && CanUpdatePath();
+
+    // The search itself, for a caller that has asked MayPath.
+    private MobPath? FindCellPath(Vector target, int reach, float? maxPathLength = null)
+    {
         var retained = Interlocked.CompareExchange(ref searching, 1, 0) == 0;
         var finder = retained ? pathFinder ??= new PathFinder(mob!.PathBody) : new PathFinder(mob!.PathBody);
         try
@@ -625,20 +633,20 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
             return false;
 
         var cell = NavigationTarget(to);
-        // Vanilla's createPath gives no path to a mob below the world or one that can't update its path, before it
-        // looks at the path it follows. The check may read terrain, so it stays outside completionGate.
-        var mayPath = mob.Position.Y >= mob.Level.DimensionType.Element.MinY && CanUpdatePath();
+        // Vanilla's createPath asks whether the mob may path before it looks at the path it follows. The check may read
+        // terrain, so it's made once, outside completionGate, for the kept path and the search alike.
+        var mayPath = cell is not null && MayPath();
         lock (completionGate)
         {
             // Vanilla's createPath answers with the path it already follows to that block.
-            if (mayPath && cell is not null && targetCell == cell && path is not null && nextNode < path.Nodes.Count)
+            if (mayPath && targetCell == cell && path is not null && nextNode < path.Nodes.Count)
             {
                 found = path;
                 return true;
             }
         }
 
-        found = SearchCell(cell, reach);
+        found = mayPath ? FindCellPath(cell!.Value, reach) : null;
         preparedPath = new PreparedPath(found, mob.Position, cell, Kind, reach, mob.AiTick);
         return true;
     }
