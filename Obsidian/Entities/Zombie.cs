@@ -72,7 +72,7 @@ public partial class Zombie : PathfinderMob, IAgeable
         }
     }
 
-    private const string ReinforcementsAttribute = "minecraft:spawn_reinforcements";
+    internal const string ReinforcementsAttribute = "minecraft:spawn_reinforcements";
 
     /// <summary>
     /// The chance to call another zombie when hurt on hard, vanilla's <c>spawn_reinforcements</c> attribute.
@@ -80,14 +80,7 @@ public partial class Zombie : PathfinderMob, IAgeable
     public float ReinforcementChance
     {
         get => GetAttributeValue(ReinforcementsAttribute);
-        internal set
-        {
-            // A save holds the chance rounded to float beside the attribute, which is exact.
-            if (value == ReinforcementChance)
-                return;
-
-            SetReinforcementsBase(value);
-        }
+        internal set => SetReinforcementsBase(value);
     }
 
     private void SetReinforcementsBase(double chance)
