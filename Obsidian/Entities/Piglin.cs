@@ -114,6 +114,7 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
             return aims ? PiglinArmPose.CrossbowHold : PiglinArmPose.Default;
         }
     }
+
     public Piglin()
     {
         Type = EntityType.Piglin;

@@ -3,9 +3,10 @@
 **Status:** open.
 
 The ordinary piglin runs on vanilla's brain (`PiglinAi.cs`) instead of goals. `PiglinBrainReplay` replays the captured
-scenarios in `piglin_ticks.json`. These match: the four spawns, idling, the sword chase, the choice of target and
-universal anger. The other six don't yet, each because of a system the piglin shares with other mobs or players (see
-[Scenarios that differ](#scenarios-that-differ)).
+scenarios in `piglin_ticks.json` and `piglin_weapon_ticks.json`. These match: the four spawns, idling, the sword chase,
+the choice of target, universal anger, the crossbow's charge and shot, and a reload while the piglin readies a loaded
+crossbow. The others don't yet. The golden spear isn't built. The rest differ because of a system the piglin shares with
+other mobs or players (see [Scenarios that differ](#scenarios-that-differ)).
 
 ## What differs from vanilla
 
@@ -17,13 +18,14 @@ universal anger. The other six don't yet, each because of a system the piglin sh
   hand, where vanilla's moves it to its main hand once it's done admiring.
 - **Barter.** The loot drops where the piglin stands. Vanilla throws it at a player and draws it from the loot table's
   own random sequence.
-- **Crossbow.** `PiglinCrossbowBehavior` keeps the timings and the shot the piglin had before its brain: it stands
-  within 8 blocks, charges for 25 ticks, waits 20 to 39 and shoots. Vanilla's item use, its charge states, backing away
-  from a close target and a crossbow in the off hand aren't built.
+- **Crossbow.** The charge, the wait, the shot and backing away follow vanilla. Multishot, firework rockets and a
+  crossbow in the off hand are built from vanilla's code, but no capture covers them.
+- **Arrow hits.** When an arrow's path crosses several entities, Obsidian hits the one it reaches first. Vanilla hits
+  the one whose position is nearest to the arrow.
+- **Inventory.** The piglin has vanilla's eight slots and drops what is in them as it turns. Nothing puts items there
+  yet, they aren't saved, and it doesn't drop them when it dies.
 - **Golden spear.** One adult in ten that would get a sword spawns with a golden spear, as in vanilla, but fights with
   it as with a sword. Vanilla charges with it.
-- **Zombification.** The exposure is counted in the brain's step as in vanilla. What the zombified piglin takes over is
-  still what `Mob.ConvertToAsync` gives every mob, not vanilla's full list.
 - **Death drops.** The piglin rolls each slot's drop chance with its own random. Vanilla's order and enchantment
   bonuses aren't checked by any capture here.
 - **Fire.** Vanilla's piglins never path through fire and avoid the blocks beside it more than other mobs do (path
@@ -33,7 +35,15 @@ universal anger. The other six don't yet, each because of a system the piglin sh
 
 ## Scenarios that differ
 
-Each cause below is outside the piglin's own code and changes other mobs or players too.
+Except for the golden spear, each cause below is outside the piglin's own code and changes other mobs or players too.
+
+- **`piglin_golden_spear`.** It differs from tick 22, where vanilla's piglin starts its approach.
+- **`piglin_crossbow_interruption_and_recovery`.** An arrow knocks a player away from the one who shot it
+  (`PlayerBase.Combat.cs`). Vanilla knocks them along the arrow's flight. Only the player's motion differs, from tick
+  120.
+- **`piglin_zombification`.** A zombified piglin's navigation speed starts at 1 instead of 0. An adult's eyes are at 1.74
+  instead of 1.79, and a baby is 0.3 by 0.975 instead of 0.49 by 0.98 (`ZombifiedPiglin.cs`, `Zombie.cs`). What it takes
+  over from the piglin matches.
 
 - **`piglin_target_loss_and_death`.** The zombie's navigation speed starts at 1 instead of 0, its reinforcement chance
   is a field and not the `spawn_reinforcements` attribute, and a stronger hit in its damage cooldown plays a death sound
@@ -66,6 +76,15 @@ Vanilla initializes its unused navigation speed to 0 and Obsidian initializes it
 `actors[0].spawnState.navigationSpeed` and `actors[0].navigationSpeed` when both paths are absent and the two speeds
 are 0 and 1. This is the same initial speed gap described for the wither skeleton in [Piglin brutes](piglin-brutes.md).
 
+### Discarded piglin's last move
+
+Vanilla finishes the tick of a piglin that zombified, so the discarded piglin falls once more and keeps its path.
+Obsidian ends a mob's tick once it has left the level (`Mob.CanGoOnIn`) and clears its path as it's removed
+(`Mob.RemoveAsync`). No player sees either. In `piglin_zombification` the replay leaves out the motion of the discarded
+adult from tick 5 and of the discarded baby (actor 2010) from tick 9, and the path the baby's navigation follows from
+tick 9 while Obsidian's has none. The path in the baby's memories is still compared. This is "The discarded brute's
+last move" in [Piglin brutes](piglin-brutes.md).
+
 ### Player cooldown tail
 
 Vanilla counts a player's damage cooldown from 20 and lets a hit through when it reaches 10. Obsidian counts the
@@ -83,6 +102,7 @@ and [Hoglins](hoglins.md).
 | `piglin_universal_anger` | 2002 | 16 to 75 |
 | `piglin_avoid_zombified_and_zoglin` | 2001 | 50 to 69 and 109 to 128 |
 | `piglin_hoglin_outnumbered_retreat` | 2001 | 34 to 115 |
+| `piglin_crossbow_interruption_and_recovery` | 2001 | 120 to 139 |
 
 ### Step sounds
 

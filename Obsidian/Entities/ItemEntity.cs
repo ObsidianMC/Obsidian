@@ -1,4 +1,4 @@
-using Obsidian.API.Inventory;
+﻿using Obsidian.API.Inventory;
 using Obsidian.Nbt;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
