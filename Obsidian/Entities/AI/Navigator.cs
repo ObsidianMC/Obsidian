@@ -534,6 +534,23 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     }
 
     /// <summary>
+    /// Ends the request of a mob that died and leaves its path to be read, as vanilla's corpse keeps it: a plugin's
+    /// move completes as cancelled, no search still running changes the path, and no block change starts one.
+    /// </summary>
+    internal void EndRequest()
+    {
+        lock (completionGate)
+        {
+            requestVersion++;
+            requested = false;
+            delayedRecompute = false;
+            CancelMoveLocked();
+        }
+
+        CompleteTick();
+    }
+
+    /// <summary>
     /// Drops the destination and path and leaves the move control as it is, as vanilla's mob does when it swaps in
     /// a new navigation (a happy ghast growing up).
     /// </summary>

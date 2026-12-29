@@ -2349,8 +2349,12 @@ public partial class Mob : IMob
                 attacker.QueueProgress("kill_mob_near_sculk_catalyst", entity: this);
         }
 
-        // Vanilla's mob keeps its goals, target and path until it's removed.
-        if (!MovesWhenDead)
+        // Vanilla's mob keeps its goals, target and path until it's removed. A plugin's move ends here.
+        if (MovesWhenDead)
+        {
+            NavigationBackend.EndRequest();
+        }
+        else
         {
             CancelGoalsDroppingTarget(goals);
             CancelGoalsDroppingTarget(TargetGoals);
