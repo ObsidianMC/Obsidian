@@ -418,6 +418,8 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         if (IsRemoved || Level is not AbstractLevel level || !level.LevelData.GetBooleanRule("mob_drops"))
             return default;
 
+        // Vanilla's LivingEntity.dropAllDeathLoot: its loot table comes first, which is empty unless it's replaced.
+        DropEntityTable(ReferenceEquals(source, this) ? null : source, IncomingDirectSource ?? source);
         DropCarriedItems(level);
         return default;
     }

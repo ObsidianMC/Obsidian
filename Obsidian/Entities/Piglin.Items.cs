@@ -665,7 +665,7 @@ public sealed partial class Piglin
                     continue;
             }
 
-            if (!guaranteed && item.MaxDamage > 0)
+            if (!guaranteed && TakesDamage(item))
             {
                 var kept = Random.Next(1 + Random.Next(Math.Max(item.MaxDamage - 3, 1)));
                 item[DataComponentType.Damage] = ComponentBuilder.Damage with { Value = item.MaxDamage - kept };
@@ -680,6 +680,11 @@ public sealed partial class Piglin
                 ItemEntity.PublishDrop(ItemEntity.CreateDropAt(level, Position, carried));
         }
     }
+
+    // Vanilla's ItemStack.isDamageableItem.
+    private static bool TakesDamage(ItemStack item) => item.MaxDamage > 0
+        && !item.Unbreakable
+        && !item.RemoveComponents.Contains(DataComponentType.Damage);
 
     // Vanilla saves the stacks without their slots and adds them one by one as it loads, which closes gaps and joins
     // part stacks.
