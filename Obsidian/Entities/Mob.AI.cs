@@ -2074,13 +2074,11 @@ public partial class Mob : IMob
             // Vanilla's getArmorValue floors the armour attribute, worn armour included.
             armor = (float)Math.Floor(GetAttributeValueDouble("minecraft:generic.armor") + EquipmentArmor);
             toughness = GetAttributeValue("minecraft:generic.armor_toughness") + EquipmentToughness;
-            // Vanilla's hurtArmor wears nothing for a hit that does no damage, such as one a species reduced to zero.
-            if (incoming > 0 && ArmorWears)
-            {
-                foreach (var slot in armorSlots)
-                    DamageEquipment(slot, Math.Max(1, (int)(incoming / 4)));
-                DamageEquipment(EquipmentSlot.Body, Math.Max(1, (int)(incoming / 4)));
-            }
+
+            // Vanilla's hurtArmor wears nothing for a hit that does no damage, such as one a species reduced to zero,
+            // and wears by what the cooldown lets through (LivingEntity.doHurtEquipment).
+            if (amount > 0 && BodyArmorWears)
+                DamageEquipment(EquipmentSlot.Body, Math.Max(1, (int)(amount / 4)));
         }
 
         var absorbed = 0f;
@@ -2299,10 +2297,11 @@ public partial class Mob : IMob
     private protected virtual bool ShowsFullHitsOnly => false;
 
     /// <summary>
-    /// Whether hits wear the armor the mob has on. In vanilla only players' armor and animals' body armor wear; here
-    /// only a species that overrides this follows it.
+    /// Whether hits wear the body armor the mob has on. Vanilla's <c>LivingEntity.hurtArmor</c> does nothing, so armor
+    /// on a mob's head, chest, legs and feet never wears. Besides the player only <c>Horse</c> and <c>Wolf</c> override
+    /// it, both for the body slot alone.
     /// </summary>
-    private protected virtual bool ArmorWears => true;
+    private bool BodyArmorWears => this is Horse or Wolf;
 
     // Gives the new mob of a zombification what vanilla's hands over, and the Nausea that comes with it, before it's
     // in the level, so that no save or player sees it without them.
