@@ -134,10 +134,10 @@ public partial class ItemEntity : Entity
     }
 
     /// <summary>
-    /// Vanilla's <c>Entity.spawnAtLocation</c>: puts <paramref name="stack"/> in the level at
+    /// Vanilla's <c>Entity.spawnAtLocation</c>: prepares <paramref name="stack"/> as a drop at
     /// <paramref name="position"/>, turned and pushed as its own random draws.
     /// </summary>
-    internal static void SpawnAt(AbstractLevel level, VectorD position, ItemStack stack)
+    internal static ItemEntity CreateDropAt(AbstractLevel level, VectorD position, ItemStack stack)
     {
         var item = new ItemEntity
         {
@@ -151,13 +151,13 @@ public partial class ItemEntity : Entity
         var random = level.CreateEntityRandom(item);
         random.NextFloat();
         item.Yaw = random.NextFloat() * 360;
-        var motion = new VectorD(random.NextDouble() * 0.2 - 0.1, 0.2, random.NextDouble() * 0.2 - 0.1);
-
-        if (level.TryAddEntity(item))
-            item.SpawnEntity(new Velocity(motion.X, motion.Y, motion.Z));
+        item.Motion = new VectorD(random.NextDouble() * 0.2 - 0.1, 0.2, random.NextDouble() * 0.2 - 0.1);
+        return item;
     }
 
-    private static void PublishDrop(ItemEntity item)
+    internal void BroadcastDrop() => this.SpawnEntity(new Velocity(Motion.X, Motion.Y, Motion.Z));
+
+    internal static void PublishDrop(ItemEntity item, Action? onAdded = null)
     {
         var added = item.Level is AbstractLevel level
             ? level.TryAddEntity(item, hostOwned: true)
@@ -165,13 +165,14 @@ public partial class ItemEntity : Entity
 
         if (added)
         {
-            item.SpawnEntity(new Velocity(item.Motion.X, item.Motion.Y, item.Motion.Z));
+            onAdded?.Invoke();
+            item.BroadcastDrop();
         }
         else if (item.Level is AbstractLevel pending)
         {
             pending.EnqueueEntityAction(() =>
             {
-                PublishDrop(item);
+                PublishDrop(item, onAdded);
                 return ValueTask.CompletedTask;
             });
         }
@@ -467,19 +468,19 @@ public partial class ItemEntity : Entity
     internal Taken? TryTake(ILevel level, ItemStack expected, ItemStack transfer)
     {
         using var ownership = this.EnterOwningLevel(out var owner);
-        if (owner != level
-            || this.Removed
-            || !this.CanPickup
-            || !this.IsMemberOf(level)
-            || !ReferenceEquals(this.Item, expected))
-        {
+        if (owner != level || !this.CanTake(level, expected))
             return null;
-        }
 
+        if (transfer.Count <= 0)
+            return null;
+
+        return this.TakeKnownStack(expected, transfer);
+    }
+
+    // Call after CanTake while still holding the level's transfer lock and with a positive transfer count.
+    internal Taken TakeKnownStack(ItemStack expected, ItemStack transfer)
+    {
         var amount = Math.Min(transfer.Count, expected.Count);
-        if (amount <= 0)
-            return null;
-
         transfer.Count = amount;
         this.Removed = amount == expected.Count;
         if (!this.Removed)
@@ -488,6 +489,11 @@ public partial class ItemEntity : Entity
         // A carrier discards a fully taken item without rewriting the discarded stack.
         return new Taken(transfer, this.Removed);
     }
+
+    // Call under the level's transfer lock before committing a pickup with another entity.
+    internal bool CanTake(ILevel level, ItemStack expected) =>
+        this.Level == level && !this.Removed && this.CanPickup && this.IsMemberOf(level)
+        && ReferenceEquals(this.Item, expected) && expected.Count > 0;
 
     internal void SendItemUpdate() => this.PacketBroadcaster.QueuePacketToLevel(this.Level,
         new SetEntityDataPacket { EntityId = this.EntityId, Entity = this });

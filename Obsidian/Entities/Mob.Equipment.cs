@@ -246,6 +246,29 @@ public partial class Mob
         return true;
     }
 
+    // Called with the level's transfer lock, before the incoming gold leaves its owner.
+    private protected bool TrySwapOffHandForGold(
+        AbstractLevel level, EquipmentRead hand, ItemStack gold, ItemEntity? drop)
+    {
+        lock (equipment)
+        {
+            if (!StillEquipped(hand) || drop is not null && !level.TryAddEntity(drop, hostOwned: true))
+                return false;
+
+            equipment[EquipmentSlot.OffHand] = gold;
+            return true;
+        }
+    }
+
+    private protected void ReleaseConvertedOffHand(ItemStack dropped)
+    {
+        lock (equipment)
+        {
+            if (ReferenceEquals(equipment.GetValueOrDefault(EquipmentSlot.OffHand), dropped))
+                equipment.Remove(EquipmentSlot.OffHand);
+        }
+    }
+
     private protected void FinishEquipmentChange(EquipmentSlot slot, ItemStack item, bool changed)
     {
         if (changed)
