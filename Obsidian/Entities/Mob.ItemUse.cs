@@ -134,6 +134,8 @@ public partial class Mob
     /// <summary>The mob's use of a held item, vanilla's <c>useItem</c> and <c>useItemRemaining</c>.</summary>
     internal sealed class ItemUse(InteractionHand hand, ItemStack item, int duration)
     {
+        private readonly int duration = duration;
+
         public InteractionHand Hand { get; } = hand;
 
         public ItemStack Item { get; set; } = item;
