@@ -49,11 +49,7 @@ public sealed partial class ChestBoat : Boat, IVehicleContainer
         if (this.CanAddPassenger(player) && !player.Sneaking)
             return false;
 
-        await this.inventory.OpenAsync(player, this);
-        if (this.Level is AbstractLevel level)
-            PiglinAnger.WitnessTheft(level, player, mustSee: true);
-
-        return true;
+        return await this.inventory.OpenGuardedAsync(player, this);
     }
 
     public override async ValueTask TickAsync()

@@ -100,17 +100,38 @@ internal sealed class VehicleInventory
     /// Opens the slots for <paramref name="player"/>, rolling the loot table first, like vanilla's
     /// <c>interactWithContainerVehicle</c>. Spectators can't open one that still waits for its loot.
     /// </summary>
-    public async ValueTask OpenAsync(IPlayer player, VehicleEntity vehicle)
+    /// <returns>Whether the click was used: not once the vehicle is gone or the player is in another level.</returns>
+    public async ValueTask<bool> OpenAsync(IPlayer player, VehicleEntity vehicle)
     {
-        if (vehicle.Level is not AbstractLevel level)
-            return;
+        if (vehicle.IsRemoved || vehicle.Level is not AbstractLevel level || player.Level != level)
+            return false;
 
         if (this.LootTable is not null && player.GameMode == GameMode.Spectator)
-            return;
+            return true;
 
         level.UnpackVehicleLoot(this, player, vehicle.Position);
         this.Items.Title = vehicle.CustomName ?? this.Items.Title;
         await player.OpenInventoryAsync(this.Items);
+        return true;
+    }
+
+    /// <summary>
+    /// <see cref="OpenAsync"/> for a chest, which sculk hears opening and piglins that see it mind, as in vanilla's
+    /// <c>AbstractChestBoat</c> and <c>MinecartChest</c>.
+    /// </summary>
+    /// <returns>Whether the click was used.</returns>
+    public async ValueTask<bool> OpenGuardedAsync(IPlayer player, VehicleEntity vehicle)
+    {
+        if (!await this.OpenAsync(player, vehicle))
+            return false;
+
+        if (vehicle.Level is AbstractLevel level)
+        {
+            level.EmitGameEvent(MobGameEvent.ContainerOpen, vehicle.Position, player);
+            PiglinAnger.QueueTheft(level, player, mustSee: true);
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -145,7 +166,7 @@ internal sealed class VehicleInventory
 
     /// <summary>
     /// The end of vanilla's <c>chestVehicleDestroyed</c>: piglins that see a player break the vehicle by hand get
-    /// angry, where <c>entity_drops</c> is on. Runs on the level's tick.
+    /// angry, where <c>entity_drops</c> is on.
     /// </summary>
     public static void AngerPiglinsAtBreaker(VehicleEntity vehicle, IEntity? attacker, VehicleDamage source)
     {
@@ -154,7 +175,7 @@ internal sealed class VehicleInventory
             && vehicle.Level is AbstractLevel level
             && level.LevelData.GetBooleanRule("entity_drops"))
         {
-            PiglinAnger.WitnessTheft(level, player, mustSee: true);
+            PiglinAnger.QueueTheft(level, player, mustSee: true);
         }
     }
 

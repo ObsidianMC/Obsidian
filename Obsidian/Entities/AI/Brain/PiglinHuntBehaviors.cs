@@ -73,7 +73,7 @@ internal static class PiglinHuntBehaviors
 
     private static Mob[] VisibleAdults(in BrainContext context) =>
         context.Memories.TryGet(VanillaMemories.NearestVisibleAdultPiglins, out var adults)
-            ? [.. adults.OfType<Mob>()]
+            ? [.. PiglinAnger.StillWith(context.Mob, adults)]
             : [];
 
     private static bool HasHuntedRecently(Mob adult) => adult.MemoryStore.Has(VanillaMemories.HuntedRecently);

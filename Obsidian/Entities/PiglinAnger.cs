@@ -71,29 +71,34 @@ internal static class PiglinAnger
     }
 
     /// <summary>
-    /// <see cref="WitnessTheft"/> on the level's next tick, for a caller outside it: brains only change on their
-    /// level's tick. Piglins near where the player is now witness it.
+    /// Vanilla's <c>PiglinAi.angerNearbyPiglins</c>: a player who broke a guarded block or opened a guarded container
+    /// angers the idle piglins around them, babies too but never brutes. With the <c>universal_anger</c> rule on, each
+    /// gets angry at the nearest player it sees instead. Nobody tells the others.
     /// </summary>
+    /// <remarks>
+    /// Callable from any thread: brains only change on their level's tick, so the level's queue runs it. It counts where
+    /// the player is now and whether they may be attacked now, and does nothing if they left the level by then.
+    /// </remarks>
+    /// <param name="mustSee">Whether only piglins whose last scan sees the player mind.</param>
     public static void QueueTheft(AbstractLevel level, IPlayer thief, bool mustSee)
     {
         var reach = TheftReach(thief);
+        var attackable = MayBeAttacked(level, thief);
         level.EnqueueEntityAction(() =>
         {
-            WitnessTheft(level, thief, reach, mustSee);
+            if (thief.Level == level)
+                WitnessTheft(level, thief, reach, mustSee, attackable);
+
             return ValueTask.CompletedTask;
         });
     }
 
-    /// <summary>
-    /// Vanilla's <c>PiglinAi.angerNearbyPiglins</c>: a player who broke a guarded block or opened a guarded container
-    /// angers the idle piglins around them, babies too but never brutes. With the <c>universal_anger</c> rule on, each
-    /// gets angry at the nearest player it sees instead. Nobody tells the others. Call it on the level's tick.
-    /// </summary>
-    /// <param name="mustSee">Whether only piglins whose last scan sees the player mind.</param>
-    public static void WitnessTheft(AbstractLevel level, IPlayer thief, bool mustSee) =>
-        WitnessTheft(level, thief, TheftReach(thief), mustSee);
-
-    private static void WitnessTheft(AbstractLevel level, IPlayer thief, BoundingBox reach, bool mustSee)
+    private static void WitnessTheft(
+        AbstractLevel level,
+        IPlayer thief,
+        BoundingBox reach,
+        bool mustSee,
+        bool attackable)
     {
         // A sphere around the whole box, narrowed to the piglins whose own boxes meet it.
         var center = (reach.Min + reach.Max) / 2;
@@ -108,10 +113,32 @@ internal static class PiglinAnger
             if (piglin.Brain?.IsActive(BrainActivity.Idle) != true || (mustSee && !Sees(piglin, thief)))
                 continue;
 
-            var target = IsUniversal(piglin) ? NearestPlayer(piglin) ?? thief : thief;
-            SetTarget(piglin, target);
+            var nearest = IsUniversal(piglin) ? NearestPlayer(piglin) : null;
+            if (nearest is not null && !ReferenceEquals(nearest, thief))
+                SetTarget(piglin, nearest);
+            else if (attackable && MayTurnOn(level, piglin, thief))
+                RememberTarget(piglin, thief);
         }
     }
+
+    // The part of VanillaSensor.IsAttackableIgnoringSight that's about the player alone, as the theft happens.
+    private static bool MayBeAttacked(AbstractLevel level, IPlayer thief)
+    {
+        var invulnerable = thief.Abilities.HasFlag(PlayerAbility.Invulnerable)
+            || (thief is Entity entity
+                && entity.UnmodeledData.TryGetBool("Invulnerable", out var saved)
+                && saved);
+
+        return !invulnerable
+            && thief.Health > 0
+            && thief.GameMode is not GameMode.Creative and not GameMode.Spectator
+            && level.LevelData.Difficulty != Difficulty.Peaceful;
+    }
+
+    // The rest of it, between the two of them.
+    private static bool MayTurnOn(AbstractLevel level, Piglin piglin, IPlayer thief) =>
+        !VanillaSensor.IsTeammate(piglin, thief)
+        && TargetVisibility.InRange(piglin, thief, level.SensorTargetingRange);
 
     private static BoundingBox TheftReach(IPlayer thief)
     {
@@ -163,9 +190,12 @@ internal static class PiglinAnger
     // Vanilla's PiglinAi.setAngerTarget.
     private static void SetTarget(Mob mob, ILiving target)
     {
-        if (!VanillaSensor.IsAttackableIgnoringSight(mob, target))
-            return;
+        if (VanillaSensor.IsAttackableIgnoringSight(mob, target))
+            RememberTarget(mob, target);
+    }
 
+    private static void RememberTarget(Mob mob, ILiving target)
+    {
         var memories = mob.MemoryStore;
         memories.Erase(VanillaMemories.CantReachWalkTargetSince);
         memories.Set(VanillaMemories.AngryAt, target.Uuid, AngerTicks);
@@ -179,7 +209,14 @@ internal static class PiglinAnger
 
     // The list is the last scan's, so it holds adults behind walls and in the whole box the follow range reaches.
     private static IEnumerable<Mob> AdultsNear(Mob mob) =>
-        mob.MemoryStore.TryGet(VanillaMemories.NearbyAdultPiglins, out var adults) ? adults.OfType<Mob>() : [];
+        mob.MemoryStore.TryGet(VanillaMemories.NearbyAdultPiglins, out var adults) ? StillWith(mob, adults) : [];
+
+    /// <summary>
+    /// The mobs of a scan that are still in <paramref name="mob"/>'s level. One that left since belongs to another
+    /// level's tick, so its brain isn't touched and no cooldown is drawn for it.
+    /// </summary>
+    public static IEnumerable<Mob> StillWith(Mob mob, IEnumerable<ILiving> scanned) =>
+        scanned.OfType<Mob>().Where(other => !other.IsRemoved && other.Level == mob.Level);
 
     // Vanilla's AbstractPiglin.canHunt: a brute never does.
     private static bool CanHunt(Mob mob) => mob is Piglin { CannotHunt: false };
