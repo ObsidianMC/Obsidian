@@ -528,7 +528,8 @@ public partial class Mob : IMob
 
     /// <summary>
     /// Called just before <see cref="OnHurtAttempted(IEntity?, float)"/>, for a species whose reaction hurts another
-    /// entity, which has to finish before the hit is processed.
+    /// entity, which has to finish before the hit is processed. Unlike that one, it isn't called for damage that does
+    /// nothing by contract (see <see cref="IEntity.DamageAsync"/>), nor for a removed mob or a source in another level.
     /// </summary>
     private protected virtual ValueTask OnHurtAttemptedAsync(IEntity source) => default;
 
@@ -2074,7 +2075,11 @@ public partial class Mob : IMob
 
         // The level the hit is dealt in: it lands there or nowhere, as the mob may travel while a hook suspends it.
         var level = Level;
-        await OnHurtAttemptedAsync(source);
+
+        // A call the damage API promises does nothing is no hit, so nobody is hurt in return for it.
+        if (!IsRemoved && Alive && source.Level == level && float.IsFinite(amount) && amount > 0)
+            await OnHurtAttemptedAsync(source);
+
         OnHurtAttempted(ReferenceEquals(attacker, this) ? null : attacker, amount);
 
         if (IsRemoved || !Alive || source.Level != level || !float.IsFinite(amount) || amount <= 0
@@ -2303,8 +2308,8 @@ public partial class Mob : IMob
             return;
         Health = 0;
 
-        // The order of vanilla's LivingEntity.hurtServer and die: the voice, the death's game event, the loot, then the
-        // entity event and the pose.
+        // The voice, the kill's credit, the loot, then the entity event and the pose, in the order of vanilla's
+        // LivingEntity.hurtServer and die. The death's game event isn't sent here: a lethal hit queued it before this.
         if (!followUp || !ShowsFullHitsOnly)
             PlayMobSound("death");
         if (source is IPlayer killingPlayer)
