@@ -169,12 +169,8 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
     // its removal on.
     private static readonly Exclusion DeadMob = new("dead mob's AI step", "docs/known-gaps/camels.md");
 
-    // Vanilla plays a dying mob's death sound before it sends the death event; Obsidian sends the event first. On the
-    // tick of the death the two are compared in Obsidian's order.
-    private static readonly Exclusion DeathOrder = new("death event before its sound", "docs/known-gaps/creakings.md");
-
     private static readonly Exclusion[] Exclusions =
-        [StepSounds, SoundRange, LaterPlayerMotion, DeadMob, DeathOrder];
+        [StepSounds, SoundRange, LaterPlayerMotion, DeadMob];
 
     [Fact]
     public async Task ReplaysCapturedVanillaCreakingTicks()
@@ -463,7 +459,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
             }
         }
 
-        // The dead mob and death order exclusions, once the creaking is dead in both.
+        // The dead mob exclusion, once the creaking is dead in both.
         private void DropDeadMobState(JsonObject expected, JsonObject actual)
         {
             if (expected["health"]!.GetValue<float>() > 0 || this.creaking.Health > 0)
@@ -482,14 +478,6 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
                     brain.Remove("memories");
                 else
                     brain["memories"]!.AsObject().Remove(VanillaMemories.AttackTarget.Identifier);
-            }
-
-            // A death is the sound, then the event, and nothing else that tick.
-            var order = expected["creaking"]!["broadcastOrder"]!.AsArray();
-            if (order.Count == 2 && order[1]!.GetValue<string>() == "event:3")
-            {
-                var sound = order[0]!.GetValue<string>();
-                expected["creaking"]!["broadcastOrder"] = new JsonArray("event:3", sound);
             }
         }
 

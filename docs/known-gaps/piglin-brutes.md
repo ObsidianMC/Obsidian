@@ -54,8 +54,6 @@ the choice of target with its melee, two chases through doors, retaliation with 
   leaves the player's motion alone. In `piglin_brute_target_priority_and_melee` the replay leaves out the second
   player's sideways motion on ticks 52 to 65, where only the push moves them. Knockback from the brute's hits is
   compared in full.
-- **Death order.** Vanilla plays a mob's death sound, then sends the death event. Obsidian sends the event first
-  (`Mob.DieAsync`), so the replay takes the two in either order.
 - **Navigation speed.** Vanilla's navigation has a speed of 0 until its first path. Obsidian's starts at 1 for every mob
   but the piglin, brute, hoglin, zoglin, allay and the zombies. The replay leaves it out for the wither skeleton while
   it has no path.

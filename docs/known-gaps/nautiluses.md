@@ -26,8 +26,7 @@ and keeps a home where it is: within 32 blocks, or 16 with a saddle or as a baby
 | `nautilus_reloads_while_angry` | A save and load keeping the anger and the cooldowns |
 
 The replay matches every field of every tick except what its named exclusions leave out: step sounds
-([mob step sounds](mob-step-sounds.md)), the order of a death's event and
-sound ([creakings](creakings.md)), the draws a fish makes as it spawns ([axolotls](axolotls.md)), and these three:
+([mob step sounds](mob-step-sounds.md)), the draws a fish makes as it spawns ([axolotls](axolotls.md)), and these three:
 
 - **A mob's push doesn't move a player.** Vanilla adds it to the player's motion ([camels](camels.md)). In the three
   scenarios where a player hits the nautilus (both hit scenarios and the reload), the player's motion along X and Z
