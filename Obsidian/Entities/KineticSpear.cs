@@ -9,9 +9,12 @@ namespace Obsidian.Entities;
 /// </summary>
 internal static class KineticSpear
 {
-    /// <summary>The item's kinetic weapon component, or null if it has none.</summary>
+    /// <summary>The item's kinetic weapon component, or null if it has none or the stack had it removed.</summary>
     internal static JsonElement? Of(ItemStack? item)
     {
+        if (item?.RemoveComponents.Contains(DataComponentType.KineticWeapon) == true)
+            return null;
+
         var kinetic = CombatItems.Component(item, "kinetic_weapon");
         return kinetic.ValueKind == JsonValueKind.Object ? kinetic : null;
     }

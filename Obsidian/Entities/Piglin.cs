@@ -326,15 +326,18 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
             || !CanSee(player)
             || Level is not AbstractLevel level
             || held is null
-            || !IsBarterCurrency(held)
-            || !TryClaimAdmiration())
+            || !IsBarterCurrency(held))
         {
             return false;
         }
 
+        // Read before the claim: nothing that can throw stands between the claim and the block that releases it.
         var slot = hand == InteractionHand.OffHand ? 45 : player.CurrentHeldItemSlot;
         var version = held.Version;
         var gold = ItemsRegistry.GetSingleItem(ItemsRegistry.GoldIngot);
+        if (!TryClaimAdmiration())
+            return false;
+
         try
         {
             var (offHand, drop) = PrepareAdmiringDrop(level);
@@ -355,6 +358,8 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
 
                 if (player.GameMode != GameMode.Creative && --held.Count == 0)
                     player.Inventory.SetItem(slot, null);
+
+                MemoryStore.Set(VanillaMemories.AdmiringItem, true, AdmireTicks);
             }
 
             BeginAdmiring(gold, drop);
@@ -388,14 +393,14 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     private bool CanTakeGold(AbstractLevel level, ItemEntity? drop) =>
         Alive && !Admiring && IsTravelResident(level) && (drop is null || drop.Position == Position);
 
-    // The brain drops its target as it starts admiring (PiglinAi.UpdateActivity).
+    // The brain drops its target as it starts admiring (PiglinAi.UpdateActivity). The taker has set the memory of it
+    // with the gold, under the level's transfer lock: a piglin that turns at that moment drops the gold it admires.
     private void BeginAdmiring(ItemStack gold, ItemEntity? drop)
     {
         // Vanilla's PiglinAi.holdInOffhand: it drops what it held there, and always drops the gold if it's killed.
         drop?.BroadcastDrop();
         FinishEquipmentChange(EquipmentSlot.OffHand, gold, changed: AiTick != 0);
         GuaranteeDrop(EquipmentSlot.OffHand);
-        MemoryStore.Set(VanillaMemories.AdmiringItem, true, AdmireTicks);
         MemoryStore.Erase(VanillaMemories.WalkTarget);
         NavigationBackend.Stop();
         SynchronizeMetadata();
@@ -464,11 +469,14 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
             .OfType<ItemEntity>()
             .FirstOrDefault(item => item.CanPickup && IsBarterCurrency(item.Item));
         // The stack it takes is the one checked here: the item can have been given another since the search.
-        if (source?.Item is not ItemStack expected || !IsBarterCurrency(expected) || !TryClaimAdmiration())
+        if (source?.Item is not ItemStack expected || !IsBarterCurrency(expected))
             return;
 
         var gold = ItemsRegistry.GetSingleItem(ItemsRegistry.GoldIngot);
         ItemEntity.Taken taken;
+        if (!TryClaimAdmiration())
+            return;
+
         try
         {
             var (hand, drop) = PrepareAdmiringDrop(level);
@@ -484,6 +492,7 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
                 }
 
                 taken = source.TakeKnownStack(expected, gold);
+                MemoryStore.Set(VanillaMemories.AdmiringItem, true, AdmireTicks);
             }
 
             BeginAdmiring(gold, drop);

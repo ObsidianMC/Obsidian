@@ -625,10 +625,13 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
             return false;
 
         var cell = NavigationTarget(to);
+        // Vanilla's createPath gives no path to a mob below the world or one that can't update its path, before it
+        // looks at the path it follows. The check may read terrain, so it stays outside completionGate.
+        var mayPath = mob.Position.Y >= mob.Level.DimensionType.Element.MinY && CanUpdatePath();
         lock (completionGate)
         {
             // Vanilla's createPath answers with the path it already follows to that block.
-            if (cell is not null && targetCell == cell && path is not null && nextNode < path.Nodes.Count)
+            if (mayPath && cell is not null && targetCell == cell && path is not null && nextNode < path.Nodes.Count)
             {
                 found = path;
                 return true;
