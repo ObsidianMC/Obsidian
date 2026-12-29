@@ -139,6 +139,7 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     internal override bool Hostile => true;
     private protected override bool KeepsExactFollowRange => true;
     private protected override bool ShowsFullHitsOnly => true;
+    private protected override bool ArmorWears => false;
     protected override string? SoundName => "piglin";
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
     protected override int GetExperienceReward() => IsBaby ? 0 : 5;

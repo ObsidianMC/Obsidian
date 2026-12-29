@@ -251,8 +251,9 @@ public sealed partial class PiglinBrainReplay
 
         return new JsonObject
         {
-            ["activity"] = mob.Brain?.Activity?.Name,
-            ["activities"] = Texts(ActiveActivities(mob.Brain)),
+            // Vanilla gives a mob that runs on goals an empty brain, which idles.
+            ["activity"] = mob.Brain is null ? "idle" : mob.Brain.Activity?.Name,
+            ["activities"] = mob.Brain is null ? new JsonArray("core", "idle") : Texts(ActiveActivities(mob.Brain)),
             ["running"] = Texts(running ?? []),
             ["memories"] = memories,
             ["sensors"] = sensors

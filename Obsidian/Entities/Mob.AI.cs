@@ -2073,7 +2073,7 @@ public partial class Mob : IMob
             armor = (float)Math.Floor(GetAttributeValueDouble("minecraft:generic.armor") + EquipmentArmor);
             toughness = GetAttributeValue("minecraft:generic.armor_toughness") + EquipmentToughness;
             // Vanilla's hurtArmor wears nothing for a hit that does no damage, such as one a species reduced to zero.
-            if (incoming > 0)
+            if (incoming > 0 && ArmorWears)
             {
                 foreach (var slot in armorSlots)
                     DamageEquipment(slot, Math.Max(1, (int)(incoming / 4)));
@@ -2295,6 +2295,12 @@ public partial class Mob : IMob
     /// that overrides this follows it.
     /// </summary>
     private protected virtual bool ShowsFullHitsOnly => false;
+
+    /// <summary>
+    /// Whether hits wear the armor the mob has on. In vanilla only players' armor and animals' body armor wear; here
+    /// only a species that overrides this follows it.
+    /// </summary>
+    private protected virtual bool ArmorWears => true;
 
     // Gives the new mob of a zombification what vanilla's hands over, and the Nausea that comes with it, before it's
     // in the level, so that no save or player sees it without them.

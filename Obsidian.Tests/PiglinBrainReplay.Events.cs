@@ -73,6 +73,9 @@ public sealed partial class PiglinBrainReplay
                 switch (packets[this.seenPackets])
                 {
                     case SoundEntityPacket sound:
+                        if (!this.IsHeardInVanilla(sound))
+                            break;
+
                         this.sounds.Add(Sound(sound.SoundLocation, sound.Volume, sound.Pitch, sound.Seed));
                         this.soundOrigins.Add(new JsonObject
                         {

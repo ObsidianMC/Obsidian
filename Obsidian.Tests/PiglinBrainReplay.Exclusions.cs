@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using Obsidian.API;
 using Obsidian.Entities;
 using Obsidian.Entities.Factories;
+using Obsidian.Net.Packets.Play.Clientbound;
 
 namespace Obsidian.Tests;
 
@@ -20,6 +21,7 @@ public sealed partial class PiglinBrainReplay
         $"Player cooldown tail ({GapPage}#player-cooldown-tail)",
         $"Step sounds ({GapPage}#step-sounds)",
         $"Sound address ({GapPage}#sound-address)",
+        $"Sound range ({GapPage}#sound-range)",
         $"Saved default attributes ({GapPage}#saved-default-attributes)",
     ];
 
@@ -31,6 +33,12 @@ public sealed partial class PiglinBrainReplay
         new("piglin_retaliation_and_alerts", 0, 47, 85),
         new("piglin_retaliation_and_alerts", 1, 107, 110),
         new("piglin_universal_anger", 1, 16, 75),
+        new("piglin_sword_chase_and_melee", 0, 57, 105),
+        new("piglin_target_loss_and_death", 0, 14, 115),
+        new("piglin_target_loss_and_death", 1, 32, 115),
+        new("piglin_avoid_zombified_and_zoglin", 0, 50, 69),
+        new("piglin_avoid_zombified_and_zoglin", 0, 109, 128),
+        new("piglin_hoglin_outnumbered_retreat", 0, 34, 115),
     ];
 
     private static void DropIdleNavigationSpeed(JsonObject expected, JsonObject actual)
@@ -91,6 +99,14 @@ public sealed partial class PiglinBrainReplay
 
     private sealed partial class ScenarioRun
     {
+        // Vanilla sends a sound to players within 16 blocks, more for a louder one; Obsidian to all who see the mob.
+        private bool IsHeardInVanilla(SoundEntityPacket sound)
+        {
+            var source = this.order.Select(actor => actor.Mob).FirstOrDefault(mob => mob.EntityId == sound.EntityId);
+            var range = 16 * Math.Max(1, sound.Volume);
+            return source is null || (source.Position - this.Player.Position).Magnitude < range;
+        }
+
         // Vanilla sends a mob's voice from a place, Obsidian from the mob, so the mob has to be at that place.
         private void MatchSoundAddresses(JsonObject expected, JsonObject actual)
         {
