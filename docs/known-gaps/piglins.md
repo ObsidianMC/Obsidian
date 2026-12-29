@@ -20,7 +20,10 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
 - **Items.** It takes gold ingots within 1.5 blocks, every tenth tick, and nothing else: no gold items to keep, no
   food, no better weapon or armor. It doesn't walk to gold. Any hit makes it drop the ingot it admires, where in
   vanilla the ingot of an adult hit by anything but a piglin is lost. A baby keeps an ingot it picked up in its off
-  hand, where vanilla's moves it to its main hand once it's done admiring.
+  hand, where vanilla's moves it to its main hand once it's done admiring. The ingot it admires is a new one, so a
+  named or otherwise changed ingot loses its components.
+- **Guarded blocks and chests.** Vanilla angers the idle piglins nearby when a player breaks a guarded block, or opens
+  a guarded chest in their sight. Obsidian's piglins only get angry over hits.
 - **Barter.** The loot drops where the piglin stands. Vanilla throws it at a player and draws it from the loot table's
   own random sequence.
 - **Inventory.** The piglin has vanilla's eight slots and drops what is in them as it turns. Nothing puts items there
@@ -30,8 +33,23 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
 
 - **Crossbow.** The charge, the wait, the shot and backing away follow vanilla. Multishot, firework rockets and a
   crossbow in the off hand are built from vanilla's code, but no capture covers them.
-- **Arrow hits.** When an arrow's path crosses several entities, Obsidian hits the one it reaches first. Vanilla hits
-  the one whose position is nearest to the arrow.
+- **Multishot.** Vanilla marks the two extra rounds intangible, and their arrows can only be picked up in creative.
+  Obsidian keeps plain copies of the rounds, and no piglin's arrow can be picked up. For a shot almost straight up or
+  down, vanilla spreads the side arrows around the shooter's up vector and Obsidian around the world's Z axis.
+- **Crossbow enchantments and tipped arrows.** Vanilla runs the enchantment effects of the projectile and the weapon
+  as the arrow spawns and as it hits, and takes a tipped arrow's color from its potion. Obsidian handles part of those
+  effects and takes the color from a short list of effects.
+- **Firework rockets.** Vanilla turns the rocket the way it flies and sends its speed as it spawns. Obsidian's starts
+  unturned and is sent with no speed, and its lifetime is drawn from the global random.
+- **Charging sounds.** Vanilla's crossbow keeps one pair of "start" and "middle" sound flags for all its users, and
+  takes the sounds and the charge time from enchantment effects. Obsidian keeps the flags per use and has fixed Quick
+  Charge rules, so piglins that charge together can sound different.
+- **A crossbow that breaks.** Obsidian empties the hand. Vanilla also sends the item's break event.
+- **Using an item.** Vanilla sends what the mob holds before it marks the hand as used, and Obsidian sends the mark
+  alone. Vanilla emits the vibrations an item asks for as its use starts and stops, and Obsidian emits none. A piglin
+  killed while it charges keeps the use and the mark until it's removed, where vanilla clears both as it dies.
+- **Arrow hits.** See [Arrows](arrows.md): which of several entities an arrow hits, piercing, water and the rest
+  hold for a piglin's arrows as for any other.
 - **Arrow knockback on mobs.** An arrow knocks a player along its flight, as in vanilla. It knocks a mob away from the
   one who shot it (`Mob.ApplyDamageAsync`), and Punch halves the motion the mob had before it adds its own
   (`Arrow.ApplyHitEffectsAsync`). Vanilla knocks a mob along the flight too, and Punch keeps all of its motion. No brain
@@ -41,10 +59,23 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
   mounted piglin, throwing a rider off its mount, or a target that isn't a player.
 - **Death drops.** The piglin rolls each slot's drop chance with its own random. Vanilla's order and enchantment
   bonuses aren't checked by any capture here.
-- **A dead player's items.** An item a player dies with on the cursor or in a crafting grid draws twice from the
-  player's random as it drops, as every other item does. Vanilla draws four times for those.
 - **Armor wear.** Hits wear no mob's armor except the body armor of a horse or a wolf (`Mob.BodyArmorWears`). That
   follows vanilla's source, but a capture covers it for the piglin only.
+- **Armor attributes.** Vanilla applies an item's modifiers by slot, after the item use, on every living mob, and also
+  for armor modifiers on items that aren't armor. Obsidian's piglin takes its armor from the material of what it wore
+  as the tick began (`Mob.AppliesArmorOnTick`), and other mobs from what they wear now. Changed or removed armor
+  modifiers, and the tick a swap takes effect, can differ. Making the piglin's rule the general one broke the brute
+  and hoglin replays, so it stays the piglin's.
+- **Turning into a zombified piglin.** The shared handover leaves out the mount and riders, the leash, the fall
+  distance, the body's turn, the player-hit timer, fire, invulnerability and tags, as in
+  [Piglin brutes](piglin-brutes.md).
+- **Bastion piglins.** Vanilla finalizes the mobs a structure places, so a Bastion's piglins start with their hunt
+  memory and spawn state and keep the template's age and weapon. Obsidian's structure placement finalizes no mob.
+- **Players at the same distance.** Vanilla sorts them by when they entered the section. Obsidian stamps an entry
+  before it commits it, so when two players enter a section at once a piglin can prefer the other one.
+- **Anger while a plugin decides.** While a piglin waits for a plugin's target hook, a retreat that resumes can erase
+  anger that came later, and a memory read or expiry at that moment can see or clear part of a newer write. Vanilla
+  does all of it on the level's thread.
 - **Fire.** Vanilla's piglins never path through fire and avoid the blocks beside it more than other mobs do (path
   costs of -1 and 16). Obsidian's keep the default costs, as the [piglin brute](piglin-brutes.md) does.
 - **Fleeing and plugins.** A piglin drops its target as it flees with its herd. A plugin that cancels that target change
@@ -53,8 +84,31 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
   Vanilla keeps that range in the static fields of `Sensor`, for the whole server. Obsidian keeps one per level
   (`AbstractLevel.SensorTargetingRange`), because levels tick in parallel, so a scan in one level doesn't change the
   range in another. A mob that has a brain in vanilla but still runs on goals in Obsidian doesn't set it.
+
+## Shared rules this work touched
+
+Fixing the piglin's fights changed rules other mobs and players share. These differences were there before and are
+still open.
+
 - **Called zombies.** A zombie that calls another loses 0.05 of its chance to call more. Vanilla saves that as a modifier
   of `spawn_reinforcements`, Obsidian as a lower base value. The chance is the same.
+- **Who calls reinforcements.** On Hard, any mob of vanilla's zombie family with enough chance calls its own kind, a
+  leader zombified piglin included. Obsidian's zombified piglin never calls, and its husk and drowned call zombies.
+- **Leader zombies.** Vanilla adds a max-health modifier and doesn't refill health when a leader converts, loads or
+  changes dimension. Obsidian sets a rounded base and refills each time the leader setup runs.
+- **Baby zombies' eyes.** Vanilla has them at 0.775 for the zombie and drowned, 0.825 for the husk and 0.67 for the
+  zombie villager. Obsidian has 0.93 for all four. The zombified piglin's is right.
+- **Armor wear from hits that overlap.** Vanilla wears a player's armor only for damage the hurt cooldown lets through.
+  Obsidian checks the cooldown before the inventory work and again as health changes, so two hits at once can wear the
+  armor twice.
+- **Hurt packets.** Vanilla sends a player's hurt animation to that player, and for a fresh hit on a mob a damage event
+  that names the source. Obsidian sends the player's animation to the level and a hurt animation for the mob.
+- **Body armor of horses and wolves.** Vanilla wears it only if the item is equippable, can take damage, wears on
+  hurt and isn't immune to the damage. Obsidian wears it without those checks.
+- **A dead player's cursor and crafting items.** Vanilla throws them the way the player faces, with four draws each,
+  after the inventory's own drops. Obsidian drops them first and tosses them as it does the rest, with two draws.
+- **Spear pushes.** A mob's spear hit is dealt as a melee hit, and the push that comes with it is taken back
+  (`Mob.DealSpearDamageAsync`), since vanilla's spear damage pushes nobody. A player's spear still pushes twice.
 
 ## Replay exclusions
 
@@ -70,8 +124,9 @@ speed to 0 and Obsidian initializes it to 1. The replay leaves out only that act
 Vanilla finishes the tick of a piglin that zombified, so the discarded piglin falls once more and keeps its path.
 Obsidian ends a mob's tick once it has left the level (`Mob.CanGoOnIn`) and clears its path as it's removed
 (`Mob.RemoveAsync`). No player sees either. In `piglin_zombification` the replay leaves out the motion of the discarded
-adult from tick 5 and of the discarded baby (actor 2010) from tick 9, and the path the baby's navigation follows from
-tick 9 while Obsidian's has none. The path in the baby's memories is still compared. This is "The discarded brute's
+adult from tick 5 and of the discarded baby (actor 2010) from tick 9. From tick 9, while the baby is removed and
+Obsidian's has no path, it also leaves out the baby's `navigationPath` and `control.navigation.nodes`, `next`,
+`reached`, `done` and `target`. The path in the baby's memories is still compared. This is "The discarded brute's
 last move" in [Piglin brutes](piglin-brutes.md).
 
 ### Player cooldown tail
@@ -135,3 +190,14 @@ ticks 132 to 195. This is "Pushed players" in [Piglin brutes](piglin-brutes.md).
   attribute modifiers, and the mark that leaves on the item isn't compared.
 - **Constructor draws.** Vanilla draws a mob's UUID and starting yaw from its random. Obsidian doesn't, so the replay
   takes those draws itself, as for the brute.
+
+## What the replay can miss
+
+- **Damage packets.** Vanilla sends the damage event that names the source before a player's death sound and entity
+  event 3. The replay sees the sounds and the event, so a missing or late damage packet passes.
+- **Sound range at its edge.** Vanilla measures hearing range from where the sound was made. The replay measures a
+  mob's sound from where the mob is after its tick, and a placed sound from the packet's rounded place.
+- **A converted piglin's birth.** The replay seeds the zombified piglin and gives it its UUID and head yaw once it's
+  registered, as for the brute and the hoglin, so a changed draw at its construction can pass.
+- **Impacts and parents.** The replay takes an arrow's hit on an entity from the damage that landed, a hit on a block
+  from a raycast afterwards, and the parent of a drop or a converted mob from the first mob step that sees it.
