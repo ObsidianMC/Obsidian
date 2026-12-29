@@ -681,10 +681,16 @@ public sealed partial class Piglin
         }
     }
 
-    // Vanilla's ItemStack.isDamageableItem.
-    private static bool TakesDamage(ItemStack item) => item.MaxDamage > 0
-        && !item.Unbreakable
-        && !item.RemoveComponents.Contains(DataComponentType.Damage);
+    // Vanilla's ItemStack.isDamageableItem. An item that has durability has the damage component by default too; one that
+    // only got a max damage doesn't.
+    private static bool TakesDamage(ItemStack item)
+    {
+        var hasDamage = item.ContainsKey(DataComponentType.Damage) || item.Holder.MaxDamage > 0;
+        return item.MaxDamage > 0
+            && !item.Unbreakable
+            && hasDamage
+            && !item.RemoveComponents.Contains(DataComponentType.Damage);
+    }
 
     // Vanilla saves the stacks without their slots and adds them one by one as it loads, which closes gaps and joins
     // part stacks.
