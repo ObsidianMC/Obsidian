@@ -35,10 +35,17 @@ public sealed partial class Piglin
 
     private static readonly SwingAnimation throwSwing = new() { Type = SwingAnimationType.Whack, Duration = 6 };
 
-    // Taking an item into the off hand and letting go of it each claim it here, so a hit and a taker can't both have it.
-    private readonly Lock offHandGate = new();
+    // Guards everything it carries: the eight stacks, the equipment with its drop chances, and the memory of admiring
+    // that comes with the gold. The lock order is a player's inventory, the level's transfer lock, this one, then the
+    // equipment's own and the level's entity locks. A step that needs the piglin alive and in its level takes the
+    // transfer lock first, which damage, conversion and travel commit under. Comparing and copying stacks can run a
+    // plugin's code, so that's done before, on reads the commit checks again; drops, sounds and packets come after.
+    private readonly Lock carriedGate = new();
 
-    /// <summary>The eight stacks it carries besides what it holds and wears, vanilla's <c>inventory</c>.</summary>
+    /// <summary>
+    /// The eight stacks it carries besides what it holds and wears, vanilla's <c>inventory</c>. A stack in here never
+    /// changes: another one takes its place, so a copy of the array is a snapshot.
+    /// </summary>
     internal ItemStack?[] Inventory { get; } = new ItemStack?[8];
 
     private bool HoldsLovedItem => PiglinSensor.IsLoved(GetEquipment(EquipmentSlot.OffHand));
@@ -96,29 +103,60 @@ public sealed partial class Piglin
 
         foreach (var item in nearby)
         {
-            if (!item.Removed && item.CanPickup && WantsItem(item.Item))
+            if (!item.Removed && item.CanPickup)
                 await PickUpAsync(level, item);
         }
     }
 
-    // Vanilla's PiglinAi.pickUpItem: all of a stack of nuggets, and one of anything else.
+    // Vanilla's PiglinAi.pickUpItem: all of a stack of nuggets, and one of anything else. The stack leaves the ground
+    // and reaches the piglin in one step, or stays there if it, the piglin or what the piglin carries changed meanwhile.
     private async ValueTask PickUpAsync(AbstractLevel level, ItemEntity source)
     {
+        var offHand = ReadSlot(EquipmentSlot.OffHand);
         var expected = source.Item;
+        var version = expected.Version;
+        if (!WantsItem(expected))
+            return;
+
         var takesAll = expected.Holder.Id == ItemIds.GoldNugget;
         var wanted = new ItemStack(expected, takesAll ? expected.Count : 1);
-        if (source.TryTake(level, expected, wanted) is not { } taken)
-            return;
+        var count = wanted.Count;
+        var admires = PiglinSensor.IsLoved(wanted);
+        var eats = !admires && IsFood(wanted) && !MemoryStore.Has(VanillaMemories.AteRecently);
+
+        Placement? placement = null;
+        if (admires)
+            placement = new Placement(new Wearing(offHand, wanted), Stored: null);
+        else if (!eats)
+            placement = PlanPlacement(wanted);
+
+        bool emptied;
+        var replacedChance = 0f;
+        using (level.TransferLock.Enter())
+        {
+            lock (carriedGate)
+            {
+                if (!CanReceive(level) || !source.CanTake(level, expected) || expected.Version != version)
+                    return;
+
+                if (placement is not null && !TryPlace(placement, out replacedChance))
+                    return;
+
+                emptied = source.TakeKnownStack(expected, wanted).Emptied;
+                if (admires)
+                    MemoryStore.Set(VanillaMemories.AdmiringItem, true, AdmireTicks);
+            }
+        }
 
         StopWalking();
         PacketBroadcaster.QueuePacketToLevelInRange(level, Position, new TakeItemEntityPacket
         {
             CollectedEntityId = source.EntityId,
             CollectorEntityId = EntityId,
-            PickupItemCount = taken.Stack.Count
+            PickupItemCount = count
         });
 
-        if (!taken.Emptied)
+        if (!emptied)
         {
             source.SendItemUpdate();
         }
@@ -131,49 +169,33 @@ public sealed partial class Piglin
             await source.RemoveAsync();
         }
 
-        Receive(level, taken.Stack);
-    }
-
-    private void Receive(AbstractLevel level, ItemStack item)
-    {
-        if (PiglinSensor.IsLoved(item))
-        {
-            MemoryStore.Erase(VanillaMemories.TimeTryingToReachAdmireItem);
-            HoldInOffHand(level, item);
-            MemoryStore.Set(VanillaMemories.AdmiringItem, true, AdmireTicks);
-        }
-        else if (IsFood(item) && !MemoryStore.Has(VanillaMemories.AteRecently))
-        {
-            MemoryStore.Set(VanillaMemories.AteRecently, true, EatCooldownTicks);
-        }
+        if (admires)
+            FinishHolding(level, offHand, wanted);
+        else if (placement is not null)
+            FinishPlacing(level, placement, replacedChance);
         else
-        {
-            EquipOrStore(level, item);
-        }
+            MemoryStore.Set(VanillaMemories.AteRecently, true, EatCooldownTicks);
     }
 
-    private void HoldInOffHand(AbstractLevel level, ItemStack item)
+    private void FinishHolding(AbstractLevel level, EquipmentRead replaced, ItemStack item)
     {
-        ItemStack held;
-        lock (offHandGate)
-        {
-            held = GetEquipment(EquipmentSlot.OffHand);
-            HoldForGood(EquipmentSlot.OffHand, item);
-        }
-
-        if (!IsEmpty(held))
-            ItemEntity.PublishDrop(ItemEntity.CreateDropAt(level, Position, held));
+        MemoryStore.Erase(VanillaMemories.TimeTryingToReachAdmireItem);
+        AnnounceEquipment(replaced, item);
+        if (!IsEmpty(replaced.Item))
+            ItemEntity.PublishDrop(ItemEntity.CreateDropAt(level, Position, replaced.Item));
 
         if (!IsBarterCurrency(item))
             PersistenceRequired = true;
     }
 
-    // Vanilla's setItemSlotAndDropWhenKilled.
-    private void HoldForGood(EquipmentSlot slot, ItemStack item)
-    {
-        SetEquipment(slot, item);
-        GuaranteeDrop(slot);
-    }
+    private EquipmentRead ReadSlot(EquipmentSlot slot) => new(slot, GetEquipment(slot));
+
+    // Whether it's still there to be given something. Call under the level's transfer lock.
+    private bool CanReceive(AbstractLevel level) => Alive && IsTravelResident(level);
+
+    // Vanilla's LivingEntity.setItemSlot makes the new item's sound, though not before the first tick.
+    private void AnnounceEquipment(EquipmentRead replaced, ItemStack item) =>
+        FinishEquipmentChange(replaced.Slot, item, changed: AiTick != 0 && !SameItem(replaced.Item, item));
 
     private void StopWalking()
     {
@@ -191,37 +213,77 @@ public sealed partial class Piglin
         if (Level is not AbstractLevel level)
             return;
 
-        ItemStack held;
-        lock (offHandGate)
+        var offHand = ReadSlot(EquipmentSlot.OffHand);
+        if (IsEmpty(offHand.Item))
+            return;
+
+        if (IsBaby)
+            FinishAsBaby(level, offHand);
+        else if (!IsBarterCurrency(offHand.Item))
+            PlaceFromOffHand(level, offHand, PlanPlacement(offHand.Item, emptied: EquipmentSlot.OffHand));
+        else if (TryEmptyOffHand(level, offHand, placement: null, out _, out _) && barters)
+            ThrowItems(level, RollBarter(level));
+    }
+
+    private void FinishAsBaby(AbstractLevel level, EquipmentRead offHand)
+    {
+        var held = offHand.Item;
+        if (PlanWearing(held, emptied: EquipmentSlot.OffHand) is Wearing worn)
         {
-            held = GetEquipment(EquipmentSlot.OffHand);
-            if (IsEmpty(held))
-                return;
-
-            SetEquipment(EquipmentSlot.OffHand, ItemStack.Air);
-        }
-
-        if (!IsBaby)
-        {
-            if (!IsBarterCurrency(held))
-                EquipOrStore(level, held);
-            else if (barters)
-                ThrowItems(level, RollBarter(level));
-
+            PlaceFromOffHand(level, offHand, new Placement(worn, Stored: null));
             return;
         }
 
-        if (TryEquip(level, held))
+        var mainHand = ReadSlot(EquipmentSlot.MainHand);
+        var stored = PiglinSensor.IsLoved(mainHand.Item) ? PlanStoring(mainHand.Item) : null;
+        var placement = new Placement(new Wearing(mainHand, held), stored);
+        if (!TryEmptyOffHand(level, offHand, placement, out var placed, out _))
             return;
 
-        var mainHand = GetEquipment(EquipmentSlot.MainHand);
-        if (PiglinSensor.IsLoved(mainHand))
-            Store(level, mainHand);
+        if (!placed)
+        {
+            ThrowSomewhere(level, [held]);
+            return;
+        }
+
+        if (stored is not null)
+            ThrowSomewhere(level, [stored.Left]);
         else
-            ThrowItems(level, [mainHand]);
+            ThrowItems(level, [mainHand.Item]);
 
-        HoldForGood(EquipmentSlot.MainHand, held);
+        AnnounceEquipment(mainHand, held);
         PersistenceRequired = true;
+    }
+
+    private void PlaceFromOffHand(AbstractLevel level, EquipmentRead offHand, Placement placement)
+    {
+        if (!TryEmptyOffHand(level, offHand, placement, out var placed, out var replacedChance))
+            return;
+
+        if (placed)
+            FinishPlacing(level, placement, replacedChance);
+        else
+            ThrowSomewhere(level, [offHand.Item]);
+    }
+
+    // Takes the stack out of the off hand and puts it where it goes, in one step. If what it carries changed since the
+    // placement was planned, the stack isn't placed and is the caller's to throw.
+    private bool TryEmptyOffHand(
+        AbstractLevel level, EquipmentRead offHand, Placement? placement, out bool placed, out float replacedChance)
+    {
+        placed = false;
+        replacedChance = 0;
+        using (level.TransferLock.Enter())
+        {
+            lock (carriedGate)
+            {
+                if (!CanReceive(level) || !TryReplaceEquipment(offHand, ItemStack.Air))
+                    return false;
+
+                placed = placement is not null && TryPlace(placement, out replacedChance);
+                return true;
+            }
+        }
     }
 
     /// <summary>Whether it's done with what its off hand holds once it no longer admires it: a shield stays.</summary>
@@ -259,37 +321,97 @@ public sealed partial class Piglin
         }
     }
 
-    private void EquipOrStore(AbstractLevel level, ItemStack item)
-    {
-        if (!TryEquip(level, item))
-            Store(level, item);
-    }
+    /// <summary>A stack for an equipment slot, and what the slot held as that was decided.</summary>
+    private readonly record struct Wearing(EquipmentRead Replaced, ItemStack Item);
 
-    // Vanilla's Mob.equipItemIfPossible.
-    private bool TryEquip(AbstractLevel level, ItemStack item)
+    /// <summary>The inventory before and after a stack goes in, and what of the stack doesn't fit.</summary>
+    private sealed record Storing(ItemStack?[] Before, ItemStack?[] After, ItemStack Left);
+
+    /// <summary>What changes as it puts stacks away: an equipment slot, the inventory, or both.</summary>
+    private sealed record Placement(Wearing? Worn, Storing? Stored);
+
+    // It equips the item, or else stores it. The emptied slot counts as empty, whatever it still holds.
+    private Placement PlanPlacement(ItemStack item, EquipmentSlot? emptied = null) =>
+        PlanWearing(item, emptied) is Wearing worn
+            ? new Placement(worn, Stored: null)
+            : new Placement(Worn: null, PlanStoring(item));
+
+    // The choice of vanilla's Mob.equipItemIfPossible.
+    private Wearing? PlanWearing(ItemStack item, EquipmentSlot? emptied = null)
     {
         var (slot, fits) = SlotFor(item);
         if (!fits)
-            return false;
+            return null;
 
-        var current = GetEquipment(slot);
-        var replaces = CanReplace(item, current, slot);
+        var current = ReadUnlessEmptied(slot);
+        var replaces = CanReplace(item, current.Item, slot);
         if (IsArmorSlot(slot) && !replaces)
         {
             slot = EquipmentSlot.MainHand;
-            current = GetEquipment(slot);
-            replaces = IsEmpty(current);
+            current = ReadUnlessEmptied(slot);
+            replaces = IsEmpty(current.Item);
         }
 
         if (!replaces)
+            return null;
+
+        return new Wearing(current, item);
+
+        EquipmentRead ReadUnlessEmptied(EquipmentSlot read) =>
+            read == emptied ? new EquipmentRead(read, ItemStack.Air) : ReadSlot(read);
+    }
+
+    private Storing PlanStoring(ItemStack item)
+    {
+        var before = SnapshotInventory();
+        ItemStack?[] after = [.. before];
+        return new Storing(before, after, AddTo(after, item));
+    }
+
+    // Makes all of the placement's changes, or none if a slot no longer holds what it did as they were planned. Call
+    // under the piglin's lock. A new item always drops if the piglin is killed (vanilla's setItemSlotAndDropWhenKilled);
+    // the chance the replaced one had is handed out.
+    private bool TryPlace(Placement placement, out float replacedChance)
+    {
+        replacedChance = 0;
+        if (placement.Stored is Storing planned && !planned.Before.AsSpan().SequenceEqual(Inventory, SameReference))
             return false;
 
-        if (!IsEmpty(current) && Math.Max(Random.NextSingle() - 0.1f, 0) < GetEquipmentDropChance(slot))
-            ItemEntity.PublishDrop(ItemEntity.CreateDropAt(level, Position, current));
+        if (placement.Worn is Wearing worn)
+        {
+            var slot = worn.Replaced.Slot;
+            if (!TryReplaceEquipment(worn.Replaced, worn.Item))
+                return false;
 
-        HoldForGood(slot, item);
-        PersistenceRequired = true;
+            replacedChance = GetEquipmentDropChance(slot);
+            GuaranteeDrop(slot);
+        }
+
+        placement.Stored?.After.CopyTo(Inventory, 0);
         return true;
+    }
+
+    // Equality of stacks compares components, which can run a plugin's code.
+    private static readonly IEqualityComparer<ItemStack?> SameReference = ReferenceEqualityComparer.Instance;
+
+    // What follows as an item was equipped or stored: the replaced one may drop, or what didn't fit is thrown.
+    private void FinishPlacing(AbstractLevel level, Placement placement, float replacedChance)
+    {
+        if (placement.Worn is Wearing worn)
+        {
+            var replaced = worn.Replaced.Item;
+            if (!IsEmpty(replaced) && Math.Max(Random.NextSingle() - 0.1f, 0) < replacedChance)
+                ItemEntity.PublishDrop(ItemEntity.CreateDropAt(level, Position, replaced));
+
+            AnnounceEquipment(worn.Replaced, worn.Item);
+            PersistenceRequired = true;
+        }
+        else if (placement.Stored is Storing stored)
+        {
+            // Vanilla's PiglinAi.putInInventory always throws what's left, even when that's nothing: the empty item
+            // takes an entity ID, an item's random and the draws for where to throw it, and is gone on its first tick.
+            ThrowSomewhere(level, [stored.Left]);
+        }
     }
 
     // Vanilla's getEquipmentSlotForItem and isEquippableInSlot: a piglin wears no body armor and no saddle.
@@ -370,7 +492,8 @@ public sealed partial class Piglin
     private static bool IsFood(ItemStack item) => TagsRegistry.Item.PiglinFood.Entries.Contains(item.Holder.Id);
 
     // Vanilla's SimpleContainer.canAddItem: room for one is enough, whatever the stack's size.
-    private bool HasRoomFor(ItemStack item) => Array.Exists(Inventory, slot => IsNullOrEmpty(slot) || Joins(slot, item));
+    private bool HasRoomFor(ItemStack item) =>
+        Array.Exists(SnapshotInventory(), slot => IsNullOrEmpty(slot) || Joins(slot, item));
 
     private static bool IsNullOrEmpty([System.Diagnostics.CodeAnalysis.NotNullWhen(false)] ItemStack? item) =>
         item is null || IsEmpty(item);
@@ -378,34 +501,48 @@ public sealed partial class Piglin
     private static bool Joins(ItemStack slot, ItemStack item) =>
         slot.Count < slot.MaxStackSize && SameItem(slot, item);
 
-    // Vanilla's PiglinAi.putInInventory always throws what's left, even when that's nothing: the empty item takes an
-    // entity ID, an item's random and the draws for where to throw it, and is gone on its first tick.
-    private void Store(AbstractLevel level, ItemStack item) => ThrowSomewhere(level, [AddToInventory(item)]);
+    private ItemStack?[] SnapshotInventory()
+    {
+        lock (carriedGate)
+            return [.. Inventory];
+    }
+
+    private ItemStack?[] TakeInventory()
+    {
+        lock (carriedGate)
+        {
+            ItemStack?[] carried = [.. Inventory];
+            Array.Clear(Inventory);
+            return carried;
+        }
+    }
 
     // Vanilla's SimpleContainer.addItem: part stacks first, then empty slots. Returns what didn't fit.
-    private ItemStack AddToInventory(ItemStack item)
+    private static ItemStack AddTo(ItemStack?[] slots, ItemStack item)
     {
         if (IsEmpty(item))
             return ItemStack.Air;
 
-        var left = new ItemStack(item, item.Count);
-        foreach (var slot in Inventory)
+        var left = item.Count;
+        for (var index = 0; index < slots.Length; index++)
         {
-            if (IsNullOrEmpty(slot) || !Joins(slot, left))
+            var slot = slots[index];
+            if (IsNullOrEmpty(slot) || !Joins(slot, item))
                 continue;
 
-            var moved = Math.Min(left.Count, slot.MaxStackSize - slot.Count);
-            slot.Count += moved;
-            left.Count -= moved;
-            if (left.Count == 0)
+            var moved = Math.Min(left, slot.MaxStackSize - slot.Count);
+            slots[index] = new ItemStack(slot, slot.Count + moved);
+            left -= moved;
+            if (left == 0)
                 return ItemStack.Air;
         }
 
-        var empty = Array.FindIndex(Inventory, IsNullOrEmpty);
+        var rest = new ItemStack(item, left);
+        var empty = Array.FindIndex(slots, IsNullOrEmpty);
         if (empty < 0)
-            return left;
+            return rest;
 
-        Inventory[empty] = left;
+        slots[empty] = rest;
         return ItemStack.Air;
     }
 
@@ -446,14 +583,28 @@ public sealed partial class Piglin
     }
 
     // Vanilla's Mob.dropCustomDeathLoot, then the piglin's inventory. Without a player's part in it, only what's
-    // guaranteed drops.
+    // guaranteed drops. Each stack is taken from its slot before it's spawned, so nothing else can have it too.
     private void DropCarriedItems(AbstractLevel level)
     {
+        // One that turned has handed its things over. A dead one neither turns nor receives anything more.
+        using (level.TransferLock.Enter())
+        {
+            if (IsRemoved)
+                return;
+        }
+
         var killedByPlayer = RecentPlayerAttacker is not null;
         foreach (var (slot, _) in SavedEquipmentSlots)
         {
-            var item = GetEquipment(slot);
-            var chance = GetEquipmentDropChance(slot);
+            EquipmentRead worn;
+            float chance;
+            lock (carriedGate)
+            {
+                worn = ReadSlot(slot);
+                chance = GetEquipmentDropChance(slot);
+            }
+
+            var item = worn.Item;
             var guaranteed = chance > 1;
             if (chance == 0
                 || IsEmpty(item)
@@ -464,6 +615,12 @@ public sealed partial class Piglin
                 continue;
             }
 
+            lock (carriedGate)
+            {
+                if (!TryReplaceEquipment(worn, ItemStack.Air))
+                    continue;
+            }
+
             if (!guaranteed && item.MaxDamage > 0)
             {
                 var kept = Random.Next(1 + Random.Next(Math.Max(item.MaxDamage - 3, 1)));
@@ -471,13 +628,10 @@ public sealed partial class Piglin
             }
 
             ItemEntity.PublishDrop(ItemEntity.CreateDropAt(level, Position, item));
-            SetEquipment(slot, ItemStack.Air);
         }
 
-        for (var slot = 0; slot < Inventory.Length; slot++)
+        foreach (var carried in TakeInventory())
         {
-            var carried = Inventory[slot];
-            Inventory[slot] = null;
             if (!IsNullOrEmpty(carried))
                 ItemEntity.PublishDrop(ItemEntity.CreateDropAt(level, Position, carried));
         }
@@ -487,7 +641,7 @@ public sealed partial class Piglin
     // part stacks.
     private void SaveInventory(INbtWriter writer)
     {
-        ItemStack[] stacks = [.. Inventory.Where(slot => !IsNullOrEmpty(slot)).Select(slot => slot!)];
+        ItemStack[] stacks = [.. SnapshotInventory().Where(slot => !IsNullOrEmpty(slot)).Select(slot => slot!)];
         var saved = new NbtList(stacks.Length == 0 ? NbtTagType.End : NbtTagType.Compound, "Inventory");
         foreach (var stack in stacks)
             saved.Add(stack.ToNbt());
@@ -497,14 +651,17 @@ public sealed partial class Piglin
 
     private void LoadInventory(NbtCompound tag)
     {
-        Array.Clear(Inventory);
-        if (!tag.TryGetTag<NbtList>("Inventory", out var saved))
-            return;
-
-        foreach (var entry in saved.OfType<NbtCompound>())
+        var loaded = new ItemStack?[Inventory.Length];
+        if (tag.TryGetTag<NbtList>("Inventory", out var saved))
         {
-            if (entry.ItemFromNbt() is ItemStack stack)
-                AddToInventory(stack);
+            foreach (var entry in saved.OfType<NbtCompound>())
+            {
+                if (entry.ItemFromNbt() is ItemStack stack)
+                    AddTo(loaded, stack);
+            }
         }
+
+        lock (carriedGate)
+            loaded.CopyTo(Inventory, 0);
     }
 }
