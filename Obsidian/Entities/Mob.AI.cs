@@ -526,6 +526,12 @@ public partial class Mob : IMob
     /// </summary>
     private protected virtual void OnHurtAttempted(IEntity? attacker, float amount) => OnHurtAttempted();
 
+    /// <summary>
+    /// Called just before <see cref="OnHurtAttempted(IEntity?, float)"/>, for a species whose reaction hurts another
+    /// entity, which has to finish before the hit is processed.
+    /// </summary>
+    private protected virtual ValueTask OnHurtAttemptedAsync(IEntity source) => default;
+
     internal bool ShouldDespawn(double nearestPlayerDistanceSquared)
     {
         if (nearestPlayerDistanceSquared >= float.MaxValue)
@@ -2066,10 +2072,11 @@ public partial class Mob : IMob
             return;
         }
 
-        OnHurtAttempted(ReferenceEquals(attacker, this) ? null : attacker, amount);
-
         // The level the hit is dealt in: it lands there or nowhere, as the mob may travel while a hook suspends it.
         var level = Level;
+        await OnHurtAttemptedAsync(source);
+        OnHurtAttempted(ReferenceEquals(attacker, this) ? null : attacker, amount);
+
         if (IsRemoved || !Alive || source.Level != level || !float.IsFinite(amount) || amount <= 0
             || kind != CombatDamageKind.Void && !CanTakeDamage(attacker))
         {
