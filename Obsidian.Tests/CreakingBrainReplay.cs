@@ -163,14 +163,12 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
     private static readonly Exclusion LaterPlayerMotion =
         new("player motion after the first hit", "docs/known-gaps/creakings.md");
 
-    // Vanilla's aiStep goes on for a dead mob: it's knocked back and falls, and keeps its path and target until its
-    // removal, which clears its memories. Obsidian's drops both as it dies and stands still, and keeps its other
-    // memories once removed. So from the death on its movement, path and target are left out, and its memories from
-    // its removal on.
-    private static readonly Exclusion DeadMob = new("dead mob's AI step", "docs/known-gaps/camels.md");
+    // Vanilla clears a mob's memories as it's removed; Obsidian's creaking keeps them, but drops its path. So both are
+    // left out from its removal on.
+    private static readonly Exclusion RemovedMob = new("removed mob's memories and path", "docs/known-gaps/creakings.md");
 
     private static readonly Exclusion[] Exclusions =
-        [StepSounds, SoundRange, LaterPlayerMotion, DeadMob];
+        [StepSounds, SoundRange, LaterPlayerMotion, RemovedMob];
 
     [Fact]
     public async Task ReplaysCapturedVanillaCreakingTicks()
@@ -362,7 +360,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
                 return;
 
             this.DropLaterPlayerMotion(expected, actual);
-            this.DropDeadMobState(expected, actual);
+            this.DropRemovedMobState(expected, actual);
             Compare(
                 JsonSerializer.SerializeToElement(expected),
                 JsonSerializer.SerializeToElement(actual),
@@ -459,25 +457,16 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
             }
         }
 
-        // The dead mob exclusion, once the creaking is dead in both.
-        private void DropDeadMobState(JsonObject expected, JsonObject actual)
+        // The removed mob exclusion, once the creaking is removed in both.
+        private void DropRemovedMobState(JsonObject expected, JsonObject actual)
         {
-            if (expected["health"]!.GetValue<float>() > 0 || this.creaking.Health > 0)
+            if (!this.creaking.IsRemoved || !expected["creaking"]!["removed"]!.GetValue<bool>())
                 return;
-
-            foreach (var field in (string[])["position", "motion", "onGround", "navigation", "target"])
-            {
-                expected.Remove(field);
-                actual.Remove(field);
-            }
 
             foreach (var row in (JsonObject[])[expected, actual])
             {
-                var brain = row["brain"]!.AsObject();
-                if (this.creaking.IsRemoved && expected["creaking"]!["removed"]!.GetValue<bool>())
-                    brain.Remove("memories");
-                else
-                    brain["memories"]!.AsObject().Remove(VanillaMemories.AttackTarget.Identifier);
+                row.Remove("navigation");
+                row["brain"]!.AsObject().Remove("memories");
             }
         }
 

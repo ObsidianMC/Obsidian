@@ -1,5 +1,6 @@
 using Obsidian.API.Inventory;
 using Obsidian.Nbt;
+using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
 
@@ -48,8 +49,7 @@ public sealed partial class ChestBoat : Boat, IVehicleContainer
         if (this.CanAddPassenger(player) && !player.Sneaking)
             return false;
 
-        await this.inventory.OpenAsync(player, this);
-        return true;
+        return await this.inventory.OpenGuardedAsync(player, this);
     }
 
     public override async ValueTask TickAsync()
@@ -57,6 +57,12 @@ public sealed partial class ChestBoat : Boat, IVehicleContainer
         await base.TickAsync();
         if (!this.IsRemoved)
             await this.inventory.TickAsync(this);
+    }
+
+    private protected override async ValueTask DestroyAsync(IEntity? attacker, VehicleDamage source)
+    {
+        await base.DestroyAsync(attacker, source);
+        VehicleInventory.AngerPiglinsAtBreaker(this, attacker, source);
     }
 
     private protected override ValueTask OnDiscardedAsync() => this.inventory.DropAsync(this);

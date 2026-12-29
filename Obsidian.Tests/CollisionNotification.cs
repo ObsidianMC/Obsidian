@@ -92,7 +92,7 @@ public sealed partial class CollisionNotification
     {
         for (var x = -1; x <= 1; x++)
         {
-            for (var z = -1; z <= 1; z++)
+            for (var z = -1; z <= 2; z++)
             {
                 var chunk = new Chunk(x, z);
                 chunk.SetChunkStatus(ChunkGenStage.full);
@@ -104,6 +104,10 @@ public sealed partial class CollisionNotification
             for (var z = -16; z <= 16; z++)
                 world.GetLoadedChunk(x >> 4, z >> 4)!.SetBlock(x & 15, 64, z & 15, BlocksRegistry.Stone);
         }
+
+        // Mobs are only told of a block change in a chunk that ticks blocks. Chunk (0, 0) is on this ticket's border, so
+        // its blocks tick and its mob doesn't. The ticket lasts as long as the world.
+        world.AddChunkTicket(0, 1);
     }
 
     private static CollisionNotificationZombie CreateMob(World world)

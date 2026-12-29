@@ -61,10 +61,17 @@ public sealed partial class WitherSkeleton : Skeleton
     protected override ValueTask OnDeathAsync(IEntity source)
     {
         this.DropVanillaLoot(source);
+
+        // Vanilla's Mob.dropCustomDeathLoot rolls for a slot only after a player's hit, or if its drop is certain.
+        var killedByPlayer = this.RecentPlayerAttacker is not null;
         foreach (var slot in Enum.GetValues<Obsidian.API.Inventory.EquipmentSlot>())
         {
             var item = this.GetEquipment(slot);
-            if (!item.IsAir && this.Random.NextSingle() < this.GetEquipmentDropChance(slot))
+            var chance = this.GetEquipmentDropChance(slot);
+            if (item.IsAir || !killedByPlayer && chance <= 1)
+                continue;
+
+            if (this.Random.NextSingle() < chance)
                 this.DropItem(item);
         }
 

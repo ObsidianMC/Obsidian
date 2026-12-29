@@ -100,17 +100,44 @@ internal sealed class VehicleInventory
     /// Opens the slots for <paramref name="player"/>, rolling the loot table first, like vanilla's
     /// <c>interactWithContainerVehicle</c>. Spectators can't open one that still waits for its loot.
     /// </summary>
-    public async ValueTask OpenAsync(IPlayer player, VehicleEntity vehicle)
+    /// <returns>Whether the click was used: not once the vehicle is gone or the player is in another level.</returns>
+    public async ValueTask<bool> OpenAsync(IPlayer player, VehicleEntity vehicle) =>
+        await this.OpenInAsync(player, vehicle) is not null;
+
+    // Where the click was used, if it was: the level that held the vehicle and the player, and the vehicle's place in
+    // it, as read before the menu opens. A plugin can move either meanwhile.
+    private async ValueTask<(AbstractLevel Level, VectorD Position)?> OpenInAsync(IPlayer player, VehicleEntity vehicle)
     {
-        if (vehicle.Level is not AbstractLevel level)
-            return;
+        if (vehicle.IsRemoved || vehicle.Level is not AbstractLevel level || player.Level != level)
+            return null;
 
+        // A vehicle taken out of its level directly isn't marked as removed.
+        if (!level.Holds(vehicle))
+            return null;
+
+        var position = vehicle.Position;
         if (this.LootTable is not null && player.GameMode == GameMode.Spectator)
-            return;
+            return (level, position);
 
-        level.UnpackVehicleLoot(this, player, vehicle.Position);
+        level.UnpackVehicleLoot(this, player, position);
         this.Items.Title = vehicle.CustomName ?? this.Items.Title;
         await player.OpenInventoryAsync(this.Items);
+        return (level, position);
+    }
+
+    /// <summary>
+    /// <see cref="OpenAsync"/> for a chest, which sculk hears opening and piglins that see it mind, as in vanilla's
+    /// <c>AbstractChestBoat</c> and <c>MinecartChest</c>.
+    /// </summary>
+    /// <returns>Whether the click was used.</returns>
+    public async ValueTask<bool> OpenGuardedAsync(IPlayer player, VehicleEntity vehicle)
+    {
+        if (await this.OpenInAsync(player, vehicle) is not var (level, position))
+            return false;
+
+        level.EmitGameEvent(MobGameEvent.ContainerOpen, position, player);
+        PiglinAnger.QueueTheft(level, player, mustSee: true);
+        return true;
     }
 
     /// <summary>
@@ -141,6 +168,21 @@ internal sealed class VehicleInventory
         var block = (Vector)vehicle.Position.Floor();
         foreach (var item in contents)
             level.DropItemStack(block, item);
+    }
+
+    /// <summary>
+    /// The end of vanilla's <c>chestVehicleDestroyed</c>: piglins that see a player break the vehicle by hand get
+    /// angry, where <c>entity_drops</c> is on.
+    /// </summary>
+    public static void AngerPiglinsAtBreaker(VehicleEntity vehicle, IEntity? attacker, VehicleDamage source)
+    {
+        if (source == VehicleDamage.Attack
+            && attacker is IPlayer player
+            && vehicle.Level is AbstractLevel level
+            && level.LevelData.GetBooleanRule("entity_drops"))
+        {
+            PiglinAnger.QueueTheft(level, player, mustSee: true);
+        }
     }
 
     /// <summary>

@@ -8,12 +8,9 @@ namespace Obsidian.Entities;
 /// <summary>
 /// The ordinary piglin's brain, as vanilla's <c>Piglin</c> and <c>PiglinAi</c> lay it out: idle, it looks and walks
 /// about and starts fights; with a target it fights; with something to avoid it flees; after a kill it celebrates; with
-/// gold in sight or in its hand it admires. A hit angers it and the adults near it, or makes it and its kind flee.
+/// gold in sight or in its hand it admires. Idle, it also hunts hoglins with its kind, and may dance after a kill. A baby
+/// rides baby hoglins now and then. A hit angers it and the adults near it, or makes it and its kind flee.
 /// </summary>
-/// <remarks>
-/// Hunting, dancing and riding have no behaviours yet. The priorities they take in vanilla stay free: 18 in a fight, and
-/// 12 and 14 when idle.
-/// </remarks>
 internal static class PiglinAi
 {
     // Vanilla's PiglinAi constants.
@@ -32,6 +29,10 @@ internal static class PiglinAi
     private const double ZombifiedDistance = 6;
     private const int CelebrateDistance = 2;
     private const int CelebrateTicks = 300;
+    private const float DanceChance = 0.1f;
+    private const float DanceSpeed = 0.6f;
+    private const int DanceDistance = 4;
+    private const int HuntAngerTicks = 600;
     private const int MeleeCooldown = 20;
     private const int BackUpDistance = 5;
     private const float BackUpSpeed = 0.75f;
@@ -44,6 +45,8 @@ internal static class PiglinAi
     private const int WantedItemDistance = 9;
     private const int WantedItemPatience = 200;
     private const int WantedItemRestTicks = 200;
+    private const float MountSpeed = 0.8f;
+    private const int RideDistance = 8;
 
     // Vanilla's PiglinAi.AVOID_ZOMBIFIED_DURATION and BABY_AVOID_NEMESIS_DURATION, 5 to 7 seconds.
     private const int MinFearTicks = 100;
@@ -65,7 +68,11 @@ internal static class PiglinAi
     /// <summary>Vanilla's <c>Activity.CELEBRATE</c>, which the piglin runs for a while after its target died.</summary>
     internal static readonly BrainActivity Celebrate = new("celebrate");
 
-    private static readonly BrainActivity[] Activities = [AdmireItem, Fight, Avoid, Celebrate, BrainActivity.Idle];
+    /// <summary>Vanilla's <c>Activity.RIDE</c>, which a baby runs while it has something to ride.</summary>
+    internal static readonly BrainActivity Ride = new("ride");
+
+    private static readonly BrainActivity[] Activities =
+        [AdmireItem, Fight, Avoid, Celebrate, Ride, BrainActivity.Idle];
 
     // Memories vanilla's piglin has that no sensor or behaviour here names: a saved one still loads, and a plugin can
     // set it.
@@ -79,7 +86,6 @@ internal static class PiglinAi
         VanillaMemories.SpearEngageTime,
         VanillaMemories.SpearStatus,
         VanillaMemories.HuntedRecently,
-        VanillaMemories.RideTarget,
         VanillaMemories.AdmiringDisabled,
         VanillaMemories.ItemPickupCooldownTicks,
         VanillaMemories.TimeTryingToReachAdmireItem,
@@ -105,7 +111,7 @@ internal static class PiglinAi
         var brain = new MobBrain(
             piglin,
             sensors,
-            [Core(), Idle(), Admiring(), Fighting(), Celebrating(), Avoiding()]);
+            [Core(), Idle(), Admiring(), Fighting(), Celebrating(), Avoiding(), Riding()]);
         foreach (var memory in OtherMemories)
             piglin.MemoryStore.Register(memory);
 
@@ -121,7 +127,7 @@ internal static class PiglinAi
         var before = brain.Activity;
         brain.SetFirstValidActivity(Activities);
         if (brain.Activity != before)
-            piglin.PlayMobSound(SoundKind(piglin));
+            piglin.PlayActivitySound();
 
         // Vanilla forgets the target as it stops fighting, which it does with one only to admire. Here a plugin may keep
         // it, so whether it's still aggressive is settled after.
@@ -133,6 +139,16 @@ internal static class PiglinAi
             piglin.SetAggressive(piglin.Target is not null);
             return default;
         });
+
+        // A ride ends with the memory of what it wanted to ride.
+        if (!piglin.MemoryStore.Has(VanillaMemories.RideTarget) && PiglinRideBehaviors.IsBabyRidingBaby(piglin))
+            piglin.StopRiding();
+
+        // A dance ends with the celebration it's part of.
+        if (!piglin.MemoryStore.Has(VanillaMemories.CelebrateLocation))
+            piglin.MemoryStore.Erase(VanillaMemories.Dancing);
+
+        piglin.SetDancing(piglin.MemoryStore.Has(VanillaMemories.Dancing));
     }
 
     /// <summary>
@@ -282,7 +298,7 @@ internal static class PiglinAi
                 MaxFearTicks)),
             (5, PiglinItemBehaviors.StopHoldingItem()),
             (6, PiglinItemBehaviors.StartAdmiring()),
-            (7, PiglinBehaviors.CelebrateDeadTarget(CelebrateTicks)),
+            (7, PiglinBehaviors.CelebrateDeadTarget(CelebrateTicks, WantsToDance)),
             (8, SocialBehaviors.StopBeingAngryIfTargetDead()),
         ],
         [],
@@ -293,7 +309,11 @@ internal static class PiglinAi
         [
             (10, SocialBehaviors.LookAt(PiglinSensor.HoldsLovedItem, LovedItemLookRange)),
             (11, StartAttacking()),
+            (12, AnimalBehaviors.TriggerIf(
+                mob => mob is Piglin { CannotHunt: false },
+                PiglinHuntBehaviors.StartHunting(HuntAngerTicks))),
             (13, AvoidRepellent()),
+            (14, PiglinRideBehaviors.SeekRide()),
             (15, IdleLook("15")),
             (16, IdleMovement("16")),
             (17, SocialBehaviors.LookAndInteract(EntityType.Player, PlayerInteractionRange)),
@@ -316,6 +336,7 @@ internal static class PiglinAi
             (15, new SpearRetreatBehavior(SpearSpeed)),
             (16, CombatBehaviors.MeleeAttack(MeleeCooldown)),
             (17, new PiglinCrossbowBehavior()),
+            (18, PiglinHuntBehaviors.RestAfterKill()),
             (19, CombatBehaviors.ForgetTargetIf(IsNearZombified)),
         ],
         [(VanillaMemories.AttackTarget, MemoryState.Present)],
@@ -342,7 +363,12 @@ internal static class PiglinAi
             (10, AvoidRepellent()),
             (11, SocialBehaviors.LookAt(PiglinSensor.HoldsLovedItem, LovedItemLookRange)),
             (12, StartAttacking()),
-            (13, PiglinBehaviors.GoToCelebration(CelebrateSpeed, CelebrateDistance)),
+            (13, AnimalBehaviors.TriggerIf(
+                mob => !IsDancing(mob),
+                PiglinBehaviors.GoToCelebration(CelebrateSpeed, CelebrateDistance))),
+            (14, AnimalBehaviors.TriggerIf(
+                IsDancing,
+                PiglinBehaviors.GoToCelebration(DanceSpeed, DanceDistance))),
             (15, RunOne(
                 "15",
                 [
@@ -353,6 +379,17 @@ internal static class PiglinAi
         ],
         [(VanillaMemories.CelebrateLocation, MemoryState.Present)],
         [VanillaMemories.CelebrateLocation]);
+
+    private static ActivityGraph Riding() => new(
+        Ride,
+        [
+            (10, PiglinRideBehaviors.Mount(MountSpeed)),
+            (11, SocialBehaviors.LookAt(PiglinSensor.HoldsLovedItem, LookRange)),
+            (12, RideLook("12")),
+            (13, PiglinRideBehaviors.StopRiding(RideDistance)),
+        ],
+        [(VanillaMemories.RideTarget, MemoryState.Present)],
+        [VanillaMemories.RideTarget]);
 
     // With gold in its hand it stands still: these only walk to an item it hasn't picked up yet, or give up on it.
     private static ActivityGraph Admiring() => new(
@@ -390,6 +427,21 @@ internal static class PiglinAi
             (SocialBehaviors.LookAtAny(LookRange), 1),
             (new DoNothingBehavior(30, 60), 1),
         ]);
+
+    // Only a passenger shuffles and looks. The last choice, which does nothing, always triggers.
+    private static GateBehavior RideLook(string name) => new(
+        name,
+        [],
+        [],
+        shuffled: true,
+        runOne: true,
+        [
+            (SocialBehaviors.LookAt(EntityType.Player, LookRange), 1),
+            (SocialBehaviors.LookAt(EntityType.Piglin, LookRange), 1),
+            (SocialBehaviors.LookAtAny(LookRange), 1),
+            (AnimalBehaviors.TriggerIf("look_nowhere", _ => true), 1),
+        ],
+        condition: mob => mob.Vehicle is not null);
 
     private static GateBehavior IdleMovement(string name) => RunOne(
         name,
@@ -429,6 +481,19 @@ internal static class PiglinAi
                 ? ungilded
                 : null;
     }
+
+    // Vanilla's PiglinAi.wantsToDance: only over a hoglin. The random is a new one seeded with the game time, so all
+    // that roll in one tick get the same answer.
+    private static bool WantsToDance(Mob mob, ILiving killed)
+    {
+        if (mob is not Piglin piglin || killed.Type != EntityType.Hoglin)
+            return false;
+
+        var random = piglin.CreateDanceRandom(piglin.Level.LevelData.GameTime);
+        return random.NextFloat() < DanceChance;
+    }
+
+    private static bool IsDancing(Mob mob) => mob is Piglin { Dancing: true };
 
     private static bool IsAdult(Mob mob) => mob is Piglin { IsBaby: false };
 

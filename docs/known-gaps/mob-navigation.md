@@ -6,14 +6,24 @@ continues following a live entity. Navigation accepts Manhattan reach (ordinary 
 uses width/vertical waypoint tolerances and advances at overshot corners. Search budgets read the current follow
 range and required length for every search. Committed client-notified collision changes queue navigation work
 outside block/transfer locks, with the remaining-path proximity test and the strict greater-than-20-ticks
-recompute interval. The world tick drains late random-tick and block-event changes before ticking entities.
+recompute interval. A change in a chunk that doesn't tick blocks as it happens (`IsBlockTicking`) queues none, as in
+vanilla. The world tick drains late random-tick and block-event changes before ticking entities.
 Ordinary stops retain a pending recompute, destination and reach; completed paths retain their final node index.
-The native `stops` checkpoints verify both resume after the throttle expires. Level changes, removal, death and
-plugin unload instead discard the request, so navigation cannot revive across those lifecycle boundaries.
+The native `stops` checkpoints verify both resume after the throttle expires. Level changes, removal and plugin unload
+instead discard the request and the path, so navigation cannot revive across those lifecycle boundaries.
+
+A mob's death ends its request but keeps its path to be read, as vanilla's corpse does (`Navigator.EndRequest`): a
+plugin's `MoveToAsync` completes as cancelled, also one that is still searching, and block changes don't make the corpse
+search again. Vanilla's corpse
+can still get a new path from a block change until it's removed. The ender dragon drops its path too.
+
+Whether a chunk ticks blocks is asked as the change is published. A block use publishes its changes after it stored them
+(`BlockUseEffects.Publish`), so a chunk that starts or stops ticking in between is judged by the later state. Vanilla
+asks as it stores the block (`Level.setBlock`).
 
 Plugins use `IMob.Navigation` and `IMob.Controls`, with path settings exposed through `PathRules` and
 `IAiBuilder.Navigation`. `MoveToAsync` completes with the navigation result or cancellation on replacement,
-stop, token cancellation, removal, level change or plugin unload. Accepted `IMob.Navigation` moves end legacy
+stop, token cancellation, death, removal, level change or plugin unload. Accepted `IMob.Navigation` moves end legacy
 entity following; an automatic follow search cannot replace a newer request accepted while that search was running.
 
 Ground searches also replay wide mobs near lava and in narrow gaps, wooden and iron doors for openers and

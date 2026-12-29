@@ -104,7 +104,7 @@ public abstract partial class AbstractLevel
         var openers = this.OpenersOf(chest);
         var count = players + openers.Golems.Count;
         if ((openers.Count > 0) != (count > 0))
-            this.ContainerOpenedOrClosed(position, block, count > 0, actor, vanillaRandom: true);
+            this.ContainerOpenedOrClosed(position, block, count > 0, actor);
 
         lock (this.Fluids.TickLock)
         {
@@ -514,10 +514,9 @@ public abstract partial class AbstractLevel
         Vector position,
         IBlock block,
         bool opening,
-        IEntity? viewer,
-        bool vanillaRandom = false)
+        IEntity? viewer)
     {
-        this.PlayContainerLidSound(position, block, opening, vanillaRandom);
+        this.PlayContainerLidSound(position, block, opening);
 
         if (block.RegistryId == BlockIds.Barrel)
         {
@@ -594,7 +593,7 @@ public abstract partial class AbstractLevel
         return "copper_chest";
     }
 
-    private void PlayContainerLidSound(Vector position, IBlock block, bool opening, bool vanillaRandom)
+    private void PlayContainerLidSound(Vector position, IBlock block, bool opening)
     {
         // Vanilla plays one sound for a double chest, from the right half at the joined lid's center.
         if (block.GetProperty("type") == "left")
@@ -619,20 +618,18 @@ public abstract partial class AbstractLevel
             var facing = WorldData.Features.FeatureHelpers.ParseFace(block.GetProperty("facing"));
             center += (VectorD)facing.CounterClockWise().ToVector() * 0.5;
         }
+        else if (block.RegistryId == BlockIds.Barrel)
+        {
+            // Vanilla plays a barrel's sound at the middle of its lid.
+            var facing = WorldData.Features.FeatureHelpers.ParseFace(block.GetProperty("facing"));
+            center += (VectorD)facing.ToVector() * 0.5;
+        }
 
+        // Vanilla draws the pitch from the level's random and the seed from its sounds' own.
         float draw;
-        if (vanillaRandom)
-        {
-            var random = this.GrowthRandom;
-            lock (random)
-            {
-                draw = random.NextFloat();
-            }
-        }
-        else
-        {
-            draw = Globals.Random.NextSingle();
-        }
+        var random = this.GrowthRandom;
+        lock (random)
+            draw = random.NextFloat();
 
         this.PacketBroadcaster.BroadcastToLevelInRange(this, center, new Net.Packets.Play.Clientbound.SoundPacket
         {
@@ -641,7 +638,7 @@ public abstract partial class AbstractLevel
             Category = SoundCategory.Blocks,
             Volume = 0.5f,
             Pitch = draw * 0.1f + 0.9f,
-            Seed = vanillaRandom ? this.NextSoundSeed() : Globals.Random.NextInt64()
+            Seed = this.NextSoundSeed()
         });
     }
 }

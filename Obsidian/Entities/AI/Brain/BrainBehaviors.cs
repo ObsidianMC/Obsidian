@@ -142,16 +142,23 @@ internal sealed class GateBehavior : BrainBehavior
     private readonly IReadOnlyList<MemoryKey> exitErased;
     private readonly bool shuffled;
     private readonly bool runOne;
+    private readonly Func<Mob, bool>? condition;
     private readonly List<Child> children;
 
+    /// <param name="condition">
+    /// What must hold of the mob for the gate to start, checked before its children are shuffled, or null for nothing:
+    /// vanilla puts the gate a riding piglin looks around with behind a trigger that only fires for a passenger.
+    /// </param>
     public GateBehavior(
         string name,
         IReadOnlyList<(MemoryKey Key, MemoryState State)> conditions,
         IReadOnlyList<MemoryKey> exitErased,
         bool shuffled,
         bool runOne,
-        IEnumerable<(BrainBehavior Behavior, int Weight)> children) : base(name)
+        IEnumerable<(BrainBehavior Behavior, int Weight)> children,
+        Func<Mob, bool>? condition = null) : base(name)
     {
+        this.condition = condition;
         this.conditions = conditions;
         this.exitErased = exitErased;
         this.shuffled = shuffled;
@@ -174,6 +181,9 @@ internal sealed class GateBehavior : BrainBehavior
     public override bool TryStart(in BrainContext context)
     {
         if (!Satisfies(context.Memories, this.conditions))
+            return false;
+
+        if (this.condition is not null && !this.condition(context.Mob))
             return false;
 
         this.IsRunning = true;

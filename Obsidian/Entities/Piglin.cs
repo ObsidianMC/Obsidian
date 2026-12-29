@@ -65,6 +65,26 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     /// <summary>Whether clients see it draw a crossbow, vanilla's <c>isChargingCrossbow</c>.</summary>
     internal bool Charging { get; private set; }
 
+    /// <summary>
+    /// Whether it dances, vanilla's <c>isDancing</c>. It follows the memory at the end of each brain tick, and clients
+    /// see it from the level's next tick.
+    /// </summary>
+    internal bool Dancing { get; private set; }
+
+    /// <summary>
+    /// The ticks left until a baby that sees a baby hoglin sets out to ride it, or 0 before the wait is drawn. It counts
+    /// only while the piglin is idle, and vanilla doesn't save it.
+    /// </summary>
+    internal int RideTicker { get; set; }
+
+    // What clients are told of Dancing.
+    private volatile bool showsDancing;
+
+    /// <summary>
+    /// Makes the random that decides whether it dances after a kill, from the level's game time. Replays set their own.
+    /// </summary>
+    internal Func<long, IRandomSource> CreateDanceRandom { get; set; } = gameTime => new LegacyRandomSource(gameTime);
+
     // What the weapon it held as its tick began adds to its hits.
     private float weaponDamage;
 
@@ -96,6 +116,9 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     {
         get
         {
+            if (Dancing)
+                return PiglinArmPose.Dancing;
+
             // Any gold thing in its off hand counts, whether or not it still has the memory of admiring it.
             if (PiglinSensor.IsLoved(GetEquipment(EquipmentSlot.OffHand)))
                 return PiglinArmPose.AdmiringItem;
@@ -149,6 +172,17 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     protected internal override string? AmbientSound => Brain?.IsActive(BrainActivity.Idle) == true
         ? $"minecraft:entity.piglin.{PiglinAi.SoundKind(this)}"
         : null;
+
+    /// <summary>
+    /// Makes the sound for what it does now, as vanilla's does when its activity changes. Unlike the sound it makes now
+    /// and then, the ambient one also comes with an activity other than idling, such as riding.
+    /// </summary>
+    internal void PlayActivitySound()
+    {
+        // The voice's pitch is drawn even for a silent mob.
+        var pitch = VoicePitch;
+        PlaySound($"minecraft:entity.piglin.{PiglinAi.SoundKind(this)}", SoundVolume, pitch);
+    }
 
     /// <summary>Whether it admires gold: the brain's memory of it is the only clock for that.</summary>
     internal bool Admiring => MemoryStore.Has(VanillaMemories.AdmiringItem);
@@ -307,6 +341,55 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         SynchronizeMetadata();
     }
 
+    // Vanilla's Piglin.getTopPassenger: how many riders up from the hoglin a baby may sit.
+    private const int MaxRidersBelow = 2;
+
+    /// <summary>
+    /// Boards <paramref name="vehicle"/>. A baby that boards a hoglin sits on the topmost of its first riders instead,
+    /// up to the second one.
+    /// </summary>
+    internal override bool TryBoard(Entity vehicle, bool ignoreCooldown = false)
+    {
+        if (!IsBaby || vehicle is not Hoglin hoglin)
+            return base.TryBoard(vehicle, ignoreCooldown);
+
+        Entity seat = hoglin;
+        for (var step = 0; step < MaxRidersBelow && seat.Passengers is [var rider, ..]; step++)
+            seat = rider;
+
+        return base.TryBoard(seat, ignoreCooldown);
+    }
+
+    internal void SetDancing(bool dancing)
+    {
+        if (Dancing == dancing)
+            return;
+
+        Dancing = dancing;
+        if (Level is AbstractLevel level)
+            level.EnqueueEntityAction(() => ShowDancing(level));
+    }
+
+    // Vanilla's entity tracker sends a changed flag in the next level tick, before the entities tick.
+    private ValueTask ShowDancing(AbstractLevel level)
+    {
+        if (showsDancing == Dancing)
+            return default;
+
+        // One that changed levels meanwhile may have been shown there with the old flag, so that level's queue shows it.
+        if (Level is AbstractLevel current && current != level)
+        {
+            current.EnqueueEntityAction(() => ShowDancing(current));
+            return default;
+        }
+
+        showsDancing = Dancing;
+        if (!IsRemoved)
+            SynchronizeMetadata();
+
+        return default;
+    }
+
     // The arm swing is the brain's melee behaviour's.
     internal override async ValueTask PerformBrainMeleeAttackAsync(IEntity target) => await HurtTargetAsync(target);
 
@@ -445,7 +528,7 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         writer.WriteEntityMetadataType(18, EntityMetadataType.Boolean);
         writer.WriteBoolean(Charging);
         writer.WriteEntityMetadataType(19, EntityMetadataType.Boolean);
-        writer.WriteBoolean(false);
+        writer.WriteBoolean(showsDancing);
     }
 
     protected override void WriteAdditionalSave(INbtWriter writer)

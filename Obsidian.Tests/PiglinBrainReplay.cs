@@ -52,6 +52,9 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
     [Fact]
     public Task ReplaysCapturedVanillaPiglinItemTicks() => this.ReplayFixtureAsync(ItemFixture);
 
+    [Fact]
+    public Task ReplaysCapturedVanillaPiglinHuntTicks() => this.ReplayFixtureAsync(HuntFixture);
+
     private async Task ReplayFixtureAsync(Fixture fixture)
     {
         var differing = new List<string>();
@@ -73,6 +76,7 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
             if (first is null)
             {
                 output.WriteLine($"MATCH {name}");
+                this.WriteNotes(run);
                 continue;
             }
 
@@ -81,12 +85,20 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
             output.WriteLine(summary);
             foreach (var detail in run.Report.Fields.Values.Skip(1))
                 output.WriteLine($"  {detail}");
+
+            this.WriteNotes(run);
         }
 
         foreach (var exclusion in Exclusions)
             output.WriteLine($"Excluded {exclusion}");
 
         Assert.True(differing.Count == 0, string.Join(Environment.NewLine, differing));
+    }
+
+    private void WriteNotes(ScenarioRun run)
+    {
+        foreach (var note in run.Notes)
+            output.WriteLine($"  Note: {note}");
     }
 
     private static JsonDocument ReadFixture(string file, [CallerFilePath] string source = "")
@@ -231,7 +243,9 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
     {
         private readonly World world = context.World;
         private readonly string name = input.GetProperty("name").GetString()!;
-        private readonly long start = root.GetProperty("startGameTime").GetInt64();
+        private readonly long start = (input.TryGetProperty("startGameTime", out var own)
+            ? own
+            : root.GetProperty("startGameTime")).GetInt64();
         private readonly TickRandom levelRandom = new(input.GetProperty("levelSeed").GetInt64());
         private readonly SoundRandom soundRandom = new(root.GetProperty("soundSeed").GetInt64());
 
@@ -255,14 +269,20 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
             {
                 var expected = JsonNode.Parse(frames[tick - 1].GetRawText())!.AsObject();
                 DecodeFrameNbt(expected);
+                if (this.HuntTrace)
+                    ExpandRepeatedSteps(expected);
+
                 this.soundRandom.StepDraws = StepDraws(expected);
                 if (this.WeaponTrace == "crossbow")
                     ExpandChargedStackCounts(expected);
 
                 var actual = await this.TickAsync(tick, StepSoundCursors(expected));
                 this.ApplyFrameExclusions(tick, expected, actual);
+                this.DropUnreadAtRest(expected, actual);
                 this.Report.Compare(tick, "frame", expected, actual);
             }
+
+            this.FinishRiders();
         }
 
         private async Task<JsonObject> TickAsync(int tick, IReadOnlyList<int> soundCursors)
@@ -279,6 +299,7 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
 
             var offsets = new JsonArray(this.levelRandom.Draws.Count);
             var steps = new JsonArray(new JsonObject { ["combatMemories"] = this.ObserveCombatMemories() });
+            this.AddHuntStep(steps[0]!.AsObject(), first: true);
             if (this.TicksNatively)
             {
                 await this.TickNativeEntitiesAsync(offsets, steps, soundCursors);
@@ -312,12 +333,13 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
             actual["born"] = new JsonArray([.. this.world.SnapshotEntities().OfType<Mob>()
                 .Where(this.known.Add)
                 .Select(mob => (JsonNode)mob.EntityId)]);
-            actual["gates"] = new JsonArray([.. this.lead.Gates.Select(ObserveGate)]);
+            actual["gates"] = new JsonArray([.. this.lead.OwnGates.Select(ObserveGate)]);
             AddRandom(actual, this.lead.Random);
             this.AddEvents(actual);
             this.ObserveBlocks(actual);
             this.AddWeaponObservations(actual);
             this.AddItemObservations(actual);
+            this.AddHuntObservations(actual);
             return actual;
         }
 
@@ -349,7 +371,7 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
         private JsonObject ObserveStep(SeededActor actor)
         {
             this.ObservePackets();
-            return new JsonObject
+            var step = new JsonObject
             {
                 ["id"] = actor.Mob.EntityId,
                 ["combatMemories"] = this.ObserveCombatMemories(),
@@ -362,13 +384,15 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
                 ["nextSound"] = this.soundRandom.Peek(),
                 ["broadcastEnd"] = this.broadcasts.Count,
             };
+            this.AddHuntStep(step);
+            return step;
         }
 
         private static JsonObject ObserveStream(SeededActor actor)
         {
             var stream = Cursor(actor.Random);
             var gates = new JsonArray();
-            foreach (var gate in actor.Gates)
+            foreach (var gate in actor.OwnGates)
             {
                 var state = ObserveGate(gate);
                 state.Remove("draws");

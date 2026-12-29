@@ -452,7 +452,7 @@ public sealed partial class LookControl(Mob mob)
             HeadYaw = RotateTowards(HeadYaw, BodyYaw, 10);
         }
 
-        if (mob.Navigator is Navigator { IsNavigating: true })
+        if (mob.SteeredMob.Navigator is Navigator { IsNavigating: true })
             HeadYaw = RotateIfNecessary(HeadYaw, BodyYaw, mob.MaxHeadYawOffset);
         if (mob.LevelsFlyingPitch)
             mob.Pitch = 0;

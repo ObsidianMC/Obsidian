@@ -18,8 +18,10 @@ vanilla's values, as a client move would. The captured `mob_ai_ticks.json` has t
 **Where to start:** have the replay send the mount's captured position as a vehicle move from the rider, through the
 same path a connected client's `ServerboundMoveVehiclePacket` takes, then remove the `SteeredMounts` exclusion.
 
-## Chicken jockey seats
+## When a riding player ticks
 
-Obsidian seats the jockey at the top of the chicken. Vanilla offsets the chicken's passenger attachment 0.1 blocks
-rearward (`EntityTypes.java`) and places the baby zombie's vehicle attachment 0.1875 blocks above its feet
-(`Zombie.java`). Obsidian's riding code uses neither offset, so the jockey sits too far forward and too high.
+Vanilla gives a riding player its ride tick right after its vehicle's (`ServerLevel.tickPassenger`). In Obsidian a riding
+player keeps its own turn in the level's tick (`AbstractLevel.TicksWithVehicle`), before or after its vehicle,
+however it gets on or off meanwhile. It can still miss a tick: the level skips a player that travel is moving or that
+another level is still ticking (`Entity.TryClaimTick`), and one that arrives after the level listed its entities. Mobs do
+follow their vehicle; see [Mob riders](mob-riders.md). No capture covers the player's case.

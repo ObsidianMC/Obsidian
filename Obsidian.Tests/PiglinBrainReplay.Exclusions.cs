@@ -34,6 +34,8 @@ public sealed partial class PiglinBrainReplay
         $"Loose item packets ({GapPage}#loose-item-packets)",
         $"Item removal reason ({GapPage}#item-removal-reason)",
         $"Entity tick order ({GapPage}#entity-tick-order)",
+        $"Passenger packets, one tick early ({GapPage}#passenger-packets)",
+        $"Unseen hoglin ({GapPage}#unseen-hoglin)",
     ];
 
     private sealed record CooldownWindow(string Case, int Player, int First, int Last);
@@ -58,6 +60,9 @@ public sealed partial class PiglinBrainReplay
         new("piglin_golden_spear", 0, 310, 329),
         new("piglin_golden_spear", 0, 356, 375),
         new("piglin_golden_spear", 0, 406, 425),
+        new("piglin_guarded_block_break", 0, 52, 70),
+        new("piglin_guarded_container_kinds", 0, 86, 105),
+        new("piglin_guarded_container_kinds", 0, 110, 121),
     ];
 
     // A wither skeleton that never moves, by its place among the actors, and the scenario's last tick.
@@ -67,7 +72,40 @@ public sealed partial class PiglinBrainReplay
     [
         new("piglin_target_priority", 0, 125),
         new("piglin_baby_hurt_and_nemesis_fear", 2, 195),
+        new("piglin_kill_wither_skeleton", 0, 105),
     ];
+
+    // A hoglin the hunt killed, by its place among the actors, and the tick it's removed in.
+    private sealed record RemovedHoglin(string Case, int Actor, int First);
+
+    private static readonly RemovedHoglin[] RemovedHoglins =
+    [
+        new("piglin_hunt_celebrate", 0, 66),
+        new("piglin_hunt_dance", 0, 94),
+    ];
+
+    // A hoglin that starts out of the capture's player's sight and is then put next to them. The capture sends what
+    // changes about its mobs but doesn't run vanilla's check of who sees them, so the player never hears of this one.
+    // The packets are those Obsidian sends about it, each with its tick.
+    private static class UnseenHoglin
+    {
+        public const string Case = "piglin_baby_ride_lost_mount";
+        public const int Actor = 1;
+        public static readonly string[] Packets =
+        [
+            "115 passengers [2000]",
+            "155 event 3",
+            "155 passengers []",
+        ];
+    }
+
+    // The one tick with two passenger packets for one vehicle: a baby gets off actor 2011 and another takes its seat.
+    // Vanilla's tracker sends only the last.
+    private static class ReseatedStack
+    {
+        public const string Case = "piglin_baby_stack";
+        public const string Packets = "282 2011 [] [2013]";
+    }
 
     private static void DropIdleNavigationSpeed(JsonObject expected, JsonObject actual)
     {
@@ -82,10 +120,14 @@ public sealed partial class PiglinBrainReplay
         actual.Remove("navigationSpeed");
     }
 
-    // The scenario in which the fleeing piglin runs through a player: the first tick they overlap to the last tick.
-    private const string PushCase = "piglin_avoid_zombified_and_zoglin";
-    private const int PushFirst = 132;
-    private const int PushLast = 195;
+    // A scenario in which a piglin runs into the first player: the first tick they overlap to the last tick.
+    private sealed record PushWindow(string Case, int First, int Last);
+
+    private static readonly PushWindow[] PushWindows =
+    [
+        new("piglin_avoid_zombified_and_zoglin", 132, 195),
+        new("piglin_guarded_container_kinds", 80, 121),
+    ];
 
     // Leaves out the pushed player's sideways motion, which keeps the push after the piglin has passed.
     private static void DropPlayerPush(JsonObject row)
@@ -188,6 +230,76 @@ public sealed partial class PiglinBrainReplay
             _ => false,
         };
 
+        // The passenger packets of the tick that's running, one per vehicle, and the riders each vehicle's last one named.
+        private readonly List<(int Vehicle, int[] Riders)> heldRiders = [];
+        private readonly Dictionary<int, int[]> sentRiders = [];
+        private readonly List<string> extraRiders = [];
+
+        // Obsidian tells clients of riders at once. Vanilla's tracker does at the start of the next level tick, once per
+        // vehicle, with the riders it has by then. Each packet is compared in that next tick instead of its own. A second
+        // one for a vehicle in one tick, or one that names the riders the last one did, fails the scenario, except
+        // ReseatedStack's.
+        private void HoldRiders(SetPassengersPacket packet)
+        {
+            if (this.TakeUnseen(packet.EntityId, $"passengers [{string.Join(',', packet.Passengers)}]"))
+                return;
+
+            var earlier = this.heldRiders.FindIndex(held => held.Vehicle == packet.EntityId);
+            var isRepeat = packet.Passengers.SequenceEqual(this.sentRiders.GetValueOrDefault(packet.EntityId, []));
+            if (earlier >= 0 || isRepeat)
+            {
+                var tick = this.world.LevelData.GameTime - this.start;
+                var first = earlier >= 0 ? $" [{string.Join(',', this.heldRiders[earlier].Riders)}]" : "";
+                this.extraRiders.Add($"{tick} {packet.EntityId}{first} [{string.Join(',', packet.Passengers)}]");
+            }
+
+            if (earlier >= 0)
+                this.heldRiders.RemoveAt(earlier);
+
+            this.heldRiders.Add((packet.EntityId, packet.Passengers));
+        }
+
+        private void SendRidersOfLastTick()
+        {
+            foreach (var (vehicle, riders) in this.heldRiders)
+            {
+                this.sentRiders[vehicle] = riders;
+                this.huntPackets.Add(new JsonObject
+                {
+                    ["kind"] = "passengers",
+                    ["vehicle"] = vehicle,
+                    ["passengers"] = new JsonArray([.. riders.Select(id => (JsonNode)id)]),
+                });
+                this.broadcasts.Add("passengers");
+            }
+
+            this.heldRiders.Clear();
+        }
+
+        private void FinishRiders()
+        {
+            string[] extra = this.name == ReseatedStack.Case ? [ReseatedStack.Packets] : [];
+            Assert.Equal(extra, this.extraRiders);
+            Assert.True(
+                this.heldRiders.Count == 0,
+                $"{this.name}: riders changed in the last tick, which nothing compares");
+
+            var unseen = this.name == UnseenHoglin.Case ? UnseenHoglin.Packets : [];
+            Assert.Equal(unseen, this.unseenPackets);
+        }
+
+        // What Obsidian told the player of the hoglin that the capture's player was never told of.
+        private readonly List<string> unseenPackets = [];
+
+        private bool TakeUnseen(int entityId, string packet)
+        {
+            if (this.name != UnseenHoglin.Case || entityId != this.actors[UnseenHoglin.Actor].Mob.EntityId)
+                return false;
+
+            this.unseenPackets.Add($"{this.world.LevelData.GameTime - this.start} {packet}");
+            return true;
+        }
+
         private void FinishPairing() =>
             Assert.True(this.pairing is null, $"{this.name}: the player wasn't told what the reloaded piglin wears");
 
@@ -236,9 +348,16 @@ public sealed partial class PiglinBrainReplay
                 actual["attributes"]!.AsArray().Remove(entry);
         }
 
-        // Vanilla finishes the tick of a piglin that turned, so the discarded one still falls and keeps its path.
+        // Vanilla finishes the tick of a piglin that turned, so the discarded one still falls and keeps its path. A
+        // killed hoglin keeps its path as it's removed too.
         private void DropDiscardedMove(JsonObject expected, JsonObject actual, int tick)
         {
+            foreach (var hoglin in RemovedHoglins)
+            {
+                if (this.name == hoglin.Case && tick >= hoglin.First)
+                    this.DropRemovedPath(expected, actual, hoglin.Actor);
+            }
+
             if (this.name != "piglin_zombification")
                 return;
 
@@ -254,15 +373,21 @@ public sealed partial class PiglinBrainReplay
                     row["actors"]![0]!.AsObject().Remove("motion");
             }
 
-            // The navigator's path and controls are cleared together. The path in the brain's memories is still compared.
-            if (tick < 9 || !this.actors[0].Mob.IsRemoved || actual["actors"]![0]!["navigationPath"] is not null)
+            if (tick >= 9)
+                this.DropRemovedPath(expected, actual, 0);
+        }
+
+        // The navigator's path and controls are cleared together. The path in the brain's memories is still compared.
+        private void DropRemovedPath(JsonObject expected, JsonObject actual, int actor)
+        {
+            if (!this.actors[actor].Mob.IsRemoved || actual["actors"]![actor]!["navigationPath"] is not null)
                 return;
 
             foreach (var row in new[] { expected, actual })
             {
-                var baby = row["actors"]![0]!.AsObject();
-                baby.Remove("navigationPath");
-                baby["control"]!.AsObject().Remove("navigation");
+                var removed = row["actors"]![actor]!.AsObject();
+                removed.Remove("navigationPath");
+                removed["control"]!.AsObject().Remove("navigation");
             }
         }
 
@@ -280,8 +405,11 @@ public sealed partial class PiglinBrainReplay
                 DropIdleNavigationSpeed(vanilla, obsidian);
             }
 
-            if (this.name == PushCase && tick is >= PushFirst and <= PushLast)
+            foreach (var window in PushWindows)
             {
+                if (this.name != window.Case || tick < window.First || tick > window.Last)
+                    continue;
+
                 DropPlayerPush(expected);
                 DropPlayerPush(actual);
             }

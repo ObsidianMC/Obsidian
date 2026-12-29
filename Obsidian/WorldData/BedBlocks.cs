@@ -172,14 +172,18 @@ internal static class BedBlocks
         if (block is null || avoidDanger && IsDangerous(block))
             return null;
 
-        var floor = FloorHeight(level, terrain, cell, block);
-        if (double.IsInfinity(floor) || floor >= 1)
+        var floor = DismountSpots.FloorHeight(
+            terrain,
+            cell,
+            block,
+            (position, state) => ShapeTop(level, position, state));
+        if (!DismountSpots.IsFloor(floor))
             return null;
 
         if (avoidDanger && floor <= 0 && terrain.GetBlock(cell + Vector.Down) is IBlock below && IsDangerous(below))
             return null;
 
-        var spot = new VectorD(cell.X + 0.5, cell.Y + floor, cell.Z + 0.5);
+        var spot = DismountSpots.OnFloor(cell, floor);
         var box = new BoundingBox(
             spot + new VectorD(-PlayerHalfWidth, 0, -PlayerHalfWidth),
             spot + new VectorD(PlayerHalfWidth, PlayerHeight, PlayerHalfWidth));
@@ -194,21 +198,6 @@ internal static class BedBlocks
         return spot;
     }
 
-    // Vanilla's getBlockFloorHeight over non-climbable shapes: the top of the cell's own shape, else the top of a
-    // shape below that reaches into it, else no floor.
-    private static double FloorHeight(ILevel level, MobTerrain terrain, Vector cell, IBlock block)
-    {
-        var own = ShapeTop(level, cell, block);
-        if (own is double top)
-            return top;
-
-        if (terrain.GetBlock(cell + Vector.Down) is not IBlock below)
-            return double.NegativeInfinity;
-
-        var belowTop = ShapeTop(level, cell + Vector.Down, below);
-        return belowTop is double height && height >= 1 ? height - 1 : double.NegativeInfinity;
-    }
-
     // Vanilla's nonClimbableShape's top: none for climbable blocks and open trapdoors, which nobody stands on.
     private static double? ShapeTop(ILevel level, Vector position, IBlock block)
     {
@@ -218,8 +207,7 @@ internal static class BedBlocks
         if (block.BlockClass() == "TrapDoorBlock" && block.GetProperty("open") == "true")
             return null;
 
-        var shapes = BlockCollisionShapes.Get(level, position, block);
-        return shapes.Count == 0 ? null : shapes.Max(shape => shape.Max.Y);
+        return DismountSpots.ShapeTop(level, position, block);
     }
 
     // Vanilla's EntityType.isBlockDangerous for a player: burning blocks, and those that hurt or trap on contact.

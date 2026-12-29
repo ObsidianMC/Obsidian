@@ -901,7 +901,10 @@ public partial class Mob : IMob
         return ChangeTargetAsync(target, reason, revision, Level, timeToLive ?? NeverExpires);
     }
 
-    private bool IsResidentIn(ILevel level) => Alive && !IsRemoved && ReferenceEquals(Level, level)
+    private bool IsResidentIn(ILevel level) => Alive && IsPresentIn(level);
+
+    // Whether the mob is in the level, dying or not.
+    private bool IsPresentIn(ILevel level) => !IsRemoved && ReferenceEquals(Level, level)
         && level is AbstractLevel resident && ReferenceEquals(resident.FindEntity(Uuid), this);
 
     private async ValueTask<bool> ChangeTargetAsync(
@@ -936,6 +939,7 @@ public partial class Mob : IMob
         var changes = targetChanges;
         var remaining = droppedTimeToLive;
         var aiEnabled = AiEnabled;
+        var wasAlive = Alive;
         var forgets = !byPlugin && target is null && reason == TargetReason.Forgotten;
         var cancelled = forgets && ReferenceEquals(previous, askedToForget);
         if (!cancelled)
@@ -948,7 +952,10 @@ public partial class Mob : IMob
             cancelled = targeting.IsCancelled;
         }
 
-        var canCommit = IsResidentIn(level) && (!aiEnabled || AiEnabled);
+        // Vanilla's mobs react to a hit after it killed them (Hoglin.hurtServer), so one that was dying as it chose still
+        // takes its target. One that a handler of the event killed doesn't.
+        var mayBeDying = !byPlugin && !wasAlive;
+        var canCommit = StillIn(level) && (!aiEnabled || AiEnabled);
         if (cancelled)
         {
             // Cancelled, the dropped target comes back, unless something else changed the target meanwhile or it's
@@ -974,10 +981,12 @@ public partial class Mob : IMob
 
         // A deferred clear must not overwrite a reentrant SetTargetAsync or resurrect work after lifecycle cleanup.
         if (expectedRevision is int revision
-            && (targetChanges != revision || expectedLevel is null || !IsResidentIn(expectedLevel)))
+            && (targetChanges != revision || expectedLevel is null || !StillIn(expectedLevel)))
         {
             return false;
         }
+
+        bool StillIn(ILevel resident) => mayBeDying ? IsPresentIn(resident) : IsResidentIn(resident);
 
         // The remembered target goes, by this clear or by any other change such as a plugin's own, so the same target
         // taken up again this tick is a new one to ask about.
@@ -1017,8 +1026,7 @@ public partial class Mob : IMob
                 return player;
 
             return AiEnabled
-                && Passengers.Count > 0
-                && Passengers[0] is Mob rider
+                && Passengers is [Mob rider, ..]
                 && !TagsRegistry.EntityType.NonControllingRider.Entries.Contains(rider.TypeId)
                     ? rider
                     : null;
@@ -1439,7 +1447,15 @@ public partial class Mob : IMob
     private async ValueTask RunTickAsync()
     {
         // Where the mob was as its tick began, vanilla's previous position, which turning the body compares with.
-        var tickStart = Position;
+        // Getting off a mount resets it, so that doesn't count as moving.
+        TickStartPosition = Position;
+
+        // Vanilla's Entity.rideTick: a rider starts from rest, has an ordinary tick, travel included, and then goes back
+        // to its seat.
+        var isRideTick = Vehicle is not null;
+        if (isRideTick)
+            Motion = VectorD.Zero;
+
         TrackKnownSpeed();
         await base.TickAsync();
         if (IsRemoved)
@@ -1504,6 +1520,9 @@ public partial class Mob : IMob
             if (!IsRemoved)
             {
                 SendEquipmentChanges();
+                if (MovesWhenDead)
+                    MoveCorpse();
+
                 await AfterTravelAsync();
             }
 
@@ -1601,19 +1620,15 @@ public partial class Mob : IMob
         var oldPosition = Position;
         var oldMovementFlags = MovementFlags;
 
-        // A passenger is carried: its vehicle moves it to its seat (see PositionPassengers). It gets off a vehicle
-        // that's gone or elsewhere, as players' vehicles don't check their passengers.
+        // It gets off a vehicle that's gone or elsewhere, as players' vehicles don't check their passengers.
         if (Vehicle is Entity vehicle && (!vehicle.IsActive || vehicle.Level != Level))
             LeaveVehicle();
-
-        if (Vehicle is not null)
-            Motion = VectorD.Zero;
 
         var clientMob = this.Vehicle is null ? this as PluginMob : null;
         var clientControlled = clientMob is not null && clientMob.ClientControl.ControlledBy(clientMob.Rider);
         var clientMove = clientControlled ? clientMob!.ClientControl.AcceptedMove : null;
         // Like vanilla's LivingEntity.aiStep, a mob without AI travels only while a player steers it.
-        var travels = Vehicle is null && !clientControlled && (aiEnabled || SteeringPlayer is not null);
+        var travels = !clientControlled && (aiEnabled || SteeringPlayer is not null);
         var position = travels ? Travel() : Position;
         LastPosition = oldPosition;
         bool movementAccepted;
@@ -1654,9 +1669,23 @@ public partial class Mob : IMob
         if (!movementAccepted || IsRemoved)
             return;
 
-        PositionPassengers();
-        TickBodyRotation(tickStart);
-        if (Level is AbstractLevel events) await events.EmitMovementGameEventsAsync(this, oldPosition, oldMovementFlags);
+        // Taking its own seat moves the players that ride it too.
+        var takesSeat = isRideTick && Vehicle is not null;
+        if (!takesSeat)
+            PositionPlayers();
+
+        TickBodyRotation();
+        if (takesSeat)
+        {
+            ReturnToSeat();
+            fallDistance = 0;
+            ResetFallDistance();
+        }
+
+        // Vanilla's Entity.move: what rides something makes no step or swim events of its own.
+        if (Vehicle is null && Level is AbstractLevel events)
+            await events.EmitMovementGameEventsAsync(this, oldPosition, oldMovementFlags);
+
         SynchronizeMovement(oldPosition);
     }
 
@@ -1874,14 +1903,13 @@ public partial class Mob : IMob
     private protected virtual void TickLook() => LookControl.Tick();
 
     // LivingEntity.tick turns the head and body after the move; a mob counts as moving past 0.0005 blocks across.
-    private void TickBodyRotation(VectorD tickStart)
+    private void TickBodyRotation()
     {
         if (!TurnsBody)
             return;
 
-        var x = Position.X - tickStart.X;
-        var z = Position.Z - tickStart.Z;
-        LookControl.TickBody(x * x + z * z > 2.5000003E-7F);
+        var moved = TickMovement;
+        LookControl.TickBody(moved.X * moved.X + moved.Z * moved.Z > 2.5000003E-7F);
     }
 
     /// <summary>
@@ -2326,9 +2354,19 @@ public partial class Mob : IMob
             if (charged && LastAttacker is PlayerBase attacker)
                 attacker.QueueProgress("kill_mob_near_sculk_catalyst", entity: this);
         }
-        CancelGoalsDroppingTarget(goals);
-        CancelGoalsDroppingTarget(TargetGoals);
-        NavigationBackend.Reset();
+
+        // Vanilla's mob keeps its goals, target and path until it's removed. A plugin's move ends here.
+        if (MovesWhenDead)
+        {
+            NavigationBackend.EndRequest();
+        }
+        else
+        {
+            CancelGoalsDroppingTarget(goals);
+            CancelGoalsDroppingTarget(TargetGoals);
+            NavigationBackend.Reset();
+        }
+
         if (Level is AbstractLevel raids) raids.NotifyRaiderKilled(this, source);
         droppingDeathLoot = true;
         try
@@ -2362,6 +2400,39 @@ public partial class Mob : IMob
     /// that overrides this follows it.
     /// </summary>
     private protected virtual bool ShowsFullHitsOnly => false;
+
+    /// <summary>
+    /// Whether the mob falls and slides on while it dies, with its target and path kept, as vanilla's do. The ender
+    /// dragon's own death ticks move it instead (<see cref="EnderDragon.TickDeathAsync"/>).
+    /// </summary>
+    private bool MovesWhenDead => this is not EnderDragon;
+
+    // Vanilla's LivingEntity.aiStep for a dead mob: no input or jump, and then the same travel as a living one's.
+    private void MoveCorpse()
+    {
+        if (Vehicle is not null || !AiEnabled || Level is not AbstractLevel level)
+            return;
+
+        SettleSlowMotion();
+        MoveControl.ClearInput();
+        JumpControl.Cancel();
+
+        var oldPosition = Position;
+        var position = Travel();
+        LastPosition = oldPosition;
+        if (!level.TryMoveEntity(this, oldPosition, position))
+        {
+            Motion = VectorD.Zero;
+            return;
+        }
+
+        Position = position;
+        BoundingBox = Dimension.CreateBBFromPosition(position);
+        PushEntities();
+        PositionPassengers();
+        TickBodyRotation();
+        SynchronizeMovement(oldPosition);
+    }
 
     /// <summary>
     /// Whether hits wear the body armor the mob has on. Vanilla's <c>LivingEntity.hurtArmor</c> does nothing, so armor

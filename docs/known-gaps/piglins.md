@@ -1,9 +1,10 @@
 # Piglins
 
-**Status:** open. The piglin fights, flees, turns, takes items and barters as vanilla's does. Hunting, dancing and riding
-come with PR 13c of the [brain plan](../mob-ai-brains-plan.md).
+**Status:** open. The piglin fights, flees, turns, takes items, barters, hunts, dances and guards its gold and chests as
+vanilla's does, and its babies ride hoglins. [Left to build](#left-to-build) lists what riding still lacks; see also the
+[brain plan](../mob-ai-brains-plan.md).
 
-The ordinary piglin runs on vanilla's brain (`PiglinAi.cs`) instead of goals. `PiglinBrainReplay` replays 33 captured
+The ordinary piglin runs on vanilla's brain (`PiglinAi.cs`) instead of goals. `PiglinBrainReplay` replays 45 captured
 scenarios and compares every recorded field, apart from what [Replay exclusions](#replay-exclusions) lists.
 
 - `piglin_ticks.json`: all 14 match. They cover four spawns, idling, the sword chase, the choice of target, retaliation
@@ -15,16 +16,57 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
 - `piglin_item_ticks.json`: all 14 match. They cover walking to an ingot and giving up on one, the hand-over, barter with
   and without a player in sight, gold worn and stored, nuggets and a full inventory, food, better weapons and armor, a
   baby's ingots, hits while admiring, the pickup switches, death drops and a reload.
+- `piglin_hunt_ticks.json`: all 12 match. They cover who starts and joins a hunt and what blocks one, the kill, the
+  celebration and the dance, a killed wither skeleton, a baby that rides a hoglin, loses its mount or stacks on other
+  babies, and guarded blocks and containers. The capture's chunks are loaded but don't tick blocks, so no piglin there
+  makes a new path when a block breaks near it. The replay sets only that for navigation (`NavigationChunksOnlyLoaded`);
+  whether a mob ticks goes by the normal range check. On a server, piglins near players do make a new path.
 
-## Left for PR 13c
+## Left to build
 
-- **Hunting, dancing and riding.** The piglin doesn't hunt hoglins, dance after a hunt or ride. Its brain has the
-  memories, and the priorities vanilla gives those behaviours are free. After a kill it celebrates without dancing.
-- **Guarded blocks and chests.** Vanilla angers the idle piglins nearby when a player breaks a guarded block, or opens
-  a guarded chest in their sight. Obsidian's piglins only get angry over hits.
+- **Riding.** A baby piglin seeks, boards and leaves baby hoglins and the babies on them as captured. No capture has a baby
+  within reach of a mount while its boarding cooldown runs: the countdown is compared, but not that it keeps the baby
+  from boarding. What every riding mob still lacks, piglins included, is in [Mob riders](mob-riders.md).
 
 ## What else differs from vanilla
 
+- **Guarded blocks and containers without a capture.** Piglins mind every block of the `guarded_by_piglins` tag and
+  every container vanilla names (`PiglinAnger.QueueTheft`). The captures break a gold block and a barrel, and open a
+  chest, trapped chest, barrel, ender chest, shulker box and copper chest. Built from vanilla's code alone: the tag's
+  other blocks, a double chest, opening a chest boat or chest minecart, and breaking one or a hopper minecart by hand.
+- **When guarded anger lands.** Vanilla angers the piglins as the block breaks or the container opens. Obsidian does it
+  the next time the level runs its queue, so for a chest boat or cart it's a tick after the click or the hit. It goes by
+  the player's place and game mode at the theft, and nobody gets angry if the player left the level by then. A save
+  between a break and that turn can keep the broken block without the anger.
+- **What guarded anger reads late.** The piglins asked are those near where the theft happened, and one that considers
+  the thief measures its distance to that place. Where the piglins stand by then, and the player's team and how well
+  they're seen, are read only when the queue runs. With `universal_anger` the nearest player is the one each piglin's
+  last scan found.
+- **Where the player stood at a container.** For a container, the theft is the moment its menu has opened
+  (`BlockMenus.OpenAsync`, `VehicleInventory.OpenGuardedAsync`). A player who moves while the menu is still opening is
+  counted where they stand by then, not where they clicked.
+- **An ender chest gone before it opens.** A plugin's handler of the click can remove the ender chest before the server's
+  handler opens its menu. No menu opens then (`AbstractLevel.IsContainerWindowValid`), but the player still gets the
+  statistic and the piglins' anger. Vanilla asks for the chest's block entity first (`EnderChestBlock.java:79`).
+- **A hunter that leaves mid-hunt.** Piglins skip an ally that left the level (`PiglinAnger.StillWith`). A plugin on
+  another thread can still move one away between that check and the write of its hunting cooldown, which then changes a
+  mob of another level.
+- **Sneaking at a chest boat.** A click on a chest boat waits for the level's queue and then asks whether the player
+  sneaks at that moment (`ChestBoat.InteractAsync`). Vanilla uses what the click said. A player who lets go of sneak
+  right after the click can board the boat instead of opening its chest.
+- **A chest boat's rider.** Vanilla opens the chest, and angers piglins, when a player riding the boat presses the
+  inventory key. Obsidian opens nothing then (`PlayerCommandPacket`).
+- **When clients see a dance.** The dancing flag goes out in the next level tick, as in vanilla. Vanilla sends every
+  other changed flag then too, and Obsidian sends those at once. It goes to every player in range, also one whose client
+  hasn't loaded the piglin's chunk, where vanilla tells the players tracking it. Changed gear has the same gap; see
+  [Equipment and removal packets](equipment-and-removal-packets.md).
+- **A dance across levels.** A piglin that changes level between starting or ending a dance and the next tick sends the
+  changed flag from its new level's queue (`Piglin.ShowDancing`). A client that was told of it in the new level before
+  that shows the old one until that queue runs.
+- **A wither skeleton's gear.** `piglin_kill_wither_skeleton` covers only a piglin's kill of one that holds a plain
+  sword. For a player's kill Obsidian draws for a worn slot even if its chance is zero, and drops gear that a curse
+  should destroy (`WitherSkeleton.OnDeathAsync`). It also leaves out Looting and the random wear of what drops, and
+  the slot isn't emptied (`Mob.dropCustomDeathLoot`). Each species rolls its own gear here, with no shared step to fix.
 - **Crossbow.** For a plain crossbow the charge, the wait, the shot and backing away follow vanilla, and the captures
   cover them. Multishot, firework rockets, Quick Charge and a crossbow in the off hand are built from vanilla's code
   with no capture; the bullets below say where they differ.
@@ -54,7 +96,7 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
   mounted piglin, throwing a rider off its mount, or a target that isn't a player.
 - **A mounted piglin's spear.** Vanilla steers the mount: the charge and the retreat go to the navigation of the mob
   the piglin rides, and its reach counts the mount's width. Obsidian sends them to the piglin's own navigation and
-  measures from the piglin alone, so a mounted piglin doesn't charge. Riding comes with PR 13c.
+  measures from the piglin alone, so a mounted piglin doesn't charge.
 - **What a spear reaches.** Obsidian looks for targets by where their feet are, so it can miss a very large mob whose
   box the spear crosses, and its ray stops at blocks but not at the world border. A stack a plugin took `attack_range`
   from has no spear reach at all, where vanilla's falls back to the mob's own reach. The targets of a tick are found
@@ -183,7 +225,8 @@ still open.
 
 The wither skeleton has no navigation path at spawn or on any tick of `piglin_target_priority` (actor 2010, ticks 1 to
 125) and `piglin_baby_hurt_and_nemesis_fear` (actor 2012, ticks 1 to 195). Vanilla initializes its unused navigation
-speed to 0 and Obsidian initializes it to 1. The replay leaves out only that actor's `spawnState.navigationSpeed` and
+speed to 0 and Obsidian initializes it to 1. The same holds for the skeleton of `piglin_kill_wither_skeleton` on ticks 1
+to 105. The replay leaves out only that actor's `spawnState.navigationSpeed` and
 `navigationSpeed`, when both paths are absent and the two speeds are 0 and 1. This is "Navigation speed" in [Piglin brutes](piglin-brutes.md).
 
 ### Discarded piglin's last move
@@ -195,6 +238,11 @@ adult from tick 5 and of the discarded baby (actor 2010) from tick 9. From tick 
 Obsidian's has no path, it also leaves out the baby's `navigationPath` and `control.navigation.nodes`, `next`,
 `reached`, `done` and `target`. The path in the baby's memories is still compared. This is "The discarded brute's
 last move" in [Piglin brutes](piglin-brutes.md).
+
+A hoglin the hunt killed keeps its path in vanilla too once it's removed. For the hoglin of `piglin_hunt_celebrate` (from
+tick 66) and `piglin_hunt_dance` (from tick 94) the replay leaves out `navigationPath` and `control.navigation`, while it's
+removed and Obsidian's has no path. Before that the dying hoglin's movement, target and path are compared. The path in
+its memories is always compared.
 
 ### Player cooldown tail
 
@@ -215,6 +263,8 @@ and [Hoglins](hoglins.md).
 | `piglin_hoglin_outnumbered_retreat` | 2001 | 34 to 115 |
 | `piglin_crossbow_interruption_and_recovery` | 2001 | 120 to 139 |
 | `piglin_golden_spear` | 2001 | the 20 ticks from each hit: 60, 126, 185, 251, 310, 356 and 406 |
+| `piglin_guarded_block_break` | 2001 | 52 to 70 |
+| `piglin_guarded_container_kinds` | 2001 | 86 to 105 and 110 to 121 |
 
 ### Step sounds
 
@@ -248,7 +298,9 @@ compared, and so is one with a changed base or a modifier.
 Vanilla's server adds a mob's push to a player's motion. Obsidian leaves the player's motion alone. In
 `piglin_avoid_zombified_and_zoglin` the fleeing piglin runs through player 2001 on ticks 132 to 136 and no hit lands
 after that, so the push stays in the recorded motion to the end. The replay leaves out that player's sideways motion on
-ticks 132 to 195. This is "Pushed players" in [Piglin brutes](piglin-brutes.md).
+ticks 132 to 195. In `piglin_guarded_container_kinds` the angry piglin overlaps player 2001 from tick 80, and the
+replay leaves out the same motion on ticks 80 to 121. That includes the sideways knockback of the hits at 86 and 110.
+This is "Pushed players" in [Piglin brutes](piglin-brutes.md).
 
 ### Worn armor marker
 
@@ -271,11 +323,18 @@ replay counts a swing that an action began before the entity's tick one step fur
 (`PiglinBrainReplay.Swing`). So it doesn't show that such a swing can hold off the next one a tick longer, which is
 "A swing after a hit" above.
 
+The capture uses a block below vanilla's packet handler, which is what swings the arm. The replay sends the whole click,
+so its player swings. In `piglin_guarded_container_sight` and `piglin_guarded_container_kinds` it counts the swing of a
+block use as none, until that player's next swing (`PiglinBrainReplay.MarkUseSwing`). So it doesn't show how long that
+swing lasts or that it resets the attack strength. It knows the swing by its game tick, so a second swing in the same
+tick would be left out too.
+
 ### Loose item packets
 
 The capture records when items appear and what each loose item is like after a tick, but not the packets that add an item
 to a client or remove it. The replay of the item scenarios doesn't compare those packets or their place among the sounds
-and events, so a drop sent after its owner's death event passes. Both sides look for new items after the actions and
+and events, so a drop sent after its owner's death event passes. For a broken guarded block it does check that the
+packet that adds the drop has the motion the drop is born with. Both sides look for new items after the actions and
 after each mob's tick, so an item that appears and is gone in between isn't seen.
 
 ### Item removal reason
@@ -286,9 +345,35 @@ item the reason `DISCARDED`, so it compares that an item is gone but not why.
 ### Entity tick order
 
 Vanilla ticks entities in the order they joined the level. Obsidian's level ticks them by entity ID, which differs for an
-entity that joins after one with a higher ID. The replay ticks the entities itself: in the item scenarios in the order
-they joined, whatever their IDs, and in every scenario without the level's check of which chunks tick. So neither the
-level's own order nor that check is compared.
+entity that joins after one with a higher ID. The replay ticks the entities itself, in the item and hunt scenarios in
+the order they joined, whatever their IDs, so the level's own order isn't compared. In the hunt scenarios each tick goes
+through `AbstractLevel.TickWithRidersAsync`, which does check that the mob is where mobs tick; in the others it doesn't.
+
+The comparison shows that the same riders ticked in the same tick. It lists the riders a mount had before its tick, in seat
+order, and keeps those whose tick count rose. So it can't show the real order among riders of one mount, a rider that
+boarded during the mount's tick, or one that ticked twice.
+
+### Passenger packets
+
+Obsidian tells clients who rides whom at once (`Entity.SynchronizePassengers`). Vanilla's tracker does at the start of the
+next level tick, one packet for each vehicle whose riders changed. Travel and plugin unloading count on the packet going
+out with the spawn or before the removal, so Obsidian keeps sending at once. In the hunt scenarios the replay compares each
+packet in the tick after its own.
+
+It fails on a second packet for a vehicle in one tick, and on one that names the riders the last one did. One tick really
+has a second: at tick 282 of `piglin_baby_stack` one baby gets off actor 2011 and another takes its seat. Obsidian sends an
+empty seat and then the new rider, vanilla only the new rider. The replay expects exactly those two and compares the last.
+
+The shift can't check where a passenger packet comes among the spawn, movement and removal packets of its tick.
+
+### Unseen hoglin
+
+In `piglin_baby_ride_lost_mount` the second hoglin (actor 2011) starts far from the player and is put next to them at tick
+60. The capture sends what changes about its mobs but doesn't run vanilla's check of who sees them, so its player is never
+told of this hoglin. Obsidian sends three packets about it to every player in range, and the replay's client receives
+them: its rider at tick 115, and its death event and empty seat at tick 155. The replay takes these out and checks for
+exactly these three and no others. Nothing shows that the packet that adds the hoglin reached that client, so the replay
+can't tell whether the three come after it.
 
 ## What the replay sets up itself
 

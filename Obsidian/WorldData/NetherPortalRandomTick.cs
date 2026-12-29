@@ -66,7 +66,7 @@ internal sealed class NetherPortalRandomTick : IRandomTickBehavior
             return;
 
         if (jockey is not null)
-            piglin.StartRiding(jockey);
+            piglin.TryBoard(jockey);
 
         piglin.PlaySpawnAmbientSound(level);
         piglin.StartPortalCooldown();

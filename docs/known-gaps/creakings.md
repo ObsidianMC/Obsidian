@@ -13,9 +13,9 @@ they wear a gaze disguise (a carved pumpkin); with no such player left, looking 
 navigation and controls don't tick and nothing knocks it back.
 
 `CreakingBrainReplay` replays 19 whole-creaking captures (`creaking_ticks.json`) and matches every field of every tick
-except what its five named exclusions leave out: step sounds ([mob step sounds](mob-step-sounds.md)), sounds beyond
-vanilla's hearing range ([camels](camels.md)), a dead creaking's movement, path, target and, once removed, memories
-([camels](camels.md), "A dying horse stops its AI step"), and the two below. These parts are still Obsidian's own, or
+except what its four named exclusions leave out: step sounds ([mob step sounds](mob-step-sounds.md)), sounds beyond
+vanilla's hearing range ([camels](camels.md)), a removed creaking's memories and path, which vanilla clears and keeps
+and Obsidian keeps and clears, and the first one below. These parts are still Obsidian's own, or
 not covered by those captures:
 
 - **A player's motion after the first hit isn't compared.** A vanilla mob pushes a player it touches, which Obsidian's

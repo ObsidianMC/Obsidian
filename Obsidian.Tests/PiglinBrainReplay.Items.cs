@@ -19,6 +19,7 @@ using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.Registries;
+using Obsidian.Tests.Fakes;
 using Obsidian.WorldData;
 using Xunit;
 using Xunit.Sdk;
@@ -85,6 +86,7 @@ public sealed partial class PiglinBrainReplay
         private readonly World world;
         private readonly string sequence;
         private readonly long worldSeed;
+        private JsonArray frameDraws = [];
         private ulong low;
         private ulong high;
         private int taken;
@@ -102,6 +104,17 @@ public sealed partial class PiglinBrainReplay
             this.Install();
         }
 
+        /// <summary>
+        /// The level's other declared sequences. <see cref="TakeDraws"/> reads them along with this one, since putting one
+        /// sequence back replaces them all.
+        /// </summary>
+        public IReadOnlyList<BarterStream> SharesLevelWith { get; set; } = [];
+
+        public string Sequence => this.sequence;
+
+        /// <summary>The values <see cref="TakeDraws"/> last found drawn from this sequence.</summary>
+        public JsonArray FrameDraws => this.frameDraws.DeepClone().AsArray();
+
         public JsonArray State => new(unchecked((long)this.low), unchecked((long)this.high));
 
         public JsonObject Declaration => new()
@@ -113,6 +126,16 @@ public sealed partial class PiglinBrainReplay
 
         /// <summary>The values drawn from the sequence since the last call.</summary>
         public JsonArray TakeDraws()
+        {
+            this.Follow();
+            foreach (var other in this.SharesLevelWith)
+                other.Follow();
+
+            this.Install();
+            return this.FrameDraws;
+        }
+
+        private void Follow()
         {
             var next = BlockLoot.SequencesFor(this.world).Get(this.sequence).NextLong();
             var draws = new JsonArray();
@@ -126,14 +149,15 @@ public sealed partial class PiglinBrainReplay
             }
 
             this.taken += draws.Count;
-            this.Install();
-            return draws;
+            this.frameDraws = draws;
         }
 
         private void Install()
         {
             var sequences = new RandomSequences(this.worldSeed);
-            sequences.Get(this.sequence).ConsumeCount(this.taken);
+            foreach (var stream in this.SharesLevelWith.Prepend(this))
+                sequences.Get(stream.sequence).ConsumeCount(stream.taken);
+
             BlockLoot.UseSequences(this.world, sequences);
         }
 
@@ -171,6 +195,7 @@ public sealed partial class PiglinBrainReplay
                 declared.GetProperty("sequence").GetString()!,
                 input.GetProperty("barterSeed").GetInt64());
             this.Report.Compare(0, "barterSequence", ReadNode(input, "barterSequence"), this.barter.Declaration);
+            this.PrepareHuntReplay();
         }
 
         // Vanilla reports an item once more in the frame that removed it.
@@ -180,9 +205,10 @@ public sealed partial class PiglinBrainReplay
             this.itemPackets = [];
             this.carriedAfterActions = null;
             this.tickFailure = null;
+            this.StartHuntFrame();
         }
 
-        private async Task ApplyItemActionAsync(int tick, string? kind, JsonElement action)
+        private async Task ApplyItemActionAsync(int tick, string? kind, JsonElement action, JsonArray results)
         {
             switch (kind)
             {
@@ -200,7 +226,8 @@ public sealed partial class PiglinBrainReplay
                     await this.LooseItem(action).RemoveAsync();
                     break;
                 default:
-                    throw new InvalidDataException($"Unknown piglin replay action '{kind}' at tick {tick}");
+                    await this.ApplyHuntActionAsync(tick, kind, action, results);
+                    break;
             }
         }
 
@@ -239,8 +266,11 @@ public sealed partial class PiglinBrainReplay
             this.FindItemBirths(declared ? "declared" : "action", source: null);
         }
 
-        private void FinishItemActions(bool acted) =>
+        private void FinishItemActions(bool acted)
+        {
             this.carriedAfterActions = acted ? this.ObserveCarried() : null;
+            this.huntAfterActions = acted && this.HuntTrace ? this.ObserveHuntMobs() : null;
+        }
 
         private void FindItemBirths(string phase, Mob? source)
         {
@@ -266,7 +296,22 @@ public sealed partial class PiglinBrainReplay
                 birth["phase"] = phase;
                 birth["source"] = source?.EntityId;
                 this.itemBirths.Add(birth);
+
+                if (this.HuntTrace && phase == "action")
+                    this.CheckAddedMotion(item);
             }
+        }
+
+        // The client is told of a block's drop with the motion it's born with, which the capture has.
+        private void CheckAddedMotion(ItemEntity item)
+        {
+            var packets = Assert.IsType<TestClient>(this.Player.Client).SentPackets;
+            var bundled = packets.OfType<BundledPacket>().SelectMany(bundle => bundle.Packets);
+            var added = packets.Concat(bundled)
+                .OfType<AddEntityPacket>()
+                .Single(packet => packet.EntityId == item.EntityId);
+
+            Assert.Equal(new Velocity(item.Motion.X, item.Motion.Y, item.Motion.Z), added.Velocity);
         }
 
         // Places are never given back, so a reloaded piglin joins behind everything already in the level.

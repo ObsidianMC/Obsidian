@@ -151,19 +151,26 @@ public abstract partial class AbstractLevel
 
     internal void PopBlockResource(Vector position, ItemStack stack)
     {
+        ItemEntity item;
+        bool added;
         lock (this.Fluids.TickLock)
         {
             // Vanilla's Block.popResource: three draws from the level's random place the item (Mth.nextDouble between
-            // -0.25 and 0.25, added to the centre as vanilla adds it). The item's own motion comes from its own random,
-            // as in 26.3 an item entity's constructor draws it there, not from the level's.
+            // -0.25 and 0.25, added to the centre as vanilla adds it). Its turn and motion come from its own random.
             var random = this.GrowthRandom;
             var x = position.X + 0.5 + (random.NextDouble() * 0.5 + -0.25);
             var y = position.Y + 0.5 + (random.NextDouble() * 0.5 + -0.25) - ItemEntityWidth / 2;
             var z = position.Z + 0.5 + (random.NextDouble() * 0.5 + -0.25);
-            var own = Globals.Random;
-            var motion = new VectorD(own.NextDouble() * 0.2 - 0.1, 0.2, own.NextDouble() * 0.2 - 0.1);
-            this.SpawnItem(new VectorD(x, y, z), stack, motion);
+            var detached = new ItemStack(stack, stack.Count);
+            item = ItemEntity.CreateDropAt(this, new VectorD(x, y, z), detached);
+
+            // Unloading takes a region out under this lock, so the item can't join one that is already gone.
+            added = this.TryAddEntity(item, hostOwned: true);
         }
+
+        // Outside the lock: who sees the item is read from each player, whose type may be a plugin's.
+        if (added)
+            item.BroadcastDrop();
     }
 
     // Only called by the serial tick queue: no inherited async context may bypass the simulation gate.

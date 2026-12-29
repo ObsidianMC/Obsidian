@@ -114,7 +114,7 @@ public sealed partial class PiglinBrainReplay
                     });
                     break;
                 default:
-                    await this.ApplyItemActionAsync(tick, kind, action);
+                    await this.ApplyItemActionAsync(tick, kind, action, results);
                     break;
             }
         }

@@ -450,7 +450,8 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
 
     internal void RecomputePath()
     {
-        if (mob is null)
+        // A corpse keeps its path and never searches again (see EndRequest).
+        if (mob is not { Alive: true })
             return;
 
         var level = mob.Level;
@@ -531,6 +532,26 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     {
         ClearRequest();
         mob?.MoveControl.Stop();
+    }
+
+    /// <summary>
+    /// Ends the request of a mob that died and leaves its path to be read, as vanilla's corpse keeps it: a plugin's
+    /// move completes as cancelled, no search still running changes the path, and no block change starts one.
+    /// </summary>
+    internal void EndRequest()
+    {
+        lock (completionGate)
+        {
+            requestVersion++;
+            requested = false;
+            delayedRecompute = false;
+
+            // The rest of the mob's tick still ticks the navigator, which must not follow its target to a new path.
+            followEntity = false;
+            CancelMoveLocked();
+        }
+
+        CompleteTick();
     }
 
     /// <summary>

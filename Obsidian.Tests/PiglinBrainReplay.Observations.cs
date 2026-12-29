@@ -143,11 +143,20 @@ public sealed partial class PiglinBrainReplay
             actionSwings.AddOrUpdate(entity, new StrongBox<long>(entity.SwingStart));
     }
 
+    // The start of each player's last swing that using a block began, which the capture's own use leaves out.
+    private static readonly ConditionalWeakTable<Living, StrongBox<long>> useSwings = [];
+
+    private static void MarkUseSwing(Living player) =>
+        useSwings.AddOrUpdate(player, new StrongBox<long>(player.SwingStart));
+
     // Obsidian keeps when a swing began. Vanilla counts it on in each of the entity's ticks (LivingEntity.baseTick), so
     // one that began before the tick is a step further than one that began in it.
     private static (bool Swinging, float Animation) Swing(Living entity)
     {
         if (entity.SwingStart < 0)
+            return (false, 0);
+
+        if (useSwings.TryGetValue(entity, out var use) && use.Value == entity.SwingStart)
             return (false, 0);
 
         var length = entity.SwingDurationTicks;
@@ -577,8 +586,9 @@ public sealed partial class PiglinBrainReplay
             row["control"] = new JsonObject(ControlFields.Select(name =>
                 new KeyValuePair<string, JsonNode?>(name, motion[name]?.DeepClone())));
             row["brain"] = ObserveBrain(actor.Mob);
+            this.AddHuntActorState(row, actor.Mob);
             AddRandom(row, actor.Random);
-            row["gates"] = new JsonArray([.. actor.Gates.Select(ObserveGate)]);
+            row["gates"] = new JsonArray([.. actor.OwnGates.Select(ObserveGate)]);
             return row;
         }
 

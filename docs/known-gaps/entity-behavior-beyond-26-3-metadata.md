@@ -33,6 +33,12 @@
   a lethal hit has already queued the mob's metadata, which is only read as the packet is written
   (`SetEntityDataPacket`). If the death is through by then, a client gets the dying pose before the death sound, the
   drops and event 3.
+- **A reaction to a deadly hit.** Vanilla's hoglin reacts to a hit after the hit is through, its death and loot
+  included (`Hoglin.hurtServer`). Obsidian runs every mob's reaction before it dies (`Mob.OnHurtAsync`). So a
+  `MobTargetEvent` handler sees a hoglin that the hit killed at zero health, before its dying pose and its loot, and can
+  move it before it drops anything.
+- **A corpse without AI.** Vanilla skips only the travel of a dead mob without AI, and still settles its slow motion and
+  pushes it and the mobs that touch it (`LivingEntity.aiStep`). Obsidian skips all three (`Mob.MoveCorpse`).
 - **A sitting wolf in fire.** In vanilla, fire damage makes a wolf that was told to sit stand up, even if Fire Resistance
   then refuses the damage. In Obsidian Fire Resistance refuses it first (`Mob.ApplyDamageAsync`), so a tamed wolf with
   the effect stays sitting in the fire.

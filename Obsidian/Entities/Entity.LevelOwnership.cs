@@ -39,7 +39,9 @@ public partial class Entity
     /// </para>
     /// <para>
     /// Like vanilla's entity tick list, one that arrives before the new level's entity phase begins is ticked in it,
-    /// and one that arrives after, in the next.
+    /// and one that arrives after, in the next. The exception, also vanilla's: a rider that may tick, which isn't a
+    /// player, can tick right after what it rides, even if it was spawned or arrived since the phase began
+    /// (<c>ServerLevel.tickPassenger</c> asks such a passenger only whether the tick list holds it by then).
     /// </para>
     /// </remarks>
     /// <returns>Whether the level may tick it now.</returns>

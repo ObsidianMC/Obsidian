@@ -19,6 +19,9 @@ internal interface IBlockMenu
     /// <summary>The <c>minecraft:custom</c> statistic opening it awards, if any.</summary>
     string? Statistic(IBlock block) => null;
 
+    /// <summary>Whether piglins that see a player open it get angry, as at vanilla's chests, barrels and shulker boxes.</summary>
+    bool GuardedByPiglins => false;
+
     /// <summary>
     /// The menu's container for <paramref name="player"/>, or null when it doesn't open. A block entity's own
     /// inventory replaces it afterwards (see <see cref="BlockMenus.OpenAsync"/>).
@@ -32,10 +35,15 @@ internal static partial class UseBehaviors
     /// A block that opens a menu when used, whatever the player holds: vanilla's container and workstation
     /// <c>useWithoutItem</c>.
     /// </summary>
-    private class MenuUse(string? statistic, Func<IPlayer, Vector, BaseContainer>? create = null)
+    private class MenuUse(
+        string? statistic,
+        Func<IPlayer, Vector, BaseContainer>? create = null,
+        bool guardedByPiglins = false)
         : IBlockUseBehavior, IBlockMenu
     {
         public virtual bool OpensForSpectators => true;
+
+        public bool GuardedByPiglins => guardedByPiglins;
 
         public async ValueTask<UseResult> UseWithoutItemAsync(BlockUse use)
         {
@@ -58,7 +66,7 @@ internal static partial class UseBehaviors
     /// Vanilla's <c>ChestBlock</c>, for chests, trapped chests and copper chests: a chest next to its other half
     /// opens both as one.
     /// </summary>
-    private sealed class ChestMenuUse() : MenuUse(statistic: null)
+    private sealed class ChestMenuUse() : MenuUse(statistic: null, guardedByPiglins: true)
     {
         public override string? Statistic(IBlock block) =>
             block.Is(BlockIds.TrappedChest) ? "minecraft:trigger_trapped_chest" : "minecraft:open_chest";
@@ -85,7 +93,7 @@ internal static partial class UseBehaviors
     /// Vanilla's <c>EnderChestBlock</c>: the player's own ender inventory, which stays with them from chest to
     /// chest. A block that conducts redstone above it keeps it shut, and spectators don't open it.
     /// </summary>
-    private sealed class EnderChestMenuUse() : MenuUse("minecraft:open_enderchest")
+    private sealed class EnderChestMenuUse() : MenuUse("minecraft:open_enderchest", guardedByPiglins: true)
     {
         public override bool OpensForSpectators => false;
 
@@ -114,7 +122,7 @@ internal static partial class UseBehaviors
     /// Vanilla's <c>ShulkerBoxBlock</c>: a closed box opens only with room for its lid the way it faces (see
     /// <see cref="ShulkerLids.CanOpen"/>); a box that can't still counts as used.
     /// </summary>
-    private sealed class ShulkerBoxMenuUse() : MenuUse("minecraft:open_shulker_box")
+    private sealed class ShulkerBoxMenuUse() : MenuUse("minecraft:open_shulker_box", guardedByPiglins: true)
     {
         public override ValueTask<BaseContainer?> CreateAsync(IPlayer player, AbstractLevel level, IBlock block,
             Vector position)
@@ -192,8 +200,14 @@ internal static class BlockMenus
         await player.OpenInventoryAsync(container);
 
         // Like vanilla, a spectator's look inside counts for nothing.
-        if (player.GameMode != GameMode.Spectator && menu.Statistic(block) is string statistic)
+        if (player.GameMode == GameMode.Spectator)
+            return;
+
+        if (menu.Statistic(block) is string statistic)
             player.Statistics.Increment(statistic);
+
+        if (menu.GuardedByPiglins)
+            PiglinAnger.QueueTheft(level, player, mustSee: true);
     }
 
     internal static Container NewChest(Vector position) => new()

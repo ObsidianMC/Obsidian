@@ -39,11 +39,8 @@ public abstract class AbstractMinecartContainer : AbstractMinecart, IVehicleCont
     int IVehicleContainer.RedstoneSignal => this.Contents.RedstoneSignal();
 
     // Vanilla's interactWithContainerVehicle: using it opens it, sneaking or not.
-    public override async ValueTask<bool> InteractAsync(PlayerBase player, InteractionHand hand)
-    {
-        await this.Contents.OpenAsync(player, this);
-        return true;
-    }
+    public override ValueTask<bool> InteractAsync(PlayerBase player, InteractionHand hand) =>
+        this.Contents.OpenAsync(player, this);
 
     // Vanilla's AbstractMinecartContainer.applyNaturalSlowdown: 0.98, plus a thousandth for each step of the
     // comparator signal it would give short of full (unless its loot is still to come), less in water.
@@ -60,6 +57,12 @@ public abstract class AbstractMinecartContainer : AbstractMinecart, IVehicleCont
     }
 
     private protected override async ValueTask AfterMoveAsync() => await this.Contents.TickAsync(this);
+
+    private protected override async ValueTask DestroyAsync(IEntity? attacker, VehicleDamage source)
+    {
+        await base.DestroyAsync(attacker, source);
+        VehicleInventory.AngerPiglinsAtBreaker(this, attacker, source);
+    }
 
     private protected override ValueTask OnDiscardedAsync() => this.Contents.DropAsync(this);
 

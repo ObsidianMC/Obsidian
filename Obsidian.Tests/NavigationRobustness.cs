@@ -142,6 +142,9 @@ public sealed class NavigationRobustness
         await using var context = TestServerFactory.CreateServer($"navigation-errors-{Guid.NewGuid():N}");
         var world = context.World;
         PrepareGround(world);
+
+        // Mobs are only told of a block change in a chunk that ticks blocks.
+        using var simulation = world.AddChunkTicket(0, 0);
         var failing = new ThrowingPathMob
         {
             Level = world,

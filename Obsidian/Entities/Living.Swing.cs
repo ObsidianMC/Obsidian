@@ -16,7 +16,9 @@ public partial class Living
     /// <summary>The length in ticks of the last swing.</summary>
     internal int SwingDurationTicks => this.swingDuration;
 
-    /// <summary>The level time the last swing started at, or -1 before the first.</summary>
+    /// <summary>
+    /// The level time the last swing started at, or -1 before the first.
+    /// </summary>
     internal long SwingStart => this.swingStart;
 
     /// <summary>
