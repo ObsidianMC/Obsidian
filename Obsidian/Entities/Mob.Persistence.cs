@@ -258,7 +258,6 @@ public partial class Mob
     {
         writer.WriteBool("IsBaby", zombie.IsBaby);
         writer.WriteBool("CanBreakDoors", zombie.CanBreakDoors);
-        writer.WriteFloat("ObsidianReinforcementChance", zombie.ReinforcementChance);
 
         if (zombie is Husk husk)
         {
@@ -638,8 +637,15 @@ public partial class Mob
     {
         zombie.IsBaby = ReadFlag(tag, "IsBaby");
         zombie.CanBreakDoors = ReadFlag(tag, "CanBreakDoors");
-        if (tag.TryGetNumber<float>("ObsidianReinforcementChance", out var chance))
+        // LivingEntity.readAdditionalSaveData loads the canonical attribute. The old field only fills its absence.
+        if (tag.TryGetNumber<float>("ObsidianReinforcementChance", out var chance)
+            && (!tag.TryGetTag<NbtList>("attributes", out var attributes)
+                || !attributes.OfType<NbtCompound>().Any(entry =>
+                    entry.TryGetTagValue<string>("id", out var id)
+                    && id is Zombie.ReinforcementsAttribute or "minecraft:generic.spawn_reinforcements")))
+        {
             zombie.ReinforcementChance = chance;
+        }
 
         if (zombie is Husk husk)
         {

@@ -33,7 +33,8 @@ internal abstract class VanillaSensor(string id) : BrainSensor(VanillaSensorType
 
     /// <summary>
     /// Vanilla's <c>Sensor.isEntityTargetable</c>: a living, non-spectating entity other than the mob, within the
-    /// targeting range the level's last scan left (scaled by how visible it is, unless it's the brain's attack target) and in its line of sight.
+    /// targeting range the level's last scan left (scaled by how visible it is, unless it's the brain's attack
+    /// target) and in its line of sight.
     /// </summary>
     protected static bool IsTargetable(Mob mob, ILiving entity)
     {

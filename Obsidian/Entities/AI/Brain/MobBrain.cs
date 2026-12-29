@@ -31,8 +31,8 @@ internal sealed partial class MobBrain : IMobBrain
     private readonly Queue<Func<ValueTask>> deferred = new();
 
     // Vanilla's TreeMap of priorities, each a HashMap of activities to their behaviours in insertion order.
-    private readonly SortedDictionary<int, List<(BrainActivity Activity, List<BrainBehavior> Behaviors)>> byPriority =
-        [];
+    private readonly SortedDictionary<int, PriorityActivities> byPriority = [];
+    private long nextActivityInsertion;
 
     private readonly Dictionary<BrainActivity, IReadOnlyList<(MemoryKey Key, MemoryState State)>> requirements = [];
     private readonly Dictionary<BrainActivity, IReadOnlyList<MemoryKey>> exitErased = [];
@@ -89,7 +89,7 @@ internal sealed partial class MobBrain : IMobBrain
     {
         foreach (var (priority, activities) in this.byPriority)
         {
-            foreach (var (activity, behaviors) in activities)
+            foreach (var (activity, behaviors, _) in activities.Entries)
             {
                 for (var index = 0; index < behaviors.Count; index++)
                 {
@@ -215,7 +215,7 @@ internal sealed partial class MobBrain : IMobBrain
         this.running.Clear();
         foreach (var activities in this.byPriority.Values)
         {
-            foreach (var (_, behaviors) in activities)
+            foreach (var (_, behaviors, _) in activities.Entries)
             {
                 foreach (var behavior in behaviors)
                 {
@@ -277,16 +277,16 @@ internal sealed partial class MobBrain : IMobBrain
 
         foreach (var activities in this.byPriority.Values)
         {
-            foreach (var (_, behaviors) in activities)
+            foreach (var (_, behaviors, _) in activities.Entries)
             {
                 behaviors.RemoveAll(behavior => behavior is PluginBehavior plugin && plugin.Owner.Context == context);
             }
 
-            activities.RemoveAll(entry => entry.Behaviors.Count == 0);
+            activities.Entries.RemoveAll(entry => entry.Behaviors.Count == 0);
         }
 
         var emptyPriorities = this.byPriority
-            .Where(entry => entry.Value.Count == 0)
+            .Where(entry => entry.Value.Entries.Count == 0)
             .Select(entry => entry.Key)
             .ToList();
         foreach (var priority in emptyPriorities)
@@ -336,7 +336,7 @@ internal sealed partial class MobBrain : IMobBrain
     {
         foreach (var activities in this.byPriority.Values)
         {
-            foreach (var (activity, behaviors) in activities)
+            foreach (var (activity, behaviors, _) in activities.Entries)
             {
                 if (!this.active.Contains(activity))
                     continue;
@@ -415,18 +415,25 @@ internal sealed partial class MobBrain : IMobBrain
     {
         if (!this.byPriority.TryGetValue(priority, out var activities))
         {
-            activities = [];
+            activities = new();
             this.byPriority.Add(priority, activities);
         }
 
-        var index = activities.FindIndex(entry => entry.Activity == activity);
+        var entries = activities.Entries;
+        var needsSort = entries.Count > activities.Capacity * 3 / 4;
+        if (needsSort)
+            activities.Capacity *= 2;
+
+        var index = entries.FindIndex(entry => entry.Activity == activity);
         if (index < 0)
         {
-            activities.Add((activity, []));
-            SortLikeJavaHashMap(activities);
-            index = activities.FindIndex(entry => entry.Activity == activity);
+            index = entries.Count;
+            entries.Add((activity, [], this.nextActivityInsertion++));
+            needsSort = true;
         }
-        activities[index].Behaviors.Add(behavior);
+        entries[index].Behaviors.Add(behavior);
+        if (needsSort)
+            SortLikeJavaHashMap(activities);
     }
 
     private void RegisterMemories(IEnumerable<MemoryKey> keys)
@@ -491,7 +498,7 @@ internal sealed partial class MobBrain : IMobBrain
     {
         foreach (var activities in this.byPriority.Values)
         {
-            foreach (var (activity, behaviors) in activities)
+            foreach (var (activity, behaviors, _) in activities.Entries)
             {
                 foreach (var behavior in behaviors)
                 {
@@ -518,7 +525,7 @@ internal sealed partial class MobBrain : IMobBrain
     internal IReadOnlyList<BrainSensor> Sensors => this.sensors;
 
     internal IEnumerable<(int Priority, IEnumerable<BrainActivity> Activities)> ActivityOrder() =>
-        this.byPriority.Select(entry => (entry.Key, entry.Value.Select(slot => slot.Activity)));
+        this.byPriority.Select(entry => (entry.Key, entry.Value.Entries.Select(slot => slot.Activity)));
 
     // A behaviour or a sensor a plugin added, waiting for the brain's next tick.
     private readonly record struct PendingAdd(
@@ -529,26 +536,25 @@ internal sealed partial class MobBrain : IMobBrain
         PluginSensor? Sensor);
 
     // Orders a priority's activities as Java's HashMap iterates them: by bucket ((h ^ h >>> 16) & (capacity - 1)),
-    // then from the newest to the oldest within a bucket, as Brain.addActivity adds them with computeIfAbsent, which
-    // puts a new entry at the head of its bucket (put would append it). The table starts at 16 buckets. An insertion
-    // doubles it first if it's already more than three quarters full, and a resize keeps each bucket's order. A brain
-    // never holds enough activities at one priority to treeify a bucket.
-    private static void SortLikeJavaHashMap(List<(BrainActivity Activity, List<BrainBehavior> Behaviors)> activities)
+    // then newest to oldest within a bucket. Brain.addActivity calls computeIfAbsent, which doubles the table
+    // before looking up the key if it is already over three quarters full, then inserts new keys at the bucket head.
+    // Resizing splits buckets without reordering their entries. Stock graphs are too small to treeify a bucket.
+    private static void SortLikeJavaHashMap(PriorityActivities activities)
     {
-        var capacity = 16;
-        while (activities.Count - 1 > capacity * 3 / 4)
+        var capacity = activities.Capacity;
+        activities.Entries.Sort((left, right) =>
         {
-            capacity *= 2;
-        }
+            var leftBucket = Bucket(left.Activity.JavaHash, capacity);
+            var rightBucket = Bucket(right.Activity.JavaHash, capacity);
+            var order = leftBucket.CompareTo(rightBucket);
+            return order != 0 ? order : right.Insertion.CompareTo(left.Insertion);
+        });
+    }
 
-        var ordered = activities
-            .Select((entry, insertion) => (entry, insertion, bucket: Bucket(entry.Activity.JavaHash, capacity)))
-            .OrderBy(item => item.bucket)
-            .ThenByDescending(item => item.insertion)
-            .Select(item => item.entry)
-            .ToList();
-        activities.Clear();
-        activities.AddRange(ordered);
+    private sealed class PriorityActivities
+    {
+        public int Capacity { get; set; } = 16;
+        public List<(BrainActivity Activity, List<BrainBehavior> Behaviors, long Insertion)> Entries { get; } = [];
     }
 
     private static int Bucket(int hash, int capacity) => (hash ^ (int)((uint)hash >> 16)) & (capacity - 1);

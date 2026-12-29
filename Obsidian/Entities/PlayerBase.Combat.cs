@@ -174,6 +174,22 @@ public partial class PlayerBase
         if (absorbed > 0)
             SyncFoodMetadata();
 
+        // Player.actuallyHurt publishes the damage vibration with the health change, before the hit's effects.
+        if (healthTaken)
+        {
+            if (level is AbstractLevel events)
+                events.EmitGameEvent(MobGameEvent.EntityDamage, Position, this);
+
+            if (!ReferenceEquals(source, this))
+                Wolf.AlertOwnedWolves(this, source);
+
+            AddExhaustion(0.1f);
+            await QueuePacketAsync(new SetHealthPacket(Math.Max(0, Health), FoodLevel, FoodSaturationLevel));
+        }
+
+        if (freshHit)
+            this.QueueDamageEvent(source, directSource, kind, sourcePosition);
+
         // Vanilla's hurtServer knocks back only for a hit that took full damage, not for a stronger one that adds the
         // difference inside the cooldown.
         if (freshHit && kind is CombatDamageKind.Melee or CombatDamageKind.Projectile && !ReferenceEquals(source, this))
@@ -187,17 +203,23 @@ public partial class PlayerBase
 
         this.RecordProgressDamage(source, amount, previousHealth);
 
-        // Like vanilla's hurtServer, only a fresh hit, one past the hurt cooldown, sends the damage event and the hurt
-        // or death sound, even when absorption takes all of it; a stronger hit inside the cooldown sends neither. Both
-        // come before the death, whose drops and entity event 3 follow the death sound.
+        // LivingEntity.hurtServer gates the hurt animation and sound on the fresh hit as well.
         if (freshHit)
         {
-            this.QueueDamageEvent(source, directSource, kind, sourcePosition);
+            if (healthTaken)
+                SendHurtAnimation(level, source);
+
             PlayHurtSounds(level, kind, dying);
         }
 
-        if (healthTaken)
-            await ShowDamageAsync(level, source);
+        // ServerPlayer.die publishes the death vibration and drops only after the death sound.
+        if (dying)
+        {
+            if (level is AbstractLevel events)
+                events.EmitGameEvent(MobGameEvent.EntityDie, Position, this);
+
+            await KillAsync(source, ChatMessage.Simple("You died xd"));
+        }
     }
 
     // Vanilla's hurtServer goes on with a hit a shield took all of as a hit of no damage: a fresh one starts the hurt

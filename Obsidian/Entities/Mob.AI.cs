@@ -2370,6 +2370,10 @@ public partial class Mob : IMob
         if (Silent)
             return;
 
+        // AbstractPiglin.customServerAiStep skips this sound on Peaceful. Hoglin.customServerAiStep still plays it.
+        if (this is Piglin or PiglinBrute && level.LevelData.Difficulty == Difficulty.Peaceful)
+            return;
+
         var packet = new SoundPacket
         {
             SoundLocation = $"minecraft:entity.{SoundName}.converted_to_zombified",
