@@ -671,18 +671,12 @@ public partial class Mob
     private void DropItem(ItemStack item, double height)
     {
         var dropsDisabled = deathStarted != 0 && !Level.LevelData.GetBooleanRule("mob_drops");
-        if (item.Count <= 0 || item.IsAir || dropsDisabled)
+        if (item.Count <= 0 || item.IsAir || dropsDisabled || Level is not AbstractLevel level)
             return;
 
-        var entity = new ItemEntity
-        {
-            Level = Level,
-            EntityId = Server.GetNextEntityId(),
-            Position = Position + new VectorD(0, height, 0),
-            Item = item
-        };
-        if (Level.TryAddEntity(entity))
-            entity.SpawnEntity(new Velocity(0, 0.2f, 0));
+        var drop = ItemEntity.CreateDropAt(level, Position + new VectorD(0, height, 0), item);
+        if (level.TryAddEntity(drop))
+            drop.BroadcastDrop();
     }
 
     public override void SpawnEntity(Velocity? velocity = null, int additionalData = 0)
