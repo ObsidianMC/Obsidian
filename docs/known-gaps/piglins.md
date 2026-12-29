@@ -1,7 +1,7 @@
 # Piglins
 
 **Status:** open. The piglin fights, flees, turns, takes items and barters as vanilla's does. Hunting, dancing and riding
-come with PR 13b of the [brain plan](../mob-ai-brains-plan.md).
+come with PR 13c of the [brain plan](../mob-ai-brains-plan.md).
 
 The ordinary piglin runs on vanilla's brain (`PiglinAi.cs`) instead of goals. `PiglinBrainReplay` replays 33 captured
 scenarios and compares every recorded field, apart from what [Replay exclusions](#replay-exclusions) lists.
@@ -16,7 +16,7 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
   and without a player in sight, gold worn and stored, nuggets and a full inventory, food, better weapons and armor, a
   baby's ingots, hits while admiring, the pickup switches, death drops and a reload.
 
-## Left for PR 13b
+## Left for PR 13c
 
 - **Hunting, dancing and riding.** The piglin doesn't hunt hoglins, dance after a hunt or ride. Its brain has the
   memories, and the priorities vanilla gives those behaviours are free. After a kill it celebrates without dancing.
@@ -54,7 +54,7 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
   mounted piglin, throwing a rider off its mount, or a target that isn't a player.
 - **A mounted piglin's spear.** Vanilla steers the mount: the charge and the retreat go to the navigation of the mob
   the piglin rides, and its reach counts the mount's width. Obsidian sends them to the piglin's own navigation and
-  measures from the piglin alone, so a mounted piglin doesn't charge. Riding comes with PR 13b.
+  measures from the piglin alone, so a mounted piglin doesn't charge. Riding comes with PR 13c.
 - **What a spear reaches.** Obsidian looks for targets by where their feet are, so it can miss a very large mob whose
   box the spear crosses, and its ray stops at blocks but not at the world border. A stack a plugin took `attack_range`
   from has no spear reach at all, where vanilla's falls back to the mob's own reach. The targets of a tick are found
