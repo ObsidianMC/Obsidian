@@ -139,7 +139,7 @@ internal static class PiglinBruteAi
     }
 
     private static bool IsUniversalAnger(Mob hurt, ILiving attacker) =>
-        attacker is IPlayer && hurt.Level.LevelData.GetBooleanRule("universal_anger");
+        attacker is IPlayer && hurt.Level.LevelData.GetBooleanRule("universal_anger", defaultValue: false);
 
     // Vanilla's PiglinAi.broadcastUniversalAnger, for the brutes.
     private static void AngerAtNearestPlayers(IEnumerable<PiglinBrute> brutes)

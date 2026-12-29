@@ -85,6 +85,9 @@ The following boundaries remain:
   [piglin brute](piglin-brutes.md).
 - When a mob has dealt with the last door it remembered, `InteractWithDoorBehavior` erases its `doors_to_close` memory.
   Vanilla empties the set in place, so the memory stays present with nothing in it. No captured route gets that far.
+- A mob opens or closes a door only if the door is still as it saw it (`InteractWithDoorBehavior.TrySetOpenAsync`). The
+  check that the chunk is loaded comes before that write, though, so a chunk that unloads between the two can be loaded
+  again by the write.
 - A path in a brain's memory reads its progress from the navigator (`MoveToTargetBehavior.ToMemory`). Once the navigator
   replaces that path, the memory keeps the progress that was last read, until the move behavior stores the new path.
   Vanilla's path carries its own progress, so the old one still says how far the mob got. Doors are handled before the

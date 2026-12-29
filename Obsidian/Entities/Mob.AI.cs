@@ -2116,6 +2116,11 @@ public partial class Mob : IMob
                 hurtTimeTick = AiTick;
             }
             amount = taken - absorbed;
+
+            // Recorded here, under the lock: of hits that overlap, another may reach the death first.
+            if (amount > 0 && Health - amount <= 0)
+                diedOfFollowUp = recentlyHurt;
+
             return amount;
         }
 
@@ -2181,7 +2186,7 @@ public partial class Mob : IMob
         if (!Alive)
         {
             // The death keeps the hit, through KillAsync, which plugins may override.
-            using (HandOff(hit, HandOffTo.Death, followUp: recentlyHurt))
+            using (HandOff(hit, HandOffTo.Death, followUp: diedOfFollowUp))
                 await KillAsync(source);
         }
 
@@ -2277,6 +2282,9 @@ public partial class Mob : IMob
     // The hurt time of the mob this one was converted from, which counts down from its first tick. It brings no damage
     // cooldown: the new mob can be hit at once.
     private int inheritedHurtTime;
+
+    // Whether the hit that took the mob's health to zero only added to the last one, within the damage cooldown.
+    private volatile bool diedOfFollowUp;
 
     // How long the Nausea lasts that vanilla gives a piglin brute or hoglin as it turns.
     private const int ZombificationNauseaTicks = 200;

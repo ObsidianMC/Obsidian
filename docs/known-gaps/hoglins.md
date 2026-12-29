@@ -17,7 +17,13 @@ to retreat. These parts are missing:
 - **Natural spawning.** Vanilla spawns no hoglin on a nether wart block. Obsidian doesn't check the block below.
 - **Turning into a zoglin.** The zoglin takes over the hoglin's place, motion, name, equipment, hurt time, effects,
   silence, lack of gravity, portal cooldown and team, but not its riders, vehicle or leash, nor its fire, fall distance,
-  entity tags or custom data. In vanilla it takes over all of these.
+  entity tags or custom data. In vanilla it takes over all of these. The effects are copied and the hoglin's
+  immunity checked just before the swap, outside the level's lock, so a change in that instant is missed: an effect a
+  command gives or takes then isn't carried over, and a hoglin made immune then still turns. A plugin that removes the
+  zoglin in that instant can have its removal reach players before the zoglin's spawn does.
+- **A threat that leaves during a herd call.** A hoglin told to retreat drops its target first, which a plugin can
+  handle. If that handler moves the threat to another level, the hoglin has dropped its target for nothing; it then
+  neither flees nor spends the retreat draw.
 - **Entities at the same distance.** The brain's senses list living entities nearest first. At the same distance vanilla
   keeps the order the entities joined their section in. Obsidian lists them by entity ID within a section
   (`NearestLivingEntitiesSensor`), so a hoglin can pick another of two equally near ones.
@@ -47,8 +53,11 @@ a number added to their own damage, worked out from the main hand alone (`Mob.Ge
 - **Player pushes.** Vanilla's server moves a player a mob touches. Obsidian leaves that push to the player's client. In
   `hoglin_baby_follow_attack_and_retreat` the replay leaves out the player's sideways motion on ticks 24 to 44. The
   capture records one motion per tick, which there adds up the push, the knockback of the hit on tick 26 and the motion
-  the player kept, so that knockback isn't compared either: vanilla's is 0.438 along Z, Obsidian's 0.4. The player's
-  vertical motion is compared, and so is all player motion in the other scenarios.
+  the player kept, so that knockback isn't compared either: after the hit vanilla's player moves at 0.438
+  along Z, kept motion included, and Obsidian's at 0.4. The player's vertical motion is compared, and so is all player
+  motion in the other scenarios.
+- **Feeding.** The breeding scenario feeds the hoglins through `Animal.FeedInReachAsync`, not through the player's use
+  of the item, so the replay doesn't cover how that use reaches the hoglin.
 - **Player damage cooldown.** Vanilla counts it from 20 and lets a hit through at 10. Obsidian counts only those first
   10 ticks, so the last 10 aren't compared.
 - **Ordinary piglins.** Obsidian's piglin still runs on goals and spawns with its own draws and gear. The replay leaves
@@ -63,6 +72,7 @@ a number added to their own damage, worked out from the main hand alone (`Mob.Ge
 - **The discarded hoglin's last move.** Vanilla finishes the tick of a hoglin that turned into a zoglin, so the discarded
   hoglin moves once more. No player sees it. Obsidian ends a mob's tick once it has left the level (`Mob.CanGoOnIn`). The
   replay leaves out that hoglin's position and motion while Obsidian's stays where the zoglin was born.
-- **Sound packets.** Vanilla plays a mob's voice at the spot the mob is at. Obsidian sends a mob's sounds from the mob, so
-  they follow it, all but the sound of turning into a zoglin. The replay compares where the mob was with where vanilla's
-  sound was.
+- **Sound packets.** Vanilla plays a mob's voice at the spot the mob is at. Obsidian sends a mob's voice from the mob, so
+  it follows it. It sends by position only the sound of turning into a zoglin and the hurt sound of a fall or a
+  damaging block. For a sound sent from the mob, the replay compares where the mob was as the action or its step began
+  with where vanilla's sound was.

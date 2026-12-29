@@ -100,6 +100,9 @@ public sealed partial class PiglinBruteBrainReplay
                         });
                         this.broadcasts.Add(($"sound:{sound.SoundLocation}", sound.EntityId));
                         break;
+                    case SoundPacket sound when IsUnheardZombification(sound, this.listenerPosition):
+                        this.Report.SoundsOutOfRange++;
+                        break;
                     case SoundPacket sound:
                         // The packet holds eighths of a block.
                         var at = sound.SoundPosition;
@@ -117,6 +120,18 @@ public sealed partial class PiglinBruteBrainReplay
                         break;
                 }
             }
+        }
+
+        // The sound of zombifying is sent by position. The sound range exclusion covers it as it does a mob's others.
+        private static bool IsUnheardZombification(SoundPacket sound, VectorD listener)
+        {
+            if (!sound.SoundLocation.EndsWith(".converted_to_zombified", System.StringComparison.Ordinal))
+                return false;
+
+            var at = sound.SoundPosition;
+            var from = new VectorD(at.X / 8.0, at.Y / 8.0, at.Z / 8.0);
+            var range = sound.Volume > 1 ? 16.0 * sound.Volume : 16.0;
+            return (listener - from).MagnitudeSquared() >= range * range;
         }
 
         private void CheckSuccessorSpawn(ZombifiedPiglin successor)

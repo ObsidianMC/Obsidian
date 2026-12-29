@@ -59,8 +59,12 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         get => (float)Speed;
         set
         {
-            Speed = value;
-            speedSettled = true;
+            // With the gate ApplyMove holds, so a first path doesn't put its default over a speed set beside it.
+            lock (completionGate)
+            {
+                Speed = value;
+                speedSettled = true;
+            }
         }
     }
 
