@@ -38,9 +38,14 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
   the next time the level runs its queue, so for a chest boat or cart it's a tick after the click or the hit. It goes by
   the player's place and game mode at the theft, and nobody gets angry if the player left the level by then. A save
   between a break and that turn can keep the broken block without the anger.
-- **What guarded anger reads late.** The piglins asked are those near where the theft happened, and each measures its
-  distance to that place. Where the piglins stand by then, the player's team and how well they're seen, and with
-  `universal_anger` the nearest player, are read only when the queue runs.
+- **What guarded anger reads late.** The piglins asked are those near where the theft happened, and one that considers
+  the thief measures its distance to that place. Where the piglins stand by then, and the player's team and how well
+  they're seen, are read only when the queue runs. With `universal_anger` the nearest player is the one each piglin's
+  last scan found.
+- **A chest boat or cart that changes level as it opens.** `VehicleInventory.OpenGuardedAsync` notes the vehicle's level
+  and place before the menu opens, for the vibration and the anger. A plugin on another thread that moves the vehicle
+  and the player to another level in that instant gets the menu there, and both effects in the level they left, where
+  the anger then finds no thief.
 - **An ender chest gone before it opens.** A plugin's handler of the click can remove the ender chest before the server's
   handler opens its menu. No menu opens then (`AbstractLevel.IsContainerWindowValid`), but the player still gets the
   statistic and the piglins' anger. Vanilla asks for the chest's block entity first (`EnderChestBlock.java:79`).
@@ -56,8 +61,9 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
   other changed flag then too, and Obsidian sends those at once. It goes to every player in range, also one whose client
   hasn't loaded the piglin's chunk, where vanilla tells the players tracking it. Changed gear has the same gap; see
   [Equipment and removal packets](equipment-and-removal-packets.md).
-- **A dance across levels.** A piglin that changes level between starting or ending a dance and the next tick never sends
-  the changed flag (`Piglin.ShowDancing`). A client that was told of it in the new level before that keeps the old one.
+- **A dance across levels.** A piglin that changes level between starting or ending a dance and the next tick sends the
+  changed flag from its new level's queue (`Piglin.ShowDancing`). A client that was told of it in the new level before
+  that shows the old one until that queue runs.
 - **A wither skeleton's gear.** `piglin_kill_wither_skeleton` covers only a piglin's kill of one that holds a plain
   sword. For a player's kill Obsidian draws for a worn slot even if its chance is zero, and drops gear that a curse
   should destroy (`WitherSkeleton.OnDeathAsync`). It also leaves out Looting and the random wear of what drops, and

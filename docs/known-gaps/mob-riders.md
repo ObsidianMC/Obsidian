@@ -14,8 +14,8 @@ and for passengers in saves [Saved passenger trees and leads](saved-passenger-tr
 - **Range and despawning.** Vanilla checks every entity for despawning before it leaves riders to their vehicle
   (`ServerLevel.java:436-453`). Obsidian's mobs do it in their own tick, so a rider of a mob that doesn't tick is never
   checked. A rider just outside the ticking range neither ticks nor goes back to its seat by itself, even if its mount
-  moves on. Only a moving boat or minecart still seats it. Those tick wherever their chunk is loaded, also where vanilla
-  would stop them.
+  moves on. Only a boat, a minecart or a corpse that still moves seats it. Boats and minecarts tick wherever their chunk
+  is loaded, also where vanilla would stop them.
 - **A rider that changed mounts.** If a rider moved to another mount during its vehicle's tick, vanilla takes it off that
   one (`ServerLevel.java:847-849`). Obsidian skips it, so it stays on. When what a rider sat on is gone from the level,
   `AbstractLevel.TicksWithVehicle` calls `LeaveVehicle`, which takes it off whatever it rides by then, also a new mount.

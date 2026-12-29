@@ -84,11 +84,12 @@ internal static class PiglinAnger
     public static void QueueTheft(AbstractLevel level, IPlayer thief, bool mustSee)
     {
         var place = thief.Position;
+        var reach = TheftReach(thief, place);
         var attackable = MayBeAttacked(level, thief);
         level.EnqueueEntityAction(() =>
         {
             if (thief.Level == level)
-                WitnessTheft(level, thief, place, mustSee, attackable);
+                WitnessTheft(level, thief, place, reach, mustSee, attackable);
 
             return ValueTask.CompletedTask;
         });
@@ -98,11 +99,11 @@ internal static class PiglinAnger
         AbstractLevel level,
         IPlayer thief,
         VectorD place,
+        BoundingBox reach,
         bool mustSee,
         bool attackable)
     {
         // A sphere around the whole box, narrowed to the piglins whose own boxes meet it.
-        var reach = TheftReach(thief, place);
         var center = (reach.Min + reach.Max) / 2;
         var radius = (float)(reach.Max - reach.Min).Magnitude;
         var piglins = level.GetEntitiesInRange(center, radius)

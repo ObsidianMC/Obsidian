@@ -247,7 +247,7 @@ public partial class Entity
         if (this.Level is not AbstractLevel level || vehicle.Level != level)
             return;
 
-        // A plugin may override the dimension and the box, so neither is touched under the lock.
+        // A plugin may override the dimension and the box, so neither member is called under the lock.
         var spot = DismountSpots.Find(level, this, vehicle);
         var box = this.Dimension.CreateBBFromPosition(spot);
         using (TransferLockOf(level).Enter())
@@ -266,11 +266,13 @@ public partial class Entity
             if (!level.TryMoveEntity(this, seat, spot))
                 return;
 
+            // The box goes with the position, into the entity's own storage: a later teleport's box must not be
+            // overwritten by this one.
             this.Position = spot;
             this.TickStartPosition = spot;
+            this.boundingBox = box;
         }
 
-        this.BoundingBox = box;
         this.PositionPassengers();
 
         // Clients still show it off its seat by as much as it last moved. One on another mount follows that.
