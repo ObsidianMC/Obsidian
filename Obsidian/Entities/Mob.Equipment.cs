@@ -501,7 +501,8 @@ public partial class Mob
 
     /// <summary>
     /// Vanilla's <c>LivingEntity.detectEquipmentUpdates</c>: sends the slots that changed since the mob's last tick, and
-    /// all of its gear in its first. Two hands that swapped are sent as the swap's entity event instead.
+    /// all of its gear in its first. Two hands that swapped are sent as two slots, not as vanilla's entity event 55: a
+    /// player who starts to see the mob gets its gear directly, and a swap arriving after that would undo it.
     /// </summary>
     private void SendEquipmentChanges()
     {
@@ -535,44 +536,12 @@ public partial class Mob
         if (changes is null)
             return;
 
-        if (TakeHandSwap(changes))
-            SendEntityEvent(HandSwapEvent);
-
-        if (changes.Count == 0)
-            return;
-
         foreach (var change in changes)
             sentEquipment[change.Slot] = sentEquipment[change.Slot] with { Copy = change.Item };
 
         var packet = new SetEquipmentPacket { EntityId = EntityId, Equipment = changes };
         PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, packet, EntityId);
     }
-
-    // The entity event that makes clients swap what the entity holds.
-    private const byte HandSwapEvent = 55;
-
-    // Takes both hands out of the changes when each now holds what the other was last sent with.
-    private bool TakeHandSwap(List<Equipment> changes)
-    {
-        var mainHand = changes.Find(change => change.Slot == EquipmentSlot.MainHand);
-        var offHand = changes.Find(change => change.Slot == EquipmentSlot.OffHand);
-        if (mainHand is null || offHand is null)
-            return false;
-
-        var swapped = MatchesSent(LastSent(EquipmentSlot.OffHand), mainHand.Item)
-            && MatchesSent(LastSent(EquipmentSlot.MainHand), offHand.Item);
-        if (!swapped)
-            return false;
-
-        sentEquipment[EquipmentSlot.MainHand] = sentEquipment[EquipmentSlot.MainHand] with { Copy = mainHand.Item };
-        sentEquipment[EquipmentSlot.OffHand] = sentEquipment[EquipmentSlot.OffHand] with { Copy = offHand.Item };
-        changes.Remove(mainHand);
-        changes.Remove(offHand);
-        return true;
-    }
-
-    private ItemStack LastSent(EquipmentSlot slot) =>
-        sentEquipment.TryGetValue(slot, out var sent) ? sent.Copy ?? ItemStack.Air : ItemStack.Air;
 
     // Vanilla's ItemStack.matches, which unlike SameItem compares the counts and the removed components too.
     private static bool MatchesSent(ItemStack sent, ItemStack current)
