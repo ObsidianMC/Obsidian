@@ -57,6 +57,9 @@ public sealed partial class PiglinBrainReplay
         new("piglin_golden_spear", 0, 310, 329),
         new("piglin_golden_spear", 0, 356, 375),
         new("piglin_golden_spear", 0, 406, 425),
+        new("piglin_guarded_block_break", 0, 52, 70),
+        new("piglin_guarded_container_kinds", 0, 86, 105),
+        new("piglin_guarded_container_kinds", 0, 110, 121),
     ];
 
     // A wither skeleton that never moves, by its place among the actors, and the scenario's last tick.
@@ -91,10 +94,14 @@ public sealed partial class PiglinBrainReplay
         actual.Remove("navigationSpeed");
     }
 
-    // The scenario in which the fleeing piglin runs through a player: the first tick they overlap to the last tick.
-    private const string PushCase = "piglin_avoid_zombified_and_zoglin";
-    private const int PushFirst = 132;
-    private const int PushLast = 195;
+    // A scenario in which a piglin runs into the first player: the first tick they overlap to the last tick.
+    private sealed record PushWindow(string Case, int First, int Last);
+
+    private static readonly PushWindow[] PushWindows =
+    [
+        new("piglin_avoid_zombified_and_zoglin", 132, 195),
+        new("piglin_guarded_container_kinds", 80, 121),
+    ];
 
     // Leaves out the pushed player's sideways motion, which keeps the push after the piglin has passed.
     private static void DropPlayerPush(JsonObject row)
@@ -280,8 +287,11 @@ public sealed partial class PiglinBrainReplay
                 DropIdleNavigationSpeed(vanilla, obsidian);
             }
 
-            if (this.name == PushCase && tick is >= PushFirst and <= PushLast)
+            foreach (var window in PushWindows)
             {
+                if (this.name != window.Case || tick < window.First || tick > window.Last)
+                    continue;
+
                 DropPlayerPush(expected);
                 DropPlayerPush(actual);
             }

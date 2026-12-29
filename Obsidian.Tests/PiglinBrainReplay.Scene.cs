@@ -423,7 +423,11 @@ public sealed partial class PiglinBrainReplay
                 {
                     var chunk = this.world.GetLoadedChunk(x >> 4, z >> 4)!;
                     for (var y = from.Y; y <= to.Y; y++)
-                        chunk.SetBlock(new Vector(x, y, z), block);
+                    {
+                        var position = new Vector(x, y, z);
+                        chunk.SetBlock(position, block);
+                        this.world.UpdateBlockEntity(chunk, position, block);
+                    }
                 }
             }
         }
