@@ -1440,7 +1440,10 @@ public partial class Mob : IMob
 
         TickLeash();
         if (!UsesAi)
+        {
+            SendEquipmentChanges();
             return;
+        }
 
         InitializeAi();
         if (!aiHooksRun)
@@ -1492,7 +1495,11 @@ public partial class Mob : IMob
             // Vanilla's aiStep still runs for a dead mob that isn't removed yet, and with it the species' steps after
             // it, such as an animal's love countdown.
             if (!IsRemoved)
+            {
+                SendEquipmentChanges();
                 await AfterTravelAsync();
+            }
+
             return;
         }
 
@@ -1500,6 +1507,7 @@ public partial class Mob : IMob
             UnmodeledData.TryGetBool("ObsidianTestDisplay", out var display) && display)
         {
             Motion = VectorD.Zero;
+            SendEquipmentChanges();
             return;
         }
         OnTickStarted();
@@ -1516,6 +1524,7 @@ public partial class Mob : IMob
         if (!Alive || IsRemoved)
             return;
 
+        SendEquipmentChanges();
         await PickupEquipmentAsync();
         SettleSlowMotion();
 

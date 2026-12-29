@@ -240,9 +240,6 @@ public partial class Mob
                 equipment[used.Slot] = ammoLeft;
         }
 
-        if (initialized)
-            SynchronizeEquipment();
-
         return true;
     }
 
@@ -273,9 +270,6 @@ public partial class Mob
     {
         if (changed)
             PlayEquipSound(slot, item);
-
-        if (initialized)
-            SynchronizeEquipment();
     }
 
     private sealed record ShearedEquipment(EquipmentSlot Slot, ItemStack Item, string Sound, VectorD DropPosition);
@@ -320,9 +314,6 @@ public partial class Mob
 
             if (!Silent)
                 QueueEquipmentSound(removal.Sound, level.NextSoundSeed());
-
-            if (initialized)
-                SynchronizeEquipment();
         }
         else
         {
@@ -503,13 +494,97 @@ public partial class Mob
         };
     }
 
+    // Each slot as the mob's own ticks last sent it, vanilla's lastEquipmentItems, with the stack that was read then.
+    private readonly Dictionary<EquipmentSlot, SentEquipment> sentEquipment = [];
+
+    private readonly record struct SentEquipment(EquipmentRead Source, ItemStack Copy);
+
+    /// <summary>
+    /// Vanilla's <c>LivingEntity.detectEquipmentUpdates</c>: sends the slots that changed since the mob's last tick, and
+    /// all of its gear in its first. Two hands that swapped are sent as the swap's entity event instead.
+    /// </summary>
+    private void SendEquipmentChanges()
+    {
+        List<Equipment>? changes = null;
+        foreach (var (slot, _) in SavedEquipmentSlots)
+        {
+            var current = new EquipmentRead(slot, GetEquipment(slot));
+            var sent = sentEquipment.TryGetValue(slot, out var last)
+                ? last
+                : new SentEquipment(default, ItemStack.Air);
+            if (ReferenceEquals(sent.Source.Item, current.Item) && sent.Source.Version == current.Version)
+                continue;
+
+            if (MatchesSent(sent.Copy, current.Item))
+            {
+                sentEquipment[slot] = sent with { Source = current };
+                continue;
+            }
+
+            changes ??= [];
+            changes.Add(new Equipment { Slot = slot, Item = CopyOf(current.Item) });
+            sentEquipment[slot] = sent with { Source = current };
+        }
+
+        if (changes is null)
+            return;
+
+        if (TakeHandSwap(changes))
+            SendEntityEvent(HandSwapEvent);
+
+        if (changes.Count == 0)
+            return;
+
+        foreach (var change in changes)
+            sentEquipment[change.Slot] = sentEquipment[change.Slot] with { Copy = change.Item };
+
+        var packet = new SetEquipmentPacket { EntityId = EntityId, Equipment = changes };
+        PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, packet, EntityId);
+    }
+
+    // The entity event that makes clients swap what the entity holds.
+    private const byte HandSwapEvent = 55;
+
+    // Takes both hands out of the changes when each now holds what the other was last sent with.
+    private bool TakeHandSwap(List<Equipment> changes)
+    {
+        var mainHand = changes.Find(change => change.Slot == EquipmentSlot.MainHand);
+        var offHand = changes.Find(change => change.Slot == EquipmentSlot.OffHand);
+        if (mainHand is null || offHand is null)
+            return false;
+
+        var swapped = MatchesSent(LastSent(EquipmentSlot.OffHand), mainHand.Item)
+            && MatchesSent(LastSent(EquipmentSlot.MainHand), offHand.Item);
+        if (!swapped)
+            return false;
+
+        sentEquipment[EquipmentSlot.MainHand] = sentEquipment[EquipmentSlot.MainHand] with { Copy = mainHand.Item };
+        sentEquipment[EquipmentSlot.OffHand] = sentEquipment[EquipmentSlot.OffHand] with { Copy = offHand.Item };
+        changes.Remove(mainHand);
+        changes.Remove(offHand);
+        return true;
+    }
+
+    private ItemStack LastSent(EquipmentSlot slot) =>
+        sentEquipment.TryGetValue(slot, out var sent) ? sent.Copy ?? ItemStack.Air : ItemStack.Air;
+
+    // Vanilla's ItemStack.matches, which unlike SameItem compares the counts too.
+    private static bool MatchesSent(ItemStack sent, ItemStack current)
+    {
+        var bothEmpty = IsEmpty(sent) && IsEmpty(current);
+        return bothEmpty || sent.Count == current.Count && SameItem(sent, current);
+    }
+
+    private static bool IsEmpty(ItemStack item) => item.IsAir || item.Count <= 0;
+
+    private static ItemStack CopyOf(ItemStack item) => IsEmpty(item) ? ItemStack.Air : new ItemStack(item, item.Count);
+
+    // What a client that starts to see the mob is told, vanilla's ServerEntity.sendPairingData.
     private void SynchronizeEquipment()
     {
         var snapshot = EquipmentPacket();
         if (snapshot.Equipment.Count > 0)
-        {
             PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, snapshot, EntityId);
-        }
     }
 
     internal ValueTask SendEquipmentToAsync(Player player)
@@ -533,10 +608,10 @@ public partial class Mob
     internal bool DamageEquipment(EquipmentSlot slot, int amount)
     {
         var item = GetEquipment(slot);
-        var previous = item.Damage;
         var broke = CombatItems.HurtItem(item, amount, slot is not EquipmentSlot.MainHand and not EquipmentSlot.OffHand);
-        if (broke && item.Count == 0) SetEquipment(slot, ItemStack.Air);
-        else if (item.Damage != previous) SynchronizeEquipment();
+        if (broke && item.Count == 0)
+            SetEquipment(slot, ItemStack.Air);
+
         return broke;
     }
 
