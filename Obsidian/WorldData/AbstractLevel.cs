@@ -1295,7 +1295,8 @@ public abstract partial class AbstractLevel : ILevel
 
     /// <summary>
     /// Whether <paramref name="entity"/> has no turn of its own in the level's tick because it rides something that's
-    /// still in the level, whose tick it follows. One that rides something gone from the level gets off.
+    /// still in the level, whose tick it follows. One that rides something gone from the level gets off. A riding player
+    /// keeps its own turn, so it ticks exactly once however it gets on or off meanwhile.
     /// </summary>
     internal bool TicksWithVehicle(IEntity entity)
     {
@@ -1308,20 +1309,27 @@ public abstract partial class AbstractLevel : ILevel
             return false;
         }
 
-        // Vanilla ticks a player from its connection too, so one whose mount stands where no mobs tick isn't held up.
-        return entity is not IPlayer || this.IsInTickingRange(rider.RootVehicle);
+        return entity is not IPlayer;
     }
 
     /// <summary>
     /// Ticks <paramref name="entity"/> and then everything that rides it by then, each followed by its own riders, as
     /// vanilla's level does. So one that boards an entity later in the tick's order ticks again with it. Riders of an
-    /// entity that doesn't tick don't tick either.
+    /// entity that doesn't tick don't tick either. Players that ride it have their own turn, and their riders with them.
     /// </summary>
     internal ValueTask TickWithRidersAsync(Entity entity) => this.TickWithRidersAsync(entity, timings: null);
 
-    private async ValueTask TickWithRidersAsync(IEntity entity, TickTimings? timings)
+    private async ValueTask TickWithRidersAsync(IEntity entity, TickTimings? timings, bool isRideTick = false)
     {
-        if (!await this.TickEntityAsync(entity, timings) || entity is not Entity vehicle)
+        var hasTicked = await this.TickEntityAsync(entity, timings);
+        if (entity is not Entity vehicle)
+            return;
+
+        // Vanilla's rideTick ends in the seat. One that couldn't tick isn't left behind either.
+        if (isRideTick)
+            vehicle.ReturnToSeat();
+
+        if (!hasTicked)
             return;
 
         foreach (var rider in vehicle.Passengers)
@@ -1331,11 +1339,11 @@ public abstract partial class AbstractLevel : ILevel
                 return;
 
             // One that got off, or changed mounts, since its vehicle ticked has its turn elsewhere.
-            if (!ReferenceEquals(rider.Vehicle, vehicle))
+            if (!ReferenceEquals(rider.Vehicle, vehicle) || rider is IPlayer)
                 continue;
 
             if (this.Holds(rider))
-                await this.TickWithRidersAsync(rider, timings);
+                await this.TickWithRidersAsync(rider, timings, isRideTick: true);
             else if (rider.Level == this)
                 rider.LeaveVehicle();
         }

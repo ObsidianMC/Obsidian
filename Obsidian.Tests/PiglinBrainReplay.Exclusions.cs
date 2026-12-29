@@ -34,6 +34,8 @@ public sealed partial class PiglinBrainReplay
         $"Loose item packets ({GapPage}#loose-item-packets)",
         $"Item removal reason ({GapPage}#item-removal-reason)",
         $"Entity tick order ({GapPage}#entity-tick-order)",
+        $"Passenger packets, one tick early ({GapPage}#passenger-packets)",
+        $"Unseen hoglin ({GapPage}#unseen-hoglin)",
     ];
 
     private sealed record CooldownWindow(string Case, int Player, int First, int Last);
@@ -81,6 +83,21 @@ public sealed partial class PiglinBrainReplay
         new("piglin_hunt_celebrate", 0, 66),
         new("piglin_hunt_dance", 0, 94),
     ];
+
+    // A hoglin that starts out of the capture's player's sight and is then put next to them. The capture sends what
+    // changes about its mobs but doesn't run vanilla's check of who sees them, so the player never hears of this one.
+    // The packets are those Obsidian sends about it, each with its tick.
+    private static class UnseenHoglin
+    {
+        public const string Case = "piglin_baby_ride_lost_mount";
+        public const int Actor = 1;
+        public static readonly string[] Packets =
+        [
+            "115 passengers [2000]",
+            "155 event 3",
+            "155 passengers []",
+        ];
+    }
 
     private static void DropIdleNavigationSpeed(JsonObject expected, JsonObject actual)
     {
@@ -204,6 +221,62 @@ public sealed partial class PiglinBrainReplay
             BundledPacket bundle => bundle.Packets.Any(inner => Adds(inner, entityId)),
             _ => false,
         };
+
+        // The passenger packets of the tick that's running, one per vehicle, and the riders each vehicle's last one named.
+        private readonly List<(int Vehicle, int[] Riders)> heldRiders = [];
+        private readonly Dictionary<int, int[]> sentRiders = [];
+
+        // Obsidian tells clients of riders at once. Vanilla's tracker does at the start of the next level tick, once per
+        // vehicle, with the riders it has by then. Each packet is compared in that next tick instead of its own.
+        private void HoldRiders(SetPassengersPacket packet)
+        {
+            if (this.TakeUnseen(packet.EntityId, $"passengers [{string.Join(',', packet.Passengers)}]"))
+                return;
+            this.heldRiders.RemoveAll(held => held.Vehicle == packet.EntityId);
+            this.heldRiders.Add((packet.EntityId, packet.Passengers));
+        }
+
+        private void SendRidersOfLastTick()
+        {
+            foreach (var (vehicle, riders) in this.heldRiders)
+            {
+                if (riders.SequenceEqual(this.sentRiders.GetValueOrDefault(vehicle, [])))
+                    continue;
+
+                this.sentRiders[vehicle] = riders;
+                this.huntPackets.Add(new JsonObject
+                {
+                    ["kind"] = "passengers",
+                    ["vehicle"] = vehicle,
+                    ["passengers"] = new JsonArray([.. riders.Select(id => (JsonNode)id)]),
+                });
+                this.broadcasts.Add("passengers");
+            }
+
+            this.heldRiders.Clear();
+        }
+
+        private void FinishRiders()
+        {
+            Assert.True(
+                this.heldRiders.Count == 0,
+                $"{this.name}: riders changed in the last tick, which nothing compares");
+
+            var unseen = this.name == UnseenHoglin.Case ? UnseenHoglin.Packets : [];
+            Assert.Equal(unseen, this.unseenPackets);
+        }
+
+        // What Obsidian told the player of the hoglin that the capture's player was never told of.
+        private readonly List<string> unseenPackets = [];
+
+        private bool TakeUnseen(int entityId, string packet)
+        {
+            if (this.name != UnseenHoglin.Case || entityId != this.actors[UnseenHoglin.Actor].Mob.EntityId)
+                return false;
+
+            this.unseenPackets.Add($"{this.world.LevelData.GameTime - this.start} {packet}");
+            return true;
+        }
 
         private void FinishPairing() =>
             Assert.True(this.pairing is null, $"{this.name}: the player wasn't told what the reloaded piglin wears");

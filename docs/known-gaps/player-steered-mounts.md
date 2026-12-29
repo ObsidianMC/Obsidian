@@ -23,3 +23,9 @@ same path a connected client's `ServerboundMoveVehiclePacket` takes, then remove
 Obsidian seats the jockey at the top of the chicken. Vanilla offsets the chicken's passenger attachment 0.1 blocks
 rearward (`EntityTypes.java`) and places the baby zombie's vehicle attachment 0.1875 blocks above its feet
 (`Zombie.java`). Obsidian's riding code uses neither offset, so the jockey sits too far forward and too high.
+
+## When a riding player ticks
+
+Vanilla gives a riding player its ride tick right after its vehicle's (`ServerLevel.tickPassenger`). In Obsidian a riding
+player keeps its own turn in the level's tick (`AbstractLevel.TicksWithVehicle`), before or after its vehicle, so it ticks
+exactly once however it gets on or off meanwhile. Mobs do follow their vehicle. No capture covers the player's case.

@@ -71,7 +71,9 @@ internal static class PiglinRideBehaviors
 
             if (IsWithin(mob, ride, BoardingDistance))
             {
-                mob.StartRiding(ride);
+                if (ride is Entity mount)
+                    mob.TryBoard(mount);
+
                 return true;
             }
 

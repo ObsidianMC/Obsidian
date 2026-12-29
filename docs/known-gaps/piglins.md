@@ -1,7 +1,8 @@
 # Piglins
 
 **Status:** open. The piglin fights, flees, turns, takes items, barters, hunts, dances and guards its gold and chests as
-vanilla's does. Riding isn't finished yet; see the [brain plan](../mob-ai-brains-plan.md).
+vanilla's does, and its babies ride hoglins. [Left to build](#left-to-build) lists what riding still lacks; see also the
+[brain plan](../mob-ai-brains-plan.md).
 
 The ordinary piglin runs on vanilla's brain (`PiglinAi.cs`) instead of goals. `PiglinBrainReplay` replays 33 captured
 scenarios and compares every recorded field, apart from what [Replay exclusions](#replay-exclusions) lists.
@@ -15,29 +16,27 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
 - `piglin_item_ticks.json`: all 14 match. They cover walking to an ingot and giving up on one, the hand-over, barter with
   and without a player in sight, gold worn and stored, nuggets and a full inventory, food, better weapons and armor, a
   baby's ingots, hits while admiring, the pickup switches, death drops and a reload.
-- `piglin_hunt_ticks.json`: `piglin_hunt_start` and `piglin_hunt_blocked` match, so who starts a hunt, who joins and
-  every cooldown follow vanilla. `piglin_hunt_celebrate`, `piglin_hunt_dance` and `piglin_kill_wither_skeleton` differ
-  from the tick of the kill on, by what [A kill](#left-to-build) lists. The three riding cases match until the baby
-  gets on, and differ from there by what [Riding](#left-to-build) lists. The four guarded cases match. The capture's
-  chunks are loaded but don't tick blocks, so no piglin there makes a new path when a block breaks near it. The replay
-  gives its chunks the same status. On a server, piglins near players do make a new one.
+- `piglin_hunt_ticks.json`: all 12 match. They cover who starts and joins a hunt and what blocks one, the kill, the
+  celebration and the dance, a killed wither skeleton, a baby that rides a hoglin, loses its mount or stacks on other
+  babies, and guarded blocks and containers. The capture's chunks are loaded but don't tick blocks, so no piglin there
+  makes a new path when a block breaks near it. The replay gives its chunks the same status. On a server, piglins near
+  players do make a new one.
 
 ## Left to build
 
-- **A kill.** A dead mob's event 3 goes out before its death sound, and vanilla's after. A drop doesn't get vanilla's
-  turn and sideways push (`Mob.DropItem`), so who picks it up can differ. A hoglin killed by a hit doesn't take its
-  killer as its target in that hit (`Mob.ChangeTargetAsync`), and one that's removed keeps its memories.
-- **Riding.** A baby piglin seeks, boards and leaves baby hoglins and the babies on them (`PiglinRideBehaviors`), but the
-  captures differ from the tick it gets on (`piglin_baby_ride_and_hurt` 44, `piglin_baby_ride_lost_mount` 37,
-  `piglin_baby_stack` 41), so nothing yet proves the look gate's draws, the way off or the boarding cooldown.
-  - A rider's motion is zero after its tick. Vanilla's rider still falls for the tick before its seat takes it back,
-    which leaves a downward motion of 0.0784, and it isn't on the ground.
-  - Getting off leaves the mob in its seat's place. Vanilla puts it on the floor beside an animal, or on top of
-    anything else it rode.
-  - Who rides whom is sent at once, where vanilla's tracker sends it at the start of the next level tick. Travel and
-    plugin unloading count on the packet going out with the spawn or before the removal.
+- **Riding.** A baby piglin seeks, boards and leaves baby hoglins and the babies on them as captured. Still different or
+  unproven:
+  - A rider that already switched mounts during its vehicle's tick is skipped (`AbstractLevel.TickWithRidersAsync`).
+    Vanilla takes it off its new mount (`ServerLevel.tickPassenger`).
   - An adult hoglin seats its rider at the top of its box, and an adult piglin sits with its feet there. Vanilla has
     attachment points of their own for both.
+  - No capture has a baby within reach of a mount while its boarding cooldown runs. The countdown is compared, but not
+    that it keeps the baby from boarding.
+  - Riders of a boat or minecart take their seat as it moves, before their own tick. Vanilla's take it after.
+- **The way off, for other mounts.** `DismountSpots` puts a mob on the floor beside any animal, or else on top of what it
+  rode. Vanilla has rules of their own for horses, happy ghasts, boats and minecarts. A mob whose vehicle is removed, or
+  stands in a portal, stays where it is in vanilla, moved only out of blocks, and Obsidian's steps off as usual. Players
+  stay in the seat's place; see [Camels](camels.md).
 
 ## What else differs from vanilla
 
@@ -322,6 +321,21 @@ Vanilla ticks entities in the order they joined the level. Obsidian's level tick
 entity that joins after one with a higher ID. The replay ticks the entities itself: in the item scenarios in the order
 they joined, whatever their IDs, and in every scenario without the level's check of which chunks tick. So neither the
 level's own order nor that check is compared.
+
+### Passenger packets
+
+Obsidian tells clients who rides whom at once (`Entity.SynchronizePassengers`). Vanilla's tracker does at the start of the
+next level tick, one packet for each vehicle whose riders changed. Travel and plugin unloading count on the packet going
+out with the spawn or before the removal, so Obsidian keeps sending at once. In the hunt scenarios the replay compares the
+last packet of each vehicle in the tick after its own, and leaves out one that names the riders clients already knew of.
+Everything else about the packet is compared.
+
+### Unseen hoglin
+
+In `piglin_baby_ride_lost_mount` the second hoglin (actor 2011) starts far from the player and is put next to them at tick
+60. The capture sends what changes about its mobs but doesn't run vanilla's check of who sees them, so its player is never
+told of this hoglin. Obsidian's player is. The replay takes out the three packets Obsidian sends about it: its rider at
+tick 115, and its death event and empty seat at tick 155. It fails if they are any others.
 
 ## What the replay sets up itself
 

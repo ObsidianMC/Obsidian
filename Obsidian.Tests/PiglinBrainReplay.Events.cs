@@ -104,6 +104,9 @@ public sealed partial class PiglinBrainReplay
                         this.broadcasts.Add($"sound:{sound.SoundLocation}");
                         break;
                     case EntityEventPacket sent:
+                        if (this.TakeUnseen(sent.EntityId, $"event {(int)sent.Event}"))
+                            break;
+
                         this.entityEvents.Add(new JsonArray(sent.EntityId, (int)sent.Event));
                         this.broadcasts.Add($"event:{(int)sent.Event}");
                         break;

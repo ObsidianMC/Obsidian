@@ -355,16 +355,16 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     /// Boards <paramref name="vehicle"/>. A baby that boards a hoglin sits on the topmost of its first riders instead,
     /// up to the second one.
     /// </summary>
-    public override bool StartRiding(IEntity vehicle)
+    internal override bool TryBoard(Entity vehicle, bool ignoreCooldown = false)
     {
         if (!IsBaby || vehicle is not Hoglin hoglin)
-            return base.StartRiding(vehicle);
+            return base.TryBoard(vehicle, ignoreCooldown);
 
         Entity seat = hoglin;
         for (var step = 0; step < MaxRidersBelow && seat.Passengers is [var rider, ..]; step++)
             seat = rider;
 
-        return base.StartRiding(seat);
+        return base.TryBoard(seat, ignoreCooldown);
     }
 
     internal void SetDancing(bool dancing)

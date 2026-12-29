@@ -281,6 +281,8 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
                 this.DropUnreadAtRest(expected, actual);
                 this.Report.Compare(tick, "frame", expected, actual);
             }
+
+            this.FinishRiders();
         }
 
         private async Task<JsonObject> TickAsync(int tick, IReadOnlyList<int> soundCursors)
