@@ -38,9 +38,12 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
   the next time the level runs its queue, so for a chest boat or cart it's a tick after the click or the hit. It goes by
   the player's place and game mode at the theft, and nobody gets angry if the player left the level by then. A save
   between a break and that turn can keep the broken block without the anger.
-- **What guarded anger reads late.** The piglins asked are those near where the theft happened. The player's team and
-  range, and with `universal_anger` the nearest player, are read only when the queue runs. So a thief who teleports far
-  away in between isn't targeted, and in vanilla is.
+- **What guarded anger reads late.** The piglins asked are those near where the theft happened, and each measures its
+  distance to that place. Where the piglins stand by then, the player's team and how well they're seen, and with
+  `universal_anger` the nearest player, are read only when the queue runs.
+- **An ender chest gone before it opens.** A plugin's handler of the click can remove the ender chest before the server's
+  handler opens its menu. No menu opens then (`AbstractLevel.IsContainerWindowValid`), but the player still gets the
+  statistic and the piglins' anger. Vanilla asks for the chest's block entity first (`EnderChestBlock.java:79`).
 - **A hunter that leaves mid-hunt.** Piglins skip an ally that left the level (`PiglinAnger.StillWith`). A plugin on
   another thread can still move one away between that check and the write of its hunting cooldown, which then changes a
   mob of another level.
