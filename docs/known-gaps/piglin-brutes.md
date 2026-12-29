@@ -32,7 +32,8 @@ the choice of target with its melee, two chases through doors, retaliation with 
   (`Mob.ShowsFullHitsOnly`). Whether a death is
   heard is settled just before the hit's health write, so a plugin that writes the brute's health from another thread
   between the two can make a silent death heard, or a heard one silent. A conversion hands
-  over hurt time, effects and the rest above for the brute and the [hoglin](hoglins.md) (`Mob.Zombification`).
+  over hurt time, effects and the rest above for the brute, the [piglin](piglins.md) and the [hoglin](hoglins.md)
+  (`Mob.Zombification`).
 
 ## What the replay leaves out
 

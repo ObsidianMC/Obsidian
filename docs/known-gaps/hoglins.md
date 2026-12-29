@@ -31,9 +31,10 @@ to retreat. These parts are missing:
 `HoglinBrainReplay` compares the hoglin with the ten captured scenarios (`hoglin_ticks.json`). This page lists
 what the replay leaves out.
 
-Vanilla applies a held weapon's attack damage to every mob as its tick begins. In Obsidian the hoglin and the zoglin do
-the same, but each species that counts its weapon does so on its own, and the others hit without it. What they count is
-a number added to their own damage, worked out from the main hand alone (`Mob.GetWeaponDamage`):
+Vanilla applies a held weapon's attack damage to every mob as its tick begins. In Obsidian the hoglin, the zoglin, the
+piglin and the piglin brute do the same, but each species that counts its weapon does so on its own, and the others hit
+without it. What they count is a number added to their own damage, worked out from the main hand alone
+(`Mob.GetWeaponDamage`):
 
 - A modifier that multiplies damage doesn't multiply the mob's own. With an item that adds 100% of the total, a
   hoglin's attack damage stays 6, where vanilla's becomes 12.

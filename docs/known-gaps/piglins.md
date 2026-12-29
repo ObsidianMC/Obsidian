@@ -1,15 +1,19 @@
 # Piglins
 
-**Status:** open.
+**Status:** open. The piglin fights, flees and turns as vanilla's does. Its items, barter, hunting, dancing and riding
+come with PR 13b of the [brain plan](../mob-ai-brains-plan.md).
 
-The ordinary piglin runs on vanilla's brain (`PiglinAi.cs`) instead of goals. `PiglinBrainReplay` replays the captured
-scenarios in `piglin_ticks.json` and `piglin_weapon_ticks.json`. Apart from what [Replay exclusions](#replay-exclusions)
-lists, all fourteen of the first match: the four spawns, idling, the sword chase, the choice of target, retaliation with
-the piglins it tells, universal anger, the two ways of fleeing, the hoglin retreat, the loss and death of a target, and
-the repellent with the door. Of the second, the crossbow's charge and shot and a reload while the piglin readies a
-loaded crossbow match. The others don't yet (see [Scenarios that differ](#scenarios-that-differ)).
+The ordinary piglin runs on vanilla's brain (`PiglinAi.cs`) instead of goals. `PiglinBrainReplay` replays 19 captured
+scenarios and compares every recorded field, apart from what [Replay exclusions](#replay-exclusions) lists.
 
-## What differs from vanilla
+- `piglin_ticks.json`: all 14 match. They cover four spawns, idling, the sword chase, the choice of target, retaliation
+  with the piglins it tells, universal anger, the two ways of fleeing, the hoglin retreat, the loss and death of a
+  target, and the repellent with the door.
+- `piglin_weapon_ticks.json`: four of five match. They cover the crossbow's charge and shot, its interruption and
+  recovery, a reload while the piglin readies a loaded crossbow, and an adult and a baby that zombify. The fifth is
+  under [Scenarios that differ](#scenarios-that-differ).
+
+## Left for PR 13b
 
 - **Hunting, dancing and riding.** The piglin doesn't hunt hoglins, dance after a hunt or ride. Its brain has the
   memories, and the priorities vanilla gives those behaviours are free. After a kill it celebrates without dancing.
@@ -19,16 +23,27 @@ loaded crossbow match. The others don't yet (see [Scenarios that differ](#scenar
   hand, where vanilla's moves it to its main hand once it's done admiring.
 - **Barter.** The loot drops where the piglin stands. Vanilla throws it at a player and draws it from the loot table's
   own random sequence.
+- **Inventory.** The piglin has vanilla's eight slots and drops what is in them as it turns. Nothing puts items there
+  yet, they aren't saved, and it doesn't drop them when it dies.
+
+## What else differs from vanilla
+
 - **Crossbow.** The charge, the wait, the shot and backing away follow vanilla. Multishot, firework rockets and a
   crossbow in the off hand are built from vanilla's code, but no capture covers them.
 - **Arrow hits.** When an arrow's path crosses several entities, Obsidian hits the one it reaches first. Vanilla hits
   the one whose position is nearest to the arrow.
-- **Inventory.** The piglin has vanilla's eight slots and drops what is in them as it turns. Nothing puts items there
-  yet, they aren't saved, and it doesn't drop them when it dies.
+- **Arrow knockback on mobs.** An arrow knocks a player along its flight, as in vanilla. It knocks a mob away from the
+  one who shot it (`Mob.ApplyDamageAsync`), and Punch halves the motion the mob had before it adds its own
+  (`Arrow.ApplyHitEffectsAsync`). Vanilla knocks a mob along the flight too, and Punch keeps all of its motion. No brain
+  replay covers an arrow's hit on a mob, or Punch on a player or a mob.
 - **Golden spear.** One adult in ten that would get a sword spawns with a golden spear, as in vanilla, but fights with
   it as with a sword. Vanilla charges with it.
 - **Death drops.** The piglin rolls each slot's drop chance with its own random. Vanilla's order and enchantment
   bonuses aren't checked by any capture here.
+- **A dead player's items.** An item a player dies with on the cursor or in a crafting grid draws twice from the
+  player's random as it drops, as every other item does. Vanilla draws four times for those.
+- **Armor wear.** Hits wear no mob's armor except the body armor of a horse or a wolf (`Mob.BodyArmorWears`). That
+  follows vanilla's source, but a capture covers it for the piglin only.
 - **Fire.** Vanilla's piglins never path through fire and avoid the blocks beside it more than other mobs do (path
   costs of -1 and 16). Obsidian's keep the default costs, as the [piglin brute](piglin-brutes.md) does.
 - **Fleeing and plugins.** A piglin drops its target as it flees with its herd. A plugin that cancels that target change
@@ -43,11 +58,6 @@ loaded crossbow match. The others don't yet (see [Scenarios that differ](#scenar
 ## Scenarios that differ
 
 - **`piglin_golden_spear`.** It differs from tick 22, where vanilla's piglin starts its approach.
-- **`piglin_crossbow_interruption_and_recovery`.** An arrow knocks a player away from the one who shot it
-  (`PlayerBase.Combat.cs`). Vanilla knocks them along the arrow's flight. Only the player's motion differs, from tick
-  120.
-- **`piglin_zombification`.** A zombified baby is 0.3 by 0.975 instead of 0.49 by 0.98 (`ZombifiedPiglin.cs`,
-  `Zombie.cs`). What it takes over from the piglin matches.
 
 ## Replay exclusions
 
@@ -56,7 +66,7 @@ loaded crossbow match. The others don't yet (see [Scenarios that differ](#scenar
 The wither skeleton has no navigation path at spawn or on any tick of `piglin_target_priority` (actor 2010, ticks 1 to
 125) and `piglin_baby_hurt_and_nemesis_fear` (actor 2012, ticks 1 to 195). Vanilla initializes its unused navigation
 speed to 0 and Obsidian initializes it to 1. The replay leaves out only that actor's `spawnState.navigationSpeed` and
-`navigationSpeed`, when both paths are absent and the two speeds are 0 and 1. This is the same initial speed gap described for the wither skeleton in [Piglin brutes](piglin-brutes.md).
+`navigationSpeed`, when both paths are absent and the two speeds are 0 and 1. This is "Navigation speed" in [Piglin brutes](piglin-brutes.md).
 
 ### Discarded piglin's last move
 
@@ -112,13 +122,6 @@ entries of `spawnNbt.attributes` alone, for the piglin and every actor of every 
 both conditions: vanilla's list has no attribute with that ID, and the entry equals the one a new mob of that type saves,
 base and modifiers included. An attribute vanilla did save is always compared, and so is one with a changed base or a
 modifier.
-
-### Zoglin follow range
-
-Obsidian adds the zoglin's random spawn bonus to the base of its follow range, a float. Vanilla keeps it as a modifier,
-with a double's precision (see [Zoglins](zoglins.md)). In `piglin_avoid_zombified_and_zoglin` the replay leaves out the
-zoglin's (actor 2011) `followRange`, at spawn and on ticks 1 to 195, and its saved `follow_range`, but only when
-Obsidian's value is exactly vanilla's rounded to a float.
 
 ### Player push
 
