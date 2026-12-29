@@ -217,7 +217,8 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         PreparedPath? prepared;
         lock (completionGate)
         {
-            if (cell is not null && targetCell == cell && this.reach == reach
+            // Vanilla's createPath keeps a path to the same block, whatever reach it was searched with.
+            if (cell is not null && targetCell == cell
                 && path is not null && nextNode < path.Nodes.Count)
             {
                 return new PathRequest(path, pathKind, level, cell, from, path);
@@ -265,13 +266,15 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
             return false;
         }
 
-        var reuse = request.Cell is not null && targetCell == request.Cell && this.reach == reach
+        var reuse = request.Cell is not null && targetCell == request.Cell
             && path is not null && nextNode < path.Nodes.Count;
         // Publish the identity and destination together only after the entity request is accepted.
         TargetType = entity is null ? TargetType.Location : TargetType.Entity;
         Target = entity;
         TargetLocation = to;
-        this.reach = reach;
+        if (!reuse)
+            this.reach = reach;
+
         requested = true;
         followEntity = followTarget;
         // Vanilla keeps the stored target when a search fails.
