@@ -499,7 +499,49 @@ public sealed partial class Piglin
         item is null || IsEmpty(item);
 
     private static bool Joins(ItemStack slot, ItemStack item) =>
-        slot.Count < slot.MaxStackSize && SameItem(slot, item);
+        slot.Count < slot.MaxStackSize && HasSameContents(slot, item);
+
+    // Vanilla's ItemStack.isSameItemSameComponents, which compares what the stacks have in effect: one a default was
+    // removed from isn't like one that has it.
+    private static bool HasSameContents(ItemStack slot, ItemStack item)
+    {
+        if (!slot.Holder.Equals(item.Holder))
+            return false;
+
+        if (slot.RemoveComponents.Count == 0 && item.RemoveComponents.Count == 0 && slot.Equals(item))
+            return true;
+
+        return slot.HasSameEffectiveComponents(item, DefaultsFor(slot, item));
+    }
+
+    // The item with its defaults of the components either stack sets or removes: in all others they can't differ.
+    private static ItemStack DefaultsFor(ItemStack slot, ItemStack item)
+    {
+        var plain = new ItemStack(slot.Holder);
+        var components = new NbtCompound("components");
+        foreach (var identifier in ChangedComponents(slot).Union(ChangedComponents(item)))
+        {
+            var value = CombatItems.Component(plain, identifier.Replace("minecraft:", "", StringComparison.Ordinal));
+            if (value.ValueKind != JsonValueKind.Undefined)
+                components.Add(identifier, JsonNbt.ToNbt(identifier, value));
+        }
+
+        if (components.Count == 0)
+            return plain;
+
+        var saved = new NbtCompound
+        {
+            new NbtTag<string>("id", slot.Holder.UnlocalizedName),
+            components
+        };
+        return saved.ItemFromNbt() ?? plain;
+    }
+
+    private static IEnumerable<string> ChangedComponents(ItemStack item) => item.Patch
+        .Select(component => component.Type)
+        .Concat(item.RemoveComponents)
+        .Select(OpaqueDataComponent.GetIdentifier)
+        .Concat((item.UnmodeledComponents ?? []).Select(entry => entry.Key));
 
     private ItemStack?[] SnapshotInventory()
     {
