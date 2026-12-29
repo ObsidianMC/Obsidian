@@ -177,7 +177,13 @@ public partial class PlayerBase
         // Vanilla's hurtServer knocks back only for a hit that took full damage, not for a stronger one that adds the
         // difference inside the cooldown.
         if (freshHit && kind is CombatDamageKind.Melee or CombatDamageKind.Projectile && !ReferenceEquals(source, this))
-            CombatEffects.Knockback(this, Position - source.Position, 0.4f);
+        {
+            // Vanilla's LivingEntity.dealDefaultKnockback: a projectile knocks along its own flight
+            // (Projectile.calculateHorizontalHurtKnockbackDirection), anything else away from where it is.
+            var projectile = kind == CombatDamageKind.Projectile ? directSource as Entity : null;
+            var direction = projectile?.Motion ?? Position - source.Position;
+            CombatEffects.Knockback(this, direction, 0.4f);
+        }
 
         this.RecordProgressDamage(source, amount, previousHealth);
 

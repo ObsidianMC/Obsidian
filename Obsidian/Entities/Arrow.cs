@@ -472,13 +472,40 @@ public partial class Arrow : Entity
             living.Ignite(FireSeconds);
 
         if (KnockbackLevel > 0)
-            CombatEffects.Knockback(living, Motion, KnockbackLevel * 0.6f);
+        {
+            if (living is IPlayer)
+                this.PunchPlayer(living);
+            else
+                CombatEffects.Knockback(living, Motion, KnockbackLevel * 0.6f);
+        }
 
         if (PickupItem?.GetComponent<PotionContentsDataComponent>(DataComponentType.PotionContents) is not null)
             this.ApplyPotionHitEffects(living);
 
         if (Owner is Living attacker)
             await CombatEffects.PostAttackAsync(attacker, living, Type == EntityType.Trident ? Weapon : null);
+    }
+
+    /// <summary>
+    /// The Punch of the arrow's bow, vanilla's <c>AbstractArrow.doKnockback</c>: a push along the arrow's flight on top
+    /// of the knockback every hit deals first, which unlike that one keeps all of the motion the player has.
+    /// </summary>
+    private void PunchPlayer(Living player)
+    {
+        var horizontal = Math.Sqrt(Motion.X * Motion.X + Motion.Z * Motion.Z);
+        var resistance = player.GetAttributeValueDouble("minecraft:knockback_resistance");
+        var strength = KnockbackLevel * 0.6 * Math.Max(0, 1 - resistance);
+        if (horizontal < 0.00001 || strength <= 0)
+            return;
+
+        player.Motion += new VectorD(Motion.X / horizontal * strength, 0.1, Motion.Z / horizontal * strength);
+        var packet = new SetEntityMotionPacket
+        {
+            EntityId = player.EntityId,
+            Velocity = new Velocity(player.Motion.X, player.Motion.Y, player.Motion.Z),
+        };
+
+        PacketBroadcaster.QueuePacketToLevelInRange(player.Level, player.Position, packet);
     }
 
     private async ValueTask BounceOffAsync()
