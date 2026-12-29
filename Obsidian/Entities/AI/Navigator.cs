@@ -380,7 +380,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
 
     // Vanilla's createPath gives no path to a mob below the world or one that can't update its path.
     private bool MayPath() =>
-        mob is not null && mob.Position.Y >= mob.Level.DimensionType.Element.MinY && CanUpdatePath();
+        mob is not null && !(mob.Position.Y < mob.Level.DimensionType.Element.MinY) && CanUpdatePath();
 
     // The search itself, for a caller that has asked MayPath.
     private MobPath? FindCellPath(Vector target, int reach, float? maxPathLength = null)
