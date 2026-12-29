@@ -87,7 +87,8 @@ internal static class SocialBehaviors
             return true;
         });
 
-    private static OneShotBehavior LookAt(Func<ILiving, bool> accepts, float maxDistance) => new(
+    /// <summary><see cref="LookAt(EntityType, float)"/> for those <paramref name="accepts"/> says yes to.</summary>
+    public static OneShotBehavior LookAt(Func<ILiving, bool> accepts, float maxDistance) => new(
         "look_at",
         [(VanillaMemories.LookTarget, MemoryState.Absent), (VanillaMemories.VisibleMobs, MemoryState.Present)],
         context =>

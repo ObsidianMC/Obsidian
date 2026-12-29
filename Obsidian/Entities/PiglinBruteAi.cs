@@ -21,10 +21,6 @@ internal static class PiglinBruteAi
     private const int HomeStrollRange = 5;
     private const int MeleeCooldown = 20;
     private const double ActivitySoundChance = 0.0125;
-    private const int AngerTicks = 600;
-
-    // Vanilla's PiglinAi.maybeRetaliate: an attacker this much further than the target doesn't distract from it.
-    private const double FurtherMargin = 4;
 
     // The chase's speed in vanilla's PiglinBruteAi.initFightActivity.
     private const float FightSpeed = 1.0f;
@@ -84,117 +80,14 @@ internal static class PiglinBruteAi
     }
 
     /// <summary>
-    /// Vanilla's <c>PiglinBruteAi.wasHurtBy</c>: a hit from anything but a piglin angers the brute at
-    /// <paramref name="attacker"/> for 600 ticks, if it may attack it and it isn't much further than its target, and
-    /// tells the brutes near it. With the <c>universal_anger</c> rule on, a player's hit angers each of them at the
-    /// nearest player it sees instead. It only writes memories: the brain picks the target on its next tick.
+    /// Vanilla's <c>PiglinBruteAi.wasHurtBy</c>: a hit from anything but a piglin angers the brute and the adult piglins
+    /// and brutes near it (<see cref="PiglinAnger.Retaliate"/>).
     /// </summary>
-    /// <remarks>Vanilla tells the adult piglins near it too; Obsidian's have no brain that remembers anger.</remarks>
     public static void Retaliate(PiglinBrute brute, ILiving attacker)
     {
-        if (attacker is PiglinBrute or Piglin
-            || !VanillaSensor.IsAttackableIgnoringSight(brute, attacker)
-            || CombatBehaviors.IsMuchFurtherThanTarget(brute, attacker, FurtherMargin))
-        {
-            return;
-        }
-
-        brute.MemoryStore.TryGet(VanillaMemories.NearbyAdultPiglins, out var adults);
-        var allies = (adults ?? []).OfType<PiglinBrute>();
-        if (IsUniversalAnger(brute, attacker))
-        {
-            SetAngerTarget(brute, NearestPlayer(brute) ?? attacker);
-            AngerAtNearestPlayers(allies);
-            return;
-        }
-
-        SetAngerTarget(brute, attacker);
-        AngerAt(allies, attacker);
+        if (attacker is not (PiglinBrute or Piglin))
+            PiglinAnger.Retaliate(brute, attacker);
     }
-
-    /// <summary>
-    /// Vanilla's <c>PiglinAi.wasHurtBy</c>, as far as the brutes near a hit piglin go: a hit from anything but a piglin
-    /// angers each of <paramref name="brutes"/> at <paramref name="attacker"/>, if the piglin and the brute may both
-    /// attack it and the brute isn't angry at someone nearer. An adult piglin doesn't tell them of an attacker much
-    /// further than its own target, and follows the <c>universal_anger</c> rule as <see cref="Retaliate"/> does.
-    /// </summary>
-    public static void AlertFromPiglin(Piglin piglin, ILiving attacker, IEnumerable<PiglinBrute> brutes)
-    {
-        if (attacker is Piglin || !VanillaSensor.IsAttackableIgnoringSight(piglin, attacker))
-            return;
-
-        if (piglin.IsBaby)
-        {
-            AngerAt(brutes, attacker);
-            return;
-        }
-
-        if (CombatBehaviors.IsMuchFurtherThanTarget(piglin, attacker, FurtherMargin))
-            return;
-
-        if (IsUniversalAnger(piglin, attacker))
-            AngerAtNearestPlayers(brutes);
-        else
-            AngerAt(brutes, attacker);
-    }
-
-    private static bool IsUniversalAnger(Mob hurt, ILiving attacker) =>
-        attacker is IPlayer && hurt.Level.LevelData.GetBooleanRule("universal_anger", defaultValue: false);
-
-    // Vanilla's PiglinAi.broadcastUniversalAnger, for the brutes.
-    private static void AngerAtNearestPlayers(IEnumerable<PiglinBrute> brutes)
-    {
-        foreach (var brute in brutes)
-        {
-            if (NearestPlayer(brute) is ILiving player)
-                SetAngerTarget(brute, player);
-        }
-    }
-
-    // Vanilla's PiglinAi.broadcastAngerTarget, for the brutes.
-    private static void AngerAt(IEnumerable<PiglinBrute> brutes, ILiving attacker)
-    {
-        // Vanilla's piglins that can't hunt, as a brute can't, stay out of a fight with a hoglin.
-        if (attacker.Type == EntityType.Hoglin)
-            return;
-
-        foreach (var brute in brutes)
-        {
-            SetAngerTargetIfCloser(brute, attacker);
-        }
-    }
-
-    // Vanilla's PiglinAi.setAngerTargetIfCloserThanCurrent: the nearer of the two, the new one on a tie.
-    private static void SetAngerTargetIfCloser(PiglinBrute brute, ILiving attacker)
-    {
-        var current = AngerTarget(brute);
-        var isCurrentCloser = current is not null
-            && DistanceSquared(brute, current) < DistanceSquared(brute, attacker);
-        if (!isCurrentCloser && !ReferenceEquals(current, attacker))
-            SetAngerTarget(brute, attacker);
-    }
-
-    // Vanilla's PiglinAi.setAngerTarget.
-    private static void SetAngerTarget(PiglinBrute brute, ILiving target)
-    {
-        if (!VanillaSensor.IsAttackableIgnoringSight(brute, target))
-            return;
-
-        brute.MemoryStore.Erase(VanillaMemories.CantReachWalkTargetSince);
-        brute.MemoryStore.Set(VanillaMemories.AngryAt, target.Uuid, AngerTicks);
-    }
-
-    // Whom the brute is angry at, if they're in its level.
-    private static ILiving? AngerTarget(PiglinBrute brute) =>
-        brute.MemoryStore.TryGet(VanillaMemories.AngryAt, out var uuid)
-            ? ((AbstractLevel)brute.Level).FindEntity(uuid) as ILiving
-            : null;
-
-    private static ILiving? NearestPlayer(PiglinBrute brute) =>
-        brute.MemoryStore.TryGet(VanillaMemories.NearestVisibleTargetablePlayer, out var player) ? player : null;
-
-    private static double DistanceSquared(PiglinBrute brute, ILiving entity) =>
-        (entity.Position - brute.Position).MagnitudeSquared();
 
     private static ActivityGraph Core() => new(
         BrainActivity.Core,
@@ -261,10 +154,10 @@ internal static class PiglinBruteAi
     private static ILiving? FindNearestValidAttackTarget(BrainContext context)
     {
         var brute = (PiglinBrute)context.Mob;
-        if (AngerTarget(brute) is ILiving offender && VanillaSensor.IsAttackableIgnoringSight(brute, offender))
+        if (PiglinAnger.TargetOf(brute) is ILiving offender && VanillaSensor.IsAttackableIgnoringSight(brute, offender))
             return offender;
 
-        if (NearestPlayer(brute) is ILiving player)
+        if (PiglinAnger.NearestPlayer(brute) is ILiving player)
             return player;
 
         return context.Memories.TryGet(VanillaMemories.NearestVisibleNemesis, out var nemesis) ? nemesis : null;

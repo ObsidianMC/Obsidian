@@ -282,7 +282,7 @@ public sealed partial class PiglinBrainReplay
         PiglinBruteSensor => "minecraft:piglin_brute_specific_sensor",
         HoglinSensor => "minecraft:hoglin_specific_sensor",
         AdultSensor => "minecraft:nearest_adult",
-        _ when sensor.GetType().Name == "PiglinSpecificSensor" => "minecraft:piglin_specific_sensor",
+        PiglinSensor => "minecraft:piglin_specific_sensor",
         _ => sensor.GetType().Name
     };
 
