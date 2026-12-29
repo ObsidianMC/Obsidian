@@ -51,7 +51,8 @@ the choice of target with its melee, two chases through doors, retaliation with 
 - **Death order.** Vanilla plays a mob's death sound, then sends the death event. Obsidian sends the event first
   (`Mob.DieAsync`), so the replay takes the two in either order.
 - **Navigation speed.** Vanilla's navigation has a speed of 0 until its first path. Obsidian's starts at 1 for every mob
-  but the brute. The replay leaves it out for the zombie and wither skeleton while they have no path.
+  but the brute, hoglin, zoglin and allay. The replay leaves it out for the zombie and wither skeleton while they have
+  no path.
 - **Saved equipment.** Vanilla saves a mob's equipment as `equipment` and `drop_chances`. Obsidian saves both in
   `ObsidianEquipment`, a format of its own (`Mob.Persistence.cs`). The replay compares the item, count and drop chance
   in each slot, but not an item's components, which Obsidian saves as bytes.
