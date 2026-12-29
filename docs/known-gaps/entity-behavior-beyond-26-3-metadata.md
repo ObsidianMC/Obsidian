@@ -17,6 +17,14 @@
   projectile/impact behavior remain unimplemented.
 - Villagers and wandering traders send an inactive unhappy counter; villagers send an unfinalized data flag.
   Those animation/finalization transitions are not modeled yet.
+- **Zombie reinforcements on a lethal hit.** Vanilla's `Zombie.hurtServer` rolls for a reinforcement once the whole hit
+  is done, the zombie's death sound, loot and death event included. `Zombie.OnHurtAsync` runs before the death. When a
+  hit kills a zombie on Hard, the called zombie appears before the death is heard, and the roll and its position take
+  their draws from the zombie's random before the death sound's pitch.
+- **A sniffer's dug seed.** Vanilla draws the item from the `gameplay/sniffer_digging` table's own random sequence,
+  drops it at the block its head is over and plays `entity.sniffer.drop_seed`. `Sniffer.DropSeed` seeds the
+  roll from the sniffer's random, drops the item where the mob drops any other, and plays no sound. A player sees the
+  seed come out of the sniffer's body in silence, and a world seed doesn't give vanilla's order of seeds.
 
 Poplar boats and chest boats use the existing boat implementation, including its item mapping and inventory.
 

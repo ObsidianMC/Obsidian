@@ -512,8 +512,14 @@ public partial class Mob
             var sent = sentEquipment.TryGetValue(slot, out var last)
                 ? last
                 : new SentEquipment(default, ItemStack.Air);
-            if (ReferenceEquals(sent.Source.Item, current.Item) && sent.Source.Version == current.Version)
+
+            // The version counts every change to a stack but a direct edit of its list of removed components.
+            if (ReferenceEquals(sent.Source.Item, current.Item)
+                && sent.Source.Version == current.Version
+                && RemovesSameDefaults(sent.Copy, current.Item))
+            {
                 continue;
+            }
 
             if (MatchesSent(sent.Copy, current.Item))
             {
@@ -568,11 +574,41 @@ public partial class Mob
     private ItemStack LastSent(EquipmentSlot slot) =>
         sentEquipment.TryGetValue(slot, out var sent) ? sent.Copy ?? ItemStack.Air : ItemStack.Air;
 
-    // Vanilla's ItemStack.matches, which unlike SameItem compares the counts too.
+    // Vanilla's ItemStack.matches, which unlike SameItem compares the counts and the removed defaults too.
     private static bool MatchesSent(ItemStack sent, ItemStack current)
     {
-        var bothEmpty = IsEmpty(sent) && IsEmpty(current);
-        return bothEmpty || sent.Count == current.Count && SameItem(sent, current);
+        if (IsEmpty(sent) && IsEmpty(current))
+            return true;
+
+        return sent.Count == current.Count
+            && SameItem(sent, current)
+            && RemovesSameDefaults(sent, current);
+    }
+
+    // Whether two stacks of one item lack the same of its default components.
+    private static bool RemovesSameDefaults(ItemStack sent, ItemStack current)
+    {
+        if (sent.RemoveComponents.Count == 0 && current.RemoveComponents.Count == 0)
+            return true;
+
+        return RemovedDefaults(sent).SetEquals(RemovedDefaults(current));
+    }
+
+    // A stack may also list a component its item never had, which changes nothing.
+    private static HashSet<DataComponentType> RemovedDefaults(ItemStack item)
+    {
+        // Holds the defaults every item has, and those a plugin gave its own item.
+        var fresh = new ItemStack(item.Holder);
+        return [.. item.RemoveComponents.Where(type => fresh.ContainsKey(type) || HasVanillaDefault(item, type))];
+    }
+
+    private static bool HasVanillaDefault(ItemStack item, DataComponentType type)
+    {
+        if (!DataComponentTypesRegistry.IsVanilla(type))
+            return false;
+
+        var name = OpaqueDataComponent.GetIdentifier(type)["minecraft:".Length..];
+        return CombatItems.Component(item, name).ValueKind != JsonValueKind.Undefined;
     }
 
     private protected static bool IsEmpty(ItemStack item) => item.IsAir || item.Count <= 0;

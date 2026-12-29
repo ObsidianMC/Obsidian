@@ -5,9 +5,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Obsidian.API;
+using Obsidian.API.Inventory;
 using Obsidian.Entities;
 using Obsidian.Entities.Factories;
 using Obsidian.Net.Packets.Play.Clientbound;
+using Xunit;
 
 namespace Obsidian.Tests;
 
@@ -25,6 +27,12 @@ public sealed partial class PiglinBrainReplay
         $"Sound range ({GapPage}#sound-range)",
         $"Saved default attributes ({GapPage}#saved-default-attributes)",
         $"Player push ({GapPage}#player-push)",
+        $"Worn armor marker ({GapPage}#worn-armor-marker)",
+        $"Gear at a reload ({GapPage}#gear-at-a-reload)",
+        $"Early swings ({GapPage}#early-swings)",
+        $"Loose item packets ({GapPage}#loose-item-packets)",
+        $"Item removal reason ({GapPage}#item-removal-reason)",
+        $"Entity tick order ({GapPage}#entity-tick-order)",
     ];
 
     private sealed record CooldownWindow(string Case, int Player, int First, int Last);
@@ -131,6 +139,35 @@ public sealed partial class PiglinBrainReplay
 
     private sealed partial class ScenarioRun
     {
+        // A reloaded piglin and all it wears, until the packet that tells the player of it as they start to see it.
+        private (int EntityId, JsonObject Gear)? pairing;
+
+        private void AwaitPairing(Piglin piglin)
+        {
+            var gear = new JsonObject();
+            foreach (var slot in Enum.GetValues<EquipmentSlot>())
+            {
+                if (Stack(piglin.GetEquipment(slot)) is JsonObject stack)
+                    gear[SlotName(slot)] = stack;
+            }
+
+            if (this.ItemTrace && gear.Count > 0)
+                this.pairing = (piglin.EntityId, gear);
+        }
+
+        // Leaves out the one packet that lists exactly that gear. Any other equipment packet is compared.
+        private bool TakePairing(int entityId, JsonObject slots)
+        {
+            if (this.pairing is not var (awaited, gear) || awaited != entityId || !JsonNode.DeepEquals(gear, slots))
+                return false;
+
+            this.pairing = null;
+            return true;
+        }
+
+        private void FinishPairing() =>
+            Assert.True(this.pairing is null, $"{this.name}: the player wasn't told what the reloaded piglin wears");
+
         // Vanilla sends a sound to players within 16 blocks, more for a louder one; Obsidian to all who see the mob.
         private bool IsHeardInVanilla(SoundEntityPacket sound)
         {
