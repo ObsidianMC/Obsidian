@@ -19,8 +19,8 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
 - `piglin_hunt_ticks.json`: all 12 match. They cover who starts and joins a hunt and what blocks one, the kill, the
   celebration and the dance, a killed wither skeleton, a baby that rides a hoglin, loses its mount or stacks on other
   babies, and guarded blocks and containers. The capture's chunks are loaded but don't tick blocks, so no piglin there
-  makes a new path when a block breaks near it. The replay gives its chunks the same status. On a server, piglins near
-  players do make a new one.
+  makes a new path when a block breaks near it. The replay sets only that for navigation (`NavigationChunksOnlyLoaded`);
+  whether a mob ticks goes by the normal range check. On a server, piglins near players do make a new path.
 
 ## Left to build
 
@@ -38,6 +38,12 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
   the next time the level runs its queue, so for a chest boat or cart it's a tick after the click or the hit. It goes by
   the player's place and game mode at the theft, and nobody gets angry if the player left the level by then. A save
   between a break and that turn can keep the broken block without the anger.
+- **What guarded anger reads late.** The piglins asked are those near where the theft happened. The player's team and
+  range, and with `universal_anger` the nearest player, are read only when the queue runs. So a thief who teleports far
+  away in between isn't targeted, and in vanilla is.
+- **A hunter that leaves mid-hunt.** Piglins skip an ally that left the level (`PiglinAnger.StillWith`). A plugin on another
+  thread can still move one away between that check and the write of its hunting cooldown, which then changes a mob of
+  another level.
 - **Sneaking at a chest boat.** A click on a chest boat waits for the level's queue and then asks whether the player
   sneaks at that moment (`ChestBoat.InteractAsync`). Vanilla uses what the click said. A player who lets go of sneak
   right after the click can board the boat instead of opening its chest.
@@ -47,6 +53,8 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
   other changed flag then too, and Obsidian sends those at once. It goes to every player in range, also one whose client
   hasn't loaded the piglin's chunk, where vanilla tells the players tracking it. Changed gear has the same gap; see
   [Equipment and removal packets](equipment-and-removal-packets.md).
+- **A dance across levels.** A piglin that changes level between starting or ending a dance and the next tick never sends
+  the changed flag (`Piglin.ShowDancing`). A client that was told of it in the new level before that keeps the old one.
 - **A wither skeleton's gear.** `piglin_kill_wither_skeleton` covers only a piglin's kill of one that holds a plain
   sword. For a player's kill Obsidian draws for a worn slot even if its chance is zero, and drops gear that a curse
   should destroy (`WitherSkeleton.OnDeathAsync`). It also leaves out Looting and the random wear of what drops, and
@@ -310,7 +318,8 @@ replay counts a swing that an action began before the entity's tick one step fur
 The capture uses a block below vanilla's packet handler, which is what swings the arm. The replay sends the whole click,
 so its player swings. In `piglin_guarded_container_sight` and `piglin_guarded_container_kinds` it counts the swing of a
 block use as none, until that player's next swing (`PiglinBrainReplay.MarkUseSwing`). So it doesn't show how long that
-swing lasts or that it resets the attack strength.
+swing lasts or that it resets the attack strength. It knows the swing by its game tick, so a second swing in the same
+tick would be left out too.
 
 ### Loose item packets
 
@@ -353,9 +362,10 @@ The shift can't check where a passenger packet comes among the spawn, movement a
 
 In `piglin_baby_ride_lost_mount` the second hoglin (actor 2011) starts far from the player and is put next to them at tick
 60. The capture sends what changes about its mobs but doesn't run vanilla's check of who sees them, so its player is never
-told of this hoglin. Obsidian's player is. The replay takes out the three packets Obsidian sends about it: its rider at
-tick 115, and its death event and empty seat at tick 155. It checks for exactly these three and no others. It doesn't check
-who has been told of the hoglin, so it can't show that a packet comes after the spawn.
+told of this hoglin. Obsidian sends three packets about it to every player in range, and the replay's client receives
+them: its rider at tick 115, and its death event and empty seat at tick 155. The replay takes these out and checks for
+exactly these three and no others. Nothing shows that the packet that adds the hoglin reached that client, so the replay
+can't tell whether the three come after it.
 
 ## What the replay sets up itself
 
