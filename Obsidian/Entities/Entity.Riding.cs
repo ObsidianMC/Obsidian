@@ -129,6 +129,7 @@ public partial class Entity
         // level checks and travel commits agree; never acquire a tick lock or run plugin code while holding it.
         var seats = force ? 0 : vehicle.MaximumPassengers;
         Entity? previous;
+        VectorD seat;
         using (this.EnterOwningLevel(out var level))
         {
             // The vehicle can't leave the level while its lock is held, so they share it for as long as this holds.
@@ -151,6 +152,7 @@ public partial class Entity
             if (!force && (waits || vehicle.passengers.Count >= seats))
                 return false;
 
+            seat = this.Position;
             previous = this.Vehicle;
             if (previous is not null)
             {
@@ -171,7 +173,7 @@ public partial class Entity
         vehicle.SynchronizePassengers();
         vehicle.OnPassengerAdded(this);
         if (previous is not null)
-            this.StepOff(previous);
+            this.StepOff(previous, seat, riding: vehicle);
 
         return true;
     }
@@ -188,19 +190,21 @@ public partial class Entity
             return;
 
         Entity vehicle;
+        VectorD seat;
         using (this.EnterOwningLevel(out _))
         {
             if (this.Vehicle is not Entity current)
                 return;
 
             vehicle = current;
+            seat = this.Position;
             this.vehicle = null;
             vehicle.passengers = Array.AsReadOnly(vehicle.passengers.Where(rider => rider != this).ToArray());
             this.StartBoardingCooldown();
         }
 
         vehicle.SynchronizePassengers();
-        this.StepOff(vehicle);
+        this.StepOff(vehicle, seat);
     }
 
     /// <summary>Takes every passenger off this entity.</summary>
@@ -210,12 +214,14 @@ public partial class Entity
             return;
 
         IReadOnlyList<Entity> riders;
+        VectorD[] seats;
         using (this.EnterOwningLevel(out _))
         {
             riders = this.passengers;
             if (riders.Count == 0)
                 return;
 
+            seats = riders.Select(rider => rider.Position).ToArray();
             foreach (var passenger in riders)
             {
                 passenger.vehicle = null;
@@ -226,27 +232,41 @@ public partial class Entity
         }
 
         this.SynchronizePassengers();
-        foreach (var rider in riders)
-            rider.StepOff(this);
+        for (var index = 0; index < riders.Count; index++)
+            riders[index].StepOff(this, seats[index]);
     }
 
-    // Vanilla's LivingEntity.dismountVehicle, for mobs. Travel detaches riders under its level's transfer lock and
-    // places them itself.
-    private void StepOff(Entity vehicle)
+    // Vanilla's LivingEntity.dismountVehicle, for living mobs: a dead or removed one only gets off. Travel detaches
+    // riders under its level's transfer lock and places them itself. The mob left the vehicle at seat, for riding when
+    // it changed mounts.
+    private void StepOff(Entity vehicle, VectorD seat, Entity? riding = null)
     {
-        if (this is not Mob { IsRemoved: false } || EntityTransferLock.IsAnyHeldByCurrentThread)
+        if (this is not Mob { IsRemoved: false, Alive: true } mob || EntityTransferLock.IsAnyHeldByCurrentThread)
             return;
 
         if (this.Level is not AbstractLevel level || vehicle.Level != level)
             return;
 
         var spot = DismountSpots.Find(level, this, vehicle);
-        if (!level.TryMoveEntity(this, this.Position, spot))
-            return;
+        using (TransferLockOf(level).Enter())
+        {
+            // While the spot was picked, another thread may have moved, removed or seated the mob: it then stays there.
+            if (this.Vehicle != riding || this.Position != seat || !mob.Alive || !this.IsTravelResident(level))
+                return;
 
-        this.Position = spot;
-        this.TickStartPosition = spot;
-        this.BoundingBox = this.Dimension.CreateBBFromPosition(spot);
+            if (!level.TryMoveEntity(this, seat, spot))
+                return;
+
+            this.Position = spot;
+            this.TickStartPosition = spot;
+            this.BoundingBox = this.Dimension.CreateBBFromPosition(spot);
+        }
+
+        this.PositionPassengers();
+
+        // Clients still show it off its seat by as much as it last moved. One on another mount follows that.
+        if (riding is null)
+            mob.SynchronizeTeleport();
     }
 
     // Vanilla's Player.removeVehicle clears the cooldown, so a player can board again at once.
@@ -283,10 +303,21 @@ public partial class Entity
     internal void PositionPlayers() => this.PositionPassengers(passenger => passenger is IPlayer);
 
     /// <summary>
-    /// Puts the entity back in its seat, as vanilla does once a rider has had its own tick.
+    /// Whether the entity took its seat (<see cref="ReturnToSeat"/>) since the level's tick of it began. Only that tick
+    /// uses it.
     /// </summary>
-    internal void ReturnToSeat() =>
-        this.Vehicle?.PositionPassengers(passenger => passenger == this || passenger is IPlayer);
+    internal bool IsBackInSeat { get; set; }
+
+    /// <summary>
+    /// Puts the entity back in its seat, as vanilla does once a rider has had its own tick, and the players that ride it
+    /// in theirs. Call it once in that tick, while the level still claims the entity.
+    /// </summary>
+    internal void ReturnToSeat()
+    {
+        this.IsBackInSeat = true;
+        var mount = this.Vehicle;
+        mount?.PositionPassengers(passenger => passenger == this || passenger is IPlayer && passenger.Vehicle != mount);
+    }
 
     private void PositionPassengers(Func<Entity, bool> takesSeat)
     {
@@ -318,6 +349,10 @@ public partial class Entity
                 passenger.PositionPassengers(takesSeat);
                 continue;
             }
+
+            // It got off while its seat was worked out.
+            if (passenger.Vehicle != this)
+                continue;
 
             // Already there: it keeps the last position that says how it moved this tick.
             if (position == passenger.Position)

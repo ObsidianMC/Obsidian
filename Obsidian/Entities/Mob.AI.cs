@@ -1026,8 +1026,7 @@ public partial class Mob : IMob
                 return player;
 
             return AiEnabled
-                && Passengers.Count > 0
-                && Passengers[0] is Mob rider
+                && Passengers is [Mob rider, ..]
                 && !TagsRegistry.EntityType.NonControllingRider.Entries.Contains(rider.TypeId)
                     ? rider
                     : null;
@@ -1670,16 +1669,23 @@ public partial class Mob : IMob
         if (!movementAccepted || IsRemoved)
             return;
 
-        PositionPlayers();
+        // Taking its own seat moves the players that ride it too.
+        var takesSeat = isRideTick && Vehicle is not null;
+        if (!takesSeat)
+            PositionPlayers();
+
         TickBodyRotation();
-        if (isRideTick && Vehicle is not null)
+        if (takesSeat)
         {
             ReturnToSeat();
             fallDistance = 0;
             ResetFallDistance();
         }
 
-        if (Level is AbstractLevel events) await events.EmitMovementGameEventsAsync(this, oldPosition, oldMovementFlags);
+        // Vanilla's Entity.move: what rides something makes no step or swim events of its own.
+        if (Vehicle is null && Level is AbstractLevel events)
+            await events.EmitMovementGameEventsAsync(this, oldPosition, oldMovementFlags);
+
         SynchronizeMovement(oldPosition);
     }
 

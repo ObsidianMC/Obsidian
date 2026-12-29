@@ -24,19 +24,9 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
 
 ## Left to build
 
-- **Riding.** A baby piglin seeks, boards and leaves baby hoglins and the babies on them as captured. Still different or
-  unproven:
-  - A rider that already switched mounts during its vehicle's tick is skipped (`AbstractLevel.TickWithRidersAsync`).
-    Vanilla takes it off its new mount (`ServerLevel.tickPassenger`).
-  - An adult hoglin seats its rider at the top of its box, and an adult piglin sits with its feet there. Vanilla has
-    attachment points of their own for both.
-  - No capture has a baby within reach of a mount while its boarding cooldown runs. The countdown is compared, but not
-    that it keeps the baby from boarding.
-  - Riders of a boat or minecart take their seat as it moves, before their own tick. Vanilla's take it after.
-- **The way off, for other mounts.** `DismountSpots` puts a mob on the floor beside any animal, or else on top of what it
-  rode. Vanilla has rules of their own for horses, happy ghasts, boats and minecarts. A mob whose vehicle is removed, or
-  stands in a portal, stays where it is in vanilla, moved only out of blocks, and Obsidian's steps off as usual. Players
-  stay in the seat's place; see [Camels](camels.md).
+- **Riding.** A baby piglin seeks, boards and leaves baby hoglins and the babies on them as captured. No capture has a baby
+  within reach of a mount while its boarding cooldown runs: the countdown is compared, but not that it keeps the baby
+  from boarding. What every riding mob still lacks, piglins included, is in [Mob riders](mob-riders.md).
 
 ## What else differs from vanilla
 
@@ -338,24 +328,34 @@ item the reason `DISCARDED`, so it compares that an item is gone but not why.
 ### Entity tick order
 
 Vanilla ticks entities in the order they joined the level. Obsidian's level ticks them by entity ID, which differs for an
-entity that joins after one with a higher ID. The replay ticks the entities itself: in the item scenarios in the order
-they joined, whatever their IDs, and in every scenario without the level's check of which chunks tick. So neither the
-level's own order nor that check is compared.
+entity that joins after one with a higher ID. The replay ticks the entities itself, in the item and hunt scenarios in
+the order they joined, whatever their IDs, so the level's own order isn't compared. In the hunt scenarios each tick goes
+through `AbstractLevel.TickWithRidersAsync`, which does check that the mob is where mobs tick; in the others it doesn't.
+
+The comparison shows that the same riders ticked in the same tick. It lists the riders a mount had before its tick, in seat
+order, and keeps those whose tick count rose. So it can't show the real order among riders of one mount, a rider that
+boarded during the mount's tick, or one that ticked twice.
 
 ### Passenger packets
 
 Obsidian tells clients who rides whom at once (`Entity.SynchronizePassengers`). Vanilla's tracker does at the start of the
 next level tick, one packet for each vehicle whose riders changed. Travel and plugin unloading count on the packet going
-out with the spawn or before the removal, so Obsidian keeps sending at once. In the hunt scenarios the replay compares the
-last packet of each vehicle in the tick after its own, and leaves out one that names the riders clients already knew of.
-Everything else about the packet is compared.
+out with the spawn or before the removal, so Obsidian keeps sending at once. In the hunt scenarios the replay compares each
+packet in the tick after its own.
+
+It fails on a second packet for a vehicle in one tick, and on one that names the riders the last one did. One tick really
+has a second: at tick 282 of `piglin_baby_stack` one baby gets off actor 2011 and another takes its seat. Obsidian sends an
+empty seat and then the new rider, vanilla only the new rider. The replay expects exactly those two and compares the last.
+
+The shift can't check where a passenger packet comes among the spawn, movement and removal packets of its tick.
 
 ### Unseen hoglin
 
 In `piglin_baby_ride_lost_mount` the second hoglin (actor 2011) starts far from the player and is put next to them at tick
 60. The capture sends what changes about its mobs but doesn't run vanilla's check of who sees them, so its player is never
 told of this hoglin. Obsidian's player is. The replay takes out the three packets Obsidian sends about it: its rider at
-tick 115, and its death event and empty seat at tick 155. It fails if they are any others.
+tick 115, and its death event and empty seat at tick 155. It checks for exactly these three and no others. It doesn't check
+who has been told of the hoglin, so it can't show that a packet comes after the spawn.
 
 ## What the replay sets up itself
 

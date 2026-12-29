@@ -99,6 +99,14 @@ public sealed partial class PiglinBrainReplay
         ];
     }
 
+    // The one tick with two passenger packets for one vehicle: a baby gets off actor 2011 and another takes its seat.
+    // Vanilla's tracker sends only the last.
+    private static class ReseatedStack
+    {
+        public const string Case = "piglin_baby_stack";
+        public const string Packets = "282 2011 [] [2013]";
+    }
+
     private static void DropIdleNavigationSpeed(JsonObject expected, JsonObject actual)
     {
         if (expected["navigationPath"] is not null || actual["navigationPath"] is not null
@@ -225,14 +233,29 @@ public sealed partial class PiglinBrainReplay
         // The passenger packets of the tick that's running, one per vehicle, and the riders each vehicle's last one named.
         private readonly List<(int Vehicle, int[] Riders)> heldRiders = [];
         private readonly Dictionary<int, int[]> sentRiders = [];
+        private readonly List<string> extraRiders = [];
 
         // Obsidian tells clients of riders at once. Vanilla's tracker does at the start of the next level tick, once per
-        // vehicle, with the riders it has by then. Each packet is compared in that next tick instead of its own.
+        // vehicle, with the riders it has by then. Each packet is compared in that next tick instead of its own. A second
+        // one for a vehicle in one tick, or one that names the riders the last one did, fails the scenario, except
+        // ReseatedStack's.
         private void HoldRiders(SetPassengersPacket packet)
         {
             if (this.TakeUnseen(packet.EntityId, $"passengers [{string.Join(',', packet.Passengers)}]"))
                 return;
-            this.heldRiders.RemoveAll(held => held.Vehicle == packet.EntityId);
+
+            var earlier = this.heldRiders.FindIndex(held => held.Vehicle == packet.EntityId);
+            var isRepeat = packet.Passengers.SequenceEqual(this.sentRiders.GetValueOrDefault(packet.EntityId, []));
+            if (earlier >= 0 || isRepeat)
+            {
+                var tick = this.world.LevelData.GameTime - this.start;
+                var first = earlier >= 0 ? $" [{string.Join(',', this.heldRiders[earlier].Riders)}]" : "";
+                this.extraRiders.Add($"{tick} {packet.EntityId}{first} [{string.Join(',', packet.Passengers)}]");
+            }
+
+            if (earlier >= 0)
+                this.heldRiders.RemoveAt(earlier);
+
             this.heldRiders.Add((packet.EntityId, packet.Passengers));
         }
 
@@ -240,9 +263,6 @@ public sealed partial class PiglinBrainReplay
         {
             foreach (var (vehicle, riders) in this.heldRiders)
             {
-                if (riders.SequenceEqual(this.sentRiders.GetValueOrDefault(vehicle, [])))
-                    continue;
-
                 this.sentRiders[vehicle] = riders;
                 this.huntPackets.Add(new JsonObject
                 {
@@ -258,6 +278,8 @@ public sealed partial class PiglinBrainReplay
 
         private void FinishRiders()
         {
+            string[] extra = this.name == ReseatedStack.Case ? [ReseatedStack.Packets] : [];
+            Assert.Equal(extra, this.extraRiders);
             Assert.True(
                 this.heldRiders.Count == 0,
                 $"{this.name}: riders changed in the last tick, which nothing compares");
