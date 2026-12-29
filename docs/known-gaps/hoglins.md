@@ -44,15 +44,19 @@ a number added to their own damage, worked out from the main hand alone (`Mob.Ge
 - **Constructor draws.** Vanilla draws a mob's UUID and starting yaw from its random. Obsidian doesn't, so the replay
   takes those five draws itself.
 - **Player tick count.** Obsidian's players have none; the capture's is always 0.
-- **Player pushes.** Vanilla's server moves a player a mob touches. Obsidian leaves that push to the player's client, so
-  the player's motion isn't compared from the first touch on.
+- **Player pushes.** Vanilla's server moves a player a mob touches. Obsidian leaves that push to the player's client. In
+  `hoglin_baby_follow_attack_and_retreat` the replay leaves out the player's sideways motion on ticks 24 to 44. The
+  capture records one motion per tick, which there adds up the push, the knockback of the hit on tick 26 and the motion
+  the player kept, so that knockback isn't compared either: vanilla's is 0.438 along Z, Obsidian's 0.4. The player's
+  vertical motion is compared, and so is all player motion in the other scenarios.
 - **Player damage cooldown.** Vanilla counts it from 20 and lets a hit through at 10. Obsidian counts only those first
   10 ticks, so the last 10 aren't compared.
 - **Ordinary piglins.** Obsidian's piglin still runs on goals and spawns with its own draws and gear. The replay leaves
-  out its spawn draws, equipment, loot pickup, follow range, attack damage and navigation speed, and its age and size at
-  the spawn. It then gives the piglin its captured age, moves its random and the level's to where vanilla's spawn left
-  them, and takes the level draw vanilla's piglin makes for its hunting cooldown when a hoglin hurts it. It prints each
-  of these steps. The piglin's position, motion, health, hurt state, sounds and other draws are compared.
+  out its spawn draws and gear, its age and size at the spawn, and on every tick its loot pickup, follow range, attack
+  damage and navigation speed. It then gives the piglin its captured age and gear, moves its random and the level's to
+  where vanilla's spawn left them, and takes the level draw vanilla's piglin makes for its hunting cooldown when a hoglin
+  hurts it. It prints each of these steps. The piglin's position, motion, health, hurt state, sounds, other draws and,
+  after the spawn, its equipment (item, count and drop chance) are compared.
 - **Navigation speed.** Vanilla's navigation has a speed of 0 until its first path. Obsidian's starts at 1 for the
   zombie, as for most mobs. The replay leaves it out for the zombie while it has no path. The hoglin's and the zoglin's
   start at 0.

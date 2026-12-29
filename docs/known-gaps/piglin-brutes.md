@@ -49,7 +49,9 @@ the choice of target with its melee, two chases through doors, retaliation with 
 - **Player damage cooldown.** Vanilla counts it from 20 and lets a hit through again at 10. Obsidian counts only the 10
   ticks that protect, so the replay compares those.
 - **Pushed players.** Vanilla's server adds a mob's push to a player's motion. Obsidian's pushes other mobs only and
-  leaves the player's motion alone. The replay leaves out that motion from the first tick a mob's box meets theirs.
+  leaves the player's motion alone. In `piglin_brute_target_priority_and_melee` the replay leaves out the second
+  player's sideways motion on ticks 52 to 65, where only the push moves them. Knockback from the brute's hits is
+  compared in full.
 - **Death order.** Vanilla plays a mob's death sound, then sends the death event. Obsidian sends the event first
   (`Mob.DieAsync`), so the replay takes the two in either order.
 - **Navigation speed.** Vanilla's navigation has a speed of 0 until its first path. Obsidian's starts at 1 for every mob
