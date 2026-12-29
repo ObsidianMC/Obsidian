@@ -18,6 +18,13 @@ public abstract partial class AbstractLevel
     private int navigationDrainQueued;
 
     /// <summary>
+    /// Whether navigation counts the chunk at a position as one that ticks blocks, or null to ask
+    /// <see cref="IsBlockTicking"/>. A replay sets it for a capture whose chunks vanilla only had fully loaded. The
+    /// level's other block work doesn't read it.
+    /// </summary>
+    internal Func<Vector, bool>? NavigationBlockTicking { get; set; }
+
+    /// <summary>
     /// The level's block ticks, and how plugin blocks, redstone components and falling blocks react to block updates.
     /// </summary>
     internal LevelBlockUpdates BlockUpdates => this.Fluids.Blocks;
@@ -68,13 +75,20 @@ public abstract partial class AbstractLevel
         this.QueueNavigationChange(position, before, after);
     }
 
-    /// <summary>Compares published collision snapshots and queues navigation without searching or calling plugins.</summary>
+    /// <summary>
+    /// Compares published collision snapshots and queues navigation without searching or calling plugins. Like
+    /// vanilla, it tells no mob of a change in a chunk that doesn't tick blocks as the block changes.
+    /// </summary>
     internal void QueueNavigationChange(
         Vector position,
         IReadOnlyList<BoundingBox> before,
         IReadOnlyList<BoundingBox> after)
     {
         if (SameCollision(before, after))
+            return;
+
+        var ticksBlocks = this.NavigationBlockTicking?.Invoke(position) ?? this.IsBlockTicking(position);
+        if (!ticksBlocks)
             return;
 
         navigationChanges.TryAdd(position, 0);
