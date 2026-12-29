@@ -336,7 +336,8 @@ public sealed partial class Piglin
             ? new Placement(worn, Stored: null)
             : new Placement(Worn: null, PlanStoring(item));
 
-    // The choice of vanilla's Mob.equipItemIfPossible.
+    // The choice of vanilla's Mob.equipItemIfPossible. An armor slot takes one of a stack and the rest is lost, as
+    // vanilla counts the whole stack as equipped.
     private Wearing? PlanWearing(ItemStack item, EquipmentSlot? emptied = null)
     {
         var (slot, fits) = SlotFor(item);
@@ -355,7 +356,8 @@ public sealed partial class Piglin
         if (!replaces)
             return null;
 
-        return new Wearing(current, item);
+        var limited = IsArmorSlot(slot) && item.Count > 1 ? new ItemStack(item, 1) : item;
+        return new Wearing(current, limited);
 
         EquipmentRead ReadUnlessEmptied(EquipmentSlot read) =>
             read == emptied ? new EquipmentRead(read, ItemStack.Air) : ReadSlot(read);
