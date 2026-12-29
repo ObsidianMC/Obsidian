@@ -22,9 +22,6 @@ not covered by those captures:
   doesn't ([camels](camels.md), "Only horses are pushed"), and the capture's players aren't ticked, so each push stays
   in their motion. The replay compares it through the first hit's knockback, so the knockback later hits give the
   player isn't compared.
-- **The death event comes before the death sound.** Vanilla's `LivingEntity.hurtServer` plays the death sound, then
-  `die` sends entity event 3. `Mob.DieAsync` sends the event first, for every mob. The replay compares the two in
-  Obsidian's order.
 - **A creaking bound to a heart keeps Obsidian's own rules.** No capture has one. A creaking with a home position
   shrugs off every hit but a creative player's (`CanTakeDamage`), walks straight home from over 32 blocks away, tears
   down for 45 ticks and is removed once its heart is gone. Vanilla's `Creaking.hurtServer` lets damage that bypasses

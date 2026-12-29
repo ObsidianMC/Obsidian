@@ -526,6 +526,12 @@ public partial class Mob : IMob
     /// </summary>
     private protected virtual void OnHurtAttempted(IEntity? attacker, float amount) => OnHurtAttempted();
 
+    /// <summary>
+    /// Called just before <see cref="OnHurtAttempted(IEntity?, float)"/>, for a species whose reaction hurts another
+    /// entity, which has to finish before the hit is processed.
+    /// </summary>
+    private protected virtual ValueTask OnHurtAttemptedAsync(IEntity source) => default;
+
     internal bool ShouldDespawn(double nearestPlayerDistanceSquared)
     {
         if (nearestPlayerDistanceSquared >= float.MaxValue)
@@ -2069,10 +2075,11 @@ public partial class Mob : IMob
             return;
         }
 
-        OnHurtAttempted(ReferenceEquals(attacker, this) ? null : attacker, amount);
-
         // The level the hit is dealt in: it lands there or nowhere, as the mob may travel while a hook suspends it.
         var level = Level;
+        await OnHurtAttemptedAsync(source);
+        OnHurtAttempted(ReferenceEquals(attacker, this) ? null : attacker, amount);
+
         if (IsRemoved || !Alive || source.Level != level || !float.IsFinite(amount) || amount <= 0
             || kind != CombatDamageKind.Void && !CanTakeDamage(attacker))
         {
@@ -2298,6 +2305,11 @@ public partial class Mob : IMob
         if (Interlocked.Exchange(ref deathStarted, 1) != 0)
             return;
         Health = 0;
+
+        // The order of vanilla's LivingEntity.hurtServer and die: the voice, the death's game event, the loot, then the
+        // entity event and the pose.
+        if (!followUp || !ShowsFullHitsOnly)
+            PlayMobSound("death");
         if (source is IPlayer killingPlayer)
             await killingPlayer.RecordProgressKillAsync(this);
 
@@ -2319,10 +2331,6 @@ public partial class Mob : IMob
             NavigationBackend.Reset();
         }
 
-        if (!AnnouncesDeathLast)
-            SendEntityEvent(3);
-        if (!followUp || !ShowsFullHitsOnly)
-            PlayMobSound("death");
         if (Level is AbstractLevel raids) raids.NotifyRaiderKilled(this, source);
         droppingDeathLoot = true;
         try
@@ -2332,9 +2340,7 @@ public partial class Mob : IMob
         finally
         {
             droppingDeathLoot = false;
-
-            if (AnnouncesDeathLast)
-                SendEntityEvent(3);
+            SendEntityEvent(3);
         }
 
         // Vanilla's die sets the pose last, and its tracker sends it to the players watching the mob.
@@ -2358,12 +2364,6 @@ public partial class Mob : IMob
     /// that overrides this follows it.
     /// </summary>
     private protected virtual bool ShowsFullHitsOnly => false;
-
-    /// <summary>
-    /// Whether clients are told of the death after its sound and loot, as vanilla's <c>LivingEntity.die</c> does, rather
-    /// than before both. The captures of other mobs have it first, so only a species that overrides this follows it.
-    /// </summary>
-    private protected virtual bool AnnouncesDeathLast => false;
 
     /// <summary>
     /// Whether the mob falls and slides on while it dies, with its target and path kept, as every mob does in vanilla.

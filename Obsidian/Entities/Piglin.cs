@@ -155,7 +155,6 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     internal override bool Hostile => true;
     private protected override bool KeepsExactFollowRange => true;
     private protected override bool ShowsFullHitsOnly => true;
-    private protected override bool AnnouncesDeathLast => true;
     protected override string? SoundName => "piglin";
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
     protected override int GetExperienceReward() => 5;
@@ -290,23 +289,23 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
 
     private bool IsDueToTurn() => IsConverting && TimeInOverworld > ConversionTicks;
 
-    // The replacement has been admitted. Keep each stack in its slot until the level accepts its drop.
+    // The replacement has been admitted and this piglin has left the level, so it receives nothing more. Its stacks
+    // leave their slots before they're spawned.
     internal void DropConversionItems(AbstractLevel level, VectorD position, ItemStack? offHand)
     {
-        if (offHand is not null)
+        ItemStack?[] carried;
+        lock (carriedGate)
         {
-            var drop = ItemEntity.CreateDropAt(level, position, offHand);
-            ItemEntity.PublishDrop(drop, () => ReleaseConvertedOffHand(offHand));
+            if (offHand is not null)
+                ReleaseConvertedOffHand(offHand);
+
+            carried = TakeInventory();
         }
 
-        for (var slot = 0; slot < Inventory.Length; slot++)
+        foreach (var item in carried.Prepend(offHand))
         {
-            if (Inventory[slot] is not { Count: > 0 } carried)
-                continue;
-
-            var carriedSlot = slot;
-            var drop = ItemEntity.CreateDropAt(level, position, carried);
-            ItemEntity.PublishDrop(drop, () => Inventory[carriedSlot] = null);
+            if (item is { Count: > 0 })
+                ItemEntity.PublishDrop(ItemEntity.CreateDropAt(level, position, item));
         }
     }
 
@@ -353,41 +352,48 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
 
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
     {
-        var held = hand == InteractionHand.OffHand ? player.GetOffHandItem() : player.GetHeldItem();
         if (IsBaby
             || Admiring
             || MemoryStore.Has(VanillaMemories.AdmiringDisabled)
             || !Alive
             || IsRemoved
-            || player.Level != Level
-            || player.Health <= 0
-            || player.GameMode == GameMode.Spectator
-            || !IsInRange(player, 4)
-            || Level is not AbstractLevel level
-            || held is null
-            || !IsBarterCurrency(held))
+            || Level is not AbstractLevel level)
         {
             return false;
         }
 
-        // Read before the claim: nothing that can throw stands between the claim and the block that releases it.
-        var slot = hand == InteractionHand.OffHand ? 45 : player.CurrentHeldItemSlot;
-        var version = held.Version;
-        var gold = new ItemStack(held, 1);
-        if (!offHandGate.TryEnter())
+        // A plugin may implement the player, so all that's asked of them is asked here, once, before any lock.
+        var gameMode = player.GameMode;
+        if (player.Level != level || player.Health <= 0 || gameMode == GameMode.Spectator || !IsInRange(player, 4))
             return false;
 
-        try
-        {
-            var (offHand, drop) = PrepareAdmiringDrop(level);
-            if (!player.Inventory.TryLock(out var handLock))
-                return false;
+        var inventory = player.Inventory;
+        var slot = hand == InteractionHand.OffHand ? 45 : player.CurrentHeldItemSlot;
+        if (inventory.GetItem(slot) is not ItemStack held)
+            return false;
 
-            using (handLock)
-            using (level.TransferLock.Enter())
+        var version = held.Version;
+        if (!IsBarterCurrency(held))
+            return false;
+
+        var gold = new ItemStack(held, 1);
+        var (offHand, drop) = PrepareAdmiringDrop(level);
+        if (!inventory.TryLock(out var handLock))
+            return false;
+
+        using (handLock)
+        using (level.TransferLock.Enter())
+        {
+            lock (carriedGate)
             {
+                var isSameStack = ReferenceEquals(inventory.GetItem(slot), held)
+                    && held.Count > 0
+                    && held.Version == version;
+                var hasLeft = player is PlayerBase resident && resident.Level != level;
+
                 // A hit that landed since the first look can have put it off gold.
-                if (player.Level != level || !MatchesInteractionItem(player, hand, slot, held, version)
+                if (!isSameStack
+                    || hasLeft
                     || MemoryStore.Has(VanillaMemories.AdmiringDisabled)
                     || !CanTakeGold(level, drop)
                     || !TrySwapOffHandForGold(level, offHand, gold, drop))
@@ -395,21 +401,19 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
                     return false;
                 }
 
-                if (player.GameMode != GameMode.Creative && --held.Count == 0)
-                    player.Inventory.SetItem(slot, null);
+                // Vanilla's PiglinAi.holdInOffhand: it always drops the gold if it's killed.
+                GuaranteeDrop(EquipmentSlot.OffHand);
+                if (gameMode != GameMode.Creative && --held.Count == 0)
+                    inventory.SetItem(slot, null);
 
                 MemoryStore.Set(VanillaMemories.AdmiringItem, true, AdmireTicks);
             }
-
-            BeginAdmiring(gold, drop);
-        }
-        finally
-        {
-            offHandGate.Exit();
         }
 
-        if (player.GameMode != GameMode.Creative)
+        BeginAdmiring(offHand, gold, drop);
+        if (gameMode != GameMode.Creative)
             await player.SendInventorySlotAsync(slot);
+
         return true;
     }
 
@@ -423,16 +427,15 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     }
 
     private bool CanTakeGold(AbstractLevel level, ItemEntity? drop) =>
-        Alive && !Admiring && IsTravelResident(level) && (drop is null || drop.Position == Position);
+        CanReceive(level) && !Admiring && (drop is null || drop.Position == Position);
 
-    // The brain drops its target as it starts admiring (PiglinAi.UpdateActivity). The taker has set the memory of it
-    // with the gold, under the level's transfer lock: a piglin that turns at that moment drops the gold it admires.
-    private void BeginAdmiring(ItemStack gold, ItemEntity? drop)
+    // What clients see of a hand-over, once the gold is the piglin's. The brain drops its target as it starts admiring
+    // (PiglinAi.UpdateActivity). The memory of it came with the gold, under the level's transfer lock: a piglin that
+    // turns at that moment drops the gold it admires.
+    private void BeginAdmiring(EquipmentRead replaced, ItemStack gold, ItemEntity? drop)
     {
-        // Vanilla's PiglinAi.holdInOffhand: it drops what it held there, and always drops the gold if it's killed.
         drop?.BroadcastDrop();
-        FinishEquipmentChange(EquipmentSlot.OffHand, gold, changed: AiTick != 0);
-        GuaranteeDrop(EquipmentSlot.OffHand);
+        FinishEquipmentChange(replaced.Slot, gold, changed: AiTick != 0);
         MemoryStore.Erase(VanillaMemories.WalkTarget);
         NavigationBackend.Stop();
         SynchronizeMetadata();
@@ -451,9 +454,12 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
 
     protected override ValueTask OnDeathAsync(IEntity source)
     {
-        if (Level is AbstractLevel level && level.LevelData.GetBooleanRule("mob_drops"))
-            DropCarriedItems(level);
+        if (IsRemoved || Level is not AbstractLevel level || !level.LevelData.GetBooleanRule("mob_drops"))
+            return default;
 
+        // Vanilla's LivingEntity.dropAllDeathLoot: its loot table comes first, which is empty unless it's replaced.
+        DropEntityTable(ReferenceEquals(source, this) ? null : source, IncomingDirectSource ?? source);
+        DropCarriedItems(level);
         return default;
     }
 

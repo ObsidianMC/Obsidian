@@ -196,9 +196,20 @@ public sealed partial class Wolf : Animal
     }
     }
 
-    protected override ValueTask OnHurtAsync(IEntity source)
+    // Vanilla's Wolf.hurtServer lets the wolf stand up once its immunities let the hit through, before the hurt cooldown
+    // and the damage.
+    private protected override ValueTask<float?> FilterIncomingDamageAsync(
+        IEntity source,
+        float amount,
+        CombatDamageKind kind,
+        IncomingHit? hit)
     {
         OrderedToSit = false;
+        return base.FilterIncomingDamageAsync(source, amount, kind, hit);
+    }
+
+    protected override ValueTask OnHurtAsync(IEntity source)
+    {
         if (!Tamed && !ReferenceEquals(source, this) && IsValidTarget(source))
         {
             AngerTicks = Random.Next(400, 800);
