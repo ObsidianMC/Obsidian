@@ -1296,7 +1296,7 @@ public abstract partial class AbstractLevel : ILevel
     /// <summary>
     /// Whether <paramref name="entity"/> has no turn of its own in the level's tick because it rides something that's
     /// still in the level, whose tick it follows. One that rides something gone from the level gets off. A riding player
-    /// keeps its own turn, so it ticks exactly once however it gets on or off meanwhile.
+    /// keeps its own turn, however it gets on or off meanwhile.
     /// </summary>
     internal bool TicksWithVehicle(IEntity entity)
     {
@@ -1321,15 +1321,8 @@ public abstract partial class AbstractLevel : ILevel
 
     private async ValueTask TickWithRidersAsync(IEntity entity, TickTimings? timings, bool isRideTick = false)
     {
-        var hasTicked = await this.TickEntityAsync(entity, timings);
-        if (entity is not Entity vehicle)
-            return;
-
-        // Vanilla's rideTick ends in the seat. One that couldn't tick isn't left behind either.
-        if (isRideTick)
-            vehicle.ReturnToSeat();
-
-        if (!hasTicked)
+        var hasTicked = await this.TickEntityAsync(entity, timings, isRideTick);
+        if (!hasTicked || entity is not Entity vehicle)
             return;
 
         foreach (var rider in vehicle.Passengers)
@@ -1362,7 +1355,7 @@ public abstract partial class AbstractLevel : ILevel
         : this.GetRegionForLocation(entity.Position)?.Entities.ContainsKey(entity.EntityId) == true;
 
     // Returns whether the level may tick the entity now.
-    private async ValueTask<bool> TickEntityAsync(IEntity entity, TickTimings? timings)
+    private async ValueTask<bool> TickEntityAsync(IEntity entity, TickTimings? timings, bool isRideTick)
     {
         if (!this.IsInTickingRange(entity))
             return false;
@@ -1384,6 +1377,9 @@ public abstract partial class AbstractLevel : ILevel
                 starting.TickStartPosition = starting.Position;
 
             claimed?.TickBoardingCooldown();
+            if (claimed is not null)
+                claimed.IsBackInSeat = false;
+
             await entity.TickAsync();
 
             // Like vanilla's entity movement, the blocks it touches react now, before the next entity ticks; as in
@@ -1402,6 +1398,10 @@ public abstract partial class AbstractLevel : ILevel
 
             if (entity is Entity concrete && entity is not IPlayer && entity.Level == this)
                 await concrete.TickEntityPortalAsync();
+
+            // Vanilla's rideTick ends in the seat. A mob has taken it already, unless its tick ended early.
+            if (isRideTick && claimed is { IsBackInSeat: false } && entity.Level == this)
+                claimed.ReturnToSeat();
 
             timings?.LapEntity(entity.GetType());
             return true;
