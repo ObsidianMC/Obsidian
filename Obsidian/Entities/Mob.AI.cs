@@ -2078,7 +2078,8 @@ public partial class Mob : IMob
 
         // A call the damage API promises does nothing is no hit, so nobody is hurt in return for it; neither is a hit on
         // a mob that is no longer in its level, such as one whose chunk unloaded.
-        if (IsResidentIn(level) && source.Level == level && float.IsFinite(amount) && amount > 0)
+        var inLevel = level is not AbstractLevel owned || ReferenceEquals(Grid, owned.EntityGrid);
+        if (!IsRemoved && Alive && inLevel && source.Level == level && float.IsFinite(amount) && amount > 0)
             await OnHurtAttemptedAsync(source);
 
         OnHurtAttempted(ReferenceEquals(attacker, this) ? null : attacker, amount);

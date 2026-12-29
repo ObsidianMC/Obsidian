@@ -127,9 +127,10 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
 - **Items moved from two threads.** If a plugin's thread or `/item` changes what a piglin carries just as it puts
   something away, it throws that item instead, or leaves it on the ground if it was picking it up. A drop is spawned
   just after it left its slot, so a save taken in that instant has it nowhere.
-- **A save in the middle of a pickup.** A piglin has a stack from the ground before the item entity is removed from
-  the level (`Piglin.PickUpAsync`). A chunk saved between the two holds the stack twice, on the ground and with the
-  piglin. A later save puts that right, so it only shows if the server stops before one. Vanilla saves between ticks.
+- **A save in the middle of a pickup.** A piglin that takes a whole stack of nuggets has it before the item entity is
+  removed from the level (`Piglin.PickUpAsync`). A save that catches both the still full ground stack and what the
+  piglin already stored or equipped records those items twice. The next save after the removal replaces it, so it only
+  shows if the server stops before one. Vanilla saves between ticks.
 - **A piglin killed from another thread.** A plugin can kill or remove a piglin outside the level's queue, and so does
   `/kill` typed in chat or the console. Two moves can lose an item to that. A pickup checks that the piglin is alive and
   in its level just before it takes the stack (`Piglin.PickUpAsync`). If the piglin is killed in between with
