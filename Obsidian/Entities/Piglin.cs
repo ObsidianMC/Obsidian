@@ -179,16 +179,9 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     /// </summary>
     internal void PlayActivitySound()
     {
-        var kind = PiglinAi.SoundKind(this);
-        if (kind != "ambient")
-        {
-            PlayMobSound(kind);
-            return;
-        }
-
         // The voice's pitch is drawn even for a silent mob.
         var pitch = VoicePitch;
-        PlaySound("minecraft:entity.piglin.ambient", SoundVolume, pitch);
+        PlaySound($"minecraft:entity.piglin.{PiglinAi.SoundKind(this)}", SoundVolume, pitch);
     }
 
     /// <summary>Whether it admires gold: the brain's memory of it is the only clock for that.</summary>
@@ -374,17 +367,17 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
 
         Dancing = dancing;
         if (Level is AbstractLevel level)
-            level.EnqueueEntityAction(ShowDancing);
+            level.EnqueueEntityAction(() => ShowDancing(level));
     }
 
     // Vanilla's entity tracker sends a changed flag in the next level tick, before the entities tick.
-    private ValueTask ShowDancing()
+    private ValueTask ShowDancing(AbstractLevel level)
     {
         if (showsDancing == Dancing)
             return default;
 
         showsDancing = Dancing;
-        if (!IsRemoved)
+        if (!IsRemoved && Level == level)
             SynchronizeMetadata();
 
         return default;
