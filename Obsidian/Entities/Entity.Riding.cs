@@ -247,21 +247,30 @@ public partial class Entity
         if (this.Level is not AbstractLevel level || vehicle.Level != level)
             return;
 
+        // A plugin may override the dimension and the box, so neither is touched under the lock.
         var spot = DismountSpots.Find(level, this, vehicle);
+        var box = this.Dimension.CreateBBFromPosition(spot);
         using (TransferLockOf(level).Enter())
         {
-            // While the spot was picked, another thread may have moved, removed or seated the mob: it then stays there.
-            if (this.Vehicle != riding || this.Position != seat || !mob.Alive || !this.IsTravelResident(level))
+            // While the spot was picked, another thread may have moved, removed or seated the mob, or sent what it rode
+            // to another level: it then stays there.
+            if (this.Vehicle != riding
+                || this.Position != seat
+                || !mob.Alive
+                || !this.IsTravelResident(level)
+                || vehicle.Level != level)
+            {
                 return;
+            }
 
             if (!level.TryMoveEntity(this, seat, spot))
                 return;
 
             this.Position = spot;
             this.TickStartPosition = spot;
-            this.BoundingBox = this.Dimension.CreateBBFromPosition(spot);
         }
 
+        this.BoundingBox = box;
         this.PositionPassengers();
 
         // Clients still show it off its seat by as much as it last moved. One on another mount follows that.
