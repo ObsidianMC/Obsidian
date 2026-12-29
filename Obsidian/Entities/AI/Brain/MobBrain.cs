@@ -529,12 +529,14 @@ internal sealed partial class MobBrain : IMobBrain
         PluginSensor? Sensor);
 
     // Orders a priority's activities as Java's HashMap iterates them: by bucket ((h ^ h >>> 16) & (capacity - 1)),
-    // then by insertion within a bucket. The table starts at 16 buckets and doubles past three quarters full; a resize
-    // keeps each bucket's insertion order. A brain never holds enough activities at one priority to treeify a bucket.
+    // then from the newest to the oldest within a bucket, as Brain.addActivity adds them with computeIfAbsent, which
+    // puts a new entry at the head of its bucket (put would append it). The table starts at 16 buckets. An insertion
+    // doubles it first if it's already more than three quarters full, and a resize keeps each bucket's order. A brain
+    // never holds enough activities at one priority to treeify a bucket.
     private static void SortLikeJavaHashMap(List<(BrainActivity Activity, List<BrainBehavior> Behaviors)> activities)
     {
         var capacity = 16;
-        while (activities.Count > capacity * 3 / 4)
+        while (activities.Count - 1 > capacity * 3 / 4)
         {
             capacity *= 2;
         }
@@ -542,7 +544,7 @@ internal sealed partial class MobBrain : IMobBrain
         var ordered = activities
             .Select((entry, insertion) => (entry, insertion, bucket: Bucket(entry.Activity.JavaHash, capacity)))
             .OrderBy(item => item.bucket)
-            .ThenBy(item => item.insertion)
+            .ThenByDescending(item => item.insertion)
             .Select(item => item.entry)
             .ToList();
         activities.Clear();

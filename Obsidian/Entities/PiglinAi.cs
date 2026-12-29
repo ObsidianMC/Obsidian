@@ -92,12 +92,11 @@ internal static class PiglinAi
             new PiglinSensor(),
         ];
 
-        // Vanilla's map of a priority's activities keeps idling and celebrating in one bucket, the later added first, so
-        // celebrating comes first here.
+        // The activities in the order of vanilla's PiglinAi.getActivities, on which their order at one priority rests.
         var brain = new MobBrain(
             piglin,
             sensors,
-            [Core(), Celebrating(), Idle(), Admiring(), Fighting(), Avoiding()]);
+            [Core(), Idle(), Admiring(), Fighting(), Celebrating(), Avoiding()]);
         foreach (var memory in OtherMemories)
             piglin.MemoryStore.Register(memory);
 
