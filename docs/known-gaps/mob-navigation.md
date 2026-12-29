@@ -6,7 +6,8 @@ continues following a live entity. Navigation accepts Manhattan reach (ordinary 
 uses width/vertical waypoint tolerances and advances at overshot corners. Search budgets read the current follow
 range and required length for every search. Committed client-notified collision changes queue navigation work
 outside block/transfer locks, with the remaining-path proximity test and the strict greater-than-20-ticks
-recompute interval. The world tick drains late random-tick and block-event changes before ticking entities.
+recompute interval. A change in a chunk that doesn't tick blocks as it happens (`IsBlockTicking`) queues none, as in
+vanilla. The world tick drains late random-tick and block-event changes before ticking entities.
 Ordinary stops retain a pending recompute, destination and reach; completed paths retain their final node index.
 The native `stops` checkpoints verify both resume after the throttle expires. Level changes, removal, death and
 plugin unload instead discard the request, so navigation cannot revive across those lifecycle boundaries.
