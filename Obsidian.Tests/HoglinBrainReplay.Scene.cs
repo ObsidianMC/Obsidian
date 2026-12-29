@@ -71,15 +71,19 @@ public sealed partial class HoglinBrainReplay
         }
 
         // The goal-driven ordinary piglin spawns from its own RNG. After comparing that native spawn, use the
-        // captured age and shared stream boundary for the inert actor that the hoglin will sense and fight.
+        // captured age, equipment and shared stream boundary for the actor that the hoglin will sense and fight.
         private void PreparePiglinActuator(Piglin piglin, JsonElement spec, int levelDrawStart)
         {
-            var baby = spec.GetProperty("spawnState").GetProperty("baby").GetBoolean();
+            var spawn = spec.GetProperty("spawnState");
+            var baby = spawn.GetProperty("baby").GetBoolean();
             if (piglin.IsBaby != baby)
             {
                 piglin.IsBaby = baby;
                 this.Report.ActorSetupControls.Add($"piglin {piglin.EntityId} age set from its captured spawn");
             }
+
+            ApplyPiglinSpawnEquipment(piglin, spawn.GetProperty("equipment"));
+            this.Report.ActorSetupControls.Add($"piglin {piglin.EntityId} equipment set from its captured spawn");
 
             if (this.levelRandom.Draws.Count != levelDrawStart)
                 return;
@@ -96,6 +100,22 @@ public sealed partial class HoglinBrainReplay
             {
                 this.Report.ActorSetupControls.Add(
                     $"piglin {piglin.EntityId} used {end - levelDrawStart} captured level draw widths after spawn");
+            }
+        }
+
+        private static void ApplyPiglinSpawnEquipment(Piglin piglin, JsonElement equipment)
+        {
+            foreach (var slot in Enum.GetValues<EquipmentSlot>())
+            {
+                var stack = ItemStack.Air;
+                if (equipment.TryGetProperty(EquipmentSlotName(slot), out var piece))
+                {
+                    var captured = piece.GetProperty("stack");
+                    var item = ItemsRegistry.GetSingleItem(captured.GetProperty("id").GetString()!);
+                    stack = new ItemStack(item, captured.GetProperty("count").GetInt32());
+                }
+
+                piglin.SetEquipment(slot, stack);
             }
         }
 
@@ -458,9 +478,9 @@ public sealed partial class HoglinBrainReplay
     // The capture's arena: sandstone below y 60, a sand floor at y 60 and air above, 49 blocks across, at midnight.
     private static void PrepareArena(World world, JsonElement input)
     {
-        for (var x = -2; x <= 2; x++)
+        for (var x = -ArenaChunkRadius; x <= ArenaChunkRadius; x++)
         {
-            for (var z = -2; z <= 2; z++)
+            for (var z = -ArenaChunkRadius; z <= ArenaChunkRadius; z++)
             {
                 var chunk = new Chunk(x, z);
                 chunk.SetChunkStatus(ChunkGenStage.full);

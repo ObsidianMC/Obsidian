@@ -22,6 +22,7 @@ using Obsidian.Entities.Factories;
 using Obsidian.Nbt;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.Tests.Fakes;
+using Obsidian.Utilities;
 using Obsidian.WorldData;
 using Xunit;
 using Xunit.Abstractions;
@@ -87,6 +88,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
     private static readonly Guid PlayerUuid = new("00000000-0000-0000-0000-000000000001");
 
     private const string GapPage = "docs/known-gaps/piglin-brutes.md";
+    private const int ArenaChunkRadius = 2;
 
     // Starts the text that stands in for a recorded field Obsidian has no accessor for.
     private const string UnobservedPrefix = "unobserved, needs ";
@@ -392,6 +394,18 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             }
 
             this.SpawnPlayers();
+            if (input.TryGetProperty("childSeed", out _))
+            {
+                // The synthetic client already has the arena, so it can receive the real spawn packet.
+                for (var x = -ArenaChunkRadius; x <= ArenaChunkRadius; x++)
+                {
+                    for (var z = -ArenaChunkRadius; z <= ArenaChunkRadius; z++)
+                    {
+                        this.Player.LoadedChunks.Add(NumericsHelper.IntsToLong(x, z));
+                    }
+                }
+            }
+
             this.CheckScene();
             this.world.SoundSeedRandom = this.soundRandom;
         }
@@ -417,9 +431,13 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             }
 
             var expected = new JsonObject();
-            foreach (var (name, _) in actual)
+            foreach (var property in spec.EnumerateObject())
             {
-                var value = spec.GetProperty(name);
+                var name = property.Name;
+                if (IsSceneField(name))
+                    continue;
+
+                var value = property.Value;
                 expected[name] = name == "spawnBrainNbt"
                     ? TypedNbt(ParseSaved(value.GetString()!))
                     : JsonNode.Parse(value.GetRawText());
@@ -428,6 +446,13 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             DropUnusedNavigationSpeed(expected["spawnState"]!, actual["spawnState"]!, mob);
             this.Report.Compare("spawn", expected, actual, field);
         }
+
+        // The fixture keeps scene inputs, other observations and spawn observations in the same object.
+        private static bool IsSceneField(string name) => name is
+            "name" or "difficulty" or "mob" or "id" or "seed" or "levelSeed" or "gateSeed" or "playerSeed" or
+            "childSeed" or "childGateSeed" or "immune" or "noAi" or "ticks" or "position" or "playerPosition" or
+            "playerCooldowns" or "secondPlayer" or "actions" or "actors" or "doors" or "fills" or "observations" or
+            "spawnDraws" or "spawnDoors";
 
         public async Task TickAsync(int tick)
         {
@@ -483,7 +508,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             this.ObserveRandoms(actual);
             this.AddEvents(actual);
 
-            this.ApplyExclusions(expected, actual);
+            this.ApplyExclusions(tick, expected, actual);
             this.Report.Compare($"tick {tick}", expected, actual, string.Empty);
         }
 
@@ -626,9 +651,9 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
     // The capture's arena: sandstone below y 60, a sand floor at y 60 and air above, 49 blocks across, at midnight.
     private static void PrepareArena(World world, JsonElement input)
     {
-        for (var x = -2; x <= 2; x++)
+        for (var x = -ArenaChunkRadius; x <= ArenaChunkRadius; x++)
         {
-            for (var z = -2; z <= 2; z++)
+            for (var z = -ArenaChunkRadius; z <= ArenaChunkRadius; z++)
             {
                 var chunk = new Chunk(x, z);
                 chunk.SetChunkStatus(ChunkGenStage.full);
