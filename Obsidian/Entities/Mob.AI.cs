@@ -2434,7 +2434,8 @@ public partial class Mob : IMob
         team.RemoveEntities(name);
     }
 
-    // A drop waiting for admission still owns its original slot.
+    // The off-hand stack a piglin drops as it turns has left its slot by now (Piglin.DropConversionItems), so every slot
+    // is cleared. If the slot still held that stack, it would stay.
     private void ClearHandedOver(ItemStack? droppedOffHand)
     {
         ClearPotionEffects();
