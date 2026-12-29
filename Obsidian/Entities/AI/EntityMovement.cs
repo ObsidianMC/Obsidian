@@ -159,12 +159,6 @@ internal static class EntityMovement
 
         var next = Displace(item, terrain, motion, gravity);
 
-        // Vanilla's Entity.move leaves the entity where it is when collision cut its move to almost nothing, which is
-        // what stops a resting item creeping on. It holds for every entity; only items apply it so far.
-        var moved = (next - item.Position).MagnitudeSquared();
-        if (moved <= 1.0E-7 && motion.MagnitudeSquared() - moved >= 1.0E-7)
-            next = item.Position;
-
         var grounded = item.MovementFlags.HasFlag(MovementFlags.OnGround);
         var friction = grounded ? drag * terrain.GetFriction(next) : drag;
         var after = item.Motion;
@@ -197,7 +191,8 @@ internal static class EntityMovement
     /// </summary>
     /// <remarks>
     /// Like vanilla's <c>Entity.move</c>, a block the entity was stuck in last tick scales this move and stops it, and
-    /// the block it ends up on or in (soul sand, honey) slows what's left of its horizontal velocity.
+    /// the block it ends up on or in (soul sand, honey) slows what's left of its horizontal velocity. A move that
+    /// collision cut to almost nothing leaves the entity where it is, which stops it creeping along what it leans on.
     /// </remarks>
     internal static VectorD Displace(Entity entity, MobTerrain terrain, VectorD velocity, double gravity = 0.08)
     {
@@ -221,7 +216,11 @@ internal static class EntityMovement
         var onGround = hitY && velocity.Y < 0;
         entity.MovementFlags = (onGround ? MovementFlags.OnGround : MovementFlags.None)
             | (hitX || hitZ ? MovementFlags.HorizontalCollision : MovementFlags.None);
-        var next = entity.Position + displacement;
+
+        // Vanilla's Entity.move moves the entity unless collision took all but 1e-7 of a longer move.
+        var moved = displacement.MagnitudeSquared();
+        var isCutShort = moved <= 1.0E-7 && velocity.MagnitudeSquared() - moved >= 1.0E-7;
+        var next = isCutShort ? entity.Position : entity.Position + displacement;
         var effectiveGravity = onGround ? EffectiveGravity(entity, gravity, motion.Y) : 0;
         (Vector, IBlock)? support = null;
         var needsSupport = onGround && (entity.ContactFallDistance > 0 || displacement.Y < 0
