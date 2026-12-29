@@ -1164,11 +1164,6 @@ public partial class Mob : IMob
             zombie.IsBaby = original.IsBaby;
             zombie.CanBreakDoors = original.CanBreakDoors && zombie is not Drowned and not ZombifiedPiglin;
         }
-        foreach (var (slot, item) in equipment)
-        {
-            replacement.equipment[slot] = item;
-            replacement.equipmentDropChances[slot] = GetEquipmentDropChance(slot);
-        }
         replacement.BoundingBox = replacement.Dimension.CreateBBFromPosition(Position);
         if (zombification is not null)
         {
@@ -1181,7 +1176,10 @@ public partial class Mob : IMob
 
         // Preparation may run arbitrary entity code. Only membership changes belong under transfer, shared with
         // saving and unloading; a snapshot must see either the original or its replacement, never both.
+        ItemStack? droppedOffHand = null;
+        var conversionPosition = replacement.Position;
         using (level.TransferLock.Enter())
+        lock (equipment)
         {
             if (Position != replacement.Position || !IsTravelResident(level)
                 || !level.AdmitsTravellersAt(replacement.Position))
@@ -1190,6 +1188,19 @@ public partial class Mob : IMob
             if (zombification is not null && (!Alive || !AiEnabled))
                 return null;
 
+            foreach (var (slot, item) in equipment)
+            {
+                if (slot == EquipmentSlot.OffHand && zombification is not null && this is Piglin { Admiring: true }
+                    && !item.IsAir && item.Count > 0)
+                {
+                    droppedOffHand = item;
+                    continue;
+                }
+
+                replacement.equipment[slot] = item;
+                replacement.equipmentDropChances[slot] = GetEquipmentDropChance(slot);
+            }
+
             if (!level.TryAddEntity(replacement, hostOwned: true))
                 return null;
 
@@ -1197,9 +1208,12 @@ public partial class Mob : IMob
             IsRemoved = true;
         }
 
-        // Only a mob that turned makes the sound.
         if (zombification is not null)
+        {
             PlayZombifiedSound(level);
+            if (this is Piglin turningPiglin)
+                turningPiglin.DropConversionItems(level, conversionPosition, droppedOffHand);
+        }
 
         await RemoveAsync();
         if (zombification is not null)
@@ -1209,7 +1223,7 @@ public partial class Mob : IMob
         if (zombification is not null)
         {
             replacement.AnnouncePotionEffects();
-            ClearHandedOver();
+            ClearHandedOver(droppedOffHand);
         }
 
         return replacement;
@@ -2400,11 +2414,26 @@ public partial class Mob : IMob
         team.RemoveEntities(name);
     }
 
-    // The discarded mob of a zombification keeps nothing.
-    private void ClearHandedOver()
+    // A drop waiting for admission still owns its original slot.
+    private void ClearHandedOver(ItemStack? droppedOffHand)
     {
         ClearPotionEffects();
-        equipment.Clear();
+        lock (equipment)
+        {
+            if (droppedOffHand is not null
+                && ReferenceEquals(equipment.GetValueOrDefault(EquipmentSlot.OffHand), droppedOffHand))
+            {
+                foreach (var slot in equipment.Keys.ToArray())
+                {
+                    if (slot != EquipmentSlot.OffHand)
+                        equipment.Remove(slot);
+                }
+            }
+            else
+            {
+                equipment.Clear();
+            }
+        }
         foreach (var key in MemoryStore.Keys.ToArray())
         {
             // The target isn't the store's to erase, and removing the mob already dropped it.

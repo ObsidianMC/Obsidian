@@ -411,6 +411,7 @@ public partial class PlayerBase
             PickupItem = new ItemStack(ammunition),
             Pickup = pickup,
             Crit = critical,
+            HitSound = crossbow ? Arrow.CrossbowHitSound : Arrow.DefaultHitSound,
             PiercingLevel = crossbow ? CombatItems.EnchantmentLevel(weapon, EnchantmentsRegistry.Piercing) : 0,
             KnockbackLevel = CombatItems.EnchantmentLevel(weapon, EnchantmentsRegistry.Punch),
             FireSeconds = CombatItems.EnchantmentLevel(weapon, EnchantmentsRegistry.Flame) > 0 ? 5 : 0,

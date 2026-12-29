@@ -264,20 +264,8 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
     // Vanilla's Piglin.finishConversion: it drops the gold it admires and what it carries, then turns with the rest.
     private async ValueTask ZombifyAsync()
     {
-        if (!IsDueToTurn() || Level is not AbstractLevel level)
+        if (!IsDueToTurn())
             return;
-
-        if (Admiring)
-            DropOffHand(level);
-
-        for (var slot = 0; slot < Inventory.Length; slot++)
-        {
-            if (Inventory[slot] is not { Count: > 0 } carried)
-                continue;
-
-            Inventory[slot] = null;
-            ItemEntity.SpawnAt(level, Position, carried);
-        }
 
         var zombification = new Zombification(KeepsLootPickup: true, IsDueToTurn);
         await ConvertToAsync(EntityType.ZombifiedPiglin, keepHealth: false, zombification);
@@ -285,15 +273,24 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
 
     private bool IsDueToTurn() => IsConverting && TimeInOverworld > ConversionTicks;
 
-    // It lets go of the stack before the drop is in the level, so nothing sees it twice.
-    private void DropOffHand(AbstractLevel level)
+    // The replacement has been admitted. Keep each stack in its slot until the level accepts its drop.
+    internal void DropConversionItems(AbstractLevel level, VectorD position, ItemStack? offHand)
     {
-        var held = GetEquipment(EquipmentSlot.OffHand);
-        if (held.IsAir || held.Count <= 0)
-            return;
+        if (offHand is not null)
+        {
+            var drop = ItemEntity.CreateDropAt(level, position, offHand);
+            ItemEntity.PublishDrop(drop, () => ReleaseConvertedOffHand(offHand));
+        }
 
-        SetEquipment(EquipmentSlot.OffHand, ItemStack.Air);
-        ItemEntity.SpawnAt(level, Position, held);
+        for (var slot = 0; slot < Inventory.Length; slot++)
+        {
+            if (Inventory[slot] is not { Count: > 0 } carried)
+                continue;
+
+            var carriedSlot = slot;
+            var drop = ItemEntity.CreateDropAt(level, position, carried);
+            ItemEntity.PublishDrop(drop, () => Inventory[carriedSlot] = null);
+        }
     }
 
     // Vanilla's Piglin.canUseNonMeleeWeapon: a crossbow or a spear.
@@ -316,49 +313,55 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
 
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
     {
-        var slot = hand == InteractionHand.OffHand ? 45 : player.CurrentHeldItemSlot;
-        if (player.Inventory.GetItem(slot) is not ItemStack held || !IsBarterCurrency(held) || !TryClaimAdmiration())
+        var held = hand == InteractionHand.OffHand ? player.GetOffHandItem() : player.GetHeldItem();
+        if (IsBaby
+            || Admiring
+            || MemoryStore.Has(VanillaMemories.AdmiringDisabled)
+            || !Alive
+            || IsRemoved
+            || player.Level != Level
+            || player.Health <= 0
+            || player.GameMode == GameMode.Spectator
+            || !IsInRange(player, 4)
+            || !CanSee(player)
+            || Level is not AbstractLevel level
+            || held is null
+            || !IsBarterCurrency(held)
+            || !TryClaimAdmiration())
+        {
             return false;
+        }
 
+        var slot = hand == InteractionHand.OffHand ? 45 : player.CurrentHeldItemSlot;
         var version = held.Version;
-        bool consumed;
+        var gold = ItemsRegistry.GetSingleItem(ItemsRegistry.GoldIngot);
         try
         {
-            if (IsBaby
-                || Admiring
-                || MemoryStore.Has(VanillaMemories.AdmiringDisabled)
-                || !Alive
-                || IsRemoved
-                || player.Level != Level
-                || player.Health <= 0
-                || player.GameMode == GameMode.Spectator
-                || !IsInRange(player, 4)
-                || !CanSee(player)
-                || !player.Inventory.TryLock(out var inventoryLock))
-            {
+            var (offHand, drop) = PrepareAdmiringDrop(level);
+            if (!player.Inventory.TryLock(out var handLock))
                 return false;
-            }
 
-            using (inventoryLock)
+            using (handLock)
+            using (level.TransferLock.Enter())
             {
-                if (!MatchesInteractionItem(player, hand, slot, held, version) || !IsBarterCurrency(held))
+                if (player.Level != level || !MatchesInteractionItem(player, hand, slot, held, version)
+                    || !CanTakeGold(level, drop)
+                    || !TrySwapOffHandForGold(level, offHand, gold, drop))
                     return false;
 
-                consumed = player.GameMode != GameMode.Creative;
-                if (consumed && !player.Inventory.RemoveItem(slot, 1))
-                    return false;
+                if (player.GameMode != GameMode.Creative && --held.Count == 0)
+                    player.Inventory.SetItem(slot, null);
             }
 
-            BeginAdmiring();
+            BeginAdmiring(gold, drop);
         }
         finally
         {
             ReleaseAdmirationClaim();
         }
 
-        if (consumed)
+        if (player.GameMode != GameMode.Creative)
             await player.SendInventorySlotAsync(slot);
-
         return true;
     }
 
@@ -367,14 +370,24 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
 
     private void ReleaseAdmirationClaim() => Volatile.Write(ref admirationClaimed, 0);
 
+    private (EquipmentRead Hand, ItemEntity? Drop) PrepareAdmiringDrop(AbstractLevel level)
+    {
+        var hand = new EquipmentRead(EquipmentSlot.OffHand, GetEquipment(EquipmentSlot.OffHand));
+        var drop = hand.Item.IsAir || hand.Item.Count <= 0
+            ? null
+            : ItemEntity.CreateDropAt(level, Position, hand.Item);
+        return (hand, drop);
+    }
+
+    private bool CanTakeGold(AbstractLevel level, ItemEntity? drop) =>
+        Alive && !Admiring && IsTravelResident(level) && (drop is null || drop.Position == Position);
+
     // The brain drops its target as it starts admiring (PiglinAi.UpdateActivity).
-    private void BeginAdmiring()
+    private void BeginAdmiring(ItemStack gold, ItemEntity? drop)
     {
         // Vanilla's PiglinAi.holdInOffhand: it drops what it held there, and always drops the gold if it's killed.
-        if (Level is AbstractLevel level)
-            DropOffHand(level);
-
-        SetEquipment(EquipmentSlot.OffHand, ItemsRegistry.GetSingleItem(ItemsRegistry.GoldIngot));
+        drop?.BroadcastDrop();
+        FinishEquipmentChange(EquipmentSlot.OffHand, gold, changed: AiTick != 0);
         GuaranteeDrop(EquipmentSlot.OffHand);
         MemoryStore.Set(VanillaMemories.AdmiringItem, true, AdmireTicks);
         MemoryStore.Erase(VanillaMemories.WalkTarget);
@@ -442,46 +455,53 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
 
     private async ValueTask TryPickUpGoldAsync()
     {
-        var gold = GetEntitiesNear(1.5f)
-            .OfType<ItemEntity>()
-            .FirstOrDefault(item => item.CanPickup && IsBarterCurrency(item.Item));
-        if (gold is null || !TryClaimAdmiration())
+        if (Level is not AbstractLevel level || !CanPickUpLoot || !level.LevelData.GetBooleanRule("mob_griefing"))
             return;
 
-        bool emptied;
+        var source = GetEntitiesNear(1.5f)
+            .OfType<ItemEntity>()
+            .FirstOrDefault(item => item.CanPickup && IsBarterCurrency(item.Item));
+        if (source?.Item is not ItemStack expected || !TryClaimAdmiration())
+            return;
+
+        var gold = ItemsRegistry.GetSingleItem(ItemsRegistry.GoldIngot);
+        ItemEntity.Taken taken;
         try
         {
-            if (Admiring || !CanPickUpLoot || !Level.LevelData.GetBooleanRule("mob_griefing"))
-                return;
-
-            // Taken as a player's pickup takes it, so gold something else took meanwhile isn't admired as well.
-            if (gold.TryTake(Level, 1, IsBarterCurrency) is not { } taken)
-                return;
-
-            emptied = taken.Emptied;
-            PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, new TakeItemEntityPacket
+            var (hand, drop) = PrepareAdmiringDrop(level);
+            using (level.TransferLock.Enter())
             {
-                CollectedEntityId = gold.EntityId,
-                CollectorEntityId = EntityId,
-                PickupItemCount = 1
-            });
-            BeginAdmiring();
+                if (!source.CanTake(level, expected)
+                    || !CanTakeGold(level, drop)
+                    || !TrySwapOffHandForGold(level, hand, gold, drop))
+                    return;
+
+                taken = source.TakeKnownStack(expected, gold);
+            }
+
+            BeginAdmiring(gold, drop);
         }
         finally
         {
             ReleaseAdmirationClaim();
         }
 
-        if (emptied)
+        PacketBroadcaster.QueuePacketToLevelInRange(level, Position, new TakeItemEntityPacket
         {
-            await gold.RemoveAsync();
+            CollectedEntityId = source.EntityId,
+            CollectorEntityId = EntityId,
+            PickupItemCount = 1
+        });
+        if (taken.Emptied)
+        {
+            await source.RemoveAsync();
         }
         else
         {
             PacketBroadcaster.QueuePacketToLevelInRange(
-                Level,
-                gold.Position,
-                new SetEntityDataPacket { EntityId = gold.EntityId, Entity = gold });
+                level,
+                source.Position,
+                new SetEntityDataPacket { EntityId = source.EntityId, Entity = source });
         }
     }
 

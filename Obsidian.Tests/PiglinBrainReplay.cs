@@ -25,9 +25,7 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
 {
     private sealed record Fixture(string File, string[] Cases);
 
-    private static readonly Fixture[] Fixtures =
-    [
-        new("piglin_ticks.json",
+    private static readonly Fixture TickFixture = new("piglin_ticks.json",
         [
             "piglin_spawn_crossbow",
             "piglin_spawn_sword",
@@ -43,43 +41,43 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
             "piglin_hoglin_outnumbered_retreat",
             "piglin_target_loss_and_death",
             "piglin_repellent_and_door",
-        ]),
-        WeaponFixture,
-    ];
+        ]);
 
     [Fact]
-    public async Task ReplaysCapturedVanillaPiglinTicks()
+    public Task ReplaysCapturedVanillaPiglinTicks() => this.ReplayFixtureAsync(TickFixture);
+
+    [Fact]
+    public Task ReplaysCapturedVanillaPiglinWeaponTicks() => this.ReplayFixtureAsync(WeaponFixture);
+
+    private async Task ReplayFixtureAsync(Fixture fixture)
     {
         var differing = new List<string>();
-        foreach (var fixture in Fixtures)
+        using var document = ReadFixture(fixture.File);
+        var root = document.RootElement;
+        Assert.Equal("26.3", root.GetProperty("version").GetString());
+        Assert.Matches("^[0-9A-Fa-f]{64}$", root.GetProperty("jarSha256").GetString()!);
+
+        var scenarios = root.GetProperty("worldMobScenarios").EnumerateArray().ToArray();
+        Assert.Equal(fixture.Cases, scenarios.Select(spec => spec.GetProperty("name").GetString()));
+        foreach (var scenario in scenarios)
         {
-            using var document = ReadFixture(fixture.File);
-            var root = document.RootElement;
-            Assert.Equal("26.3", root.GetProperty("version").GetString());
-            Assert.Matches("^[0-9A-Fa-f]{64}$", root.GetProperty("jarSha256").GetString()!);
+            var name = scenario.GetProperty("name").GetString()!;
+            await using var context = TestServerFactory.CreateServer($"piglin-ticks-{Guid.NewGuid():N}");
+            var run = new ScenarioRun(context, root, scenario);
+            await run.ReplayAsync();
 
-            var scenarios = root.GetProperty("worldMobScenarios").EnumerateArray().ToArray();
-            Assert.Equal(fixture.Cases, scenarios.Select(spec => spec.GetProperty("name").GetString()));
-            foreach (var scenario in scenarios)
+            var first = run.Report.Fields.Values.FirstOrDefault();
+            if (first is null)
             {
-                var name = scenario.GetProperty("name").GetString()!;
-                await using var context = TestServerFactory.CreateServer($"piglin-ticks-{Guid.NewGuid():N}");
-                var run = new ScenarioRun(context, root, scenario);
-                await run.ReplayAsync();
-
-                var first = run.Report.Fields.Values.FirstOrDefault();
-                if (first is null)
-                {
-                    output.WriteLine($"MATCH {name}");
-                    continue;
-                }
-
-                var summary = $"DIFF {name} {first}";
-                differing.Add(summary);
-                output.WriteLine(summary);
-                foreach (var detail in run.Report.Fields.Values.Skip(1))
-                    output.WriteLine($"  {detail}");
+                output.WriteLine($"MATCH {name}");
+                continue;
             }
+
+            var summary = $"DIFF {name} {first}";
+            differing.Add(summary);
+            output.WriteLine(summary);
+            foreach (var detail in run.Report.Fields.Values.Skip(1))
+                output.WriteLine($"  {detail}");
         }
 
         foreach (var exclusion in Exclusions)

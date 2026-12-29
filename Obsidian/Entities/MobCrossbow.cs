@@ -61,7 +61,8 @@ internal static class MobCrossbow
         if (drawn < 1 || !LoadOf(use.Item).IsEmpty)
             return;
 
-        Load(mob, use);
+        if (!TryLoad(mob, use))
+            return;
 
         float pitch;
         var random = ((AbstractLevel)mob.Level).GrowthRandom;
@@ -78,17 +79,21 @@ internal static class MobCrossbow
     public static void Shoot(Mob mob, ILiving target)
     {
         var slot = Mob.HandSlot(mob.HandHolding(ItemsRegistry.Crossbow));
-        var crossbow = mob.GetEquipment(slot);
-        var load = LoadOf(crossbow);
-        if (!crossbow.Is(ItemsRegistry.Crossbow) || load.IsEmpty)
+        var expected = new Mob.EquipmentRead(slot, mob.GetEquipment(slot));
+        var load = LoadOf(expected.Item);
+        if (!expected.Item.Is(ItemsRegistry.Crossbow) || load.IsEmpty)
             return;
 
+        var crossbow = new ItemStack(expected.Item, expected.Item.Count);
         Unload(crossbow);
+        if (!mob.TryReplaceEquipment(expected, crossbow))
+            return;
 
         var spread = CombatItems.EnchantmentLevel(crossbow, EnchantmentsRegistry.Multishot) > 0
             ? MultishotSpread
             : DefaultSpread;
-        var uncertainty = 14 - 4 * (int)mob.Level.LevelData.Difficulty;
+        var level = (AbstractLevel)mob.Level;
+        var uncertainty = 14 - 4 * (int)level.LevelData.Difficulty;
         for (var index = 0; index < load.Length; index++)
         {
             // Straight ahead, then to either side in turn.
@@ -98,48 +103,63 @@ internal static class MobCrossbow
 
             var round = load[index];
             var isRocket = round.Is(ItemsRegistry.FireworkRocket);
+            expected = new Mob.EquipmentRead(slot, crossbow);
             Entity projectile = isRocket ? CreateRocket(mob, round) : CreateArrow(mob, crossbow, round);
             projectile.Motion = Aim(mob, target, projectile, angle, uncertainty);
 
             var pitch = index == 0 ? 1 : ExtraShotPitch(mob, index % 2 == 1);
             mob.PlayItemSound("minecraft:item.crossbow.shoot", 1, pitch);
-            mob.Level.SpawnEntity(projectile);
+            if (!level.TrySpawnEntity(projectile, hostOwned: true))
+                continue;
 
-            mob.DamageEquipment(slot, isRocket ? 3 : 1);
-            if (crossbow.Count <= 0)
-                return;
+            var worn = new ItemStack(crossbow, crossbow.Count);
+            var broke = CombatItems.HurtItem(worn, isRocket ? 3 : 1);
+            if (broke || worn.Damage != crossbow.Damage)
+            {
+                mob.TryReplaceEquipment(expected, worn.Count > 0 ? worn : ItemStack.Air);
+                crossbow = worn;
+                if (worn.Count <= 0)
+                    return;
+            }
         }
-
-        // The wear sends the hand to clients. An unbreakable crossbow has none.
-        if (crossbow.Unbreakable)
-            mob.SetEquipment(slot, crossbow);
     }
 
     private static float Drawn(int ticks, int chargeTicks) => (float)ticks / chargeTicks;
 
-    // Vanilla's Monster.getProjectile: arrows or a rocket from the off hand if it has any there, otherwise an arrow out
-    // of nowhere. Multishot's further rounds are free copies.
-    private static void Load(Mob mob, Mob.ItemUse use)
+    // Vanilla's Monster.getProjectile uses held ammunition first. Multishot's further rounds are free copies.
+    private static bool TryLoad(Mob mob, Mob.ItemUse use)
     {
-        var crossbow = use.Item;
-        var held = mob.GetEquipment(EquipmentSlot.OffHand);
-        var usesHeld = held.Count > 0
-            && (held.Is(ItemsRegistry.FireworkRocket)
-                || TagsRegistry.Item.Arrows.Entries.Contains(held.Holder.Id));
-        var round = usesHeld ? new ItemStack(held) : ItemsRegistry.GetSingleItem(ItemsRegistry.Arrow);
-        if (usesHeld)
+        var expected = new Mob.EquipmentRead(Mob.HandSlot(use.Hand), use.Item);
+        var held = new Mob.EquipmentRead(EquipmentSlot.OffHand, mob.GetEquipment(EquipmentSlot.OffHand));
+        if (!IsAmmo(held.Item))
+            held = new Mob.EquipmentRead(EquipmentSlot.MainHand, mob.GetEquipment(EquipmentSlot.MainHand));
+
+        var crossbow = new ItemStack(expected.Item, expected.Item.Count);
+        ItemStack round;
+        ItemStack? left = null;
+        if (IsAmmo(held.Item))
         {
-            var left = held.Count > 1 ? new ItemStack(held, held.Count - 1) : ItemStack.Air;
-            mob.SetEquipment(EquipmentSlot.OffHand, left);
+            round = new ItemStack(held.Item);
+            left = held.Item.Count > 1 ? new ItemStack(held.Item, held.Item.Count - 1) : ItemStack.Air;
+        }
+        else
+        {
+            round = ItemsRegistry.GetSingleItem(ItemsRegistry.Arrow);
         }
 
         var count = CombatItems.EnchantmentLevel(crossbow, EnchantmentsRegistry.Multishot) > 0 ? 3 : 1;
         ImmutableArray<ItemStack> rounds = [.. Enumerable.Range(0, count).Select(_ => new ItemStack(round))];
         crossbow[DataComponentType.ChargedProjectiles] = ComponentBuilder.ChargedProjectiles with { Value = rounds };
 
-        // The same stack again, so that clients see it loaded.
-        mob.SetEquipment(Mob.HandSlot(use.Hand), crossbow);
+        if (!mob.TryReplaceEquipment(expected, crossbow, left is null ? null : held, left))
+            return false;
+
+        use.Item = crossbow;
+        return true;
     }
+
+    private static bool IsAmmo(ItemStack stack) => stack.Count > 0
+        && (stack.Is(ItemsRegistry.FireworkRocket) || TagsRegistry.Item.Arrows.Entries.Contains(stack.Holder.Id));
 
     // An empty crossbow is the item's default, so nothing is left on the stack, not even that something was removed.
     private static void Unload(ItemStack crossbow)
@@ -160,7 +180,7 @@ internal static class MobCrossbow
             Weapon = new ItemStack(crossbow),
             PickupItem = new ItemStack(round),
             PiercingLevel = CombatItems.EnchantmentLevel(crossbow, EnchantmentsRegistry.Piercing),
-            HitSound = "minecraft:item.crossbow.hit",
+            HitSound = Arrow.CrossbowHitSound,
             Effect = spectral ? (int)PotionEffect.Glowing - 1 : -1,
             EffectDuration = spectral ? 200 : 0,
         };
