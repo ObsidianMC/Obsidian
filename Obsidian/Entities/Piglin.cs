@@ -349,11 +349,12 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
                 var isSameStack = ReferenceEquals(inventory.GetItem(slot), held)
                     && held.Count > 0
                     && held.Version == version;
-                var hasLeft = player is PlayerBase resident && resident.Level != level;
+                var hasMovedOn = player is PlayerBase host
+                    && (host.Level != level || hand == InteractionHand.MainHand && host.CurrentHeldItemSlot != slot);
 
                 // A hit that landed since the first look can have put it off gold.
                 if (!isSameStack
-                    || hasLeft
+                    || hasMovedOn
                     || MemoryStore.Has(VanillaMemories.AdmiringDisabled)
                     || !CanTakeGold(level, drop)
                     || !TrySwapOffHandForGold(level, offHand, gold, drop))
@@ -417,9 +418,20 @@ public sealed partial class Piglin : PathfinderMob, IAgeable
         if (IsRemoved || Level is not AbstractLevel level || !level.LevelData.GetBooleanRule("mob_drops"))
             return default;
 
-        // Vanilla's LivingEntity.dropAllDeathLoot: its loot table comes first, which is empty unless it's replaced.
-        DropEntityTable(ReferenceEquals(source, this) ? null : source, IncomingDirectSource ?? source);
-        DropCarriedItems(level);
+        // A death nothing dealt names the piglin itself as its source.
+        var attacker = ReferenceEquals(source, this) ? null : source;
+
+        // Vanilla's LivingEntity.dropAllDeathLoot: its loot table comes first, which is empty unless it's replaced. A
+        // plugin's table or player can throw, and what the piglin carries drops all the same: it dies only once.
+        try
+        {
+            DropEntityTable(attacker, IncomingDirectSource ?? attacker);
+        }
+        finally
+        {
+            DropCarriedItems(level);
+        }
+
         return default;
     }
 
