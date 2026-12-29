@@ -211,6 +211,10 @@ public sealed partial class PiglinBrainReplay
                 case "mob_place":
                     var body = this.Recipient(action);
                     var at = ReadVector(action.GetProperty("position"));
+
+                    // The level files a mob under its region, so one placed across a border has to change regions too.
+                    // Otherwise the level refuses its first step back over that border.
+                    Assert.True(this.world.TryMoveEntity(body, body.Position, at));
                     await body.UpdatePositionAsync(at, body.MovementFlags | MovementFlags.OnGround);
                     body.Motion = VectorD.Zero;
                     break;
@@ -326,7 +330,14 @@ public sealed partial class PiglinBrainReplay
                 "offhand" => 45,
                 var name => throw new InvalidDataException($"Unknown player equipment slot '{name}'"),
             };
-            player.Inventory.SetItem(slot, ReadStack(action));
+            var item = ReadStack(action);
+
+            // Vanilla applies what a player wears in the player's own tick, which the capture never runs, so its armor
+            // protects nobody. Obsidian applies it as a hit lands, so the replay's armor comes without the modifiers.
+            if (slot is >= 5 and <= 8)
+                item.RemoveComponents.Add(DataComponentType.AttributeModifiers);
+
+            player.Inventory.SetItem(slot, item);
         }
 
         private static ItemStack ReadStack(JsonElement action)

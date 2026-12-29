@@ -103,9 +103,11 @@ public sealed partial class PiglinBrainReplay
         private bool IsHeardInVanilla(SoundEntityPacket sound)
         {
             var source = this.order.Select(actor => actor.Mob).FirstOrDefault(mob => mob.EntityId == sound.EntityId);
-            var range = 16 * Math.Max(1, sound.Volume);
-            return source is null || (source.Position - this.Player.Position).Magnitude < range;
+            return source is null || this.IsInHearingRange(source.Position, sound.Volume);
         }
+
+        private bool IsInHearingRange(VectorD from, float volume) =>
+            (from - this.Player.Position).Magnitude < 16 * Math.Max(1, volume);
 
         // Vanilla sends a mob's voice from a place, Obsidian from the mob, so the mob has to be at that place.
         private void MatchSoundAddresses(JsonObject expected, JsonObject actual)

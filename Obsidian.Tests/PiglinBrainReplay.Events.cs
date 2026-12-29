@@ -86,6 +86,9 @@ public sealed partial class PiglinBrainReplay
                         break;
                     case SoundPacket sound:
                         var at = sound.SoundPosition;
+                        if (!this.IsInHearingRange(new VectorD(at.X / 8.0, at.Y / 8.0, at.Z / 8.0), sound.Volume))
+                            break;
+
                         this.sounds.Add(Sound(sound.SoundLocation, sound.Volume, sound.Pitch, sound.Seed));
                         this.soundOrigins.Add(new JsonObject
                         {

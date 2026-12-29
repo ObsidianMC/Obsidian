@@ -601,9 +601,21 @@ public sealed partial class PiglinBrainReplay
             foreach (var (name, item) in slots)
             {
                 if (Stack(item) is JsonObject stack)
-                    equipment[name] = new JsonObject { ["stack"] = stack };
+                    equipment[name] = new JsonObject { ["stack"] = WithoutArmorMarker(stack) };
             }
             return equipment;
+        }
+
+        // EquipPlayer takes the modifiers off what a player wears, which is the replay's doing and not a difference.
+        private static JsonObject WithoutArmorMarker(JsonObject stack)
+        {
+            if (stack["components"] is JsonObject components && components.Remove("!minecraft:attribute_modifiers")
+                && components.Count == 0)
+            {
+                stack.Remove("components");
+            }
+
+            return stack;
         }
     }
 
