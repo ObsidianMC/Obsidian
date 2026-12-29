@@ -101,27 +101,66 @@ internal static class PiglinBruteAi
 
         brute.MemoryStore.TryGet(VanillaMemories.NearbyAdultPiglins, out var adults);
         var allies = (adults ?? []).OfType<PiglinBrute>();
-        if (attacker is IPlayer && brute.Level.LevelData.GetBooleanRule("universal_anger"))
+        if (IsUniversalAnger(brute, attacker))
         {
             SetAngerTarget(brute, NearestPlayer(brute) ?? attacker);
-            foreach (var ally in allies)
-            {
-                if (NearestPlayer(ally) is ILiving player)
-                    SetAngerTarget(ally, player);
-            }
-
+            AngerAtNearestPlayers(allies);
             return;
         }
 
         SetAngerTarget(brute, attacker);
+        AngerAt(allies, attacker);
+    }
 
+    /// <summary>
+    /// Vanilla's <c>PiglinAi.wasHurtBy</c>, as far as the brutes near a hit piglin go: a hit from anything but a piglin
+    /// angers each of <paramref name="brutes"/> at <paramref name="attacker"/>, if the piglin and the brute may both
+    /// attack it and the brute isn't angry at someone nearer. An adult piglin doesn't tell them of an attacker much
+    /// further than its own target, and follows the <c>universal_anger</c> rule as <see cref="Retaliate"/> does.
+    /// </summary>
+    public static void AlertFromPiglin(Piglin piglin, ILiving attacker, IEnumerable<PiglinBrute> brutes)
+    {
+        if (attacker is Piglin || !VanillaSensor.IsAttackableIgnoringSight(piglin, attacker))
+            return;
+
+        if (piglin.IsBaby)
+        {
+            AngerAt(brutes, attacker);
+            return;
+        }
+
+        if (CombatBehaviors.IsMuchFurtherThanTarget(piglin, attacker, FurtherMargin))
+            return;
+
+        if (IsUniversalAnger(piglin, attacker))
+            AngerAtNearestPlayers(brutes);
+        else
+            AngerAt(brutes, attacker);
+    }
+
+    private static bool IsUniversalAnger(Mob hurt, ILiving attacker) =>
+        attacker is IPlayer && hurt.Level.LevelData.GetBooleanRule("universal_anger");
+
+    // Vanilla's PiglinAi.broadcastUniversalAnger, for the brutes.
+    private static void AngerAtNearestPlayers(IEnumerable<PiglinBrute> brutes)
+    {
+        foreach (var brute in brutes)
+        {
+            if (NearestPlayer(brute) is ILiving player)
+                SetAngerTarget(brute, player);
+        }
+    }
+
+    // Vanilla's PiglinAi.broadcastAngerTarget, for the brutes.
+    private static void AngerAt(IEnumerable<PiglinBrute> brutes, ILiving attacker)
+    {
         // Vanilla's piglins that can't hunt, as a brute can't, stay out of a fight with a hoglin.
         if (attacker.Type == EntityType.Hoglin)
             return;
 
-        foreach (var ally in allies)
+        foreach (var brute in brutes)
         {
-            SetAngerTargetIfCloser(ally, attacker);
+            SetAngerTargetIfCloser(brute, attacker);
         }
     }
 

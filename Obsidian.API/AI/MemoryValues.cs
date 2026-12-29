@@ -64,6 +64,18 @@ public sealed record MemoryPath(IReadOnlyList<Vector> Nodes, Vector Target, bool
     /// The index in <see cref="Nodes"/> the mob walks to next, past the last once it's done, as vanilla's path has it.
     /// </summary>
     internal int NextNodeIndex => this.Cursor?.Invoke() ?? 0;
+
+    /// <summary>
+    /// Whether <paramref name="other"/> has the same nodes, target and reachability, however far along either is.
+    /// </summary>
+    public bool Equals(MemoryPath? other) =>
+        other is not null
+        && EqualityComparer<IReadOnlyList<Vector>>.Default.Equals(this.Nodes, other.Nodes)
+        && this.Target.Equals(other.Target)
+        && this.CanReach == other.CanReach;
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(this.Nodes, this.Target, this.CanReach);
 }
 
 /// <summary>

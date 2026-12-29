@@ -100,10 +100,11 @@ internal static class HoglinAi
         hoglin.MemoryStore.Erase(VanillaMemories.Pacified);
         hoglin.MemoryStore.Erase(VanillaMemories.BreedTarget);
 
+        var threat = new Threat((AbstractLevel)hoglin.Level, attacker);
         if (hoglin.IsBaby)
-            await FleeFromNearestAsync(hoglin, attacker);
+            await FleeFromNearestAsync(hoglin, threat);
         else if (FightsBack(hoglin, attacker))
-            await FightWithHerdAsync(hoglin, attacker);
+            await FightWithHerdAsync(hoglin, threat);
     }
 
     /// <summary>
@@ -115,17 +116,18 @@ internal static class HoglinAi
         if (hoglin.IsBaby)
             return;
 
+        var threat = new Threat((AbstractLevel)hoglin.Level, target);
         if (target.Type != EntityType.Piglin || !IsOutnumbered(hoglin))
         {
-            await CallToAttackAsync(hoglin, target);
+            await CallToAttackAsync(hoglin, threat);
             return;
         }
 
-        await FleeFromAsync(hoglin, target);
+        await FleeFromAsync(hoglin, target, threat);
         foreach (var other in HerdOf(hoglin))
         {
-            if (IsInHerd(hoglin, other))
-                await FleeFromNearestAsync(other, target);
+            if (threat.Concerns(other))
+                await FleeFromNearestAsync(other, threat);
         }
     }
 
@@ -142,28 +144,32 @@ internal static class HoglinAi
             && VanillaSensor.IsAttackable(hoglin, attacker);
     }
 
-    private static async ValueTask FightWithHerdAsync(Hoglin hoglin, ILiving attacker)
+    private static async ValueTask FightWithHerdAsync(Hoglin hoglin, Threat threat)
     {
-        await AttackAsync(hoglin, attacker, TargetReason.HurtBy);
-        await CallToAttackAsync(hoglin, attacker);
+        await AttackAsync(hoglin, threat.Entity, TargetReason.HurtBy, threat);
+        await CallToAttackAsync(hoglin, threat);
     }
 
     // Vanilla's HoglinAi.broadcastAttackTarget: each adult hoglin it sees that isn't calm attacks the nearer of its own
     // target and this one, for the full time again even when it keeps its own.
-    private static async ValueTask CallToAttackAsync(Hoglin hoglin, ILiving target)
+    private static async ValueTask CallToAttackAsync(Hoglin hoglin, Threat threat)
     {
         foreach (var other in HerdOf(hoglin))
         {
-            if (IsInHerd(hoglin, other) && !other.MemoryStore.Has(VanillaMemories.Pacified))
-                await AttackAsync(other, NearerOf(other, other.Target, target), TargetReason.AlertedByAlly);
+            if (!threat.Concerns(other) || other.MemoryStore.Has(VanillaMemories.Pacified))
+                continue;
+
+            var nearest = NearerOf(other, other.Target, threat.Entity);
+            await AttackAsync(other, nearest, TargetReason.AlertedByAlly, threat);
         }
     }
 
     // Vanilla's HoglinAi.setAttackTarget, through the target path: a change a plugin cancelled or replaced leaves the
     // hoglin breeding, and since when it couldn't reach its walk target as it was.
-    private static async ValueTask AttackAsync(Hoglin hoglin, ILiving target, TargetReason reason)
+    private static async ValueTask AttackAsync(Hoglin hoglin, ILiving target, TargetReason reason, Threat threat)
     {
-        if (!await hoglin.TryChangeTargetAsync(target, reason, hoglin.TargetRevision, HerdTargetTicks))
+        var changed = await hoglin.TryChangeTargetAsync(target, reason, hoglin.TargetRevision, HerdTargetTicks);
+        if (!changed || !threat.Concerns(hoglin))
             return;
 
         hoglin.MemoryStore.Erase(VanillaMemories.CantReachWalkTargetSince);
@@ -171,45 +177,53 @@ internal static class HoglinAi
     }
 
     // Vanilla's HoglinAi.retreatFromNearestTarget: what it flees from already and its target may each be nearer.
-    private static ValueTask FleeFromNearestAsync(Hoglin hoglin, ILiving threat)
+    private static ValueTask FleeFromNearestAsync(Hoglin hoglin, Threat threat)
     {
         hoglin.MemoryStore.TryGet(VanillaMemories.AvoidTarget, out var avoided);
-        var nearest = NearerOf(hoglin, avoided, threat);
-        return FleeFromAsync(hoglin, NearerOf(hoglin, hoglin.Target, nearest));
+        var nearest = NearerOf(hoglin, avoided, threat.Entity);
+        return FleeFromAsync(hoglin, NearerOf(hoglin, hoglin.Target, nearest), threat);
     }
 
     // Vanilla's HoglinAi.setAvoidTarget, with its draw from the level's random. The target is dropped through the target
     // path: a plugin that cancels that keeps the hoglin fighting, so it doesn't flee.
-    private static async ValueTask FleeFromAsync(Hoglin hoglin, ILiving threat)
+    private static async ValueTask FleeFromAsync(Hoglin hoglin, ILiving avoided, Threat threat)
     {
-        var level = (AbstractLevel)hoglin.Level;
-        if (!await hoglin.TryChangeTargetAsync(null, TargetReason.Forgotten, hoglin.TargetRevision))
+        var changed = await hoglin.TryChangeTargetAsync(null, TargetReason.Forgotten, hoglin.TargetRevision);
+        if (!changed || !threat.Concerns(hoglin))
             return;
 
         hoglin.MemoryStore.Erase(VanillaMemories.WalkTarget);
 
         int duration;
-        var random = level.GrowthRandom;
+        var random = threat.Level.GrowthRandom;
         lock (random)
         {
             duration = MinRetreatTicks + random.NextInt(MaxRetreatTicks - MinRetreatTicks + 1);
         }
 
-        hoglin.MemoryStore.Set(VanillaMemories.AvoidTarget, threat, duration);
+        hoglin.MemoryStore.Set(VanillaMemories.AvoidTarget, avoided, duration);
     }
 
     // The adult hoglins its sensor last saw, nearest first. The list is copied, as a plugin's handler may run between
-    // two of them, and one that has left the level since isn't called.
-    private static List<Hoglin> HerdOf(Hoglin hoglin)
+    // two of them.
+    private static List<Hoglin> HerdOf(Hoglin hoglin) =>
+        hoglin.MemoryStore.TryGet(VanillaMemories.NearestVisibleAdultHoglins, out var seen)
+            ? [.. seen!.OfType<Hoglin>()]
+            : [];
+
+    /// <summary>What hit or was hit by a hoglin, and the level that happened in.</summary>
+    private readonly record struct Threat(AbstractLevel Level, ILiving Entity)
     {
-        if (!hoglin.MemoryStore.TryGet(VanillaMemories.NearestVisibleAdultHoglins, out var seen))
-            return [];
+        /// <summary>
+        /// Whether <paramref name="hoglin"/> and the threat are both still in the level. It's asked before a hoglin's
+        /// target change and again after it: a plugin's handler of that change, or of an earlier hoglin's, may have
+        /// moved or removed either.
+        /// </summary>
+        public bool Concerns(Hoglin hoglin) => this.Holds(hoglin) && this.Holds(this.Entity);
 
-        return [.. seen!.OfType<Hoglin>().Where(other => IsInHerd(hoglin, other))];
+        private bool Holds(ILiving entity) =>
+            ReferenceEquals(entity.Level, this.Level) && ReferenceEquals(this.Level.FindEntity(entity.Uuid), entity);
     }
-
-    // Asked again before each call: the handler of an earlier hoglin's target change may have removed this one.
-    private static bool IsInHerd(Hoglin hoglin, Hoglin other) => !other.IsRemoved && other.Level == hoglin.Level;
 
     // Vanilla's BehaviorUtils.getNearestTarget: the current one only when it's strictly nearer.
     private static ILiving NearerOf(Hoglin hoglin, ILiving? current, ILiving candidate)

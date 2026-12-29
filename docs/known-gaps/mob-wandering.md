@@ -290,7 +290,7 @@ the replay checks its removal decision, idle counter and next signed integer tog
   (environmental causes, keeps going while sitting, priority 2), the rabbit's (changes speed each tick),
   TamableAnimalPanicGoal's teleport to the owner, the strider's 1.65 and the llamas'. `RandomStrollGoal.trigger` is
   wired for the guardian only, as vanilla uses it.
-- AvoidEntityGoal is shared, so Cat, Evoker, Fox, Hoglin, Ocelot, Piglin, Rabbit, Skeleton and Wolf take vanilla's
+- AvoidEntityGoal is shared, so Cat, Evoker, Fox, Ocelot, Piglin, Rabbit, Skeleton and Wolf take vanilla's
   canUse too, but only the creeper's and trader's predicates and distances are captured. Visibility counts only a
   player's armour, not a mob's armour or a worn mob head, and teams and alliances don't exempt anyone.
 - Swimmable positions accept any water block; vanilla asks whether the block is pathfindable as water, which

@@ -2,7 +2,6 @@ using Obsidian.API.AI;
 using Obsidian.API.Blocks;
 using Obsidian.WorldData;
 using Obsidian.WorldData.Placement;
-using Obsidian.WorldData.Redstone;
 
 namespace Obsidian.Entities.AI.Brain;
 
@@ -67,17 +66,16 @@ internal sealed class InteractWithDoorBehavior() : BrainBehavior("interact_with_
         var remembered = stored is null ? new HashSet<GlobalPos>() : new HashSet<GlobalPos>(stored);
 
         // The door it's passing is its to close even if it found it open; the one ahead only if it opens it.
-        if (DoorAt(level, previous) is IBlock passing)
+        if (DoorAt(level, previous) is IBlock passing
+            && (IsOpen(passing) || await TrySetOpenAsync(context, previous, passing, true)))
         {
-            if (!IsOpen(passing))
-                await SetOpenAsync(context, previous, passing, true);
-
             remembered.Add(new GlobalPos { Dimension = level.DimensionName, Pos = previous });
         }
 
-        if (DoorAt(level, next) is IBlock ahead && !IsOpen(ahead))
+        if (DoorAt(level, next) is IBlock ahead
+            && !IsOpen(ahead)
+            && await TrySetOpenAsync(context, next, ahead, true))
         {
-            await SetOpenAsync(context, next, ahead, true);
             remembered.Add(new GlobalPos { Dimension = level.DimensionName, Pos = next });
         }
 
@@ -104,7 +102,7 @@ internal sealed class InteractWithDoorBehavior() : BrainBehavior("interact_with_
             return;
 
         if (!IsHeldForAnother(context, door.Pos))
-            await SetOpenAsync(context, door.Pos, block, false);
+            await TrySetOpenAsync(context, door.Pos, block, false);
     }
 
     // Whether another mob of the same type, seen or not, is near the door with a path through it.
@@ -153,12 +151,23 @@ internal sealed class InteractWithDoorBehavior() : BrainBehavior("interact_with_
     private static bool IsOpen(IBlock door) => door.GetProperty("open") == "true";
 
     // Vanilla's DoorBlock.setOpen: the write, whose shape update moves the other half, then the sound, whose pitch is
-    // a draw of the level's random, then the game event.
-    private static async ValueTask SetOpenAsync(BrainContext context, Vector position, IBlock door, bool open)
+    // a draw of the level's random, then the game event. If the door is no longer in the state it was read in, or its
+    // chunk isn't loaded, it does none of this and returns false.
+    private static async ValueTask<bool> TrySetOpenAsync(BrainContext context, Vector position, IBlock door, bool open)
     {
         var level = context.Level;
-        var flags = BlockUpdateFlags.Clients | BlockUpdateFlags.Immediate;
-        await ((IRedstoneLevel)level).WriteAsync(position, door.WithProperty("open", open), flags);
+        if (level.GetLoadedBlock(position) is null)
+            return false;
+
+        var changed = await level.TrySetBlockUntrackedAsync(
+            position.X,
+            position.Y,
+            position.Z,
+            door.WithProperty("open", open),
+            BlockUpdateFlags.Clients | BlockUpdateFlags.Immediate,
+            canReplace: current => current.IsSameState(door));
+        if (!changed)
+            return false;
 
         float draw;
         var random = level.GrowthRandom;
@@ -170,5 +179,6 @@ internal sealed class InteractWithDoorBehavior() : BrainBehavior("interact_with_
             open ? MobGameEvent.BlockOpen : MobGameEvent.BlockClose,
             (VectorD)position + 0.5,
             context.Mob);
+        return true;
     }
 }

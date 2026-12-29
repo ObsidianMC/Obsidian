@@ -11,6 +11,19 @@ the choice of target with its melee, two chases through doors, retaliation with 
 
 - **Telling piglins.** A brute that's hit gets angry at its attacker and tells the brutes near it. Vanilla's brute tells
   the adult piglins near it too, but Obsidian's piglins still run on goals and have no memory for it.
+- **Being told by piglins.** A piglin that's hit angers the brutes near it with vanilla's checks
+  (`PiglinBruteAi.AlertFromPiglin`), but it finds them by distance: every brute within 16 blocks. Vanilla's piglin tells
+  those its sensor last saw in the box its follow range reaches. An adult that is fleeing tells nobody in vanilla, and
+  Obsidian doesn't check that. No captured scenario covers this alert.
+- **Picking up weapons.** The brute takes a better axe, but `Mob.PickupEquipmentAsync` settles ties its own way. Between
+  two of equal damage, vanilla prefers the one with more enchantments, then the less worn one, then the one with a
+  custom name. Obsidian compares the wear only. It also looks for items within 1.5 blocks of the brute's position, where
+  vanilla uses the brute's box grown by a block to each side.
+- **Follow range of zombies and wither skeletons.** Vanilla gives every spawned mob a small random follow range bonus,
+  drawn from the level's random. Obsidian's zombies and wither skeletons get it from `FinalizeBareSpawn`, which the
+  replay calls, but not from an ordinary spawn (`FinalizeSpawn`). Vanilla's zombified piglin also gets the zombie's own
+  larger bonus as a permanent modifier. Obsidian's rounds it into the base value, and draws floats for its knockback
+  resistance and leader's health where vanilla draws doubles (`ZombifiedPiglin.HandleSpawnAttributes`).
 - **Fire.** Vanilla's piglins never path through fire and avoid the blocks beside it more than other mobs do
   (path costs of -1 and 16). The brute keeps the default costs.
 - **Despawning.** Every brute is persistent from its spawn. Vanilla's may despawn far from players unless something else
