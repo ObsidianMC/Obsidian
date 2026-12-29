@@ -7,7 +7,7 @@ import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.security.ProtectionDomain;
 
-/** Optional hooks for the native entity constructor and projectile impact in the weapon capture. */
+/** Optional hooks for the native entity constructor and projectile impact in the weapon and item captures. */
 public final class PiglinCaptureAgent implements ClassFileTransformer {
     private static final ClassDesc HARNESS = ClassDesc.of("MobAiTickFixtures");
     private static final ClassDesc ENTITY_TYPE = ClassDesc.of("net.minecraft.world.entity.EntityType");

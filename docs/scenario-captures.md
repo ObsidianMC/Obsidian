@@ -2156,3 +2156,54 @@ The associated frames include the engage and retreat memories and the target's h
   drops a gold ingot received through interaction and the quartz in its inventory. `conversionBirths` and
   `itemBirths` show the replacements, transferred equipment, nausea and the initial dropped stacks. The
   following frames show the newborns and drops enter the tick order.
+
+`piglin_item_ticks.json` records 14 scenarios and 1,697 frames of what an ordinary piglin does with items.
+
+```powershell
+pwsh Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -PiglinItems
+```
+
+The switch records that fixture unless `-Fixture` names another. The cases use the level's entity tick list and the
+Java agent, as the weapon cases do. Players don't tick, so they never pick anything up. A piglin starts without the
+persistence that the other captures give their mobs, so `persistent` shows which items make it stay.
+
+`item_drop` puts a stack in the world as a new item entity, and `item_place` and `item_remove` move or discard it.
+Every item entity draws from its own random, seeded from `itemSeed` up by one per item. `itemBirths` holds each new
+one with its constructor draws. Its `phase` is `declared` for a drop the case names, `action` for one that an action
+caused and `tick` for one the `source` mob made in its own tick. `itemEntities` follows each item to the frame it is
+removed in. An item with a null `stack` is vanilla's empty throw: storing an item throws what didn't fit, even if
+that is nothing.
+
+`carried` shows each piglin's hands, eight inventory slots and item memories at the end of a frame.
+`carriedAfterActions` shows the same after the frame's actions and before any mob ticks. `itemPackets` records pickups,
+swings and equipment changes sent to the first player. `barterDraws` holds the 64-bit draws a barter roll took from the
+random sequence of the loot table. The case seeds that sequence with `barterSeed` in the place of the world seed.
+`barterSequence` and `barterState` show its state at the start and after each frame.
+
+- `piglin_ingot_walk_and_barter` walks to an ingot five blocks away, admires it and throws the loot at a player it
+  sees.
+- `piglin_barter_without_visible_player` hides the player behind a wall. The loot, an enchanted book, goes towards a
+  random spot nearby.
+- `piglin_ingot_from_player` hands over an ingot by interaction. The piglin drops the shield from its offhand and
+  refuses a second ingot while it admires the first. It takes the shield back once it has bartered.
+- `piglin_loved_gold_worn_and_stored` admires a golden helmet and puts it on. A player then hits it while it admires a
+  gold block, which goes into the inventory.
+- `piglin_nuggets_and_full_inventory` stores a stack of nuggets, then fills up a part stack and throws the rest. It
+  leaves nuggets on the ground once no slot has room.
+- `piglin_food_and_cooldown` eats one porkchop of two and leaves the other for 200 ticks. A full inventory then stops
+  it from eating until a slot is free.
+- `piglin_weapon_and_armor_replacement` starts with bare hands. It holds nuggets, then an iron sword, then a crossbow,
+  and refuses a stone sword. It swaps iron armor for diamond, refuses leather, and keeps gold over diamond.
+- `piglin_baby_ingots` ignores leather and moves an admired ingot to its main hand. A hit during the second ingot
+  stores the first and puts the second in the main hand. Both ingots keep their custom name.
+- `piglin_hit_while_admiring` keeps its ingot when another piglin hits it and loses it when a player does. It takes no
+  gold while it has a target. Once the player turns creative it takes an ingot, though admiring is still disabled.
+- `piglin_unreachable_ingot` sees an ingot across a trench and gives up after about 200 ticks. It then won't walk to gold for
+  200 ticks, but still takes an ingot within reach.
+- `piglin_ingot_moved_and_removed` moves the ingot out of range and back. While it is too far the piglin starts and
+  stops admiring in turns and keeps walking. It walks on to a removed ingot until its next scan.
+- `piglin_item_death_drops` kills a piglin that admires an ingot. It drops the ingot, then its inventory in slot order.
+- `piglin_item_reload` saves and loads a piglin that admires an ingot. The load moves the inventory to the first slots
+  and merges two part stacks. The piglin finishes admiring and barters.
+- `piglin_pickup_disabled` leaves an ingot at its feet while `mob_griefing` is off, and while its loot pickup flag is
+  off.

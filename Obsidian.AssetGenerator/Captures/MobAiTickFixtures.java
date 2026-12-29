@@ -110,6 +110,7 @@ import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.gameevent.GameEventListener;
 import net.minecraft.world.level.gameevent.PositionSource;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
+import net.minecraft.world.level.levelgen.Xoroshiro128PlusPlus;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
@@ -3308,6 +3309,10 @@ public final class MobAiTickFixtures {
             private JsonObject preReloadWeapon;
             private ItemStack stowedWeapon = ItemStack.EMPTY;
 
+            // The weapon and item cases tick the level's own entity list, so arrows and loose items move too.
+            private final boolean nativeTicks;
+            private final ItemTrace itemTrace;
+
             PiglinCapture(ServerLevel level, JsonObject input) {
                 super(level, input);
                 universalAnger = level.getGameRules().get(GameRules.UNIVERSAL_ANGER);
@@ -3326,6 +3331,15 @@ public final class MobAiTickFixtures {
                 }
                 if (weaponTrace.equals("conversion")) {
                     birthSeeds.put(EntityTypes.ZOMBIFIED_PIGLIN, input.get("childSeed").getAsLong());
+                    birthSeeds.put(EntityTypes.ITEM, input.get("itemSeed").getAsLong());
+                }
+
+                itemTrace = input.has("itemTrace") && input.get("itemTrace").getAsBoolean() ? new ItemTrace() : null;
+                nativeTicks = itemTrace != null || !weaponTrace.isEmpty();
+                if (itemTrace != null) {
+                    if (!PiglinCaptureAgent.installed()) {
+                        throw new IllegalStateException("Run the piglin item capture with -PiglinItems");
+                    }
                     birthSeeds.put(EntityTypes.ITEM, input.get("itemSeed").getAsLong());
                 }
             }
@@ -3348,6 +3362,10 @@ public final class MobAiTickFixtures {
 
             @Override
             void observeSpawn(Mob mob, JsonObject spec, TickRandom random, TickRandom levelRandom) {
+                if (itemTrace != null) {
+                    // Placement makes every captured mob persistent. Here the item it takes has to do that.
+                    set(mob, "persistenceRequired", false);
+                }
                 spec.add("spawnState", observeState(mob, null));
                 spec.add("spawnBrain", observeBrain(mob.getBrain()));
                 var state = spawnNbt(mob);
@@ -3415,8 +3433,11 @@ public final class MobAiTickFixtures {
             }
 
             void setRules() {
-                if (!weaponTrace.isEmpty()) {
+                if (nativeTicks) {
                     enableArenaEntityTicks();
+                }
+                if (itemTrace != null) {
+                    itemTrace.seedBarter();
                 }
                 level.getGameRules().set(GameRules.UNIVERSAL_ANGER, input.get("universalAnger").getAsBoolean(), server);
                 level.getGameRules().set(GameRules.FORGIVE_DEAD_PLAYERS, input.get("forgiveDeadPlayers").getAsBoolean(),
@@ -3457,6 +3478,9 @@ public final class MobAiTickFixtures {
                     var manager = (PersistentEntitySectionManager<?>)get(level, "entityManager");
                     previousVisibility.forEach(manager::updateChunkStatus);
                 }
+                if (itemTrace != null) {
+                    server.getRandomSequences().clear();
+                }
             }
 
             @Override
@@ -3464,7 +3488,7 @@ public final class MobAiTickFixtures {
                 super.beginTick();
                 steps = new JsonArray();
                 doorEvents = new JsonArray();
-                if (!weaponTrace.isEmpty()) {
+                if (nativeTicks) {
                     nativeTickOrder = new JsonArray();
                     arrowBirths = new JsonArray();
                     arrowHits = new JsonArray();
@@ -3475,10 +3499,33 @@ public final class MobAiTickFixtures {
                     arrows.values().forEach(random -> random.draws = new JsonArray());
                     drops.values().forEach(random -> random.draws = new JsonArray());
                 }
+                if (itemTrace != null) {
+                    itemTrace.beginTick();
+                }
             }
 
             @Override
             boolean act(Mob mob, List<Mob> actors, List<ServerPlayer> players, JsonObject action) {
+                if (itemTrace == null) {
+                    return applyAction(mob, actors, players, action);
+                }
+
+                // An action can make items of its own: a hit piglin throws, a dead one drops.
+                itemTrace.acted = true;
+                PIGLIN_BIRTH_CAPTURE.set(this);
+                try {
+                    if (itemTrace.act(action)) {
+                        return true;
+                    }
+                    var applied = applyAction(mob, actors, players, action);
+                    itemTrace.findBirths("action", null);
+                    return applied;
+                } finally {
+                    PIGLIN_BIRTH_CAPTURE.remove();
+                }
+            }
+
+            private boolean applyAction(Mob mob, List<Mob> actors, List<ServerPlayer> players, JsonObject action) {
                 switch (action.get("kind").getAsString()) {
                     case "mob_place" -> placeForTick(recipient(mob, actors, action), action);
                     case "mob_equip" -> equip(recipient(mob, actors, action), action);
@@ -3535,6 +3582,8 @@ public final class MobAiTickFixtures {
                     }
                     case "forgive_dead_players" -> level.getGameRules().set(GameRules.FORGIVE_DEAD_PLAYERS,
                         action.get("value").getAsBoolean(), server);
+                    case "mob_griefing" -> level.getGameRules().set(GameRules.MOB_GRIEFING,
+                        action.get("value").getAsBoolean(), server);
                     case "set_block" -> setBlock(level, action);
                     case "campfire_lit" -> {
                         var lit = net.minecraft.world.level.block.CampfireBlock.LIT;
@@ -3586,12 +3635,15 @@ public final class MobAiTickFixtures {
                     before.add("weapon", observeWeapon((Piglin)lead.mob()));
                 }
                 steps.add(before);
+                if (itemTrace != null && itemTrace.acted) {
+                    itemTrace.afterActions = itemTrace.carried();
+                }
                 super.tick(order, levelRandom);
             }
 
             @Override
             void tickActorOrder(List<Mob> order, java.util.function.Consumer<Mob> afterActor) {
-                if (weaponTrace.isEmpty()) {
+                if (!nativeTicks) {
                     super.tickActorOrder(order, afterActor);
                     return;
                 }
@@ -3629,11 +3681,20 @@ public final class MobAiTickFixtures {
                 return new TickRandom(seed);
             }
 
-            private void findBirths(Mob parent) {
+            private List<Entity> entitiesById() {
                 var entities = new ArrayList<Entity>();
                 level.getAllEntities().forEach(entities::add);
                 entities.sort(java.util.Comparator.comparingInt(Entity::getId));
-                for (var entity : entities) {
+                return entities;
+            }
+
+            private void findBirths(Mob parent) {
+                if (itemTrace != null) {
+                    itemTrace.findBirths("tick", parent);
+                    return;
+                }
+
+                for (var entity : entitiesById()) {
                     if (entity instanceof AbstractArrow arrow && !arrows.containsKey(arrow)) {
                         var random = (TickRandom)get(arrow, "random");
                         arrows.put(arrow, random);
@@ -3729,6 +3790,10 @@ public final class MobAiTickFixtures {
                 if (!weaponTrace.isEmpty()) {
                     preReloadWeapon = observeWeapon((Piglin)lead.mob());
                 }
+                if (itemTrace != null) {
+                    itemTrace.acted = true;
+                    itemTrace.savedItems = itemTrace.savedTags(lead.mob());
+                }
             }
 
             @Override
@@ -3737,6 +3802,10 @@ public final class MobAiTickFixtures {
                 if (preReloadWeapon != null) {
                     reloaded.add("weaponBefore", preReloadWeapon);
                     reloaded.add("weaponAfter", observeWeapon((Piglin)mob));
+                }
+                if (itemTrace != null) {
+                    reloaded.add("savedItems", itemTrace.savedItems);
+                    reloaded.add("loadedItems", itemTrace.savedTags(mob));
                 }
             }
 
@@ -3944,6 +4013,10 @@ public final class MobAiTickFixtures {
                     row.add("weapon", observeWeapon((Piglin)mob));
                     row.add("nativeTickOrder", nativeTickOrder);
                 }
+                if (itemTrace != null) {
+                    row.add("nativeTickOrder", nativeTickOrder);
+                    itemTrace.observeTick(row);
+                }
                 if (weaponTrace.equals("crossbow")) {
                     var projectileStates = new JsonArray();
                     arrows.forEach((arrow, random) -> projectileStates.add(observeArrow(arrow, random)));
@@ -4049,6 +4122,246 @@ public final class MobAiTickFixtures {
                 doorEvents.add(row);
                 listener.order.add("gameEvent:" + key);
                 return true;
+            }
+
+            @Override
+            void observePacket(net.minecraft.network.protocol.Packet<?> packet) {
+                super.observePacket(packet);
+                if (itemTrace != null && itemTrace.packets != null) {
+                    itemTrace.observePacket(packet);
+                }
+            }
+
+            /**
+             * The loose items of an item case, what the piglins carry, the packets about both, and the loot table's
+             * own random for barter rolls. Item entities are vanilla's own; the agent only seeds their randoms.
+             */
+            private final class ItemTrace {
+                private static final Identifier BARTER_SEQUENCE =
+                    Identifier.parse("minecraft:gameplay/piglin_bartering");
+                private static final List<MemoryModuleType<?>> ITEM_MEMORIES = List.of(
+                    MemoryModuleType.NEAREST_VISIBLE_WANTED_ITEM, MemoryModuleType.ADMIRING_ITEM,
+                    MemoryModuleType.ADMIRING_DISABLED, MemoryModuleType.TIME_TRYING_TO_REACH_ADMIRE_ITEM,
+                    MemoryModuleType.DISABLE_WALK_TO_ADMIRE_ITEM, MemoryModuleType.ITEM_PICKUP_COOLDOWN_TICKS,
+                    MemoryModuleType.ATE_RECENTLY);
+                private static final List<String> ITEM_TAGS = List.of("Inventory", "equipment", "drop_chances",
+                    "CanPickUpLoot", "PersistenceRequired");
+
+                private LoggedXoroshiro barterRandom;
+                private boolean acted;
+                private JsonArray afterActions;
+                private JsonArray packets;
+                private JsonObject savedItems;
+
+                // Vanilla makes the sequence from the world seed and the table's name. The case declares that seed.
+                private void seedBarter() {
+                    var worldSeed = input.get("barterSeed").getAsLong();
+                    var sequences = server.getRandomSequences();
+                    sequences.reset(BARTER_SEQUENCE, worldSeed);
+
+                    var sequence = ((Map<?, ?>)get(sequences, "sequences")).get(BARTER_SEQUENCE);
+                    var source = get(sequence, "source");
+                    var generator = get(source, "randomNumberGenerator");
+                    barterRandom = new LoggedXoroshiro((long)get(generator, "seedLo"), (long)get(generator, "seedHi"));
+                    set(source, "randomNumberGenerator", barterRandom);
+
+                    var declared = new JsonObject();
+                    declared.addProperty("sequence", BARTER_SEQUENCE.toString());
+                    declared.addProperty("worldSeed", worldSeed);
+                    declared.add("state", barterRandom.state());
+                    input.add("barterSequence", declared);
+                }
+
+                private void beginTick() {
+                    drops.keySet().removeIf(Entity::isRemoved);
+                    acted = false;
+                    afterActions = null;
+                    packets = new JsonArray();
+                    barterRandom.draws = new JsonArray();
+                }
+
+                private boolean act(JsonObject action) {
+                    switch (action.get("kind").getAsString()) {
+                        case "item_drop" -> {
+                            drop(action);
+                            findBirths("declared", null);
+                        }
+                        case "item_place" -> {
+                            var item = looseItem(action);
+                            item.setPos(AllayCapture.readVector(action.getAsJsonArray("position")));
+                            item.setDeltaMovement(Vec3.ZERO);
+                        }
+                        case "item_remove" -> looseItem(action).discard();
+                        default -> {
+                            return false;
+                        }
+                    }
+                    return true;
+                }
+
+                private void drop(JsonObject action) {
+                    var position = AllayCapture.readVector(action.getAsJsonArray("position"));
+                    var motion = action.has("motion")
+                        ? AllayCapture.readVector(action.getAsJsonArray("motion")) : Vec3.ZERO;
+                    var stack = ItemStack.CODEC.parse(itemOps, action.get("stack")).getOrThrow();
+                    var item = new ItemEntity(level, position.x, position.y, position.z, stack,
+                        motion.x, motion.y, motion.z);
+                    item.setId(action.get("id").getAsInt());
+                    item.setPickUpDelay(action.get("pickupDelay").getAsInt());
+                    if (!level.addFreshEntity(item)) {
+                        throw new IllegalStateException("Could not register item " + item.getId());
+                    }
+                }
+
+                private ItemEntity looseItem(JsonObject action) {
+                    var id = action.get("id").getAsInt();
+                    return drops.keySet().stream()
+                        .filter(item -> item.getId() == id && !item.isRemoved())
+                        .findFirst()
+                        .orElseThrow(() -> new IllegalArgumentException("No loose item " + id));
+                }
+
+                // An item's phase says who made it: a declared drop, an action, or the tick of its source.
+                private void findBirths(String phase, Mob source) {
+                    for (var entity : entitiesById()) {
+                        if (!(entity instanceof ItemEntity item) || drops.containsKey(item)) {
+                            continue;
+                        }
+
+                        var random = (TickRandom)get(item, "random");
+                        drops.put(item, random);
+                        var birth = observeItem(item, random);
+                        birth.addProperty("phase", phase);
+                        birth.addProperty("source", source == null ? null : source.getId());
+                        itemBirths.add(birth);
+                    }
+                }
+
+                private JsonObject observeItem(ItemEntity item, TickRandom random) {
+                    var row = observeDrop(item, random);
+                    var thrower = item.getOwner();
+                    row.addProperty("onGround", item.onGround());
+                    row.addProperty("thrower", thrower == null ? null : thrower.getId());
+                    if (item.isRemoved()) {
+                        row.addProperty("removalReason", item.getRemovalReason().name());
+                    }
+                    return row;
+                }
+
+                private void observePacket(net.minecraft.network.protocol.Packet<?> packet) {
+                    var row = new JsonObject();
+                    switch (packet) {
+                        case net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket take -> {
+                            row.addProperty("kind", "takeItem");
+                            row.addProperty("collector", take.getPlayerId());
+                            row.addProperty("item", take.getItemId());
+                            row.addProperty("count", take.getAmount());
+                        }
+                        case net.minecraft.network.protocol.game.ClientboundSwingAnimationPacket swing -> {
+                            row.addProperty("kind", "swing");
+                            row.addProperty("entity", swing.entityId());
+                            row.addProperty("hand", swing.hand().name());
+                            row.addProperty("animation", swing.animation().type().name());
+                            row.addProperty("duration", swing.animation().duration());
+                        }
+                        case net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket equipment -> {
+                            row.addProperty("kind", "equipment");
+                            row.addProperty("entity", equipment.getEntity());
+                            var slots = new JsonObject();
+                            for (var slot : equipment.getSlots()) {
+                                slots.add(slot.getFirst().getName(), observeStack(slot.getSecond()));
+                            }
+                            row.add("slots", slots);
+                        }
+                        default -> {
+                            return;
+                        }
+                    }
+                    packets.add(row);
+                    listener.order.add(row.get("kind").getAsString());
+                }
+
+                private JsonArray carried() {
+                    var rows = new JsonArray();
+                    rows.add(carried((Piglin)lead.mob()));
+                    for (var actor : actors) {
+                        if (actor.mob() instanceof Piglin piglin) {
+                            rows.add(carried(piglin));
+                        }
+                    }
+                    return rows;
+                }
+
+                private JsonObject carried(Piglin piglin) {
+                    var row = new JsonObject();
+                    row.addProperty("id", piglin.getId());
+                    row.add("mainhand", observeStack(piglin.getMainHandItem()));
+                    row.add("offhand", observeStack(piglin.getOffhandItem()));
+
+                    var inventory = new JsonArray();
+                    for (var stack : piglin.getInventory().getItems()) {
+                        inventory.add(observeStack(stack));
+                    }
+                    row.add("inventory", inventory);
+
+                    var memories = new JsonObject();
+                    for (var type : ITEM_MEMORIES) {
+                        var key = BuiltInRegistries.MEMORY_MODULE_TYPE.getKey(type).getPath();
+                        memories.add(key, BrainMobTicks.memory(piglin.getBrain(), type));
+                    }
+                    row.add("memories", memories);
+                    return row;
+                }
+
+                private JsonObject savedTags(Mob mob) {
+                    var output = TagValueOutput.createWithContext(
+                        net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess());
+                    mob.saveWithoutId(output);
+                    var all = output.buildResult();
+                    var selected = new CompoundTag();
+                    for (var key : ITEM_TAGS) {
+                        if (all.contains(key)) {
+                            selected.put(key, all.get(key));
+                        }
+                    }
+                    return brainJson(selected).getAsJsonObject();
+                }
+
+                private void observeTick(JsonObject row) {
+                    var loose = new JsonArray();
+                    drops.forEach((item, random) -> loose.add(observeItem(item, random)));
+
+                    row.add("itemBirths", itemBirths);
+                    row.add("itemEntities", loose);
+                    row.add("itemPackets", packets);
+                    row.add("carriedAfterActions", afterActions == null ? JsonNull.INSTANCE : afterActions);
+                    row.add("carried", carried());
+                    row.add("barterDraws", barterRandom.draws);
+                    row.add("barterState", barterRandom.state());
+                }
+            }
+        }
+
+        // The generator below a loot table's random sequence, one 64-bit value per draw.
+        private static final class LoggedXoroshiro extends Xoroshiro128PlusPlus {
+            private JsonArray draws = new JsonArray();
+
+            LoggedXoroshiro(long seedLo, long seedHi) {
+                super(seedLo, seedHi);
+            }
+
+            @Override
+            public long nextLong() {
+                var value = super.nextLong();
+                draws.add(value);
+                return value;
+            }
+
+            private JsonArray state() {
+                var state = new JsonArray();
+                state.add((long)get(this, "seedLo"));
+                state.add((long)get(this, "seedHi"));
+                return state;
             }
         }
 
