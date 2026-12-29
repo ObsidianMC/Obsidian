@@ -228,14 +228,15 @@ internal static class EntityMovement
         if (needsSupport && entity.Level is WorldData.IContactLevel contactLevel)
             support = WorldData.EntityContactPass.SupportAt(contactLevel, entity, next);
 
-        if (entity.ContactFallDistance > 0 && displacement.MagnitudeSquared() >= 1
+        if (entity.ContactFallDistance > 0 && moved >= 1
             && CrossesFallResetSurface(terrain, entity.Position, displacement))
         {
             entity.ResetFallDistance();
         }
 
         // LivingEntity refreshes fluid interaction at the resolved position before checking its fall.
-        if (entity is Living && terrain.ContainsFluid(bounds.OffsetBy(displacement), water: true))
+        var nextBounds = isCutShort ? bounds : bounds.OffsetBy(displacement);
+        if (entity is Living && terrain.ContainsFluid(nextBounds, water: true))
         {
             entity.ResetFallDistance();
         }
