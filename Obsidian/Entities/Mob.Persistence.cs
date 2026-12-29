@@ -405,12 +405,15 @@ public partial class Mob
             fallDistance = Math.Max(0, fallen);
     }
 
+    /// <summary>Whether the species picks up items when its saved data doesn't say.</summary>
+    private protected virtual bool PicksUpLootByDefault => false;
+
     private void ReadMobFlagsSave(NbtCompound tag)
     {
         var noAi = ReadFlag(tag, "NoAI") ? MobBitmask.NoAi : MobBitmask.None;
         var leftHanded = ReadFlag(tag, "LeftHanded") ? MobBitmask.LeftHanded : MobBitmask.None;
         MobBitMask = noAi | leftHanded;
-        CanPickUpLoot = ReadFlag(tag, "CanPickUpLoot");
+        CanPickUpLoot = tag.TryGetBool("CanPickUpLoot", out var picksUp) ? picksUp : PicksUpLootByDefault;
         PersistenceRequired = ReadFlag(tag, "PersistenceRequired") || this is Villager or IronGolem;
         Silent = ReadFlag(tag, "Silent");
         NoGravity = ReadFlag(tag, "NoGravity");

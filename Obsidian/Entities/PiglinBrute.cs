@@ -1,4 +1,5 @@
 using Obsidian.API.AI;
+using Obsidian.API.Entities;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
@@ -31,8 +32,10 @@ public sealed partial class PiglinBrute : PathfinderMob
         Type = EntityType.PiglinBrute;
 
         // Vanilla's AbstractPiglin constructor lets every piglin pick up items; a brute wants few (WantsToPickUp).
-        CanPickUpLoot = true;
+        CanPickUpLoot = PicksUpLootByDefault;
     }
+
+    private protected override bool PicksUpLootByDefault => true;
 
     protected override bool UsesAi => true;
     internal override bool Hostile => true;
@@ -46,8 +49,7 @@ public sealed partial class PiglinBrute : PathfinderMob
     // brute hits with its bare 7 until its first tick.
     protected internal override float AttackDamage => base.AttackDamage + weaponDamage;
 
-    // Vanilla's LivingEntity.hurtServer is silent for a hit that only adds to the last one.
-    private protected override bool PlaysFollowUpHurtSound => false;
+    private protected override bool ShowsFullHitsOnly => true;
 
     // Vanilla's AbstractPiglin.playAmbientSound: only while idle.
     protected internal override string? AmbientSound =>
@@ -99,24 +101,27 @@ public sealed partial class PiglinBrute : PathfinderMob
     {
         PiglinBruteAi.UpdateActivity(this, brain);
 
-        if (Level.PiglinsSafe((Vector)Position.Floor()) || IsImmuneToZombification)
+        if (!IsExposed)
             TimeInOverworld = 0;
         else if (++TimeInOverworld > ConversionTicks)
             brain.Defer(ZombifyAsync);
     }
 
+    // Vanilla's AbstractPiglin.isConverting, but for having its AI, which the conversion checks.
+    private bool IsExposed => !IsImmuneToZombification && !Level.PiglinsSafe((Vector)Position.Floor());
+
     private async ValueTask ZombifyAsync()
     {
-        PlayMobSound("converted_to_zombified");
-        var converted = await ConvertToAsync(EntityType.ZombifiedPiglin, keepHealth: false, handsOver: true);
-        if (converted is ZombifiedPiglin zombie)
-            zombie.AddPotionEffect((int)PotionEffect.Nausea - 1, 200);
+        var zombification = new Zombification(
+            KeepsLootPickup: true,
+            IsDue: () => IsExposed && TimeInOverworld > ConversionTicks);
+        await ConvertToAsync(EntityType.ZombifiedPiglin, keepHealth: false, zombification);
     }
 
     // Vanilla's PiglinBrute.hurtServer: once the hit is done, it retaliates.
-    private protected override void OnHurtFinished()
+    private protected override void OnHurtFinished(DamageSource source)
     {
-        if (RecentDamageSource?.Attacker is ILiving attacker)
+        if (source.Attacker is ILiving attacker)
             PiglinBruteAi.Retaliate(this, attacker);
     }
 

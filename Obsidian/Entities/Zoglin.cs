@@ -103,13 +103,14 @@ public sealed partial class Zoglin : PathfinderMob, IAgeable
     private protected override void OnTickStarted() =>
         weaponDamage = GetWeaponDamage(GetEquipment(EquipmentSlot.MainHand));
 
-    protected override ValueTask TickMobAsync()
+    public override ValueTask TickAsync()
     {
-        // Vanilla's Zoglin.aiStep counts the animation down before the AI, so a hit in this tick leaves it whole.
+        // Vanilla's Zoglin.aiStep counts the animation down before the AI, so a hit in this tick leaves it whole, and
+        // while the zoglin is dying too.
         if (AttackAnimationTicks > 0)
             AttackAnimationTicks--;
 
-        return base.TickMobAsync();
+        return base.TickAsync();
     }
 
     // Vanilla's Zoglin.finalizeSpawn, from the level's random: one float makes it a baby below 0.2, then Mob's draws.
@@ -141,8 +142,10 @@ public sealed partial class Zoglin : PathfinderMob, IAgeable
     /// </summary>
     protected override async ValueTask OnHurtAsync(IEntity source)
     {
+        // This hit's own attacker: hits overlap, so the last recorded source may be another's.
+        var dealer = Incoming is IncomingHit hit ? hit.Attacker : source;
         if (Brain is null
-            || RecentDamageSource?.Attacker is not ILiving attacker
+            || dealer is not ILiving attacker
             || !CombatBehaviors.CanAttack(this, attacker)
             || CombatBehaviors.IsMuchFurtherThanTarget(this, attacker, FurtherMargin))
         {
