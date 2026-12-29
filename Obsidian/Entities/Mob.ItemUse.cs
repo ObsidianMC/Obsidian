@@ -60,8 +60,8 @@ public partial class Mob
     }
 
     /// <summary>
-    /// Vanilla's <c>releaseUsingItem</c>: ends the use as a player letting go would. A crossbow runs its use once more
-    /// as it's released, and that's when a mob's gets loaded.
+    /// Vanilla's <c>releaseUsingItem</c>: runs the crossbow's use once more before stopping. A regular use tick
+    /// can also finish loading it.
     /// </summary>
     internal void ReleaseUsingItem()
     {

@@ -59,8 +59,8 @@ public sealed partial class PiglinBrainReplay
                     throw new InvalidDataException($"Unknown piglin replay weapon trace '{this.WeaponTrace}'");
             }
 
-            // An arrow or a drop asks its level for its random before its first draw. A converted mob draws nothing before
-            // its first tick, so it's seeded once it's there, as the brute and hoglin replays do.
+            // Arrows and drops get their capture seed at their first draw. Converted mobs are reseeded after
+            // registration, as in the brute and hoglin replays.
             this.world.CreateEntityRandom = this.CreateBirthRandom;
         }
 
@@ -218,7 +218,7 @@ public sealed partial class PiglinBrainReplay
             {
                 var source = this.conversionParents[child];
                 var random = this.OffspringRandom(child);
-                Assert.True(random is not null, "A converted piglin must receive its RNG before InitializeAi.");
+                Assert.NotNull(random);
                 var gates = SeedGates(child, input.GetProperty("childGateSeed").GetInt64());
                 var actor = new SeededActor(child, random, gates);
                 this.actors.Add(actor);

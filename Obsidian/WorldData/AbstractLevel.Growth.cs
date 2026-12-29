@@ -18,9 +18,8 @@ public abstract partial class AbstractLevel
     internal IRandomSource GrowthRandom { get; set; } = new LegacyRandomSource(Random.Shared.NextInt64());
 
     /// <summary>
-    /// Makes the random a new projectile or item draws from, as vanilla's <c>Entity</c> constructor makes one: its
-    /// spread, motion and sounds come from it. It's asked for once, before the entity is in the level. Replays set their
-    /// own to give a newborn the capture's seed.
+    /// Supplies the random a projectile or drop uses for its own draws. A drop asks at construction, while an arrow
+    /// can ask as late as its first hit. Replays can supply the capture's seed.
     /// </summary>
     internal Func<Entity, IRandomSource> CreateEntityRandom { get; set; } =
         _ => new LegacyRandomSource(Random.Shared.NextInt64());
