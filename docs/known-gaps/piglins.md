@@ -1,7 +1,7 @@
 # Piglins
 
 **Status:** open. The piglin fights, flees, turns, takes items, barters, hunts, dances and guards its gold and chests as
-vanilla's does. Riding is still missing from the [brain plan](../mob-ai-brains-plan.md).
+vanilla's does. Riding isn't finished yet; see the [brain plan](../mob-ai-brains-plan.md).
 
 The ordinary piglin runs on vanilla's brain (`PiglinAi.cs`) instead of goals. `PiglinBrainReplay` replays 33 captured
 scenarios and compares every recorded field, apart from what [Replay exclusions](#replay-exclusions) lists.
@@ -17,8 +17,8 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
   baby's ingots, hits while admiring, the pickup switches, death drops and a reload.
 - `piglin_hunt_ticks.json`: `piglin_hunt_start` and `piglin_hunt_blocked` match, so who starts a hunt, who joins and
   every cooldown follow vanilla. `piglin_hunt_celebrate`, `piglin_hunt_dance` and `piglin_kill_wither_skeleton` differ
-  from the tick of the kill on, by what [A kill](#left-to-build) lists. The three riding cases differ where their
-  behaviour is missing. `piglin_guarded_container_sight` matches. In the other three guarded cases the anger, drops and
+  from the tick of the kill on, by what [A kill](#left-to-build) lists. The three riding cases match until
+  the baby gets on, and differ from there by what [Riding](#left-to-build) lists. `piglin_guarded_container_sight` matches. In the other three guarded cases the anger, drops and
   sounds follow vanilla, and what differs is outside them:
   - The capture's chunks don't tell mobs of block changes, as a running server's do. There a piglin keeps its path when
     a block breaks near it, and Obsidian's makes a new one (`piglin_guarded_block_universal_anger` from tick 25,
@@ -34,8 +34,17 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
 - **A kill.** A dead mob's event 3 goes out before its death sound, and vanilla's after. A drop doesn't get vanilla's
   turn and sideways push (`Mob.DropItem`), so who picks it up can differ. A hoglin killed by a hit doesn't take its
   killer as its target in that hit (`Mob.ChangeTargetAsync`), and one that's removed keeps its memories.
-- **Riding.** A baby piglin doesn't ride baby hoglins. Its brain has the memory, and the priority vanilla gives the
-  behaviour is free.
+- **Riding.** A baby piglin seeks, boards and leaves baby hoglins and the babies on them (`PiglinRideBehaviors`), but the
+  captures differ from the tick it gets on (`piglin_baby_ride_and_hurt` 44, `piglin_baby_ride_lost_mount` 37,
+  `piglin_baby_stack` 41), so nothing yet proves the look gate's draws, the way off or the boarding cooldown.
+  - A rider's motion is zero after its tick. Vanilla's rider still falls for the tick before its seat takes it back,
+    which leaves a downward motion of 0.0784, and it isn't on the ground.
+  - Getting off leaves the mob in its seat's place. Vanilla puts it on the floor beside an animal, or on top of
+    anything else it rode.
+  - Who rides whom is sent at once, where vanilla's tracker sends it at the start of the next level tick. Travel and
+    plugin unloading count on the packet going out with the spawn or before the removal.
+  - An adult hoglin seats its rider at the top of its box, and an adult piglin sits with its feet there. Vanilla has
+    attachment points of their own for both.
 
 ## What else differs from vanilla
 
@@ -76,7 +85,7 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
   mounted piglin, throwing a rider off its mount, or a target that isn't a player.
 - **A mounted piglin's spear.** Vanilla steers the mount: the charge and the retreat go to the navigation of the mob
   the piglin rides, and its reach counts the mount's width. Obsidian sends them to the piglin's own navigation and
-  measures from the piglin alone, so a mounted piglin doesn't charge. Riding comes with PR 13b.
+  measures from the piglin alone, so a mounted piglin doesn't charge.
 - **What a spear reaches.** Obsidian looks for targets by where their feet are, so it can miss a very large mob whose
   box the spear crosses, and its ray stops at blocks but not at the world border. A stack a plugin took `attack_range`
   from has no spear reach at all, where vanilla's falls back to the mob's own reach. The targets of a tick are found
