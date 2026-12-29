@@ -2235,6 +2235,10 @@ Riders tick within the tick of what they ride. `nativeTickOrder` lists them afte
 them in `riders`. A step's `hunt` and `combatMemories` are null when they match the step before. `indentedLevels` keeps
 each field of a frame on one line.
 
+The arena's chunks have vanilla's `FULL` status in every piglin capture, below `BLOCK_TICKING`, though their entities
+tick. `Level.setBlock` reports a change to navigation only from `BLOCK_TICKING` up, so in these captures a piglin keeps
+its path when a block breaks near it.
+
 - `piglin_hunt_start` has an adult start a hunt. It draws cooldowns for itself, the adults it alerts and the adults it
   sees. One piglin that cannot hunt gets no anger, and one behind a wall does.
 - `piglin_hunt_blocked` goes through a hoglin that cannot be hunted, an ally on cooldown, a piglin that cannot hunt, a

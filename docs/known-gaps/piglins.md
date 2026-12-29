@@ -17,17 +17,10 @@ scenarios and compares every recorded field, apart from what [Replay exclusions]
   baby's ingots, hits while admiring, the pickup switches, death drops and a reload.
 - `piglin_hunt_ticks.json`: `piglin_hunt_start` and `piglin_hunt_blocked` match, so who starts a hunt, who joins and
   every cooldown follow vanilla. `piglin_hunt_celebrate`, `piglin_hunt_dance` and `piglin_kill_wither_skeleton` differ
-  from the tick of the kill on, by what [A kill](#left-to-build) lists. The three riding cases match until
-  the baby gets on, and differ from there by what [Riding](#left-to-build) lists. `piglin_guarded_container_sight` matches. In the other three guarded cases the anger, drops and
-  sounds follow vanilla, and what differs is outside them:
-  - The capture's chunks don't tell mobs of block changes, as a running server's do. There a piglin keeps its path when
-    a block breaks near it, and Obsidian's makes a new one (`piglin_guarded_block_universal_anger` from tick 25,
-    `piglin_guarded_block_break` from tick 60).
-  - The replay's barrel has no block entity, so breaking it takes none of the draws for its slots
-    (`piglin_guarded_block_break` tick 60).
-  - The [player cooldown tail](#player-cooldown-tail) (`piglin_guarded_block_break` from tick 52,
-    `piglin_guarded_container_kinds` from tick 86) and the [player push](#player-push)
-    (`piglin_guarded_container_kinds` from tick 80).
+  from the tick of the kill on, by what [A kill](#left-to-build) lists. The three riding cases match until the baby
+  gets on, and differ from there by what [Riding](#left-to-build) lists. The four guarded cases match. The capture's
+  chunks are loaded but don't tick blocks, so no piglin there makes a new path when a block breaks near it. The replay
+  gives its chunks the same status. On a server, piglins near players do make a new one.
 
 ## Left to build
 
@@ -238,6 +231,8 @@ and [Hoglins](hoglins.md).
 | `piglin_hoglin_outnumbered_retreat` | 2001 | 34 to 115 |
 | `piglin_crossbow_interruption_and_recovery` | 2001 | 120 to 139 |
 | `piglin_golden_spear` | 2001 | the 20 ticks from each hit: 60, 126, 185, 251, 310, 356 and 406 |
+| `piglin_guarded_block_break` | 2001 | 52 to 70 |
+| `piglin_guarded_container_kinds` | 2001 | 86 to 105 and 110 to 121 |
 
 ### Step sounds
 
@@ -271,7 +266,9 @@ compared, and so is one with a changed base or a modifier.
 Vanilla's server adds a mob's push to a player's motion. Obsidian leaves the player's motion alone. In
 `piglin_avoid_zombified_and_zoglin` the fleeing piglin runs through player 2001 on ticks 132 to 136 and no hit lands
 after that, so the push stays in the recorded motion to the end. The replay leaves out that player's sideways motion on
-ticks 132 to 195. This is "Pushed players" in [Piglin brutes](piglin-brutes.md).
+ticks 132 to 195. In `piglin_guarded_container_kinds` the angry piglin overlaps player 2001 from tick 80, and the
+replay leaves out the same motion on ticks 80 to 121. That includes the sideways knockback of the hits at 86 and 110.
+This is "Pushed players" in [Piglin brutes](piglin-brutes.md).
 
 ### Worn armor marker
 

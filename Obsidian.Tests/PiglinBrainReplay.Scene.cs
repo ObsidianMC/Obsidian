@@ -397,6 +397,8 @@ public sealed partial class PiglinBrainReplay
                 }
             }
 
+            // Vanilla only had the capture's chunks fully loaded, so a block change told no mob to find a new path.
+            this.world.NavigationBlockTicking = _ => false;
             this.world.DayTime = 18000;
             this.world.LevelData.Difficulty = Enum.Parse<Difficulty>(input.GetProperty("difficulty").GetString()!, true);
             this.FillBox(new Vector(-24, 56, -24), new Vector(24, 59, 24), BlocksRegistry.Sandstone);
@@ -423,7 +425,11 @@ public sealed partial class PiglinBrainReplay
                 {
                     var chunk = this.world.GetLoadedChunk(x >> 4, z >> 4)!;
                     for (var y = from.Y; y <= to.Y; y++)
-                        chunk.SetBlock(new Vector(x, y, z), block);
+                    {
+                        var position = new Vector(x, y, z);
+                        chunk.SetBlock(position, block);
+                        this.world.UpdateBlockEntity(chunk, position, block);
+                    }
                 }
             }
         }

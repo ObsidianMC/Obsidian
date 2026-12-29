@@ -95,6 +95,10 @@ public sealed class VanillaNavigationPaths(ITestOutputHelper output)
             }
         }
 
+        // Mobs are only told of a block change in a chunk that ticks blocks. This covers every block that changes, the
+        // distant one too, so that one is left out for its distance.
+        using var simulation = world.AddChunkTicket(0, 0, radius: 1);
+
         // Every captured reference replays and reports together: raw searches, navigation checkpoints, navigation
         // requests, stuck detection and mounted malus.
         var cases = root.GetProperty("cases").EnumerateArray().ToArray();
