@@ -37,6 +37,22 @@ compares against the vanilla scenarios in `breeze_ticks.json`. See the [brain pl
   a released request, where vanilla clears it. The capture leaves lava and shallow-fluid ground jumps out. Start
   with a lava surface near eye height and a shallow-fluid jump request that is released and renewed.
 
+## Summoning and iron golems
+
+- **Bare `/summon` for species without their own setup.** `EntitySpawner.SpawnBareSummon` calls
+  `Mob.FinalizeBareSpawn` once with the level's random. Species that override it (breezes, zombies, skeletons,
+  spiders, piglins and others) take vanilla's draws. The rest fall back to `FinalizeSpawn`, which draws from the
+  mob's own random and takes neither the follow-range bonus nor the left-handed roll: a summoned sheep, for one.
+  Start by giving the inherited hook `Mob.FinalizeMobSpawnFromLevel` and each species' own draws in vanilla's order.
+- **Summoning beside the level's tick.** The command draws from `AbstractLevel.GrowthRandom` on its own thread
+  while the level's tick draws from it too, and it adds a jockey's mob to the level before it boards its vehicle,
+  so a tick in between can see it unmounted. A plugin's summon gives the jockey's companion to the host, not to
+  the plugin, so unloading the plugin can leave it behind. Start by running the summon's finalisation and
+  boarding on the level's tick.
+- **An iron golem's dust draws.** `IronGolem.OnTickStarted` takes them after the tick's status-effect damage and
+  not at all on a tick the golem is dead; vanilla takes them in `Entity.baseTick`, before both. The capture has
+  an ordinary moving tick only.
+
 ## Shared gaps
 
 - Landing dust, including for players and at edges, and the block named in step and landing events are covered in

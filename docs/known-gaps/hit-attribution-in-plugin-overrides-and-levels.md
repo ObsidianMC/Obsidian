@@ -34,6 +34,16 @@ narrower than it could be.
   uses its own path and sends a hurt animation without a damage event. Vanilla's `EnderDragon.reallyHurt` calls
   the shared living damage path. The breeze replay observes damage packets, but there is no equivalent mob-hit
   coverage for other species. Start with a damageable dragon part and a lethal hit on an ordinary mob.
+- **Who a mob's damage packet names.** A mob hit by its own returned projectile is named no cause:
+  `Living.DamageCombatAsync` drops an attacker that is the victim before `Mob.SendDamageEvent` sees it, where
+  vanilla keeps the owner, as the player's packet does. `MobProjectile.DamageTargetAsync` passes no projectile
+  to the damage path, so a fireball's or llama spit's hit is sent with the melee type and the shooter as the
+  direct entity; vanilla sends `fireball` or `spit` with both entities. Start by carrying the projectile and its
+  owner through the hit.
+- **Packet order on a mob's hit.** A health-taking hit sends the mob's `HurtAnimationPacket` and then the damage
+  event; vanilla sends only the damage event for a mob, and keeps the directional animation for players. On a
+  lethal hit Obsidian emits `entity_die` before the damage event, where vanilla emits it in `die`, after the
+  event and the death sound.
 - **Damage credit after reload.** `Mob.WriteSave` and `ReadSave` do not persist the last-hurt player and mob or their
   timers. Vanilla saves and restores them separately from brain memories. Reloading a recently hurt mob can change
   its loot or XP credit. The breeze capture compares only the brain's saved data. Capture a reload within the

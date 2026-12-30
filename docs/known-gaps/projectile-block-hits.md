@@ -72,6 +72,9 @@ and fails once one goes.
 - **Owner in another dimension.** `BreezeWindCharge.Owner` retries the UUID lookup in the charge's level after an
   owner disappears. Vanilla's projectile owner reference looks across dimensions. Capture an owner that leaves
   and returns in another dimension while the charge remains active.
+- **First tick into an unloaded region.** `BreezeWindCharge.TickAsync` discards a charge whose move ends in a
+  region that isn't loaded, before it emits `projectile_shoot`. Vanilla moves it, emits the event on that first
+  tick and discards it on the next, so a sculk sensor near the loaded edge hears the shot.
 - **Water current.** `BreezeWindCharge.UpdateWaterContact` handles entry and the splash. The flight never adds
   fluid flow to its motion. Vanilla's fluid interaction can push the charge even though water does not slow it.
   Capture a charge crossing flowing water and compare the drift.

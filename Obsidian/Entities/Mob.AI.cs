@@ -2321,13 +2321,15 @@ public partial class Mob : IMob
     }
 
     // Vanilla's hurtServer tells clients what hurt a mob for every full hit, a lethal or absorbed one included, before
-    // its sound. As in its sources without an entity, a mob hurting itself names no cause.
+    // its sound. As in its sources without an entity, a mob hurting itself names no cause, and neither does a
+    // projectile nobody shot, which arrives here as its own attacker.
     private void SendDamageEvent(ILevel level, Obsidian.API.Entities.DamageSource source)
     {
+        var ownerless = source.Attacker is not Living && ReferenceEquals(source.Attacker, source.DirectEntity);
         PacketBroadcaster.QueuePacketToLevelInRange(level, Position, new DamageEventPacket(
             EntityId,
             source.Type,
-            IdOf(source.Attacker),
+            ownerless ? null : IdOf(source.Attacker),
             IdOf(source.DirectEntity),
             sourcePosition: null));
 
