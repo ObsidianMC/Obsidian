@@ -1,3 +1,5 @@
+using Obsidian.Entities.AI;
+using Obsidian.API.AI;
 using Obsidian.Nbt;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData;
@@ -255,6 +257,29 @@ public partial class Mob
                 Math.CopySign(direction.Y * direction.Y * 0.4, direction.Y),
                 Math.CopySign(direction.Z * direction.Z * 0.4, direction.Z));
         }
+        else if (this is PathfinderMob and not (Allay or HappyGhast) && !this.IsPanicking)
+        {
+            this.WalkToLeashHolder(offset, distance);
+        }
+    }
+
+    // Vanilla's PathfinderMob.isPanicking: the brain's memory, or a running panic goal.
+    private bool IsPanicking =>
+        this.MemoryStore.Has(VanillaMemories.IsPanicking)
+            || this.ActionGoals.Entries.Any(entry => entry.Running && entry.Goal is PanicGoal);
+
+    // Vanilla's PathfinderMob.closeRangeLeashBehaviour: while the lead is slack, the mob walks until it is two blocks
+    // from what holds it, on a path asked for every tick. Allays and happy ghasts don't.
+    private void WalkToLeashHolder(VectorD offset, double distance)
+    {
+        const double wantedDistance = 2;
+
+        var step = distance < 1.0E-5
+            ? VectorD.Zero
+            : offset / distance * Math.Max(distance - wantedDistance, 0);
+
+        this.NavigationBackend.Speed = 1;
+        this.NavigationBackend.MoveTo(this.Position + step);
     }
 
     private Entity? FindInLevel(Guid uuid)
