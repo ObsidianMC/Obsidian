@@ -1,6 +1,7 @@
 using Obsidian.API.AI;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
+using Obsidian.Nbt.Interfaces;
 using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
@@ -16,6 +17,16 @@ public sealed partial class Villager
         VanillaMemories.PotentialJobSite,
         VanillaMemories.MeetingPoint,
     ];
+
+    // The keys of Obsidian's own that held the claims before the brain did.
+    private static readonly (string Tag, MemoryKey<GlobalPos> Claim)[] oldClaimTags =
+    [
+        ("ObsidianHome", VanillaMemories.Home),
+        ("ObsidianJobSite", VanillaMemories.JobSite),
+    ];
+
+    // The claims read from those keys that no ticket was taken for yet (see TakeOldClaims).
+    private readonly Dictionary<MemoryKey<GlobalPos>, GlobalPos> oldClaims = [];
 
     /// <summary>The bed the villager claimed in the level it's in, or null without one there.</summary>
     internal Vector? Home =>
@@ -73,25 +84,71 @@ public sealed partial class Villager
         if (pois?.Find(place.Pos) is not Poi poi)
             return null;
 
-        var isOwnKind = claim == VanillaMemories.Home && VillagerClaims.IsHome(poi.Type)
-            || claim == VanillaMemories.JobSite && VillagerClaims.IsHeldJob(VillagerProfession, poi.Type)
-            || claim == VanillaMemories.PotentialJobSite && VillagerClaims.IsAnyJob(poi.Type)
-            || claim == VanillaMemories.MeetingPoint && VillagerClaims.IsMeetingPoint(poi.Type);
-        return isOwnKind ? (pois, place.Pos) : null;
+        return IsOwnKind(claim, poi.Type) ? (pois, place.Pos) : null;
     }
 
-    // A villager saved before its brain kept its claims has them in keys of Obsidian's own. The tickets aren't taken
-    // here: its chunk may still be loading.
-    private void LoadOldClaim(NbtCompound tag, string name, MemoryKey<GlobalPos> claim)
+    private bool IsOwnKind(MemoryKey<GlobalPos> claim, PoiType type) =>
+        claim == VanillaMemories.Home && VillagerClaims.IsHome(type)
+            || claim == VanillaMemories.JobSite && VillagerClaims.IsHeldJob(VillagerProfession, type)
+            || claim == VanillaMemories.PotentialJobSite && VillagerClaims.IsAnyJob(type)
+            || claim == VanillaMemories.MeetingPoint && VillagerClaims.IsMeetingPoint(type);
+
+    // Reads the claims of a save from before the brain kept them, whose tickets nobody took. One the brain remembers
+    // already has its ticket. The keys go from what the villager was loaded with, so that no save brings them back.
+    private void ReadOldClaims(NbtCompound tag)
     {
-        if (MemoryStore.Has(claim) || !tag.TryGetTag<NbtArray<int>>(name, out var saved) || saved.Count != 3)
+        oldClaims.Clear();
+        foreach (var (name, claim) in oldClaimTags)
+        {
+            UnmodeledData.Remove(name);
+            if (MemoryStore.Has(claim) || !tag.TryGetTag<NbtArray<int>>(name, out var saved) || saved.Count != 3)
+                continue;
+
+            var values = saved.GetArray();
+            oldClaims[claim] = new GlobalPos
+            {
+                Dimension = Level.DimensionName,
+                Pos = new Vector(values[0], values[1], values[2])
+            };
+        }
+    }
+
+    // Keeps the claims that still wait for their chunk.
+    private void WriteOldClaims(INbtWriter writer)
+    {
+        foreach (var (name, claim) in oldClaimTags)
+        {
+            if (oldClaims.TryGetValue(claim, out var place))
+                writer.WriteArray(name, new[] { place.Pos.X, place.Pos.Y, place.Pos.Z });
+        }
+    }
+
+    // Takes the tickets of the claims an older save had, once the points of interest of their chunk are known. The
+    // villager remembers a place only if it got a ticket there, and forgets one that's gone or that another has.
+    private void TakeOldClaims()
+    {
+        if (oldClaims.Count == 0 || !Alive || Level is not AbstractLevel level)
             return;
 
-        var values = saved.GetArray();
-        MemoryStore.Set(claim, new GlobalPos
+        foreach (var (claim, place) in oldClaims)
         {
-            Dimension = Level.DimensionName,
-            Pos = new Vector(values[0], values[1], values[2])
-        });
+            var position = place.Pos;
+            var isElsewhere = place.Dimension != level.DimensionName;
+            var chunk = level.GetLoadedChunk(position.X >> 4, position.Z >> 4);
+            if (!isElsewhere && (chunk is null || !level.Pois.HasCompared(chunk)))
+                continue;
+
+            oldClaims.Remove(claim);
+            if (isElsewhere || MemoryStore.Has(claim))
+                continue;
+
+            var taken = level.Pois.Take(
+                position,
+                radius: 1,
+                type => IsOwnKind(claim, type),
+                (_, found) => found == position);
+            if (taken is not null)
+                MemoryStore.Set(claim, place);
+        }
     }
 }

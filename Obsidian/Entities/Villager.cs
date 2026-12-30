@@ -154,6 +154,7 @@ public sealed partial class Villager : AgeableMob
 
     public override async ValueTask TickAsync()
     {
+        TakeOldClaims();
         await base.TickAsync();
         TickGossipClock();
     }
@@ -292,6 +293,7 @@ public sealed partial class Villager : AgeableMob
         writer.WriteInt("RestocksToday", restocks);
         writer.WriteLong("LastRestock", lastRestock);
         writer.WriteLong("ObsidianRestockDay", restockDay);
+        WriteOldClaims(writer);
         MerchantOffers.Write(writer, offers);
     }
 
@@ -326,8 +328,7 @@ public sealed partial class Villager : AgeableMob
             lastRestock = last;
         if (tag.TryGetNumber<long>("ObsidianRestockDay", out var day))
             restockDay = day;
-        LoadOldClaim(tag, "ObsidianHome", VanillaMemories.Home);
-        LoadOldClaim(tag, "ObsidianJobSite", VanillaMemories.JobSite);
+        ReadOldClaims(tag);
 
         // The brain was built before the profession was read.
         RefreshBrain();

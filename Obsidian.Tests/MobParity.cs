@@ -1,5 +1,6 @@
 using Obsidian.API;
 using Obsidian.API.AI;
+using Obsidian.API.ChunkData;
 using Obsidian.API.Inventory;
 using Obsidian.API.Effects;
 using Obsidian.API.Registries;
@@ -156,6 +157,50 @@ public sealed class MobParity
         Assert.Equal(50, converted.MemoryStore.GetTimeToLive(VanillaMemories.IsEmerging));
         Assert.Equal(20, converted.MemoryStore.GetTimeToLive(VanillaMemories.TouchCooldown));
         Assert.False(EntityNbt.Save(converted)!.HasTag("ObsidianWardenTouchCooldown"));
+    }
+
+    [Fact]
+    public async Task VillagerLegacyClaimsMoveToItsBrainWithTheirTickets()
+    {
+        await using var context = TestServerFactory.CreateServer($"villager-legacy-{Guid.NewGuid():N}");
+        var world = context.World;
+        var chunk = new Chunk(0, 0);
+        chunk.SetChunkStatus(ChunkGenStage.full);
+        world.LoadRegionByChunk(0, 0).SetChunk(chunk);
+        world.Pois.CompareWithBlocks(chunk);
+
+        // The bed is free, and another villager has the composter.
+        var bed = new Vector(4, 64, 4);
+        var composter = new Vector(8, 64, 8);
+        Assert.True(world.Pois.Add(bed, PoiType.Get("minecraft:home")!));
+        Assert.True(world.Pois.Add(composter, PoiType.Get("minecraft:farmer")!));
+        Assert.True(world.Pois.TryTake(composter));
+
+        var farmer = Array.IndexOf(Villager.Professions, "farmer");
+        var villager = new Villager { Level = world, Position = new VectorD(6, 64, 6), VillagerProfession = farmer };
+        villager.InitializeAi(false);
+        var saved = EntityNbt.Save(villager)!;
+        saved.Set(new NbtArray<int>("ObsidianHome", [bed.X, bed.Y, bed.Z]));
+        saved.Set(new NbtArray<int>("ObsidianJobSite", [composter.X, composter.Y, composter.Z]));
+
+        // A save before the first tick keeps the claims, as their tickets aren't taken yet.
+        var loaded = Assert.IsType<Villager>(EntityNbt.Load(saved, world));
+        Assert.True(EntityNbt.Save(loaded)!.HasTag("ObsidianHome"));
+
+        await loaded.TickAsync();
+
+        var converted = EntityNbt.Save(loaded)!;
+        Assert.Equal(bed, loaded.Home);
+        Assert.False(world.Pois.Find(bed)!.Value.HasSpace);
+        Assert.False(loaded.MemoryStore.Has(VanillaMemories.JobSite));
+        Assert.False(converted.HasTag("ObsidianHome"));
+        Assert.False(converted.HasTag("ObsidianJobSite"));
+
+        // The old keys next to a claim the brain has are dropped.
+        converted.Set(new NbtArray<int>("ObsidianHome", [composter.X, composter.Y, composter.Z]));
+        var reloaded = Assert.IsType<Villager>(EntityNbt.Load(converted, world));
+        Assert.Equal(bed, reloaded.Home);
+        Assert.False(EntityNbt.Save(reloaded)!.HasTag("ObsidianHome"));
     }
 
     [Fact]
