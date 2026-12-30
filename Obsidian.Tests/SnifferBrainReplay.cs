@@ -65,6 +65,10 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
             "events are seen as they're queued, within the capture listener's range; whether a listener gets them "
             + "isn't seen"),
         new(
+            "contact pass checks",
+            "the replay calls the contact pass itself for every actor, so the level's ticking-range and grid checks "
+            + "before it aren't exercised"),
+        new(
             "lead construction",
             "the replay draws the UUID and starting yaw itself and sets the grounded and persistent flags, as the goat "
             + "replay does, so constructedSniffer and constructedBrain don't check that work"),
