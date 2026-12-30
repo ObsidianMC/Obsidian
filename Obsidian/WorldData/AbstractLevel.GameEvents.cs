@@ -13,7 +13,7 @@ internal enum MobGameEvent
     EntityDamage, EntityDie, EntityInteract, NoteBlockPlay, JukeboxPlay, JukeboxStop, SculkSensorClick,
     BlockActivate, BlockDeactivate, BlockOpen, BlockClose, ContainerOpen, ContainerClose, Eat, FluidPickup,
     FluidPlace, PrimeFuse, EntityPlace, ItemInteractFinish, ItemInteractStart, Shear, Equip, Unequip, Explode,
-    LightningStrike, Splash, Shriek, EntityAction
+    LightningStrike, Splash, Shriek, EntityAction, EntityDismount
 }
 
 internal static class MobGameEvents
@@ -553,6 +553,7 @@ public abstract partial class AbstractLevel
         MobGameEvent.Step or MobGameEvent.Swim => 1,
         MobGameEvent.ProjectileLand or MobGameEvent.Land or MobGameEvent.Bounce or MobGameEvent.Splash => 2,
         MobGameEvent.ItemInteractFinish => 3,
+        MobGameEvent.EntityDismount => 5,
         MobGameEvent.Eat => 8,
         MobGameEvent.BlockClose or MobGameEvent.ContainerClose => 9,
         MobGameEvent.BlockOpen or MobGameEvent.ContainerOpen or MobGameEvent.PrimeFuse => 10,

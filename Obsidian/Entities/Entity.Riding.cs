@@ -236,11 +236,24 @@ public partial class Entity
             riders[index].StepOff(this, seats[index]);
     }
 
+    // Vanilla's Entity.removeVehicle: a rider that gets off is heard where its vehicle is, before it steps aside. One
+    // that is unloaded or travels to another level isn't; Obsidian doesn't tell those from other removals.
+    private void EmitDismount(Entity vehicle)
+    {
+        if (this is Mob { IsRemoved: true } || EntityTransferLock.IsAnyHeldByCurrentThread)
+            return;
+
+        if (this.Level is AbstractLevel level && vehicle.Level == level)
+            level.EmitGameEvent(MobGameEvent.EntityDismount, vehicle.Position, this);
+    }
+
     // Vanilla's LivingEntity.dismountVehicle, for living mobs: a dead or removed one only gets off. Travel detaches
     // riders under its level's transfer lock and places them itself. The mob left the vehicle at seat, for riding when
     // it changed mounts.
     private void StepOff(Entity vehicle, VectorD seat, Entity? riding = null)
     {
+        this.EmitDismount(vehicle);
+
         if (this is not Mob { IsRemoved: false, Alive: true } mob || EntityTransferLock.IsAnyHeldByCurrentThread)
             return;
 
