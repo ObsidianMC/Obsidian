@@ -17,6 +17,24 @@ public sealed partial class Breeze
     /// </summary>
     internal bool InDeepWater => WaterHeight > EyeHeight;
 
+    // Vanilla's LivingEntity.aiStep and Mob.jumpInLiquid. The breeze's navigation can't float, so its jump in a fluid is
+    // stronger than a floating mob's. Standing in a fluid no deeper than its eyes it jumps off the ground instead.
+    internal override double? FluidJump(bool grounded)
+    {
+        const double Lift = 0.3;
+
+        if (InWater && WaterHeight > 0 && (!grounded || InDeepWater))
+            return Lift;
+
+        return InLava && (!grounded || IsInDeepLava()) ? Lift : null;
+    }
+
+    private bool IsInDeepLava()
+    {
+        var bounds = Dimension.CreateBBFromPosition(Position);
+        return Terrain.FluidHeight(bounds, water: false) > EyeHeight;
+    }
+
     // Fluids slow it all the same.
     protected override VectorD Travel() => DiscardFriction && !InWater && !InLava
         ? LongJumpFlight.Travel(this)

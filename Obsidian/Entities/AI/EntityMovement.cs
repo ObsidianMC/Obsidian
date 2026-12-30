@@ -43,14 +43,17 @@ internal static class EntityMovement
         var grounded = mob.MovementFlags.HasFlag(MovementFlags.OnGround);
         if (mob is Mob jumpingMob && jumpingMob.JumpControl.Consume())
         {
-            if (inFluid)
+            if (inFluid && jumpingMob.FluidJump(grounded) is double lift)
             {
-                beforeInput.Y += 0.04f;
-                velocity.Y += 0.04f;
+                beforeInput.Y += lift;
+                velocity.Y += lift;
             }
             else if (grounded && jumpingMob.TryJump())
             {
-                velocity.Y = Math.Max(JumpPower(jumpingMob, terrain), velocity.Y);
+                // In a fluid, whether the mob falls is told from the velocity its jump left it.
+                var jump = JumpPower(jumpingMob, terrain);
+                beforeInput.Y = Math.Max(jump, beforeInput.Y);
+                velocity.Y = Math.Max(jump, velocity.Y);
             }
         }
 
