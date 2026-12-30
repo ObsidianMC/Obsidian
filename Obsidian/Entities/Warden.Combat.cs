@@ -26,8 +26,9 @@ public sealed partial class Warden
 
     private const float SonicDamage = 10;
 
-    // Where on the warden a sonic boom comes from, in blocks above its feet (vanilla's WARDEN_CHEST attachment).
-    private const float ChestHeight = 1.6f;
+    // Where on the warden a sonic boom comes from, in blocks above its feet (vanilla's WARDEN_CHEST attachment). It's a
+    // float widened to a double, which vanilla scales as a double.
+    private const double ChestHeight = 1.6f;
 
     // How far a sonic boom is seen past its target, in blocks.
     private const int SonicOvershoot = 6;
