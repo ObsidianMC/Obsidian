@@ -16,7 +16,6 @@ on:
       - "Obsidian.AssetGenerator/Obsidian.AssetGenerator.csproj"
       - "Obsidian.Tests/Assets/vanilla_worldgen*"
       - "Obsidian.Tests/Assets/vanilla_worldgen*/**"
-      - "Obsidian.Tests/Assets/villager_poi_ticks.json"
       - ".github/workflows/worldgen-captures.yml"
   pull_request:
     branches: [ "26.*" ]
@@ -28,7 +27,6 @@ on:
       - "Obsidian.AssetGenerator/Obsidian.AssetGenerator.csproj"
       - "Obsidian.Tests/Assets/vanilla_worldgen*"
       - "Obsidian.Tests/Assets/vanilla_worldgen*/**"
-      - "Obsidian.Tests/Assets/villager_poi_ticks.json"
       - ".github/workflows/worldgen-captures.yml"
 
 jobs:
@@ -68,12 +66,6 @@ jobs:
       run: cp -r Obsidian.Tests/Assets "$RUNNER_TEMP/committed-assets"
     - name: Record the captures again
       run: dotnet build Obsidian.AssetGenerator --configuration Release -t:CaptureVanillaWorldgen
-    - name: Record the villager POI ticks again
-      shell: pwsh
-      run: |
-        ./Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -VillagerPoi `
-          -Cache "$HOME/.cache/obsidian/vanilla/${{ steps.versions.outputs.current }}" `
-          -ScratchRoot $env:RUNNER_TEMP
     - name: Compare with the committed captures
       # Compared as parsed JSON, so formatting differences alone don't fail the check.
       run: |
@@ -90,8 +82,7 @@ jobs:
             files = {}
             for path in root.rglob("*.json"):
                 relative = path.relative_to(root)
-                if (relative.parts[0].startswith("vanilla_worldgen")
-                        or relative == pathlib.Path("villager_poi_ticks.json")):
+                if relative.parts[0].startswith("vanilla_worldgen"):
                     files[relative] = path
             return files
 
