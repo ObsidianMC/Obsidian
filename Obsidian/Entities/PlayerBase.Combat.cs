@@ -99,9 +99,18 @@ public partial class PlayerBase
             return;
 
         var incomingFrom = sourcePosition ?? (directSource ?? source).Position;
-        if (await TryBlockDamageAsync(source, amount, kind, weapon, incomingFrom))
+        if (await TryBlockDamageAsync(source, amount, kind, weapon, incomingFrom) is ItemStack shield)
         {
-            SettleBlockedHit(level, source, kind);
+            if (!TryCommitBlockedHit(level, source))
+                return;
+
+            // A shield the hit broke makes no block sound: clients are told of the damage instead.
+            if (shield.Count > 0)
+                PlayShieldBlockSound(level);
+            else
+                QueueDamageEvent(source, directSource, kind, sourcePosition);
+
+            PlayHurtSounds(level, kind, dying: false);
             return;
         }
 
@@ -225,8 +234,8 @@ public partial class PlayerBase
     }
 
     // Vanilla's hurtServer goes on with a hit a shield took all of as a hit of no damage: a fresh one starts the hurt
-    // cooldown and plays the block and hurt sounds, and one inside the cooldown is dropped there.
-    private void SettleBlockedHit(ILevel level, IEntity source, CombatDamageKind kind)
+    // cooldown, and one inside the cooldown is dropped there. Returns whether it was a fresh one.
+    private bool TryCommitBlockedHit(ILevel level, IEntity source)
     {
         float? Settle()
         {
@@ -239,11 +248,7 @@ public partial class PlayerBase
             return 0;
         }
 
-        if (!TryCommitDamage(level, source, Settle, out _))
-            return;
-
-        PlayShieldBlockSound(level);
-        PlayHurtSounds(level, kind, dying: false);
+        return TryCommitDamage(level, source, Settle, out _);
     }
 
     // Vanilla's hurt sounds for a fresh hit: the player's death sound for a hit that kills them, its hurt sound
@@ -330,12 +335,18 @@ public partial class PlayerBase
     private void QueueDamageEvent(IEntity source, IEntity? directSource, CombatDamageKind kind, VectorD? sourcePosition)
     {
         // Like vanilla's sources without an entity (falls), a player hurting themselves names no cause. One hit by
-        // their own projectile is named as its cause.
-        var cause = ReferenceEquals(directSource ?? source, this) ? (int?)null : source.EntityId;
-        var direct = directSource is null || ReferenceEquals(directSource, this) ? (int?)null : directSource.EntityId;
-        var type = kind == CombatDamageKind.Projectile
-            ? "minecraft:" + Mob.ProjectileDamageType(source, directSource)
-            : DamageTypeNames[kind];
+        // their own projectile is named as its cause. An attacker who strikes with nothing between is also what hit.
+        var hitter = directSource ?? source;
+        var harmsSelf = ReferenceEquals(hitter, this);
+        var cause = harmsSelf ? (int?)null : source.EntityId;
+        var direct = harmsSelf ? (int?)null : hitter.EntityId;
+        var type = kind switch
+        {
+            CombatDamageKind.Projectile => "minecraft:" + Mob.ProjectileDamageType(source, directSource),
+            CombatDamageKind.Melee when source is Bee => "minecraft:sting",
+            CombatDamageKind.Melee when source is not IPlayer => "minecraft:mob_attack",
+            _ => DamageTypeNames[kind]
+        };
         PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, new DamageEventPacket(
             EntityId, type, cause, direct, sourcePosition));
     }

@@ -30,9 +30,9 @@ public sealed partial class Warden : PathfinderMob
     // A player whose darkness lasts at least this long isn't given it anew.
     private const int LastingDarknessTicks = 200;
 
-    private int poseTicks;
-    private int meleeCooldown;
-    private int sonicCooldown = 200;
+    // How long a sonic boom takes, its charge included, in ticks.
+    private const int SonicBoomTicks = 60;
+
     private int sonicTicks;
     private int clientAnger;
 
@@ -58,13 +58,14 @@ public sealed partial class Warden : PathfinderMob
     protected override string? SoundName => "warden";
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
     protected override int GetExperienceReward() => 5;
-    internal override float MovementSpeed => poseTicks > 0 || sonicTicks > 0 ? 0 : base.MovementSpeed;
+    internal override float MovementSpeed => sonicTicks > 0 ? 0 : base.MovementSpeed;
 
     protected override void ConfigureAi(IAiBuilder ai)
     {
         // Vanilla's Warden constructor sets canFloat directly, and its navigation has no speed until its first path.
         NavigationBackend.CanFloat = true;
         NavigationBackend.Speed = 0;
+        FightLookRange = FollowRange;
         Brain = WardenAi.CreateBrain(this);
     }
 
@@ -81,98 +82,33 @@ public sealed partial class Warden : PathfinderMob
 
     protected override bool CanTakeDamage(IEntity? source) => Pose is not (Pose.Digging or Pose.Emerging);
 
-    protected override async ValueTask OnHurtAsync(IEntity source)
-    {
-        // Only what kills outright hurts a warden in the ground, and it isn't angry at that.
-        if (Pose is Pose.Digging or Pose.Emerging)
-            return;
-
-        await IncreaseAngerAsync(source, 100, playSound: false);
-
-        // Vanilla's hurtServer: a direct or close attacker becomes the target at once, skipping the roar.
-        var direct = IncomingDirectSource == null || ReferenceEquals(IncomingDirectSource, source);
-        var targets = AttackTarget == null && CanTarget(source) && (direct || IsInRange(source, 5));
-        if (targets && await ChangeTargetAsync(source, TargetReason.HurtBy))
-        {
-            if (Pose is Pose.Sniffing or Pose.Roaring)
-            {
-                poseTicks = 0;
-                SetPose(Pose.Standing);
-            }
-        }
-
-        if (Pose == Pose.Sniffing)
-        {
-            poseTicks = 0;
-            SetPose(Pose.Standing);
-        }
-    }
-
-
+    // The sonic boom the brain has no behaviour for yet. It charges at a target the brain's fight kept.
     protected override async ValueTask TickMobAsync()
     {
-        if (MobBitMask.HasFlag(MobBitmask.NoAi))
-            return;
-
-        TickCooldowns();
-        var level = Level;
-        await ChooseTargetAsync();
-
-        // A handler of the target event may have killed the warden or moved it; then it doesn't act here.
-        if (!IsStillIn(level))
-            return;
-
-        if (poseTicks > 0)
+        if (!AiEnabled || AttackTarget is not IEntity target || !CanTarget(target))
         {
-            TickRoar();
+            sonicTicks = 0;
             return;
         }
 
-        if (AttackTarget is { } target)
+        if (sonicTicks > 0)
         {
-            await TickAttackAsync(target);
+            LookControl.LookAt(GetAimPoint(target), 30, 30);
+            await TickSonicBoomAsync(target);
             return;
         }
 
-        sonicTicks = 0;
+        if (!MemoryStore.Has(VanillaMemories.SonicBoomCooldown) && InSonicRange(target))
+            ChargeSonicBoom();
     }
 
-    private void TickCooldowns()
+    // It hits nobody while it charges.
+    private void ChargeSonicBoom()
     {
-        if (meleeCooldown > 0)
-            meleeCooldown--;
-
-        if (sonicCooldown > 0)
-            sonicCooldown--;
-    }
-
-    /// <summary>
-    /// Drops a target it can no longer sense, and without one roars at the entity its brain chose to roar at in an
-    /// earlier tick.
-    /// </summary>
-    private async ValueTask ChooseTargetAsync()
-    {
-        if (AttackTarget != null && (!CanTarget(AttackTarget) || !IsInRange(AttackTarget, 32)))
-            AttackTarget = null;
-
-        if (AttackTarget is not null
-            || poseTicks > 0
-            || !MemoryStore.TryGet(VanillaMemories.RoarTarget, out var suspect))
-        {
-            return;
-        }
-
-        // The choice is used up whether or not it roars, so the brain chooses again while the warden is still angry. A
-        // handler cancelling the target spares the entity the roar until then.
-        MemoryStore.Erase(VanillaMemories.RoarTarget);
-        var roars = CanTarget(suspect) && IsInRange(suspect, 32);
-        if (roars && await ChangeTargetAsync(suspect, TargetReason.Provoked))
-        {
-            poseTicks = 84;
-            SetPose(Pose.Roaring);
-            PlayMobSound("roar");
-            sonicCooldown = 200;
-        }
+        sonicTicks = SonicBoomTicks;
+        MemoryStore.Set(VanillaMemories.AttackCoolingDown, true, SonicBoomTicks);
+        SendEntityEvent(62);
+        PlayMobSound("sonic_charge");
     }
 
     /// <summary>
@@ -197,51 +133,16 @@ public sealed partial class Warden : PathfinderMob
         }
     }
 
-    /// <summary>Holds still through a roar, then stands up unless it has taken another pose meanwhile.</summary>
-    private void TickRoar()
-    {
-        NavigationBackend.Stop();
-        if (--poseTicks == 0 && Pose == Pose.Roaring)
-            SetPose(Pose.Standing);
-    }
-
-    private async ValueTask TickAttackAsync(IEntity target)
-    {
-        RefreshDigCooldown();
-        LookControl.LookAt(GetAimPoint(target), 30, 30);
-        if (sonicTicks > 0)
-        {
-            await TickSonicBoomAsync(target);
-            return;
-        }
-
-        if (IsWithinMeleeRange(target) && meleeCooldown == 0)
-        {
-            await MeleeAttackAsync(target);
-        }
-        else if (sonicCooldown == 0 && InSonicRange(target))
-        {
-            sonicTicks = 60;
-            sonicCooldown = 100;
-            SendEntityEvent(62);
-            PlayMobSound("sonic_charge");
-        }
-        else
-        {
-            if (Navigator is Navigator navigation)
-                navigation.Speed = 1.2;
-
-            Navigator?.NavigateTo(target);
-        }
-    }
-
     private static VectorD GetAimPoint(IEntity target) =>
         target.Position + new VectorD(0, target.Dimension.Height * 0.85f, 0);
 
     private async ValueTask TickSonicBoomAsync(IEntity target)
     {
-        (Navigator as Navigator)?.Stop();
-        if (--sonicTicks == 26)
+        sonicTicks--;
+        if (sonicTicks == 0)
+            SetSonicCooldown(SonicCooldownTicks);
+
+        if (sonicTicks == 26)
             await FireSonicBoomAsync(target);
     }
 
@@ -302,29 +203,6 @@ public sealed partial class Warden : PathfinderMob
         var horizontal = 2.5 * factor;
         var vertical = 0.5 * factor;
         living.Motion += new VectorD(direction.X * horizontal, direction.Y * vertical, direction.Z * horizontal);
-    }
-
-    private async ValueTask MeleeAttackAsync(IEntity target)
-    {
-        meleeCooldown = 18;
-        sonicCooldown = 40;
-        SendEntityEvent(4);
-        PlayMobSound("attack_impact");
-        var health = target.Health;
-        await base.PerformMeleeAttackAsync(target);
-        if (target.Health < health && target is Entity hit)
-            KnockBackMelee(target, hit);
-    }
-
-    private void KnockBackMelee(IEntity target, Entity hit)
-    {
-        var delta = target.Position - Position;
-        var horizontal = Math.Sqrt(delta.X * delta.X + delta.Z * delta.Z);
-        var knockbackResistance = hit.GetAttributeValueDouble("minecraft:generic.knockback_resistance");
-        var strength = GetAttributeValue("minecraft:generic.attack_knockback")
-            * (1 - Math.Clamp(knockbackResistance, 0, 1));
-        if (horizontal > 0 && strength > 0)
-            hit.Motion += new VectorD(delta.X / horizontal * strength, 0.1, delta.Z / horizontal * strength);
     }
 
     private sealed class SonicParticle : ParticleData

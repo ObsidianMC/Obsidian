@@ -39,6 +39,13 @@ compares against the vanilla scenarios in `breeze_ticks.json`. See the [brain pl
 
 ## Summoning and iron golems
 
+See [Wardens](wardens.md#combat-checks-requiring-a-plugin-or-a-second-thread) for overlapping hits and crack sounds.
+
+- **An iron golem's crack sound under a short entity broadcast distance.** Vanilla's `ServerLevel.playSeededSound`
+  sends the sound to players within its 16 blocks. Obsidian sends it at the golem's position through the entity
+  broadcast, which the configured entity broadcast distance also limits. Set that distance to 10, stand 12 blocks
+  from a golem and take it below three quarters of its health.
+
 - **Bare `/summon` for species without their own setup.** `EntitySpawner.SpawnBareSummon` calls
   `Mob.FinalizeBareSpawn` once with the level's random. Species that override it (breezes, zombies, skeletons,
   spiders, piglins and others) take vanilla's draws. The rest fall back to `FinalizeSpawn`, which draws from the

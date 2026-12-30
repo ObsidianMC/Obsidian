@@ -75,7 +75,14 @@ public sealed partial class FireworkRocket : Entity
                 {
                     var distance = (entity.Position - Position).Magnitude;
                     if (distance < 5 && terrain.HasLineOfSight(Position, entity.Position + new VectorD(0, entity.Dimension.Height / 2, 0)))
-                        await entity.DamageCombatAsync(Owner ?? this, ReferenceEquals(entity, target) ? damage : (float)(damage * Math.Sqrt((5 - distance) / 5)), CombatDamageKind.Explosion);
+                    {
+                        var reduced = (float)(damage * Math.Sqrt((5 - distance) / 5));
+                        await entity.DamageCombatAsync(
+                            Owner ?? this,
+                            ReferenceEquals(entity, target) ? damage : reduced,
+                            CombatDamageKind.Explosion,
+                            directSource: this);
+                    }
                 }
             }
             PacketBroadcaster.QueuePacketToLevel(Level, new EntityEventPacket { EntityId = EntityId, Event = 17 });

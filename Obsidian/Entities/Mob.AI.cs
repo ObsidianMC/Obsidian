@@ -928,6 +928,15 @@ public partial class Mob : IMob
         return ChangeTargetAsync(target, reason, revision, Level, timeToLive ?? NeverExpires);
     }
 
+    /// <summary>
+    /// Changes the target as <see cref="TryChangeTargetAsync"/> does, but to one the mob may no longer attack or that
+    /// left its level, too: vanilla's warden remembers such a target until its fight looks at it.
+    /// </summary>
+    /// <param name="level">The level the mob decided in. One that left it since doesn't take the target.</param>
+    /// <returns>Whether the target was set: false if a handler cancelled the event or changed the target.</returns>
+    private protected ValueTask<bool> TakeUncheckedTargetAsync(ILiving target, TargetReason reason, ILevel level) =>
+        ChangeTargetAsync(target, reason, targetChanges, level, isChecked: false);
+
     private bool IsResidentIn(ILevel level) => Alive && IsPresentIn(level);
 
     // Whether the mob is in the level, dying or not.
@@ -940,7 +949,8 @@ public partial class Mob : IMob
         int? expectedRevision,
         ILevel? expectedLevel,
         long timeToLive = NeverExpires,
-        bool byPlugin = false)
+        bool byPlugin = false,
+        bool isChecked = true)
     {
         // A target goal starting stopped the one it interrupts, which cleared the target: the change is from the target
         // that goal dropped, used once.
@@ -1000,7 +1010,7 @@ public partial class Mob : IMob
         }
 
         // Callbacks can remove or transfer either participant, or disable a mob that was running AI.
-        if (!canCommit || target is not null
+        if (!canCommit || isChecked && target is not null
             && (!IsValidTarget(target) || !ReferenceEquals(level.FindEntity(target.Uuid), target)))
         {
             return false;
@@ -1148,6 +1158,24 @@ public partial class Mob : IMob
     /// This hit's own source. <see cref="RecentDamageSource"/> may be another's by now, as hits overlap.
     /// </param>
     private protected virtual void OnHurtFinished(Obsidian.API.Entities.DamageSource source) { }
+
+    /// <summary>
+    /// The species' step after every hit on the mob, taken or refused, as vanilla's overrides of <c>hurtServer</c> act
+    /// whatever the base method returned (the warden's anger).
+    /// </summary>
+    /// <param name="attacker">The entity responsible for the hit, or null for none or the mob itself.</param>
+    /// <param name="directSource">What dealt it, a projectile for one, or null for the attacker itself.</param>
+    /// <param name="level">
+    /// The level the hit began in. The mob may have left it by now, and the hit means nothing anywhere else.
+    /// </param>
+    private protected virtual ValueTask OnHurtReturnedAsync(IEntity? attacker, IEntity? directSource, ILevel level)
+        => default;
+
+    /// <summary>
+    /// How long a hit of the mob's that a shield blocks puts that shield down for, in ticks, whatever its weapon
+    /// (vanilla's <c>getSecondsToDisableBlocking</c>).
+    /// </summary>
+    internal virtual int ShieldDisableTicks => 0;
 
     /// <summary>
     /// The mob's own reaction to a player using it (right-clicking it), like vanilla's <c>mobInteract</c>.
@@ -2141,6 +2169,25 @@ public partial class Mob : IMob
     private bool FireProof => IsFireImmune || HasPotionEffect((int)PotionEffect.FireResistance - 1);
 
     private async ValueTask ApplyDamageAsync(IEntity source, float amount, bool applyArmor, bool ignoreHurtCooldown = false)
+    {
+        var hit = Incoming;
+        var level = Level;
+        await TakeHitAsync(source, amount, applyArmor, ignoreHurtCooldown);
+
+        // Outright damage of nothing is no hit by the damage API's promise. A projectile that deals none still is one.
+        var isHit = float.IsFinite(amount) && (amount > 0 || hit is not null);
+        if (!isHit)
+            return;
+
+        // A plugin's hook may have suspended the hit while either of them travelled: it means nothing where they are now.
+        if (!ReferenceEquals(Level, level) || source.Level != level)
+            return;
+
+        var attacker = hit is IncomingHit scoped ? scoped.Attacker : source;
+        await OnHurtReturnedAsync(ReferenceEquals(attacker, this) ? null : attacker, hit?.DirectSource, level);
+    }
+
+    private async ValueTask TakeHitAsync(IEntity source, float amount, bool applyArmor, bool ignoreHurtCooldown)
     {
         // This hit's own scoped attacker, kind and weapon, read once: another hit on the mob may overlap this one's
         // awaits.

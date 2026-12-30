@@ -242,6 +242,30 @@ public partial class Mob
             QueueSound(location, volume, pitch);
     }
 
+    /// <summary>
+    /// Plays a sound at where the mob is now, at full volume, unless it is silent. Unlike <see cref="PlaySound"/>'s it
+    /// doesn't follow the mob, and players whose client doesn't have the mob hear it too.
+    /// </summary>
+    private protected void PlaySoundInPlace(string location)
+    {
+        if (Silent || Level is not AbstractLevel level)
+            return;
+
+        // Read once: the mob may move meanwhile, and the players in range are those near where the sound plays.
+        var position = Position;
+        var packet = new Obsidian.Net.Packets.Play.Clientbound.SoundPacket
+        {
+            SoundLocation = location,
+            SoundPosition = new SoundPosition(position.X, position.Y, position.Z),
+            Category = MobSoundCategory,
+            Volume = 1,
+            Pitch = 1,
+            Seed = level.NextSoundSeed()
+        };
+
+        QueueSoundInRange(level, packet, volume: 1, position);
+    }
+
     private void QueueSound(string location, float volume, float pitch)
     {
         // Vanilla's Level.playSound seeds the packet from the level's sound seed generator, not the mob's random.
@@ -259,9 +283,13 @@ public partial class Mob
             Seed = level.NextSoundSeed()
         };
 
-        // Vanilla's SoundEvent.getRange, measured in 3D: 16 blocks, and further for a sound louder than 1. The players
-        // past it are left out of the level's own broadcast, which still drops whoever leaves the level before it's sent.
-        var position = Position;
+        QueueSoundInRange(level, packet, volume, Position);
+    }
+
+    // Vanilla's SoundEvent.getRange, measured in 3D: 16 blocks, and further for a sound louder than 1. The players past
+    // it are left out of the level's own broadcast, which still drops whoever leaves the level before it's sent.
+    private void QueueSoundInRange(AbstractLevel level, IClientboundPacket packet, float volume, VectorD position)
+    {
         // Vanilla's range is a float, and its square a double.
         double range = 16 * Math.Max(volume, 1);
         var tooFar = level.GetPlayersInRange(position, level.Configuration.EntityBroadcastRangePercentage)

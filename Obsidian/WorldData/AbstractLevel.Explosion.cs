@@ -211,7 +211,12 @@ public abstract partial class AbstractLevel
             var attacker = owner ?? source ?? (IEntity)target;
             if (target is Living living)
             {
-                await living.DamageCombatAsync(attacker, damage, CombatDamageKind.Explosion, sourcePosition: center);
+                await living.DamageCombatAsync(
+                    attacker,
+                    damage,
+                    CombatDamageKind.Explosion,
+                    directSource: source,
+                    sourcePosition: center);
             }
             else if (target is ItemEntity item)
             {

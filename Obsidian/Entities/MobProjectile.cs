@@ -376,7 +376,12 @@ internal sealed class MobProjectile : Entity
             _ => GetFireballDamage(target),
         };
 
-        await target.DamageAsync(Owner ?? this, damage);
+        // A snowball hits for its thrower even where it does no damage, which angers a warden.
+        if (Type == EntityType.Snowball && target is Living struck)
+            await struck.DamageCombatAsync(Owner ?? this, damage, CombatDamageKind.Projectile, directSource: this);
+        else
+            await target.DamageAsync(Owner ?? this, damage);
+
         if (Type == EntityType.Snowball
             && damage == 0
             && target is Mob mob
@@ -588,7 +593,17 @@ internal sealed class MobProjectile : Entity
             if (harms)
             {
                 var damage = living is Witch ? amount * 0.15f : amount;
-                await living.DamageAsync(Owner ?? this, damage);
+
+                // Dealt by the potion for its thrower. It counts as a melee hit, or as magic on the thrower, where
+                // vanilla's is indirect magic. Shields and knockback take it as coming from where the thrower is, not
+                // from the bottle; a potion nobody threw counts from where it is itself.
+                var kind = ReferenceEquals(living, Owner) ? CombatDamageKind.Magic : CombatDamageKind.Melee;
+                await living.DamageCombatAsync(
+                    Owner ?? this,
+                    damage,
+                    kind,
+                    directSource: this,
+                    sourcePosition: (Owner ?? this).Position);
             }
             else
             {

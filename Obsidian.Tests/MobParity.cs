@@ -131,7 +131,7 @@ public sealed class MobParity
     }
 
     [Fact]
-    public async Task WardenLegacySaveRestoresUsablePoseAndDefaultCooldowns()
+    public async Task WardenLegacySaveRestoresStandingPoseAndConvertsItsTimers()
     {
         await using var context = TestServerFactory.CreateServer($"warden-legacy-{Guid.NewGuid():N}");
         var warden = new Warden { Level = context.World };
@@ -139,13 +139,12 @@ public sealed class MobParity
         var saved = EntityNbt.Save(warden)!;
         saved.Set(new NbtTag<int>("ObsidianWardenPose", (int)Pose.Emerging));
         saved.Remove("ObsidianWardenPoseTicks");
-        saved.Remove("ObsidianWardenSonicCooldown");
+        saved.Set(new NbtTag<int>("ObsidianWardenSonicCooldown", 120));
 
         var loaded = Assert.IsType<Warden>(EntityNbt.Load(saved, context.World));
-        var restored = EntityNbt.Save(loaded)!;
 
         Assert.Equal(Pose.Standing, loaded.Pose);
-        Assert.Equal(200, restored.GetInt("ObsidianWardenSonicCooldown"));
+        Assert.Equal(120, loaded.MemoryStore.GetTimeToLive(VanillaMemories.SonicBoomCooldown));
 
         // The timers an old save ran on become memories, and the touch cooldown is cut to its longest.
         saved.Set(new NbtTag<int>("ObsidianWardenPoseTicks", 50));
@@ -156,7 +155,12 @@ public sealed class MobParity
         Assert.Equal(Pose.Standing, converted.Pose);
         Assert.Equal(50, converted.MemoryStore.GetTimeToLive(VanillaMemories.IsEmerging));
         Assert.Equal(20, converted.MemoryStore.GetTimeToLive(VanillaMemories.TouchCooldown));
-        Assert.False(EntityNbt.Save(converted)!.HasTag("ObsidianWardenTouchCooldown"));
+        var resaved = EntityNbt.Save(converted)!;
+        Assert.False(resaved.HasTag("ObsidianWardenTouchCooldown"));
+
+        // Nor the pose it was emerging in, or it would emerge again on every later load.
+        Assert.False(resaved.HasTag("ObsidianWardenPose"));
+        Assert.False(resaved.HasTag("ObsidianWardenPoseTicks"));
     }
 
     [Fact]

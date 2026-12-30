@@ -7,12 +7,16 @@ namespace Obsidian.Entities;
 /// The warden's brain, as vanilla's <c>WardenAi</c> lays it out: the nearest-player and warden sensors; a core activity
 /// that swims, looks at what it suspects and walks to its walk target; and seven more, of which it runs the first whose
 /// entry memories hold. The idle one chooses whom to roar at, sniffs, and strolls or waits; it emerges, digs away,
-/// walks to what disturbed it and sniffs as vanilla's does. Roaring and fighting are chosen as vanilla's are, but have
-/// no behaviours here yet.
+/// walks to what disturbed it and sniffs as vanilla's does. It roars at whom it chose, and fights its target up close.
+/// Its sonic boom isn't a behaviour here yet: <see cref="Warden"/>'s own tick stands in for it.
 /// </summary>
 internal static class WardenAi
 {
     private const float StrollSpeed = 0.5f;
+    private const float FightSpeed = 1.2f;
+
+    // How long the warden waits between two hits, in ticks.
+    private const int MeleeCooldown = 18;
 
     private static readonly BrainActivity Emerge = new("emerge");
     private static readonly BrainActivity Dig = new("dig");
@@ -25,7 +29,8 @@ internal static class WardenAi
     private static readonly BrainActivity[] Activities =
         [Emerge, Dig, Roar, Fight, Investigate, Sniff, BrainActivity.Idle];
 
-    // The memories no sensor or behaviour of the brain registers. Those vanilla saves load and save with the warden.
+    // The memories the warden's brain is given whichever behaviours register them; the roar's and the fight's register
+    // some of these as well. Only the ones vanilla has a codec for are saved and loaded with the warden.
     private static readonly MemoryKey[] memories =
     [
         VanillaMemories.NearestVisibleNemesis,
@@ -72,6 +77,7 @@ internal static class WardenAi
     /// target the warden still has, which is the mob's target, so it changes through
     /// <see cref="MobBrain.ChangeTarget"/> rather than as a memory the activity erases.
     /// </summary>
+    /// <remarks>The change runs once the activity is chosen, before the warden's controls.</remarks>
     public static void UpdateActivity(MobBrain brain)
     {
         var fought = brain.IsActive(Fight);
@@ -138,18 +144,23 @@ internal static class WardenAi
         ],
         []);
 
-    // Still without its behaviour, which belongs at priority 10. Warden.ChooseTargetAsync stands in for it.
     private static ActivityGraph Roaring() => new(
         Roar,
-        [],
+        [(10, new WardenRoarBehavior())],
         [(VanillaMemories.RoarTarget, MemoryState.Present)],
         [VanillaMemories.RoarTarget]);
 
-    // Still without its behaviours, which belong at priorities 10 to 15. Warden.TickAttackAsync stands in for them. The
-    // attack target it would erase as it ends goes in UpdateActivity.
+    // The sonic boom belongs at priority 14. Warden.TickSonicBoomAsync stands in for it. The attack target the activity
+    // would erase as it ends goes in UpdateActivity.
     private static ActivityGraph Fighting() => new(
         Fight,
-        [],
+        [
+            (10, WardenFightBehaviors.PutOffDigging()),
+            (11, WardenFightBehaviors.StopAttackingInvalidTarget()),
+            (12, WardenFightBehaviors.LookAtTarget()),
+            (13, CombatBehaviors.WalkToAttackTargetOutOfReach(FightSpeed)),
+            (15, CombatBehaviors.MeleeAttack(MeleeCooldown)),
+        ],
         [(VanillaMemories.AttackTarget, MemoryState.Present)],
         []);
 
