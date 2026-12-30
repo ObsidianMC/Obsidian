@@ -1,9 +1,11 @@
+using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData.Features;
 using Obsidian.WorldData.Redstone;
+using Obsidian.WorldData.TrialSpawners;
 
 namespace Obsidian.WorldData;
 
@@ -519,6 +521,10 @@ public abstract partial class AbstractLevel
 
     private bool ValidVibration(MobVibration vibration)
     {
+        // A warden muffles all it causes, its footsteps too, so sculk never hears it.
+        if (vibration.Source is Warden)
+            return false;
+
         if (vibration.Source is IPlayer { GameMode: GameMode.Spectator })
             return false;
 
@@ -709,32 +715,86 @@ public abstract partial class AbstractLevel
             shriekerSummons.Add(point);
     }
 
-    private void TrySummonWarden(Vector point)
+    // Where a shrieker looks for a place for its warden, and how often.
+    private const int SummonAttempts = 20;
+    private const int SummonRangeAcross = 5;
+    private const int SummonRangeUp = 6;
+
+    /// <summary>
+    /// Has a warden come out of the ground near a shrieker, on the highest floor of a column drawn up to 5 blocks away,
+    /// where it has room. Each try's column and turn, and the warden's setup, draw from the level's random in vanilla's
+    /// order, those of a try that fails too.
+    /// </summary>
+    /// <param name="create">
+    /// Makes a warden of the level for a try, or null for a new one. Replays give it a random before its brain draws.
+    /// </param>
+    /// <returns>The warden, or null when none may come or no try found a place.</returns>
+    internal Warden? TrySummonWarden(Vector point, Func<Warden>? create = null)
     {
         if (!LevelData.GetBooleanRule("spawn_wardens")
             || LevelData.Difficulty == Difficulty.Peaceful
             || GetNonPlayerEntitiesInRange((VectorD)point, 48).Any(entity => entity is Warden))
         {
-            return;
+            return null;
         }
 
         var terrain = new MobTerrain(this);
-        var wardenSize = new EntityDimension { Width = 0.9f, Height = 2.9f };
-        for (var attempt = 0; attempt < 20; attempt++)
+        for (var attempt = 0; attempt < SummonAttempts; attempt++)
         {
-            var offset = new Vector(Random.Shared.Next(-5, 6), Random.Shared.Next(-6, 7), Random.Shared.Next(-5, 6));
-            var spawn = point + offset;
-            var position = (VectorD)spawn + new VectorD(0.5, 0, 0.5);
-            if (terrain.GetBlock(spawn - new Vector(0, 1, 0)) is not { IsAir: false, IsLiquid: false }
-                || !terrain.IsFree(wardenSize.CreateBBFromPosition(position)))
-            {
+            var column = point + new Vector(DrawSummonOffset(), 0, DrawSummonOffset());
+            if (!DragonEggs.InsideBorder(this, column) || FindSummonFloor(terrain, column) is not Vector spawn)
                 continue;
-            }
 
-            var warden = new Warden { Level = this, EntityId = Server.GetNextEntityId(), Position = position };
-            warden.BeginEmerging();
-            SpawnEntity(warden);
-            return;
+            var warden = create?.Invoke() ?? new Warden { Level = this, EntityId = Server.GetNextEntityId() };
+            warden.InitializeAi(finalizeSpawn: false);
+            PlaceSummonedWarden(warden, (VectorD)spawn + new VectorD(0.5, 0, 0.5));
+
+            // It emerges in a low pose, but it needs room to stand up.
+            var standing = Warden.StandingSize.CreateBBFromPosition(warden.Position);
+            if (TrialSpawnRules.IsUnobstructed(this, warden)
+                && terrain.IsFreeFor(standing, warden)
+                && TrySpawnEntity(warden))
+            {
+                return warden;
+            }
         }
+
+        return null;
+    }
+
+    private int DrawSummonOffset()
+    {
+        lock (GrowthRandom)
+            return GrowthRandom.NextInt(2 * SummonRangeAcross + 1) - SummonRangeAcross;
+    }
+
+    // The highest place in the column to stand on: nothing to collide with, over a floor that's whole.
+    private static Vector? FindSummonFloor(MobTerrain terrain, Vector column)
+    {
+        for (var y = SummonRangeUp; y >= -SummonRangeUp; y--)
+        {
+            var place = column + new Vector(0, y, 0);
+            if (terrain.GetBlock(place)?.HasEmptyCollision() == true
+                && terrain.GetBlock(place + Vector.Down)?.HasFullTopCollisionFace() == true)
+            {
+                return place;
+            }
+        }
+
+        return null;
+    }
+
+    // Puts a warden at its place, turned a way drawn from the level's random, and sets it up as summoned.
+    private void PlaceSummonedWarden(Warden warden, VectorD position)
+    {
+        float turn;
+        lock (GrowthRandom)
+            turn = GrowthRandom.NextFloat();
+
+        warden.Position = position;
+        warden.Yaw = Mth.WrapDegrees(turn * 360);
+        warden.Pitch = 0;
+        warden.LookControl.SnapHeadYaw(warden.Yaw);
+        warden.FinalizeSummon(this);
     }
 }

@@ -1,5 +1,6 @@
 using Obsidian.API.AI;
 using Obsidian.Entities.AI;
+using Obsidian.Entities.AI.Brain;
 using Obsidian.Net.Packets.Play.Clientbound;
 
 namespace Obsidian.Entities;
@@ -21,20 +22,13 @@ public sealed partial class Warden : PathfinderMob
     internal override float GetWalkTargetValue(Vector position) =>
         0;
 
-    private int idleTicks;
     private int poseTicks;
-    private int sniffCooldown = 100;
     private int meleeCooldown;
     private int sonicCooldown = 200;
     private int sonicTicks;
     private int clientAnger;
     private int touchCooldown;
 
-    internal void BeginEmerging()
-    {
-        Pose = Pose.Emerging;
-        poseTicks = 134;
-    }
 
     public Warden()
     {
@@ -42,6 +36,14 @@ public sealed partial class Warden : PathfinderMob
         IsFireImmune = true;
         Anger = new WardenAnger(CanTarget);
         Vibrations = new WardenVibrations(this);
+
+        // Vanilla's Warden constructor lets its paths through these, at a cost for what would hurt or slow others.
+        SetPathfindingMalus(PathType.UNPASSABLE_RAIL, 0);
+        SetPathfindingMalus(PathType.DAMAGING, 8);
+        SetPathfindingMalus(PathType.POWDER_SNOW, 8);
+        SetPathfindingMalus(PathType.LAVA, 8);
+        SetPathfindingMalus(PathType.FIRE, 0);
+        SetPathfindingMalus(PathType.FIRE_IN_NEIGHBOR, 0);
     }
 
     protected override bool UsesAi => true;
@@ -55,10 +57,17 @@ public sealed partial class Warden : PathfinderMob
 
     protected override void ConfigureAi(IAiBuilder ai)
     {
-        // Vanilla's Warden constructor sets canFloat directly.
-        ((Navigator)Navigator!).CanFloat = true;
-        WardenAi.RegisterMemories(this);
-        ai.Goals.Add(8, "minecraft:warden_stroll", new WardenStrollGoal(this));
+        // Vanilla's Warden constructor sets canFloat directly, and its navigation has no speed until its first path.
+        NavigationBackend.CanFloat = true;
+        NavigationBackend.Speed = 0;
+        Brain = WardenAi.CreateBrain(this);
+    }
+
+    // Vanilla's Warden.customServerAiStep: its anger fades after the brain ran and before it chooses its activity.
+    private protected override void UpdateBrainActivity(MobBrain brain)
+    {
+        DecayAnger();
+        WardenAi.UpdateActivity(brain);
     }
 
     protected override bool CanTakeDamage(IEntity? source) => Pose is not (Pose.Digging or Pose.Emerging);
@@ -86,14 +95,6 @@ public sealed partial class Warden : PathfinderMob
         }
     }
 
-    private void SetPose(Pose pose)
-    {
-        if (Pose == pose)
-            return;
-
-        Pose = pose;
-        SynchronizeMetadata();
-    }
 
     protected override async ValueTask TickMobAsync()
     {
@@ -116,7 +117,7 @@ public sealed partial class Warden : PathfinderMob
 
         if (poseTicks > 0)
         {
-            await TickPoseAsync(nearby);
+            TickRoar();
             return;
         }
 
@@ -126,7 +127,7 @@ public sealed partial class Warden : PathfinderMob
             return;
         }
 
-        TickIdle();
+        sonicTicks = 0;
     }
 
     private void TickCooldowns()
@@ -139,9 +140,6 @@ public sealed partial class Warden : PathfinderMob
 
         if (touchCooldown > 0)
             touchCooldown--;
-
-        if (sniffCooldown > 0)
-            sniffCooldown--;
     }
 
     /// <summary>An entity touching the warden angers it, at most once a second.</summary>
@@ -154,17 +152,27 @@ public sealed partial class Warden : PathfinderMob
         }
     }
 
-    /// <summary>Drops a target it can no longer sense, and roars at the angriest entity when it has none.</summary>
+    /// <summary>
+    /// Drops a target it can no longer sense, and without one roars at the entity its brain chose to roar at in an
+    /// earlier tick.
+    /// </summary>
     private async ValueTask ChooseTargetAsync()
     {
         if (AttackTarget != null && (!CanTarget(AttackTarget) || !IsInRange(AttackTarget, 32)))
             AttackTarget = null;
 
-        var mostAngry = AngryAt is { } suspect && IsInRange(suspect, 32) ? suspect : null;
+        if (AttackTarget is not null
+            || poseTicks > 0
+            || !MemoryStore.TryGet(VanillaMemories.RoarTarget, out var suspect))
+        {
+            return;
+        }
 
-        // A handler cancelling the target spares the entity the roar; the warden may try again next tick.
-        var roars = AttackTarget == null && mostAngry != null && poseTicks == 0;
-        if (roars && await ChangeTargetAsync(mostAngry, TargetReason.Provoked))
+        // The choice is used up whether or not it roars, so the brain chooses again while the warden is still angry. A
+        // handler cancelling the target spares the entity the roar until then.
+        MemoryStore.Erase(VanillaMemories.RoarTarget);
+        var roars = CanTarget(suspect) && IsInRange(suspect, 32);
+        if (roars && await ChangeTargetAsync(suspect, TargetReason.Provoked))
         {
             poseTicks = 84;
             SetPose(Pose.Roaring);
@@ -181,45 +189,17 @@ public sealed partial class Warden : PathfinderMob
             player.AddPotionEffect((int)PotionEffect.Darkness - 1, 260);
     }
 
-    /// <summary>Holds still through a roar, sniff, dig or emergence, then acts on how it ended.</summary>
-    private async ValueTask TickPoseAsync(IEntity[] nearby)
+    /// <summary>Holds still through a roar, then stands up.</summary>
+    private void TickRoar()
     {
-        (Navigator as Navigator)?.Stop();
+        NavigationBackend.Stop();
         if (--poseTicks == 0)
-        {
-            if (Pose == Pose.Digging)
-            {
-                await RemoveAsync();
-                return;
-            }
-
-            if (Pose == Pose.Sniffing)
-                await FollowScentAsync(nearby);
-
             SetPose(Pose.Standing);
-        }
-    }
-
-    /// <summary>
-    /// A sniff angers the warden at, and sends it toward, the nearest entity within six blocks horizontally and
-    /// twenty vertically.
-    /// </summary>
-    private async ValueTask FollowScentAsync(IEntity[] nearby)
-    {
-        var smelled = nearby
-            .Where(entity => Math.Abs(entity.Position.Y - Position.Y) <= 20
-                && Math.Pow(entity.Position.X - Position.X, 2) + Math.Pow(entity.Position.Z - Position.Z, 2) <= 36)
-            .MinBy(entity => (entity.Position - Position).MagnitudeSquared());
-        if (smelled != null)
-        {
-            await IncreaseAngerAsync(smelled);
-            Navigator?.NavigateTo(smelled.Position);
-        }
     }
 
     private async ValueTask TickAttackAsync(IEntity target)
     {
-        idleTicks = 0;
+        RefreshDigCooldown();
         LookControl.LookAt(GetAimPoint(target), 30, 30);
         if (sonicTicks > 0)
         {
@@ -337,25 +317,6 @@ public sealed partial class Warden : PathfinderMob
             * (1 - Math.Clamp(knockbackResistance, 0, 1));
         if (horizontal > 0 && strength > 0)
             hit.Motion += new VectorD(delta.X / horizontal * strength, 0.1, delta.Z / horizontal * strength);
-    }
-
-    /// <summary>A warden left alone long enough digs back down; otherwise it sniffs around now and then.</summary>
-    private void TickIdle()
-    {
-        sonicTicks = 0;
-        if (++idleTicks >= 1200 && !PersistenceRequired && CustomName == null && !InWater && !InLava)
-        {
-            poseTicks = 100;
-            SetPose(Pose.Digging);
-            PlayMobSound("dig");
-        }
-        else if (sniffCooldown == 0)
-        {
-            sniffCooldown = 100 + Random.Next(100);
-            poseTicks = 84;
-            SetPose(Pose.Sniffing);
-            PlayMobSound("sniff");
-        }
     }
 
     private sealed class SonicParticle : ParticleData

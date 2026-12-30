@@ -51,8 +51,8 @@ public sealed partial class Warden
     /// </summary>
     internal ILiving? AngryAt => ActiveAnger >= WardenAnger.AngryThreshold ? Anger.ActiveSuspect : null;
 
-    // The attack target while the warden may target it. The memory can hold one it no longer may.
-    private ILiving? ValidTarget => Target is ILiving target && CanTarget(target) ? target : null;
+    /// <summary>The attack target while the warden may target it. The memory can hold one it no longer may.</summary>
+    internal ILiving? ValidTarget => Target is ILiving target && CanTarget(target) ? target : null;
 
     internal override bool IsValidTarget(IEntity entity) => CanTarget(entity);
 
@@ -138,7 +138,6 @@ public sealed partial class Warden
     /// <summary>Puts off digging down, for a warden that remembers when it last had something to do.</summary>
     internal void RefreshDigCooldown()
     {
-        idleTicks = 0;
         if (MemoryStore.Has(VanillaMemories.DigCooldown))
             MemoryStore.Set(VanillaMemories.DigCooldown, MemoryFlag.Value, DigCooldownTicks);
     }
@@ -211,12 +210,16 @@ public sealed partial class Warden
             await Vibrations.TickAsync(level);
             if (IsRemoved || !ReferenceEquals(Level, level))
                 return;
+
+            // One that has to stay never gets round to digging down.
+            if (PersistenceRequired || Vehicle is not null || LeashHolder is not null)
+                RefreshDigCooldown();
         }
 
         await base.TickAsync();
     }
 
-    private protected override void TickSpeciesAi()
+    private void DecayAnger()
     {
         if (AiTick % AngerDecayInterval != 0 || Level is not AbstractLevel level)
             return;

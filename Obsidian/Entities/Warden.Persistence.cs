@@ -10,14 +10,14 @@ public sealed partial class Warden
     private const string LegacyAnger = "ObsidianWardenAnger";
     private const string LegacyVibrationCooldown = "ObsidianWardenVibrationCooldown";
     private const string LegacyProjectileMemory = "ObsidianWardenProjectileMemory";
+    private const string LegacyIdle = "ObsidianWardenIdle";
+    private const string LegacySniffCooldown = "ObsidianWardenSniffCooldown";
 
     protected override void WriteAdditionalSave(INbtWriter writer)
     {
         writer.WriteTag(Anger.Save());
         writer.WriteTag(Vibrations.Save());
 
-        writer.WriteInt("ObsidianWardenIdle", idleTicks);
-        writer.WriteInt("ObsidianWardenSniffCooldown", sniffCooldown);
         writer.WriteInt("ObsidianWardenMeleeCooldown", meleeCooldown);
         writer.WriteInt("ObsidianWardenTouchCooldown", touchCooldown);
         writer.WriteInt("ObsidianWardenPoseTicks", poseTicks);
@@ -40,23 +40,35 @@ public sealed partial class Warden
 
         ReadLegacyCooldown(tag, LegacyVibrationCooldown, VanillaMemories.VibrationCooldown, VibrationCooldownTicks);
         ReadLegacyCooldown(tag, LegacyProjectileMemory, VanillaMemories.RecentProjectile, RecentProjectileTicks);
+        ReadLegacyCooldown(tag, LegacySniffCooldown, VanillaMemories.SniffCooldown, 200);
+        ReadLegacyIdle(tag);
 
-        idleTicks = ReadTimer(tag, "ObsidianWardenIdle", 1200);
-        sniffCooldown = ReadTimer(tag, "ObsidianWardenSniffCooldown", 200, 100);
         meleeCooldown = ReadTimer(tag, "ObsidianWardenMeleeCooldown", 18);
         touchCooldown = ReadTimer(tag, "ObsidianWardenTouchCooldown", 20);
         poseTicks = ReadTimer(tag, "ObsidianWardenPoseTicks", 134);
         sonicCooldown = ReadTimer(tag, "ObsidianWardenSonicCooldown", 200, 200);
         sonicTicks = ReadTimer(tag, "ObsidianWardenSonicTicks", 60);
-        if (tag.TryGetNumber<int>("ObsidianWardenPose", out var pose)
-            && (Pose)pose is Pose.Standing or Pose.Roaring or Pose.Sniffing or Pose.Digging or Pose.Emerging)
+
+        // Only a roar goes on by its timer. The brain takes the other poses up again from its memories.
+        var roars = poseTicks > 0
+            && tag.TryGetNumber<int>("ObsidianWardenPose", out var pose)
+            && (Pose)pose == Pose.Roaring;
+        if (!roars)
+            poseTicks = 0;
+
+        Pose = roars ? Pose.Roaring : Pose.Standing;
+    }
+
+    // Those saves counted how long the warden had been idle, where the memory counts down to its digging.
+    private void ReadLegacyIdle(NbtCompound tag)
+    {
+        if (tag.TryGetNumber<int>(LegacyIdle, out var idle) && !MemoryStore.Has(VanillaMemories.DigCooldown))
         {
-            Pose = (Pose)pose;
+            var remaining = Math.Clamp(DigCooldownTicks - idle, 1, DigCooldownTicks);
+            MemoryStore.Set(VanillaMemories.DigCooldown, MemoryFlag.Value, remaining);
         }
 
-        // An expired or missing pose timer must not leave the warden permanently digging or emerging.
-        if (poseTicks == 0)
-            Pose = Pose.Standing;
+        UnmodeledData.Remove(LegacyIdle);
     }
 
     // A saved memory wins over the tag it replaced.

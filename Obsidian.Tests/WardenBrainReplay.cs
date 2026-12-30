@@ -88,12 +88,8 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
         "sniff_stop_vertical_exact",
         "sniff_stop_vertical_inside",
         "sniff_cached_target_becomes_invalid",
-        "idle_stroll_without_destination",
-        "reload_unknown_brain_entry",
         "reload_anger_conversion_phase_0",
         "reload_anger_conversion_phase_2",
-        "reload_unresolved_anger_decays_to_zero",
-        "saved_anger_merge_then_clamp",
         "anger_decays_without_refresh",
         "stale_anger_leader_and_valid_suspect",
         "fight_target_unloads_alive_and_returns",
@@ -115,11 +111,6 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
         new(
             "actions[].invulnerable",
             "a permanent invulnerability flag on entities; the replay sets the player's Invulnerable ability"),
-        new(
-            "triggerAt",
-            "an internal AbstractLevel.TrySummonWarden(Vector) that returns the warden and draws from the level's "
-            + "random. It draws from Random.Shared and is private, so the replay puts an emerging warden at vanilla's "
-            + "place itself"),
     ];
 
     // What the replay skips or can't tell apart, and why.

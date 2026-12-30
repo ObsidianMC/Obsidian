@@ -175,6 +175,7 @@ public sealed partial class WardenBrainReplay
         {
             var warden = this.Warden;
             var row = ObserveMob(warden, this.players[0]);
+            row["target"] = warden.ValidTarget?.EntityId;
             row["brain"] = ObserveBrain(warden);
             row["anger"] = ObserveAnger(warden);
             row["vibration"] = ObserveVibrations(warden.Vibrations);

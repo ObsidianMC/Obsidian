@@ -92,37 +92,35 @@ public sealed partial class WardenBrainReplay
         {
             Assert.Equal("warden", input.GetProperty("mob").GetString());
             var random = new TickRandom(input.GetProperty("seed").GetInt64());
-            var warden = (Warden)this.Construct(EntityType.Warden, root.GetProperty("entityId").GetInt32(), random);
-            this.lead = new SeededMob(warden, random);
-
-            if (input.TryGetProperty("triggerAt", out _))
+            Warden warden;
+            if (input.TryGetProperty("triggerAt", out var trigger))
             {
                 Assert.Equal("TRIGGERED", input.GetProperty("spawnReason").GetString());
-                this.PlaceTriggered(warden);
+                var shrieker = (Vector)ReadVector(trigger).Floor();
+                warden = Assert.IsType<Warden>(this.world.TrySummonWarden(shrieker, ConstructLead));
             }
             else
             {
                 Assert.Equal("COMMAND", input.GetProperty("spawnReason").GetString());
+                warden = ConstructLead();
                 var constructed = ReadNode(input, "constructed")!.AsObject();
                 constructed["bodyYaw"] = warden.LookControl.BodyYaw;
                 this.CompareSnapshot("constructed", constructed, tick: 0, ticked: false);
                 PutAt(warden, ReadVector(input.GetProperty("position")));
+                EntitySpawner.SpawnBareSummon(this.world, warden);
             }
 
-            EntitySpawner.SpawnBareSummon(this.world, warden);
             this.tickOrder.Add(warden);
             this.gate = SeedGate(warden, input.GetProperty("gateSeed").GetInt64());
-        }
 
-        // Stands in for the shrieker's search, which can't be called or seeded (see PendingObservations).
-        private void PlaceTriggered(Warden warden)
-        {
-            var spawn = input.GetProperty("spawn");
-            var yaw = spawn.GetProperty("rotation")[0].GetSingle();
-            warden.Position = ReadVector(spawn.GetProperty("position"));
-            warden.Yaw = yaw;
-            warden.LookControl.SnapHeadYaw(yaw);
-            warden.BeginEmerging();
+            // The packets of a summon are observed before it returns, so the warden is the lead from its construction.
+            Warden ConstructLead()
+            {
+                var id = root.GetProperty("entityId").GetInt32();
+                var constructed = (Warden)this.Construct(EntityType.Warden, id, random);
+                this.lead = new SeededMob(constructed, random);
+                return constructed;
+            }
         }
 
         private void CompareSpawn()
@@ -427,12 +425,10 @@ public sealed partial class WardenBrainReplay
         return Guid.ParseExact($"{most:x16}{least:x16}", "N");
     }
 
-    // The warden's one gate, with the capture's random, or null while it has no brain.
-    private static Gate? SeedGate(Warden warden, long seed)
+    // The warden's one gate, with the capture's random.
+    private static Gate SeedGate(Warden warden, long seed)
     {
-        if (warden.Brain is not MobBrain brain)
-            return null;
-
+        var brain = Assert.IsType<MobBrain>(warden.Brain);
         var behavior = Assert.Single(brain.Behaviors().OfType<GateBehavior>());
         var random = new TickRandom(seed);
         behavior.Random = random;
