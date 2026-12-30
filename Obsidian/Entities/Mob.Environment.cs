@@ -106,15 +106,24 @@ public partial class Mob
             QueueSound(sound, SoundVolume, pitch);
     }
 
+    // Vanilla's lava burns what is inside it once the tick's move is made (LivingEntity.aiStep's
+    // applyEffectsFromBlocks), so the mob's AI doesn't know of the hit until its next tick.
+    private async ValueTask BurnInLavaAsync()
+    {
+        if (IsFireImmune || !InLava)
+            return;
+
+        Ignite(15);
+        var hit = new HitResult();
+        await DamageCombatAsync(this, 4, CombatDamageKind.FireContact, result: hit);
+        if (hit.Accepted)
+            PlaySound("minecraft:entity.generic.burn", 0.4F, 2 + Random.NextSingle() * 0.4F);
+    }
+
     private async ValueTask TickEnvironmentAsync()
     {
         if (jumpDelay > 0)
             jumpDelay--;
-        if (!IsFireImmune && InLava)
-        {
-            Ignite(15);
-            await DamageCombatAsync(this, 4, CombatDamageKind.FireContact);
-        }
         await TickAirSupplyAsync();
         if (WaterSensitive && (InWater || Terrain.IsRainingAt((Vector)Position.Floor())))
             await DamageEnvironmentAsync(1);

@@ -1653,6 +1653,9 @@ public partial class Mob : IMob
             }
         }
 
+        if (movementAccepted && !IsRemoved)
+            await BurnInLavaAsync();
+
         // Vanilla refreshes frost after travel, so this tick's freeze penalty applies to the next control tick.
         if (movementAccepted && usesBaseMovementSpeed)
             UpdateFrostMovementModifier();
