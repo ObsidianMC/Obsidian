@@ -7,7 +7,10 @@ As a vanilla entity moves, it adds the distance it walked to `moveDist` (`Entity
 Each time that passes `nextStep`, it plays a step sound from the block it stands on (`vibrationAndSoundEffectsFromBlock`).
 A mob plays its own step sound in place of the block's when it has one (`playStepSound`, such as `entity.cow.step`).
 A horse plays `entity.horse.step_wood` on wood and gallops when ridden fast. Each sound draws a seed from the level's sound
-seed stream. Obsidian's mobs make no step sounds.
+seed stream. Obsidian's shared mob movement emitter plays no step sounds. The warden has its own
+movement path in `Warden.Movement.cs`. It plays `entity.warden.step` at volume 10 when the grounded
+step-distance threshold is crossed outside of swimming. In water the path can emit a swim vibration
+without a swim sound. See [Wardens](wardens.md#movement-and-summoning).
 
 `MobAiTickReplay` leaves these sounds out of its comparison through its `StepSounds` exclusion. It drops every
 `.step`, `.step_wood` and `.gallop` sound from vanilla's ticks along with the two sound-seed draws its seed is made
