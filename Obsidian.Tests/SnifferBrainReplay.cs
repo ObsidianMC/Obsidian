@@ -171,6 +171,9 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
         private readonly Dictionary<IEntity, int> vanillaIds = new(ReferenceEqualityComparer.Instance);
         private readonly HashSet<IEntity> known = new(ReferenceEqualityComparer.Instance);
         private readonly List<Actor> actors = [];
+
+        // The lead ticks first, then the actors. A reload takes the old lead out and adds the new one at the end.
+        private readonly List<Actor> tickOrder = [];
         private readonly Dictionary<Entity, TickRandom> dropRandoms = new(ReferenceEqualityComparer.Instance);
 
         // Each game event of the tick the capture's listener hears, with how many packets the player had been sent
@@ -192,9 +195,6 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
         private XoroshiroRandomSource LootSequence =>
             Assert.IsType<XoroshiroRandomSource>(BlockLoot.SequencesFor(this.world).Get(DigLoot));
 
-        // The lead ticks first, then the actors.
-        private IEnumerable<Actor> TickOrder => this.actors.Prepend(this.lead);
-
         public void Spawn()
         {
             PrepareArena(this.world, input);
@@ -205,12 +205,16 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
                 new RandomSequences(input.GetProperty("lootWorldSeed").GetInt64()));
 
             this.lead = this.SpawnMob(input, root.GetProperty("entityId").GetInt32(), compareConstruction: true);
+            this.tickOrder.Add(this.lead);
             this.CompareLead();
+
             if (input.TryGetProperty("actors", out var specs))
             {
                 foreach (var spec in specs.EnumerateArray())
                 {
-                    this.actors.Add(this.SpawnMob(spec, spec.GetProperty("id").GetInt32(), compareConstruction: false));
+                    var actor = this.SpawnMob(spec, spec.GetProperty("id").GetInt32(), compareConstruction: false);
+                    this.actors.Add(actor);
+                    this.tickOrder.Add(actor);
                 }
             }
             Compare(input.GetProperty("spawnDraws"), Draws(this.levelRandom), "spawnDraws", differences);
@@ -279,7 +283,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
                 : levelSource(entity);
 
             var heardFrom = new Dictionary<int, Hearing>();
-            foreach (var mob in this.TickOrder.Select(actor => actor.Mob).ToArray())
+            foreach (var mob in this.tickOrder.Select(actor => actor.Mob).ToArray())
             {
                 var before = mob.Position;
                 if (!mob.IsRemoved)
@@ -351,7 +355,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
 
         private void StartTick(int tick, JsonObject expected)
         {
-            foreach (var actor in this.TickOrder)
+            foreach (var actor in this.tickOrder)
             {
                 actor.Random.Draws.Clear();
                 foreach (var gate in actor.Gates)
@@ -476,18 +480,24 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
             Assert.True(this.world.TrySpawnEntity(fresh));
             this.known.Remove(old);
             this.known.Add(fresh);
+
+            this.tickOrder.Remove(this.lead);
             this.lead = new Actor(fresh, this.lead.Random)
             {
                 Gates = SeedGates(fresh, input.GetProperty("gateSeed").GetInt64())
             };
+            this.tickOrder.Add(this.lead);
 
+            var order = this.tickOrder.Select(actor => (JsonNode)Id(actor.Mob, this.vanillaIds));
+            var loadDraws = Draws(this.lead.Random)
+                .Skip(draws)
+                .Select(draw => draw!.DeepClone());
             var reload = new JsonObject
             {
                 ["sniffer"] = ObserveSniffer(fresh, this.vanillaIds),
                 ["brain"] = ObserveBrain(fresh.Brain!, this.vanillaIds),
-                ["tickOrder"] = new JsonArray([.. this.TickOrder
-                    .Select(actor => (JsonNode)Id(actor.Mob, this.vanillaIds))]),
-                ["loadDraws"] = new JsonArray([.. Draws(this.lead.Random).Skip(draws).Select(draw => draw!.DeepClone())])
+                ["tickOrder"] = new JsonArray([.. order]),
+                ["loadDraws"] = new JsonArray([.. loadDraws])
             };
             CompareNode(
                 JsonSerializer.SerializeToElement(expected["snifferReload"]),
