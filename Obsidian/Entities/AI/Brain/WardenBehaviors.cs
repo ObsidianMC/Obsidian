@@ -47,7 +47,8 @@ internal static class WardenBehaviors
         ],
         context =>
         {
-            if (((Warden)context.Mob).AngryAt is not ILiving suspect)
+            var warden = (Warden)context.Mob;
+            if (warden.AngryAt is not ILiving suspect || !warden.CanTarget(suspect))
                 return false;
 
             context.Memories.Set(VanillaMemories.RoarTarget, suspect);
