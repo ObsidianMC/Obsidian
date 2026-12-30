@@ -112,8 +112,15 @@ internal sealed partial class PluginBehavior : BrainBehavior
             return;
         }
 
+        // Either callback may have the brain refreshed, which stops this: nothing more is called then.
         var continues = this.Run(context, nameof(MobBehavior.CanContinue), static behavior => behavior.CanContinue());
+        if (!this.IsRunning)
+            return;
+
         if (continues && this.Run(context, nameof(MobBehavior.Tick), static behavior => Called(behavior.Tick)))
+            return;
+
+        if (!this.IsRunning)
             return;
 
         this.IsRunning = false;

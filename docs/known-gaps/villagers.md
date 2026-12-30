@@ -14,10 +14,10 @@ REST projection after tick 21. See [POI storage](poi-storage.md) for the index a
 - **A refresh requested by a plugin's stop callback.** `Villager.RefreshBrain` in `Villager.cs` coalesces requests
   made during a rebuild and runs a pending refresh after it. If a plugin's stop callback starts a refresh during
   `MobBrain.TickAsync` in `MobBrain.cs`, the tick continues through the old list of running behaviours. A plugin's
-  behaviour the rebuild stopped is skipped there (`PluginBehavior.TickOrStop` in `PluginBrainParts.cs`). A stock
-  behaviour later in the list is still ticked by the old brain. A plugin behaviour whose own `CanContinue` starts
-  the refresh is stopped by it and still gets one `Tick`, or a second `Stop` if it then returns false. Start with
-  two running plugin behaviours and have the first one's `CanContinue` refresh the brain.
+  behaviour the rebuild stopped gets no further call (`PluginBehavior.TickOrStop` in `PluginBrainParts.cs`). A
+  stock behaviour later in the list is still ticked by the old brain, as vanilla's brain ticks every behaviour it
+  collected. Start with a running plugin behaviour ahead of a stock one and have its stop callback refresh the
+  brain.
 - **A claim replaced during lightning conversion.** `Villager.ThunderHitAsync` in `Villager.cs` saves the index
   and position of each claim, waits for conversion to a witch, then releases by position. If another villager takes
   a ticket on a replacement POI at that position during conversion, the release gives back that ticket. This takes

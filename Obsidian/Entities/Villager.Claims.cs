@@ -149,6 +149,11 @@ public sealed partial class Villager
             if (isElsewhere || MemoryStore.Has(claim))
                 continue;
 
+            // It's on its way to another job site by now, which would take the place of this one and leave its ticket
+            // taken.
+            if (claim == VanillaMemories.JobSite && MemoryStore.Has(VanillaMemories.PotentialJobSite))
+                continue;
+
             var taken = level.Pois.Take(
                 position,
                 radius: 1,
