@@ -171,6 +171,11 @@ public sealed partial class BreezeBrainReplay
             Assert.True(this.world.TryAddPlayer(player));
 
             var random = new TickRandom(root.GetProperty("playerSeed").GetInt64() + index);
+
+            // Vanilla's player constructor takes these from the random the capture seeds. The rows start after them.
+            TakeUuidAndYawDraws(random);
+            random.Draws.Clear();
+
             player.ContactEffectRandom = new MobRandom(random);
             this.players.Add(new SeededPlayer(player, random));
             this.vanillaIds.Add(player, player.EntityId);

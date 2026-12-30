@@ -391,7 +391,7 @@ internal sealed class LookAtTargetBehavior(int minDuration, int maxDuration) : T
 /// starting, checked before anything else, as the armadillo's override does while it's scared. It walks for
 /// <paramref name="minDuration"/> to <paramref name="maxDuration"/> ticks, vanilla's default unless a species says.
 /// </summary>
-internal sealed class MoveToTargetBehavior(
+internal class MoveToTargetBehavior(
     Func<Mob, bool>? refuses = null,
     int minDuration = 150,
     int maxDuration = 250) : TimedBehavior(

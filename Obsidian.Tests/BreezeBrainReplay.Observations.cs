@@ -274,7 +274,10 @@ public sealed partial class BreezeBrainReplay
         ["removed"] = breeze.IsRemoved,
         ["water"] = breeze.InWater,
         ["lava"] = breeze.InLava,
+        ["horizontalCollision"] = breeze.MovementFlags.HasFlag(MovementFlags.HorizontalCollision),
         ["fallDistance"] = breeze.ContactFallDistance,
+        ["whirlTimer"] = breeze.WhirlTimer,
+        ["trailTicks"] = breeze.TrailTicks,
         ["leftHanded"] = breeze.MobBitMask.HasFlag(MobBitmask.LeftHanded),
         ["followRange"] = breeze.GetAttributeValueDouble("minecraft:generic.follow_range"),
         ["eyeHeight"] = breeze.EyeHeight
@@ -377,10 +380,11 @@ public sealed partial class BreezeBrainReplay
     // Three of a breeze's sensors are shared with other mobs, and the fourth is its own.
     private static string SensorName(BrainSensor sensor) => sensor switch
     {
+        BreezeAttackEntitySensor => "minecraft:breeze_attack_entity_sensor",
         NearestLivingEntitiesSensor => "minecraft:nearest_living_entities",
         NearestPlayersSensor => "minecraft:nearest_players",
         HurtBySensor => "minecraft:hurt_by",
-        _ => "minecraft:breeze_attack_entity_sensor"
+        _ => throw new InvalidDataException($"Unobserved sensor {sensor}")
     };
 
     // Unregistered is null, registered and empty is "absent", and a value comes with its time to live (null when

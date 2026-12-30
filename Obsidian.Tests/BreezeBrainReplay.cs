@@ -63,11 +63,8 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
     private static readonly PendingObservation[] PendingObservations =
     [
         new("breeze.waterHeight", "an internal reader of how deep the mob's box is in water"),
-        new("breeze.horizontalCollision", "an internal reader of whether the mob's last move was stopped sideways"),
         new("breeze.verticalCollision", "an internal reader of whether the mob's last move was stopped up or down"),
         new("breeze.discardFriction", "an internal flag on Breeze (or Mob) that a long jump sets to skip friction"),
-        new("breeze.whirlTimer", "an internal counter on Breeze for its idle whirl sound"),
-        new("breeze.trailTicks", "an internal counter on Breeze for its jump trail particles"),
         new("breeze.firingY", "an internal property on Breeze giving the height its wind charges leave from"),
         new("projectiles[].leftOwner", "an internal flag on BreezeWindCharge and Arrow for having left the owner's box"),
         new("projectiles[].deflectedBy", "an internal record on Arrow of the entity that last deflected it"),
