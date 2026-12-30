@@ -18,24 +18,6 @@ public sealed partial class Villager : AgeableMob
     internal static readonly string[] Professions = ["none", "armorer", "butcher", "cartographer", "cleric", "farmer", "fisherman", "fletcher", "leatherworker", "librarian", "mason", "nitwit", "shepherd", "toolsmith", "weaponsmith"];
     internal static readonly string[] BiomeTypes = ["desert", "jungle", "plains", "savanna", "snow", "swamp", "taiga"];
 
-    // Workstation block id to the profession it grants.
-    internal static readonly Dictionary<int, int> Workstations = new()
-    {
-        [BlockIds.BlastFurnace] = 1,
-        [BlockIds.Smoker] = 2,
-        [BlockIds.CartographyTable] = 3,
-        [BlockIds.BrewingStand] = 4,
-        [BlockIds.Composter] = 5,
-        [BlockIds.Barrel] = 6,
-        [BlockIds.FletchingTable] = 7,
-        [BlockIds.Cauldron] = 8,
-        [BlockIds.Lectern] = 9,
-        [BlockIds.Stonecutter] = 10,
-        [BlockIds.Loom] = 12,
-        [BlockIds.SmithingTable] = 13,
-        [BlockIds.Grindstone] = 14
-    };
-
     /// <summary>The number of the nitwit in <see cref="Professions"/>, who never works.</summary>
     internal const int Nitwit = 11;
 
@@ -120,40 +102,6 @@ public sealed partial class Villager : AgeableMob
         _ = Random.Next(100);
     }
 
-    // What ran the villager before its brain did: the village search, and the doors it opened. Nothing calls it.
-    private async ValueTask TickWithoutBrainAsync()
-    {
-        if (!MobBitMask.HasFlag(MobBitmask.NoAi) && Level is AbstractLevel village && village.Generator is not Obsidian.WorldData.Generators.MobTestGenerator)
-            await TickVillageAsync(village);
-        if (MobBitMask.HasFlag(MobBitmask.NoAi) || AiTick % 10 != 0 ||
-            !MovementFlags.HasFlag(MovementFlags.HorizontalCollision) || Navigator is not Navigator { IsNavigating: true })
-        {
-            return;
-        }
-
-        var origin = (Vector)Position.Floor();
-        for (var x = origin.X - 1; x <= origin.X + 1; x++)
-        {
-            for (var z = origin.Z - 1; z <= origin.Z + 1; z++)
-            {
-                var point = new Vector(x, origin.Y, z);
-                var block = Terrain.GetBlock(point);
-                if (block == null || !TagsRegistry.Block.WoodenDoors.Entries.Contains(block.RegistryId) || block.GetProperty("open") != "false")
-                    continue;
-                if (block.GetProperty("half") == "upper")
-                {
-                    point -= new Vector(0, 1, 0);
-                    block = Terrain.GetBlock(point);
-                }
-                var upper = Terrain.GetBlock(point + new Vector(0, 1, 0));
-                if (block == null || upper == null || upper.RegistryId != block.RegistryId)
-                    continue;
-                await Level.SetBlockAsync(point, block.WithProperty("open", true), true);
-                await Level.SetBlockAsync(point + new Vector(0, 1, 0), upper.WithProperty("open", true), true);
-            }
-        }
-    }
-
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
     {
         if (!CanSee(player))
@@ -209,132 +157,6 @@ public sealed partial class Villager : AgeableMob
         if (await ConvertToAsync(EntityType.Witch, keepHealth: false) is not Mob witch)
             return;
         witch.PersistenceRequired = true;
-    }
-
-    private async ValueTask TickVillageAsync(AbstractLevel level)
-    {
-        if (AiTick % 200 == 0)
-        {
-            if (Home is { } home && (Terrain.GetBlock(home) is not { } bed || !TagsRegistry.Block.Beds.Entries.Contains(bed.RegistryId)))
-            {
-                level.ReleaseVillagePoi(home, Uuid);
-                Home = null;
-            }
-            if (JobSite is { } job
-                && (!Workstations.TryGetValue(Terrain.GetBlock(job)?.RegistryId ?? BlockIds.Air, out var profession)
-                    || profession != VillagerProfession))
-            {
-                level.ReleaseVillagePoi(job, Uuid);
-                JobSite = null;
-                if (VillagerXp == 0)
-                {
-                    VillagerProfession = 0;
-                    offers = [];
-                    tradingLevel = 0;
-                    SynchronizeMetadata();
-                }
-            }
-            // The scan only looks for a bed while homeless and for a workstation while the villager can take a job
-            // site (an adult other than a nitwit without one), so one missing neither skips its 33x33x9 blocks.
-            var wantsJobSite = !IsBaby && JobSite == null && VillagerProfession != 11;
-            if (Home == null || wantsJobSite)
-                ClaimVillagePois(level, wantsJobSite);
-        }
-        var customer = Level.GetPlayersInRange(Position, 16).FirstOrDefault(player => player.OpenedContainer is MerchantContainer menu && ReferenceEquals(menu.Merchant, this));
-        if (customer != null)
-        {
-            (Navigator as Navigator)?.Stop();
-            LookControl.LookAt(customer);
-            return;
-        }
-        var nighttime = Level.DayTime is >= 12000 and < 23000;
-        var target = nighttime ? Home : Level.DayTime is >= 2000 and < 9000 ? JobSite : null;
-        if (AiTick % 40 == 0 && target is { } destination)
-            Navigator?.NavigateTo((VectorD)destination + new VectorD(0.5, 0, 0.5));
-        if (nighttime && Home is { } sleeping && ((VectorD)sleeping - Position).MagnitudeSquared() < 4)
-        {
-            (Navigator as Navigator)?.Stop();
-            Motion = VectorD.Zero;
-            BedBlockPosition = sleeping;
-            if (Pose != Pose.Sleeping)
-            {
-                Pose = Pose.Sleeping;
-                SynchronizeMetadata();
-        }
-        }
-        else if (Pose == Pose.Sleeping)
-        {
-            Pose = Pose.Standing;
-            BedBlockPosition = null;
-            SynchronizeMetadata();
-        }
-        var day = Level.Time / 24000;
-        if (day != restockDay)
-        {
-            restockDay = day;
-            restocks = 0;
-        }
-        if (!nighttime && Level.DayTime is >= 2000 and < 9000 && JobSite is { } work &&
-            ((VectorD)work - Position).MagnitudeSquared() < 4 && restocks < 2 && Level.Time - lastRestock >= 2000 && offers.Any(offer => offer.UsedCount > 0))
-        {
-            foreach (var offer in offers)
-            {
-                offer.Demand += offer.UsedCount - (offer.MaxCount - offer.UsedCount);
-                offer.UsedCount = 0;
-                offer.IsDisabled = false;
-            }
-            restocks++;
-            lastRestock = Level.Time;
-        }
-        await ValueTask.CompletedTask;
-    }
-
-    // Claims the nearest free bed (while homeless) and workstation (while wantsJobSite) within 16 blocks across and 4
-    // up or down.
-    private void ClaimVillagePois(AbstractLevel level, bool wantsJobSite)
-    {
-        var origin = (Vector)Position.Floor();
-        var points = new List<(Vector Position, int Profession, bool Bed)>();
-        for (var x = -16; x <= 16; x++)
-        {
-            for (var z = -16; z <= 16; z++)
-            {
-                for (var y = -4; y <= 4; y++)
-                {
-                    var point = origin + new Vector(x, y, z);
-                    if (Terrain.GetBlock(point) is not { } block)
-                        continue;
-                    if (Home == null && TagsRegistry.Block.Beds.Entries.Contains(block.RegistryId) && block.GetProperty("part") == "head")
-                    {
-                        points.Add((point, 0, true));
-                    }
-                    else if (wantsJobSite
-                        && Workstations.TryGetValue(block.RegistryId, out var candidateProfession)
-                        && (VillagerProfession == 0 || VillagerProfession == candidateProfession))
-                    {
-                        points.Add((point, candidateProfession, false));
-                    }
-                }
-            }
-        }
-        foreach (var point in points.OrderBy(point => ((VectorD)point.Position - Position).MagnitudeSquared()))
-        {
-            if (point.Bed ? Home != null : JobSite != null)
-                continue;
-            if (!level.TryClaimVillagePoi(point.Position, Uuid))
-                continue;
-            if (point.Bed)
-            {
-                Home = point.Position;
-            }
-            else
-            {
-                JobSite = point.Position;
-                VillagerProfession = point.Profession;
-                EnsureTrades();
-                SynchronizeMetadata();
-            }
-        }
     }
 
     // Draws the offers of each level reached since the last draw, from the profession's trade set for that level.
