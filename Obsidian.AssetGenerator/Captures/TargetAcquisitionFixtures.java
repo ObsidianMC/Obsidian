@@ -64,10 +64,12 @@ public final class TargetAcquisitionFixtures {
 
                 capture(root, level);
             }).join();
+
             root.addProperty("version", server.getServerVersion());
             root.addProperty("jarSha256", args[1]);
             var gson = new GsonBuilder().setPrettyPrinting().serializeNulls().create();
             writeFixture(fixture, gson.toJson(root) + "\n");
+
             System.out.println("Captured " + root.getAsJsonArray("hurtBy").size() + " hurt-by, "
                 + root.getAsJsonArray("hiveHarvest").size() + " hive harvest and "
                 + root.getAsJsonArray("phantom").size() + " phantom cases");
@@ -102,15 +104,19 @@ public final class TargetAcquisitionFixtures {
     // HurtByTargetGoal: the hurt mob's own registered goal decides and starts; each ally's target is then read.
     private static void captureHurtBy(ServerLevel level, BlockPos center, JsonObject input) {
         var mob = (Mob)spawn(level, input.get("mob").getAsString(), center, new int[]{0, 0, 0});
+
         var attackerInput = input.getAsJsonObject("attacker");
         var attacker = (LivingEntity)spawn(level, attackerInput.get("mob").getAsString(), center,
             offset(attackerInput.getAsJsonArray("offset")));
+
         var prior = (LivingEntity)spawn(level, "pig", center, new int[]{0, 0, -8});
+
         var allies = new ArrayList<Mob>();
         for (var element : input.getAsJsonArray("allies")) {
             var ally = element.getAsJsonObject();
             var allyOffset = offset(ally.getAsJsonArray("offset"));
             var spawned = (Mob)spawn(level, ally.get("mob").getAsString(), center, allyOffset);
+
             if (bool(ally, "hasTarget")) {
                 spawned.setTarget(prior);
             }
@@ -411,11 +417,14 @@ public final class TargetAcquisitionFixtures {
             "difficulty=normal", "generate-structures=false", "online-mode=false", "server-port=0",
             "max-tick-time=-1", "pause-when-empty-seconds=-1", "sync-chunk-writes=false", "view-distance=2",
             "simulation-distance=2", "spawn-monsters=false", "spawn-animals=false", ""));
+
         net.minecraft.server.Main.main(new String[]{"--nogui"});
+
         var hooksField = Class.forName("java.lang.ApplicationShutdownHooks").getDeclaredField("hooks");
         hooksField.setAccessible(true);
         @SuppressWarnings("unchecked")
         var hooks = (Map<Thread, Thread>)hooksField.get(null);
+
         for (var hook : new ArrayList<>(hooks.keySet())) {
             if (hook.getClass().getName().equals("net.minecraft.server.Main$1")) {
                 var field = hook.getClass().getDeclaredField("val$dedicatedServer");
