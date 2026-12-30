@@ -327,6 +327,10 @@ public sealed class VanillaLightning(ITestOutputHelper output)
         entity.MovementFlags = MovementFlags.OnGround;
         if (entity is Mob mob)
             mob.MobBitMask |= MobBitmask.NoAi;
+
+        // The probe adds its mobs without finalizing their spawn, so its pig keeps the classic voice it is made with.
+        if (entity is Pig pig)
+            pig.InitializeAi(finalizeSpawn: false);
         if (entity is Mooshroom mooshroom && spawn.TryGetProperty("variant", out var variant))
             mooshroom.Brown = variant.GetString() == "brown";
         if (entity is CopperGolem golem && spawn.TryGetProperty("weatherState", out var weather))
