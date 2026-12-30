@@ -119,8 +119,12 @@ public partial class Entity : IEquatable<Entity>, IEntity
     public VectorD Motion { get; set; }
     #endregion Location properties
 
-    // The distance walked or swum since the last step or swim game event (see AbstractLevel.EmitMovementGameEventsAsync).
-    internal double GameEventStepDistance { get; set; }
+    // Vanilla's moveDist: 0.6 of every horizontal move so far, which times the step and swim game events (see
+    // AbstractLevel.EmitMovementGameEventsAsync). A float, as vanilla's, so it rounds the same way.
+    internal float GameEventStepDistance { get; set; }
+
+    // Vanilla's nextStep: the sum the next step or swim game event waits for.
+    internal float NextGameEventStep { get; set; } = 1;
 
     public int EntityId { get; internal set; }
 

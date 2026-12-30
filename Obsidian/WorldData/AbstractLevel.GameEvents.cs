@@ -57,15 +57,19 @@ public abstract partial class AbstractLevel
         if (distance <= 0.00001 || distance > 8 || entity is Warden or Allay)
             return default;
 
+        // Vanilla's Entity.applyMovementEmissionAndPlaySound: 0.6 of each horizontal move adds up, in the air too, and
+        // an event goes out when the sum passes the next whole number, about every 1.67 blocks. Sculk hears every
+        // one, so the spacing has to be vanilla's.
+        entity.GameEventStepDistance += (float)(distance * 0.6f);
+
         var water = GameEventBlock((Vector)entity.Position.Floor())?.RegistryId == BlockIds.Water;
         if (!grounded && !water)
             return default;
 
-        var total = entity.GameEventStepDistance + distance;
-        entity.GameEventStepDistance = total < 0.6 ? total : total % 0.6;
-        if (total < 0.6)
+        if (entity.GameEventStepDistance <= entity.NextGameEventStep)
             return default;
 
+        entity.NextGameEventStep = (int)entity.GameEventStepDistance + 1;
         EmitGameEvent(water ? MobGameEvent.Swim : MobGameEvent.Step, entity.Position, entity);
         return default;
     }
