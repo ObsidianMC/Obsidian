@@ -216,7 +216,7 @@ public sealed partial class Warden
         if (!IsRemoved && Level is AbstractLevel level)
         {
             await Vibrations.TickAsync(level);
-            if (IsRemoved || !ReferenceEquals(Level, level))
+            if (IsRemoved || !ReferenceEquals(Level, level) || !level.Holds(this))
                 return;
 
             // One that has to stay never gets round to digging down.
@@ -240,7 +240,12 @@ public sealed partial class Warden
         SynchronizeMetadata();
     }
 
-    private bool IsStillIn(ILevel level) => Alive && !IsRemoved && ReferenceEquals(Level, level);
+    // Whether it's alive and still among the level's entities, which ILevel.DestroyEntityAsync takes it out of without
+    // marking it removed. A plugin's own level keeps its entities its own way, so there only the warden's state tells.
+    private bool IsStillIn(ILevel level) => Alive
+        && !IsRemoved
+        && ReferenceEquals(Level, level)
+        && (level is not AbstractLevel resident || resident.Holds(this));
 
     private static bool IsInsideBorder(ILiving living)
     {
