@@ -238,6 +238,15 @@ anger, spawn, emerge, dig, investigate, sniff, touch and Darkness. `WardenBrainR
   list. Vanilla drops the event through its lenient optional. Vanilla accepts numeric lists for UUIDs and int
   arrays for positions, and truncates fractional delay and anger toward zero. Obsidian requires int arrays for UUIDs
   and lists for positions, and floors those fractions. Reload each form separately and compare state and the next save.
+- **One unreadable suspect.** Both discard the whole saved anger list when one entry can't be read. A suspect whose
+  UUID is a numeric list is unreadable to Obsidian alone, so there it costs the whole list where vanilla keeps every
+  suspect. Vanilla itself always saves an int array.
+- **Saved anger for a suspect already known.** Both replace the live amount with the saved one when a UUID resolves
+  to an entity the warden already holds anger against. Vanilla then lists that entity twice; Obsidian keeps one
+  entry. Unload and reload a suspect, anger the new object before the next decay, and compare the amounts, the
+  order of suspects and the next save.
+- **Wind bursts while in the ground.** An explosion neither hurts nor pushes a digging or emerging warden, as
+  vanilla's `Warden.ignoreExplosion` has it. A wind charge's burst (`AbstractLevel.WindCharge.cs`) still pushes one.
 - **Legacy Warden saves.** Vanilla uses its saved anger, listener and Brain entries. Obsidian converts its
   old anger, vibration cooldown, recent-projectile, idle and sniff tags when their replacements are absent.
   It consumes the old tags on read. Load an old save, let the migrated memories expire, then save and
