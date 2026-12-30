@@ -4,7 +4,8 @@ param(
     [switch] $PiglinWeapons,
     [switch] $PiglinItems,
     [switch] $PiglinHunt,
-    [switch] $Sniffer
+    [switch] $Sniffer,
+    [switch] $Breeze
 )
 $ErrorActionPreference = 'Stop'
 if ($PiglinItems -and !$PSBoundParameters.ContainsKey('Fixture')) {
@@ -13,9 +14,13 @@ if ($PiglinItems -and !$PSBoundParameters.ContainsKey('Fixture')) {
 if ($PiglinHunt -and !$PSBoundParameters.ContainsKey('Fixture')) {
     $Fixture = "$PSScriptRoot/../../Obsidian.Tests/Assets/piglin_hunt_ticks.json"
 }
+if ($Breeze -and !$PSBoundParameters.ContainsKey('Fixture')) {
+    $Fixture = "$PSScriptRoot/../../Obsidian.Tests/Assets/breeze_ticks.json"
+}
 $jar = (Resolve-Path -LiteralPath (Join-Path $Cache 'versions/26.3/server-26.3.jar')).Path
 $fixturePath = (Resolve-Path -LiteralPath $Fixture).Path
 $Sniffer = $Sniffer -or [IO.Path]::GetFileName($fixturePath) -eq 'sniffer_ticks.json'
+$Breeze = $Breeze -or [IO.Path]::GetFileName($fixturePath) -eq 'breeze_ticks.json'
 $source = Join-Path $PSScriptRoot 'MobAiTickFixtures.java'
 $agentSource = Join-Path $PSScriptRoot 'PiglinCaptureAgent.java'
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ("obsidian-mob-ticks-" + [Guid]::NewGuid().ToString('N'))
@@ -31,7 +36,7 @@ try {
     try {
         $runtimeClasspath = @($scratch, $classpath) -join [IO.Path]::PathSeparator
         $agentArgs = @()
-        if ($PiglinWeapons -or $PiglinItems -or $PiglinHunt -or $Sniffer) {
+        if ($PiglinWeapons -or $PiglinItems -or $PiglinHunt -or $Sniffer -or $Breeze) {
             $manifest = Join-Path $scratch 'agent.mf'
             $agentJar = Join-Path $scratch 'piglin-agent.jar'
             Set-Content -LiteralPath $manifest -Value 'Premain-Class: PiglinCaptureAgent' -Encoding ascii

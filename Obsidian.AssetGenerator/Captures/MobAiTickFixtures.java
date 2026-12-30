@@ -83,9 +83,11 @@ import net.minecraft.world.entity.monster.piglin.Piglin;
 import net.minecraft.world.entity.monster.piglin.PiglinBrute;
 import net.minecraft.world.entity.monster.hoglin.Hoglin;
 import net.minecraft.world.entity.monster.Zoglin;
+import net.minecraft.world.entity.monster.breeze.Breeze;
 import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
+import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.AttackRange;
@@ -132,6 +134,10 @@ public final class MobAiTickFixtures {
     private static MinecraftServer server;
 
     public static RandomSource captureEntityRandom(EntityType<?> type) {
+        var breeze = BreezeCapture.ACTIVE.get();
+        if (breeze != null) {
+            return breeze.entityRandom(type);
+        }
         var snifferRandom = SNIFFER_CONSTRUCTION_RANDOM.get();
         if (type == EntityTypes.SNIFFER && snifferRandom != null) {
             return snifferRandom;
@@ -149,6 +155,10 @@ public final class MobAiTickFixtures {
     }
 
     public static void captureProjectileHit(Projectile projectile, HitResult hit) {
+        var breeze = BreezeCapture.ACTIVE.get();
+        if (breeze != null) {
+            breeze.projectileHit(projectile, hit);
+        }
         var capture = PIGLIN_BIRTH_CAPTURE.get();
         if (capture != null) {
             capture.projectileHit(projectile, hit);
@@ -199,7 +209,13 @@ public final class MobAiTickFixtures {
                 if (root.has("worldMobScenarios")) {
                     for (var entry : root.getAsJsonArray("worldMobScenarios")) {
                         var input = entry.getAsJsonObject();
-                        withDifficulty(level, input, () -> WorldMobTicks.capture(level, root, input));
+                        withDifficulty(level, input, () -> {
+                            if (input.get("mob").getAsString().equals("breeze")) {
+                                BreezeCapture.capture(level, root, input);
+                            } else {
+                                WorldMobTicks.capture(level, root, input);
+                            }
+                        });
                     }
                 }
             }).join();
@@ -569,6 +585,10 @@ public final class MobAiTickFixtures {
 
         @Override
         public void send(net.minecraft.network.protocol.Packet<?> packet) {
+            var breeze = BreezeCapture.ACTIVE.get();
+            if (breeze != null && breeze.listener == this) {
+                breeze.observePacket(packet);
+            }
             if (combatCapture != null) {
                 combatCapture.observePacket(packet);
             }
@@ -2359,7 +2379,7 @@ public final class MobAiTickFixtures {
                                 gateRandom.gateChildren =
                                     (net.minecraft.world.entity.ai.behavior.ShufflingList<?>)children;
                                 gateRandom.initialGateOrder = gateRandom.gateChildren.stream().toList();
-                            } else if (mob instanceof Sniffer) {
+                            } else if (mob instanceof Sniffer || mob instanceof Breeze) {
                                 gateRandom = new TickRandom(seed);
                                 gateRandom.gateActivity = activity.getKey().getName();
                                 gateRandom.gateChildren = (ShufflingList<?>)children;
@@ -7713,6 +7733,632 @@ public final class MobAiTickFixtures {
             } catch (ReflectiveOperationException error) {
                 throw new RuntimeException(error);
             }
+        }
+    }
+
+    /** Runs the native tick list with a Breeze, scripted players, and any projectiles its behavior creates. */
+    private static final class BreezeCapture implements GameEventListener {
+        private static final ThreadLocal<BreezeCapture> ACTIVE = new ThreadLocal<>();
+        private static final List<MemoryModuleType<?>> MEMORIES = List.of(
+            MemoryModuleType.NEAREST_LIVING_ENTITIES, MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES,
+            MemoryModuleType.HURT_BY, MemoryModuleType.HURT_BY_ENTITY, MemoryModuleType.NEAREST_PLAYERS,
+            MemoryModuleType.NEAREST_VISIBLE_PLAYER, MemoryModuleType.NEAREST_VISIBLE_ATTACKABLE_PLAYER,
+            MemoryModuleType.NEAREST_VISIBLE_ATTACKABLE_PLAYERS, MemoryModuleType.NEAREST_ATTACKABLE,
+            MemoryModuleType.ATTACK_TARGET, MemoryModuleType.WALK_TARGET, MemoryModuleType.LOOK_TARGET,
+            MemoryModuleType.PATH, MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE,
+            MemoryModuleType.BREEZE_JUMP_INHALING,
+            MemoryModuleType.BREEZE_JUMP_COOLDOWN, MemoryModuleType.BREEZE_SHOOT, MemoryModuleType.BREEZE_SHOOT_CHARGING,
+            MemoryModuleType.BREEZE_SHOOT_RECOVERING, MemoryModuleType.BREEZE_SHOOT_COOLDOWN,
+            MemoryModuleType.BREEZE_LEAVING_WATER
+        );
+
+        private final ServerLevel level;
+        private final JsonObject input;
+        private final TickRandom mobRandom;
+        private final TickRandom levelRandom;
+        private final WorldMobTicks.SoundSeedRandom soundRandom;
+        private final long gateSeed;
+        private final List<ServerPlayer> players = new ArrayList<>();
+        private final List<Mob> actors = new ArrayList<>();
+        private final List<Projectile> projectiles = new ArrayList<>();
+        private final BlockPositionSource eventPosition;
+        private final Map<ChunkPos, Visibility> previousVisibility = new LinkedHashMap<>();
+
+        private final Map<EntityType<?>, Long> nextEntitySeeds = new IdentityHashMap<>();
+        private Breeze breeze;
+        private List<TickRandom> gates;
+        private TickListener listener;
+
+        private JsonArray gameEvents;
+        private JsonArray packets;
+        private JsonArray impacts;
+        private JsonArray births;
+
+        private BreezeCapture(ServerLevel level, JsonObject root, JsonObject input) {
+            this.level = level;
+            this.input = input;
+            mobRandom = new TickRandom(input.get("seed").getAsLong());
+            levelRandom = new TickRandom(input.get("levelSeed").getAsLong());
+            soundRandom = new WorldMobTicks.SoundSeedRandom(root.get("soundSeed").getAsLong());
+            gateSeed = input.get("gateSeed").getAsLong();
+            eventPosition = new BlockPositionSource(WorldMobTicks.corner(root.getAsJsonArray("eventPosition")));
+
+            nextEntitySeeds.put(EntityTypes.PLAYER, root.get("playerSeed").getAsLong());
+            nextEntitySeeds.put(EntityTypes.IRON_GOLEM, root.get("actorSeed").getAsLong());
+            nextEntitySeeds.put(EntityTypes.ARROW, root.get("arrowSeed").getAsLong());
+            nextEntitySeeds.put(EntityTypes.BREEZE_WIND_CHARGE, root.get("chargeSeed").getAsLong());
+        }
+
+        static void capture(ServerLevel level, JsonObject root, JsonObject input) {
+            if (!PiglinCaptureAgent.installed()) {
+                throw new IllegalStateException("Run CaptureMobAiTicks.ps1 with -Breeze for Breeze scenarios");
+            }
+
+            System.out.println("Capturing Breeze ticks: " + input.get("name").getAsString());
+            var capture = new BreezeCapture(level, root, input);
+            var originalRandom = get(level, "random");
+            var originalSound = get(level, "soundSeedGenerator");
+            var difficulty = level.getDifficulty();
+            ACTIVE.set(capture);
+            try {
+                capture.run(root);
+            } finally {
+                ACTIVE.remove();
+                capture.removeEntities();
+                capture.restoreArenaVisibility();
+                set(level, "random", originalRandom);
+                set(level, "soundSeedGenerator", originalSound);
+                if (level.getDifficulty() != difficulty) {
+                    server.setDifficulty(difficulty, true);
+                }
+            }
+        }
+
+        RandomSource entityRandom(EntityType<?> type) {
+            if (type == EntityTypes.BREEZE) {
+                return mobRandom;
+            }
+
+            var seed = nextEntitySeeds.get(type);
+            if (seed == null) {
+                throw new IllegalStateException("Unseeded Breeze scenario entity " + type);
+            }
+            nextEntitySeeds.put(type, seed + 1);
+            return new TickRandom(seed);
+        }
+
+        private void run(JsonObject root) {
+            WorldMobTicks.buildArena(level, false);
+            WorldMobTicks.buildBlocks(level, input);
+            WorldMobTicks.buildFills(level, input);
+            WorldMobTicks.settleLight(level);
+            enableArenaTicks();
+            var start = root.get("startGameTime").getAsLong();
+            setTime(level, start);
+            var counter = (java.util.concurrent.atomic.AtomicInteger)WorldMobTicks.staticField(
+                ServerLevel.class, "ENTITY_COUNTER");
+            counter.set(root.get("entityCounter").getAsInt());
+            set(level, "random", levelRandom);
+            set(level, "soundSeedGenerator", soundRandom);
+
+            breeze = EntityTypes.BREEZE.create(level, WorldMobTicks.spawnReason(input));
+            breeze.setId(root.get("entityId").getAsInt());
+            input.add("constructed", snapshot());
+            input.add("constructionDraws", mobRandom.draws);
+            WorldMobTicks.place(breeze, input.getAsJsonArray("position"));
+            if (input.has("airborne")) {
+                breeze.setOnGround(!input.get("airborne").getAsBoolean());
+            }
+            WorldMobTicks.finalizeSpawn(level, breeze, input);
+            gates = WorldMobTicks.seedGates(breeze, gateSeed);
+            input.add("spawn", snapshot());
+            input.add("spawnDraws", levelRandom.draws.deepCopy());
+
+            var playerSpecs = input.getAsJsonArray("players");
+            for (int index = 0; index < playerSpecs.size(); index++) {
+                addPlayer(playerSpecs.get(index).getAsJsonObject(), index);
+            }
+            level.addFreshEntity(breeze);
+            if (input.has("golem")) {
+                var spec = input.getAsJsonObject("golem");
+                var golem = EntityTypes.IRON_GOLEM.create(level, WorldMobTicks.spawnReason(spec));
+                golem.setId(spec.get("id").getAsInt());
+                WorldMobTicks.place(golem, spec.getAsJsonArray("position"));
+                WorldMobTicks.finalizeSpawn(level, golem, spec);
+                golem.setNoAi(true);
+                actors.add(golem);
+                level.addFreshEntity(golem);
+                input.add("golemSpawn", describeEntity(golem));
+                input.add("golemConstructionDraws", ((TickRandom)get(golem, "random")).draws);
+                input.add("spawnDraws", levelRandom.draws.deepCopy());
+            }
+
+            var expected = new ArrayList<>(actors);
+            expected.add(breeze);
+            WorldMobTicks.requireVisible(level, players.getFirst(), expected, "before the first Breeze tick");
+            var tickList = (EntityTickList)get(level, "entityTickList");
+            if (!tickList.contains(breeze)) {
+                throw new IllegalStateException("The Breeze did not join the level's entity tick list");
+            }
+            var anchor = BlockPos.containing(eventPosition.getPosition(level).orElseThrow());
+            var registry = level.getChunkAt(anchor).getListenerRegistry(SectionPos.blockToSectionCoord(anchor.getY()));
+            registry.register(this);
+            try {
+                var observations = new JsonArray();
+                var actionList = input.getAsJsonArray("actions");
+                for (int tick = 1; tick <= input.get("ticks").getAsInt(); tick++) {
+                    observations.add(tick(start, tick, actionList));
+                }
+                input.add("observations", observations);
+            } finally {
+                registry.unregister(this);
+            }
+        }
+
+        private void addPlayer(JsonObject spec, int index) {
+            var profile = new com.mojang.authlib.GameProfile(new UUID(0, index + 1), "breeze-player-" + index);
+            var player = new ServerPlayer(server, level, profile,
+                net.minecraft.server.level.ClientInformation.createDefault());
+            var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+            var playerListener = new TickListener(connection, player, profile);
+            if (index == 0) {
+                listener = playerListener;
+            }
+            player.connection = playerListener;
+            set(player.connection, "clientLoadedTimeoutTimer", 0);
+            player.setId(spec.get("id").getAsInt());
+            player.setYRot(0);
+            player.setXRot(0);
+            player.setYHeadRot(0);
+            WorldMobTicks.place(player, spec);
+            level.addNewPlayer(player);
+            server.getPlayerList().getPlayers().add(player);
+            players.add(player);
+            if (spec.has("mode")) {
+                player.setGameMode(net.minecraft.world.level.GameType.valueOf(spec.get("mode").getAsString()));
+            }
+        }
+
+        @SuppressWarnings("unchecked")
+        private void enableArenaTicks() {
+            var manager = (PersistentEntitySectionManager<?>)get(level, "entityManager");
+            var visibility = (it.unimi.dsi.fastutil.longs.Long2ObjectMap<Visibility>)get(manager, "chunkVisibility");
+            for (var chunk : ARENA_CHUNKS) {
+                previousVisibility.put(chunk, visibility.get(chunk.pack()));
+                manager.updateChunkStatus(chunk, Visibility.TICKING);
+            }
+        }
+
+        private void restoreArenaVisibility() {
+            var manager = (PersistentEntitySectionManager<?>)get(level, "entityManager");
+            previousVisibility.forEach(manager::updateChunkStatus);
+        }
+
+        private void removeEntities() {
+            for (var player : players) {
+                level.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+                server.getPlayerList().getPlayers().remove(player);
+            }
+
+            var remaining = new ArrayList<Entity>();
+            level.getAllEntities().forEach(remaining::add);
+            for (var entity : remaining) {
+                if (!(entity instanceof Player)) {
+                    entity.discard();
+                }
+            }
+        }
+
+        private JsonObject tick(long start, int tick, JsonArray actionList) {
+            setTime(level, start + tick);
+            resetObservations();
+
+            var effects = new JsonArray();
+            for (var entry : actionList) {
+                var action = entry.getAsJsonObject();
+                if (action.get("tick").getAsInt() == tick) {
+                    act(action, effects);
+                }
+            }
+            int actionDraws = mobRandom.draws.size();
+
+            var tickOrder = new JsonArray();
+            var tickList = (EntityTickList)get(level, "entityTickList");
+            trackBirths();
+            tickList.forEach(entity -> {
+                if (entity.isRemoved() || entity instanceof Player) {
+                    return;
+                }
+                entity.checkDespawn();
+                if (!entity.isRemoved()) {
+                    tickOrder.add(entity.getId());
+                    level.tickNonPassenger(entity);
+                    trackBirths();
+                }
+            });
+
+            var row = observe(breeze, players.getFirst());
+            row.addProperty("tick", tick);
+            row.addProperty("actionDraws", actionDraws);
+            row.add("brain", observeBrain());
+            row.add("breeze", observeState());
+            row.add("tickOrder", tickOrder);
+            row.add("actors", describeActors());
+            row.add("projectiles", describeProjectiles());
+            row.add("born", births);
+            row.add("impacts", impacts);
+            row.add("blocks", observeBlocks());
+            row.add("actionResults", effects);
+            row.add("randomDraws", mobRandom.draws);
+            row.addProperty("nextRandom", mobRandom.peek());
+            row.add("levelDraws", levelRandom.draws);
+            row.addProperty("nextLevel", levelRandom.peek());
+
+            var gateRows = new JsonArray();
+            for (var gate : gates) {
+                gateRows.add(WorldMobTicks.observeGate(gate));
+            }
+            row.add("gates", gateRows);
+            row.add("soundRandomDraws", soundRandom.draws);
+            row.add("sounds", listener.sounds);
+            row.add("events", listener.events);
+            row.add("gameEvents", gameEvents);
+            row.add("packets", packets);
+            row.add("broadcastOrder", listener.order);
+            return row;
+        }
+
+        private void resetObservations() {
+            mobRandom.draws = new JsonArray();
+            levelRandom.draws = new JsonArray();
+            soundRandom.draws = new JsonArray();
+            soundRandom.stepDraws = new JsonArray();
+            listener.sounds = new JsonArray();
+            listener.events = new JsonArray();
+            listener.order = new JsonArray();
+            gameEvents = new JsonArray();
+            packets = new JsonArray();
+            impacts = new JsonArray();
+            births = new JsonArray();
+            for (var gate : gates) {
+                gate.draws = new JsonArray();
+            }
+            for (var projectile : projectiles) {
+                ((TickRandom)get(projectile, "random")).draws = new JsonArray();
+            }
+            for (var actor : actors) {
+                ((TickRandom)get(actor, "random")).draws = new JsonArray();
+            }
+            for (var player : players) {
+                ((TickRandom)get(player, "random")).draws = new JsonArray();
+                player.damageCooldownTime = Math.max(0, player.damageCooldownTime - 1);
+            }
+        }
+
+        private void act(JsonObject action, JsonArray effects) {
+            var kind = action.get("kind").getAsString();
+            switch (kind) {
+                case "reload" -> effects.add(reload());
+                case "set_block" -> WorldMobTicks.setBlock(level, action);
+                case "fill" -> WorldMobTicks.buildFills(level, action);
+                case "difficulty" -> server.setDifficulty(
+                    Difficulty.byName(action.get("difficulty").getAsString()), true);
+                case "kill_player" -> players.get(action.get("player").getAsInt()).setHealth(0);
+                case "hurt" -> effects.add(hurt(action));
+                case "arrow" -> launchArrow(action);
+                default -> {
+                    if (!WorldMobTicks.actOnPlayer(players, action)) {
+                        throw new IllegalArgumentException("Unknown Breeze action " + kind);
+                    }
+                }
+            }
+        }
+
+        private JsonObject hurt(JsonObject action) {
+            var player = players.get(action.get("player").getAsInt());
+            var damage = action.get("damage").getAsFloat();
+            var row = new JsonObject();
+            row.addProperty("kind", "hurt");
+            row.addProperty("source", player.getId());
+            row.addProperty("healthBefore", breeze.getHealth());
+            row.addProperty("accepted", breeze.hurtServer(level, breeze.damageSources().playerAttack(player), damage));
+            row.addProperty("healthAfter", breeze.getHealth());
+            return row;
+        }
+
+        private void launchArrow(JsonObject action) {
+            var from = point(action.getAsJsonArray("position"));
+            var velocity = point(action.getAsJsonArray("motion"));
+            var player = players.get(action.get("player").getAsInt());
+            var arrow = new Arrow(level, from.x, from.y, from.z, new ItemStack(Items.ARROW), null);
+            arrow.setOwner(player);
+            Projectile.spawnProjectileUsingShoot(arrow, level, ItemStack.EMPTY,
+                velocity.x, velocity.y, velocity.z, (float)velocity.length(), 0);
+        }
+
+        private JsonObject reload() {
+            var saved = saveEntity(breeze);
+            var from = saved.getCompoundOrEmpty("Brain");
+            var before = snapshot();
+            var firstDraw = mobRandom.draws.size();
+            var replacement = EntityTypes.BREEZE.create(level, EntitySpawnReason.LOAD);
+            replacement.setId(breeze.getId());
+            var firstLoadDraw = mobRandom.draws.size();
+            var inputTag = TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING,
+                level.registryAccess(), saved);
+            replacement.load(inputTag);
+            var to = saveEntity(replacement).getCompoundOrEmpty("Brain");
+            if (!from.equals(to)) {
+                throw new IllegalStateException("Breeze Brain changed on entity load: " + from + " -> " + to);
+            }
+
+            breeze.discard();
+            breeze = replacement;
+            level.addFreshEntity(breeze);
+            gates = WorldMobTicks.seedGates(breeze, gateSeed);
+
+            var row = new JsonObject();
+            row.addProperty("kind", "reload");
+            row.add("before", before);
+            row.add("after", snapshot());
+            row.addProperty("saved", WorldMobTicks.encode(from));
+            row.addProperty("loaded", WorldMobTicks.encode(to));
+            row.addProperty("constructorDrawStart", firstDraw);
+            row.addProperty("loadDrawStart", firstLoadDraw);
+            row.addProperty("loadDrawEnd", mobRandom.draws.size());
+            return row;
+        }
+
+        private CompoundTag saveEntity(Breeze entity) {
+            var output = TagValueOutput.createWithContext(
+                net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess());
+            entity.saveWithoutId(output);
+            return output.buildResult();
+        }
+
+        private JsonObject snapshot() {
+            var row = describeEntity(breeze);
+            row.add("brain", observeBrain());
+            row.add("breeze", observeState());
+            row.addProperty("nextRandom", mobRandom.peek());
+            row.addProperty("nextLevel", levelRandom.peek());
+            return row;
+        }
+
+        private JsonObject observeBrain() {
+            var brain = breeze.getBrain();
+            var row = BrainMobTicks.observeBrain(brain, MEMORIES);
+            var memories = row.getAsJsonObject("memories");
+            var jumpTarget = brain.getMemory(MemoryModuleType.BREEZE_JUMP_TARGET);
+            if (jumpTarget.isPresent()) {
+                var pos = jumpTarget.get();
+                var memory = new JsonObject();
+                memory.add("value", vector(pos.getX(), pos.getY(), pos.getZ()));
+                var ttl = brain.getTimeUntilExpiry(MemoryModuleType.BREEZE_JUMP_TARGET);
+                memory.add("ttl", ttl == Long.MAX_VALUE ? JsonNull.INSTANCE : BrainMobTicks.value(ttl));
+                memories.add("minecraft:breeze_jump_target", memory);
+            } else {
+                memories.addProperty("minecraft:breeze_jump_target", "absent");
+            }
+            brain.getMemory(MemoryModuleType.HURT_BY).ifPresent(source -> {
+                var damage = memories.getAsJsonObject("minecraft:hurt_by");
+                var causing = source.getEntity();
+                var direct = source.getDirectEntity();
+                damage.addProperty("source", causing == null ? null : causing.getId());
+                damage.addProperty("direct", direct == null ? null : direct.getId());
+            });
+
+            var sensors = new JsonObject();
+            var instances = (Map<?, ?>)get(brain, "sensors");
+            for (var sensor : instances.entrySet()) {
+                var type = (net.minecraft.world.entity.ai.sensing.SensorType<?>)sensor.getKey();
+                var key = BuiltInRegistries.SENSOR_TYPE.getKey(type);
+                sensors.addProperty(key.toString(), (Number)get(sensor.getValue(), "timeToTick"));
+            }
+            row.add("sensors", sensors);
+
+            var active = new JsonArray();
+            brain.getActiveActivities().stream()
+                .map(net.minecraft.world.entity.schedule.Activity::getName)
+                .sorted()
+                .forEach(active::add);
+            row.add("active", active);
+            return row;
+        }
+
+        private JsonObject observeState() {
+            var row = new JsonObject();
+            row.addProperty("pose", breeze.getPose().name());
+            row.addProperty("entityTick", breeze.tickCount);
+            row.addProperty("removed", breeze.isRemoved());
+            row.addProperty("water", breeze.isInWater());
+            row.addProperty("lava", breeze.isInLava());
+            row.addProperty("waterHeight", breeze.getFluidHeight(net.minecraft.tags.FluidTags.WATER));
+            row.addProperty("horizontalCollision", breeze.horizontalCollision);
+            row.addProperty("verticalCollision", breeze.verticalCollision);
+            row.addProperty("discardFriction", breeze.shouldDiscardFriction());
+            row.addProperty("fallDistance", breeze.fallDistance);
+            row.addProperty("whirlTimer", (Number)get(breeze, "soundTick"));
+            row.addProperty("trailTicks", (Number)get(breeze, "jumpTrailStartedTick"));
+            row.addProperty("leftHanded", breeze.isLeftHanded());
+            row.addProperty("followRange", breeze.getAttributeValue(Attributes.FOLLOW_RANGE));
+            row.addProperty("eyeHeight", breeze.getEyeHeight());
+            row.addProperty("firingY", breeze.getFiringYPosition());
+            return row;
+        }
+
+        private JsonArray describeActors() {
+            var rows = new JsonArray();
+            for (var actor : actors) {
+                rows.add(describeEntity(actor));
+            }
+            for (var player : players) {
+                var row = describeEntity(player);
+                row.addProperty("mode", player.gameMode().getName());
+                rows.add(row);
+            }
+            return rows;
+        }
+
+        private static JsonObject describeEntity(LivingEntity entity) {
+            var row = new JsonObject();
+            row.addProperty("id", entity.getId());
+            row.addProperty("type", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
+            row.add("position", BrainMobTicks.value(entity.position()));
+            row.add("motion", BrainMobTicks.value(entity.getDeltaMovement()));
+            row.add("rotation", vector(entity.getYRot(), entity.getXRot(), entity.getYHeadRot()));
+            row.addProperty("onGround", entity.onGround());
+            row.addProperty("health", entity.getHealth());
+            row.addProperty("damageCooldown", entity.damageCooldownTime);
+            var random = (TickRandom)get(entity, "random");
+            row.add("randomDraws", random.draws.deepCopy());
+            row.addProperty("nextRandom", random.peek());
+            return row;
+        }
+
+        private static Vec3 point(JsonArray xyz) {
+            return new Vec3(xyz.get(0).getAsDouble(), xyz.get(1).getAsDouble(), xyz.get(2).getAsDouble());
+        }
+
+        private void trackBirths() {
+            for (var entity : level.getAllEntities()) {
+                if (entity instanceof Projectile projectile && !projectiles.contains(projectile)) {
+                    projectiles.add(projectile);
+                    births.add(describeProjectile(projectile));
+                }
+            }
+        }
+
+        private JsonArray describeProjectiles() {
+            var rows = new JsonArray();
+            for (var projectile : projectiles) {
+                rows.add(describeProjectile(projectile));
+            }
+            projectiles.removeIf(Entity::isRemoved);
+            return rows;
+        }
+
+        private static JsonObject describeProjectile(Projectile projectile) {
+            var row = new JsonObject();
+            row.addProperty("id", projectile.getId());
+            row.addProperty("type", BuiltInRegistries.ENTITY_TYPE.getKey(projectile.getType()).toString());
+            row.addProperty("tick", projectile.tickCount);
+            row.add("position", BrainMobTicks.value(projectile.position()));
+            row.add("motion", BrainMobTicks.value(projectile.getDeltaMovement()));
+            row.add("rotation", vector(projectile.getYRot(), projectile.getXRot(), 0));
+            row.addProperty("removed", projectile.isRemoved());
+            row.addProperty("leftOwner", (Boolean)get(projectile, "leftOwner"));
+            var owner = projectile.getOwner();
+            row.addProperty("owner", owner == null ? null : owner.getId());
+            var deflectedBy = (Entity)get(projectile, "lastDeflectedBy");
+            row.addProperty("deflectedBy", deflectedBy == null ? null : deflectedBy.getId());
+            var random = (TickRandom)get(projectile, "random");
+            row.add("randomDraws", random.draws.deepCopy());
+            row.addProperty("nextRandom", random.peek());
+            return row;
+        }
+
+        void projectileHit(Projectile projectile, HitResult hit) {
+            var row = new JsonObject();
+            row.addProperty("id", projectile.getId());
+            row.addProperty("type", hit.getType().name());
+            row.add("position", BrainMobTicks.value(hit.getLocation()));
+            if (hit instanceof EntityHitResult entity) {
+                row.addProperty("entity", entity.getEntity().getId());
+            } else if (hit instanceof BlockHitResult block) {
+                var pos = block.getBlockPos();
+                row.add("block", vector(pos.getX(), pos.getY(), pos.getZ()));
+                row.addProperty("face", block.getDirection().getName());
+            }
+            impacts.add(row);
+            listener.order.add("impact:" + projectile.getId());
+        }
+
+        private JsonArray observeBlocks() {
+            var rows = new JsonArray();
+            if (input.has("watchBlocks")) {
+                for (var entry : input.getAsJsonArray("watchBlocks")) {
+                    var at = WorldMobTicks.corner(entry.getAsJsonArray());
+                    rows.add(level.getBlockState(at).toString());
+                }
+            }
+            return rows;
+        }
+
+        @Override
+        public PositionSource getListenerSource() {
+            return eventPosition;
+        }
+
+        @Override
+        public int getListenerRadius() {
+            return 24;
+        }
+
+        @Override
+        public boolean handleGameEvent(ServerLevel level, Holder<GameEvent> event, GameEvent.Context context,
+            Vec3 position) {
+            var key = event.unwrapKey().orElseThrow().identifier().toString();
+            var row = new JsonObject();
+            row.addProperty("id", key);
+            row.add("position", BrainMobTicks.value(position));
+            var source = context.sourceEntity();
+            row.addProperty("source", source == null ? null : source.getId());
+            var state = context.affectedState();
+            row.addProperty("block", state == null ? null : state.toString());
+            gameEvents.add(row);
+            listener.order.add("gameEvent:" + key);
+            return true;
+        }
+
+        void observePacket(net.minecraft.network.protocol.Packet<?> packet) {
+            // The listener can receive setup packets before the first captured tick.
+            if (packets == null) {
+                return;
+            }
+
+            var row = new JsonObject();
+            switch (packet) {
+                case net.minecraft.network.protocol.game.ClientboundExplodePacket explosion -> {
+                    row.addProperty("kind", "explosion");
+                    row.add("position", BrainMobTicks.value(explosion.center()));
+                    row.addProperty("radius", explosion.radius());
+                    row.addProperty("blockCount", explosion.blockCount());
+                    row.add("knockback", explosion.playerKnockback().map(BrainMobTicks::value)
+                        .orElse(JsonNull.INSTANCE));
+                    var particle = BuiltInRegistries.PARTICLE_TYPE.getKey(explosion.explosionParticle().getType());
+                    row.addProperty("particle", particle.toString());
+                    row.addProperty("sound", explosion.explosionSound().value().location().toString());
+                    row.addProperty("playSound", explosion.playSound());
+                }
+                case net.minecraft.network.protocol.game.ClientboundDamageEventPacket damage -> {
+                    row.addProperty("kind", "damage");
+                    row.addProperty("victim", damage.entityId());
+                    row.addProperty("source", damage.sourceCauseId());
+                    row.addProperty("direct", damage.sourceDirectId());
+                    row.addProperty("type", damage.sourceType().unwrapKey().orElseThrow().identifier().toString());
+                }
+                case net.minecraft.network.protocol.game.ClientboundLevelEventPacket event -> {
+                    row.addProperty("kind", "levelEvent");
+                    row.addProperty("id", event.getType());
+                    row.addProperty("data", event.getData());
+                    var at = event.getPos();
+                    row.add("position", vector(at.getX(), at.getY(), at.getZ()));
+                }
+                case net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket particle -> {
+                    row.addProperty("kind", "particles");
+                    var key = BuiltInRegistries.PARTICLE_TYPE.getKey(particle.particle().getType());
+                    row.addProperty("id", key.toString());
+                    row.addProperty("count", particle.count());
+                    row.add("position", vector(particle.x(), particle.y(), particle.z()));
+                    row.add("offset", vector(particle.xDist(), particle.yDist(), particle.zDist()));
+                }
+                default -> {
+                    return;
+                }
+            }
+            packets.add(row);
+            listener.order.add("packet:" + row.get("kind").getAsString());
         }
     }
 
