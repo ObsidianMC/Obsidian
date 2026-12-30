@@ -11,6 +11,7 @@ using Obsidian.API;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
+using Obsidian.Entities.AI.Brain;
 using Obsidian.Entities.Factories;
 using Obsidian.Nbt;
 using Obsidian.Tests.Fakes;
@@ -26,14 +27,27 @@ public sealed partial class VillagerPoiReplay
     private static readonly VectorD observerPosition = new(0.5, 61, 18.5);
 
     /// <summary>One of the scenario's villagers, whose mob a reload replaces, with its random stream.</summary>
-    private sealed class Actor(Villager villager, TickRandom random)
+    private sealed class Actor(Villager villager, TickRandom random, long gateSeed)
     {
+        private GateTraces? gates;
+
+        /// <summary>The villager's gates with the draws and orders of the row.</summary>
+        public GateTraces Gates => this.gates!;
+
         public Villager Villager { get; set; } = villager;
 
         public TickRandom Random { get; } = random;
 
         /// <summary>How many of the row's draws its actions took, before the villager ticked.</summary>
         public int ActionDraws { get; set; }
+
+        /// <summary>Seeds the gates of a brain the villager has had built since the last call, if there is one.</summary>
+        public void SeedNewBrain()
+        {
+            var brain = Assert.IsType<MobBrain>(this.Villager.Brain);
+            if (!ReferenceEquals(this.gates?.Brain, brain))
+                this.gates = new GateTraces(brain, this.Villager.IsBaby, gateSeed);
+        }
     }
 
     private sealed partial class ScenarioRun
@@ -106,8 +120,8 @@ public sealed partial class VillagerPoiReplay
         private void AddVillager(JsonElement spec)
         {
             var random = new TickRandom(spec.GetProperty("seed").GetInt64());
-            var villager = this.Construct(spec.GetProperty("id").GetInt32(), random);
-            villager.Position = ReadPoint(spec.GetProperty("position"));
+            var position = ReadPoint(spec.GetProperty("position"));
+            var villager = this.Construct(spec.GetProperty("id").GetInt32(), random, position);
             villager.Yaw = 0;
             villager.Pitch = 0;
             villager.LookControl.SnapHeadYaw(0);
@@ -127,15 +141,19 @@ public sealed partial class VillagerPoiReplay
                 villager.VillagerXp = xp.GetInt32();
 
             Assert.True(this.world.TrySpawnEntity(villager));
-            this.actors.Add(new Actor(villager, random));
+            var actor = new Actor(villager, random, spec.GetProperty("gateSeed").GetInt64());
+            actor.SeedNewBrain();
+            this.actors.Add(actor);
             this.tickOrder.Add(villager);
         }
 
-        // A villager as its constructor leaves it.
-        private Villager Construct(int id, TickRandom random)
+        // A villager as its constructor leaves it, but placed already: Obsidian makes its box as its AI starts, and
+        // nothing in vanilla's constructor depends on the place.
+        private Villager Construct(int id, TickRandom random, VectorD position)
         {
             var villager = Assert.IsType<Villager>(EntitySpawner.CreateMob(this.world, EntityType.Villager));
             villager.EntityId = id;
+            villager.Position = position;
             ((MobRandom)villager.Random).UseSource(random);
 
             var (uuid, yaw) = TakeUuidAndYawDraws(random);
@@ -146,12 +164,13 @@ public sealed partial class VillagerPoiReplay
             return villager;
         }
 
-        // Obsidian's villager has no brain to rebuild for its profession yet, so this only sets the profession.
+        // Sets the profession and has the brain built again for it, as the capture does.
         private static void SetProfession(Villager villager, string profession)
         {
             var index = Array.IndexOf(Villager.Professions, profession.Replace("minecraft:", string.Empty));
             Assert.True(index >= 0, $"Unknown profession {profession}");
             villager.VillagerProfession = index;
+            villager.RefreshBrain();
         }
 
         // Saves the villager and loads it into a new one that takes its place at the end of the level's list, with
@@ -163,7 +182,7 @@ public sealed partial class VillagerPoiReplay
             var savedState = SavedState(saved);
 
             // Vanilla's constructor and its load each build a brain. The first of those takes its draws here.
-            this.Construct(old.EntityId, actor.Random);
+            this.Construct(old.EntityId, actor.Random, old.Position);
             var fresh = Assert.IsType<Villager>(EntitySpawner.Create(EntityType.Villager, this.world));
             ((MobRandom)fresh.Random).UseSource(actor.Random);
             Assert.Same(fresh, EntityNbt.Restore(fresh, saved));

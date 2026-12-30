@@ -180,6 +180,9 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
             foreach (var actor in this.actors)
             {
                 actor.ActionDraws = actor.Random.Draws.Count;
+
+                // A brain an action had built ticks this row, with gates of its own.
+                actor.SeedNewBrain();
             }
 
             this.Phase = $"tick {tick} entity ticks";
@@ -195,6 +198,12 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
             actual["results"] = results;
             if (poisAfterActions is not null)
                 actual["poisAfterActions"] = poisAfterActions;
+
+            // A brain built while the villagers ticked is seeded after the row, which has the old one's gates.
+            foreach (var actor in this.actors)
+            {
+                actor.SeedNewBrain();
+            }
 
             this.Compare(expected, actual, tick);
         }
@@ -238,6 +247,7 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
             foreach (var actor in this.actors)
             {
                 actor.Random.Draws.Clear();
+                actor.Gates.Clear();
             }
 
             this.emissions.Clear();
