@@ -44,7 +44,8 @@ The shared vibration path still differs from `Entity.applyMovementEmissionAndPla
   over air can emit neither. Vanilla keeps the threshold pending when neither branch emits.
 - Vanilla counts vertical motion on climbable support and uses climbable, rail and crouching-with-zero-Y checks to
   qualify a step. It suppresses steps while swimming and sends the support block state with STEP. The Obsidian
-  emitter uses horizontal distance, checks grounded for a dry step and leaves the state unset.
+  emitter uses horizontal distance, checks grounded for a dry step and uses the legacy support state. See
+  [Landing dust and event blocks](stepped-and-fallen-on-contacts.md#landing-dust-and-event-blocks) for thin surfaces.
   `AbstractLevel.ValidVibration` samples beneath the source's centre, so a wide mob supported off-centre can have
   its step dampened by the wrong block (`Entity.vibrationAndSoundEffectsFromBlock` and `VibrationSystem` in vanilla).
 - The emitter counts net movement from its caller and skips distances at most 0.00001 or above 8 blocks.

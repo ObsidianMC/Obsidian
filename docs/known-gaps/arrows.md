@@ -24,3 +24,17 @@ specific shooter. See [Projectile block hits](projectile-block-hits.md) for the 
   stream for critical damage and bounce.
 - **Player hit confirmation.** Vanilla sends a confirmation when an arrow fired by a player hits another player.
   Obsidian plays the arrow's impact sound without sending that confirmation.
+
+## Breeze deflection
+
+- **Projectile types.** `Arrow.TickAsync` and `MobProjectile.TickAsync` call `Breeze.TurnBack` on contact. Eggs,
+  ender pearls and thrown experience bottles take their ordinary hit paths. Vanilla checks for breeze deflection
+  in `Projectile.hitTargetOrDeflectSelf`, including for these thrown projectiles. Start at their `TickAsync`
+  entity-hit branches and capture one contact for each.
+- **Mob projectile coverage.** The `arrow_deflection` scenario exercises an arrow. No breeze capture exercises
+  `MobProjectile.TickAsync` turning back a projectile. Add a mob projectile to compare the flight, sound and
+  ownership across the deflection.
+- **Contact with the last deflector.** `Breeze.TurnBack` checks `Entity.LastDeflectedBy` before it reverses motion
+  or plays the sound, but `MobProjectile.TickAsync` still reverses and halves acceleration on that contact.
+  Vanilla's `Projectile.hitTargetOrDeflectSelf` skips the deflection call itself for the same deflector. Start at
+  the `TurnBack` call and capture a second contact after the first deflection.

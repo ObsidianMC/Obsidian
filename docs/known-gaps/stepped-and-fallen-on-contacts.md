@@ -39,6 +39,21 @@ riders retain the limitations described in [movement details](movement-and-swing
 
 Redstone ore lighting when stepped on is supplied by the merged PR #725.
 
+## Landing dust and event blocks
+
+- **Player landing dust.** `EntityMovement.Move` calls `Living.RaiseLandingDust` for mob travel. The player's
+  `PlayerBase.ApplyPlayerMovementAsync` path does not call it. Vanilla's `LivingEntity.checkFallDamage` sends
+  dust for a sufficiently long landing for players too. The breeze capture exercises mob landings. Start with a
+  player landing through the movement packet path.
+- **Landing at an edge.** `Living.RaiseLandingDust` sends the dust at the entity's landing position. When a
+  neighbouring block supports the entity over air, vanilla's `LivingEntity.checkFallDamage` moves the dust to
+  that block's horizontal edge. Start with the support cell `EntityMovement.Move` already has at the landing.
+- **Thin blocks in game events.** `AbstractLevel.EmitGameEvent` gets the affected block for STEP and LAND from
+  `EntityContactPass.SupportAt`. For carpet and similar thin surfaces that legacy lookup can name the block below
+  the surface. Vanilla uses its supporting position for STEP and its recorded main supporting block for
+  `hit_ground`, with a fallback to the fall-effect block. Keep the legacy lookup for the contact hook and use the
+  event's own support lookup for the affected state. See [Mob step sounds](mob-step-sounds.md) for step emission.
+
 ## Poses, speed factors, stuck blocks and entity-dependent collision
 
 A player's box follows their pose (standing, sneaking, swimming or crawling, gliding, spinning, sleeping), worked
