@@ -59,6 +59,11 @@ public sealed partial class Breeze : PathfinderMob
     /// </summary>
     internal int TrailTicks { get; private set; }
 
+    /// <summary>
+    /// Vanilla's <c>Breeze.getFiringYPosition</c>: the height its wind charges leave from, a little above its middle.
+    /// </summary>
+    internal double FiringY => Position.Y + Dimension.Height / 2 + 0.3f;
+
     // Vanilla's Breeze.canAttack: players and iron golems only.
     internal override bool IsValidTarget(IEntity entity) =>
         (entity is IPlayer || entity.Type == EntityType.IronGolem) && base.IsValidTarget(entity);
@@ -140,6 +145,21 @@ public sealed partial class Breeze : PathfinderMob
     {
         this.DropVanillaLoot(source);
         return default;
+    }
+
+    /// <summary>
+    /// Vanilla's <c>LivingEntity.lookAt</c> from the eyes: turns the breeze, its head and its body to a point at once.
+    /// </summary>
+    internal void Face(VectorD point)
+    {
+        var offset = point - EyePosition;
+        var horizontal = Math.Sqrt(offset.X * offset.X + offset.Z * offset.Z);
+        var pitch = (float)-(AI.JavaMath.Atan2(offset.Y, horizontal) * LookControl.DegreesPerRadian);
+        var yaw = (float)(AI.JavaMath.Atan2(offset.Z, offset.X) * LookControl.DegreesPerRadian) - 90.0f;
+
+        Pitch = Mth.WrapDegrees(pitch);
+        Yaw = Mth.WrapDegrees(yaw);
+        LookControl.SnapHeadYaw(Yaw);
     }
 
     /// <summary>Takes a pose and shows it to the players nearby, unless it's in it already.</summary>

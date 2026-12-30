@@ -41,45 +41,13 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         "golem_acquisition",
         "shoot_open_water",
         "shoot_occluded_after_acquisition",
-        "slide_inside_ring",
-        "jump_clear",
-        "jump_obstructed_after_selection",
-        "jump_rejected_by_ceiling",
-        "jump_no_surface",
-        "hurt_and_target_replacement",
         "arrow_deflection",
-        "jump_leaving_water",
-        "deep_water_swim",
-        "reload_during_charge",
         "reload_during_cooldown",
-        "reload_during_jump_inhale",
-
-        // Targeting: the attack target memory, its replacement, its loss and its unreachable time.
-        "sight_grace_across_replacement",
-        "unreachable_200_201",
-
-        // The long jump.
-        "jump_landing_space_occupied",
-
-        // Shooting. The last also needs the charge's burst on blocks.
-        "shoot_stuck_levitation",
-        "shoot_hard_difficulty",
-        "shoot_at_16_block_cutoff",
-        "shoot_mob_griefing_disabled",
-
-        // The wind charge's flight and burst.
-        "hit_by_player_wind_charge",
-
-        // A reload in the middle of a shot.
-        "reload_during_shoot_recovery",
     ];
 
     // What isn't compared until production code has the member named. Remove a row once ObserveBreeze, ObserveBrain or
     // ObserveProjectile reads the member.
-    private static readonly PendingObservation[] PendingObservations =
-    [
-        new("breeze.firingY", "an internal property on Breeze giving the height its wind charges leave from"),
-    ];
+    private static readonly PendingObservation[] PendingObservations = [];
 
     // What the replay skips or can't tell apart, and why.
     private static readonly Exclusion[] Exclusions =
