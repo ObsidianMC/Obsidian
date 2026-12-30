@@ -44,7 +44,7 @@ are still Obsidian's own, or not covered by those captures:
     climbable block (`Player.isPushable`, `LivingEntity.onClimbable`).
   - Boats, minecarts and other entities that aren't mobs or players aren't pushed in this step.
   - Vanilla's `maxEntityCramming` damage, which counts the entities a mob touches and hurts it when there are too
-    many, isn't modeled.
+    many, isn't modeled. The [Warden touch entry](wardens.md#touch-and-riding) covers the missing draw before touch.
   - A push writes the other mob's `Motion` after the level's entity grid lock is released (`EntityGrid`
     `PushablesTouching`, `Mob.PushApart`), so it can reach a horse a plugin just moved to another level. Vanilla's
     push runs on the level's one thread.

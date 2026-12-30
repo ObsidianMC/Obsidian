@@ -25,8 +25,8 @@ anger, spawn, emerge, dig, investigate, sniff, touch and Darkness. `WardenBrainR
   Obsidian starts weapon use and updates the player's hand metadata without that game event. Compare
   events on row 1 of `hurt_near_and_melee_shield` for 16b.
 - **Player effect packets.** Vanilla sends a player's effect update to that player. Obsidian's
-  `Living.SendActivePotionEffect` queues it to the whole level. A second player's packet stream on
-  `reload_two_suspects` row 46 shows the difference for 16b.
+  `Living.SendActivePotionEffect` queues it to the whole level, including for the 16a Darkness pulse.
+  The fix stays with 16b. Compare the affected player's stream and a bystander's on `reload_two_suspects` row 46.
 
 ## What the replay leaves out
 
@@ -65,6 +65,9 @@ anger, spawn, emerge, dig, investigate, sniff, touch and Darkness. `WardenBrainR
 - **Attached sounds.** Vanilla sends the warden's sounds at its position. Obsidian's `Mob.QueueSound`
   attaches them to the entity. The replay substitutes the position when it compares those sounds.
   Compare packet types while the warden moves between tracking updates.
+- **Shrieker spawn sound range.** The positional agitated sound uses Obsidian's horizontal entity broadcast range.
+  Vanilla's volume-five sound reaches players less than 80 blocks away in three dimensions. Capture recipients above the
+  spawn and on either side of the sound's range.
 - **Scripted block context.** Vanilla's usual step and landing producers supply the supporting state.
   Obsidian's event emitter can fill it in. The replay records the script's state for these events.
   An ordinary step or landing on thin or off-centre support would check the producer's actual context.
@@ -137,6 +140,12 @@ anger, spawn, emerge, dig, investigate, sniff, touch and Darkness. `WardenBrainR
   from a non-player target to a player. Obsidian clears through a cancellable target-change callback after
   adding anger. A plugin cancelling the clear can keep the old target, affecting subsequent sounds and
   disturbance. A callback replacing the target can also have its replacement cleared by the returning call.
+- **Movement during set-down.** A walking packet can move the player after Obsidian checks the old seat and before
+  it takes the player movement lock. The set-down can overwrite that move and use stale coordinates for its region
+  handoff. Check the seat and commit the set-down under the same movement lock.
+- **Observer packets after set-down.** Obsidian builds the teleport packet and reads its broadcast level and
+  position after releasing the transfer lock. A concurrent transfer can send old coordinates to observers in
+  the new level. Capture the packet and its routing inputs together before releasing the lock.
 
 ## Touch and riding
 
@@ -153,22 +162,61 @@ anger, spawn, emerge, dig, investigate, sniff, touch and Darkness. `WardenBrainR
   which start the touch cooldown and set a disturbance; Obsidian's touch leaves them out. A player on a ladder still
   counts here, where vanilla's doesn't, and an open trapdoor above a ladder isn't treated as climbable. See
   [Camels](camels.md) for the shared push step's limits.
+- **First touch in a crowd.** Obsidian spends the cooldown on the eligible overlap with the lowest entity ID.
+  Vanilla spends it on the first eligible overlap in its entity storage query. Capture two overlapping players
+  on opposite sides of a section boundary with IDs in reverse query order.
+- **Cramming before touch.** When the roster reaches the enabled cramming limit, vanilla draws an integer below
+  four and can apply six damage before touch. Obsidian's [shared push step](camels.md) has no cramming phase.
+  Crowd a standing warden and compare health, touch and later draws.
+- **Wide hitboxes.** Obsidian's extra living-entity touch query limits the distance between actors' feet before
+  testing their boxes. Vanilla tests box intersections in the sections it visits. Capture a large slime whose
+  box overlaps the warden from outside that distance, with both actors in the same ticking section.
 - **Boarding and getting off.** A player who boards a mob that is no animal is seated at once, and one who gets off
-  is set down on top of it, vanilla's general rule; `ridden_warden_and_force_unmount` shows both for the warden, the
-  only mob with captured rows for it. Animals, boats and minecarts, which have set-down spots of their own in
-  vanilla, keep the older behaviour described in [Camels](camels.md).
+  is set down on top of it in the ordinary case, as in vanilla. Animals, boats and minecarts have their own vanilla
+  set-down spots and keep the older behaviour described in [Camels](camels.md).
+- **Riding replay coverage.** `ridden_warden_and_force_unmount` compares server positions and named events.
+  It omits the rider's position confirmation and passenger-list packets, and drops horizontal motion checks once
+  a rider overlaps the warden. Record both packets and check motion during the ride and set-down.
+- **Dismount on removal or in a portal.** Obsidian ejects a connected player onto the warden before marking it
+  removed and also uses the top of a live warden in a portal. A mount already marked removed leaves the player
+  at the seat. Vanilla searches for a free position near the seat for a normal-sized rider in both cases. Capture both
+  dismounts with a low ceiling above the seat.
 
 ## Movement and summoning
 
 - **Nearby warden at summon.** Vanilla checks for a nearby warden when raising the shrieker warning,
   then attempts its delayed summon without repeating that check. Obsidian also checks for a warden within
   48 blocks at summon time. Bring one into range after the warning and before the response.
+- **Shrieker spawn clearance.** Obsidian checks the standing box against blocks and checks the candidate column
+  against the border. Vanilla also checks the standing box for entity and border collisions. Capture retries
+  with a boat above the emerging box and with the standing box crossing a fractional border.
+- **Command summons in Peaceful.** Obsidian accepts and finalizes a bare `/summon` for a warden in Peaceful.
+  Vanilla rejects types disallowed in Peaceful before loading or finalizing them. Apply the rule in the shared
+  summon command and compare the result and spawn draws for a warden and an allowed type.
+- **Follow-range bonus during spawn.** Obsidian always draws and installs the spawn bonus. Vanilla preserves an
+  existing `minecraft:random_spawn_bonus` modifier, skips its two draws and still draws for handedness. Install
+  the modifier before finalization and compare the bonus and draw order.
+- **Standing box after emergence.** Obsidian expands the box at the old feet. Vanilla can move the enlarged
+  box to a nearby free position when the warden stands. End emergence under a low ceiling with room below
+  and compare the position and box.
+- **Warden dimension transfer.** Obsidian carries the same warden, including running brain controls, listener
+  and live anger references. Vanilla creates a replacement and restores saved state. Transfer during a dig
+  with a pending vibration and compare the pose, dig timing, receipt and suspect resolution.
 - **Path distance on slopes.** Vanilla measures the warden's node distance horizontally. Obsidian's
   shared pathfinder uses three dimensions. Capture a route with enough elevation change to alter its
   search range or node choice.
 - **Swimming sound.** The warden emits a swim vibration in Obsidian, while vanilla also plays a swim sound.
   Move a warden through water far enough to cross its step-distance threshold. See
   [Mob step sounds](mob-step-sounds.md) for the shared swim-sound gap.
+- **Steps on climbable support.** Obsidian counts horizontal travel and requires ground contact to step.
+  Vanilla counts vertical travel on climbable support and can emit a step while off the ground. Move a warden
+  vertically on a ladder and compare step sound, vibration and sound seed.
+- **Swimming at small scale.** Obsidian requires water deeper than 0.4 for CORE Swim. Vanilla drops the threshold
+  to zero when the warden's eye height is below 0.4. Capture a scaled-down warden in shallow water and compare the
+  swim start and jump draws.
+- **Last move while digging.** On a vertical collision, Obsidian replaces the departing warden's Y motion using
+  fixed gravity and air drag. Vanilla skips collision restitution for the discarded warden and still applies its
+  normal travel forces. Capture a final downward move that clips the floor with modified gravity.
 
 ## Rules without a captured comparison
 
@@ -179,18 +227,17 @@ anger, spawn, emerge, dig, investigate, sniff, touch and Darkness. `WardenBrainR
 - **Darkness boundaries.** Both skip teammates and players exactly 20 blocks away. Obsidian refreshes
   eligible Darkness with 199 ticks left and skips refresh at 200 or with an infinite duration, as vanilla
   does. Compare players at 19.99 and 20 blocks with those three effect durations and a teammate control.
-- **Current projectile owner at receipt.** Vanilla resolves the current owner first, then the owner saved
-  with the event. Obsidian does the same within the receiving level. The reload captures cover the saved
-  fallback. Change the owner of a projectile still in the level between offer and receipt to check the
-  first lookup.
+- **Current projectile owner at receipt.** Vanilla resolves the current owner before using the event's saved
+  fallback. Obsidian reads a reloaded arrow's cached owner, which the arrow's tick fills periodically. Reload
+  a pending arrow vibration without a fallback and bring the owner back before receipt and the arrow's lookup.
+  Compare anger and recent-projectile memory. The existing reload captures cover the fallback.
 - **A living suspect leaves the level.** Vanilla can keep the grudge by UUID on a dimension transfer.
   Obsidian keeps a positive-health suspect by UUID when the old level can no longer find it. The test
   scripts reinsertion in the same level. Capture a real transfer and return and compare the remaining anger.
-- **Bad listener data.** Both reject unknown event IDs and distinguish a missing delay from an unreadable
-  delay. Obsidian replaces listener state on load and accepts the first three numbers of an overlong
-  position list. Vanilla's fixed-size vector decoder flags the extra values and can yield a partial result.
-  Reload with an unknown ID, malformed delay and overlong position in separate saves and compare the
-  resulting selector, flight and next save.
+- **Malformed or unusual listener and anger data.** Obsidian keeps the first three values of an overlong position
+  list. Vanilla drops the event through its lenient optional. Vanilla accepts numeric lists for UUIDs and int
+  arrays for positions, and truncates fractional delay and anger toward zero. Obsidian requires int arrays for UUIDs
+  and lists for positions, and floors those fractions. Reload each form separately and compare state and the next save.
 - **Legacy Warden saves.** Vanilla uses its saved anger, listener and Brain entries. Obsidian converts its
   old anger, vibration cooldown, recent-projectile, idle and sniff tags when their replacements are absent.
   It consumes the old tags on read. Load an old save, let the migrated memories expire, then save and
@@ -202,7 +249,10 @@ anger, spawn, emerge, dig, investigate, sniff, touch and Darkness. `WardenBrainR
   the warden. Obsidian advances the listener before its Peaceful removal check, so the vibration can
   still arrive that tick. Switch to Peaceful on a tick when a vibration arrives and compare receipt cues
   and removal in order.
-- **Throwable rules.** Water drag, snowball damage before landing and launch spread have source checks only.
+- **Idle despawn draw for a named warden.** In Obsidian a custom name alone suppresses the idle draw. Vanilla
+  checks the persistence flag and passenger or leash state. With persistence cleared, capture a named warden
+  that rides nothing and has no leash while its idle counter exceeds 600. Compare the draw as it stays alive.
+- **Throwable rules.** Water drag, snowball damage before landing and launch behavior have source checks only.
   See [Projectile block hits](projectile-block-hits.md#thrown-projectiles).
 
 ## Other uncaptured cases
