@@ -31,6 +31,19 @@ internal sealed partial class PoiIndex
         }
     }
 
+    /// <summary>Whether some records changed since they were last saved, or are still being written.</summary>
+    public bool HasUnsaved
+    {
+        get
+        {
+            lock (this.sync)
+            {
+                return this.store is not null
+                    && this.columns.Values.Any(column => column.IsUnsaved || column.Writes != 0);
+            }
+        }
+    }
+
     /// <summary>
     /// Has the index keep its records in the level's folder. Before, nothing is read or saved.
     /// </summary>
@@ -104,11 +117,21 @@ internal sealed partial class PoiIndex
     }
 
     /// <summary>
-    /// Notes that a chunk left the level. The next save lets go of its records once they're on the disk, unless the
-    /// chunk is back by then. Its sections still count for the village distances of those around them: vanilla keeps
-    /// the records of unloaded chunks in memory.
+    /// Notes that a chunk left the level, and saves what changed if its records did (see <see cref="SaveAsync"/>), as
+    /// vanilla saves a chunk's records when it unloads. That save or the next lets go of them once they're on the disk,
+    /// unless the chunk is back by then. Its sections still count for the village distances of those around them:
+    /// vanilla keeps the records of unloaded chunks in memory.
     /// </summary>
-    public void Unload(int chunkX, int chunkZ) => this.unloadedChunks.Enqueue((chunkX, chunkZ));
+    /// <returns>The writing, as of <see cref="SaveAsync"/>. It's complete if the chunk's records hadn't changed.</returns>
+    public Task Unload(int chunkX, int chunkZ)
+    {
+        this.unloadedChunks.Enqueue((chunkX, chunkZ));
+        lock (this.sync)
+        {
+            var isUnsaved = this.columns.TryGetValue((chunkX, chunkZ), out var column) && column.IsUnsaved;
+            return isUnsaved ? this.SaveAsync() : Task.CompletedTask;
+        }
+    }
 
     /// <summary>
     /// Saves what changed and drops a chunk's records from memory, whether or not the chunk is loaded, and takes its

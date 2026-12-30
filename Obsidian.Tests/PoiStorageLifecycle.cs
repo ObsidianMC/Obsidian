@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Obsidian.API;
 using Obsidian.ChunkData;
 using Obsidian.Registries;
@@ -55,7 +56,7 @@ public sealed class PoiStorageLifecycle
 
         Assert.True(world.Pois.HasCompared(chunk), "The chunk loaded without its points of interest.");
         Assert.NotNull(world.Pois.SaveSection(bell));
-        AssertClaimed(world);
+        AssertClaimed(world.Pois);
     }
 
     [Fact(Timeout = TestServerFactory.TestTimeout)]
@@ -76,7 +77,7 @@ public sealed class PoiStorageLifecycle
 
         // They were saved before they went.
         await world.GetChunkAsync(0, 0, scheduleGeneration: false);
-        AssertClaimed(world);
+        AssertClaimed(world.Pois);
     }
 
     [Fact(Timeout = TestServerFactory.TestTimeout)]
@@ -91,7 +92,66 @@ public sealed class PoiStorageLifecycle
         await using var restarted = TestServerFactory.CreateServer(context.WorldName);
         await restarted.World.GetChunkAsync(0, 0, scheduleGeneration: false);
 
-        AssertClaimed(restarted.World);
+        AssertClaimed(restarted.World.Pois);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task ATicketTakenAfterTheLastSaveSurvivesDisposal()
+    {
+        await using var context = CreateServer("dispose");
+        await AddPoisAsync(context.World);
+        await context.World.FlushAsync();
+
+        // Only the points of interest changed since the save, and nothing saves the level before it goes.
+        ClaimPois(context.World);
+        await context.World.DisposeAsync();
+
+        await using var restarted = TestServerFactory.CreateServer(context.WorldName);
+        await restarted.World.GetChunkAsync(0, 0, scheduleGeneration: false);
+
+        AssertClaimed(restarted.World.Pois);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task AnUnloadedChunksPointsOfInterestAreSavedWithIt()
+    {
+        await using var context = CreateServer("unload-save");
+        var world = context.World;
+        await AddPoisAsync(world);
+        await world.FlushRegionsAsync();
+
+        // No save of the level follows the unload.
+        ClaimPois(world);
+        await world.UnloadRegionAsync(0, 0);
+        await world.EagerSavesWrittenAsync();
+
+        // Read past the level's own index, from the files alone.
+        var saved = new PoiIndex(world.MinY, world.Height, (_, _) => null);
+        saved.Open(() => world.FolderPath, NullLogger.Instance);
+        AssertClaimed(saved);
+        await saved.CloseAsync();
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task AQueuedChunkLoadsWithItsPointsOfInterest()
+    {
+        await using var context = CreateServer("queue");
+        var world = context.World;
+        await AddClaimedPoisAsync(world);
+        await world.FlushRegionsAsync();
+        await world.UnloadRegionAsync(0, 0);
+        await world.Pois.EvictAsync(0, 0);
+
+        // Pregeneration takes its chunks from the queue, and waits for them. A known spawn keeps it from looking for
+        // one.
+        world.Configuration.PregenerateChunkRange = 1;
+        world.LevelData.SpawnPosition = new VectorD(8, 70, 8);
+        await world.GenerateAsync();
+
+        var chunk = world.GetLoadedChunk(0, 0);
+        Assert.NotNull(chunk);
+        Assert.True(world.Pois.HasCompared(chunk), "The chunk loaded without its points of interest.");
+        Assert.Equal(0, world.Pois.SectionsToVillage(bell));
     }
 
     [Fact(Timeout = TestServerFactory.TestTimeout)]
@@ -135,12 +195,21 @@ public sealed class PoiStorageLifecycle
     // Places the points of interest in a new chunk at (0, 0), and takes a ticket of each.
     private static async Task AddClaimedPoisAsync(World world)
     {
+        await AddPoisAsync(world);
+        ClaimPois(world);
+    }
+
+    private static async Task AddPoisAsync(World world)
+    {
         AddChunk(world, 0, 0);
         await world.SetBlockAsync(bedHead, Bed("head"));
         await world.SetBlockAsync(bedFoot, Bed("foot"));
         await world.SetBlockAsync(bell, BlocksRegistry.Bell);
         await world.SetBlockAsync(lectern, BlocksRegistry.Lectern);
+    }
 
+    private static void ClaimPois(World world)
+    {
         foreach (var (position, type) in pois)
         {
             Assert.True(world.Pois.TryTake(position), $"There's no {type} to claim at {position}.");
@@ -148,13 +217,13 @@ public sealed class PoiStorageLifecycle
     }
 
     // Checks that the points of interest are there, each with the one ticket taken.
-    private static void AssertClaimed(World world)
+    private static void AssertClaimed(PoiIndex index)
     {
         foreach (var (position, id) in pois)
         {
             var type = PoiType.Get(id);
             var claimed = new Poi(position, type, type.MaxTickets - 1);
-            Assert.Equal(claimed, world.Pois.Find(position));
+            Assert.Equal(claimed, index.Find(position));
         }
     }
 

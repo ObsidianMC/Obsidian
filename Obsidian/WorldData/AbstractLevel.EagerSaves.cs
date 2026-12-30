@@ -98,7 +98,12 @@ public abstract partial class AbstractLevel
             return;
 
         this.nextEagerPoiSave = now + EagerSaveCooldownMilliseconds;
-        var written = this.Pois.SaveAsync();
+        this.TrackPoiSave(this.Pois.SaveAsync());
+    }
+
+    // Counts a save of points of interest that its caller doesn't wait for among the eager saves until it's written.
+    private void TrackPoiSave(Task written)
+    {
         if (written.IsCompletedSuccessfully)
             return;
 
@@ -149,7 +154,8 @@ public abstract partial class AbstractLevel
     {
         try
         {
-            await written;
+            // Off the caller's thread, which may hold the level's tick lock as a chunk unloads.
+            await written.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         }
         catch (Exception exception)
         {
