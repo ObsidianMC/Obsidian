@@ -172,6 +172,7 @@ internal sealed class LiveFeatureLevel(AbstractLevel level) : IWorldGenLevel
                 continue;
 
             level.BlockChanged(position);
+            level.Pois.ChangeBlock(position, original.Block, block);
             level.TrackMobEgg(position, block);
         }
 
