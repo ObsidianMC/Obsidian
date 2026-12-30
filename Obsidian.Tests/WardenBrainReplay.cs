@@ -145,9 +145,9 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
         new(
             "draws, next, damageCooldown and Y motion of an armour stand",
             "ArmorStand has no random or hurt cooldown. Vanilla's stand draws only in its constructor, and in every "
-            + "row its next draw stays the same and its cooldown 0. In every row vanilla's has the Y motion of gravity on "
-            + "the ground, -0.0784, where Obsidian's has none. Its UUID, which those draws make, and its place, other motion, "
-            + "health and removal are compared"),
+            + "row its next draw stays the same and its cooldown 0. In every row vanilla's has the Y motion of gravity "
+            + "on the ground, -0.0784, where Obsidian's has none. Its UUID, which those draws make, and its place, "
+            + "other motion, health and removal are compared"),
         new(
             "packets about entities over 32 blocks from the player",
             "the capture's view distance of 2 chunks ends vanilla's tracking there. Obsidian broadcasts by one range "
