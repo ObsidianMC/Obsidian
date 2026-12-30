@@ -82,7 +82,7 @@ internal sealed class BreezeLongJumpBehavior() : TimedBehavior(
             context.Memories.Set(VanillaMemories.BreezeJumpInhaling, MemoryFlag.Value, InhaleTicks);
 
         breeze.ChangePose(Pose.Inhaling);
-        breeze.PlaySound("minecraft:entity.breeze.charge");
+        breeze.PlaySoundEvenSilent("minecraft:entity.breeze.charge");
         if (context.Memories.TryGet(VanillaMemories.BreezeJumpTarget, out var landing))
             Face(breeze, Center(landing));
     }
