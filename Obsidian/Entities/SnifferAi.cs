@@ -29,7 +29,9 @@ internal static class SnifferAi
 
     public static void UpdateActivity(MobBrain brain) => brain.SetFirstValidActivity(Activities);
 
-    /// <summary>Drops the sniffer's sniffing and digging work, as panic, temptation and mating do when they start.</summary>
+    /// <summary>
+    /// Drops the sniffer's sniffing and digging work, as panic, temptation and mating do when they start.
+    /// </summary>
     public static void ResetSniffing(Mob mob)
     {
         mob.MemoryStore.Erase(VanillaMemories.SnifferDigging);

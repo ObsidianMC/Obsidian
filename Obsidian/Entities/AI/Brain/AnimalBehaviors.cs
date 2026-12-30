@@ -601,8 +601,8 @@ internal sealed class CountDownCooldownBehavior(MemoryKey<int> cooldown) : Timed
 /// or the distance <paramref name="closeEnough"/> gives the mob. It runs until the player stops tempting or the mob
 /// breeds or panics, and then starts a 100-tick temptation cooldown. With <paramref name="lookInTheEyes"/>, as a flier
 /// follows, it walks to the player's eyes rather than their feet. <paramref name="speedOf"/>, if any, gives the speed
-/// instead of <paramref name="speed"/> from the mob's state, as an amphibian's. <paramref name="started"/>, if any, runs
-/// as it starts, for a species that drops other work to follow.
+/// instead of <paramref name="speed"/> from the mob's state, as an amphibian's. <paramref name="started"/>, if any,
+/// runs as it starts, for a species that drops other work to follow.
 /// </summary>
 internal sealed class FollowTemptationBehavior(
     float speed,
@@ -769,10 +769,10 @@ internal sealed class RandomLookAroundBehavior(int minInterval, int maxInterval,
 /// <summary>
 /// Vanilla's <c>AnimalMakeLove</c>: an animal in love finds the nearest visible partner of a type it can mate with,
 /// and the two lock gazes and walk to each other, each stopping within <paramref name="closeEnoughDistance"/> blocks of
-/// the other (vanilla's default of 2 unless a species names another), at <paramref name="speed"/>. Between 60 and 109 ticks later, a time drawn from
-/// the mob's random, the pair breeds once within 3 blocks; it stops if either panics, this animal falls out of love,
-/// the partner can't mate or goes out of sight, or that time passes. <paramref name="started"/>, if any, runs first
-/// when it starts.
+/// the other (vanilla's default of 2 unless a species names another), at <paramref name="speed"/>. Between 60 and 109
+/// ticks later, a time drawn from the mob's random, the pair breeds once within 3 blocks; it stops if either panics,
+/// this animal falls out of love, the partner can't mate or goes out of sight, or that time passes.
+/// <paramref name="started"/>, if any, runs first when it starts.
 /// </summary>
 internal sealed class AnimalMakeLoveBehavior(
     EntityType partnerType,

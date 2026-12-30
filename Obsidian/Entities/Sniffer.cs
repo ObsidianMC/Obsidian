@@ -56,7 +56,8 @@ public sealed partial class Sniffer : FarmAnimal
     // Vanilla's Sniffer.getMaxHeadYRot.
     internal override int MaxHeadYawOffset => 50;
 
-    // Vanilla's sniffer type sets its eye height, 0.6 of its height, and scales it with its size.
+    // Vanilla gives the sniffer type an eye height of 1.05 and its digging size one of 0.81, and scales either with its
+    // size.
     internal override float EyeHeight =>
         (State == SnifferState.Digging ? 0.81f : 1.05f) * DimensionScale * AttributeScale;
 
@@ -282,12 +283,16 @@ public sealed partial class Sniffer : FarmAnimal
             DropSeed(level);
     }
 
-    // The item is in the world before the sound plays, and lies at the cell's corner, as in vanilla.
+    // The item lies at the cell's corner and joins the world before the sound plays, as in vanilla, unless the level
+    // can't take it yet: PublishDrop then adds it later.
     private void DropSeed(AbstractLevel level)
     {
         var cell = (VectorD)HeadCell;
         foreach (var stack in RollDigging(level))
-            ItemEntity.PublishDrop(ItemEntity.CreateDropAt(level, cell, stack));
+        {
+            var seed = ItemEntity.CreateDropAt(level, cell, stack);
+            ItemEntity.PublishDrop(seed);
+        }
 
         PlaySound("minecraft:entity.sniffer.drop_seed");
     }
@@ -309,7 +314,9 @@ public sealed partial class Sniffer : FarmAnimal
                 ThisEntity = this,
                 ResolveTable = resolve
             };
-            return [.. table.GetRandomItems(context).Where(stack => stack is { Count: > 0 })];
+
+            var rolled = table.GetRandomItems(context);
+            return [.. rolled.Where(stack => stack is { Count: > 0 })];
         }
     }
 
@@ -337,21 +344,30 @@ public sealed partial class Sniffer : FarmAnimal
     /// Whether it can dig the soil under its head. Like vanilla, that probes a path there, which can change where its
     /// navigation is headed.
     /// </summary>
-    internal bool CanDig() =>
-        !AnimalBehaviors.IsPanicking(this)
-        && !IsTempted
-        && !IsBaby
-        && !InWater
-        && MovementFlags.HasFlag(MovementFlags.OnGround)
-        && Vehicle is null
-        && CanDigAt(HeadCell + Vector.Down);
+    internal bool CanDig()
+    {
+        var distracted = AnimalBehaviors.IsPanicking(this) || IsTempted;
+        var standing = MovementFlags.HasFlag(MovementFlags.OnGround) && !InWater && Vehicle is null;
+        if (distracted || IsBaby || !standing)
+            return false;
+
+        return CanDigAt(HeadCell + Vector.Down);
+    }
 
     // Vanilla looks for the path last, only to soil it hasn't explored.
-    private bool CanDigAt(Vector soil) =>
-        Terrain.GetBlock(soil) is IBlock block
-        && TagsRegistry.Block.SnifferDiggableBlock.Entries.Contains(block.RegistryId)
-        && !ExploredPositions.Any(site => site.Pos == soil && site.Dimension == Level.DimensionName)
-        && NavigationBackend.ProbePath(soil, 1) is { ReachedTarget: true };
+    private bool CanDigAt(Vector soil)
+    {
+        var diggable = Terrain.GetBlock(soil) is IBlock block
+            && TagsRegistry.Block.SnifferDiggableBlock.Entries.Contains(block.RegistryId);
+        if (!diggable)
+            return false;
+
+        var explored = ExploredPositions.Any(site => site.Pos == soil && site.Dimension == Level.DimensionName);
+        if (explored)
+            return false;
+
+        return NavigationBackend.ProbePath(soil, 1) is { ReachedTarget: true };
+    }
 
     private IReadOnlyList<GlobalPos> ExploredPositions =>
         MemoryStore.TryGet(VanillaMemories.SnifferExploredPositions, out var sites) ? sites : [];
