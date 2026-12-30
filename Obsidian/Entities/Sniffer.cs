@@ -215,35 +215,41 @@ public sealed partial class Sniffer : FarmAnimal
     /// Changes what the sniffer is doing, with the sound that starts it. A dig also sets the tick its seed drops at and
     /// tells clients to start its animation.
     /// </summary>
+    /// <remarks>
+    /// Clients get these in vanilla's order: a scent changes the state before its sound and the other moods after
+    /// theirs, and the metadata goes out last, as vanilla's tracker sends it once the mob has ticked.
+    /// </remarks>
     internal void TransitionTo(SnifferState state)
     {
-        switch (state)
-        {
-            case SnifferState.FeelingHappy:
-                PlaySound("minecraft:entity.sniffer.happy");
-                break;
-            case SnifferState.Scenting:
-                PlaySound("minecraft:entity.sniffer.scenting", 1, IsBaby ? 1.3f : 1);
-                break;
-            case SnifferState.Sniffing:
-                PlaySound("minecraft:entity.sniffer.sniffing");
-                break;
-            case SnifferState.Rising:
-                PlaySound("minecraft:entity.sniffer.digging_stop");
-                break;
-        }
+        if (MoodSound(state) is string sound)
+            PlaySound(sound);
 
-        if (State == state)
+        var changed = State != state;
+        State = state;
+
+        if (state == SnifferState.Scenting)
+            PlaySound("minecraft:entity.sniffer.scenting", 1, IsBaby ? 1.3f : 1);
+
+        if (!changed)
             return;
 
-        State = state;
         if (state == SnifferState.Digging)
+        {
             DropSeedAt = (int)AiTick + DropSeedDelay;
+            SendEntityEvent(DigEntityEvent);
+        }
 
         SynchronizeMetadata();
-        if (state == SnifferState.Digging)
-            SendEntityEvent(DigEntityEvent);
     }
+
+    // The sound that comes before the change to a state, if it has one.
+    private static string? MoodSound(SnifferState state) => state switch
+    {
+        SnifferState.FeelingHappy => "minecraft:entity.sniffer.happy",
+        SnifferState.Sniffing => "minecraft:entity.sniffer.sniffing",
+        SnifferState.Rising => "minecraft:entity.sniffer.digging_stop",
+        _ => null
+    };
 
     private protected override void OnTickStarted() => waterSounds.UpdateContact(Motion);
 
