@@ -32,9 +32,16 @@ public sealed partial class Sniffer : FarmAnimal
     // Vanilla keeps this many of the places it explored before, and adds the new one ahead of them.
     private const int KeptExploredPositions = 20;
 
+    // Only the splash is used so far: the sniffer's swim sound isn't played.
+    private readonly WaterMovementSounds waterSounds;
+
     public Sniffer()
     {
         Type = EntityType.Sniffer;
+        waterSounds = new WaterMovementSounds(
+            this,
+            "minecraft:entity.generic.swim",
+            "minecraft:entity.generic.splash");
 
         // Vanilla's Sniffer constructor keeps its paths out of these.
         SetPathfindingMalus(PathType.WATER, -1);
@@ -236,6 +243,17 @@ public sealed partial class Sniffer : FarmAnimal
         SynchronizeMetadata();
         if (state == SnifferState.Digging)
             SendEntityEvent(DigEntityEvent);
+    }
+
+    private protected override void OnTickStarted() => waterSounds.UpdateContact(Motion);
+
+    // Vanilla's LivingEntity.checkFallDamage: a mob that moved while out of the water checks for it again.
+    private protected override ValueTask AfterTravelAsync()
+    {
+        if (!waterSounds.TouchingWater)
+            waterSounds.UpdateContact(Motion);
+
+        return base.AfterTravelAsync();
     }
 
     public override async ValueTask TickAsync()
