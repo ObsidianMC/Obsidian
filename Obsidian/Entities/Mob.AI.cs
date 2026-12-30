@@ -2171,7 +2171,11 @@ public partial class Mob : IMob
 
         // Outright damage of nothing is no hit by the damage API's promise. A projectile that deals none still is one.
         var isHit = float.IsFinite(amount) && (amount > 0 || hit is not null);
-        if (!isHit || source.Level != level)
+        if (!isHit)
+            return;
+
+        // A plugin's hook may have suspended the hit while either of them travelled: it means nothing where they are now.
+        if (!ReferenceEquals(Level, level) || source.Level != level)
             return;
 
         var attacker = hit is IncomingHit scoped ? scoped.Attacker : source;
