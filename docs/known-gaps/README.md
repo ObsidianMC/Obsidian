@@ -83,6 +83,7 @@ and where to start.
 - [Sniffers](sniffers.md)
 - [Status effect packets](status-effect-packets.md)
 - [Tadpoles](tadpoles.md)
+- [Villagers](villagers.md)
 - [Wardens](wardens.md)
 - [Zombie village goal](zombie-village-goal.md)
 
@@ -93,6 +94,7 @@ and where to start.
 - [Context number provider commands and world sources](context-number-provider-commands-and-world-sources.md)
 - [Inventory and world lock order](inventory-world-locking.md)
 - [Low disk space notifications](low-disk-space-notifications.md)
+- [POI storage](poi-storage.md)
 - [Progress parity](progress-parity.md)
 - [Scoreboard display waits only for queueing](scoreboard-display-waits-only-for-queueing.md)
 - [Signed chat and block picking](signed-chat-and-block-picking.md)
