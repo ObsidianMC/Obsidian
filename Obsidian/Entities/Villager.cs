@@ -31,6 +31,13 @@ public sealed partial class Villager : AgeableMob
     private long lastRestock;
     private int tradingLevel;
 
+    // Kept as saved: villagers don't eat yet.
+    private byte foodLevel;
+
+    // When the villager's gossip last faded, which it does once in this many ticks, counted from its first one.
+    private const int GossipDecayInterval = 24000;
+    private long lastGossipDecay;
+
     public Villager() => Type = EntityType.Villager;
 
     // Vanilla's Villager.removeWhenFarAway: villagers never despawn, without being marked as persistence required, so
@@ -98,6 +105,21 @@ public sealed partial class Villager : AgeableMob
     {
         base.TickSpeciesAi();
         _ = Random.Next(100);
+    }
+
+    public override async ValueTask TickAsync()
+    {
+        await base.TickAsync();
+        TickGossipClock();
+    }
+
+    // Vanilla's Villager.maybeDecayGossip, which runs last in every tick, with or without gossip. Villagers don't
+    // gossip yet, so only its clock goes on, which is saved.
+    private void TickGossipClock()
+    {
+        var now = Level.LevelData.GameTime;
+        if (lastGossipDecay == 0 || now >= lastGossipDecay + GossipDecayInterval)
+            lastGossipDecay = now;
     }
 
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
@@ -202,6 +224,19 @@ public sealed partial class Villager : AgeableMob
         writer.WriteString("profession", "minecraft:" + Professions[Math.Clamp(VillagerProfession, 0, 14)]);
         writer.WriteInt("level", VillagerLevel);
         writer.EndCompound();
+
+        // Vanilla's flag that the biome no longer picks the type, which a villager here has from the start.
+        writer.WriteBool("VillagerDataFinalized", true);
+        writer.WriteByte("FoodLevel", foodLevel);
+        writer.WriteLong("LastGossipDecay", lastGossipDecay);
+
+        // Gossip the villager was loaded or cured with stays among the unmodeled tags.
+        if (!UnmodeledData.HasTag("Gossips"))
+        {
+            writer.WriteListStart("Gossips", NbtTagType.End, 0);
+            writer.EndList();
+        }
+
         writer.WriteInt("Xp", VillagerXp);
         writer.WriteInt("ObsidianTradingLevel", tradingLevel);
         writer.WriteInt("RestocksToday", restocks);
@@ -222,6 +257,8 @@ public sealed partial class Villager : AgeableMob
                 VillagerLevel = Math.Clamp(level, 1, 5);
         }
         VillagerXp = tag.TryGetNumber<int>("Xp", out var xp) ? Math.Max(0, xp) : 0;
+        foodLevel = tag.TryGetNumber<byte>("FoodLevel", out var food) ? food : (byte)0;
+        lastGossipDecay = tag.TryGetNumber<long>("LastGossipDecay", out var decayed) ? decayed : 0;
         offers = MerchantOffers.Read(tag);
         if (tag.TryGetNumber<int>("ObsidianTradingLevel", out var unlocked))
             tradingLevel = Math.Clamp(unlocked, 0, 5);
