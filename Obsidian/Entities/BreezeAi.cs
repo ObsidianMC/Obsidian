@@ -7,8 +7,8 @@ namespace Obsidian.Entities;
 /// The breeze's brain, as vanilla's <c>BreezeAi</c> lays it out: the nearest-living, hurt-by, nearest-player and breeze
 /// attack sensors; a core activity that swims and looks at its look target; an idle activity that picks a target,
 /// slides to its walk target and strolls or waits; and a fight activity while it has a target and nowhere to slide to.
-/// The fight activity drops a target it can no longer attack, jumps to a place behind it, gets ready to shoot where it
-/// can't move, or picks a place to slide to. It doesn't shoot yet.
+/// The fight activity drops a target it can no longer attack, shoots a wind charge at it, jumps to a place behind it,
+/// gets ready to shoot where it can't move, or picks a place to slide to.
 /// </summary>
 internal static class BreezeAi
 {
@@ -22,26 +22,12 @@ internal static class BreezeAi
 
     private static readonly BrainActivity[] Activities = [Fight, BrainActivity.Idle];
 
-    // The memories only vanilla's shooting uses. They're registered here, so that a saved breeze's are loaded and
-    // saved, until behaviours of the fight activity name them.
-    private static readonly MemoryKey[] FightMemories =
-    [
-        VanillaMemories.BreezeShootCharging,
-        VanillaMemories.BreezeShootRecover,
-        VanillaMemories.BreezeShootCooldown,
-    ];
-
     /// <summary>
     /// Builds the breeze's brain on its memory store, drawing the four sensors' first delays from its random. It starts
     /// in the fight activity, as vanilla's does, whether or not it has a target.
     /// </summary>
     public static MobBrain CreateBrain(Breeze breeze)
     {
-        foreach (var key in FightMemories)
-        {
-            breeze.MemoryStore.Register(key);
-        }
-
         BrainSensor[] sensors =
         [
             new NearestLivingEntitiesSensor(),
@@ -99,6 +85,7 @@ internal static class BreezeAi
         Fight,
         [
             (0, CombatBehaviors.StopAttackingIfTargetInvalid(KeepsTarget())),
+            (1, new BreezeShootBehavior()),
             (2, new BreezeLongJumpBehavior()),
             (3, new BreezeShootWhenStuckBehavior()),
             (4, new BreezeSlidePlanner()),

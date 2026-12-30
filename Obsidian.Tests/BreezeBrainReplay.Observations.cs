@@ -348,7 +348,8 @@ public sealed partial class BreezeBrainReplay
         ["discardFriction"] = breeze.DiscardFriction,
         ["leftHanded"] = breeze.MobBitMask.HasFlag(MobBitmask.LeftHanded),
         ["followRange"] = breeze.GetAttributeValueDouble("minecraft:generic.follow_range"),
-        ["eyeHeight"] = breeze.EyeHeight
+        ["eyeHeight"] = breeze.EyeHeight,
+        ["firingY"] = breeze.FiringY
     };
 
     private static JsonObject ObserveMob(Mob mob, Obsidian.Entities.Player player, Dictionary<IEntity, int> ids)

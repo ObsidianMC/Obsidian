@@ -230,7 +230,12 @@ public abstract partial class AbstractLevel
 
             ((IRedstoneLevel)this).PlaySound(position, VanillaPlacement.OpenSound(block, open), 1,
                 this.GrowthRandom.NextFloat() * 0.1f + 0.9f);
-            this.EmitGameEvent(open ? MobGameEvent.BlockOpen : MobGameEvent.BlockClose, position, null);
+
+            // Only a fence gate's event carries its block, as it was before.
+            this.EmitGameEvent(
+                open ? MobGameEvent.BlockOpen : MobGameEvent.BlockClose,
+                (VectorD)position + 0.5,
+                affectedBlock: door || trapdoor ? null : block);
         }
         else if (await this.TriggerRedstoneAsync(position))
         {
@@ -241,7 +246,7 @@ public abstract partial class AbstractLevel
             var facing = FeatureHelpers.ParseFace(block.GetProperty("facing"));
             this.QueueBlockEvent(position, block.RegistryId, RedstoneBell.RingEvent, (int)facing);
             ((IRedstoneLevel)this).PlaySound(position, RedstoneBell.RingSound, RedstoneBell.RingVolume);
-            this.EmitGameEvent(MobGameEvent.BlockChange, position, null);
+            this.EmitGameEvent(MobGameEvent.BlockChange, (VectorD)position + 0.5);
         }
         else if (block.GetProperty("lit") == "true"
             && (block.RegistryId is BlockIds.Campfire or BlockIds.SoulCampfire

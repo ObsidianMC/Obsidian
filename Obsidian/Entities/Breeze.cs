@@ -33,7 +33,18 @@ public sealed partial class Breeze : PathfinderMob
         return default;
     }
 
-    public Breeze() => Type = EntityType.Breeze;
+    // Only the splash is used: the breeze's swim sound isn't played.
+    private readonly WaterMovementSounds waterSounds;
+
+    public Breeze()
+    {
+        Type = EntityType.Breeze;
+        waterSounds = new WaterMovementSounds(
+            this,
+            "minecraft:entity.hostile.swim",
+            "minecraft:entity.hostile.splash");
+    }
+
     protected override bool UsesAi => true;
     internal override bool Hostile => true;
     internal override bool PanicsWhenHurt => false;
@@ -59,6 +70,11 @@ public sealed partial class Breeze : PathfinderMob
     /// </summary>
     internal int TrailTicks { get; private set; }
 
+    /// <summary>
+    /// Vanilla's <c>Breeze.getFiringYPosition</c>: the height its wind charges leave from, a little above its middle.
+    /// </summary>
+    internal double FiringY => Position.Y + Dimension.Height / 2 + 0.3f;
+
     // Vanilla's Breeze.canAttack: players and iron golems only.
     internal override bool IsValidTarget(IEntity entity) =>
         (entity is IPlayer || entity.Type == EntityType.IronGolem) && base.IsValidTarget(entity);
@@ -83,6 +99,21 @@ public sealed partial class Breeze : PathfinderMob
         }
 
         return base.TickAsync();
+    }
+
+    // The water a breeze's tick began in still breaks its fall as it moves out of it.
+    internal override bool TouchesWaterForFalls => waterSounds.TouchingWater;
+
+    private protected override void OnTickStarted() => waterSounds.UpdateContact(Motion);
+
+    // Vanilla's LivingEntity.checkFallDamage: a mob that moved while out of the water checks for it again, at the speed
+    // it moved with, before gravity.
+    private protected override async ValueTask AfterTravelAsync()
+    {
+        if (Alive && !waterSounds.TouchingWater)
+            waterSounds.UpdateContact(Position - LastPosition);
+
+        await base.AfterTravelAsync();
     }
 
     // The particles are the clients' own. The server only counts the trail, and draws how many particles rise off the
@@ -140,6 +171,21 @@ public sealed partial class Breeze : PathfinderMob
     {
         this.DropVanillaLoot(source);
         return default;
+    }
+
+    /// <summary>
+    /// Vanilla's <c>LivingEntity.lookAt</c> from the eyes: turns the breeze, its head and its body to a point at once.
+    /// </summary>
+    internal void Face(VectorD point)
+    {
+        var offset = point - EyePosition;
+        var horizontal = Math.Sqrt(offset.X * offset.X + offset.Z * offset.Z);
+        var pitch = (float)-(AI.JavaMath.Atan2(offset.Y, horizontal) * LookControl.DegreesPerRadian);
+        var yaw = (float)(AI.JavaMath.Atan2(offset.Z, offset.X) * LookControl.DegreesPerRadian) - 90.0f;
+
+        Pitch = Mth.WrapDegrees(pitch);
+        Yaw = Mth.WrapDegrees(yaw);
+        LookControl.SnapHeadYaw(Yaw);
     }
 
     /// <summary>Takes a pose and shows it to the players nearby, unless it's in it already.</summary>
