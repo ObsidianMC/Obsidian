@@ -211,11 +211,23 @@ public sealed partial class Sniffer : FarmAnimal
         level.TrySpawnEntity(orb, hostOwned: true);
     }
 
-    // Vanilla's Entity.playSound: the sound stays where the sniffer was when it started.
+    // Vanilla's Entity.playSound: the sound stays where the sniffer was when it started. It is queued with the
+    // sniffer's other packets, so a client gets it after the hearts or the seed that came before it.
     private void PlayStillSound(string sound, float pitch = 1)
     {
-        if (!Silent && Level is AbstractLevel level)
-            ProjectileBlockHits.PlaySound(level, Position, sound, volume: 1, pitch);
+        if (Silent || Level is not AbstractLevel level)
+            return;
+
+        var packet = new SoundPacket
+        {
+            SoundLocation = sound,
+            SoundPosition = new SoundPosition(Position.X, Position.Y, Position.Z),
+            Category = MobSoundCategory,
+            Volume = 1,
+            Pitch = pitch,
+            Seed = level.NextSoundSeed()
+        };
+        PacketBroadcaster.QueuePacketToLevelInRange(level, Position, packet);
     }
 
     /// <summary>

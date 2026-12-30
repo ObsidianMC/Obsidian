@@ -201,7 +201,10 @@ public partial class Mob
         if (this is Pig pig)
         {
             writer.WriteInt("ObsidianVariant", pig.Variant);
-            writer.WriteString("sound_variant", $"minecraft:{Pig.SoundVariantNames[pig.SoundVariant]}");
+
+            // A plugin can set a variant the registry doesn't have; vanilla saves only a key that exists.
+            if ((uint)pig.SoundVariant < (uint)Pig.SoundVariantNames.Length)
+                writer.WriteString("sound_variant", $"minecraft:{Pig.SoundVariantNames[pig.SoundVariant]}");
         }
         if (this is Chicken chicken)
             WriteChickenSave(writer, chicken);
@@ -507,7 +510,11 @@ public partial class Mob
         if (this is Pig pig
             && tag.TryGetTagValue<string>("sound_variant", out var pigSoundVariant))
         {
-            var index = Array.IndexOf(Pig.SoundVariantNames, pigSoundVariant.Replace("minecraft:", ""));
+            const string vanilla = "minecraft:";
+            var name = pigSoundVariant.StartsWith(vanilla, StringComparison.Ordinal)
+                ? pigSoundVariant[vanilla.Length..]
+                : pigSoundVariant;
+            var index = Array.IndexOf(Pig.SoundVariantNames, name);
             if (index >= 0)
                 pig.SoundVariant = index;
         }

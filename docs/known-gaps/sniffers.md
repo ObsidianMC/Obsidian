@@ -19,6 +19,9 @@ scenarios in `sniffer_ticks.json`. See the [brain plan](../mob-ai-brains-plan.md
 - **The block under its head.** `Sniffer.HeadCell` multiplies `Entity.GetLookDirection` by 2.25. Vanilla's
   `Sniffer.getHeadBlock` uses `Entity.getForward`, which works the same direction out in floats in another order. A
   head right on the line between two blocks can land in the other one.
+- **Rising at the world border.** `Sniffer.ChangeState` asks `FreePositions.FitAfterGrowing` for room, which counts
+  block shapes outside the border. Vanilla's `Entity.fudgePositionAfterSizeChange` leaves those out, so beside a
+  tight border a floor that straddles the edge can keep Obsidian's sniffer from settling where vanilla's does.
 - **A dig requested twice.** `Sniffer.TransitionTo` returns when already digging. Vanilla's `Sniffer.transitionTo`
   runs `onDiggingStart` again, which sets the drop tick 120 ticks ahead and sends event 63 again. The captured dig
   starts enter from another state.
@@ -112,6 +115,9 @@ See [Mob step sounds](mob-step-sounds.md) for shared movement emission,
   `Entity.EmitDismount` reads the level and position can move or suppress the event (`Entity.removeVehicle` in vanilla).
 - In `Mob.BurnInLavaAsync` a transfer after the damage commits and before `Mob.QueueSound` reads the level and
   position can send the sound in the new level (`Entity.lavaHurt` in vanilla).
+- `Mob.RunTickAsync` notes whether the mob is in lava before its move and `Mob.BurnInLavaAsync` uses that after it.
+  A plugin or another thread that teleports the mob out between the two makes the old place count as contact for a
+  move that never touched it (`Entity.applyEffectsFromBlocks` works on the move's own segments in vanilla).
 - `Mob.WalkToLeashHolder` sets speed before requesting its path. During `Navigator.MoveTo`, a plugin's path-cost
   callback can start a different request between `PrepareMove` and applying the path. The close-lead call supplies
   no request version to prevent the earlier search from replacing that request (`PathfinderMob.closeRangeLeashBehaviour`

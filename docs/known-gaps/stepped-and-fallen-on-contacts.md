@@ -115,7 +115,8 @@ What's still different:
   shallow lava can give lava the first damage attempt in Obsidian. In vanilla, fall damage gets the first attempt.
   When the level skips a mob's contact pass, as for one that walked out of the ticking range, it emits the held STEP
   or SWIM at once (`EntityContactPass.HeldMovementEvent`) and the landing waits for a later pass, so the step comes
-  first. A mob that changed level in its tick keeps its held event until its next pass.
+  first. For a mob that changed level in its tick the old level emits nothing: the held event stays until a later
+  move replaces it or a later pass or skip in the new level emits it. Vanilla emits it within the move it belongs to.
 - **Swept lava and mixed contacts.** `Mob.BurnInLavaAsync` checks lava where the mob stood before its move and where
   it stands after, separately from `EntityContactPass.TouchAsync`.
   Vanilla's `Entity.applyEffectsFromBlocks` checks the ordered movement segments against fluid shapes and runs

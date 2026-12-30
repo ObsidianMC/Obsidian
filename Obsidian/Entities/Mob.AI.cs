@@ -477,7 +477,7 @@ public partial class Mob : IMob
             CombatDamageKind.Projectile => ProjectileDamageType(attacker, direct),
             CombatDamageKind.Fall => "fall",
             CombatDamageKind.Fire => "on_fire",
-            CombatDamageKind.FireContact when InLava => "lava",
+            CombatDamageKind.FireContact when InLava || this.lavaHit => "lava",
             CombatDamageKind.FireContact => "in_fire",
             CombatDamageKind.Explosion => "explosion",
             CombatDamageKind.Magic => "magic",

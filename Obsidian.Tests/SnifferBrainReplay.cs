@@ -277,7 +277,8 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
             if (vibration.Source is not Obsidian.Entities.Sniffer)
                 return;
 
-            var listener = ReadVector(input.GetProperty("position")).Floor();
+            var at = input.TryGetProperty("snifferEventPosition", out var named) ? named : input.GetProperty("position");
+            var listener = ReadVector(at).Floor();
             var distance = vibration.Position.Floor() - listener;
             if (distance.MagnitudeSquared() > GameEventRange * GameEventRange)
                 return;
