@@ -150,6 +150,61 @@ public sealed partial class Villager : AgeableMob
     {
         base.TickSpeciesAi();
         _ = Random.Next(100);
+        TickTradingUntilBuilt();
+    }
+
+    /// <summary>
+    /// INTERIM, not vanilla's: keeps the villager still and facing its customer, and restocks its used offers at its
+    /// workstation, as it did before it had a brain. It draws nothing.
+    /// </summary>
+    /// <remarks>
+    /// In docs/mob-ai-brains-plan.md, row 18's restocking replaces the second half, and the following of a trading
+    /// player, left over from row 17 (<c>look_and_follow_trading_player_sink</c> in <see cref="VillagerAi"/>), the
+    /// first. Delete each half with its control's arrival.
+    /// </remarks>
+    private void TickTradingUntilBuilt()
+    {
+        // The brain walks a villager to within 9 blocks of its workstation. Nothing takes it closer before row 18.
+        const int restockRange = 10;
+        const int restocksPerDay = 2;
+        const int ticksBetweenRestocks = 2000;
+
+        var customer = Level.GetPlayersInRange(Position, 16).FirstOrDefault(player =>
+            player.OpenedContainer is MerchantContainer menu && ReferenceEquals(menu.Merchant, this));
+        if (customer is not null)
+        {
+            NavigationBackend.Stop();
+            LookControl.LookAt(customer);
+            return;
+        }
+
+        var day = Level.Time / 24000;
+        if (day != restockDay)
+        {
+            restockDay = day;
+            restocks = 0;
+        }
+
+        var isWorkTime = Level.DayTime is >= 2000 and < 9000;
+        var isRestockDue = restocks < restocksPerDay && Level.Time - lastRestock >= ticksBetweenRestocks;
+        if (!isWorkTime || !isRestockDue || !offers.Any(offer => offer.UsedCount > 0))
+            return;
+
+        if (ClaimHere(VanillaMemories.JobSite) is not Vector work
+            || ((VectorD)work - Position).MagnitudeSquared() > restockRange * restockRange)
+        {
+            return;
+        }
+
+        foreach (var offer in offers)
+        {
+            offer.Demand += offer.UsedCount - (offer.MaxCount - offer.UsedCount);
+            offer.UsedCount = 0;
+            offer.IsDisabled = false;
+        }
+
+        restocks++;
+        lastRestock = Level.Time;
     }
 
     public override async ValueTask TickAsync()

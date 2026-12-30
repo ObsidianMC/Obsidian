@@ -29,10 +29,11 @@ public sealed partial class Villager
     private readonly Dictionary<MemoryKey<GlobalPos>, GlobalPos> oldClaims = [];
 
     /// <summary>The bed the villager claimed in the level it's in, or null without one there.</summary>
-    internal Vector? Home =>
-        MemoryStore.Peek(VanillaMemories.Home) is GlobalPos home && home.Dimension == Level.DimensionName
-            ? home.Pos
-            : null;
+    internal Vector? Home => ClaimHere(VanillaMemories.Home);
+
+    // The place a memory holds if it's in the level the villager is in, or null.
+    private Vector? ClaimHere(MemoryKey<GlobalPos> claim) =>
+        MemoryStore.Peek(claim) is GlobalPos place && place.Dimension == Level.DimensionName ? place.Pos : null;
 
     /// <summary>
     /// Changes the profession, as vanilla's <c>setVillagerData</c> and <c>refreshBrain</c> do together: the offers of
