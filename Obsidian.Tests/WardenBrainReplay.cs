@@ -197,7 +197,7 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
         Assert.Empty(NotYetBuilt.Except(names));
         Assert.Empty(RowLimits.Keys.Except(names));
 
-        // The server counts its own entity ids up from 1. It counts past the capture's first, so that nothing a scenario
+        // The server counts its own entity ids up from 1. It is moved past the capture's ids first, so that nothing a scenario
         // drops takes the id of one of its mobs or players.
         Obsidian.Server.ReserveEntityIds(HighestCapturedId(root, scenarios));
 

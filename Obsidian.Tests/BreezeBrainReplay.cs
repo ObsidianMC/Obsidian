@@ -122,7 +122,7 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         Assert.Equal(ScenarioCount, names.Distinct(StringComparer.Ordinal).Count());
         Assert.Empty(NotYetBuilt.Except(names));
 
-        // The server counts its own entity ids up from 1. It counts past the capture's first, so that nothing a scenario
+        // The server counts its own entity ids up from 1. It is moved past the capture's ids first, so that nothing a scenario
         // spawns takes the id of one of its mobs or players.
         Obsidian.Server.ReserveEntityIds(HighestCapturedId(root, scenarios));
 

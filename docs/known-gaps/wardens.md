@@ -174,6 +174,14 @@ anger, spawn, emerge, dig, investigate, sniff, touch and Darkness. `WardenBrainR
 - **Boarding and getting off.** A player who boards a mob that is no animal is seated at once, and one who gets off
   is set down on top of it in the ordinary case, as in vanilla. Animals, boats and minecarts have their own vanilla
   set-down spots and keep the older behaviour described in [Camels](camels.md).
+- **What a boarding player is sent.** Vanilla stands the player up, sends it the seat's position with no speed and
+  then the mount's active effects (`ServerPlayer.startRiding`), and takes those effects away when it gets off.
+  Obsidian sends the seat's position only to a player whose client still has an earlier position to confirm,
+  leaves a crouching, swimming or gliding pose as it is, and sends no effects. A rider with a position to confirm
+  doesn't follow its mount on the server until the client answers (`PositionFromVehicle`), which is why the position
+  isn't sent to every rider yet. Record the rider's packets on boarding a mob that has an effect.
+- **Non-forced rides.** The warden refuses to board anything unless forced, as vanilla's `Warden.canRide` has it.
+  The captured ride is a forced one; an empty boat meeting a warden has no captured rows.
 - **Riding replay coverage.** `ridden_warden_and_force_unmount` compares server positions and named events.
   It omits the rider's position confirmation and passenger-list packets, and drops horizontal motion checks once
   a rider overlaps the warden. Record both packets and check motion during the ride and set-down.
