@@ -30,9 +30,8 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
 
     private readonly Dictionary<MemoryKey, Slot> slots = [];
 
-    // Saved entries ({ value, ttl }) not loaded into a slot, by identifier, written back as they were: those of keys
-    // not registered here, registered without a codec, or whose codec couldn't decode them.
-    private readonly Dictionary<string, NbtCompound> kept = new(StringComparer.Ordinal);
+    // Keep unknown keys as raw tags. Also keep compound entries when no slot or codec can load them.
+    private readonly Dictionary<string, INbtTag> kept = new(StringComparer.Ordinal);
 
     // The Brain compound Save returns, replaced whole on each change and never changed after it's published.
     private volatile NbtCompound saved = Empty();
@@ -48,8 +47,8 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
     public IEnumerable<MemoryKey> Keys => this.slots.Keys;
 
     /// <summary>
-    /// Registers <paramref name="key"/>. A kept saved entry of it loads now when the key has a codec that decodes
-    /// it; otherwise the entry stays kept, and is saved back, until one does.
+    /// Registers <paramref name="key"/>. A kept compound loads now if the key has a codec, or stays kept if it
+    /// has none. Once the key is known, its entry must be a compound.
     /// </summary>
     /// <exception cref="Exception">The key's codec failed to decode its kept entry, which stays kept.</exception>
     public void Register(MemoryKey key)
@@ -59,11 +58,18 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
 
         var slot = new Slot();
         this.slots.Add(key, slot);
-        if (!key.IsSaved || !this.kept.TryGetValue(key.Identifier, out var entry))
+        if (!this.kept.TryGetValue(key.Identifier, out var tag))
             return;
 
-        // A value saved before the key was registered loads now. A codec that throws leaves the entry kept.
-        this.LoadEntry(key, slot, entry);
+        if (tag is NbtCompound entry)
+        {
+            if (!key.IsSaved)
+                return;
+
+            // A codec that throws leaves the entry kept.
+            this.LoadEntry(key, slot, entry);
+        }
+
         this.kept.Remove(key.Identifier);
         this.Publish();
     }
@@ -261,8 +267,8 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
 
     /// <summary>
     /// Loads a saved <c>Brain</c> compound into the registered keys with codecs, replacing their values, and keeps
-    /// every other entry, and any a codec can't decode, to write back. Like vanilla's, a missing <c>ttl</c> never
-    /// expires.
+    /// unknown keys as raw tags. A known key must have a compound entry. Compounds that cannot be loaded are kept.
+    /// Like vanilla's, a missing <c>ttl</c> never expires.
     /// </summary>
     public void Load(NbtCompound brain)
     {
@@ -271,19 +277,18 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
         {
             foreach (var (identifier, tag) in memories)
             {
-                if (tag is not NbtCompound entry)
-                    continue;
-
-                if (!this.TryLoad(identifier, entry))
+                if (!MemoryKey.TryGet(identifier, out var key))
+                    this.kept[identifier] = tag;
+                else if (tag is NbtCompound entry && !this.TryLoad(key, entry))
                     this.kept[identifier] = entry;
             }
         }
         this.Publish();
     }
 
-    private bool TryLoad(string identifier, NbtCompound entry)
+    private bool TryLoad(MemoryKey key, NbtCompound entry)
     {
-        if (!MemoryKey.TryGet(identifier, out var key) || !key.IsSaved || !this.slots.TryGetValue(key, out var slot))
+        if (!key.IsSaved || !this.slots.TryGetValue(key, out var slot))
             return false;
 
         try
@@ -330,7 +335,7 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
                 (decided ??= new(StringComparer.Ordinal)).Add(key.Identifier);
         }
 
-        var entries = new Dictionary<string, NbtCompound>(StringComparer.Ordinal);
+        var entries = new Dictionary<string, INbtTag>(StringComparer.Ordinal);
         foreach (var (key, slot) in this.slots)
         {
             if (slot.Value is null || slot.Encoded is null)
@@ -355,7 +360,8 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
         var memories = new NbtCompound("memories");
         foreach (var (identifier, entry) in entries)
         {
-            memories.Add(identifier, entry);
+            // Raw NBT can contain an empty key, which ordinary compound construction rejects.
+            memories.SetReadTag(identifier, entry);
         }
 
         var brain = new NbtCompound("Brain");

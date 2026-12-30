@@ -294,7 +294,7 @@ public sealed partial class WardenBrainReplay
             var loadDrawEnd = random.Draws.Count;
             var loaded = Assert.IsType<NbtCompound>(EntityNbt.Save(fresh));
             if (action.TryGetProperty("unknownBrainEntry", out var kept))
-                DropUnknownMemory(loaded, kept.GetString()!);
+                CheckAndRemoveUnknownMemory(loaded, kept.GetString()!);
             this.CompareSave(expected["loaded"], loaded, tick, "results[].loaded");
 
             await old.RemoveAsync();
@@ -318,25 +318,23 @@ public sealed partial class WardenBrainReplay
             };
         }
 
-        // The capture's unknown entry: an integer 1 among the saved brain's memories. A save without a brain has no
-        // place for it, which the comparison of the save shows.
+        // The capture's unknown entry: an integer 1 among the saved brain's memories.
         private static void AddUnknownMemory(NbtCompound saved, string name)
         {
-            if (saved.TryGetTag<NbtCompound>("Brain", out var brain)
-                && brain.TryGetTag<NbtCompound>("memories", out var memories))
-            {
-                memories.Set(new NbtTag<int>(name, 1));
-            }
+            Assert.True(saved.TryGetTag<NbtCompound>("Brain", out var brain));
+            Assert.True(brain.TryGetTag<NbtCompound>("memories", out var memories));
+            memories.Set(new NbtTag<int>(name, 1));
         }
 
-        // Obsidian keeps an entry it doesn't know, where vanilla drops it (see Exclusions).
-        private static void DropUnknownMemory(NbtCompound loaded, string name)
+        // Check Obsidian's saved value before removing the entry that vanilla drops.
+        private static void CheckAndRemoveUnknownMemory(NbtCompound loaded, string name)
         {
-            if (loaded.TryGetTag<NbtCompound>("Brain", out var brain)
-                && brain.TryGetTag<NbtCompound>("memories", out var memories))
-            {
-                memories.Remove(name);
-            }
+            Assert.True(loaded.TryGetTag<NbtCompound>("Brain", out var brain));
+            Assert.True(brain.TryGetTag<NbtCompound>("memories", out var memories));
+            Assert.True(
+                memories.TryGetTag<NbtTag<int>>(name, out var entry) && entry.Value == 1,
+                $"Expected the resaved Brain memory '{name}' to be the injected integer 1.");
+            memories.Remove(name);
         }
 
         // Replaces the saved anger with the script's suspects, in vanilla's form.

@@ -227,7 +227,10 @@ public sealed partial class BreezeBrainReplay
             Assert.Same(fresh, EntityNbt.Restore(fresh, saved));
             fresh.EntityId = old.EntityId;
             var loadDrawEnd = random.Draws.Count;
-            this.CompareSave(expected, "loaded", EntityNbt.Save(fresh)!, tick);
+            var loaded = Assert.IsType<NbtCompound>(EntityNbt.Save(fresh));
+            if (action.TryGetProperty("unknownBrainEntry", out var kept))
+                CheckAndRemoveUnknownMemory(loaded, kept.GetString()!);
+            this.CompareSave(expected, "loaded", loaded, tick);
 
             await old.RemoveAsync();
             Assert.True(this.world.TrySpawnEntity(fresh));
@@ -259,6 +262,17 @@ public sealed partial class BreezeBrainReplay
             Assert.True(saved.TryGetTag<NbtCompound>("Brain", out var brain));
             Assert.True(brain.TryGetTag<NbtCompound>("memories", out var memories));
             memories.Set(new NbtTag<int>(name, 1));
+        }
+
+        // Check Obsidian's saved value before removing the entry that vanilla drops.
+        private static void CheckAndRemoveUnknownMemory(NbtCompound loaded, string name)
+        {
+            Assert.True(loaded.TryGetTag<NbtCompound>("Brain", out var brain));
+            Assert.True(brain.TryGetTag<NbtCompound>("memories", out var memories));
+            Assert.True(
+                memories.TryGetTag<NbtTag<int>>(name, out var entry) && entry.Value == 1,
+                $"Expected the resaved Brain memory '{name}' to be the injected integer 1.");
+            memories.Remove(name);
         }
 
         private void CompareSave(JsonObject expected, string key, NbtCompound tag, int tick)
