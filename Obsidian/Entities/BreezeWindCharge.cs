@@ -317,6 +317,7 @@ internal sealed class BreezeWindCharge : Entity
     internal override void WriteNbt(NbtCompound tag)
     {
         base.WriteNbt(tag);
+        WriteProjectileState(tag);
         if (ownerUuid != Guid.Empty)
             tag.Set(new NbtArray<int>("Owner", EntityNbt.UuidToInts(ownerUuid)));
     }
@@ -324,6 +325,7 @@ internal sealed class BreezeWindCharge : Entity
     internal override void ReadNbt(NbtCompound tag)
     {
         base.ReadNbt(tag);
+        ReadProjectileState(tag);
         if (tag.TryGetTag<NbtArray<int>>("Owner", out var uuid) && uuid.Count == 4)
             ownerUuid = EntityNbt.UuidFromInts(uuid.GetArray());
         BoundingBox = CurrentBox;
