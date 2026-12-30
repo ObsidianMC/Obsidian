@@ -98,7 +98,7 @@ public sealed partial class VillagerPoiReplay
             var lead = this.actors[0];
             var row = this.ObserveActor(lead);
             row["actors"] = new JsonArray([.. this.actors.Skip(1).Select(this.ObserveActor)]);
-            row["pois"] = this.ObservePois();
+            this.ObservePoiFields(row);
             row["levelDraws"] = Draws(this.levelRandom);
             row["nextLevel"] = this.levelRandom.Peek();
             row["soundDraws"] = Draws(this.soundRandom);

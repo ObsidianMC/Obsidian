@@ -196,6 +196,7 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
             if (poisAfterActions is not null)
                 actual["poisAfterActions"] = poisAfterActions;
 
+            this.CheckPois(expected, actual, tick);
             this.Compare(expected, actual, tick);
         }
 
