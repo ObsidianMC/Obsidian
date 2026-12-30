@@ -1973,6 +1973,7 @@ public abstract partial class AbstractLevel : ILevel
     {
         Region[] written = [];
         Task<Exception?>[] saves = [];
+        var poiSave = Task.CompletedTask;
         var failures = new List<Exception>();
         var jobsBeforeFlush = 0;
         try
@@ -2000,6 +2001,9 @@ public abstract partial class AbstractLevel : ILevel
                 // The level waits only while the regions snapshot their chunks, all of them at the same point between
                 // two ticks; compressing and writing them goes on while it ticks, as vanilla's IO workers do.
                 await Task.WhenAll(snapshots);
+
+                // Points of interest change without their chunk or its entities, so they're saved by their own marks.
+                poiSave = this.Pois.SaveAsync();
                 try
                 {
                     this.SavePluginData();
@@ -2016,6 +2020,14 @@ public abstract partial class AbstractLevel : ILevel
             }
 
             failures.AddRange((await Task.WhenAll(saves)).OfType<Exception>());
+            try
+            {
+                await poiSave;
+            }
+            catch (Exception failure)
+            {
+                failures.Add(failure);
+            }
         }
         catch
         {
@@ -2312,6 +2324,7 @@ public abstract partial class AbstractLevel : ILevel
         this.DimensionType = codec;
         this.MinY = codec.Element.MinY;
         this.Height = codec.Element.Height;
+        this.Pois.Open(() => this.FolderPath, this.Logger);
         this.Fluids.Rules = FluidRules.ForDimension(codec);
     }
 
@@ -2904,6 +2917,15 @@ public abstract partial class AbstractLevel : ILevel
         try
         {
             await this.FinalSaveAsync(saveFailures);
+
+            try
+            {
+                await this.Pois.CloseAsync();
+            }
+            catch (Exception exception)
+            {
+                saveFailures.Add(exception);
+            }
 
             // The save failures are logged even when closing the regions throws, which then fails the disposal instead.
             try
