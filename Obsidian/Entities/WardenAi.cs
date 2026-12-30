@@ -29,8 +29,8 @@ internal static class WardenAi
     private static readonly BrainActivity[] Activities =
         [Emerge, Dig, Roar, Fight, Investigate, Sniff, BrainActivity.Idle];
 
-    // The memories the warden has whichever parts its brain is built of. The roar's and the fight's behaviours register
-    // some of them as well. Those vanilla saves load and save with the warden.
+    // The memories the warden's brain is given whichever behaviours register them; the roar's and the fight's register
+    // some of these as well. Only the ones vanilla has a codec for are saved and loaded with the warden.
     private static readonly MemoryKey[] memories =
     [
         VanillaMemories.NearestVisibleNemesis,
