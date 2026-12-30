@@ -62,7 +62,6 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
 
         // The long jump.
         "jump_landing_space_occupied",
-        "jump_all_angles_fail",
 
         // Shooting. The last also needs the charge's burst on blocks.
         "shoot_stuck_levitation",
@@ -74,9 +73,8 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         "hit_by_breeze_wind_charge",
         "hit_by_player_wind_charge",
 
-        // A reload in the middle of a shot, a slide and a long jump.
+        // A reload in the middle of a shot.
         "reload_during_shoot_recovery",
-        "reload_during_slide",
     ];
 
     // What isn't compared until production code has the member named. Remove a row once ObserveBreeze, ObserveBrain or

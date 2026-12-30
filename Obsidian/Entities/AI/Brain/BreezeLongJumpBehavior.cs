@@ -217,7 +217,7 @@ internal sealed class BreezeLongJumpBehavior() : TimedBehavior(
 
     // Vanilla's BreezeUtil.randomPointBehindTarget, with its draws in their order, its float steps and its table sine:
     // the block the point is in decides where the breeze lands.
-    private static VectorD PointBehind(ILiving target, Breeze breeze)
+    internal static VectorD PointBehind(ILiving target, Breeze breeze)
     {
         var headYaw = target is Mob mob ? mob.LookControl.HeadYaw : target.Yaw;
         var random = (MobRandom)breeze.Random;
