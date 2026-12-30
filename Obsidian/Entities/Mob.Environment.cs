@@ -117,8 +117,10 @@ public partial class Mob
         Ignite(15);
         var hit = new HitResult();
         await DamageCombatAsync(this, 4, CombatDamageKind.FireContact, result: hit);
-        if (hit.Accepted)
-            PlaySound("minecraft:entity.generic.burn", 0.4F, 2 + Random.NextSingle() * 0.4F);
+
+        // Vanilla's Entity.lavaHurt draws the pitch only for a mob that isn't silent.
+        if (hit.Accepted && !Silent)
+            QueueSound("minecraft:entity.generic.burn", 0.4F, 2 + Random.NextSingle() * 0.4F);
     }
 
     private async ValueTask TickEnvironmentAsync()
