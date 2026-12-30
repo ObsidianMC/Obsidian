@@ -112,8 +112,7 @@ public sealed partial class VillagerPoiReplay
             }
         }
 
-        // Runs an action and returns the result the capture records for it, if it records one. An action Obsidian has
-        // nothing to drive with yet is a difference of its row, and the rows after it still run.
+        // Runs an action and returns the result the capture records for it, if it records one.
         private async Task<JsonObject?> ActAsync(string kind, JsonElement action, int tick)
         {
             switch (kind)
@@ -172,16 +171,22 @@ public sealed partial class VillagerPoiReplay
                     await this.ActorOf(action).Villager.RemoveAsync();
                     return null;
                 case "reload":
-                    return await this.ReloadAsync(kind, this.ActorOf(action));
+                    return await this.ReloadBesidePoisAsync(kind, this.ActorOf(action), tick);
                 case "reopen_poi":
-                    // Only the villager is saved and loaded: the index has no storage to reopen yet.
-                    result.Add(tick, $"actions.{kind}", "reopens the POI storage", "has no POI storage");
-                    return await this.ReloadAsync(kind, this.ActorOf(action));
+                    return await this.ReopenPoisAsync(kind, action, tick);
                 case "poi_ticket":
                     this.ChangeTicket(ReadBlock(action.GetProperty("pos")), action.GetProperty("take").GetBoolean());
                     return null;
-                case "flush_poi" or "unload_poi_chunk" or "load_poi_chunk":
-                    result.Add(tick, $"actions.{kind}", "applies it", "has no POI storage");
+                case "flush_poi":
+                    await this.world.Pois.SaveAsync();
+                    return null;
+                case "unload_poi_chunk":
+                    var evicted = ReadBlock(action.GetProperty("pos"));
+                    await this.world.Pois.EvictAsync(evicted.X >> 4, evicted.Z >> 4);
+                    return null;
+                case "load_poi_chunk":
+                    var restored = ReadBlock(action.GetProperty("pos"));
+                    await this.world.Pois.LoadAsync(restored.X >> 4, restored.Z >> 4);
                     return null;
                 default:
                     throw new InvalidOperationException($"Unknown action {kind}");
