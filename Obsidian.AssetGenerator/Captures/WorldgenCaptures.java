@@ -102,6 +102,7 @@ class WorldgenCaptures {
             // FULL generates neighboring features too; one worker makes their write order reproducible.
             System.setProperty("max.bg.threads", "1");
         }
+
         if (cases.isEmpty()) {
             System.out.println("No cases for seed " + seed + " with structures " + structures + ".");
             return;
@@ -165,6 +166,7 @@ class WorldgenCaptures {
                 errors.add(entry.get("name") + ": " + exception.getMessage());
             }
         }
+
         if (!errors.isEmpty()) {
             throw new IllegalArgumentException(String.join("\n", errors));
         }
@@ -226,17 +228,20 @@ class WorldgenCaptures {
                 inputs.add(field, before.get(field));
             }
         }
+
         if (section.equals("features")) {
             inputs = new JsonObject();
             for (var field : List.of("seed", "feature", "biome", "chunkX", "chunkZ")) {
                 inputs.add(field, before.get(field));
             }
         }
+
         if (section.equals("biome_search")) {
             inputs = new JsonObject();
             var name = before.has("preset") ? before.get("preset") : before.get("name");
             inputs.add("name", name);
         }
+
         return "  " + section + " " + inputs + outcome;
     }
 
@@ -244,9 +249,11 @@ class WorldgenCaptures {
         if (value == null) {
             return "null";
         }
+
         if (value.isJsonObject() && value.getAsJsonObject().has("hash")) {
             return value.getAsJsonObject().get("hash").toString();
         }
+
         var text = value.toString();
         return text.length() <= 160 ? text : "[" + text.length() + " characters]";
     }
@@ -309,6 +316,7 @@ class WorldgenCaptures {
                     case "structures" -> structures(entry);
                     default -> throw new IllegalArgumentException(section);
                 }
+
                 return null;
             });
         } catch (Exception e) {
@@ -529,6 +537,7 @@ class WorldgenCaptures {
                 chunks.put(ChunkPos.pack(x, z), protoChunk);
             }
         }
+
         var chunk = chunks.get(ChunkPos.pack(chunkX, chunkZ));
         fillBiomes(level, chunks, chunkX, chunkZ, 1);
 
@@ -560,6 +569,7 @@ class WorldgenCaptures {
                 for (int index = 0; index < volume.size(); index++) {
                     output.writeInt(Float.floatToIntBits(density.get(index)));
                 }
+
                 entry.addProperty("density", hexHash(bytes.toByteArray()));
                 entry.addProperty("densityData", compressed(bytes.toByteArray()));
             }
@@ -588,6 +598,7 @@ class WorldgenCaptures {
                     sample.addProperty("fluid", fluidName(fluid));
                     fluids.add(sample);
                 }
+
                 entry.add("aquiferFluids", fluids);
             } else {
                 entry.remove("aquiferFluids");
@@ -602,10 +613,12 @@ class WorldgenCaptures {
         if (actual.getPersistedStatus() != ChunkStatus.TERRAIN) {
             throw new IllegalStateException("Expected terrain, got " + actual.getPersistedStatus());
         }
+
         var actualBlocks = blocks(actual, buildMinY, buildHeight);
         if (!actualBlocks.get("hash").equals(stagedBlocks.get("hash"))) {
             throw new IllegalStateException("Isolated stages differ from the terrain status at " + position);
         }
+
         entry.add("blocks", actualBlocks);
         entry.add("heightmaps", heights(actual));
         entry.addProperty("status", actual.getPersistedStatus().getName());
@@ -615,12 +628,14 @@ class WorldgenCaptures {
             if (sections[section] == null) {
                 continue;
             }
+
             for (short packed : sections[section]) {
                 var block = ProtoChunk.unpackOffsetCoordinates(packed, (buildMinY >> 4) + section, position);
                 int index = (block.getY() - buildMinY) * 256 + (block.getZ() & 15) * 16 + (block.getX() & 15);
                 postProcessing.add(index);
             }
         }
+
         entry.add("postProcessing", postProcessing);
 
         // The block biomes material rules read: the surface's zoom over the stored biomes, and the zoom over uncached
@@ -733,6 +748,7 @@ class WorldgenCaptures {
             for (int index = 0; index < original.values().size(); index++) {
                 values.add(com.mojang.datafixers.util.Pair.of(original.values().get(index).getFirst(), index));
             }
+
             parameters = new net.minecraft.world.level.biome.Climate.ParameterList<>(values);
         } else {
             var codec = net.minecraft.world.level.biome.Climate.ParameterList.codec(
@@ -816,6 +832,7 @@ class WorldgenCaptures {
             chunks.put(ChunkPos.pack(x, z), chunk);
             return chunk;
         });
+
         var center = chunks.get(ChunkPos.pack(chunkX, chunkZ));
         var region = region(level, cache, step, center);
         var random = new WorldgenRandom(new LegacyRandomSource(0L));
@@ -828,6 +845,7 @@ class WorldgenCaptures {
             record.remove(6);
             compact.add(record);
         }
+
         entry.add("entities", compact);
         entry.addProperty("nextRandom", random.nextInt());
     }
@@ -848,6 +866,7 @@ class WorldgenCaptures {
                         fluid, position, level.getGameTime(), 0L));
                 }
             }
+
             var inputs = new JsonArray();
             var mushroomPositions = new ArrayList<BlockPos>();
             for (int dz = -1; dz <= 1; dz++) {
@@ -872,11 +891,13 @@ class WorldgenCaptures {
                             }
                         }
                     }
+
                     input.add("marks", marks);
                     completionTicks(input, before, level.getGameTime());
                     inputs.add(input);
                 }
             }
+
             entry.add("inputs", inputs);
             entry.add("mushroomLightBefore", completionLight(level, mushroomPositions));
             var chunk = (LevelChunk) level.getChunkSource().getChunk(x, z, ChunkStatus.FULL, true);
@@ -899,6 +920,7 @@ class WorldgenCaptures {
             row.add(level.getRawBrightness(position, 0));
             light.add(row);
         }
+
         return light;
     }
 
@@ -912,6 +934,7 @@ class WorldgenCaptures {
             row.add(tick.priority().getValue());
             blockTicks.add(row);
         }
+
         var fluidTicks = new JsonArray();
         for (var tick : ticks.fluids()) {
             var row = coordinates(tick.pos());
@@ -921,6 +944,7 @@ class WorldgenCaptures {
             row.add(tick.priority().getValue());
             fluidTicks.add(row);
         }
+
         entry.add("blockTicks", blockTicks);
         entry.add("fluidTicks", fluidTicks);
     }
@@ -933,6 +957,7 @@ class WorldgenCaptures {
             var ops = RegistryOps.create(JsonOps.INSTANCE, server.registryAccess());
             targets = SpawnTargetPoint.CODEC.listOf().parse(ops, entry.get("targets")).getOrThrow();
         }
+
         var sampler = random.samplersWithContext(
             net.minecraft.world.level.levelgen.densityfunction.SamplerContext.EMPTY_UNCACHED);
         var result = NoiseSpawnFinder.findSpawnPosition(targets, sampler);
@@ -951,6 +976,7 @@ class WorldgenCaptures {
             dimension = net.minecraft.world.attribute.EnvironmentAttributeMap.CODEC
                 .parse(ops, entry.get("dimensionAttributes")).getOrThrow();
         }
+
         if (entry.has("biomeAttributes")) {
             biomeMap = net.minecraft.world.attribute.EnvironmentAttributeMap.CODEC_ONLY_POSITIONAL
                 .parse(ops, entry.get("biomeAttributes")).getOrThrow();
@@ -975,6 +1001,7 @@ class WorldgenCaptures {
             case "minecraft:the_end" -> Level.END;
             default -> throw new IllegalArgumentException(dimension);
         };
+
         return server.getLevel(key);
     }
 
@@ -1003,6 +1030,7 @@ class WorldgenCaptures {
                     if (carver.value().isStartChunk(carvingRandom)) {
                         carver.value().carve(generation, carvingRandom, position, source, mask);
                     }
+
                     index++;
                 }
             }
@@ -1020,6 +1048,7 @@ class WorldgenCaptures {
         for (int value : maskValues) {
             maskOutput.writeInt(value);
         }
+
         return compressed(maskBytes.toByteArray());
     }
 
@@ -1033,9 +1062,11 @@ class WorldgenCaptures {
                 for (var carver : biome.value().getGenerationSettings().getCarvers()) {
                     names.add(carver.unwrapKey().orElseThrow().identifier().toString());
                 }
+
                 carvers.add(names);
             }
         }
+
         return carvers;
     }
 
@@ -1162,6 +1193,7 @@ class WorldgenCaptures {
                 }
             }
         }
+
         var result = new JsonObject();
         var palette = new JsonArray();
         states.keySet().forEach(palette::add);
@@ -1184,8 +1216,10 @@ class WorldgenCaptures {
                     values.add(chunk.getHeight(type, x, z) + 1);
                 }
             }
+
             result.add(type.getSerializationKey(), values);
         }
+
         return result;
     }
 
@@ -1194,6 +1228,7 @@ class WorldgenCaptures {
         try (var gzip = new GZIPOutputStream(result)) {
             gzip.write(bytes);
         }
+
         return Base64.getEncoder().encodeToString(result.toByteArray());
     }
 
@@ -1206,6 +1241,7 @@ class WorldgenCaptures {
         if (state.getProperties().isEmpty()) {
             return name;
         }
+
         var properties = new TreeMap<String, String>();
         state.getValues().forEach(value -> properties.put(value.property().getName(), value.valueName()));
         return name + properties;
@@ -1221,6 +1257,7 @@ class WorldgenCaptures {
                 case "minecraft:end" -> server.getLevel(Level.END);
                 default -> server.overworld();
             };
+
             var generator = (NoiseBasedChunkGenerator) level.getChunkSource().getGenerator();
             int x = entry.get("x").getAsInt();
             int y = entry.get("y").getAsInt();
@@ -1285,9 +1322,11 @@ class WorldgenCaptures {
             if (found == null) {
                 throw new IllegalStateException("No decoration target " + target);
             }
+
             entry.addProperty("chunkX", found.getFirst().getX() >> 4);
             entry.addProperty("chunkZ", found.getFirst().getZ() >> 4);
         }
+
         int chunkX = entry.get("chunkX").getAsInt();
         int chunkZ = entry.get("chunkZ").getAsInt();
         entry.addProperty("minY", level.getMinY());
@@ -1322,6 +1361,7 @@ class WorldgenCaptures {
                     invokeStage(generator, "generateCarvers", chunk, Blender.empty(), noise,
                         randomState, manager, null, settings.materialRule().value());
                 }
+
                 chunk.setPersistedStatus(ChunkStatus.TERRAIN);
                 Heightmap.primeHeightmaps(chunk, ChunkStatus.FEATURES.heightmapsAfter());
             }
@@ -1343,6 +1383,7 @@ class WorldgenCaptures {
             features.features().forEach(feature -> ids.add(placedRegistry.getKey(feature).toString()));
             featureOrder.add(ids);
         }
+
         entry.add("featureOrder", featureOrder);
         var present = new TreeSet<String>();
         for (int z = chunkZ - 1; z <= chunkZ + 1; z++) {
@@ -1353,6 +1394,7 @@ class WorldgenCaptures {
                 }
             }
         }
+
         entry.add("biomes", new Gson().toJsonTree(present));
         generator.applyBiomeDecoration(region, center, level.structureManager().forWorldGenRegion(region));
         center.setPersistedStatus(ChunkStatus.FEATURES);
@@ -1374,12 +1416,15 @@ class WorldgenCaptures {
                             values.writeInt(chunk.getHeight(type, localX, localZ) + 1);
                         }
                     }
+
                     heightmaps.addProperty(type.getSerializationKey(), compressed(bytes.toByteArray()));
                 }
+
                 result.add("heightmaps", heightmaps);
                 results.add(result);
             }
         }
+
         entry.add("chunks", results);
         var marks = new JsonArray();
         featureMarks(chunks, chunkX, chunkZ).forEach(position -> marks.add(coordinates(position)));
@@ -1388,6 +1433,7 @@ class WorldgenCaptures {
         if (entry.has("recordEntities") && entry.get("recordEntities").getAsBoolean()) {
             entry.add("entities", entities(chunks, chunkX, chunkZ));
         }
+
         if (entry.has("verifyStatus") && entry.get("verifyStatus").getAsBoolean()) {
             var actual = level.getChunkSource().getChunk(chunkX, chunkZ, ChunkStatus.FEATURES, true);
             var actualBlocks = blocks(actual, level.getMinY(), level.getHeight());
@@ -1406,6 +1452,7 @@ class WorldgenCaptures {
                         }
                     }
                 }
+
                 throw new IllegalStateException("Isolated decoration differs from FEATURES at "
                     + center.getPos() + ": " + differences + " differences: " + first);
             }
@@ -1546,6 +1593,7 @@ class WorldgenCaptures {
             {"nefos", "NetherFossilPiece"},
             {"rupo", "RuinedPortalPiece"},
         };
+
         for (var piece : pieces) {
             PIECE_CLASSES.put(piece[0], piece[1]);
         }
@@ -1578,6 +1626,7 @@ class WorldgenCaptures {
             if (found == null) {
                 throw new IllegalStateException("No " + key + " near " + origin);
             }
+
             entry.addProperty("chunkX", found.getFirst().getX() >> 4);
             entry.addProperty("chunkZ", found.getFirst().getZ() >> 4);
         }
@@ -1594,6 +1643,7 @@ class WorldgenCaptures {
         for (var piece : start.getPieces()) {
             lines.add(describePiece(piece));
         }
+
         entry.addProperty("pieceCount", lines.size());
         entry.addProperty("pieces", hexHash(String.join("\n", lines).getBytes(StandardCharsets.UTF_8)));
 
@@ -1614,6 +1664,7 @@ class WorldgenCaptures {
                 .forEach(structure -> ids.add(registry.getKey(structure).toString()));
             steps.add(ids);
         }
+
         return steps;
     }
 
@@ -1643,6 +1694,7 @@ class WorldgenCaptures {
                 generated.maxY(),
                 generated.maxZ()));
         }
+
         var states = new LinkedHashMap<String, Integer>();
         var bytes = new ByteArrayOutputStream();
         var output = new DataOutputStream(bytes);
@@ -1666,6 +1718,7 @@ class WorldgenCaptures {
                 }
             }
         }
+
         Comparator<ChunkPos> distance = Comparator.comparingInt(chunk -> Math.max(
             Math.abs(chunk.x() - startChunk.x()),
             Math.abs(chunk.z() - startChunk.z())));
@@ -1712,6 +1765,7 @@ class WorldgenCaptures {
                         invokeStage(generator, "generateCarvers", chunk, Blender.empty(), noise,
                             randomState, manager, null, settings.materialRule().value());
                     }
+
                     chunk.setPersistedStatus(ChunkStatus.TERRAIN);
                     Heightmap.primeHeightmaps(chunk, ChunkStatus.FEATURES.heightmapsAfter());
                 }
@@ -1732,6 +1786,7 @@ class WorldgenCaptures {
                     for (var reaching : structureManager.startsForStructure(chunkX, chunkZ, structure)) {
                         reaching.placeInChunk(region, structureManager, generator, random, area, centerPos);
                     }
+
                     index++;
                 }
             }
@@ -1820,6 +1875,7 @@ class WorldgenCaptures {
                 junctions.add(junction.getSourceX() + "," + junction.getSourceGroundY() + ","
                     + junction.getSourceZ() + "," + junction.getDeltaY() + "," + rigid);
             }
+
             parts.add("junctions " + String.join(";", junctions));
         } else if (piece instanceof net.minecraft.world.level.levelgen.structure.TemplateStructurePiece template) {
             var owner = net.minecraft.world.level.levelgen.structure.TemplateStructurePiece.class;
@@ -1855,6 +1911,7 @@ class WorldgenCaptures {
                 var childElement = (net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement) child;
                 parts.add(poolElement(childElement));
             }
+
             return "list:[" + String.join(",", parts) + "]";
         }
 
@@ -1923,6 +1980,7 @@ class WorldgenCaptures {
             chunks.put(ChunkPos.pack(x, z), chunk);
             return chunk;
         });
+
         var center = chunks.get(ChunkPos.pack(chunkX, chunkZ));
         var region = region(level, cache, step, center);
         if (entry.has("regionRandomSeed")) {
@@ -1938,6 +1996,7 @@ class WorldgenCaptures {
         if (entry.has("randomSeed")) {
             random = new WorldgenRandom(new LegacyRandomSource(entry.get("randomSeed").getAsLong()));
         }
+
         var origin = entry.has("origin")
             ? position(entry.getAsJsonArray("origin"))
             : new BlockPos(minX, region.getMinY(), minZ);
@@ -1959,12 +2018,15 @@ class WorldgenCaptures {
         if (entry.has("captureFluidTicks")) {
             entry.add("fluidTicks", featureFluidTicks(chunks, chunkX, chunkZ));
         }
+
         if (entry.has("regionRandomSeed")) {
             entry.addProperty("nextRegionRandom", region.getRandom().nextInt());
         }
+
         if (entry.has("recordBlockEntities")) {
             entry.add("blockEntities", blockEntities(region, chunks, chunkX, chunkZ));
         }
+
         if (entry.has("postProcess") || entry.has("captureMarks")) {
             var marks = featureMarks(chunks, chunkX, chunkZ);
             var recorded = new JsonArray();
@@ -1981,6 +2043,7 @@ class WorldgenCaptures {
                 var updated = net.minecraft.world.level.block.Block.updateFromNeighbourShapes(state, region, pos);
                 region.setBlock(pos, updated, 18);
             }
+
             entry.add("postChanges", changes(region, chunkX, chunkZ, layers, entry));
         }
     }
@@ -1999,6 +2062,7 @@ class WorldgenCaptures {
                 }
             }
         }
+
         return result;
     }
 
@@ -2012,6 +2076,7 @@ class WorldgenCaptures {
                     if (sections[i] == null) {
                         continue;
                     }
+
                     for (short packed : sections[i]) {
                         result.add(ProtoChunk.unpackOffsetCoordinates(
                             packed, chunk.getSectionYFromSectionIndex(i), chunk.getPos()));
@@ -2019,6 +2084,7 @@ class WorldgenCaptures {
                 }
             }
         }
+
         return result;
     }
 
@@ -2039,6 +2105,7 @@ class WorldgenCaptures {
                 }
             }
         }
+
         Comparator<BlockPos> order = Comparator
             .comparingInt((BlockPos pos) -> pos.getY())
             .thenComparingInt(pos -> pos.getZ())
@@ -2052,14 +2119,17 @@ class WorldgenCaptures {
             for (var metadata : List.of("id", "x", "y", "z", "keepPacked")) {
                 data.remove(metadata);
             }
+
             if (data.getCompoundOrEmpty("components").isEmpty()) {
                 data.remove("components");
             }
+
             var record = coordinates(blockEntity.getKey());
             record.add(type);
             record.add(net.minecraft.nbt.NbtOps.INSTANCE.convertTo(JsonOps.INSTANCE, data));
             result.add(record);
         }
+
         return result;
     }
 
@@ -2078,6 +2148,7 @@ class WorldgenCaptures {
                 }
             }
         }
+
         return result;
     }
 
@@ -2088,6 +2159,7 @@ class WorldgenCaptures {
         for (int axis = 0; axis < 3; axis++) {
             record.add(position.getDoubleOr(axis, 0.0));
         }
+
         record.add(rotation.getFloatOr(0, 0.0f));
         record.add(rotation.getFloatOr(1, 0.0f));
         record.add(tag.getStringOr("id", ""));
@@ -2099,6 +2171,7 @@ class WorldgenCaptures {
                 data.put(field, value.copy());
             }
         }
+
         record.add(net.minecraft.nbt.NbtOps.INSTANCE.convertTo(JsonOps.INSTANCE, data));
         return record;
     }
@@ -2168,6 +2241,7 @@ class WorldgenCaptures {
             var block = BuiltInRegistries.BLOCK.getValue(Identifier.parse(layer.get(0).getAsString()));
             result.add(Map.entry(block.defaultBlockState(), layer.get(1).getAsInt()));
         }
+
         return result;
     }
 
@@ -2177,6 +2251,7 @@ class WorldgenCaptures {
                 return layer.getKey();
             }
         }
+
         return net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
     }
 
@@ -2202,12 +2277,14 @@ class WorldgenCaptures {
             if (state.isAir()) {
                 continue;
             }
+
             for (int z = 0; z < 16; z++) {
                 for (int x = 0; x < 16; x++) {
                     chunk.setBlockState(block.set(position.getMinBlockX() + x, y, position.getMinBlockZ() + z), state);
                 }
             }
         }
+
         if (entry.has("edits")) {
             var ops = RegistryOps.create(JsonOps.INSTANCE, server.registryAccess());
             for (var element : entry.getAsJsonArray("edits")) {
@@ -2226,6 +2303,7 @@ class WorldgenCaptures {
                 }
             }
         }
+
         chunk.fillBiomesFromNoise((x, y, z) -> biome);
         chunk.setPersistedStatus(ChunkStatus.TERRAIN);
         Heightmap.primeHeightmaps(chunk, EnumSet.allOf(Heightmap.Types.class));
@@ -2297,6 +2375,7 @@ class WorldgenCaptures {
                 baseline.put(position(edit), BlockState.CODEC.parse(ops, edit.get(3)).getOrThrow());
             }
         }
+
         var result = new JsonArray();
         var block = new BlockPos.MutableBlockPos();
         int minY = region.getMinY();
@@ -2309,6 +2388,7 @@ class WorldgenCaptures {
                     if (state == initial) {
                         continue;
                     }
+
                     var change = new JsonArray();
                     change.add(x);
                     change.add(y);
@@ -2318,6 +2398,7 @@ class WorldgenCaptures {
                 }
             }
         }
+
         return result;
     }
 }

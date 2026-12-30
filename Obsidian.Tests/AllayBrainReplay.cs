@@ -129,6 +129,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
             {
                 output.WriteLine($"{name}: {difference}");
             }
+
             failed.Add($"{name} ({differences.Count}, first {differences[0]})");
         }
 
@@ -191,6 +192,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                 activityOrder[priority.ToString()] = new JsonArray([.. activities
                     .Select(activity => (JsonNode)JsonValue.Create(activity.Name)!)]);
             }
+
             CompareNode(input.GetProperty("activityOrder"), activityOrder, "activityOrder", differences);
             Compare(input.GetProperty("spawnDraws"), Draws(this.levelRandom), "spawnDraws", differences);
 
@@ -267,6 +269,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                 actual["allayBirths"] = childBirths;
                 actual["allayChildren"] = this.ObserveChildren();
             }
+
             if (this.jukebox is DataBlockEntity box)
             {
                 var songTick = AbstractLevel.SongTicks(box);
@@ -281,6 +284,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                     ["songTick"] = songTick ?? 0,
                 };
             }
+
             if (reload is not null)
                 actual["reload"] = reload;
             CompareNode(JsonSerializer.SerializeToElement(expected), actual, $"tick {tick}", differences);
@@ -360,6 +364,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                         ["result"] = consumed ? "Success" : "Pass",
                         ["consumesAction"] = consumed,
                     });
+
                     break;
 
                 case "allay_drop":
@@ -486,6 +491,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                 Item = ReadStack(action.GetProperty("stack"))!,
                 PickupDelay = action.GetProperty("pickupDelay").GetInt32(),
             };
+
             Assert.True(this.world.TrySpawnEntity(item));
             this.Register(item, id);
             this.RegisterBirth(item, rng, births, "drop");
@@ -709,6 +715,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                             ["item"] = id,
                             ["count"] = take.PickupItemCount,
                         });
+
                         broadcast.Add($"takeItem:{id}");
                         break;
 
@@ -727,6 +734,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                             ["a"] = (int)blockEvent.ActionId,
                             ["b"] = (int)blockEvent.ActionParam,
                         });
+
                         broadcast.Add($"blockEvent:{block}");
                         break;
 
@@ -738,6 +746,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                             ["data"] = levelEvent.Data,
                             ["position"] = Vector(levelEvent.Position),
                         });
+
                         broadcast.Add($"levelEvent:{levelEvent.Type}");
                         break;
 
@@ -751,6 +760,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                             ["offset"] = Vector(particle.Offset),
                             ["count"] = particle.ParticleCount,
                         });
+
                         broadcast.Add($"particle:{type}");
                         break;
                 }
@@ -809,6 +819,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
             ["selector"] = selector,
             ["event_delay"] = listener.RemainingTicks,
         };
+
         if (listener.InFlight is AllayNoteListener.Note current)
             state["event"] = ObserveNote(current);
         return state;
@@ -822,6 +833,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
             ["distance"] = note.Distance,
             ["pos"] = Vector(note.Origin),
         };
+
         if (note.Source is Guid source)
             row["source"] = UuidArray(source);
         if (note.ProjectileOwner is Guid owner)
@@ -865,6 +877,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
             },
             _ => throw new InvalidDataException($"Unknown stack component {property.Name}"),
         });
+
         return new ItemStack(item, count, patch);
     }
 
@@ -878,6 +891,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
             ["id"] = stack.Holder.UnlocalizedName,
             ["count"] = stack.Count,
         };
+
         if (stack.CustomName is ChatMessage name)
             row["components"] = new JsonObject { ["minecraft:custom_name"] = name.Text };
         return row;
@@ -902,6 +916,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                 NearestWantedItemSensor => "minecraft:nearest_items",
                 _ => throw new InvalidDataException($"Unknown allay sensor {sensor.GetType().Name}"),
             };
+
             sensors[name] = sensor.TicksUntilScan;
         }
 
@@ -957,6 +972,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
             ["block"] = Vector(position.Floor()),
             ["position"] = Vector(position),
         };
+
         if (target is PositionTarget.Entity entity)
         {
             row["entity"] = Id(entity.Target, ids);
@@ -983,6 +999,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
             gate.Random = gateRandom;
             randoms.Add(gateRandom);
         }
+
         return randoms;
     }
 
@@ -1247,6 +1264,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
                 if (!expected.TryGetProperty(property.Name, out _))
                     differences.Add($"{field}.{property.Name}: the capture doesn't record it");
             }
+
             return;
         }
 
@@ -1324,6 +1342,7 @@ public sealed class AllayBrainReplay(ITestOutputHelper output)
 
                 CompareNbt(expectedCompound[key], actualCompound[key], $"{field}.{key}", differences);
             }
+
             return;
         }
 

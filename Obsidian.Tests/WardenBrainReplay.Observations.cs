@@ -257,6 +257,7 @@ public sealed partial class WardenBrainReplay
                 Mob mob => mob.HurtCooldown,
                 _ => null
             };
+
             row["blocking"] = living is Obsidian.Entities.Player { IsShieldRaised: true };
 
             var darkness = living.ActivePotionEffects.TryGetValue(DarknessId, out var dark) ? dark : null;
@@ -285,6 +286,7 @@ public sealed partial class WardenBrainReplay
                 {
                     this.ObservePacket(part, recipient);
                 }
+
                 return;
             }
 
@@ -321,6 +323,7 @@ public sealed partial class WardenBrainReplay
                 if (this.IsPresent(player) && this.heldMetadata.TryGetValue(player.EntityId, out var row))
                     this.emissions.Add(row);
             }
+
             this.heldMetadata.Clear();
         }
 
@@ -365,6 +368,7 @@ public sealed partial class WardenBrainReplay
                     {
                         row["entity"] = sound.EntityId;
                     }
+
                     return row;
                 }
                 case SoundPacket sound:
@@ -433,6 +437,7 @@ public sealed partial class WardenBrainReplay
             {
                 row[field] = value;
             }
+
             return row;
         }
 
@@ -472,6 +477,7 @@ public sealed partial class WardenBrainReplay
             {
                 others[player.EntityId.ToString()] = this.StreamOf(player);
             }
+
             return others;
         }
 
@@ -486,6 +492,7 @@ public sealed partial class WardenBrainReplay
             {
                 others[recipient] = this.Compared(stream!.AsArray(), this.vanillaMetadata, int.Parse(recipient));
             }
+
             return others;
         }
 
@@ -777,6 +784,7 @@ public sealed partial class WardenBrainReplay
             ["overrideLimiter"] = particles.OverrideLimiter,
             ["alwaysShow"] = particles.AlwaysShow
         };
+
         if (particles.Data is VibrationParticle vibration)
         {
             row["arrivalTicks"] = vibration.ArrivalTicks;

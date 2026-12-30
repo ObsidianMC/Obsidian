@@ -270,6 +270,7 @@ public sealed partial class VillagerPoiReplay
                     ["pos"] = Point((VectorD)position),
                     ["block"] = BlockName(block)
                 };
+
                 if (block.GetProperties().Any(property => property.Key == "occupied"))
                     row["bedOccupied"] = block.GetProperty("occupied") == "true";
 
@@ -295,6 +296,7 @@ public sealed partial class VillagerPoiReplay
                 ["dimension"] = identifier,
                 ["pos"] = Point((VectorD)position)
             };
+
             AddRecord(row, level.Pois.Find(position));
             return row;
         }

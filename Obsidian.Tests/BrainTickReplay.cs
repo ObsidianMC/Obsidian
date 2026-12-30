@@ -93,6 +93,7 @@ public sealed class BrainTickReplay(ITestOutputHelper output)
             {
                 output.WriteLine(difference);
             }
+
             differing.Add($"{name} ({differences.Count}, first {differences[0]})");
         }
 
@@ -408,6 +409,7 @@ public sealed class BrainTickReplay(ITestOutputHelper output)
         {
             differences.Add($"{field}.{key}: only vanilla has it");
         }
+
         foreach (var key in actualKeys.Except(expectedKeys))
         {
             differences.Add($"{field}.{key}: only Obsidian has it");
@@ -471,6 +473,7 @@ public sealed class BrainTickReplay(ITestOutputHelper output)
                 if (!expected.TryGetProperty(property.Name, out _))
                     differences.Add($"{field}.{property.Name}: only Obsidian has it");
             }
+
             return;
         }
 
@@ -487,6 +490,7 @@ public sealed class BrainTickReplay(ITestOutputHelper output)
             {
                 Compare(expected[index], actual[index], $"{field}[{index}]", differences);
             }
+
             return;
         }
 

@@ -108,6 +108,7 @@ public sealed partial class PiglinBrainReplay
             ["motion"] = Vector(entity.Motion),
             ["effects"] = Effects(entity)
         };
+
         if (entity is not Mob mob)
             return row;
 
@@ -193,6 +194,7 @@ public sealed partial class PiglinBrainReplay
                 ["dropChance"] = mob.GetEquipmentDropChance(slot)
             };
         }
+
         return equipment;
     }
 
@@ -239,6 +241,7 @@ public sealed partial class PiglinBrainReplay
             ["draws"] = Draws(gate.Random),
             ["next"] = gate.Random.Peek(),
         };
+
         if (gate.Label is null)
             return row;
 
@@ -629,6 +632,7 @@ public sealed partial class PiglinBrainReplay
                 if (Stack(item) is JsonObject stack)
                     equipment[name] = new JsonObject { ["stack"] = WithoutArmorMarker(stack) };
             }
+
             return equipment;
         }
 

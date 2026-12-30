@@ -65,6 +65,7 @@ public sealed partial class BreezeBrainReplay
                             this.world.BlockUpdates.SetBlock(cell, block, QuietChange);
                         }
                     }
+
                     return null;
                 case "set_block":
                     this.world.BlockUpdates.SetBlock(
@@ -114,6 +115,7 @@ public sealed partial class BreezeBrainReplay
                 Owner = this.PlayerOf(action),
                 Position = ReadVector(action.GetProperty("position"))
             };
+
             var motion = ReadVector(action.GetProperty("motion"));
             arrow.Shoot(arrow.ReleaseRandom, motion, (float)motion.Magnitude, uncertainty: 0);
             Assert.True(this.world.TrySpawnEntity(arrow));

@@ -49,6 +49,7 @@ public final class SavedHeightmapFixtures {
             if (terrain.getPersistedStatus() != ChunkStatus.TERRAIN) {
                 throw new IllegalStateException("Capture target was already decorated");
             }
+
             entry.addProperty("minY", terrain.getMinY());
             entry.addProperty("height", terrain.getHeight());
             entry.addProperty("terrain", blocks(terrain));
@@ -63,8 +64,10 @@ public final class SavedHeightmapFixtures {
                 for (long word : tag.getLongArray(type.getSerializationKey()).orElseThrow()) {
                     words.add(word);
                 }
+
                 maps.add(type.getSerializationKey(), words);
             }
+
             entry.add("heightmaps", maps);
         }
     }
@@ -83,6 +86,7 @@ public final class SavedHeightmapFixtures {
                 }
             }
         }
+
         return Base64.getEncoder().encodeToString(bytes.toByteArray());
     }
 

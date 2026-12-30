@@ -309,6 +309,7 @@ public sealed partial class WardenBrainReplay
             {
                 expected.Remove(compared);
             }
+
             return new JsonObject
             {
                 ["kind"] = "reload",

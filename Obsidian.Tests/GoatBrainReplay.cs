@@ -110,6 +110,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
             {
                 output.WriteLine($"{name}: {difference}");
             }
+
             differing.Add($"{name} ({differences.Count}, first {differences[0]})");
         }
 
@@ -168,6 +169,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 SeedGates(actor, spec.GetProperty("gateSeed").GetInt64());
                 this.actors.Add((actor, actorRandom));
             }
+
             Compare(input.GetProperty("spawnDraws"), Draws(this.levelRandom), "spawnDraws", differences);
 
             this.entityCounter++;
@@ -205,6 +207,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 else
                     await this.ActAsync(action);
             }
+
             var actionDraws = this.random.Draws.Count;
 
             var heardFrom = new Dictionary<int, Hearing>();
@@ -295,6 +298,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                     {
                         await this.goat.DamageCombatAsync(this.goat, amount, CombatDamageKind.Generic);
                     }
+
                     break;
                 case "place":
                     this.player.Position = ReadVector(action.GetProperty("position"));
@@ -310,6 +314,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                         animal.LoveTicks = 600;
                         animal.SendEntityEvent(18);
                     }
+
                     break;
                 default:
                     throw new InvalidDataException($"Unknown captured tick action {kind}");
@@ -324,6 +329,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 "ram_cooldown_ticks" => VanillaMemories.RamCooldownTicks,
                 var other => throw new InvalidDataException($"Unknown goat cooldown {other}")
             };
+
             var value = action.GetProperty("value");
             if (value.ValueKind == JsonValueKind.Null)
                 this.goat.MemoryStore.Erase(key);
@@ -364,6 +370,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
             {
                 CompareNbt(nativeState[name], tag[name], $"tick {tick}.{key}State.{name}", differences);
             }
+
             expected.Remove(key);
             expected.Remove(key + "State");
         }
@@ -399,6 +406,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 actual["hornDrops"] = horns;
                 actual["broadcastOrder"] = BroadcastOrder(this.Client, heardFrom, listener);
             }
+
             actual["events"] = new JsonArray([.. this.Client.SentPackets.OfType<EntityEventPacket>()
                 .Select(packet => (JsonNode)new JsonArray(this.PacketEntityId(packet.EntityId), (int)packet.Event))]);
             actual["playerPosition"] = Vector(this.player.Position);
@@ -412,6 +420,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 if (entity.EntityId == actualId)
                     return capturedId;
             }
+
             return actualId;
         }
 
@@ -427,6 +436,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 ["pose"] = PoseName(actor.Pose),
                 ["nextRandom"] = actorRandom.Peek(),
             };
+
             if (this.detailed)
             {
                 row["health"] = actor.Health;
@@ -437,6 +447,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                     row["brain"] = ObserveBrain(other.Brain!, this.vanillaIds);
                 }
             }
+
             return row;
         }
 
@@ -501,11 +512,13 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
             ["height"] = goat.Dimension.Height,
             ["discardFriction"] = goat.DiscardJumpFriction
         };
+
         if (detailed)
         {
             row["attackDamage"] = goat.GetAttributeValueDouble("minecraft:generic.attack_damage");
             row["inLove"] = goat.LoveTicks;
         }
+
         return row;
     }
 
@@ -521,6 +534,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
             "cow" => EntityType.Cow,
             var other => throw new InvalidDataException($"Unknown captured mob {other}")
         };
+
         var mob = Assert.IsAssignableFrom<Mob>(EntitySpawner.CreateMob(world, type));
         mob.EntityId = id;
         ((MobRandom)mob.Random).UseSource(random);
@@ -557,6 +571,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
             gate.Random = gateRandom;
             randoms.Add(gateRandom);
         }
+
         return randoms;
     }
 
@@ -806,6 +821,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
             else if (HeardSound(packet, heardFrom, listener) is JsonObject sound)
                 order.Add($"sound:{sound["id"]}");
         }
+
         return order;
     }
 
@@ -883,6 +899,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 if (!expected.TryGetProperty(property.Name, out _))
                     differences.Add($"{field}.{property.Name}: the capture doesn't record it");
             }
+
             return;
         }
 
@@ -949,6 +966,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
 
                 CompareNbt(expectedCompound[key], actualCompound[key], $"{field}.{key}", differences);
             }
+
             return;
         }
 
@@ -998,8 +1016,10 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 {
                     orderIndex++;
                 }
+
                 Assert.Equal($"sound:{id}", order[orderIndex]!.GetValue<string>());
             }
+
             var movementStep = sound["volume"]!.GetValue<float>() == 0.15f
                 && (id.EndsWith(".step", StringComparison.Ordinal) || id.EndsWith(".step_sand", StringComparison.Ordinal));
             if (movementStep)
@@ -1013,6 +1033,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 orderIndex++;
             }
         }
+
         return stepDraws;
     }
 

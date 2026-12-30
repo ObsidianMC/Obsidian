@@ -79,6 +79,7 @@ public sealed partial class BreezeBrainReplay
             {
                 Compare(expected[index], actual[index], $"{field}[{index}]", differences);
             }
+
             return;
         }
 
@@ -155,6 +156,7 @@ public sealed partial class BreezeBrainReplay
 
                 CompareNbt(expectedCompound[key], actualCompound[key], $"{field}.{key}", differences);
             }
+
             return;
         }
 

@@ -236,6 +236,7 @@ public sealed partial class PiglinBrainReplay
                 ["piglin"] = piglin.EntityId,
                 ["gameTime"] = gameTime,
             };
+
             this.danceRandoms.Add((row, random));
             this.danceRolls.Add(row);
             return random;
@@ -433,6 +434,7 @@ public sealed partial class PiglinBrainReplay
                         ["index"] = DancingIndex,
                         ["value"] = dancing,
                     };
+
                     break;
                 default:
                     return;
@@ -468,12 +470,14 @@ public sealed partial class PiglinBrainReplay
                 ["id"] = mob.EntityId,
                 ["vehicle"] = mob.Vehicle?.EntityId,
             };
+
             MemoryKey[] keys = mob switch
             {
                 Piglin => PiglinHuntMemories,
                 Hoglin => HoglinHuntMemories,
                 _ => [],
             };
+
             foreach (var key in keys)
                 row[key.Identifier] = Memory(mob.MemoryStore, key);
 
@@ -492,6 +496,7 @@ public sealed partial class PiglinBrainReplay
                 ["passengers"] = new JsonArray([.. mob.Passengers.Select(rider => (JsonNode)rider.EntityId)]),
                 ["boardingCooldown"] = HuntSeams.BoardingCooldown(mob),
             };
+
             if (mob is Piglin piglin)
             {
                 row["dancing"] = piglin.Dancing;

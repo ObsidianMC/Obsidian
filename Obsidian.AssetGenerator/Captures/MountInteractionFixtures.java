@@ -80,6 +80,7 @@ public final class MountInteractionFixtures {
                 if (System.nanoTime() > deadline) {
                     throw new IllegalStateException("Capture chunk did not start ticking");
                 }
+
                 Thread.sleep(50);
             }
 
@@ -124,6 +125,7 @@ public final class MountInteractionFixtures {
                     observed.addProperty("selfSwing",
                         packets.stream().anyMatch(ClientboundSwingAnimationPacket.class::isInstance));
                 }
+
                 input.add("observed", observed);
                 System.out.println("Captured " + name + ": " + observed);
             }
@@ -145,6 +147,7 @@ public final class MountInteractionFixtures {
                 packets.add(packet);
             }
         };
+
         user.connection = listener;
         user.setGameMode(GameType.SURVIVAL);
         field(ServerGamePacketListenerImpl.class, "clientLoadedTimeoutTimer").setInt(listener, 0);
@@ -177,15 +180,19 @@ public final class MountInteractionFixtures {
         if (flag(input, "sitting")) {
             target.setPose(Pose.SITTING);
         }
+
         if (flag(input, "baby")) {
             ((AgeableMob) target).setBaby(true);
         }
+
         if (target instanceof Wolf wolf) {
             wolf.tame(flag(input, "owner") ? user : observer);
         }
+
         if (target instanceof AbstractNautilus nautilus && kind.equals("equip_click")) {
             nautilus.tame(user);
         }
+
         if (flag(input, "water")) {
             pool(level, true);
             var waterTicks = input.has("waterTicks") ? input.get("waterTicks").getAsInt() : 2;
@@ -193,6 +200,7 @@ public final class MountInteractionFixtures {
                 target.baseTick();
             }
         }
+
         field(Entity.class, "firstTick").setBoolean(target, false);
         if (!level.addFreshEntity(target)) {
             throw new IllegalStateException("Cannot add " + typeName);
@@ -235,6 +243,7 @@ public final class MountInteractionFixtures {
             if (!(target instanceof Wolf || target instanceof HappyGhast || target instanceof Llama)) {
                 target.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
             }
+
             if (flag(input, "bodyArmor")) {
                 target.setItemSlot(EquipmentSlot.BODY, new ItemStack(Items.IRON_NAUTILUS_ARMOR));
             } else if (target instanceof Wolf) {
@@ -246,6 +255,7 @@ public final class MountInteractionFixtures {
                 var carpet = BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace("white_carpet"));
                 target.setItemSlot(EquipmentSlot.BODY, new ItemStack(carpet));
             }
+
             packets.clear();
             events.asList().clear();
             // Setup saddling does not count toward the observed draw.
@@ -271,6 +281,7 @@ public final class MountInteractionFixtures {
                         user.setPos(TARGET.add(-7, 0, 0));
                     }
                 }
+
                 click(user, target, 1, flag(input, "secondaryAction"));
             }
             default -> throw new IllegalArgumentException(kind);
@@ -285,6 +296,7 @@ public final class MountInteractionFixtures {
             result.addProperty("hand", item(user.getMainHandItem()));
             result.addProperty("rider", user.getVehicle() == target);
         }
+
         if (kind.equals("shear")) {
             result.addProperty("body", item(target.getItemBySlot(EquipmentSlot.BODY)));
             result.addProperty("toolDamage", user.getMainHandItem().getDamageValue());
@@ -296,6 +308,7 @@ public final class MountInteractionFixtures {
                 result.addProperty("leashed", ((Leashable) target).isLeashed()
                     || leadFollower instanceof Leashable follower && follower.isLeashed());
             }
+
             if (clickCriterion != null) {
                 result.addProperty("interacted",
                     user.getAdvancements().getOrStartProgress(clickCriterion).isDone());
@@ -305,9 +318,11 @@ public final class MountInteractionFixtures {
                     user.getAdvancements().getOrStartProgress(wolfCriterion).isDone());
             }
         }
+
         if (leadFollower != null) {
             leadFollower.discard();
         }
+
         return result;
     }
 
@@ -315,6 +330,7 @@ public final class MountInteractionFixtures {
         if (!input.has("leash")) {
             return null;
         }
+
         if (input.get("leash").getAsString().equals("incoming")) {
             ((Leashable) target).setLeashedTo(observer, true);
             return null;
@@ -364,6 +380,7 @@ public final class MountInteractionFixtures {
             result.add(stack);
             drop.discard();
         }
+
         return result;
     }
 
@@ -393,6 +410,7 @@ public final class MountInteractionFixtures {
             if (!navigation.isInProgress()) {
                 throw new IllegalStateException("The mounted goal did not start navigation");
             }
+
             var result = new JsonObject();
             result.addProperty("navigationSpeed", field(PathNavigation.class, "speedModifier").getDouble(navigation));
             return result;
@@ -428,6 +446,7 @@ public final class MountInteractionFixtures {
         } else {
             user.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_HELMET));
         }
+
         random.setSeed(input.get("resetSeed").getAsLong());
         packets.clear();
 
@@ -470,6 +489,7 @@ public final class MountInteractionFixtures {
                 result.add(observed);
             }
         }
+
         return result;
     }
 

@@ -100,6 +100,7 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
             (EntityType.Witch, "minecraft:drinking"),
             (EntityType.Strider, "minecraft:suffocating")
         };
+
         Assert.All(cases, entry =>
         {
             var (type, modifierId) = entry;
@@ -285,6 +286,7 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
         {
             SetAttribute(cow, Resistance, resistance);
         }
+
         Assert.IsType<MobRandom>(cow.Random).SetSeed(scenario.GetProperty("seed").GetInt64());
         Assert.True(world.TryAddEntity(cow));
         try
@@ -301,6 +303,7 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
             {
                 await zombie.PerformMeleeAttackAsync(cow);
             }
+
             Assert.True(cow.Health < health);
             return cow.Motion;
         }
@@ -334,6 +337,7 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
         {
             cow.ActionGoals.Remove(entry.Id);
         }
+
         ConfigureWalkingSpeed(cow, scenario);
 
         Assert.True(world.TryAddEntity(cow));
@@ -417,6 +421,7 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
             "ravager" => EntityType.Ravager,
             _ => throw new InvalidDataException($"Unknown species {species}")
         };
+
         var mob = CreateMob<Mob>(world, type, Origin);
         DisableGoals(mob);
         ConfigureWalkingSpeed(mob, scenario);
@@ -451,6 +456,7 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
                     {
                         await (ValueTask)tick.Invoke(witch, null)!;
                     }
+
                     Check("lastDrinkingTick", "minecraft:drinking");
                     await (ValueTask)tick.Invoke(witch, null)!;
                     Check("finished", "minecraft:drinking");
@@ -471,6 +477,7 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
                     {
                         chunk.SetBlock(8, 63, 8, BlocksRegistry.Air);
                     }
+
                     break;
                 case Ravager ravager:
                     await ReplayRavagerSpeedAsync(world, ravager, scenario, observed, differences);
@@ -596,6 +603,7 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
                 AttributeOperation.MulTotal => "add_multiplied_total",
                 _ => throw new InvalidDataException($"Unknown attribute operation {modifier.Operation}")
             };
+
             var expectedOperation = expected.GetProperty("operation").GetString();
             if (operation != expectedOperation)
             {
@@ -621,6 +629,7 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
         {
             mob.ActionGoals.Remove(entry.Id);
         }
+
         foreach (var entry in mob.TargetGoals.Entries)
         {
             mob.TargetGoals.Remove(entry.Id);
@@ -647,11 +656,13 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
             Assert.True(mob.SetAttributeModifier(MovementSpeed, "capture:base_multiplier",
                 multiplier.GetDouble(), AttributeOperation.MulBase));
         }
+
         if (scenario.TryGetProperty("speedAmplifier", out var speed))
         {
             mob.AddPotionEffect((int)PotionEffect.Speed - 1, scenario.GetProperty("duration").GetInt32(),
                 speed.GetInt32());
         }
+
         if (scenario.TryGetProperty("slownessAmplifier", out var slowness))
         {
             mob.AddPotionEffect((int)PotionEffect.Slowness - 1, scenario.GetProperty("duration").GetInt32(),
@@ -688,10 +699,12 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
                 Operation = AttributeOperation.Add,
                 Slot = AttributeSlot.Feet
             };
+
             var boots = new ItemStack(ItemsRegistry.IronBoots, 1, ComponentBuilder.AttributeModifiers with
             {
                 Value = [modifier]
             });
+
             cow.SetEquipment(EquipmentSlot.Boots, boots);
         }
 
@@ -716,6 +729,7 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
                 "happy_ghast" => CreateMob<Mob>(world, EntityType.HappyGhast, position),
                 _ => throw new InvalidDataException($"Unknown fluid traveler {type}")
             };
+
             SetAttribute(mob, Gravity, Number(scenario, "gravity"));
             mob.Motion = new VectorD(OptionalNumber(scenario, "motionX", 0), Number(scenario, "motionY"), 0);
             mob.NoGravity = Flag(scenario, "noGravity");

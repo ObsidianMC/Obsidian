@@ -358,6 +358,7 @@ public sealed partial class PiglinBrainReplay
                 "offhand" => 45,
                 var name => throw new InvalidDataException($"Unknown player equipment slot '{name}'"),
             };
+
             var item = ReadStack(action);
 
             // Vanilla applies what a player wears in the player's own tick, which the capture never runs, so its armor
@@ -543,6 +544,7 @@ public sealed partial class PiglinBrainReplay
                 },
                 _ => gates.Count,
             };
+
             var random = new TickRandom(seed + offset);
             behavior.Random = random;
             // The capture records only random draws and the cursor for species outside these three profiles.

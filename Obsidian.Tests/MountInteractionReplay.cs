@@ -162,6 +162,7 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
             "armor_stand" => new ArmorStand { Level = world },
             _ => throw new InvalidDataException("Unknown fixture entity")
         };
+
         entity.EntityId = Server.GetNextEntityId();
         entity.Position = target;
         entity.Silent = Flag(input, "silent");
@@ -302,6 +303,7 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
             EntityId = Server.GetNextEntityId(),
             Position = target + new VectorD(LeashDistance(input), 0, 0)
         };
+
         Assert.True(world.TryAddEntity(cow));
         cow.LeashTo(mount);
         return cow;
@@ -373,6 +375,7 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
             EntityId = Server.GetNextEntityId(),
             Position = target + new VectorD(4, 0, 0)
         };
+
         try
         {
             rider.InitializeAi(finalizeSpawn: false);

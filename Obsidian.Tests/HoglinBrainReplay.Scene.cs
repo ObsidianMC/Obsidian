@@ -83,6 +83,7 @@ public sealed partial class HoglinBrainReplay
                 "zombie" => EntityType.Zombie,
                 var unknown => throw new InvalidDataException($"The replay has no mob {unknown}")
             };
+
             var mob = Assert.IsAssignableFrom<Mob>(EntitySpawner.CreateMob(this.world, type));
             mob.EntityId = id;
             Assert.IsType<MobRandom>(mob.Random).UseSource(random);
@@ -375,6 +376,7 @@ public sealed partial class HoglinBrainReplay
                     ["state"] = BlockStateText(block)
                 });
             }
+
             return row;
         }
     }

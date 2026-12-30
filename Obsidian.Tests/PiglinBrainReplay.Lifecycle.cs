@@ -103,6 +103,7 @@ public sealed partial class PiglinBrainReplay
                 ["loadDraws"] = new JsonArray([.. old.Random.Draws.Skip(firstDraw)
                     .Select(draw => (JsonNode)new JsonArray(draw.Bits, draw.Value))]),
             };
+
             this.AddReloadWeapon(row["piglinReload"]!.AsObject(), weaponBefore, fresh);
             this.AddReloadItems(row["piglinReload"]!.AsObject(), saved, fresh);
         }

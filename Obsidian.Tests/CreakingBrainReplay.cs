@@ -218,6 +218,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
             {
                 output.WriteLine(difference);
             }
+
             differing.Add($"{name} ({differences.Count}, first {differences[0]})");
         }
 
@@ -584,6 +585,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
             else if (HeardSound(packet, heardFrom, listener) is JsonObject sound)
                 order.Add($"sound:{sound["id"]}");
         }
+
         return order;
     }
 
@@ -598,6 +600,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
             Random = new MobRandom(random),
             EntityId = id
         };
+
         TakeUuidAndYawDraws(random);
         creaking.Position = ReadVector(input.GetProperty("position"));
         creaking.Yaw = 0;
@@ -624,6 +627,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
             gate.Random = gateRandom;
             randoms.Add(gateRandom);
         }
+
         return randoms;
     }
 
@@ -635,6 +639,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
         {
             random.Next(32);
         }
+
         random.Next(24);
     }
 
@@ -931,6 +936,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
                 if (!expected.TryGetProperty(property.Name, out _))
                     differences.Add($"{field}.{property.Name}: the capture doesn't record it");
             }
+
             return;
         }
 
@@ -1051,6 +1057,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
         {
             draws.RemoveAt(steps[index]);
         }
+
         return steps;
     }
 

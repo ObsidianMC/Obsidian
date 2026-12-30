@@ -93,6 +93,7 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
             {
                 output.WriteLine(difference);
             }
+
             differing.Add($"{name} ({differences.Count}, first {differences[0]})");
         }
 
@@ -114,6 +115,7 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
         {
             context.World.LevelData.Difficulty = Enum.Parse<Difficulty>(difficulty.GetString()!, ignoreCase: true);
         }
+
         var differences = new List<string>();
 
         // Construction: vanilla's constructor draws the UUID and the starting yaw from the mob's random, then builds
@@ -141,6 +143,7 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
         {
             JoinTeam(context, tadpole, player, team);
         }
+
         var soundRandom = new TickRandom(root.GetProperty("soundSeed").GetInt64());
         context.World.SoundSeedRandom = soundRandom;
 
@@ -196,6 +199,7 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
         {
             random.Next(32);
         }
+
         random.Next(24);
     }
 
@@ -456,6 +460,7 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
             else if (packet is Obsidian.Net.Packets.Play.Clientbound.SoundPacket position)
                 sounds.Add(Sound(position.SoundLocation, position.Volume, position.Pitch, position.Seed));
         }
+
         return sounds;
     }
 
@@ -541,6 +546,7 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
 
                 CompareNbt(expectedCompound[key], actualCompound[key], $"{field}.{key}", differences);
             }
+
             return;
         }
 
@@ -580,6 +586,7 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
 
                 Compare(property.Value, value, $"{field}.{property.Name}", differences);
             }
+
             return;
         }
 
@@ -625,6 +632,7 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
             if (field is not null)
                 return field;
         }
+
         throw new MissingFieldException(type.FullName, name);
     }
 

@@ -112,6 +112,7 @@ public sealed partial class PiglinBrainReplay
                         ["actor"] = body.EntityId,
                         ["consumed"] = consumed,
                     });
+
                     break;
                 default:
                     await this.ApplyItemActionAsync(tick, kind, action, results);

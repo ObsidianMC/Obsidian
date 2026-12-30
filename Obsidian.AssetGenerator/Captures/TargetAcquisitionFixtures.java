@@ -61,6 +61,7 @@ public final class TargetAcquisitionFixtures {
                         level.getChunk(x, z);
                     }
                 }
+
                 capture(root, level);
             }).join();
             root.addProperty("version", server.getServerVersion());
@@ -86,10 +87,12 @@ public final class TargetAcquisitionFixtures {
             prepare(level, center);
             captureHurtBy(level, center, element.getAsJsonObject());
         }
+
         for (var element : root.getAsJsonArray("hiveHarvest")) {
             prepare(level, center);
             captureHive(level, center, element.getAsJsonObject());
         }
+
         for (var element : root.getAsJsonArray("phantom")) {
             prepare(level, center);
             capturePhantom(level, center, element.getAsJsonObject());
@@ -111,6 +114,7 @@ public final class TargetAcquisitionFixtures {
             if (bool(ally, "hasTarget")) {
                 spawned.setTarget(prior);
             }
+
             allies.add(spawned);
         }
 
@@ -133,10 +137,13 @@ public final class TargetAcquisitionFixtures {
                 if (allyGoal.canUse()) {
                     allyGoal.start();
                 }
+
                 before.add(label(ally.getTarget(), attacker, prior, null));
             }
+
             observed.add("alliesBeforeStart", before);
         }
+
         var goal = hurtByGoal(mob);
         boolean canUse = goal.canUse();
         if (canUse) {
@@ -149,6 +156,7 @@ public final class TargetAcquisitionFixtures {
         for (var ally : allies) {
             targets.add(label(ally.getTarget(), attacker, prior, null));
         }
+
         observed.add("allies", targets);
         if (bool(input, "probeBeeAlerts")) {
             var states = new JsonArray();
@@ -159,8 +167,10 @@ public final class TargetAcquisitionFixtures {
                 row.addProperty("angry", ((Bee)ally).isAngry());
                 states.add(row);
             }
+
             observed.add("allyStates", states);
         }
+
         input.add("observed", observed);
 
         discardAll(level, center);
@@ -177,6 +187,7 @@ public final class TargetAcquisitionFixtures {
                     return hurtBy;
                 }
             }
+
             throw new IllegalStateException(mob.getType() + " has no HurtByTargetGoal");
         } catch (ReflectiveOperationException error) {
             throw new RuntimeException(error);
@@ -207,8 +218,10 @@ public final class TargetAcquisitionFixtures {
                 spawned.setTarget(prior);
                 spawned.updatePersistentAnger(level, false);
             }
+
             bees.add(spawned);
         }
+
         var player = player(level, center, offset(input.getAsJsonArray("player")));
         var shears = new ItemStack(Items.SHEARS);
         player.setItemInHand(InteractionHand.MAIN_HAND, shears);
@@ -242,6 +255,7 @@ public final class TargetAcquisitionFixtures {
             row.addProperty("angry", bee.isAngry());
             states.add(row);
         }
+
         return states;
     }
 
@@ -253,6 +267,7 @@ public final class TargetAcquisitionFixtures {
         if (bool(input, "helmet")) {
             player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
         }
+
         var spawn = offset(input.getAsJsonArray("spawn"));
         var position = center.offset(spawn[0], spawn[1], spawn[2]);
         var phantom = EntityTypes.PHANTOM.create(level, EntitySpawnReason.NATURAL);
@@ -271,6 +286,7 @@ public final class TargetAcquisitionFixtures {
                 selectedAt = update;
             }
         }
+
         observed.addProperty("selectedAtUpdate", selectedAt);
         observed.add("selected", label(phantom.getTarget(), null, null, player));
         input.add("observed", observed);
@@ -287,6 +303,7 @@ public final class TargetAcquisitionFixtures {
             for (WrappedGoal wrapped : selector.getAvailableGoals()) {
                 return wrapped.getGoal();
             }
+
             throw new IllegalStateException("The phantom has no target goal");
         } catch (ReflectiveOperationException error) {
             throw new RuntimeException(error);
@@ -299,15 +316,19 @@ public final class TargetAcquisitionFixtures {
         if (target == null) {
             return JsonNull.INSTANCE;
         }
+
         if (target == attacker) {
             return new com.google.gson.JsonPrimitive("attacker");
         }
+
         if (target == prior) {
             return new com.google.gson.JsonPrimitive("prior");
         }
+
         if (target == player) {
             return new com.google.gson.JsonPrimitive("player");
         }
+
         return new com.google.gson.JsonPrimitive("other");
     }
 
@@ -319,9 +340,11 @@ public final class TargetAcquisitionFixtures {
         if (entity instanceof Mob mob) {
             mob.setPersistenceRequired();
         }
+
         if (!level.addFreshEntity(entity)) {
             throw new IllegalStateException("Could not add " + type);
         }
+
         return entity;
     }
 
@@ -400,9 +423,11 @@ public final class TargetAcquisitionFixtures {
                 server = (MinecraftServer)field.get(hook);
             }
         }
+
         if (server == null) {
             throw new IllegalStateException("Dedicated server not found");
         }
+
         while (!server.isReady()) {
             Thread.sleep(50);
         }

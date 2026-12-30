@@ -72,6 +72,7 @@ public sealed partial class WardenBrainReplay
                 {
                     this.Compare(expectedArray[index], actualArray[index], tick, $"{path}[{index}]");
                 }
+
                 return;
             }
 
@@ -178,6 +179,7 @@ public sealed partial class WardenBrainReplay
             order.Add(emission["id"] is JsonNode id ? $"{kind}:{id}" : kind);
             byKind[kind]!.AsArray().Add(emission.DeepClone());
         }
+
         return byKind;
     }
 
@@ -202,6 +204,7 @@ public sealed partial class WardenBrainReplay
         {
             row[key] = tag.TryGetTag(key, out var value) ? TypedNbt(value) : null;
         }
+
         return row;
     }
 
@@ -215,6 +218,7 @@ public sealed partial class WardenBrainReplay
             {
                 row[key] = TypedNbt(value);
             }
+
             return row;
         }
 

@@ -46,11 +46,13 @@ public final class NavigationFixtures {
                 for (var entry : root.getAsJsonArray("cases")) {
                     capture(server.overworld(), entry.getAsJsonObject());
                 }
+
                 captureUpdates(server.overworld(), root);
                 captureStops(server.overworld(), root);
                 for (var entry : root.getAsJsonArray("navigation")) {
                     captureNavigation(server.overworld(), entry.getAsJsonObject());
                 }
+
                 captureStuck(server.overworld(), root.getAsJsonObject("stuck"));
                 for (var entry : root.getAsJsonArray("mounts")) {
                     captureMount(server.overworld(), entry.getAsJsonObject());
@@ -68,6 +70,7 @@ public final class NavigationFixtures {
             } finally {
                 Files.deleteIfExists(temporary);
             }
+
             System.out.flush();
             Runtime.getRuntime().halt(0);
         } catch (Throwable error) {
@@ -100,6 +103,7 @@ public final class NavigationFixtures {
             row.add(node.z);
             nodes.add(row);
         }
+
         input.add("nodes", nodes);
         input.addProperty("reached", path.canReach());
         input.addProperty("visited", path.debugData().closedSet().size() + (path.canReach() ? 1 : 0));
@@ -118,6 +122,7 @@ public final class NavigationFixtures {
                 level.getPathTypeCache().invalidate(pos);
             }
         }
+
         if (input.has("blocks")) {
             for (var entry : input.getAsJsonArray("blocks")) {
                 var block = entry.getAsJsonObject();
@@ -166,10 +171,12 @@ public final class NavigationFixtures {
             } catch (Exception error) {
                 throw new RuntimeException(error);
             }
+
             if (!mob.isInWater()) {
                 throw new IllegalStateException(input.get("name").getAsString() + " is not in water.");
             }
         }
+
         return mob;
     }
 
@@ -206,6 +213,7 @@ public final class NavigationFixtures {
             level.setBlock(new BlockPos(4, y, 0), Blocks.STONE.defaultBlockState(), 560);
             level.getPathTypeCache().invalidate(new BlockPos(4, y, 0));
         }
+
         level.sendBlockUpdated(changed, Blocks.AIR.defaultBlockState(), Blocks.STONE.defaultBlockState(), 3);
         observe(navigation, observations, "blocked_100");
         data.setGameTime(110);
@@ -213,6 +221,7 @@ public final class NavigationFixtures {
             level.setBlock(new BlockPos(4, y, 0), Blocks.AIR.defaultBlockState(), 560);
             level.getPathTypeCache().invalidate(new BlockPos(4, y, 0));
         }
+
         level.sendBlockUpdated(changed, Blocks.STONE.defaultBlockState(), Blocks.AIR.defaultBlockState(), 3);
         observe(navigation, observations, "removed_110");
         data.setGameTime(120);
@@ -257,6 +266,7 @@ public final class NavigationFixtures {
             node.add(pos.getZ());
             nodes.add(node);
         }
+
         row.add("nodes", path == null ? JsonNull.INSTANCE : nodes);
         if (path == null) {
             row.add("reached", JsonNull.INSTANCE);
@@ -265,6 +275,7 @@ public final class NavigationFixtures {
             row.addProperty("reached", path.canReach());
             row.addProperty("next", path.getNextNodeIndex());
         }
+
         row.addProperty("done", navigation.isDone());
         var target = navigation.getTargetPos();
         if (target == null) {
@@ -305,6 +316,7 @@ public final class NavigationFixtures {
             data.setGameTime(111 + i);
             navigation.tick();
         }
+
         observe(navigation, observations, "partial_finished_114");
         data.setGameTime(120);
         navigation.tick();
@@ -339,6 +351,7 @@ public final class NavigationFixtures {
             level.setBlock(pos, state, 560);
             level.getPathTypeCache().invalidate(pos);
         }
+
         level.sendBlockUpdated(new BlockPos(4, 65, 0), old, state, 3);
     }
 
@@ -375,8 +388,10 @@ public final class NavigationFixtures {
             if (loaded == flag(input, "unloaded")) {
                 throw new IllegalStateException(input.get("name").getAsString() + " has the wrong chunk state.");
             }
+
             navigation.moveTo(x, at.get(1).getAsDouble(), z, reach, 1);
         }
+
         record(navigation, input);
         mob.discard();
     }
@@ -394,23 +409,29 @@ public final class NavigationFixtures {
             if (step.has("time")) {
                 data.setGameTime(step.get("time").getAsLong());
             }
+
             if (step.has("position")) {
                 var at = step.getAsJsonArray("position");
                 mob.setPos(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble());
             }
+
             if (step.has("speed")) {
                 mob.setSpeed(step.get("speed").getAsFloat());
             }
+
             if (step.has("moveTo")) {
                 var at = step.getAsJsonArray("moveTo");
                 navigation.moveTo(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble(), 1, 1);
             }
+
             var ticks = step.has("ticks") ? step.get("ticks").getAsInt() : 0;
             for (int i = 0; i < ticks; i++) {
                 navigation.tick();
             }
+
             record(navigation, step);
         }
+
         mob.discard();
     }
 
@@ -429,11 +450,13 @@ public final class NavigationFixtures {
         if (!passenger.startRiding(vehicle, true, false)) {
             throw new IllegalStateException(input.get("name").getAsString() + " could not mount.");
         }
+
         input.addProperty("controlled", passenger.getControlledVehicle() != null);
         var malus = new JsonObject();
         for (var type : PathType.values()) {
             malus.addProperty(type.name(), passenger.getPathfindingMalus(type));
         }
+
         input.add("malus", malus);
         passenger.stopRiding();
         passenger.discard();
@@ -464,9 +487,11 @@ public final class NavigationFixtures {
                 server = (MinecraftServer)reference.get(hook);
             }
         }
+
         if (server == null) {
             throw new IllegalStateException("The dedicated server did not start.");
         }
+
         while (!server.isReady()) {
             Thread.sleep(50);
         }

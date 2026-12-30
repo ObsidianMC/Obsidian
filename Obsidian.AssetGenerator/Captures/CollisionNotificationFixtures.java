@@ -53,6 +53,7 @@ public final class CollisionNotificationFixtures {
             } finally {
                 Files.deleteIfExists(temporary);
             }
+
             System.out.flush();
             Runtime.getRuntime().halt(0);
         } catch (Throwable error) {
@@ -69,6 +70,7 @@ public final class CollisionNotificationFixtures {
                 : Blocks.AIR.defaultBlockState(), 560);
             level.getPathTypeCache().invalidate(pos);
         }
+
         var changed = new BlockPos(4, 65, 0);
         var shulker = Blocks.SHULKER_BOX.defaultBlockState();
         if (!name.equals("ordered_block_clear")) {
@@ -78,9 +80,11 @@ public final class CollisionNotificationFixtures {
             for (int tick = 0; tick < 10; tick++) {
                 ShulkerBoxBlockEntity.tick(level, changed, shulker, entity);
             }
+
             var box = shulker.getCollisionShape(level, changed).bounds();
             input.addProperty("priorMaxY", box.maxY);
         }
+
         var mob = EntityTypes.ZOMBIE.create(level, EntitySpawnReason.COMMAND);
         mob.setPos(0.5, 65, 0.5);
         mob.setOnGround(true);
@@ -92,6 +96,7 @@ public final class CollisionNotificationFixtures {
         if (level.getEntity(mob.getId()) != mob) {
             throw new IllegalStateException("The probe mob is not tracked; notifications would miss it.");
         }
+
         var navigation = mob.getNavigation();
         navigation.moveTo(9.5, 65, 0.5, 0, 1);
         var observations = new JsonArray();
@@ -112,6 +117,7 @@ public final class CollisionNotificationFixtures {
             observe(navigation, observations, "changed_100");
             input.addProperty("oldShapeAfterRemovalMaxY", shulker.getCollisionShape(level, changed).bounds().maxY);
         }
+
         data.setGameTime(120);
         navigation.tick();
         observe(navigation, observations, "tick_120");
@@ -149,6 +155,7 @@ public final class CollisionNotificationFixtures {
             node.add(pos.getZ());
             nodes.add(node);
         }
+
         row.add("nodes", path == null ? com.google.gson.JsonNull.INSTANCE : nodes);
         if (path == null) {
             row.add("reached", com.google.gson.JsonNull.INSTANCE);
@@ -157,6 +164,7 @@ public final class CollisionNotificationFixtures {
             row.addProperty("reached", path.canReach());
             row.addProperty("next", path.getNextNodeIndex());
         }
+
         row.addProperty("done", navigation.isDone());
         var target = navigation.getTargetPos();
         var stored = new JsonArray();
@@ -187,9 +195,11 @@ public final class CollisionNotificationFixtures {
                 server = (MinecraftServer)reference.get(hook);
             }
         }
+
         if (server == null) {
             throw new IllegalStateException("The dedicated server did not start.");
         }
+
         while (!server.isReady()) {
             Thread.sleep(50);
         }

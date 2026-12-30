@@ -173,6 +173,7 @@ public sealed partial class WardenBrainReplay
                 EntityId = this.NextEntityId(),
                 Uuid = uuid
             };
+
             this.launching = null;
             this.actors.Add(new Actor(snowball, random));
             this.tickOrder.Add(snowball);
@@ -183,6 +184,7 @@ public sealed partial class WardenBrainReplay
                 ["entity"] = snowball.EntityId,
                 ["constructionDraws"] = constructionDraws
             };
+
             this.AddForAll(launch);
             if (action.TryGetProperty("alreadyShot", out var shot) && shot.GetBoolean())
                 MarkShot(snowball);
@@ -318,6 +320,7 @@ public sealed partial class WardenBrainReplay
                     : new ItemStack(pieces[index]);
                 player.Inventory.SetItem(HelmetSlot + index, piece);
             }
+
             player.UpdateEquipmentAttributes();
         }
 
@@ -337,6 +340,7 @@ public sealed partial class WardenBrainReplay
                 "feet" => HelmetSlot + 3,
                 var other => throw new InvalidDataException($"Unknown player slot {other}")
             };
+
             player.Inventory.SetItem(slot, new ItemStack(item, count));
             player.UpdateEquipmentAttributes();
         }

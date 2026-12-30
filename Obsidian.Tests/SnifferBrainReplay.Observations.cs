@@ -366,6 +366,7 @@ public sealed partial class SnifferBrainReplay
                 if (!expected.TryGetProperty(property.Name, out _))
                     differences.Add($"{field}.{property.Name}: the capture doesn't record it");
             }
+
             return;
         }
 
@@ -434,6 +435,7 @@ public sealed partial class SnifferBrainReplay
 
                 CompareNbt(expectedCompound[key], actualCompound[key], $"{field}.{key}", differences);
             }
+
             return;
         }
 
@@ -507,6 +509,7 @@ public sealed partial class SnifferBrainReplay
                 {
                     orderIndex++;
                 }
+
                 Assert.Equal($"sound:{id}", order[orderIndex]!.GetValue<string>());
             }
 
@@ -524,6 +527,7 @@ public sealed partial class SnifferBrainReplay
                 orderIndex++;
             }
         }
+
         return stepDraws;
     }
 

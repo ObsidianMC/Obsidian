@@ -78,6 +78,7 @@ public sealed class MobTargetAcquisitionReplay
                     if (allyGoal.CanStart())
                         await allyGoal.StartAsync();
                 }
+
                 Assert.Equal(
                     observed.GetProperty("alliesBeforeStart").EnumerateArray().Select(Text),
                     allies.Select(ally => labels.Of(ally.AttackTarget)));

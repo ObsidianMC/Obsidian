@@ -123,6 +123,7 @@ public sealed partial class PiglinBruteBrainReplay
                 $"sound {root.GetProperty("soundSeed")}",
                 $"player {input.GetProperty("playerSeed")} + player index"
             };
+
             if (input.TryGetProperty("actors", out var specs))
             {
                 seeds.AddRange(specs.EnumerateArray().Select(spec =>
@@ -246,6 +247,7 @@ public sealed partial class PiglinBruteBrainReplay
                         throw new InvalidDataException($"The replay has no action {kind}");
                 }
             }
+
             return results;
         }
 
@@ -391,6 +393,7 @@ public sealed partial class PiglinBruteBrainReplay
                 if (ReferenceEquals(successor, this.successor))
                     this.NormalizeSuccessorState(row);
             }
+
             return row;
         }
 

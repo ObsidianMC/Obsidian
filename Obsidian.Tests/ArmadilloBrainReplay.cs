@@ -108,6 +108,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
             {
                 output.WriteLine(difference);
             }
+
             differing.Add($"{name} ({differences.Count}, first {differences[0]})");
         }
 
@@ -184,6 +185,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
                     this.SpawnActor(spec);
                 }
             }
+
             Compare(input.GetProperty("spawnDraws"), Draws(this.levelRandom), "spawn draws", this.Differences);
 
             this.player = AddPlayer(context, root, input.GetProperty("playerPosition"));
@@ -247,6 +249,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
             {
                 gate.Draws.Clear();
             }
+
             this.Client.ClearPackets();
             this.world.LevelData.GameTime = this.start + tick;
         }
@@ -314,6 +317,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
                     {
                         FallInLove(actor);
                     }
+
                     break;
                 default:
                     throw new InvalidDataException($"Unknown captured tick action {kind}");
@@ -370,6 +374,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
                 if (tag.TryGetTag(key, out var child))
                     state.Add(child);
             }
+
             return state;
         }
 
@@ -381,6 +386,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
                 memories = new NbtCompound("memories");
                 brain.Add(memories);
             }
+
             memories.Remove("minecraft:danger_detected_recently");
             memories.Add(new NbtCompound("minecraft:danger_detected_recently") { new NbtTag<bool>("value", true) });
         }
@@ -398,6 +404,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
                     born.Add(child.EntityId);
                 }
             }
+
             return born;
         }
 
@@ -481,6 +488,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
             gate.Random = gateRandom;
             randoms.Add(gateRandom);
         }
+
         return randoms;
     }
 
@@ -496,6 +504,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
         {
             random.Next(32);
         }
+
         random.Next(24);
     }
 
@@ -646,6 +655,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
                 ["nextRandom"] = randoms[index].Peek()
             });
         }
+
         return rows;
     }
 
@@ -748,6 +758,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
                 sounds.Add(Sound(position.SoundLocation, position.Volume, position.Pitch, position.Seed));
             }
         }
+
         return sounds;
     }
 
@@ -795,6 +806,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
                 {
                     brain.Add(name, child);
                 }
+
                 tag.Remove("Brain");
                 tag.Add(brain);
 
@@ -839,6 +851,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
 
                 CompareNbt(expectedCompound[key], actualCompound[key], $"{field}.{key}", differences, kept);
             }
+
             return;
         }
 
@@ -878,6 +891,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
 
                 Compare(property.Value, value, $"{field}.{property.Name}", differences);
             }
+
             return;
         }
 
@@ -924,6 +938,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
             if (field is not null)
                 return field;
         }
+
         throw new MissingFieldException(type.FullName, name);
     }
 
@@ -945,6 +960,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
         {
             draws.RemoveAt(steps[index]);
         }
+
         return steps;
     }
 

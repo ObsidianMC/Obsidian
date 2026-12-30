@@ -264,6 +264,7 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
             result.Stopped = $"stopped at {run?.Phase ?? "setup"} by {exception.GetType().Name}: {exception.Message}";
             output.WriteLine(exception.ToString());
         }
+
         return result;
     }
 
@@ -307,6 +308,7 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
                 if (acted is not null)
                     results.Add(acted);
             }
+
             var actionMobDraws = this.lead.Random.Draws.Count;
             var actionLevelDraws = this.levelRandom.Draws.Count;
 

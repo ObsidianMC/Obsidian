@@ -145,6 +145,7 @@ public sealed partial class VillagerPoiReplay
                 ["next"] = entry.Value.Next,
                 ["delay"] = entry.Value.Delay
             });
+
             return new JsonObject
             {
                 ["nextScan"] = search.NextScan,
@@ -249,6 +250,7 @@ public sealed partial class VillagerPoiReplay
                     {
                         this.ObservePacket(part);
                     }
+
                     break;
                 case SoundEntityPacket sound:
                     this.AddSound(sound.SoundLocation, sound.Volume, sound.Pitch, sound.Seed);
@@ -272,6 +274,7 @@ public sealed partial class VillagerPoiReplay
                 ["pitch"] = pitch,
                 ["seed"] = seed
             });
+
             this.emissions.Order.Add($"sound:{id}");
         }
 
@@ -576,6 +579,7 @@ public sealed partial class VillagerPoiReplay
                 ["draws"] = Draws(this.Random),
                 ["next"] = this.Random.Peek()
             };
+
             if (this.Random.Draws.Count > 0)
                 row["order"] = this.Places(this.Gate.Children);
 

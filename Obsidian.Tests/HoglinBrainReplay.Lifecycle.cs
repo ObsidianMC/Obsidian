@@ -63,6 +63,7 @@ public sealed partial class HoglinBrainReplay
                 ["tickOrder"] = new JsonArray([.. this.order.Select(mob => (JsonNode)mob.EntityId)]),
                 ["loadDraws"] = Draws(this.random, firstDraw)
             };
+
             CompareReloadTag(expected, actual, "saved", savedBrain);
             CompareReloadTag(expected, actual, "loaded", loadedBrain);
             CompareReloadTag(expected, actual, "savedState", ReloadState(saved));
@@ -87,6 +88,7 @@ public sealed partial class HoglinBrainReplay
                 if (saved.HasTag(name))
                     state.Add(name, saved[name]);
             }
+
             return state;
         }
 

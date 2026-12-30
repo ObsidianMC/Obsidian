@@ -215,6 +215,7 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
         {
             output.WriteLine($"  UNOBSERVED {field}: {first}");
         }
+
         output.WriteLine($"  Sounds left out by \"{SoundRange.Name}\": {report.SoundsOutOfRange}");
     }
 
@@ -470,6 +471,7 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
             {
                 random.Next(draw[0].GetInt32());
             }
+
             return new JsonObject
             {
                 ["draws"] = Draws(random),
@@ -634,6 +636,7 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
             behavior.Random = random;
             gates.Add(new Gate(behavior, random, [.. behavior.Children]));
         }
+
         return gates;
     }
 

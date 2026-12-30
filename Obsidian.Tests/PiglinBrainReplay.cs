@@ -384,6 +384,7 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
                 ["nextSound"] = this.soundRandom.Peek(),
                 ["broadcastEnd"] = this.broadcasts.Count,
             };
+
             this.AddHuntStep(step);
             return step;
         }

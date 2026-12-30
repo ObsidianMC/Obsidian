@@ -145,6 +145,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             {
                 output.WriteLine($"{name}: {difference}");
             }
+
             differing.Add($"{name} ({differences.Count}, first {differences[0]})");
         }
 
@@ -200,6 +201,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 this.actors.Add(actor);
                 spawnActors.Add(this.ObserveActor(actor));
             }
+
             CompareNode(RoundFollowRanges(input.GetProperty("spawnActors")), spawnActors, "spawnActors", differences);
             Compare(input.GetProperty("spawnDraws"), Draws(this.levelRandom), "spawnDraws", differences);
 
@@ -286,6 +288,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
 
                 await this.ActAsync(action, expected, tick);
             }
+
             var actionDraws = this.random.Draws.Count;
 
             var heardFrom = new Dictionary<int, Hearing>();
@@ -342,6 +345,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                     ["draws"] = Draws(driven.Gates[index]),
                     ["next"] = driven.Gates[index].Peek()
                 };
+
                 rows.Add(row);
 
                 // The capture records only the random of a tadpole's gate.
@@ -355,6 +359,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 row["order"] = new JsonArray([.. order.Select(child => (JsonNode)child)]);
                 row["running"] = new JsonArray([.. running.Select(child => (JsonNode)child)]);
             }
+
             return rows;
         }
 
@@ -410,6 +415,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                         "OFF_HAND" => InteractionHand.OffHand,
                         var other => throw new InvalidDataException($"Unknown captured hand {other}")
                     };
+
                     await fed.InteractAsync(this.player, hand);
                     break;
                 case "reload":
@@ -441,6 +447,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 "offhand" => offHandSlot,
                 var other => throw new InvalidDataException($"Unknown captured slot {other}")
             };
+
             var item = action.GetProperty("item").GetString()!;
             var stack = item == "minecraft:air" ? ItemStack.Air : ItemsRegistry.GetSingleItem(item);
             this.player.Inventory.SetItem(slot, stack);
@@ -459,6 +466,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 var memories = (NbtCompound)((NbtCompound)saved["Brain"])["memories"];
                 memories.Add("minecraft:is_pregnant", new NbtCompound { { "value", new NbtCompound() } });
             }
+
             this.CompareSave(expected, "saved", saved, tick);
 
             var fresh = Assert.IsType<Frog>(EntitySpawner.Create(EntityType.Frog, this.world));
@@ -486,6 +494,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 ["tickOrder"] = this.TickOrder(),
                 ["loadDraws"] = Draws(this.random.Draws.Skip(firstDraw))
             };
+
             DropSharedSaveKeys(expected);
         }
 
@@ -516,6 +525,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 if (tag.TryGetTag(name, out var value))
                     state.Add(name, value);
             }
+
             var nativeState = ParseSaved(expected[key + "State"]!.GetValue<string>());
             CompareNbt(nativeState, state, $"tick {tick}.{key}State", differences);
 
@@ -565,6 +575,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 "temptation_cooldown_ticks" => VanillaMemories.TemptationCooldownTicks,
                 var other => throw new InvalidDataException($"Unknown frog cooldown {other}")
             };
+
             var value = action.GetProperty("value");
             if (value.ValueKind == JsonValueKind.Null)
                 this.Mob.MemoryStore.Erase(key);
@@ -587,6 +598,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 actual.Remove("brain");
                 actual["tadpole"] = this.ObserveTadpole((Tadpole)this.Mob);
             }
+
             actual["actors"] = new JsonArray([.. this.actors.Select(this.ObserveActor)]);
             actual["tick"] = tick;
             actual["randomDraws"] = Draws(this.random);
@@ -624,6 +636,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 if (entity.EntityId == actualId)
                     return capturedId;
             }
+
             return actualId;
         }
 
@@ -652,6 +665,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 row["uuid"] = driven.Identity;
                 row["frog"]!["uuid"] = driven.Identity;
             }
+
             return row;
         }
 
@@ -714,6 +728,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                     });
                 }
             }
+
             return created;
         }
 
@@ -872,6 +887,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             "tadpole" => EntityType.Tadpole,
             var other => throw new InvalidDataException($"Unknown captured mob {other}")
         };
+
         var mob = Assert.IsAssignableFrom<Mob>(EntitySpawner.CreateMob(world, type));
         mob.EntityId = id;
         ((MobRandom)mob.Random).UseSource(random);
@@ -907,6 +923,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             gate.Random = gateRandom;
             randoms.Add(gateRandom);
         }
+
         return randoms;
     }
 
@@ -1134,6 +1151,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             ["memories"] = memories,
             ["activities"] = new JsonArray([.. ActiveNames(brain)])
         };
+
         if (brain.Mob.MemoryStore.TryGet(VanillaMemories.Path, out _))
             row["pathState"] = ObservePathState(brain.Mob);
         if (brain.Mob.MemoryStore.TryGet(VanillaMemories.WalkTarget, out var walk))
@@ -1159,6 +1177,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                     break;
             }
         }
+
         return row;
     }
 
@@ -1188,6 +1207,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             ["deferredRemaining"] = jump.Deferred.Count,
             ["tries"] = jump.Attempts
         };
+
         if (jump.Deferred.Count > 0)
             row["firstDeferred"] = Vector((VectorD)jump.Deferred.First());
 
@@ -1197,6 +1217,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             row["chosenVector"] = Vector(launch);
             row["prepareStart"] = jump.LaunchAt - 40;
         }
+
         return row;
     }
 
@@ -1230,6 +1251,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 ["entityId"] = Id(entity.Target, ids)
             };
         }
+
         return new JsonObject { ["cell"] = Vector(AnimalBehaviors.PositionOf(target).Floor()) };
     }
 
@@ -1312,6 +1334,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             else if (HeardSound(packet, heardFrom, listener) is JsonObject sound)
                 order.Add($"sound:{sound["id"]}");
         }
+
         return order;
     }
 
@@ -1391,6 +1414,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 if (!expected.TryGetProperty(property.Name, out _))
                     differences.Add($"{field}.{property.Name}: the capture doesn't record it");
             }
+
             return;
         }
 
@@ -1457,6 +1481,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
 
                 CompareNbt(expectedCompound[key], actualCompound[key], $"{field}.{key}", differences);
             }
+
             return;
         }
 
@@ -1507,8 +1532,10 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 {
                     orderIndex++;
                 }
+
                 Assert.Equal($"sound:{id}", order[orderIndex]!.GetValue<string>());
             }
+
             var movementStep = sound["volume"]!.GetValue<float>() == 0.15f
                 && (id.EndsWith(".step", StringComparison.Ordinal)
                     || id.EndsWith(".step_sand", StringComparison.Ordinal));
@@ -1523,6 +1550,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 orderIndex++;
             }
         }
+
         return stepDraws;
     }
 

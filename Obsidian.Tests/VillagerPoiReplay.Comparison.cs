@@ -99,6 +99,7 @@ public sealed partial class VillagerPoiReplay
                 {
                     this.Compare(expectedArray[index], actualArray[index], tick, $"{path}[{index}]");
                 }
+
                 return;
             }
 
@@ -164,6 +165,7 @@ public sealed partial class VillagerPoiReplay
             {
                 KeyUnorderedLists(item);
             }
+
             return;
         }
 
@@ -186,6 +188,7 @@ public sealed partial class VillagerPoiReplay
         {
             keyed.Add(PositionKey(entry!["pos"]!), entry.DeepClone());
         }
+
         return keyed;
     }
 
@@ -223,6 +226,7 @@ public sealed partial class VillagerPoiReplay
         {
             row[key] = tag.TryGetTag(key, out var value) ? TypedNbt(value) : null;
         }
+
         return row;
     }
 
@@ -236,6 +240,7 @@ public sealed partial class VillagerPoiReplay
             {
                 row[key] = TypedNbt(value);
             }
+
             return row;
         }
 

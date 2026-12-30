@@ -176,6 +176,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
 
             run.Report.LastTick = tick;
         }
+
         return run.Report;
     }
 
@@ -188,6 +189,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
         {
             output.WriteLine($"  {rule}");
         }
+
         output.WriteLine($"  Ran through tick {report.LastTick}");
         foreach (var field in report.Differences.GroupBy(difference => AnyIndex(difference.Field)))
         {
@@ -198,6 +200,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
         {
             output.WriteLine($"  UNOBSERVED {field}: {first}");
         }
+
         output.WriteLine($"  Sounds left out by \"{SoundRange.Name}\": {report.SoundsOutOfRange}");
     }
 
@@ -581,6 +584,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
                 if (Stack(item) is JsonObject stack)
                     equipment[name] = new JsonObject { ["stack"] = stack };
             }
+
             return equipment;
         }
 
@@ -609,6 +613,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             "wither_skeleton" => EntityType.WitherSkeleton,
             var unknown => throw new InvalidDataException($"The replay has no mob {unknown}")
         };
+
         var mob = Assert.IsAssignableFrom<Mob>(EntitySpawner.CreateMob(world, type));
         mob.EntityId = id;
         Assert.IsType<MobRandom>(mob.Random).UseSource(random);
@@ -644,6 +649,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             behavior.Random = random;
             gates.Add(new Gate(behavior, random, [.. behavior.Children]));
         }
+
         return gates;
     }
 
@@ -790,6 +796,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             ["motion"] = Vector(entity.Motion),
             ["effects"] = Effects(entity)
         };
+
         if (entity is not Mob mob)
             return row;
 
@@ -863,6 +870,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
                 ["dropChance"] = mob.GetEquipmentDropChance(slot)
             };
         }
+
         return equipment;
     }
 
@@ -1137,6 +1145,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
         {
             draws.RemoveAt(steps[index]);
         }
+
         return steps;
     }
 
@@ -1173,6 +1182,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             {
                 row[name] = child(value);
             }
+
             return row;
         }
 

@@ -49,6 +49,7 @@ public sealed partial class PiglinBrainReplay
                 ["source"] = vibration.Source?.EntityId,
                 ["position"] = Vector(vibration.Position),
             });
+
             this.broadcasts.Add($"gameEvent:{id}");
         }
 
@@ -88,6 +89,7 @@ public sealed partial class PiglinBrainReplay
                             ["entity"] = sound.EntityId,
                             ["category"] = Category(sound.Category),
                         });
+
                         this.broadcasts.Add($"sound:{sound.SoundLocation}");
                         break;
                     case SoundPacket sound:
@@ -101,6 +103,7 @@ public sealed partial class PiglinBrainReplay
                             ["position"] = new JsonArray(at.X / 8.0, at.Y / 8.0, at.Z / 8.0),
                             ["category"] = Category(sound.Category),
                         });
+
                         this.broadcasts.Add($"sound:{sound.SoundLocation}");
                         break;
                     case EntityEventPacket sent:

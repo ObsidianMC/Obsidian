@@ -145,6 +145,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
             {
                 output.WriteLine($"    {difference}");
             }
+
             differing.Add($"{name} ({differences[0]})");
         }
 
@@ -152,6 +153,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
         {
             output.WriteLine($"Excluded: {exclusion.Name} ({exclusion.Reason})");
         }
+
         Assert.True(differing.Count == 0, $"Scenarios differing from vanilla: {string.Join("; ", differing)}");
     }
 
@@ -180,6 +182,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
             differences.Add($"stopped at {phase} by {exception.GetType().Name}: {exception.Message}");
             output.WriteLine(exception.ToString());
         }
+
         return differences;
     }
 
@@ -256,6 +259,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
                     this.tickOrder.Add(actor);
                 }
             }
+
             Compare(input.GetProperty("spawnDraws"), Draws(this.levelRandom), "spawnDraws", differences);
             this.CompareSpawn("spawnActors", new JsonArray([.. this.actors.Select(this.ObserveSpawnedActor)]));
 
@@ -306,6 +310,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
                 else
                     await this.ActAsync(action);
             }
+
             var actionDraws = this.lead.Random.Draws.Count;
 
             this.Phase = $"tick {tick} mob ticks";
@@ -339,6 +344,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
                     await mob.TickAsync();
                     await this.world.EntityContacts.TouchAsync(mob);
                 }
+
                 heardFrom[mob.EntityId] = new Hearing(before, mob.Position);
             }
 
@@ -355,6 +361,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
                 "pig" => EntityType.Pig,
                 var other => throw new InvalidDataException($"Unknown captured mob {other}")
             };
+
             var mob = Assert.IsAssignableFrom<Mob>(EntitySpawner.CreateMob(this.world, type));
             var actor = new Actor(mob, new TickRandom(spec.GetProperty("seed").GetInt64()));
             mob.EntityId = id;
@@ -533,6 +540,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
             {
                 Gates = SeedGates(fresh, input.GetProperty("gateSeed").GetInt64())
             };
+
             this.tickOrder.Add(this.lead);
 
             var order = this.tickOrder.Select(actor => (JsonNode)Id(actor.Mob, this.vanillaIds));
@@ -546,6 +554,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
                 ["tickOrder"] = new JsonArray([.. order]),
                 ["loadDraws"] = new JsonArray([.. loadDraws])
             };
+
             CompareNode(
                 JsonSerializer.SerializeToElement(expected["snifferReload"]),
                 reload,
@@ -630,12 +639,14 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
                 ["randomDraws"] = Draws(actor.Random),
                 ["nextRandom"] = actor.Random.Peek()
             };
+
             if (actor.Mob is Sniffer sniffer)
             {
                 row["sniffer"] = ObserveSniffer(sniffer, this.vanillaIds);
                 row["brain"] = ObserveBrain(sniffer.Brain!, this.vanillaIds);
                 row["gates"] = ObserveGates(actor.Gates);
             }
+
             return row;
         }
 
@@ -672,6 +683,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
                 if (index < packets.Length && BroadcastName(packets[index], heardFrom, listener) is string name)
                     order.Add(name);
             }
+
             return order;
         }
 
@@ -817,6 +829,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
             behavior.Random = random;
             gates.Add(new Gate(behavior, random, brain.ActivityOf(behavior)!.Name, [.. behavior.Children]));
         }
+
         return gates;
     }
 

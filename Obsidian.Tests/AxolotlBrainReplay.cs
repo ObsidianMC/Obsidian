@@ -256,6 +256,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
             {
                 output.WriteLine(difference);
             }
+
             differing.Add($"{name} ({differences.Count}, first {differences[0]})");
         }
 
@@ -538,6 +539,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
                         animal.LoveTicks = 600;
                         animal.SendEntityEvent(18);
                     }
+
                     break;
                 default:
                     throw new InvalidDataException($"Unknown captured tick action {kind}");
@@ -632,6 +634,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
                 this.vanillaIds[child] = id;
                 born.Add(id);
             }
+
             return born;
         }
 
@@ -909,6 +912,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
             row["nextRandom"] = randoms[index].Peek();
             rows.Add(row);
         }
+
         return rows;
     }
 
@@ -927,6 +931,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
             else if (HeardSound(packet, heardFrom, listener) is JsonObject sound)
                 order.Add($"sound:{sound["id"]}");
         }
+
         return order;
     }
 
@@ -942,6 +947,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
             "drowned" => EntityType.Drowned,
             var other => throw new InvalidDataException($"Unknown captured mob {other}")
         };
+
         var mob = Assert.IsAssignableFrom<Mob>(EntitySpawner.CreateMob(world, type));
         mob.EntityId = id;
         ((MobRandom)mob.Random).UseSource(random);
@@ -978,6 +984,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
             gate.Random = gateRandom;
             randoms.Add(gateRandom);
         }
+
         return randoms;
     }
 
@@ -989,6 +996,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
         {
             random.Next(32);
         }
+
         random.Next(24);
     }
 
@@ -1289,6 +1297,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
                 if (!expected.TryGetProperty(property.Name, out _))
                     differences.Add($"{field}.{property.Name}: the capture doesn't record it");
             }
+
             return;
         }
 
@@ -1421,6 +1430,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
         {
             draws.RemoveAt(steps[index]);
         }
+
         return steps;
     }
 
@@ -1457,6 +1467,7 @@ public sealed class AxolotlBrainReplay(ITestOutputHelper output)
 
                 CompareNbt(expectedCompound[key], actualCompound[key], $"{field}.{key}", differences);
             }
+
             return;
         }
 

@@ -247,6 +247,7 @@ public sealed partial class BreezeBrainReplay
             {
                 expected.Remove(compared);
             }
+
             return new JsonObject
             {
                 ["kind"] = "reload",
@@ -371,6 +372,7 @@ public sealed partial class BreezeBrainReplay
             behavior.Random = random;
             gates.Add(new Gate(behavior, random, brain.ActivityOf(behavior)!.Name, [.. behavior.Children]));
         }
+
         return gates;
     }
 

@@ -131,6 +131,7 @@ public sealed partial class HoglinBrainReplay
             ["motion"] = Vector(entity.Motion),
             ["effects"] = Effects(entity)
         };
+
         if (entity is not Mob mob)
             return row;
 
@@ -236,6 +237,7 @@ public sealed partial class HoglinBrainReplay
             ["motion"] = Vector(mob.Motion),
             ["syncVelocity"] = mob.VelocityMarked
         };
+
         if (mob is Hoglin hoglin)
         {
             row["attack"] = Memory(hoglin.MemoryStore, VanillaMemories.AttackTarget);
@@ -364,6 +366,7 @@ public sealed partial class HoglinBrainReplay
                 if (Stack(item) is JsonObject stack)
                     equipment[name] = new JsonObject { ["stack"] = stack };
             }
+
             return equipment;
         }
 
@@ -411,6 +414,7 @@ public sealed partial class HoglinBrainReplay
                 ["dropChance"] = mob.GetEquipmentDropChance(slot)
             };
         }
+
         return equipment;
     }
 
@@ -695,6 +699,7 @@ public sealed partial class HoglinBrainReplay
         {
             draws.RemoveAt(steps[index]);
         }
+
         return steps;
     }
 
@@ -731,6 +736,7 @@ public sealed partial class HoglinBrainReplay
             {
                 row[name] = child(value);
             }
+
             return row;
         }
 

@@ -119,6 +119,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
             {
                 output.WriteLine(difference);
             }
+
             differing.Add($"{name} ({differences.Count}, first {differences[0]})");
         }
 
@@ -201,6 +202,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
                     this.SpawnActor(spec);
                 }
             }
+
             Compare(input.GetProperty("spawnDraws"), Draws(this.levelRandom), "spawn draws", this.Differences);
 
             this.player = AddPlayer(context, root, input.GetProperty("playerPosition"));
@@ -279,6 +281,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
             {
                 gate.Draws.Clear();
             }
+
             this.Client.ClearPackets();
             this.world.LevelData.GameTime = this.start + tick;
         }
@@ -384,6 +387,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
                     born.Add(child.EntityId);
                 }
             }
+
             return born;
         }
 
@@ -469,6 +473,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
             "ghast" => EntityType.Ghast,
             var other => throw new InvalidDataException($"Unknown captured mob {other}")
         };
+
         var mob = Assert.IsAssignableFrom<Mob>(EntitySpawner.CreateMob(world, type));
         mob.EntityId = id;
         SetRandom(mob, random);
@@ -498,6 +503,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
             gate.Random = gateRandom;
             randoms.Add(gateRandom);
         }
+
         return randoms;
     }
 
@@ -512,6 +518,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
         {
             random.Next(32);
         }
+
         random.Next(24);
     }
 
@@ -672,6 +679,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
             row["nextRandom"] = randoms[index].Peek();
             rows.Add(row);
         }
+
         return rows;
     }
 
@@ -775,6 +783,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
                 sounds.Add(Sound(position.SoundLocation, position.Volume, position.Pitch, position.Seed));
             }
         }
+
         return sounds;
     }
 
@@ -822,6 +831,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
                 {
                     brain.Add(name, child);
                 }
+
                 tag.Remove("Brain");
                 tag.Add(brain);
 
@@ -865,6 +875,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
 
                 CompareNbt(expectedCompound[key], actualCompound[key], $"{field}.{key}", differences);
             }
+
             return;
         }
 
@@ -911,6 +922,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
                 if (!expected.TryGetProperty(property.Name, out _))
                     differences.Add($"{field}.{property.Name}: the capture doesn't record it");
             }
+
             return;
         }
 
@@ -957,6 +969,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
             if (field is not null)
                 return field;
         }
+
         throw new MissingFieldException(type.FullName, name);
     }
 
@@ -978,6 +991,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
         {
             draws.RemoveAt(steps[index]);
         }
+
         return steps;
     }
 
