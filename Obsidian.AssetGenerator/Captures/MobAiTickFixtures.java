@@ -104,6 +104,7 @@ import net.minecraft.world.item.component.AttackRange;
 import net.minecraft.world.item.component.KineticWeapon;
 import net.minecraft.world.level.BlockEventData;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.storage.SimpleRegionStorage;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
@@ -8845,7 +8846,7 @@ public final class MobAiTickFixtures {
                 return;
             }
             if (kind.equals("flush_poi")) {
-                casePoi.flushAll();
+                flushPoi();
                 return;
             }
             if (kind.equals("poi_ticket")) {
@@ -8948,6 +8949,7 @@ public final class MobAiTickFixtures {
 
         private void unloadPoiChunk(ChunkPos chunk) {
             casePoi.flush(chunk);
+            poiRegion().synchronize(true).join();
             var loaded = (it.unimi.dsi.fastutil.longs.LongSet)getStorageField("loadedChunks");
             loaded.remove(chunk.pack());
             // SectionStorage keeps its POI cache for the level's lifetime. Evict and notify the real graph here.
@@ -8973,6 +8975,16 @@ public final class MobAiTickFixtures {
             } catch (ReflectiveOperationException error) {
                 throw new IllegalStateException("Cannot inspect the POI section store", error);
             }
+        }
+
+        private SimpleRegionStorage poiRegion() {
+            return (SimpleRegionStorage)getStorageField("simpleRegionStorage");
+        }
+
+        private void flushPoi() {
+            casePoi.flushAll();
+            // Flush enqueues native chunk writes. Wait for the region worker before closing it or editing again.
+            poiRegion().synchronize(true).join();
         }
 
         private void putBlock(BlockPos pos, String state) {
@@ -9046,8 +9058,9 @@ public final class MobAiTickFixtures {
             result.addProperty("kind", "reopen_poi");
             result.addProperty("actor", actor.id);
             result.add("saved", savedState(saved));
-            result.add("writtenSections", packedPoiSections());
-            casePoi.flushAll();
+            var writtenSections = packedPoiSections();
+            result.add("writtenSections", writtenSections);
+            flushPoi();
             try {
                 closePoiManager();
             } catch (java.io.IOException error) {
@@ -9063,8 +9076,7 @@ public final class MobAiTickFixtures {
                 result.addProperty("sectionsAfterEntity", poiCache().size());
             }
             var rawChunks = new JsonArray();
-            var region = (net.minecraft.world.level.chunk.storage.SimpleRegionStorage)get(casePoi,
-                "simpleRegionStorage");
+            var region = poiRegion();
             for (var chunk : watched.stream().map(ChunkPos::containing).distinct().toList()) {
                 var disk = region.read(chunk).join();
                 if (disk.isPresent()) {
@@ -9079,7 +9091,11 @@ public final class MobAiTickFixtures {
             }
             result.add("diskChunks", rawChunks);
             result.add("regionPois", poiSnapshot());
-            result.add("readSections", packedPoiSections());
+            var readSections = packedPoiSections();
+            if (!writtenSections.equals(readSections)) {
+                throw new IllegalStateException("Reopened POI region differs from the flushed sections");
+            }
+            result.add("readSections", readSections);
             if (!entityFirst) {
                 load(actor, saved);
                 result.addProperty("sectionsAfterEntity", poiCache().size());

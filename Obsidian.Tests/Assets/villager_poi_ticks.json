@@ -119781,7 +119781,7 @@
               "block": "Block{minecraft:bell}[attachment\u003dfloor,facing\u003dnorth,powered\u003dfalse]",
               "type": "minecraft:meeting",
               "capacity": 32,
-              "freeTickets": 29,
+              "freeTickets": 30,
               "sectionsToVillage": 0,
               "adjacentSectionsToVillage": 1
             }
@@ -119846,10 +119846,10 @@
                       "3": {
                         "Records": [
                           {"pos":"[I;2,61,0]","type":"\"minecraft:farmer\""},
-                          {"free_tickets":"29","pos":"[I;5,61,4]","type":"\"minecraft:meeting\""},
-                          {"pos":"[I;7,61,3]","type":"\"minecraft:home\""}
-                        ],
-                        "Valid": "1b"
+                          {"free_tickets":"30","pos":"[I;5,61,4]","type":"\"minecraft:meeting\""},
+                          {"pos":"[I;7,61,3]","type":"\"minecraft:home\""},
+                          {"free_tickets":"32","pos":"[I;5,62,4]","type":"\"minecraft:meeting\""}
+                        ]
                       }
                     }
                   }
@@ -119887,7 +119887,7 @@
                   "block": "Block{minecraft:bell}[attachment\u003dfloor,facing\u003dnorth,powered\u003dfalse]",
                   "type": "minecraft:meeting",
                   "capacity": 32,
-                  "freeTickets": 29,
+                  "freeTickets": 30,
                   "sectionsToVillage": 0,
                   "adjacentSectionsToVillage": 1
                 }
@@ -119898,10 +119898,10 @@
                   "nbt": {
                     "Records": [
                       {"pos":"[I;2,61,0]","type":"\"minecraft:farmer\""},
-                      {"free_tickets":"29","pos":"[I;5,61,4]","type":"\"minecraft:meeting\""},
-                      {"pos":"[I;7,61,3]","type":"\"minecraft:home\""}
-                    ],
-                    "Valid": "1b"
+                      {"free_tickets":"30","pos":"[I;5,61,4]","type":"\"minecraft:meeting\""},
+                      {"pos":"[I;7,61,3]","type":"\"minecraft:home\""},
+                      {"free_tickets":"32","pos":"[I;5,62,4]","type":"\"minecraft:meeting\""}
+                    ]
                   }
                 }
               ],
@@ -119911,7 +119911,7 @@
                   "nbt": {
                     "Records": [
                       {"pos":"[I;2,61,0]","type":"\"minecraft:farmer\""},
-                      {"free_tickets":"29","pos":"[I;5,61,4]","type":"\"minecraft:meeting\""},
+                      {"free_tickets":"30","pos":"[I;5,61,4]","type":"\"minecraft:meeting\""},
                       {"pos":"[I;7,61,3]","type":"\"minecraft:home\""}
                     ],
                     "Valid": "1b"
@@ -119971,7 +119971,7 @@
               "block": "Block{minecraft:bell}[attachment\u003dfloor,facing\u003dnorth,powered\u003dfalse]",
               "type": "minecraft:meeting",
               "capacity": 32,
-              "freeTickets": 29,
+              "freeTickets": 30,
               "sectionsToVillage": 0,
               "adjacentSectionsToVillage": 1
             }
@@ -120148,7 +120148,7 @@
               "block": "Block{minecraft:bell}[attachment\u003dfloor,facing\u003dnorth,powered\u003dfalse]",
               "type": "minecraft:meeting",
               "capacity": 32,
-              "freeTickets": 29,
+              "freeTickets": 30,
               "sectionsToVillage": 0,
               "adjacentSectionsToVillage": 1
             }
@@ -120331,7 +120331,7 @@
               "block": "Block{minecraft:bell}[attachment\u003dfloor,facing\u003dnorth,powered\u003dfalse]",
               "type": "minecraft:meeting",
               "capacity": 32,
-              "freeTickets": 29,
+              "freeTickets": 30,
               "sectionsToVillage": 0,
               "adjacentSectionsToVillage": 1
             }
@@ -120514,7 +120514,7 @@
               "block": "Block{minecraft:bell}[attachment\u003dfloor,facing\u003dnorth,powered\u003dfalse]",
               "type": "minecraft:meeting",
               "capacity": 32,
-              "freeTickets": 29,
+              "freeTickets": 30,
               "sectionsToVillage": 0,
               "adjacentSectionsToVillage": 1
             }
@@ -120697,7 +120697,7 @@
               "block": "Block{minecraft:bell}[attachment\u003dfloor,facing\u003dnorth,powered\u003dfalse]",
               "type": "minecraft:meeting",
               "capacity": 32,
-              "freeTickets": 29,
+              "freeTickets": 30,
               "sectionsToVillage": 0,
               "adjacentSectionsToVillage": 1
             }
@@ -127932,7 +127932,7 @@
               "block": "Block{minecraft:bell}[attachment\u003dfloor,facing\u003dnorth,powered\u003dfalse]",
               "type": "minecraft:meeting",
               "capacity": 32,
-              "freeTickets": 29,
+              "freeTickets": 30,
               "sectionsToVillage": 0,
               "adjacentSectionsToVillage": 1
             }
@@ -127996,7 +127996,7 @@
                       "3": {
                         "Records": [
                           {"pos":"[I;2,61,0]","type":"\"minecraft:farmer\""},
-                          {"free_tickets":"29","pos":"[I;5,61,4]","type":"\"minecraft:meeting\""},
+                          {"free_tickets":"30","pos":"[I;5,61,4]","type":"\"minecraft:meeting\""},
                           {"pos":"[I;7,61,3]","type":"\"minecraft:home\""}
                         ],
                         "Valid": "1b"
@@ -128037,7 +128037,7 @@
                   "block": "Block{minecraft:bell}[attachment\u003dfloor,facing\u003dnorth,powered\u003dfalse]",
                   "type": "minecraft:meeting",
                   "capacity": 32,
-                  "freeTickets": 29,
+                  "freeTickets": 30,
                   "sectionsToVillage": 0,
                   "adjacentSectionsToVillage": 1
                 }
@@ -128048,7 +128048,7 @@
                   "nbt": {
                     "Records": [
                       {"pos":"[I;2,61,0]","type":"\"minecraft:farmer\""},
-                      {"free_tickets":"29","pos":"[I;5,61,4]","type":"\"minecraft:meeting\""},
+                      {"free_tickets":"30","pos":"[I;5,61,4]","type":"\"minecraft:meeting\""},
                       {"pos":"[I;7,61,3]","type":"\"minecraft:home\""}
                     ],
                     "Valid": "1b"
@@ -128109,7 +128109,7 @@
               "block": "Block{minecraft:bell}[attachment\u003dfloor,facing\u003dnorth,powered\u003dfalse]",
               "type": "minecraft:meeting",
               "capacity": 32,
-              "freeTickets": 29,
+              "freeTickets": 30,
               "sectionsToVillage": 0,
               "adjacentSectionsToVillage": 1
             }
@@ -128286,7 +128286,7 @@
               "block": "Block{minecraft:bell}[attachment\u003dfloor,facing\u003dnorth,powered\u003dfalse]",
               "type": "minecraft:meeting",
               "capacity": 32,
-              "freeTickets": 29,
+              "freeTickets": 30,
               "sectionsToVillage": 0,
               "adjacentSectionsToVillage": 1
             }
@@ -128469,7 +128469,7 @@
               "block": "Block{minecraft:bell}[attachment\u003dfloor,facing\u003dnorth,powered\u003dfalse]",
               "type": "minecraft:meeting",
               "capacity": 32,
-              "freeTickets": 29,
+              "freeTickets": 30,
               "sectionsToVillage": 0,
               "adjacentSectionsToVillage": 1
             }
@@ -128652,7 +128652,7 @@
               "block": "Block{minecraft:bell}[attachment\u003dfloor,facing\u003dnorth,powered\u003dfalse]",
               "type": "minecraft:meeting",
               "capacity": 32,
-              "freeTickets": 29,
+              "freeTickets": 30,
               "sectionsToVillage": 0,
               "adjacentSectionsToVillage": 1
             }
@@ -128835,7 +128835,7 @@
               "block": "Block{minecraft:bell}[attachment\u003dfloor,facing\u003dnorth,powered\u003dfalse]",
               "type": "minecraft:meeting",
               "capacity": 32,
-              "freeTickets": 29,
+              "freeTickets": 30,
               "sectionsToVillage": 0,
               "adjacentSectionsToVillage": 1
             }
