@@ -7,7 +7,8 @@ namespace Obsidian.Entities;
 /// The breeze's brain, as vanilla's <c>BreezeAi</c> lays it out: the nearest-living, hurt-by, nearest-player and breeze
 /// attack sensors; a core activity that swims and looks at its look target; an idle activity that picks a target,
 /// slides to its walk target and strolls or waits; and a fight activity while it has a target and nowhere to slide to.
-/// The fight activity drops a target it can no longer attack and jumps to a place behind it. It doesn't shoot yet.
+/// The fight activity drops a target it can no longer attack, jumps to a place behind it, gets ready to shoot where it
+/// can't move, or picks a place to slide to. It doesn't shoot yet.
 /// </summary>
 internal static class BreezeAi
 {
@@ -99,6 +100,8 @@ internal static class BreezeAi
         [
             (0, CombatBehaviors.StopAttackingIfTargetInvalid(KeepsTarget())),
             (2, new BreezeLongJumpBehavior()),
+            (3, new BreezeShootWhenStuckBehavior()),
+            (4, new BreezeSlidePlanner()),
         ],
         [
             (VanillaMemories.AttackTarget, MemoryState.Present),

@@ -303,6 +303,13 @@ public partial class Mob : IMob
     internal float PreviousPitch { get; private set; }
 
     internal virtual float JumpPower => 0.42f;
+
+    /// <summary>
+    /// The upward velocity a jump adds in the water or lava the mob is in, or null where it jumps off the ground there,
+    /// as it does on land.
+    /// </summary>
+    internal virtual double? FluidJump(bool grounded) => 0.04f;
+
     protected virtual bool TakesFallDamage => !TagsRegistry.EntityType.FallDamageImmune.Entries.Contains(TypeId);
     protected virtual float SafeFallDistance => 3;
     protected virtual bool CanDespawn => this is not Animal;
