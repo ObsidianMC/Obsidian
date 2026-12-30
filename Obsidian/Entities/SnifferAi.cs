@@ -42,7 +42,7 @@ internal static class SnifferAi
     private static ActivityGraph Core() => new(
         BrainActivity.Core,
         [
-            (0, new SwimBehavior(0.8f)),
+            (0, new SwimBehavior(0.8f, fromFeet: true)),
             (1, new SnifferPanicBehavior()),
             (2, new MoveToTargetBehavior(minDuration: 500, maxDuration: 700)),
             (3, new CountDownCooldownBehavior(VanillaMemories.TemptationCooldownTicks)),
