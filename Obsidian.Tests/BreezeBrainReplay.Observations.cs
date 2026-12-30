@@ -116,33 +116,38 @@ public sealed partial class BreezeBrainReplay
             return rows;
         }
 
-        // A projectile's age and owner are read from its saved form for a wind charge, which has no other reader. One
-        // that never asked the level for its random shows no draws.
+        // A projectile's owner UUID is read from its saved form, as it has no other reader. One that never asked the
+        // level for its random shows no draws.
         private JsonNode ObserveProjectile(Entity projectile)
         {
             this.projectileRandoms.TryGetValue(projectile, out var random);
-            return new JsonObject
+            var arrow = projectile as Arrow;
+            var charge = projectile as BreezeWindCharge;
+            var row = new JsonObject
             {
                 ["id"] = this.vanillaIds[projectile],
                 ["type"] = TypeId(projectile),
-                ["tick"] = projectile is Arrow arrow ? arrow.TicksExisted : SavedAge(projectile),
+                ["tick"] = arrow?.TicksExisted ?? charge?.TicksExisted,
                 ["position"] = Vector(projectile.Position),
                 ["motion"] = Vector(projectile.Motion),
                 ["rotation"] = new JsonArray((double)projectile.Yaw, (double)projectile.Pitch, 0.0),
                 ["removed"] = !this.InLevel(projectile),
-                ["owner"] = this.OwnerOf(projectile) is IEntity owner ? this.vanillaIds[owner] : null,
+                ["leftOwner"] = projectile.LeftOwner,
+                ["owner"] = (arrow?.Owner ?? charge?.Owner) is IEntity owner ? this.vanillaIds[owner] : null,
                 ["ownerUuid"] = SavedOwner(projectile)?.ToString(),
+                ["deflectedBy"] = projectile.LastDeflectedBy is IEntity breeze ? this.vanillaIds[breeze] : null,
                 ["randomDraws"] = random is null ? null : Draws(random),
                 ["nextRandom"] = random?.Peek()
             };
-        }
 
-        private IEntity? OwnerOf(Entity projectile)
-        {
-            if (projectile is Arrow arrow)
-                return arrow.Owner;
+            // The capture's row loses the fields that are still pending (see RemovePending).
+            foreach (var pending in PendingObservations)
+            {
+                if (pending.Path.StartsWith("projectiles[].", StringComparison.Ordinal))
+                    row.Remove(pending.Path.Split('.')[1]);
+            }
 
-            return SavedOwner(projectile) is Guid uuid ? this.world.FindEntity(uuid) : null;
+            return row;
         }
 
         private JsonArray ObserveBlocks()
@@ -539,9 +544,6 @@ public sealed partial class BreezeBrainReplay
         entity.WriteNbt(tag);
         return tag;
     }
-
-    private static int? SavedAge(Entity projectile) =>
-        Saved(projectile).TryGetNumber<int>("ObsidianLife", out var age) ? age : null;
 
     private static Guid? SavedOwner(Entity projectile) =>
         Saved(projectile).TryGetTag<NbtArray<int>>("Owner", out var uuid)

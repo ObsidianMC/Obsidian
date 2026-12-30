@@ -141,7 +141,9 @@ public partial class Arrow : Entity
     internal override IClientboundPacket CreateSpawnPacket(Velocity? velocity = null, int additionalData = 0)
     {
         var initialVelocity = velocity ?? new Velocity(Motion.X, Motion.Y, Motion.Z);
-        UpdateShotRotation(new VectorD(initialVelocity.X, initialVelocity.Y, initialVelocity.Z));
+        if (this.age == 0)
+            UpdateShotRotation(new VectorD(initialVelocity.X, initialVelocity.Y, initialVelocity.Z));
+
         return base.CreateSpawnPacket(initialVelocity, Owner?.EntityId ?? additionalData);
     }
 
@@ -150,9 +152,7 @@ public partial class Arrow : Entity
         if (direction.Magnitude == 0)
             return;
 
-        var horizontal = Math.Sqrt(direction.X * direction.X + direction.Z * direction.Z);
-        Yaw = (float)(Math.Atan2(direction.X, direction.Z) * 180 / Math.PI);
-        Pitch = (float)(Math.Atan2(direction.Y, horizontal) * 180 / Math.PI);
+        (Yaw, Pitch) = FlightRotation(direction);
     }
 
     public override async ValueTask TickAsync()
@@ -206,6 +206,11 @@ public partial class Arrow : Entity
             return;
         }
 
+        // Shulker bullets and wither skulls, not AbstractArrows to vanilla, are shot before they hit; arrows after.
+        var shotBeforeHit = Type is EntityType.ShulkerBullet or EntityType.WitherSkull;
+        if (!shotBeforeHit)
+            CheckLeftOwner(Owner);
+
         var terrain = new MobTerrain(Level);
         var blockHit = ProjectileBlockHits.Find(terrain, this.Position, this.Motion);
         var blockFraction = blockHit?.Fraction ?? 1;
@@ -218,17 +223,31 @@ public partial class Arrow : Entity
 
         Position = next;
         BoundingBox = Dimension.CreateBBFromPosition(Position);
-        UpdateShotRotation(Motion);
-        BroadcastFlight();
-
-        // Shulker bullets and wither skulls, not AbstractArrows to vanilla, are shot before they hit; arrows after.
-        var shotBeforeHit = Type is EntityType.ShulkerBullet or EntityType.WitherSkull;
         if (shotBeforeHit)
+        {
+            UpdateShotRotation(Motion);
+        }
+        else
+        {
+            var (yaw, pitch) = FlightRotation(Motion);
+            Yaw = TurnAngle(Yaw, yaw);
+            Pitch = TurnAngle(Pitch, pitch);
+        }
+
+        BroadcastFlight();
+        if (shotBeforeHit)
+        {
             this.EmitShotOnce(Owner);
+            CheckLeftOwner(Owner);
+        }
 
         if (target != null)
         {
-            await HitEntityAsync(level, target);
+            if (target is Breeze breeze)
+                breeze.TurnBack(this, this.ReleaseRandom);
+            else
+                await HitEntityAsync(level, target);
+
             this.EmitShotOnce(Owner);
 
             // Vanilla's AbstractArrow slows and falls on after a hit, even one that ends it.
@@ -333,7 +352,7 @@ public partial class Arrow : Entity
             and not EndCrystal
             and not MobProjectile { Type: EntityType.Fireball }
             and not VehicleEntity { IsRemoved: false }
-        || ReferenceEquals(candidate, Owner)
+        || IsStillWithOwner(Owner, candidate)
         || candidate.Health <= 0
         || piercedEntities.Contains(candidate.EntityId)
         || candidate is IPlayer player && player.GameMode is GameMode.Creative or GameMode.Spectator;
@@ -372,7 +391,14 @@ public partial class Arrow : Entity
     /// <summary>Damages and affects the entity the arrow hit, then pierces it, bounces off it or ends on it.</summary>
     private async ValueTask HitEntityAsync(AbstractLevel level, IEntity target)
     {
-        level.EmitGameEvent(MobGameEvent.ProjectileLand, Position, this, Owner);
+        // Vanilla's Projectile.onHit: the landing is heard after all the hit did, from where it hit.
+        var location = Position;
+        await StrikeAsync(level, target);
+        level.EmitGameEvent(MobGameEvent.ProjectileLand, location, this, Owner);
+    }
+
+    private async ValueTask StrikeAsync(AbstractLevel level, IEntity target)
+    {
         var damageTarget = target is EnderDragonPart part ? part.Parent : target;
         var health = damageTarget.Health;
         var accepted = (damageTarget as Living)?.AcceptedDamageCount;
