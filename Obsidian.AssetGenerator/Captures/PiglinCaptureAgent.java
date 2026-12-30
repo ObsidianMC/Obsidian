@@ -58,6 +58,7 @@ public final class PiglinCaptureAgent implements ClassFileTransformer {
                     builder.with(element);
                 }
             });
+
         return file.transformClass(file.parse(bytes), transform);
     }
 
@@ -71,6 +72,7 @@ public final class PiglinCaptureAgent implements ClassFileTransformer {
                     && call.owner().asSymbol().equals(RANDOM_SOURCE)
                     && call.name().equalsString("createThreadLocalInstance")) {
                     builder.aload(0);
+
                     var signature = MethodTypeDesc.of(RANDOM_SOURCE,
                         java.lang.constant.ConstantDescs.CD_long, LIVING_ENTITY);
                     builder.invokestatic(HARNESS, "captureDanceRandom", signature);
@@ -78,6 +80,7 @@ public final class PiglinCaptureAgent implements ClassFileTransformer {
                     builder.with(element);
                 }
             });
+
         return file.transformClass(file.parse(bytes), transform);
     }
 
