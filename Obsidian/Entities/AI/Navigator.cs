@@ -375,7 +375,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         if (cell is not Vector target || !MayPath())
             return null;
 
-        return FindCellPath(target, reach, maxPathLength);
+        return FindCellPath([target], reach, maxPathLength);
     }
 
     // Vanilla's createPath gives no path to a mob below the world or one that can't update its path.
@@ -383,7 +383,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         mob is not null && !(mob.Position.Y < mob.Level.DimensionType.Element.MinY) && CanUpdatePath();
 
     // The search itself, for a caller that has asked MayPath.
-    private MobPath? FindCellPath(Vector target, int reach, float? maxPathLength = null)
+    private MobPath? FindCellPath(ReadOnlySpan<Vector> targets, int reach, float? maxPathLength = null)
     {
         var retained = Interlocked.CompareExchange(ref searching, 1, 0) == 0;
         var finder = retained ? pathFinder ??= new PathFinder(mob!.PathBody) : new PathFinder(mob!.PathBody);
@@ -391,7 +391,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         {
             finder.RequiredPathLength = RequiredPathLength;
             finder.MaxVisitedNodesMultiplier = MaxVisitedNodesMultiplier;
-            return finder.FindPath((VectorD)target, reach, maxPathLength);
+            return finder.FindPath(targets, reach, maxPathLength);
         }
         finally
         {
@@ -642,6 +642,55 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     }
 
     /// <summary>
+    /// Probes several cells in one search, as vanilla's <c>PathNavigation.createPath</c> does for a set of points of
+    /// interest. The cells are searched as given, without <see cref="ProbePath"/>'s move onto the terrain surface.
+    /// <see cref="PathFinder.FindPath(ReadOnlySpan{Vector}, int, float?)"/> has the rules for which cell wins; ties can
+    /// depend on the order of <paramref name="targets"/>, so pass them in the order they were accepted.
+    /// A found path, partial or not, records its cell and reach without installing a route.
+    /// </summary>
+    /// <returns>
+    /// The path, with the cell it belongs to in <see cref="MobPath.Target"/> and whether that cell was reached in
+    /// <see cref="MobPath.ReachedTarget"/>. While the mob still follows a route and its recorded cell is one of
+    /// <paramref name="targets"/>, that route is returned instead. Its own target may be another cell, since a probe
+    /// records a cell without replacing the route. Null without targets or when the mob can't path.
+    /// </returns>
+    internal MobPath? ProbePaths(ReadOnlySpan<Vector> targets, int reach)
+    {
+        if (targets.IsEmpty || !MayPath())
+            return null;
+
+        var level = mob!.Level;
+        long version;
+        lock (completionGate)
+        {
+            if (targetCell is Vector recorded && targets.Contains(recorded)
+                && path is not null && nextNode < path.Nodes.Count)
+            {
+                return path;
+            }
+
+            version = requestVersion;
+        }
+
+        // Path costs may call a plugin's path rules, so the search runs outside the navigation lock.
+        var found = FindCellPath(targets, reach);
+        if (found is null)
+            return null;
+
+        lock (completionGate)
+        {
+            if (version == requestVersion && ReferenceEquals(level, mob.Level))
+            {
+                targetCell = found.Target;
+                this.reach = reach;
+                ResetStuckTimeoutLocked();
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
     /// Finds a path from the mob to <paramref name="to"/> for a goal deciding whether it can start, like vanilla's
     /// <c>createPath</c> in <c>canUse</c>. If the goal starts navigating there, this tick's navigation uses the path rather
     /// than finding it again.
@@ -667,7 +716,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
             }
         }
 
-        found = mayPath ? FindCellPath(cell!.Value, reach) : null;
+        found = mayPath ? FindCellPath([cell!.Value], reach) : null;
         preparedPath = new PreparedPath(found, mob.Position, cell, Kind, reach, mob.AiTick);
         return true;
     }
