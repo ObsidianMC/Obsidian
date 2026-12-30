@@ -34,12 +34,6 @@ internal static class EntityMovement
         }
 
         var velocity = beforeInput + acceleration;
-        if (mob is Living living && living.ActivePotionEffects.TryGetValue((int)PotionEffect.Levitation - 1, out var levitation))
-        {
-            velocity.Y += (0.05f * (levitation.EffectData.Amplifier + 1) - velocity.Y) * 0.2f;
-            gravity = 0;
-        }
-
         var grounded = mob.MovementFlags.HasFlag(MovementFlags.OnGround);
         if (mob is Mob jumpingMob && jumpingMob.JumpControl.Consume())
         {
@@ -88,6 +82,13 @@ internal static class EntityMovement
         else if (inFluid)
         {
             velocity.Y *= inWater ? 0.8f : 0.5;
+        }
+        else if (mob is Living living
+            && living.ActivePotionEffects.TryGetValue((int)PotionEffect.Levitation - 1, out var levitation))
+        {
+            // Levitation takes gravity's place, so it too only counts from the next move, and not in a fluid.
+            var rise = 0.05 * (levitation.EffectData.Amplifier + 1);
+            velocity.Y = (velocity.Y + (rise - velocity.Y) * 0.2) * 0.98f;
         }
         else
         {
