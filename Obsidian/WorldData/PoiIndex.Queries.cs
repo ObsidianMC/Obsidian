@@ -1,7 +1,7 @@
 namespace Obsidian.WorldData;
 
 // Queries visit chunks along x, then z, each from its lowest section up, and a section's records by type, in registry
-// order. Vanilla's order is the same but for the types and records within a section, which it keeps in hash order.
+// order. Vanilla's order is the same but for the types within a section, which it keeps in the order of identity hashes.
 internal sealed partial class PoiIndex
 {
     /// <summary>The record at a position, or null if it has none.</summary>

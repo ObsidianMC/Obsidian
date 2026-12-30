@@ -16,9 +16,18 @@ internal sealed class PoiSection
     private const string TypeKey = "type";
     private const string FreeTicketsKey = "free_tickets";
 
-    // Grouped by type in registry order, and in the order they were added within a type. Vanilla walks its records
-    // by type too, but in the order of identity hashes, which no two runs share.
+    // Vanilla keeps the records of each type in a Java hash set, whose order decides which of two equally close ones a
+    // villager takes. A set starts with 16 bins, and doubles them once more than three quarters as many records are in.
+    private const int FirstBinCount = 16;
+
+    // Grouped by type in registry order, and within a type in the order of vanilla's set: by bin, then in the order they
+    // were added. Vanilla walks its records by type too, but in the order of identity hashes, which no two runs share.
+    // It also turns a bin that is to hold more than eight records into a tree, or adds bins instead, which isn't
+    // followed here.
     private readonly List<Poi> records = [];
+
+    // How many bins the set of a type has. Removing records never makes them fewer.
+    private readonly Dictionary<PoiType, int> binCounts = [];
 
     // What a saved section held besides the tags read here, to be saved with it again.
     private NbtCompound? unreadTags;
@@ -106,7 +115,19 @@ internal sealed class PoiSection
     {
         this.Remove(poi.Position);
 
-        var next = this.records.FindIndex(other => other.Type.RegistryIndex > poi.Type.RegistryIndex);
+        var binCount = this.binCounts.GetValueOrDefault(poi.Type, FirstBinCount);
+        var typeCount = this.records.Count(other => ReferenceEquals(other.Type, poi.Type)) + 1;
+        if (typeCount > binCount / 4 * 3)
+        {
+            binCount *= 2;
+            this.SortIntoBins(poi.Type, binCount);
+        }
+
+        this.binCounts[poi.Type] = binCount;
+
+        var order = (poi.Type.RegistryIndex, BinOf(poi, binCount));
+        var next = this.records.FindIndex(other =>
+            (other.Type.RegistryIndex, BinOf(other, binCount)).CompareTo(order) > 0);
         this.records.Insert(next < 0 ? this.records.Count : next, poi);
     }
 
@@ -149,12 +170,14 @@ internal sealed class PoiSection
         this.IsValid = true;
         var known = this.records.ToDictionary(poi => poi.Position);
         this.records.Clear();
+        this.binCounts.Clear();
         if (!MayHoldPois(blocks))
             return;
 
-        for (var y = 0; y < 16; y++)
+        // In the order vanilla goes through the blocks, which decides the order within a bin.
+        for (var z = 0; z < 16; z++)
         {
-            for (var z = 0; z < 16; z++)
+            for (var y = 0; y < 16; y++)
             {
                 for (var x = 0; x < 16; x++)
                 {
@@ -192,6 +215,27 @@ internal sealed class PoiSection
             tag.Add(FreeTicketsKey, new NbtTag<int>(FreeTicketsKey, poi.FreeTickets));
 
         return tag;
+    }
+
+    // Moves the records of a type to where they are among more bins. Those that share a bin keep their order.
+    private void SortIntoBins(PoiType type, int binCount)
+    {
+        var first = this.records.FindIndex(poi => ReferenceEquals(poi.Type, type));
+        var sorted = this.records
+            .Where(poi => ReferenceEquals(poi.Type, type))
+            .OrderBy(poi => BinOf(poi, binCount))
+            .ToArray();
+
+        this.records.RemoveRange(first, sorted.Length);
+        this.records.InsertRange(first, sorted);
+    }
+
+    // The bin of a record in a Java hash set with that many, a power of two: vanilla hashes a record by its position.
+    private static int BinOf(Poi poi, int binCount)
+    {
+        var (x, y, z) = (poi.Position.X, poi.Position.Y, poi.Position.Z);
+        var hash = unchecked((y + z * 31) * 31 + x);
+        return (hash ^ (hash >>> 16)) & (binCount - 1);
     }
 
     private int IndexOf(Vector position) => this.records.FindIndex(poi => poi.Position == position);

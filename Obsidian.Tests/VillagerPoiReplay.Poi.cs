@@ -24,6 +24,10 @@ namespace Obsidian.Tests;
 public sealed partial class VillagerPoiReplay
 {
     private const string HomeType = "minecraft:home";
+    private const string FarmerType = "minecraft:farmer";
+
+    // How far villagers look for a job, in blocks.
+    private const int JobSearchRadius = 48;
 
     // A record's fields, which a watched position without one leaves out, and the distances every position has.
     private static readonly string[] recordFields = ["type", "capacity", "freeTickets"];
@@ -359,6 +363,9 @@ public sealed partial class VillagerPoiReplay
                 this.FailOnPoiDifferences(PoiFields(this.lastVanillaPois), PoiFields(this.spawnPois!), tick: 0);
             }
 
+            if (expected["jobBatch"] is JsonObject batch)
+                this.CheckQueryOrder(batch, tick);
+
             if (this.isVillagerActing)
                 return;
 
@@ -376,6 +383,45 @@ public sealed partial class VillagerPoiReplay
                 this.FailOnPoiDifferences(PoiFields(expected), PoiFields(actual), tick);
         }
 
+
+        // Compares the order the index finds and sorts free composters in with that of the villager's search in the
+        // capture, which recorded every position it looked at and the ones it then tried to reach. The villager
+        // reached none of them, so they're still as they were for the search.
+        private void CheckQueryOrder(JsonObject recorded, int tick)
+        {
+            var snap = input.GetProperty("actions").EnumerateArray().Single(action =>
+                action.GetProperty("tick").GetInt32() == tick && action.GetProperty("kind").GetString() == "snap");
+            var origin = (Vector)ReadPoint(snap.GetProperty("position")).Floor();
+            var farmer = PoiType.Get(FarmerType);
+
+            var found = new List<Vector>();
+            var sorted = this.world.Pois.ClosestFirst(
+                origin,
+                JobSearchRadius,
+                type => type == farmer,
+                position =>
+                {
+                    found.Add(position);
+                    return true;
+                },
+                PoiOccupancy.HasSpace).ToArray();
+
+            var tried = ReadPositions("batch");
+            Compare("checked", ReadPositions("checked"), found);
+            Compare("batch", tried, sorted.Take(tried.Length).Select(poi => poi.Position));
+
+            Vector[] ReadPositions(string field) => recorded[field]!.AsArray()
+                .Select(position => (Vector)ReadPoint(position.Deserialize<JsonElement>()))
+                .ToArray();
+
+            void Compare(string field, IEnumerable<Vector> expected, IEnumerable<Vector> actual)
+            {
+                var vanilla = string.Join(' ', expected);
+                var obsidian = string.Join(' ', actual);
+                if (vanilla != obsidian)
+                    this.FailOnPois($"tick {tick} jobBatch.{field}: vanilla {vanilla}, obsidian {obsidian}");
+            }
+        }
 
         private void FailOnPoiDifferences(
             Dictionary<string, string> expected,
