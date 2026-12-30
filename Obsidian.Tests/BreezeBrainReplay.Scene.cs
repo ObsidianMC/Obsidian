@@ -12,7 +12,6 @@ using Obsidian.API.Blocks;
 using Obsidian.API.ChunkData;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
-using Obsidian.Nbt;
 using Obsidian.Registries;
 using Obsidian.WorldData;
 using Xunit;
@@ -113,9 +112,10 @@ public sealed partial class BreezeBrainReplay
                 Level = this.world,
                 Type = EntityType.Arrow,
                 Owner = this.PlayerOf(action),
-                Position = ReadVector(action.GetProperty("position")),
-                Motion = ReadVector(action.GetProperty("motion"))
+                Position = ReadVector(action.GetProperty("position"))
             };
+            var motion = ReadVector(action.GetProperty("motion"));
+            arrow.Shoot(arrow.ReleaseRandom, motion, (float)motion.Magnitude, uncertainty: 0);
             Assert.True(this.world.TrySpawnEntity(arrow));
         }
 
@@ -131,36 +131,11 @@ public sealed partial class BreezeBrainReplay
         private void SpawnWindCharge(JsonElement action)
         {
             var ownerId = action.GetProperty("owner").GetInt32();
-            var owner = this.vanillaIds.Single(entry => entry.Value == ownerId).Key;
+            var owner = (Entity)this.vanillaIds.Single(entry => entry.Value == ownerId).Key;
             var position = ReadVector(action.GetProperty("position"));
             var motion = ReadVector(action.GetProperty("motion"));
-            var charge = owner is Breeze breeze
-                ? ShootBreezeCharge(breeze, position, motion)
-                : this.CreatePlayerCharge(owner, position, motion);
+            var charge = new BreezeWindCharge(owner, position, motion, (float)motion.Magnitude);
             Assert.True(this.world.TrySpawnEntity(charge));
-        }
-
-        // A breeze's charge always leaves at vanilla's 0.7, so the constructor takes no speed.
-        private static BreezeWindCharge ShootBreezeCharge(Breeze breeze, VectorD position, VectorD motion)
-        {
-            Assert.Equal(0.7f, (float)motion.Magnitude);
-            return new BreezeWindCharge(breeze, position, motion);
-        }
-
-        // Nothing in the server shoots a player's charge yet (see PendingObservations). Its owner is private, so it's
-        // given as a load would give it.
-        private BreezeWindCharge CreatePlayerCharge(IEntity owner, VectorD position, VectorD motion)
-        {
-            var charge = new BreezeWindCharge(this.world)
-            {
-                Type = EntityType.WindCharge,
-                Position = position,
-                Motion = motion / motion.Magnitude * (float)motion.Magnitude
-            };
-            var saved = Saved(charge);
-            saved.Set(new NbtArray<int>("Owner", EntityNbt.UuidToInts(owner.Uuid)));
-            charge.ReadNbt(saved);
-            return charge;
         }
 
         private async Task<JsonObject> HurtAsync(JsonElement action)
@@ -184,8 +159,8 @@ public sealed partial class BreezeBrainReplay
         }
 
         // The capture hooks vanilla's impact. Here the projectile's flight and its victims tell it: one that hurt
-        // something hit it where the projectile stopped, and one that's stuck or gone without that hit the block its
-        // flight ran into.
+        // something hit it where the projectile stopped, one that's stuck or gone without that hit the block its
+        // flight ran into, and one with no block there either hit the immune entity it stopped at.
         private async Task TickProjectileAsync(Entity projectile)
         {
             var from = projectile.Position;
@@ -202,13 +177,7 @@ public sealed partial class BreezeBrainReplay
             var hurt = victims.Where(entry => entry.Victim.AcceptedDamageCount != entry.Hits).ToArray();
             foreach (var (victim, _) in hurt)
             {
-                this.impacts.Add(new JsonObject
-                {
-                    ["id"] = id,
-                    ["type"] = "ENTITY",
-                    ["position"] = Vector(projectile.Position),
-                    ["entity"] = this.vanillaIds[victim]
-                });
+                this.AddEntityImpact(projectile, victim);
             }
 
             var stuck = !wasStuck && projectile is Arrow { InGround: true };
@@ -217,7 +186,15 @@ public sealed partial class BreezeBrainReplay
                 return;
 
             if (ProjectileBlockHits.Find(new MobTerrain(this.world), from, flight) is not { } hit)
+            {
+                var immune = victims
+                    .Select(entry => entry.Victim)
+                    .FirstOrDefault(victim => StoppedAt(projectile, victim));
+                if (immune is not null)
+                    this.AddEntityImpact(projectile, immune);
+
                 return;
+            }
 
             this.impacts.Add(new JsonObject
             {
@@ -227,6 +204,29 @@ public sealed partial class BreezeBrainReplay
                 ["block"] = Vector((VectorD)hit.Block),
                 ["face"] = hit.Face.ToString().ToLowerInvariant()
             });
+        }
+
+        private void AddEntityImpact(Entity projectile, Living victim) => this.impacts.Add(new JsonObject
+        {
+            ["id"] = this.vanillaIds[projectile],
+            ["type"] = "ENTITY",
+            ["position"] = Vector(projectile.Position),
+            ["entity"] = this.vanillaIds[victim]
+        });
+
+        // Whether a wind charge ended at the edge of what it reaches the entity from, which grows with its age.
+        private static bool StoppedAt(Entity projectile, Living victim)
+        {
+            if (projectile is not BreezeWindCharge charge)
+                return false;
+
+            const double rounding = 1e-6;
+            var margin = Math.Clamp((charge.TicksExisted - 2) / 20f, 0, 0.3f) + rounding;
+            var box = victim.CurrentBox;
+            var stop = projectile.Position;
+            return stop.X >= box.Min.X - margin && stop.X <= box.Max.X + margin
+                && stop.Y >= box.Min.Y - margin && stop.Y <= box.Max.Y + margin
+                && stop.Z >= box.Min.Z - margin && stop.Z <= box.Max.Z + margin;
         }
 
         // The capture's listener stands at the fixture's event position. Vanilla measures a listener's range between

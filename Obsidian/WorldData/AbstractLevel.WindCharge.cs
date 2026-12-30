@@ -9,20 +9,43 @@ namespace Obsidian.WorldData;
 
 public abstract partial class AbstractLevel
 {
-    /// <summary>The player/ominous wind charge's nondamaging, triggering explosion, distinct from a breeze burst.</summary>
-    internal async ValueTask BurstWindChargeAsync(Entity source, VectorD center)
+    /// <summary>How a kind of wind charge bursts.</summary>
+    /// <param name="Power">The explosion's radius, which it pushes out to twice.</param>
+    /// <param name="Multiplier">How hard it pushes.</param>
+    /// <param name="Particle">The particle clients show at its centre.</param>
+    /// <param name="Sound">The sound clients play there.</param>
+    private sealed record WindBurst(float Power, float Multiplier, ParticleType Particle, string Sound);
+
+    private static readonly WindBurst breezeBurst = new(
+        3,
+        1,
+        ParticleType.GustEmitterLarge,
+        "minecraft:" + SoundId.Entity.BreezeWindBurst);
+
+    private static readonly WindBurst playerBurst = new(
+        1.2f,
+        1.22f,
+        ParticleType.GustEmitterSmall,
+        "minecraft:" + SoundId.Entity.WindChargeWindBurst);
+
+    /// <summary>
+    /// A wind charge's burst at <paramref name="center"/>: it hurts nothing, pushes what it reaches and sets off the
+    /// blocks there, a breeze's only while <c>mob_griefing</c> is on.
+    /// </summary>
+    internal async ValueTask BurstWindChargeAsync(Entity source, MobTerrain terrain, VectorD center)
     {
-        const float power = 1.2f;
-        const float influence = power * 2;
-        const float multiplier = 1.22f;
-        var terrain = new MobTerrain(this);
+        var fromBreeze = source.Type == EntityType.BreezeWindCharge;
+        var (power, multiplier, particle, burstSound) = fromBreeze ? breezeBurst : playerBurst;
+        var influence = power * 2;
         this.EmitGameEvent(MobGameEvent.Explode, center, source);
         var blocks = this.WindChargeBlocks(terrain, center, power);
         var pushed = new Dictionary<int, VectorD>();
 
         foreach (var entity in this.GetEntitiesInRange(center, influence + 1).OfType<Entity>())
         {
-            if (ReferenceEquals(entity, source) || !entity.IsActive || entity is BreezeWindCharge
+            // Vanilla's explosions pass items and armour stands by when they're a wind charge's.
+            if (ReferenceEquals(entity, source) || !entity.IsActive
+                || entity is BreezeWindCharge or ItemEntity or ArmorStand
                 || entity is Creaking { CanMove: false }
                 || entity is IPlayer flying && flying.Abilities.HasFlag(PlayerAbility.Flying))
             {
@@ -62,12 +85,17 @@ public abstract partial class AbstractLevel
             var index = this.GrowthRandom.NextInt(count);
             (blocks[count - 1], blocks[index]) = (blocks[index], blocks[count - 1]);
         }
-        foreach (var position in blocks)
-            await this.TriggerWindChargeBlockAsync(position);
+        if (!fromBreeze || this.LevelData.GetBooleanRule("mob_griefing"))
+        {
+            foreach (var position in blocks)
+            {
+                await this.TriggerWindChargeBlockAsync(position);
+            }
+        }
 
         var sound = new SoundEffect
         {
-            SoundId = "minecraft:" + SoundId.Entity.WindChargeWindBurst,
+            SoundId = burstSound,
             SoundCategory = SoundCategory.Blocks,
             Volume = 1,
             Pitch = 1,
@@ -85,16 +113,16 @@ public abstract partial class AbstractLevel
                 Radius = power,
                 BlockCount = blocks.Count,
                 PlayerKnockback = knockback,
-                ExplosionParticle = new WindChargeParticle(),
+                ExplosionParticle = new WindChargeParticle(particle),
                 ExplosionSound = sound,
                 ExplosionParticleInfo = []
             });
         }
     }
 
-    private sealed class WindChargeParticle : ParticleData
+    private sealed class WindChargeParticle(ParticleType type) : ParticleData
     {
-        public override ParticleType ParticleType => ParticleType.GustEmitterSmall;
+        public override ParticleType ParticleType => type;
     }
 
     private List<Vector> WindChargeBlocks(MobTerrain terrain, VectorD center, float power)
