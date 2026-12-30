@@ -32,6 +32,30 @@ REST projection after tick 21. See [POI storage](poi-storage.md) for the index a
 - **Unused villager goals.** `VillagerAvoidThreatGoal` and `VillagerShelterGoal` in `Villager.cs` have no callers.
   The old classes stay until the 26.3 port ships. Start with those two class definitions when removing them.
 
+## Loading and conversion
+
+- **The order of a loaded baby's brains.** Vanilla builds a loaded villager's brain for an adult in its constructor,
+  again from the saved memories, again when the saved age makes it a baby, and a last time when its data is read.
+  `Villager.ReadAdditionalSave` in `Villager.cs` runs after the age is read, so the build from the saved memories
+  comes third. Each build draws the same nine sensor delays in the same order, so no draw differs. Start at
+  `Mob.Persistence.cs`, where the saved memories are read, if a later row makes the order visible.
+- **A finalized zombie villager without villager data.** Vanilla sets such a zombie villager's data up again on
+  load and draws a profession. `ZombieVillager.ReadAdditionalSave` in `ZombieVillager.cs` keeps the default
+  profession and draws nothing, and a cure carries it to the villager. Only an edited save has the flag without
+  the data. Start with that reader and vanilla's `ZombieVillager.readAdditionalSaveData`.
+- **The witch lightning makes.** `Villager.ThunderHitAsync` in `Villager.cs` gives the witch the draws every mob
+  takes when it spawns. Vanilla's raider finalization also lets it join a raid and takes a patrol roll, one float
+  before the others, so the witch's follow range and handedness come from draws one float early. Start with a
+  finalizer for raiders in row 20, used by this conversion too.
+- **A refresh asked for from another thread.** `Villager.RefreshBrain` in `Villager.cs` changes its two flags
+  without a lock. A request from another thread that arrives just as a refresh ends can be lost, which leaves the
+  brain of the old age or profession until the next refresh. This takes a plugin changing the villager off the
+  level's thread. Start by changing both flags under one short lock, with the stops outside it.
+- **A converted mob before its finalization.** The witch of a strike and the villager of a cure are in the level
+  before `Villager.ThunderHitAsync` and `ZombieVillager.TickMobAsync` finalize them. A save snapshot between the two
+  steps can hold one without its spawn draws or its biome type. Vanilla finalizes the replacement before it adds
+  it. Start in `Mob.ConvertToAsync`, with a setup callback that runs before the replacement is added.
+
 ## Behaviour outside the capture
 
 - **A stroll towards a nearer village section.** `VillagerPoiBehaviors.StrollNearVillage` in
