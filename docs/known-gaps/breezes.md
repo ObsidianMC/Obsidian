@@ -39,6 +39,8 @@ compares against the vanilla scenarios in `breeze_ticks.json`. See the [brain pl
 
 ## Summoning and iron golems
 
+See [Wardens](wardens.md#combat-checks-requiring-a-plugin-or-a-second-thread) for overlapping hits and crack sounds.
+
 - **Bare `/summon` for species without their own setup.** `EntitySpawner.SpawnBareSummon` calls
   `Mob.FinalizeBareSpawn` once with the level's random. Species that override it (breezes, zombies, skeletons,
   spiders, piglins and others) take vanilla's draws. The rest fall back to `FinalizeSpawn`, which draws from the

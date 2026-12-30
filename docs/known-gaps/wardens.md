@@ -1,32 +1,68 @@
 # Wardens
 
-**Status:** open. The first part of [the Warden brain work](../mob-ai-brains-plan.md) covers the listener,
-anger, spawn, emerge, dig, investigate, sniff, touch and Darkness. `WardenBrainReplay` owns 36 of the
-58 vanilla scenarios in `warden_ticks.json` in this part.
+**Status:** open. Part 16a of [the Warden brain work](../mob-ai-brains-plan.md) covers the listener, anger,
+spawn, emerge, dig, investigate, sniff, touch and Darkness. Part 16b runs the ROAR and FIGHT activities,
+including hurt-driven anger, target acquisition and loss, pursuit and melee with stock shields. Darkness
+updates go only to the affected player.
 
-## Roar, targets, melee and sonic boom
+`WardenBrainReplay` runs all 58 scenarios in `warden_ticks.json` with no early row limits. Twelve remain in
+`NotYetBuilt`, all sonic boom cases whose first difference is at the start of the charge.
 
-- **Combat activities.** The brain chooses ROAR and FIGHT through their entry memories. Vanilla runs the
-  combat behaviors in those activities. Obsidian leaves the activities empty and still uses the roar,
-  target, melee and sonic timers and attacks in `Warden.cs`. Part 16b covers hurt-driven anger, roar,
-  attack-target selection and loss, and melee, including shields. Part 16c covers sonic charge, sound,
-  firing, damage and knockback, and recovery. The replay keeps 22 scenarios outside the 16a comparison
-  for this later work.
-- **Where the replay stops.** Four scenarios end their 16a comparison before the later combat behavior.
-  `step_cooldown_and_investigation` compares through row 96 and `snowballs_and_owner_memory` through row 124.
-  Both select a roar target on their last compared row and start roaring on the next. The first hurt in
-  `saved_anger_merge_then_clamp` comes after its last compared row, row 2.
-  `stale_anger_leader_and_valid_suspect` compares through row 22 and starts roaring on row 23; the creative
-  suspect vanilla drops on its row 40 is among the rows left. Part 16b takes over the remaining comparisons.
-- **Damage vibrations in combat.** Obsidian's current combat timing produces an extra `entity_damage`
-  vibration in `hurt_near_and_melee_shield` and `mob_target_then_player_switch` compared with vanilla.
-  Compare the accepted hits and emitted events in those scenarios with the 16b attack behaviors.
-- **Starting shield use.** Vanilla emits `item_interact_start` when the player starts using a shield.
-  Obsidian starts weapon use and updates the player's hand metadata without that game event. Compare
-  events on row 1 of `hurt_near_and_melee_shield` for 16b.
-- **Player effect packets.** Vanilla sends a player's effect update to that player. Obsidian's
-  `Living.SendActivePotionEffect` queues it to the whole level, including for the 16a Darkness pulse.
-  The fix stays with 16b. Compare the affected player's stream and a bystander's on `reload_two_suspects` row 46.
+- `sonic_armour_and_darkness`
+- `reload_sonic_charge`
+- `sonic_target_moves_out_of_range`
+- `sonic_horizontal_exact_boundary`
+- `sonic_horizontal_inside_boundary`
+- `sonic_vertical_exact_boundary`
+- `sonic_vertical_inside_boundary`
+- `sonic_shield_protection_normal`
+- `sonic_shield_protection_resistance`
+- `sonic_shield_protection_easy`
+- `sonic_shield_protection_hard`
+- `sonic_charge_waits_for_sound_cooldown`
+
+## Roar, targets and melee
+
+- **Combat during dimension transfer.** Vanilla's `Entity.teleportCrossDimension` creates a replacement from
+  saved state, without the running roar, either target or melee cooling. Obsidian transfers the running brain,
+  pose, roar target and melee cooling. Destination AI initialization clears the raw attack target, but a roar
+  can finish and install its old-level target and sonic cooldown. Transfer mid-roar and mid-fight and compare
+  those memories and the pose on arrival and after the next tick.
+- **Melee reach with equipment or riders.** Vanilla's `Mob.isWithinMeleeAttackRange` uses the active item's range,
+  widens the attack box to include the attacker's mount horizontally and uses the target's passenger-adjusted
+  hitbox. Obsidian uses bare reach and each entity's own box for the warden. Capture a spear target inside the
+  weapon's minimum range and mounted cases where the adjusted boxes change whether a strike lands.
+- **Armed melee.** Vanilla's `Mob.doHurtTarget` uses the weapon's damage source and modifiers before player
+  difficulty scaling, then applies enchanted knockback, weapon wear and enchantment effects on accepted hits.
+  Obsidian scales before adding the weapon bonus, uses the ordinary melee source and skips weapon wear.
+  It applies post-attack effects only on health loss, before the attribute-only extra knockback. Capture an
+  Easy or Hard hit with a Knockback sword and a Fire Aspect hit taken entirely by absorption.
+- **Invulnerability in FIGHT.** Vanilla's `Warden.canTargetEntity` and `WardenAi.onTargetInvalid` drop a target
+  with general invulnerability time and clear its live anger. Obsidian checks the saved flag and player
+  abilities. Its incoming mob damage path also lets a melee hit hurt a warden with the saved invulnerability
+  flag, where vanilla's `LivingEntity.hurtServer` refuses damage and `Warden.hurtServer` still reacts.
+  Capture both cases, sampling health, target and anger separately from the hurt cooldown.
+- **Anger on a lethal hit.** Vanilla's `Warden.hurtServer` still raises anger after ordinary death processing.
+  It can refresh an existing dig cooldown and install the attack target and sonic cooldown. Obsidian's
+  after-hit handler exits when the warden dies. Capture a lethal direct hit from a survival player and sample
+  the dying warden before removal.
+- **Fight look range without a Brain tag.** Vanilla's `LivingEntity.readAdditionalSaveData` retains the
+  construction-time look cap from `WardenAi.initFightActivity` when the tag is absent. Obsidian replaces it with
+  the loaded follow range. Load both with an increased follow range and no Brain tag, then check the look
+  memory with a visible target between the two caps before pursuit can write it.
+- **A cancelled target at the end of a roar.** Vanilla's `Roar.stop` installs the remembered target. Obsidian lets
+  a plugin cancel that change after the roar memory has been cleared, so the still-angry warden can roar again.
+  Cancel the first `Provoked` target event and check the next activity and target event.
+- **Sonic boom during FIGHT.** Vanilla starts the charge in `SonicBoom.start` with a sound-delay memory.
+  Obsidian's older `TickSonicBoomAsync` path uses a separate timer and has no parity check for the full
+  attack. Part 16c covers charge, sound, firing, damage, knockback and recovery in the twelve sonic scenarios.
+
+See [Shields](shields.md) for blocking, cooldown groups and feedback.
+See [Brushing and armor stands](brushing-and-armor-stands.md#brushing) for missing weapon use vibrations.
+See [Entity behavior beyond 26.3 metadata](entity-behavior-beyond-26-3-metadata.md) for repeat-hit voice cues.
+See [Entity velocity packets](entity-velocity-packets.md) for melee knockback and packet timing.
+See [Death protection](death-protection.md) for held protection items on lethal hits.
+See [Status effect packets](status-effect-packets.md) for effect flags, riders and removal recipients.
 
 ## What the replay leaves out
 
@@ -59,9 +95,15 @@ anger, spawn, emerge, dig, investigate, sniff, touch and Darkness. `WardenBrainR
   it to the client. The replay omits that player's X and Z motion from the first Warden contact onward and
   still compares Y. A moving player under normal connection ticking would show the trajectory difference.
   See [Camels](camels.md) for shared pushing limits.
-- **Tracking range.** At the capture's two-chunk view distance, vanilla stops tracking beyond 32 blocks.
-  Obsidian's range broadcasts can reach 100 blocks. The replay drops packets about entities farther than
-  32 blocks from the player. Move a client across that distance and compare which updates reach it.
+- **Tracking membership.** Vanilla's `ChunkMap.TrackedEntity.updatePlayer` pairs by range, tracked chunk and visibility.
+  The script moves players without updating that pairing. For non-warden subjects, the replay infers membership from
+  the distance at the first qualifying Obsidian packet. Spawn a golem 40 blocks away and move the player to 5 before
+  its first damage packet, then reverse the distances and compare the paired recipients.
+- **Combat packet fields.** Vanilla's `ServerItemCooldowns` sends cooldown start and end packets,
+  `ServerPlayer.onEffectAdded` sends the blend flag and `ServerEntity.sendChanges` sends marked velocity.
+  The replay compares shield cooldown state and effect ID, amplifier and duration. Its packet comparison omits
+  cooldown, effect flags and velocity. Capture the affected player and a watcher through a block, a new effect
+  and an unblocked hit, then compare packet fields, recipients and timing.
 - **Attached sounds.** Vanilla sends the warden's sounds at its position. Obsidian's `Mob.QueueSound`
   attaches them to the entity. The replay substitutes the position when it compares those sounds.
   Compare packet types while the warden moves between tracking updates.
@@ -251,9 +293,11 @@ anger, spawn, emerge, dig, investigate, sniff, touch and Darkness. `WardenBrainR
   projectile, so a player who threw and then changed dimension leaves no recent-projectile memory. Vanilla asks the projectile for its owner, and whether that still finds a player who
   left for another dimension depends on the reference it keeps; it would then write the memory and add no anger.
   Throw, leave through a portal before the sound arrives, and compare the memory and the disturbance.
-- **A living suspect leaves the level.** Vanilla can keep the grudge by UUID on a dimension transfer.
-  Obsidian keeps a positive-health suspect by UUID when the old level can no longer find it. The test
-  scripts reinsertion in the same level. Capture a real transfer and return and compare the remaining anger.
+- **A player leaves mid-roar.** Vanilla's `ServerPlayer.teleport` clears the removal reason as it transfers the
+  player. At decay, `AngerManagement.tick` drops that out-of-level suspect. Obsidian keeps the absent player's
+  anger by UUID while the player is alive. The replay scripts reinsertion in the same level. Transfer the player
+  back after a decay pass and compare remaining anger and target selection, with a mob unloaded to a chunk as a
+  UUID carryover control.
 - **Malformed or unusual listener and anger data.** Obsidian keeps the first three values of an overlong position
   list. Vanilla drops the event through its lenient optional. Vanilla accepts numeric lists for UUIDs and int
   arrays for positions, and truncates fractional delay and anger toward zero. Obsidian requires int arrays for UUIDs
@@ -315,3 +359,19 @@ anger, spawn, emerge, dig, investigate, sniff, touch and Darkness. `WardenBrainR
   needed to check vanilla's heartbeat, animations and debris during digging and emerging.
 - **Anger conversion phase.** Obsidian draws the initial lookup delay from zero through two decays.
   Compare the distribution on native spawns and reloads without setting the phase in the harness.
+
+## Combat checks requiring a plugin or a second thread
+
+- **Shield disable during another item use.** Vanilla's `BlocksAttacks.disable` stops the use in the same
+  damage call. Obsidian can yield during wear or the cooldown send, then cancel whichever use is active. It also
+  requests wear by slot without passing the stack that blocked. Pause a hit during wear or the send, swap the
+  stack or raise a bow or replacement shield, and check wear, use state and finish vibrations.
+- **Overlapping hits on an iron golem.** Vanilla's `IronGolem.hurtServer` keeps the pre-hit crack level local to
+  each hit. Obsidian shares one field between attempts. Pause a hit that crosses 75% health before its
+  after-hit callback, attempt a second hit rejected by the hurt cooldown, and check whether the first cue plays.
+- **Target state during callbacks.** Vanilla's `Roar.stop` and `Warden.setAttackTarget` change the memories
+  in a single server-thread call, and `Warden.getTarget` filters the result through `Mob.getTargetFromBrain`.
+  Obsidian clears the roar memory before the roar-end event. On direct hurt it commits the target first, and
+  another thread can replace it before the remaining memory writes. Its public `Target` exposes raw references
+  during the grace tick. Inspect both transitions from a callback, replace the target between the writes and
+  check pursuit and melee after cancelling the clear of an out-of-border target.
