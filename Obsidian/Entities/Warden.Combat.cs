@@ -32,9 +32,11 @@ public sealed partial class Warden
     /// Vanilla's <c>Warden.hurtServer</c>: every hit angers the warden at whoever is behind it, even one that did
     /// nothing. Without a target it attacks one who hit it directly or from close by at once, and skips the roar.
     /// </summary>
-    private protected override async ValueTask OnHurtReturnedAsync(IEntity? attacker, IEntity? directSource)
+    private protected override async ValueTask OnHurtReturnedAsync(
+        IEntity? attacker,
+        IEntity? directSource,
+        ILevel level)
     {
-        var level = Level;
         if (!AiEnabled || Pose is Pose.Digging or Pose.Emerging || !IsStillIn(level))
             return;
 

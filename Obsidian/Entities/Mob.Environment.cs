@@ -251,17 +251,19 @@ public partial class Mob
         if (Silent || Level is not AbstractLevel level)
             return;
 
+        // Read once: the mob may move meanwhile, and the players in range are those near where the sound plays.
+        var position = Position;
         var packet = new Obsidian.Net.Packets.Play.Clientbound.SoundPacket
         {
             SoundLocation = location,
-            SoundPosition = new SoundPosition(Position.X, Position.Y, Position.Z),
+            SoundPosition = new SoundPosition(position.X, position.Y, position.Z),
             Category = MobSoundCategory,
             Volume = 1,
             Pitch = 1,
             Seed = level.NextSoundSeed()
         };
 
-        QueueSoundInRange(level, packet, volume: 1);
+        QueueSoundInRange(level, packet, volume: 1, position);
     }
 
     private void QueueSound(string location, float volume, float pitch)
@@ -281,14 +283,13 @@ public partial class Mob
             Seed = level.NextSoundSeed()
         };
 
-        QueueSoundInRange(level, packet, volume);
+        QueueSoundInRange(level, packet, volume, Position);
     }
 
     // Vanilla's SoundEvent.getRange, measured in 3D: 16 blocks, and further for a sound louder than 1. The players past
     // it are left out of the level's own broadcast, which still drops whoever leaves the level before it's sent.
-    private void QueueSoundInRange(AbstractLevel level, IClientboundPacket packet, float volume)
+    private void QueueSoundInRange(AbstractLevel level, IClientboundPacket packet, float volume, VectorD position)
     {
-        var position = Position;
         // Vanilla's range is a float, and its square a double.
         double range = 16 * Math.Max(volume, 1);
         var tooFar = level.GetPlayersInRange(position, level.Configuration.EntityBroadcastRangePercentage)

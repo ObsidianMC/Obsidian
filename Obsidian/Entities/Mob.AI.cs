@@ -1164,7 +1164,11 @@ public partial class Mob : IMob
     /// </summary>
     /// <param name="attacker">The entity responsible for the hit, or null for none or the mob itself.</param>
     /// <param name="directSource">What dealt it, a projectile for one, or null for the attacker itself.</param>
-    private protected virtual ValueTask OnHurtReturnedAsync(IEntity? attacker, IEntity? directSource) => default;
+    /// <param name="level">
+    /// The level the hit began in. The mob may have left it by now, and the hit means nothing anywhere else.
+    /// </param>
+    private protected virtual ValueTask OnHurtReturnedAsync(IEntity? attacker, IEntity? directSource, ILevel level)
+        => default;
 
     /// <summary>
     /// How long a hit of the mob's that a shield blocks puts that shield down for, in ticks, whatever its weapon
@@ -2179,7 +2183,7 @@ public partial class Mob : IMob
             return;
 
         var attacker = hit is IncomingHit scoped ? scoped.Attacker : source;
-        await OnHurtReturnedAsync(ReferenceEquals(attacker, this) ? null : attacker, hit?.DirectSource);
+        await OnHurtReturnedAsync(ReferenceEquals(attacker, this) ? null : attacker, hit?.DirectSource, level);
     }
 
     private async ValueTask TakeHitAsync(IEntity source, float amount, bool applyArmor, bool ignoreHurtCooldown)
