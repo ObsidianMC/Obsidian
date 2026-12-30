@@ -64,6 +64,7 @@ internal sealed class WardenVibrations(Warden warden)
     /// <summary>
     /// Offers an event that the warden can hear. With one in flight it's ignored. Otherwise it replaces the candidate of
     /// the same game time when it's nearer, or as near with a higher frequency. A candidate from another time stays.
+    /// An offer from a level the warden has since left is ignored too.
     /// </summary>
     internal void Offer(AbstractLevel level, MobVibration vibration, long gameTime)
     {
@@ -82,7 +83,7 @@ internal sealed class WardenVibrations(Warden warden)
 
         lock (this.stateLock)
         {
-            if (this.InFlight is not null)
+            if (this.InFlight is not null || !ReferenceEquals(warden.Level, level))
                 return;
 
             if (this.Candidate is Vibration current
