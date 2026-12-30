@@ -38,9 +38,6 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
     private static readonly HashSet<string> NotYetBuilt =
     [
         "player_sensor_first_and_target_loss",
-        "target_out_of_follow_range",
-        "coincident_living_scans",
-        "peaceful_despawn",
         "golem_acquisition",
         "shoot_open_water",
         "shoot_occluded_after_acquisition",
@@ -64,7 +61,6 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         "unreachable_200_201",
 
         // The long jump.
-        "jump_grounded_while_wet",
         "jump_landing_space_occupied",
         "jump_all_angles_fail",
 
@@ -81,15 +77,12 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         // A reload in the middle of a shot, a slide and a long jump.
         "reload_during_shoot_recovery",
         "reload_during_slide",
-        "reload_during_wet_flight",
-        "reload_unknown_brain_entry",
     ];
 
     // What isn't compared until production code has the member named. Remove a row once ObserveBreeze, ObserveBrain or
     // ObserveProjectile reads the member.
     private static readonly PendingObservation[] PendingObservations =
     [
-        new("breeze.discardFriction", "an internal flag on Breeze (or Mob) that a long jump sets to skip friction"),
         new("breeze.firingY", "an internal property on Breeze giving the height its wind charges leave from"),
         new("projectiles[].leftOwner", "an internal flag on BreezeWindCharge and Arrow for having left the owner's box"),
         new("projectiles[].deflectedBy", "an internal record on Arrow of the entity that last deflected it"),

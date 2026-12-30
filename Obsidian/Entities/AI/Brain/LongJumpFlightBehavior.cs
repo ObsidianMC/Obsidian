@@ -56,14 +56,25 @@ internal static class LongJumpFlight
         return next;
     }
 
-    internal static VectorD? TryLaunchVector(PathfinderMob mob, VectorD destination, int degrees, float speedLimit)
+    /// <summary>
+    /// The velocity that throws the mob to <paramref name="destination"/> at an angle, or null when that takes more
+    /// than <paramref name="speedLimit"/> or, with <paramref name="checkArc"/>, when a block is in the way.
+    /// <paramref name="atan2"/> takes the heading in place of .NET's arctangent, which can round otherwise than Java's.
+    /// </summary>
+    internal static VectorD? TryLaunchVector(
+        PathfinderMob mob,
+        VectorD destination,
+        int degrees,
+        float speedLimit,
+        bool checkArc = true,
+        Func<double, double, double>? atan2 = null)
     {
         var horizontal = new VectorD(destination.X - mob.Position.X, 0, destination.Z - mob.Position.Z);
         var target = destination - horizontal.Normalize() * 0.5;
         var delta = target - mob.Position;
         var distanceSquared = delta.X * delta.X + delta.Z * delta.Z;
         var distance = Math.Sqrt(distanceSquared);
-        var heading = Math.Atan2(delta.Z, delta.X);
+        var heading = atan2 is null ? Math.Atan2(delta.Z, delta.X) : atan2(delta.Z, delta.X);
         // The native solver converts integer angles using float radians before evaluating the parabola in double.
         var angle = degrees * MathF.PI / 180f;
         var cosine = Math.Cos(angle);
@@ -78,7 +89,7 @@ internal static class LongJumpFlight
             return null;
 
         var horizontalSpeed = speed * cosine;
-        if (!ClearArc(mob, distance, heading, angle, horizontalSpeed, gravity))
+        if (checkArc && !ClearArc(mob, distance, heading, angle, horizontalSpeed, gravity))
             return null;
 
         var velocity = new VectorD(horizontalSpeed * Math.Cos(heading), speed * Math.Sin(angle),

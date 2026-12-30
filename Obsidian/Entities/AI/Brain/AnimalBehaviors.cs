@@ -690,9 +690,14 @@ internal sealed class ConditionalBehavior(Func<Mob, bool> condition, OneShotBeha
 /// tick with the given chance, a float drawn from the mob's random. A species' own <paramref name="condition"/>, if
 /// any, must hold too, for it to start and to go on. With <paramref name="fromFeet"/> the water's depth is measured
 /// from the mob's feet, as vanilla's is; without it, from 0.001 above them, as <see cref="MobTerrain.FluidHeight"/>
-/// measures it (docs/known-gaps/creakings.md).
+/// measures it (docs/known-gaps/creakings.md). A species with a fluid jump threshold of its own says with
+/// <paramref name="isInDeepWater"/> whether the water is deeper than that.
 /// </summary>
-internal sealed class SwimBehavior(float chance, Func<Mob, bool>? condition = null, bool fromFeet = false)
+internal sealed class SwimBehavior(
+    float chance,
+    Func<Mob, bool>? condition = null,
+    bool fromFeet = false,
+    Func<Mob, bool>? isInDeepWater = null)
     : TimedBehavior("swim", [], 60, 60)
 {
     // How far above the feet MobTerrain.FluidHeight starts measuring.
@@ -716,6 +721,9 @@ internal sealed class SwimBehavior(float chance, Func<Mob, bool>? condition = nu
     {
         if (mob.InLava)
             return true;
+
+        if (isInDeepWater is not null)
+            return isInDeepWater(mob);
 
         var threshold = mob.EyeHeight < 0.4 ? 0 : 0.4;
         var measured = mob.InWater ? mob.Terrain.FluidHeight(mob.BoundingBox, water: true) : null;

@@ -322,10 +322,13 @@ public sealed partial class BreezeBrainReplay
 
     private static JsonObject ObserveBreeze(Breeze breeze) => new()
     {
-        ["pose"] = breeze.Pose.ToString().ToSnakeCase().ToUpperInvariant(),
+        ["pose"] = breeze.Pose == Pose.LongJumper
+            ? "LONG_JUMPING"
+            : breeze.Pose.ToString().ToSnakeCase().ToUpperInvariant(),
         ["entityTick"] = breeze.AiTick,
         ["removed"] = breeze.IsRemoved,
-        ["water"] = breeze.InWater,
+        // Vanilla's flag is from where the tick began, like the height. InWater asks again where the breeze moved to.
+        ["water"] = breeze.InWater || breeze.WaterHeight > 0,
         ["waterHeight"] = breeze.WaterHeight,
         ["lava"] = breeze.InLava,
         ["horizontalCollision"] = breeze.MovementFlags.HasFlag(MovementFlags.HorizontalCollision),
@@ -333,6 +336,7 @@ public sealed partial class BreezeBrainReplay
         ["fallDistance"] = breeze.ContactFallDistance,
         ["whirlTimer"] = breeze.WhirlTimer,
         ["trailTicks"] = breeze.TrailTicks,
+        ["discardFriction"] = breeze.DiscardFriction,
         ["leftHanded"] = breeze.MobBitMask.HasFlag(MobBitmask.LeftHanded),
         ["followRange"] = breeze.GetAttributeValueDouble("minecraft:generic.follow_range"),
         ["eyeHeight"] = breeze.EyeHeight
