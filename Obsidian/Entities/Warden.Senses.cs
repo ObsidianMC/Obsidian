@@ -98,7 +98,8 @@ public sealed partial class Warden
         var turnsOnPlayer = entity is IPlayer && !hasPlayerTarget && total >= WardenAnger.AngryThreshold;
         if (turnsOnPlayer && AttackTarget is not null)
         {
-            await ChangeTargetAsync(null, TargetReason.Forgotten);
+            // A target that a handler of the event sets stays.
+            await TryChangeTargetAsync(null, TargetReason.Forgotten, TargetRevision);
 
             // A handler of the event may have killed the warden or moved it.
             if (!IsStillIn(level))
@@ -212,8 +213,9 @@ public sealed partial class Warden
 
     public override async ValueTask TickAsync()
     {
-        // Vanilla's warden hears before the rest of its tick, so a vibration that arrives counts for all of it.
-        if (!IsRemoved && Level is AbstractLevel level)
+        // Vanilla's warden hears before the rest of its tick, so a vibration that arrives counts for all of it. One that
+        // Peaceful removes in this tick hears nothing more.
+        if (!IsRemoved && Level is AbstractLevel level && !LeavesOnPeaceful)
         {
             await Vibrations.TickAsync(level);
             if (IsRemoved || !ReferenceEquals(Level, level) || !level.Holds(this))

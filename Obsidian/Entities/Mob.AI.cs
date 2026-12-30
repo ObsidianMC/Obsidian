@@ -1500,7 +1500,8 @@ public partial class Mob : IMob
     /// </summary>
     private protected virtual bool LeavesBeforeTick => false;
 
-    private bool LeavesOnPeaceful => Hostile
+    /// <summary>Whether the mob goes away in its next tick because the level is on Peaceful.</summary>
+    private protected bool LeavesOnPeaceful => Hostile
         && Level.LevelData.Difficulty == Difficulty.Peaceful
         && Level is not AbstractLevel { Generator: Obsidian.WorldData.Generators.MobTestGenerator };
 
@@ -2409,7 +2410,7 @@ public partial class Mob : IMob
 
     public override async ValueTask RemoveAsync()
     {
-        EjectPassengers();
+        EjectPassengers(setDownPlayers: false);
         LeaveVehicle();
         IsRemoved = true;
         CancelGoalsDroppingTarget(goals);

@@ -143,7 +143,7 @@ anger, spawn, emerge, dig, investigate, sniff, touch and Darkness. `WardenBrainR
 - **Clearing a target during receipt.** Vanilla erases the attack memory when a newly angry warden turns
   from a non-player target to a player. Obsidian clears through a cancellable target-change callback after
   adding anger. A plugin cancelling the clear can keep the old target, affecting subsequent sounds and
-  disturbance. A callback replacing the target can also have its replacement cleared by the returning call.
+  disturbance. A target the callback sets in its place stays.
 - **Movement during set-down.** A walking packet can move the player after Obsidian checks the old seat and before
   it takes the player movement lock. The set-down can overwrite that move and use stale coordinates for its region
   handoff. Check the seat and commit the set-down under the same movement lock.
@@ -191,10 +191,12 @@ anger, spawn, emerge, dig, investigate, sniff, touch and Darkness. `WardenBrainR
 - **Riding replay coverage.** `ridden_warden_and_force_unmount` compares server positions and named events.
   It omits the rider's position confirmation and passenger-list packets, and drops horizontal motion checks once
   a rider overlaps the warden. Record both packets and check motion during the ride and set-down.
-- **Dismount on removal or in a portal.** Obsidian ejects a connected player onto the warden before marking it
-  removed and also uses the top of a live warden in a portal. A mount already marked removed leaves the player
-  at the seat. Vanilla searches for a free position near the seat for a normal-sized rider in both cases. Capture both
-  dismounts with a low ceiling above the seat.
+- **Dismount on removal or in a portal.** A player riding a mob that is removed stays exactly where it sat. So does
+  one whose mob a plugin takes out of the level with `ILevel.DestroyEntityAsync` alone, once its next tick finds the
+  mob gone; getting off by itself before that tick, it is put on top of where the mob stood, unless the mob is an
+  animal. One getting off a live warden that stands in a portal is put on top of it too. In each case vanilla keeps
+  the rider at its seat, no lower than the mount's feet, and moves a normal-sized rider up out of blocks
+  (`LivingEntity.dismountVehicle`). Capture the dismounts with a low ceiling above the seat.
 
 ## Movement and summoning
 
@@ -245,6 +247,10 @@ anger, spawn, emerge, dig, investigate, sniff, touch and Darkness. `WardenBrainR
   fallback. Obsidian reads a reloaded arrow's cached owner, which the arrow's tick fills periodically. Reload
   a pending arrow vibration without a fallback and bring the owner back before receipt and the arrow's lookup.
   Compare anger and recent-projectile memory. The existing reload captures cover the fallback.
+- **A projectile's owner in another level.** Obsidian counts an owner only while it is in the level that hears the
+  projectile, so a player who threw and then changed dimension leaves no recent-projectile memory. Vanilla asks the projectile for its owner, and whether that still finds a player who
+  left for another dimension depends on the reference it keeps; it would then write the memory and add no anger.
+  Throw, leave through a portal before the sound arrives, and compare the memory and the disturbance.
 - **A living suspect leaves the level.** Vanilla can keep the grudge by UUID on a dimension transfer.
   Obsidian keeps a positive-health suspect by UUID when the old level can no longer find it. The test
   scripts reinsertion in the same level. Capture a real transfer and return and compare the remaining anger.
@@ -262,16 +268,14 @@ anger, spawn, emerge, dig, investigate, sniff, touch and Darkness. `WardenBrainR
 - **Wind bursts while in the ground.** An explosion neither hurts nor pushes a digging or emerging warden, as
   vanilla's `Warden.ignoreExplosion` has it. A wind charge's burst (`AbstractLevel.WindCharge.cs`) still pushes one.
 - **Legacy Warden saves.** Vanilla uses its saved anger, listener and Brain entries. Obsidian converts its
-  old anger, vibration cooldown, recent-projectile, idle and sniff tags when their replacements are absent.
+  old anger, vibration cooldown, recent-projectile, idle, sniff and touch tags, and an emergence in progress, when
+  their replacements are absent.
   It consumes the old tags on read. Load an old save, let the migrated memories expire, then save and
   reload again to check that they stay gone.
 - **Unknown Brain entries.** Vanilla drops an unrecognized key. Obsidian keeps its raw NBT tag, including
   non-compound types. Both the Warden and Breeze replays assert that an injected integer is saved unchanged
   by Obsidian, then remove it for the vanilla comparison. Other raw tag types have no captured row.
-- **A vibration on the Peaceful removal tick.** Vanilla's level checks Peaceful despawn before ticking
-  the warden. Obsidian advances the listener before its Peaceful removal check, so the vibration can
-  still arrive that tick. Switch to Peaceful on a tick when a vibration arrives and compare receipt cues
-  and removal in order.
+
 - **Idle despawn draw for a named warden.** In Obsidian a custom name alone suppresses the idle draw. Vanilla
   checks the persistence flag and passenger or leash state. With persistence cleared, capture a named warden
   that rides nothing and has no leash while its idle counter exceeds 600. Compare the draw as it stays alive.

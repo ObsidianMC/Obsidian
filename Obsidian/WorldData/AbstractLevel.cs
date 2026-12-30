@@ -1305,9 +1305,10 @@ public abstract partial class AbstractLevel : ILevel
 
         if (!this.Holds(vehicle))
         {
-            // One that left for another level with its vehicle is that level's, and still rides there.
+            // One that left for another level with its vehicle is that level's, and still rides there. A player stays
+            // where it sat, as when its mob is removed: there's nothing left to be set down on.
             if (this.Holds(rider))
-                rider.LeaveVehicle();
+                rider.LeaveVehicle(setDown: rider is not IPlayer);
 
             return false;
         }

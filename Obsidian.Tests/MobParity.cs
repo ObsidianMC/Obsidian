@@ -145,6 +145,17 @@ public sealed class MobParity
 
         Assert.Equal(Pose.Standing, loaded.Pose);
         Assert.Equal(120, loaded.MemoryStore.GetTimeToLive(VanillaMemories.SonicBoomCooldown));
+
+        // The timers an old save ran on become memories, and the touch cooldown is cut to its longest.
+        saved.Set(new NbtTag<int>("ObsidianWardenPoseTicks", 50));
+        saved.Set(new NbtTag<int>("ObsidianWardenTouchCooldown", 35));
+
+        var converted = Assert.IsType<Warden>(EntityNbt.Load(saved, context.World));
+
+        Assert.Equal(Pose.Standing, converted.Pose);
+        Assert.Equal(50, converted.MemoryStore.GetTimeToLive(VanillaMemories.IsEmerging));
+        Assert.Equal(20, converted.MemoryStore.GetTimeToLive(VanillaMemories.TouchCooldown));
+        Assert.False(EntityNbt.Save(converted)!.HasTag("ObsidianWardenTouchCooldown"));
     }
 
     [Fact]

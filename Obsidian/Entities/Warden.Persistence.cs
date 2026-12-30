@@ -13,6 +13,7 @@ public sealed partial class Warden
     private const string LegacyIdle = "ObsidianWardenIdle";
     private const string LegacySniffCooldown = "ObsidianWardenSniffCooldown";
     private const string LegacySonicCooldown = "ObsidianWardenSonicCooldown";
+    private const string LegacyTouchCooldown = "ObsidianWardenTouchCooldown";
 
     protected override void WriteAdditionalSave(INbtWriter writer)
     {
@@ -45,6 +46,7 @@ public sealed partial class Warden
         ReadLegacyCooldown(tag, LegacyVibrationCooldown, VanillaMemories.VibrationCooldown, VibrationCooldownTicks);
         ReadLegacyCooldown(tag, LegacyProjectileMemory, VanillaMemories.RecentProjectile, RecentProjectileTicks);
         ReadLegacyCooldown(tag, LegacySniffCooldown, VanillaMemories.SniffCooldown, 200);
+        ReadLegacyCooldown(tag, LegacyTouchCooldown, VanillaMemories.TouchCooldown, TouchCooldownTicks);
         ReadLegacyIdle(tag);
 
         ReadLegacyCooldown(
@@ -56,6 +58,16 @@ public sealed partial class Warden
 
         // The brain takes a pose up again from its memories, and roars anew at whom it's angry at.
         Pose = Pose.Standing;
+
+        // Earlier saves timed the emergence by the pose alone, without the memory.
+        var poseTicks = ReadTimer(tag, "ObsidianWardenPoseTicks", 134);
+        if (poseTicks > 0
+            && tag.TryGetNumber<int>("ObsidianWardenPose", out var pose)
+            && (Pose)pose == Pose.Emerging
+            && !MemoryStore.Has(VanillaMemories.IsEmerging))
+        {
+            MemoryStore.Set(VanillaMemories.IsEmerging, MemoryFlag.Value, poseTicks);
+        }
 
         // The attributes are loaded by now, unlike when the brain was built.
         FightLookRange = FollowRange;
