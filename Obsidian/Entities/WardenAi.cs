@@ -150,17 +150,21 @@ internal static class WardenAi
         [(VanillaMemories.AttackTarget, MemoryState.Present)],
         []);
 
-    // Still without the walk to the disturbance, which belongs at priority 6, after the choice of a roar target.
     private static ActivityGraph Investigating() => new(
         Investigate,
-        [(5, WardenBehaviors.ChooseRoarTarget())],
+        [
+            (5, WardenBehaviors.ChooseRoarTarget()),
+            (6, WardenSniffBehaviors.ApproachDisturbance()),
+        ],
         [(VanillaMemories.DisturbanceLocation, MemoryState.Present)],
         [VanillaMemories.DisturbanceLocation]);
 
-    // Still without the sniff itself, which belongs at priority 6, after the choice of a roar target.
     private static ActivityGraph Sniffing() => new(
         Sniff,
-        [(5, WardenBehaviors.ChooseRoarTarget())],
+        [
+            (5, WardenBehaviors.ChooseRoarTarget()),
+            (6, new WardenSniffingBehavior()),
+        ],
         [(VanillaMemories.IsSniffing, MemoryState.Present)],
         [VanillaMemories.IsSniffing]);
 }

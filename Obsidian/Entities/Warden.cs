@@ -27,8 +27,9 @@ public sealed partial class Warden : PathfinderMob
     private int sonicCooldown = 200;
     private int sonicTicks;
     private int clientAnger;
-    private int touchCooldown;
 
+    // Only kept for the save: what counts is the touch memory.
+    private int touchCooldown;
 
     public Warden()
     {
@@ -102,11 +103,8 @@ public sealed partial class Warden : PathfinderMob
             return;
 
         TickCooldowns();
-        var nearby = GetEntitiesNear(32).Where(CanTarget).ToArray();
         var level = Level;
-        await TouchNearbyAsync(nearby);
-        if (IsStillIn(level))
-            await ChooseTargetAsync();
+        await ChooseTargetAsync();
 
         // A handler of the target event may have killed the warden or moved it; then it doesn't act here.
         if (!IsStillIn(level))
@@ -137,19 +135,6 @@ public sealed partial class Warden : PathfinderMob
 
         if (sonicCooldown > 0)
             sonicCooldown--;
-
-        if (touchCooldown > 0)
-            touchCooldown--;
-    }
-
-    /// <summary>An entity touching the warden angers it, at most once a second.</summary>
-    private async ValueTask TouchNearbyAsync(IEntity[] nearby)
-    {
-        if (touchCooldown == 0 && nearby.FirstOrDefault(entity => IsInRange(entity, 1.5f)) is { } touching)
-        {
-            touchCooldown = 20;
-            await IncreaseAngerAsync(touching);
-        }
     }
 
     /// <summary>

@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System;
 using Obsidian.API;
 using Obsidian.Entities;
+using Obsidian.Entities.AI;
 using Obsidian.Tests.Fakes;
 using Obsidian.WorldData;
 using Xunit.Abstractions;
@@ -57,15 +58,9 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
         "vibration_delays_dig",
         "persistent_and_peaceful",
         "step_cooldown_and_investigation",
-        "sneaking_wool_and_other_filtered_sources",
-        "listener_range",
-        "same_tick_vibration_selection",
-        "reload_selector",
         "reload_held_anger_and_inflight_vibration",
         "reload_two_suspects",
         "snowballs_and_owner_memory",
-        "ordinary_snowball_launch",
-        "distant_snowball_owner",
         "touch_and_sniff",
         "sniff_through_wall_prefers_player",
         "hurt_near_and_melee_shield",
@@ -78,20 +73,12 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
         "reload_sonic_charge",
         "sonic_target_moves_out_of_range",
         "ridden_warden_and_force_unmount",
-        "vibration_source_becomes_creative_in_flight",
-        "vibration_warden_loses_ai_in_flight",
-        "reload_discarded_snowball_owner_present",
-        "reload_discarded_snowball_owner_gone",
-        "invulnerable_touch_spends_cooldown",
         "sniff_stop_horizontal_exact",
         "sniff_stop_horizontal_inside",
         "sniff_stop_vertical_exact",
         "sniff_stop_vertical_inside",
         "sniff_cached_target_becomes_invalid",
-        "reload_anger_conversion_phase_0",
-        "reload_anger_conversion_phase_2",
         "anger_decays_without_refresh",
-        "stale_anger_leader_and_valid_suspect",
         "fight_target_unloads_alive_and_returns",
         "fight_target_hitbox_crosses_border",
         "sonic_horizontal_exact_boundary",
@@ -106,12 +93,7 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
     ];
 
     // What Obsidian has no member for. Remove a row once the replay reads or calls the member.
-    private static readonly PendingObservation[] PendingObservations =
-    [
-        new(
-            "actions[].invulnerable",
-            "a permanent invulnerability flag on entities; the replay sets the player's Invulnerable ability"),
-    ];
+    private static readonly PendingObservation[] PendingObservations = [];
 
     // What the replay skips or can't tell apart, and why.
     private static readonly Exclusion[] Exclusions =
@@ -161,10 +143,11 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
             + "motion for a mob that moves by itself, only its moves. The motion of the warden and of every actor is "
             + "compared on every row"),
         new(
-            "draws, next and damageCooldown of an armour stand",
+            "draws, next, damageCooldown and Y motion of an armour stand",
             "ArmorStand has no random or hurt cooldown. Vanilla's stand draws only in its constructor, and in every "
-            + "row its next draw stays the same and its cooldown 0. Its UUID, which those draws make, and its place, "
-            + "motion, health and removal are compared"),
+            + "row its next draw stays the same and its cooldown 0. In every row vanilla's has the Y motion of gravity "
+            + "on the ground, -0.0784, where Obsidian's has none. Its UUID, which those draws make, and its place, "
+            + "other motion, health and removal are compared"),
         new(
             "packets about entities over 32 blocks from the player",
             "the capture's view distance of 2 chunks ends vanilla's tracking there. Obsidian broadcasts by one range "
@@ -176,6 +159,11 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
         new(
             "player ticks",
             "the capture's players don't tick either: both count down only the clocks the capture names"),
+        new(
+            "X and Z motion of a player from the warden's first touch",
+            "a vanilla mob pushes a player it touches. Obsidian leaves that to the player's client "
+            + "(docs/known-gaps/camels.md), and nothing slows the capture's players, so a push stays in their motion. "
+            + "Their Y motion and what the touch does to the warden are compared"),
         new(
             "the last ten ticks of a player's damageCooldown",
             "vanilla counts it from 20 and lets every hit through at 10 or less. Obsidian counts from 10, so vanilla's "
@@ -198,6 +186,9 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
     // rows. Each stops after its last row.
     private static readonly Dictionary<string, RowLimit> RowLimits = new()
     {
+        // The roar's target is chosen in row 96, after a touch, and the roar starts in 97.
+        ["step_cooldown_and_investigation"] = new(96, 96),
+
         // The roar's target is chosen in row 124 and the roar starts in 125.
         ["snowballs_and_owner_memory"] = new(124, 124),
 
@@ -330,6 +321,9 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
         private readonly TickRandom levelRandom = new(input.GetProperty("levelSeed").GetInt64());
         private readonly TickRandom soundRandom = new(root.GetProperty("soundSeed").GetInt64());
 
+        // The players the warden has touched, whose X and Z motion isn't compared from then on.
+        private readonly HashSet<Obsidian.Entities.Player> pushedPlayers = [];
+
         /// <summary>What the replay is doing, for the message of a scenario that stops there.</summary>
         public string Phase { get; private set; } = "spawn";
 
@@ -369,6 +363,7 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
             actual["actionLevelDraws"] = actionLevelDraws;
             actual["results"] = results;
             this.NameParts(expected);
+            this.DropPushedMotion(expected["actors"]!.AsObject(), actual["actors"]!.AsObject());
             if (projection is null)
             {
                 result.CompareObjects(expected, actual, tick, prefix: null);
@@ -383,6 +378,31 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
 
         private static JsonNode? NodeAt(JsonNode row, string path) =>
             path.Split('.').Aggregate((JsonNode?)row, (node, name) => node?[name]);
+
+        // A mob pushes the players its box meets once it has moved, but no spectator (see Exclusions).
+        private void DropPushedMotion(JsonObject expected, JsonObject actual)
+        {
+            foreach (var player in this.players)
+            {
+                var touches = player.GameMode != GameMode.Spectator
+                    && this.IsPresent(this.Warden)
+                    && MobTerrain.Overlaps(this.Warden.CurrentBox, player.CurrentBox);
+                if (touches)
+                    this.pushedPlayers.Add(player);
+
+                if (!this.pushedPlayers.Contains(player))
+                    continue;
+
+                foreach (var row in new[] { expected, actual })
+                {
+                    if (row[$"player#{player.EntityId}"]?["motion"] is not JsonArray motion)
+                        continue;
+
+                    motion[0] = null;
+                    motion[2] = null;
+                }
+            }
+        }
 
         // Puts a row's actors and emissions in the form they're compared in.
         private void NameParts(JsonObject expected)

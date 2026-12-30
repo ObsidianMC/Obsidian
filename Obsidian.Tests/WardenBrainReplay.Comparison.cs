@@ -151,12 +151,14 @@ public sealed partial class WardenBrainReplay
         return named;
     }
 
-    // What Obsidian's armour stand has no member for, and never changes in the capture (see Exclusions).
+    // What Obsidian's armour stand has no member for or doesn't model, and never changes in the capture (see
+    // Exclusions).
     private static void DropStandClocks(JsonObject stand)
     {
         stand.Remove("draws");
         stand.Remove("next");
         stand.Remove("damageCooldown");
+        stand["motion"]![1] = null;
     }
 
     // Splits a recipient's stream by kind, so that each kind's first difference is known, and keeps the stream's

@@ -1697,6 +1697,8 @@ public partial class Mob : IMob
         if (!IsRemoved)
         {
             await AfterTravelAsync();
+            if (!IsRemoved)
+                await AfterPushAsync();
         }
         if (!movementAccepted || IsRemoved)
             return;
@@ -1787,7 +1789,7 @@ public partial class Mob : IMob
 
     // EntitySelector.pushableBy for another entity's team: no push when its rule is never, nor between teammates when
     // either rule is pushOwnTeam, nor between other teams when either rule is pushOtherTeams.
-    private static bool TeamsAllowPush(Scoreboard teams, Team? team, CollisionRule rule, Entity other)
+    private protected static bool TeamsAllowPush(Scoreboard teams, Team? team, CollisionRule rule, Entity other)
     {
         var otherTeam = teams.TeamOf(ScoreHolderArgument.NameOf(other));
         var otherRule = otherTeam?.CollisionRule ?? CollisionRule.Always;
@@ -1802,7 +1804,7 @@ public partial class Mob : IMob
     }
 
     // The living, non-spectating players whose boxes meet the mob's, which push a pushable mob back.
-    private void AddTouchingPlayers(AbstractLevel level, BoundingBox bounds, List<Entity> found)
+    private protected void AddTouchingPlayers(AbstractLevel level, BoundingBox bounds, List<Entity> found)
     {
         var reach = (float)(bounds.Max - bounds.Min).Magnitude + 4;
         foreach (var player in level.GetPlayersInRange(Position, reach))
@@ -1863,6 +1865,12 @@ public partial class Mob : IMob
     /// It runs for a dead mob too, until it's removed, and never for one removed during the tick.
     /// </summary>
     private protected virtual ValueTask AfterTravelAsync() => default;
+
+    /// <summary>
+    /// What a species does to those it touches, where vanilla's overrides <c>doPush</c>. It comes after
+    /// <see cref="AfterTravelAsync"/>, which holds steps vanilla takes while the mob still moves.
+    /// </summary>
+    private protected virtual ValueTask AfterPushAsync() => default;
 
     /// <summary>
     /// The species' step at the start of a living mob's tick, before its ambient sound draws, where vanilla's

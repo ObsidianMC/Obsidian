@@ -17,6 +17,7 @@ using Obsidian.API.Inventory.DataComponents;
 using Obsidian.API.Registries;
 using Obsidian.Entities;
 using Obsidian.Entities.AI.Brain;
+using Obsidian.Nbt;
 using Obsidian.Registries;
 using Obsidian.WorldData;
 using Xunit;
@@ -264,13 +265,11 @@ public sealed partial class WardenBrainReplay
             this.Warden.NavigationBackend.Stop();
         }
 
+        // The saved flag, which a player's own invulnerability is apart from.
         private void SetInvulnerable(JsonElement action)
         {
-            var player = Assert.IsType<Obsidian.Entities.Player>(this.ActorOf(action));
-            if (action.GetProperty("value").GetBoolean())
-                player.Abilities |= PlayerAbility.Invulnerable;
-            else
-                player.Abilities &= ~PlayerAbility.Invulnerable;
+            var data = this.ActorOf(action).UnmodeledData;
+            data["Invulnerable"] = new NbtTag<bool>("Invulnerable", action.GetProperty("value").GetBoolean());
         }
 
         // Takes the entity out of the level as an unloaded chunk or a leaving player does, alive and unchanged.
