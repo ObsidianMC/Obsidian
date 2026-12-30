@@ -49,6 +49,15 @@ internal static class LongJumpFlight
         var gravity = Gravity(mob);
         var next = EntityMovement.Displace(mob, mob.Terrain, mob.Motion + mob.MoveControl.Acceleration, gravity);
         var velocity = mob.Motion;
+
+        // Vanilla's travelInAir: levitation takes gravity's place after the move, whether or not friction follows.
+        if (mob.ActivePotionEffects.TryGetValue((int)PotionEffect.Levitation - 1, out var levitation))
+        {
+            var rise = 0.05 * (levitation.EffectData.Amplifier + 1);
+            mob.Motion = new VectorD(velocity.X, velocity.Y + (rise - velocity.Y) * 0.2, velocity.Z);
+            return next;
+        }
+
         if (velocity.Y <= 0 && mob.HasPotionEffect((int)PotionEffect.SlowFalling - 1))
             gravity = Math.Min(gravity, 0.01);
 
