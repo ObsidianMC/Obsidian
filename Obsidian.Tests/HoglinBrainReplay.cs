@@ -176,7 +176,8 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
             }
             catch (Exception error)
             {
-                run.Report.Differences.Add(new Difference($"tick {tick}", "tickException", "nothing", error.ToString()));
+                run.Report.Differences.Add(
+                    new Difference($"tick {tick}", "tickException", "nothing", error.ToString()));
             }
 
             run.Report.LastTick = tick;
@@ -529,6 +530,7 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
                 if (!mob.IsRemoved)
                 {
                     this.RecordSoundPositions();
+
                     try
                     {
                         await mob.TickAsync();
@@ -551,6 +553,7 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
             this.soundRandom.FinishTick();
 
             var born = this.ObserveBirths(lifecycle, actorActionDraws);
+
             var actual = ObserveMob(this.hoglin, this.player);
             actual["tick"] = this.CurrentTick;
             actual["hoglin"] = ObserveHoglin(this.hoglin);
@@ -563,12 +566,16 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
             actual["actionResults"] = actionResults;
             if (this.observeHerdSteps)
                 actual["herdSteps"] = herdSteps;
+
             actual["actionDraws"] = actionDraws;
             actual["levelDrawOffsets"] = levelOffsets;
+
             if (input.TryGetProperty("repellentSites", out var sites))
                 actual["repellentSites"] = this.RepellentSites(sites);
+
             this.ObserveRandoms(actual);
             this.AddEvents(actual);
+
             foreach (var (name, value) in lifecycle)
             {
                 actual[name] = value?.DeepClone();
