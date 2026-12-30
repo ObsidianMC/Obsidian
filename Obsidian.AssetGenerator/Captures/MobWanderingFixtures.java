@@ -59,10 +59,12 @@ public final class MobWanderingFixtures {
                 server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set noon");
                 capture(root, level, selected);
             }).join();
+
             root.addProperty("version", server.getServerVersion());
             root.addProperty("jarSha256", args[1]);
             var gson = new GsonBuilder().setPrettyPrinting().serializeNulls().create();
             writeFixture(fixture, gson.toJson(root) + "\n");
+
             System.out.println("Captured " + root.getAsJsonArray("stroll").size() + " stroll, "
                 + root.getAsJsonArray("panic").size() + " panic, " + root.getAsJsonArray("weights").size()
                 + " walk-value cases and Java random sequences");
@@ -272,6 +274,7 @@ public final class MobWanderingFixtures {
 
             mob.setRemainingFireTicks(bool(input, "fire") ? 100 : 0);
             seed(mob, input);
+
             PanicGoal goal;
             if (bool(input, "registered")) {
                 // The species' own registered panic goal: a PanicGoal subclass or its damage-tag function.
@@ -307,19 +310,23 @@ public final class MobWanderingFixtures {
         captureSampler(root, level, selected);
         captureTurtleGoals(root, level, selected);
         captureHappyGhast(root, level, selected);
+
         if (selected.isEmpty() || selected.contains("idleness")) {
             var idleness = new JsonArray();
             for (var type : new String[]{"cow", "zombie", "pillager", "evoker", "warden"}) {
                 var input = new JsonObject();
                 input.addProperty("mob", type);
+
                 var position = new JsonArray();
                 position.add(0.25);
                 position.add(64);
                 position.add(0.75);
                 input.add("position", position);
+
                 prepare(level, input);
                 var mob = mob(level, input);
                 mob.setNoActionTime(99);
+
                 if (mob instanceof net.minecraft.world.entity.monster.Monster) {
                     try {
                         var update = net.minecraft.world.entity.monster.Monster.class
@@ -377,20 +384,24 @@ public final class MobWanderingFixtures {
             // GroundPathNavigation only creates paths for a mob on the ground.
             mob.setOnGround(true);
             setHome(mob, input);
+
             var threat = sourceEntity(level, input.get("threat").getAsString());
             var at = input.getAsJsonArray("threatPosition");
             threat.setPos(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble());
             level.addFreshEntity(threat);
+
             var avoided = (Class<net.minecraft.world.entity.LivingEntity>)sourceEntity(level,
                 input.get("avoid").getAsString()).getClass();
             var goal = new net.minecraft.world.entity.ai.goal.AvoidEntityGoal<>(mob, avoided,
                 input.get("maxDist").getAsFloat(), 1.0, 1.2);
             seed(mob, input);
             var observations = new JsonArray();
+
             for (int i = 0; i < input.get("calls").getAsInt(); i++) {
                 var observation = new JsonObject();
                 boolean eligible = goal.canUse();
                 observation.addProperty("canUse", eligible);
+
                 var path = (net.minecraft.world.level.pathfinder.Path)get(goal,
                     net.minecraft.world.entity.ai.goal.AvoidEntityGoal.class, "path");
                 observation.add("target", eligible ? blockArray(path.getTarget()) : JsonNull.INSTANCE);
@@ -410,9 +421,11 @@ public final class MobWanderingFixtures {
             var mob = mob(level, input);
             setHome(mob, input);
             seed(mob, input);
+
             int horizontal = input.get("horizontal").getAsInt();
             int vertical = input.get("vertical").getAsInt();
             var observations = new JsonArray();
+
             for (int i = 0; i < input.get("calls").getAsInt(); i++) {
                 net.minecraft.world.phys.Vec3 result;
                 if (input.get("method").getAsString().equals("away")) {
@@ -497,11 +510,13 @@ public final class MobWanderingFixtures {
             }
 
             input.add("observations", observations);
+
             if (started) {
                 goal.start();
                 input.addProperty("goingHomeAfterStart", (boolean)get(turtle, turtleClass, "goingHome"));
                 input.add("travelPosAfterStart", blockArray(
                     (BlockPos)get(turtle, turtleClass, "travelPos")));
+
                 sampledLight = bool(input, "recordLight") ? new JsonArray() : null;
                 goal.tick();
                 if (sampledLight != null) {
@@ -559,10 +574,12 @@ public final class MobWanderingFixtures {
             seed(ghast, input);
             var moveControl = ghast.getMoveControl();
             var observations = new JsonArray();
+
             for (int i = 0; i < input.get("calls").getAsInt(); i++) {
                 var observation = new JsonObject();
                 boolean eligible = goal.canUse();
                 observation.addProperty("canUse", eligible);
+
                 if (eligible) {
                     goal.start();
                     var wanted = new JsonArray();
@@ -606,7 +623,8 @@ public final class MobWanderingFixtures {
         var at = input.getAsJsonArray("player");
         player.setPos(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble());
         if (input.has("item")) {
-            var item = BuiltInRegistries.ITEM.getValue(Identifier.parse("minecraft:" + input.get("item").getAsString()));
+            var item = BuiltInRegistries.ITEM.getValue(
+                Identifier.parse("minecraft:" + input.get("item").getAsString()));
             player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
                 new net.minecraft.world.item.ItemStack(item));
         }
@@ -937,6 +955,7 @@ public final class MobWanderingFixtures {
         var identifier = Identifier.parse("minecraft:" + input.get("mob").getAsString());
         var type = BuiltInRegistries.ENTITY_TYPE.getValue(identifier);
         PathfinderMob mob;
+
         if (bool(input, "recordLight") && input.get("mob").getAsString().equals("guardian")) {
             mob = new net.minecraft.world.entity.monster.Guardian(net.minecraft.world.entity.EntityTypes.GUARDIAN,
                 level) {
@@ -1036,6 +1055,7 @@ public final class MobWanderingFixtures {
         for (long seed : new long[]{0, 12345, -1, Long.MIN_VALUE}) {
             var entry = new JsonObject();
             entry.addProperty("seed", seed);
+
             var random = new Random(seed);
             var draws = new JsonArray();
             add(draws, "int", random.nextInt());
@@ -1045,6 +1065,7 @@ public final class MobWanderingFixtures {
             add(draws, "range", random.nextInt(15) - 7);
             add(draws, "float", random.nextFloat());
             add(draws, "double", random.nextDouble());
+
             for (int i = 0; i < 3; i++) {
                 add(draws, "gaussian", random.nextGaussian());
             }
@@ -1052,12 +1073,14 @@ public final class MobWanderingFixtures {
             random.setSeed(777);
             add(draws, "reseedGaussian", random.nextGaussian());
             add(draws, "int", random.nextInt());
+
             add(draws, "long", random.nextLong());
             add(draws, "longBound16", random.nextLong(16));
             add(draws, "longBound37", random.nextLong(37));
             add(draws, "longRejection", random.nextLong((1L << 62) + 1));
             add(draws, "longRange", random.nextLong(-100, 100));
             add(draws, "longOverflowRange", random.nextLong(Long.MIN_VALUE, Long.MAX_VALUE));
+
             for (int size : new int[]{0, 1, 3, 4, 5, 8, 9}) {
                 var bytes = new byte[size];
                 random.nextBytes(bytes);
@@ -1067,6 +1090,7 @@ public final class MobWanderingFixtures {
                 draw.addProperty("value", HexFormat.of().formatHex(bytes));
                 draws.add(draw);
             }
+
             add(draws, "int", random.nextInt());
             entry.add("draws", draws);
             cases.add(entry);
@@ -1119,11 +1143,14 @@ public final class MobWanderingFixtures {
                 + "\"biome\"\\:\"minecraft\\:plains\"}",
             "generate-structures=false", "online-mode=false", "server-port=0", "max-tick-time=-1",
             "pause-when-empty-seconds=-1", "sync-chunk-writes=false", "view-distance=2", "simulation-distance=2", ""));
+
         net.minecraft.server.Main.main(new String[]{"--nogui"});
+
         var hooksField = Class.forName("java.lang.ApplicationShutdownHooks").getDeclaredField("hooks");
         hooksField.setAccessible(true);
         @SuppressWarnings("unchecked")
         var hooks = (Map<Thread, Thread>)hooksField.get(null);
+
         for (var hook : new ArrayList<>(hooks.keySet())) {
             if (hook.getClass().getName().equals("net.minecraft.server.Main$1")) {
                 var field = hook.getClass().getDeclaredField("val$dedicatedServer");
