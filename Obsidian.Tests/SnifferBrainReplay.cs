@@ -43,6 +43,9 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
 
     private const string DigLoot = "minecraft:gameplay/sniffer_digging";
 
+    // How far the capture's game event listener hears, in blocks.
+    private const int GameEventRange = 24;
+
     // How far a tick's loot draws are followed; a dig draws one.
     private const int MaxLootDraws = 16;
 
@@ -170,7 +173,8 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
         private readonly List<Actor> actors = [];
         private readonly Dictionary<Entity, TickRandom> dropRandoms = new(ReferenceEqualityComparer.Instance);
 
-        // Each game event of the tick, with how many packets the player had been sent before it.
+        // Each game event of the tick the capture's listener hears, with how many packets the player had been sent
+        // before it.
         private readonly List<(int PacketsBefore, MobVibration Event)> gameEvents = [];
         private readonly JsonArray feeding = [];
         private int entityCounter = root.GetProperty("entityCounter").GetInt32();
@@ -196,7 +200,6 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
             PrepareArena(this.world, input);
             this.world.LevelData.GameTime = this.start;
             this.world.GrowthRandom = this.levelRandom;
-            this.world.CreateEntityRandom = this.CreateDropRandom;
             BlockLoot.UseSequences(
                 this.world,
                 new RandomSequences(input.GetProperty("lootWorldSeed").GetInt64()));
@@ -221,8 +224,22 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
                 root.GetProperty("playerId").GetInt32(),
                 input.GetProperty("playerPosition"));
             this.world.SoundSeedRandom = this.soundRandom;
-            this.world.GameEventQueued = queued =>
-                this.gameEvents.Add((this.Client.SentPackets.Count(), queued));
+            this.world.GameEventQueued = this.HearGameEvent;
+        }
+
+        // The capture's listener stands at the scenario's position and hears sniffers alone. Vanilla measures a
+        // listener's range between blocks, its edge included.
+        private void HearGameEvent(MobVibration vibration)
+        {
+            if (vibration.Source is not Sniffer)
+                return;
+
+            var listener = ReadVector(input.GetProperty("position")).Floor();
+            var distance = vibration.Position.Floor() - listener;
+            if (distance.MagnitudeSquared() > GameEventRange * GameEventRange)
+                return;
+
+            this.gameEvents.Add((this.Client.SentPackets.Count(), vibration));
         }
 
         public async Task TickAsync(int tick)
@@ -242,8 +259,26 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
             }
             var actionDraws = this.lead.Random.Draws.Count;
 
-            var heardFrom = new Dictionary<int, Hearing>();
             var listener = this.player.Position;
+            var heardFrom = await this.TickMobsAsync();
+            this.soundRandom.FinishTick();
+
+            var actual = this.Observe(tick, heardFrom, listener);
+            actual["actionDraws"] = actionDraws;
+            this.ObserveLoot(actual);
+            CompareNode(JsonSerializer.SerializeToElement(expected), actual, $"tick {tick}", differences);
+        }
+
+        // Ticks the mobs in order, and returns where each was before and after. The capture seeds only the items and
+        // experience orbs made in this loop; what an action makes before it keeps the level's own random.
+        private async Task<Dictionary<int, Hearing>> TickMobsAsync()
+        {
+            var levelSource = this.world.CreateEntityRandom;
+            this.world.CreateEntityRandom = entity => entity is ItemEntity or ExperienceOrb
+                ? this.CreateDropRandom(entity)
+                : levelSource(entity);
+
+            var heardFrom = new Dictionary<int, Hearing>();
             foreach (var mob in this.TickOrder.Select(actor => actor.Mob).ToArray())
             {
                 var before = mob.Position;
@@ -256,11 +291,8 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
                 heardFrom[mob.EntityId] = new Hearing(before, mob.Position);
             }
 
-            this.soundRandom.FinishTick();
-            var actual = this.Observe(tick, heardFrom, listener);
-            actual["actionDraws"] = actionDraws;
-            this.ObserveLoot(actual);
-            CompareNode(JsonSerializer.SerializeToElement(expected), actual, $"tick {tick}", differences);
+            this.world.CreateEntityRandom = levelSource;
+            return heardFrom;
         }
 
         private Actor SpawnMob(JsonElement spec, int id, bool compareConstruction)
