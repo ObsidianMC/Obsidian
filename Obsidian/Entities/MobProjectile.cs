@@ -376,7 +376,12 @@ internal sealed class MobProjectile : Entity
             _ => GetFireballDamage(target),
         };
 
-        await target.DamageAsync(Owner ?? this, damage);
+        // A snowball hits for its thrower even where it does no damage, which angers a warden.
+        if (Type == EntityType.Snowball && target is Living struck)
+            await struck.DamageCombatAsync(Owner ?? this, damage, CombatDamageKind.Projectile, directSource: this);
+        else
+            await target.DamageAsync(Owner ?? this, damage);
+
         if (Type == EntityType.Snowball
             && damage == 0
             && target is Mob mob
