@@ -115,8 +115,8 @@ public partial class Entity
     public virtual void StopRiding() => this.LeaveVehicle();
 
     /// <summary>
-    /// Boards <paramref name="vehicle"/>, leaving any current vehicle. <paramref name="force"/> skips the seat limit
-    /// and the boarding cooldown, as when travel puts passengers back on their vehicle;
+    /// Boards <paramref name="vehicle"/>, leaving any current vehicle. <paramref name="force"/> skips the seat limit,
+    /// <see cref="CanRide"/> and the boarding cooldown, as when travel puts passengers back on their vehicle;
     /// <paramref name="ignoreCooldown"/> skips only the cooldown.
     /// </summary>
     /// <returns>Whether the entity boarded, or its boarding was queued until the inventory transaction ends.</returns>
@@ -127,6 +127,9 @@ public partial class Entity
 
         // Evaluate the virtual seat policy without the graph lock. The graph shares the level's transfer lock so its
         // level checks and travel commits agree; never acquire a tick lock or run plugin code while holding it.
+        if (!force && !this.CanRide(vehicle))
+            return false;
+
         var seats = force ? 0 : vehicle.MaximumPassengers;
         Entity? previous;
         VectorD seat;
@@ -171,18 +174,49 @@ public partial class Entity
 
         this.OnBoarded();
         previous?.SynchronizePassengers();
+
+        // Vanilla's ServerPlayer.startRiding: a player sits down at once, before its client hears that it rides, where
+        // a mob waits for its next ride tick. Travel seats the riders it carries itself.
+        if (this is PlayerBase player && PlacesPlayers(vehicle) && !EntityTransferLock.IsAnyHeldByCurrentThread)
+            vehicle.SeatPlayer(player);
+
         vehicle.SynchronizePassengers();
         vehicle.OnPassengerAdded(this);
         if (previous is not null)
             this.StepOff(previous, seat, riding: vehicle);
 
-        // Vanilla's ServerPlayer.startRiding: a player sits down at once, where a mob waits for its next ride tick.
-        // Travel seats the riders it carries itself.
-        if (this is IPlayer && PlacesPlayers(vehicle) && !EntityTransferLock.IsAnyHeldByCurrentThread)
-            vehicle.PositionPassengers(passenger => passenger == this);
-
         return true;
     }
+
+    // Moves a player that just boarded to its seat. Riding doesn't move one whose client still has a position to
+    // confirm, so there the seat takes that position's place, as vanilla's teleport to the seat does.
+    private void SeatPlayer(PlayerBase player)
+    {
+        if (!player.HasPendingTeleport)
+        {
+            this.PositionPassengers(passenger => passenger == player);
+            return;
+        }
+
+        var riders = this.Passengers;
+        var index = riders.TakeWhile(rider => rider != player).Count();
+        var seat = this.Position + this.PassengerOffset(index, player, riders.Count);
+        using (player.EnterOwningLevel(out var level))
+        {
+            if (player.Vehicle != this || level is not AbstractLevel resident)
+                return;
+
+            if (!resident.TryMoveEntity(player, player.Position, seat))
+                return;
+
+            _ = player.SendPositionAsync(VectorD.Zero, position: seat);
+        }
+
+        player.PositionPassengers();
+    }
+
+    /// <summary>Whether the entity rides <paramref name="vehicle"/> when nothing forces it to.</summary>
+    private protected virtual bool CanRide(Entity vehicle) => true;
 
     /// <summary>What the entity does once it has boarded a vehicle, before players hear of it.</summary>
     private protected virtual void OnBoarded()
@@ -198,9 +232,13 @@ public partial class Entity
     /// Gets off the vehicle the entity rides, if any. A mob then stands beside or on top of it, and a player on top of
     /// a mob that is no animal. From anything else a player stays where it sat (see docs/known-gaps/camels.md).
     /// </summary>
-    internal void LeaveVehicle()
+    /// <param name="setDown">
+    /// Whether it's set down beside or on top of the vehicle. One that travels on at once isn't, and stays where it sat
+    /// until then.
+    /// </param>
+    internal void LeaveVehicle(bool setDown = true)
     {
-        if (DeferRidingChange(this.LeaveVehicle))
+        if (DeferRidingChange(() => this.LeaveVehicle(setDown)))
             return;
 
         Entity vehicle;
@@ -218,7 +256,10 @@ public partial class Entity
         }
 
         vehicle.SynchronizePassengers();
-        this.StepOff(vehicle, seat);
+        if (setDown)
+            this.StepOff(vehicle, seat);
+        else
+            this.EmitDismount(vehicle);
     }
 
     /// <summary>Takes every passenger off this entity.</summary>
