@@ -8558,8 +8558,14 @@ public final class MobAiTickFixtures {
                 ServerLevel.class, "ENTITY_COUNTER");
             int originalId = counter.get();
 
+            // Clear the reused blocks before installing the case's fresh POI records and distance graph.
+            WorldMobTicks.buildArena(level, false);
+            finishPoiUpdates();
+            var chunkMap = level.getChunkSource().chunkMap;
+            var originalPoi = level.getPoiManager();
             ACTIVE.set(capture);
-            try {
+            try (var casePoi = capture.openPoiManager()) {
+                set(chunkMap, "poiManager", casePoi);
                 capture.openArena();
                 set(level, "random", capture.levelRandom);
                 set(level, "soundSeedGenerator", capture.soundRandom);
@@ -8567,7 +8573,10 @@ public final class MobAiTickFixtures {
                 long gameTime = root.get("startGameTime").getAsLong();
                 capture.setTime(clock, dayTime, gameTime);
                 capture.run(root, clock, dayTime, gameTime);
+            } catch (java.io.IOException error) {
+                throw new java.io.UncheckedIOException("Could not isolate the villager POI store", error);
             } finally {
+                set(chunkMap, "poiManager", originalPoi);
                 ACTIVE.remove();
                 capture.close();
                 counter.set(originalId);
@@ -8575,6 +8584,14 @@ public final class MobAiTickFixtures {
                 set(level, "random", originalRandom);
                 set(level, "soundSeedGenerator", originalSound);
             }
+        }
+
+        private net.minecraft.world.entity.ai.village.poi.PoiManager openPoiManager() throws java.io.IOException {
+            var directory = Files.createTempDirectory(Path.of("."), "villager-poi-");
+            var info = new net.minecraft.world.level.chunk.storage.RegionStorageInfo(
+                "villager-poi", level.dimension(), "poi");
+            return new net.minecraft.world.entity.ai.village.poi.PoiManager(info, directory,
+                server.getFixerUpper(), false, level.registryAccess(), server, level);
         }
 
         private RandomSource entityRandom(EntityType<?> type) {
@@ -8590,7 +8607,6 @@ public final class MobAiTickFixtures {
         @SuppressWarnings("unchecked")
         private void openArena() {
             level.getAllEntities().forEach(previousEntities::add);
-            WorldMobTicks.buildArena(level, false);
             WorldMobTicks.buildBlocks(level, input);
             WorldMobTicks.buildFills(level, input);
             for (var entry : input.getAsJsonArray("states")) {
