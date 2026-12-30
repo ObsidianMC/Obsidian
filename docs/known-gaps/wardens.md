@@ -99,6 +99,9 @@ See [Status effect packets](status-effect-packets.md) for effect flags, riders a
   The script moves players without updating that pairing. For non-warden subjects, the replay infers membership from
   the distance at the first qualifying Obsidian packet. Spawn a golem 40 blocks away and move the player to 5 before
   its first damage packet, then reverse the distances and compare the paired recipients.
+- **Tracking range.** At the capture's two-chunk view distance, vanilla stops tracking beyond 32 blocks.
+  Obsidian's range broadcasts can reach 100 blocks. The replay drops packets about entities it takes to be farther
+  than 32 blocks from the player. Move a client across that distance and compare which updates reach it.
 - **Combat packet fields.** Vanilla's `ServerItemCooldowns` sends cooldown start and end packets,
   `ServerPlayer.onEffectAdded` sends the blend flag and `ServerEntity.sendChanges` sends marked velocity.
   The replay compares shield cooldown state and effect ID, amplifier and duration. Its packet comparison omits
