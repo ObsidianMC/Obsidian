@@ -2261,3 +2261,43 @@ its path when a block breaks near it.
 - `piglin_guarded_container_sight` opens a chest while wearing gold. Only the piglin that sees the player gets angry.
 - `piglin_guarded_container_kinds` opens a crafting table and a blocked chest, which anger nobody. A chest, trapped
   chest, barrel, ender chest, shulker box and copper chest each do.
+
+## Sniffer brain oracle
+
+`sniffer_ticks.json` covers native construction and COMMAND finalization, idle look and stroll, two dig cycles,
+failed site selection, interruptions, reloads, temptation, baby feeding and breeding. Re-record it with the pinned
+26.3 server jar.
+
+```powershell
+pwsh Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -Fixture Obsidian.Tests/Assets/sniffer_ticks.json
+```
+
+The script enables the existing construction agent for this filename. Pass `-Sniffer` when capturing a copy
+under a different name. It seeds the native entity constructor for each sniffer and sets the random for each
+item or XP orb the scenario creates, in constructor order starting at `dropSeed`. It also initializes the native
+`minecraft:gameplay/sniffer_digging` loot sequence from `lootWorldSeed`. `initialLootState` and `lootState` are
+the two 64-bit Xoroshiro state words. `lootDraws` lists the sequence's underlying signed longs on the draw tick.
+Mob, level, gate and sound random rows use the shared capture format.
+
+`constructedSniffer` and `constructedBrain` precede placement and finalization. `spawnSniffer` and `spawnBrain`
+follow them. `nextSpawnRandom` and `nextSpawnLevel` capture the continuations at that point.
+`spawnActors` records the other entities after finalization and before their first tick. The sniffer's brain
+rows include the active set, its ground-cell sniff target and ordered explored positions. Explored entries
+are `[x, y, z, dimension]`. The cycle preloads 21 entries before rising ends. Vanilla retains 20 old entries
+and prepends the new underfoot cell, leaving 21 in the persisted list.
+
+The `sniffer` object records the numeric state and drop deadline, entity tick count, age and baby flag, love
+ticks, pose, dimensions, eye height, handedness, follow range, fluid flags, leash flag and vehicle ID.
+`drops` and `experience` record new item stacks and XP orbs with IDs, spawn positions, motion and constructor
+draws. Item rows include the pickup delay. `broadcastOrder` orders the observed sounds, entity events, level
+events, particles and sniffer-sourced game events. Digging sends event 63 and emits periodic `entity_action`
+game events. The periodic searching audio and digging debris are client effects. The registered listener samples
+server game events near the scenario's starting position.
+
+Actions run before the mob tick. `sniffer_explored` sets the ordered explored list from local-world block cells.
+`sniffer_cooldown` shortens the TTL of an existing sniff cooldown. `sniffer_feed` uses the player's equipped main
+hand on the lead or an indexed actor and records the result with the hand counts. `sniffer_leash` and
+`sniffer_unleash` attach or remove the player's lead. `sniffer_ride` mounts the indexed actor and
+`sniffer_dismount` gets off. `set_block` uses the shared path-cache invalidation. `reload` uses the native whole
+entity save and load. The row's `saved` and `loaded` fields contain the binary Brain compounds in base64.
+`snifferReload` records the replacement's sniffer state, brain, tick order and sensor draws before it ticks.
