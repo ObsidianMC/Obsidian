@@ -37,10 +37,7 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
     // when a scenario that isn't here differs.
     private static readonly HashSet<string> NotYetBuilt =
     [
-        "player_sensor_first_and_target_loss",
         "golem_acquisition",
-        "shoot_open_water",
-        "reload_during_cooldown",
     ];
 
     // What isn't compared until production code has the member named. Remove a row once ObserveBreeze, ObserveBrain or
@@ -88,6 +85,10 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         new(
             "player ticks",
             "the capture's players don't tick either: both count down only the players' damage cooldown"),
+        new(
+            "the last ten ticks of a player's damageCooldown",
+            "vanilla counts it from 20 and lets every hit through at 10 or less. Obsidian counts only the ticks that "
+            + "hold hits back, from 10, so vanilla's value is compared less 10, and as 0 from there on"),
         new(
             "meleePathDelay, stillTimeout",
             "always null: they belong to melee goals and happy ghasts, and a breeze has neither"),
@@ -241,6 +242,7 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
             actual["actionDraws"] = actionDraws;
             actual["actionResults"] = results;
             DropImpactOrder(expected);
+            DropOpenCooldown(expected);
             RemovePending(expected, isRow: true);
             this.PlaceMobSounds(expected["sounds"]!.AsArray(), actual["sounds"]!.AsArray());
             this.CompareFields(expected, actual, tick, prefix: null);
