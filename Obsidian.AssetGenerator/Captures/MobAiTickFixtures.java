@@ -8498,7 +8498,7 @@ public final class MobAiTickFixtures {
         }
     }
 
-/** Native villager ticks with block edits and the resulting reservations in the same trace. */
+    /** Native villager ticks with block edits and the resulting reservations in the same trace. */
     private static final class VillagerPoiCapture implements GameEventListener {
         private static final ThreadLocal<VillagerPoiCapture> ACTIVE = new ThreadLocal<>();
         private static final PositionSource LISTENER_POSITION = new BlockPositionSource(new BlockPos(0, 64, 0));
@@ -8566,6 +8566,7 @@ public final class MobAiTickFixtures {
             finishPoiUpdates();
             var chunkMap = level.getChunkSource().chunkMap;
             var originalPoi = level.getPoiManager();
+            level.getAllEntities().forEach(capture.previousEntities::add);
             ACTIVE.set(capture);
             try {
                 capture.poiDirectory = Files.createTempDirectory(Path.of("."), "villager-poi-");
@@ -8623,7 +8624,6 @@ public final class MobAiTickFixtures {
 
         @SuppressWarnings("unchecked")
         private void openArena() {
-            level.getAllEntities().forEach(previousEntities::add);
             WorldMobTicks.buildBlocks(level, input);
             WorldMobTicks.buildFills(level, input);
             for (var entry : input.getAsJsonArray("states")) {
@@ -8683,7 +8683,8 @@ public final class MobAiTickFixtures {
             constructingRandom = new TickRandom(root.get("playerSeed").getAsLong());
             player = new WardenCapture.ArenaPlayer(level, profile);
             constructingRandom = null;
-            var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+            var direction = net.minecraft.network.protocol.PacketFlow.SERVERBOUND;
+            var connection = new net.minecraft.network.Connection(direction);
             listener = new TickListener(connection, player, profile);
             player.connection = listener;
             set(player.connection, "clientLoadedTimeoutTimer", 0);
@@ -8919,12 +8920,11 @@ public final class MobAiTickFixtures {
                     result.addProperty("xp", actor.mob.getVillagerXp());
                     results.add(result);
                 }
-                case "job_memory", "potential_memory", "meeting_memory", "home_memory" -> {
+                case "job_memory", "potential_memory", "home_memory" -> {
                     var pos = blockPosition(action.getAsJsonArray("pos"));
                     var memory = switch (kind) {
                         case "job_memory" -> MemoryModuleType.JOB_SITE;
                         case "potential_memory" -> MemoryModuleType.POTENTIAL_JOB_SITE;
-                        case "meeting_memory" -> MemoryModuleType.MEETING_POINT;
                         default -> MemoryModuleType.HOME;
                     };
                     actor.mob.getBrain().setMemory(memory, GlobalPos.of(level.dimension(), pos));
