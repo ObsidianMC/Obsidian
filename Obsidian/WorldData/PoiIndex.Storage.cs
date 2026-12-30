@@ -74,13 +74,21 @@ internal sealed partial class PoiIndex
     /// has to wait for the disk.
     /// </summary>
     /// <remarks>Records that can't be read are logged and count as missing, like vanilla's.</remarks>
-    public async ValueTask LoadAsync(int chunkX, int chunkZ)
+    public ValueTask LoadAsync(int chunkX, int chunkZ) => this.LoadAsync(chunkX, chunkZ, startedWith: null);
+
+    // startedWith is the store a read began with, when this is that read starting again.
+    private async ValueTask LoadAsync(int chunkX, int chunkZ, PoiStore? startedWith)
     {
         PoiStore? source;
         long version;
         lock (this.sync)
         {
             source = this.store;
+
+            // Closed since the read began, which forgot every record: none comes back.
+            if (startedWith is not null && !ReferenceEquals(source, startedWith))
+                return;
+
             version = this.evictions;
             if (source is null || this.columns.ContainsKey((chunkX, chunkZ)))
             {
@@ -107,7 +115,7 @@ internal sealed partial class PoiIndex
         }
 
         // Records were let go of meanwhile, maybe newer ones of this chunk.
-        await this.LoadAsync(chunkX, chunkZ);
+        await this.LoadAsync(chunkX, chunkZ, source);
     }
 
     /// <summary>

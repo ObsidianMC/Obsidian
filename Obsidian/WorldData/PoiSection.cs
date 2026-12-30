@@ -125,12 +125,24 @@ internal sealed class PoiSection
 
         var oldBinCount = this.binCounts.GetValueOrDefault(poi.Type, FirstBinCount);
         var binCount = oldBinCount;
-        var sameType = this.records.Where(other => ReferenceEquals(other.Type, poi.Type)).ToArray();
-        var binSize = sameType.Count(other => BinOf(other, oldBinCount) == BinOf(poi, oldBinCount));
+        var bin = BinOf(poi, oldBinCount);
+        var (typeSize, binSize) = (0, 0);
+        foreach (var other in this.records)
+        {
+            if (!ReferenceEquals(other.Type, poi.Type))
+                continue;
+
+            typeSize++;
+
+            // A crowded bin grows the table only while it has fewer bins than this.
+            if (oldBinCount < FirstTreeBinCount && BinOf(other, oldBinCount) == bin)
+                binSize++;
+        }
+
         if (binSize >= FullBinSize && binCount < FirstTreeBinCount)
             binCount *= 2;
 
-        if (sameType.Length + 1 > binCount / 4 * 3)
+        if (typeSize + 1 > binCount / 4 * 3)
             binCount *= 2;
 
         if (binCount != oldBinCount)
