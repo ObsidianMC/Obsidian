@@ -165,7 +165,7 @@ public abstract partial class AbstractLevel
             OfferNoteToAllays(vibration);
 
         // Wardens too are offered an event as it happens. They pick one, and count its travel, in their own ticks.
-        if (IsAudibleToWardens(vibration))
+        if (EntityGrid.HasWardens && IsAudibleToWardens(vibration))
             OfferToWardens(vibration);
     }
 

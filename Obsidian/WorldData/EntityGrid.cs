@@ -31,6 +31,9 @@ internal sealed class EntityGrid
     // skip looking.
     private int pushables;
 
+    // How many wardens are in the grid, so that a level without one doesn't look for listeners at every sound.
+    private int wardens;
+
     // The grid each entity of another IEntity implementation is in, and the UUID it was indexed by: those have no
     // chunk to be filed under, but the level finds them by UUID like the others.
     private static readonly ConditionalWeakTable<IEntity, OtherEntity> otherEntities = [];
@@ -74,6 +77,8 @@ internal sealed class EntityGrid
             concrete.EnterSection();
             if (concrete is Mob { MayBePushed: true })
                 this.pushables++;
+            if (concrete is Warden)
+                this.wardens++;
             return true;
         }
     }
@@ -149,6 +154,8 @@ internal sealed class EntityGrid
             entity.Grid = null;
             if (entity is Mob { MayBePushed: true })
                 this.pushables--;
+            if (entity is Warden)
+                this.wardens--;
         }
     }
 
@@ -215,6 +222,9 @@ internal sealed class EntityGrid
 
     /// <summary>Whether the grid holds an entity others may push.</summary>
     public bool HasPushables => Volatile.Read(ref this.pushables) > 0;
+
+    /// <summary>Whether the grid holds a warden.</summary>
+    public bool HasWardens => Volatile.Read(ref this.wardens) > 0;
 
     /// <summary>
     /// Adds to <paramref name="found"/> the pushable mobs other than <paramref name="self"/> whose boxes meet
