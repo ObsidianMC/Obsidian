@@ -33,6 +33,9 @@ internal sealed class MobProjectile : Entity
     // The projectile's own random, made by its level when it first draws and kept for its later draws.
     private IRandomSource? random;
 
+    // The kinds that fly by vanilla's ThrowableProjectile. Llama spit falls too, but by a tick of its own.
+    private bool IsThrowable => Type is EntityType.Snowball or EntityType.SplashPotion or EntityType.LingeringPotion;
+
     [System.Diagnostics.CodeAnalysis.SetsRequiredMembers]
     internal MobProjectile(ILevel level, EntityType type)
     {
@@ -53,8 +56,6 @@ internal sealed class MobProjectile : Entity
         EntityId = Server.GetNextEntityId();
         Position = position;
         BoundingBox = Dimension.CreateBBFromPosition(Position);
-        if (direction.Magnitude > 0.0001f)
-            direction /= direction.Magnitude;
 
         var defaultSpeed = type switch
         {
@@ -64,12 +65,19 @@ internal sealed class MobProjectile : Entity
             _ => 0.2f,
         };
 
+        if (IsThrowable)
+        {
+            // The direction is the one to fly, so the draws are taken for the ones after them and turn it nowhere.
+            random = CreateRandom();
+            Shoot(random, direction, speed ?? defaultSpeed, uncertainty: 0);
+            return;
+        }
+
+        if (direction.Magnitude > 0.0001f)
+            direction /= direction.Magnitude;
+
         Motion = direction * (speed ?? defaultSpeed);
-        var thrown = type is EntityType.Snowball or EntityType.LlamaSpit
-            or EntityType.SplashPotion or EntityType.LingeringPotion;
-        acceleration = thrown ? VectorD.Zero : direction * 0.1f;
-        NoGravity = type is not (EntityType.Snowball or EntityType.LlamaSpit
-            or EntityType.SplashPotion or EntityType.LingeringPotion);
+        acceleration = type == EntityType.LlamaSpit ? VectorD.Zero : direction * 0.1f;
     }
 
     /// <summary>
@@ -88,7 +96,13 @@ internal sealed class MobProjectile : Entity
         var thrown = type is EntityType.Snowball or EntityType.LlamaSpit
             or EntityType.SplashPotion or EntityType.LingeringPotion;
         acceleration = thrown || motion.Magnitude < 0.0001f ? VectorD.Zero : motion / motion.Magnitude * 0.1f;
+        if (IsThrowable)
+            (Yaw, Pitch) = FlightRotation(motion);
     }
+
+    private IRandomSource CreateRandom() => Level is AbstractLevel level
+        ? level.CreateEntityRandom(this)
+        : new LegacyRandomSource(System.Random.Shared.NextInt64());
 
     public override void SpawnEntity(Velocity? velocity = null, int additionalData = 0) =>
         base.SpawnEntity(velocity ?? new Velocity(Motion.X, Motion.Y, Motion.Z), Owner?.EntityId ?? 0);
@@ -135,6 +149,10 @@ internal sealed class MobProjectile : Entity
         if (Type == EntityType.LlamaSpit)
             this.EmitShotOnce(Owner);
 
+        // Vanilla's ThrowableProjectile falls and slows down before it moves, so this tick's move has both.
+        if (IsThrowable)
+            ApplyThrowableForces();
+
         var terrain = new MobTerrain(Level);
         var blockHit = ProjectileBlockHits.Find(terrain, Position, Motion);
         var (target, fraction) = FindEntityHit(blockHit?.Fraction ?? 1);
@@ -144,13 +162,20 @@ internal sealed class MobProjectile : Entity
 
         Position = next;
         BoundingBox = Dimension.CreateBBFromPosition(Position);
+        if (IsThrowable)
+        {
+            var (yaw, pitch) = FlightRotation(Motion);
+            Yaw = TurnAngle(Yaw, yaw);
+            Pitch = TurnAngle(Pitch, pitch);
+        }
+
         this.EmitShotOnce(Owner);
         if (target is Breeze breeze)
         {
             // A breeze doesn't turn the projectile it turned last: that one flies on as it was. A turned fireball
             // speeds up half as fast, the way it now goes.
             var turns = !ReferenceEquals(LastDeflectedBy, breeze);
-            breeze.TurnBack(this, random ??= level.CreateEntityRandom(this));
+            breeze.TurnBack(this, random ??= CreateRandom());
             if (turns)
                 acceleration *= -0.5;
         }
@@ -165,19 +190,26 @@ internal sealed class MobProjectile : Entity
             return;
         }
 
-        if (Type is EntityType.Snowball or EntityType.LlamaSpit
-            or EntityType.SplashPotion or EntityType.LingeringPotion)
-        {
-            // Vanilla throwable flight applies gravity before air drag; arrows use the opposite order.
-            var gravity = Type is EntityType.SplashPotion or EntityType.LingeringPotion ? 0.05 : 0.03;
-            Motion = (Motion - new VectorD(0, gravity, 0)) * 0.99;
-        }
-        else
-        {
+        if (Type == EntityType.LlamaSpit)
+            Motion = (Motion - new VectorD(0, 0.03, 0)) * 0.99;
+        else if (!IsThrowable)
             Motion = (Motion + acceleration) * 0.95f;
-        }
 
         BroadcastFlight();
+    }
+
+    // Gravity first, then air drag, which is a float in vanilla and rounds the motion as one.
+    private void ApplyThrowableForces()
+    {
+        const float AirDrag = 0.99f;
+
+        if (!NoGravity)
+        {
+            var gravity = Type == EntityType.Snowball ? 0.03 : 0.05;
+            Motion -= new VectorD(0, gravity, 0);
+        }
+
+        Motion *= (double)AirDrag;
     }
 
     /// <summary>
