@@ -1,5 +1,7 @@
 using Obsidian.API.AI;
+using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
+using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
 using Obsidian.WorldData;
@@ -55,21 +57,69 @@ public sealed partial class Villager : AgeableMob
     protected override bool UsesAi => true;
     protected override string? SoundName => "villager";
 
+    private protected override bool KeepsExactFollowRange => true;
+
+    // Vanilla's villager has no goals: its brain (VillagerAi) runs it. Its navigation floats and opens doors, and looks
+    // for paths of up to 48 blocks.
     protected override void ConfigureAi(IAiBuilder ai)
     {
-        ((Navigator)Navigator!).CanOpenDoors = true;
-        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
-        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.2));
-        ai.Goals.Add(2, "minecraft:villager_avoid_threat", new VillagerAvoidThreatGoal(this));
-        ai.Goals.Add(3, "minecraft:villager_shelter", new VillagerShelterGoal(this));
-        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 0.6));
-        ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
-        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        NavigationBackend.CanOpenDoors = true;
+        NavigationBackend.CanFloat = true;
+        NavigationBackend.RequiredPathLength = 48;
+        Brain = VillagerAi.CreateBrain(this);
     }
 
-    protected override async ValueTask TickMobAsync()
+    internal override SpawnCompanions FinalizeBareSpawn(AbstractLevel level, IRandomSource random)
     {
-        await base.TickMobAsync();
+        FinalizeMobSpawnFromLevel(random);
+        return default;
+    }
+
+    /// <summary>
+    /// Vanilla's <c>Villager.refreshBrain</c>: builds the brain again for the villager's age and profession, whenever
+    /// either changes. What runs stops first, saved memories carry over and the others are forgotten, and the sensors
+    /// draw new first delays. It does nothing before the villager's AI starts.
+    /// </summary>
+    /// <remarks>The memory keys plugins registered stay registered; their behaviours and sensors don't carry over.</remarks>
+    internal void RefreshBrain()
+    {
+        if (Brain is not MobBrain old || Level is not AbstractLevel level)
+            return;
+
+        var context = new BrainContext(this, level, level.LevelData.GameTime);
+        foreach (var behavior in old.Running.ToList())
+        {
+            behavior.Stop(context);
+        }
+
+        var forgotten = MemoryStore;
+        MemoryStore = new MobMemories(this);
+        foreach (var key in forgotten.Keys.Where(key => key.Owner is not null))
+        {
+            MemoryStore.Register(key);
+        }
+
+        Brain = VillagerAi.CreateBrain(this, forgotten.Save());
+    }
+
+    private protected override void AgeBoundaryReached()
+    {
+        base.AgeBoundaryReached();
+        BoundingBox = Dimension.CreateBBFromPosition(Position);
+        RefreshBrain();
+    }
+
+    // Right after its brain, vanilla's villager rolls to splash while a raid it's in is on. Raids aren't built yet, but
+    // the roll comes from the villager's random on every tick.
+    private protected override void TickSpeciesAi()
+    {
+        base.TickSpeciesAi();
+        _ = Random.Next(100);
+    }
+
+    // What ran the villager before its brain did: the village search, and the doors it opened. Nothing calls it.
+    private async ValueTask TickWithoutBrainAsync()
+    {
         if (!MobBitMask.HasFlag(MobBitmask.NoAi) && Level is AbstractLevel village && village.Generator is not Obsidian.WorldData.Generators.MobTestGenerator)
             await TickVillageAsync(village);
         if (MobBitMask.HasFlag(MobBitmask.NoAi) || AiTick % 10 != 0 ||
@@ -376,6 +426,9 @@ public sealed partial class Villager : AgeableMob
             if (JobSite is { } j)
                 village.TryClaimVillagePoi(j, Uuid);
         }
+
+        // The brain was built before the profession was read.
+        RefreshBrain();
     }
 
     internal void RestoreVillagerOffers(NbtCompound tag)
