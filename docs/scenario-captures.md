@@ -2458,13 +2458,28 @@ The probe drains the reset's POI updates and installs a fresh native POI manager
 graph for each case. Results have no previous-case distance history.
 
 Apply `blocks` in input order as individual sandstone positions, then `fills` in input order as inclusive cuboids
-of the specified block's default state. These and the baseline use native update flags 818. Apply `states` in
-input order as literal `state` strings with `UPDATE_SKIP_ALL_SIDEEFFECTS | UPDATE_CLIENTS`. These flags suppress
-neighbor state propagation and still allow the level to enqueue POI changes. Invalidate the path-type cache for
-each written cell. Drain POI updates, reserve every `taken` count through native exact-position `take` in states
-order, then settle lighting across the prepared chunks and set their entity visibility to ticking. The optional
-`watch` flags select output positions in `states` order. Action `block` and `fill` use the literal-state flags and
-drain the resulting POI changes after each action. Fills during a row accept complete state strings.
+of the specified block's default state. Apply `states` in input order as literal `state` strings. The baseline,
+setup edits and literal `block` and `fill` actions all use 818 (`UPDATE_SKIP_ALL_SIDEEFFECTS` 816 OR
+`UPDATE_CLIENTS` 2). The mask omits neighbor and analog-output notifications, and skips direct and indirect
+neighbor shape updates, block-entity pre-removal effects and `onPlace`. Ordinary block-state, heightmap,
+lighting and block-entity storage changes still apply. The level enqueues POI changes for actual state changes.
+Invalidate the path-type cache for each written cell. Drain POI updates, reserve every `taken` count through
+native exact-position `take` in states order, then settle lighting across the prepared chunks and set their
+entity visibility to ticking. The optional `watch` flags select output positions in `states` order. Actions
+drain POI updates after each literal write or completed fill. Fills during a row accept complete state strings.
+
+Supply loaded, `FULL` block chunks for the prepared arena and ticking **entity** visibility. The latter is set
+independently of block-chunk status. For literal edits, the client-update flag calls the server block-update
+hook only for an applied change whose block chunk is at least `BLOCK_TICKING`. In this arena the literal seal
+on `potential_job_timeout` row 24 leaves the installed path in place. The next path shown at row 55 is partial,
+with a normalized target at Y 64. When the hook runs, it marks the chunk block changed, invalidates the cell's
+path type, and asks tracked mobs to recompute only when the collision shape changes. A navigation with a
+pending recomputation or without an unfinished, nonempty path declines. Otherwise the edited block center
+must be strictly within the remaining node count of the midpoint between the mob and the path's end node.
+Recompute uses the cached target and reach range. It defers if the navigation cannot update or at most 20 game
+ticks have passed since its last recomputation. The navigation tick retries a pending recomputation. An eligible
+recomputation with a cached target clears the old path, searches and updates its stamp. Apply the normal
+notifications for other stimuli, including native sleep, under their own block-update flags.
 
 The root supplies `startGameTime`, `playerSeed`, `soundSeed` and `dropSeed`. `version` and `jarSha256` identify
 the recording and `inlineShortValues` controls its JSON formatting. Each `worldMobScenarios` entry supplies
@@ -2507,7 +2522,7 @@ untracked entity ticks are outside this probe. Disk and cache changes during an 
 | `job_memory`, `potential_memory`, `home_memory` | Install the named `GlobalPos` in the actor's current dimension without a ticket operation. Setup or a prior native claim accounts for the held tickets in the inconsistent-claim cases. The validation-radius case uses a deliberately missing HOME. |
 | `snap`, `age`, `refresh_profession`, `blocked_since` | Move the actor to the exact test position with zero velocity and its existing yaw and pitch. Set native age or set profession and call the native brain refresh. For `blocked_since`, erase `WALK_TARGET` and stamp `CANT_REACH_WALK_TARGET_SINCE` to current game time minus `elapsed` before dispatch. |
 | `sleep_villager`, `sleep_player` | Force native `startSleeping` at the supplied bed head. It propagates occupancy to both halves. The player first switches from spectator to survival. This supplies an actual occupant without the approach or sleep scheduling phases. |
-| `completed_trade` | Call the native completion hook with a stand-alone offer of 20 wheat for one emerald, 16 max uses, 2 XP and price multiplier 0.05. The hook changes XP and the ambient counter and can spawn an XP orb. This stimulus has no menu, trading player, inventory exchange or menu-selected offer. |
+| `completed_trade` | Complete a reward-enabled, unused offer of 20 wheat for one emerald with no second cost, 16 max uses, 2 XP and a 0.05 float price multiplier. Increment uses to 1 and set the ambient counter to −80 before dispatch. Draw one mob `nextInt(4)` for an orb worth `3 + result` XP, add 2 villager XP and spawn the orb using its separate drop stream. In `job_break_trained` row 37, the roll yields 0, XP becomes 2 and the level-one villager remains below the promotion threshold. The action has no trade customer, customer event, menu or inventory exchange. Dispatch advances the counter to −79. The action consumes the first of the row's three mob draws. |
 | `kill`, `discard`, `reload` | Use native `kill` or `discard`, or save the native entity, remove it as `UNLOADED_TO_CHUNK`, and construct and load a replacement using `LOAD`. It reuses the numeric ID and mob stream, rebuilds its brain and gate streams, and starts at tick count 0 before dispatch. The `reload` action leaves the live POI cache in place. |
 | `poi_ticket`, `flush_poi`, `reopen_poi` | Take or release one ticket at the supplied position. Flush via native section storage and synchronize its region writer. For reopen, save and unload the actor, flush and close the region store, and install a fresh manager over the same region directory. With `entityFirst`, load the actor before the region read. Otherwise read the region and warm the index before loading the actor. Optional `invalidate` inserts one synthetic record above the given position and marks the section invalid before flush. The probe checks the reopened sections against the flushed sections, then uses native `checkConsistencyWithBlocks` when an invalid section was authored. |
 | `unload_poi_chunk`, `load_poi_chunk` | In the graph case, flush and synchronize the source chunk and evict its cache entries with a native distance update notification. A later native POI lookup reloads its records. The eviction is test instrumentation for the POI cache. It leaves the block chunk and other source in place. |
@@ -2540,7 +2555,7 @@ in a recorded scenario.
 | Group | Encoding |
 | --- | --- |
 | Row and actor | The first actor's fields are flattened into `spawn` and each row. `actors` contains the additional snapshots in authored order. `tick` is the one-based observation index, `gameTime` is absolute, `dayTime` is the actual clock and `tickCount` is the actor's counter. `id`, `age`, `xp` and `villagerLevel` are integers. `villagerType` and `profession` are registry keys. `onGround`, `ai`, `health`, `pose` and nullable `removalReason` report current actor state. A discarded actor stays in its snapshot but leaves `dispatch`. A dying actor can remain in `dispatch` with its retained memories until removal. |
-| Movement | `position` and `motion` are XYZ arrays. `rotation` is yaw, pitch, head yaw, with `bodyYaw` separate. `move` contains native `operation`, nullable XYZ `wanted` and `speed`. `look` contains nullable XYZ `wanted` and `yawSpeed` and `pitchSpeed` caps. `jumpRequested` is the controller flag and `jumping` is the actor flag. `navigation` has ordered `nodes`, `next` node index and `reached` (`Path.canReach`), all null when there is no path. `done` is the navigation object's state and `target` its independently cached integer position or null. An empty node list represents an existing path with no nodes. |
+| Movement | `position` and `motion` are XYZ arrays. `rotation` is yaw, pitch, head yaw, with `bodyYaw` separate. After dispatch, `move.wanted` is the stored XYZ when `move.operation` is `MOVE_TO`, otherwise null. `look.wanted` is the stored XYZ when the look controller's post-tick cooldown is positive, otherwise null. `move.speed` and the `look.yawSpeed` and `look.pitchSpeed` caps are always read, including when the corresponding `wanted` is null. `jumpRequested` is the controller flag and `jumping` is the actor flag. `navigation` has ordered `nodes`, `next` node index and `reached` (`Path.canReach`), all null when there is no path. `done` is the navigation object's state and `target` its independently cached integer position or null. An empty node list represents an existing path with no nodes. |
 | Inherited fields | `goals` and `targetGoals` contain `priority:class` descriptions of active goals. `target` and `controller` are entity IDs or null. `passengers` counts riders. `ambientTime` is the sound counter, `playerHealth` is the observer's health and `arrows` counts arrows in the fixed box from (−64, 0, −64) to (64, 128, 64). `meleePathDelay` and `stillTimeout` are generic probe fields and appear as null for these villagers. |
 | Brain | `activity` is the lowercase active non-core activity or null. `running` enumerates live controls as gate-style IDs in brain visitation order. `sensors` maps each registry ID to its post-row countdown. `memories` uses registry IDs and values of null for unregistered, `"absent"` for registered and empty, or `{value, ttl}` for present, with null TTL for an indefinite value. Entity references are numeric IDs. Visible mobs contain the ordered candidates in the lazy visibility object. Walk targets encode `[x,y,z,speed,tolerance]`. Look targets are tracker positions. PATH is a list of node XYZ positions alone. Damage types are registry IDs. Global positions use `{dimension, pos}`. `nearest_bed` is a block XYZ array, secondary POIs preserve list order, and doors are sorted by the JSON representation of their global positions. |
 | Random | Draw tuples are `[requested bits, returned integer]` from the legacy LCG. `nextMob`, `nextLevel` and each gate's `next` peek the next signed 32-bit draw without advancing. `actionMobDraws` counts the prefix consumed before dispatch. `levelDrawOffsets` gives the cumulative count after actions and again after each ID in `dispatch`. `gates` are in seed order with `id`, `draws` and `next`, plus `order` as original child indices in post-shuffle order on a shuffle row. If children are running, `running` lists their original indices and `runningChildren` gives the corresponding native class names, both in current child order. `soundDraws` shows the separate sound stream. |
@@ -2548,6 +2563,13 @@ in a recorded scenario.
 | Retry | `watchJobRetry` enables `jobRetry` on actor snapshots. `nextScan` is the native job acquisition clock. Each entry in `markers` has the marked block `pos`, `previous` attempt timestamp, `next` eligible timestamp and current `delay`. Markers appear in native map iteration order. Clock values are absolute game ticks, and a rebuilt brain starts with an empty retry table. |
 | Results and saves | `results` is in action order. Trade reports `actor`, `kind`, `uses` and `xp`. Player sleep reports `actor`, `kind` and `pose`. Reload reports `actor`, `kind`, `saved`, `loaded` and the pre-replacement `poiSections`. Reopen adds `writtenSections`, `coldSections`, `coldDistance`, `sectionsAfterEntity`, `diskChunks`, `regionPois`, `readSections` and, when applicable, `reconciledSections`. `coldSections` and `sectionsAfterEntity` count cache entries including cached empty sections. `regionPois` shows the first loaded index before reconciliation. Section rows use section XYZ and chunk rows use chunk XZ. The NBT projection sorts compound keys, renders lists as arrays and missing tags as null, and uses typed SNBT strings for scalar and array leaves, including quoted strings and `[I;...]`. A POI `Records` list retains storage iteration order. |
 | Emissions | `events` stores `[entity ID, event byte]`. `sounds` stores `id`, `volume`, `pitch` and signed 64-bit `seed` from the selected native sound or entity-sound packets. `gameEvents` has registry `id`, XYZ `position`, nullable entity `source` and nullable affected `block` diagnostic state. `emissionOrder` interleaves `event:<byte>`, `sound:<id>` and `gameEvent:<zero-based index>`. Retain signed 64-bit integers when reading JSON, separately from the floating-point movement observations. |
+
+Compare floating-point observations exactly at their native precision. Parse rotations, look caps, health and
+sound volume and pitch as IEEE 754 binary32. Parse entity position, velocity, wanted controller coordinates
+and move speed as binary64. In a walk target, position is binary64 and speed is binary32. Compare discrete
+values exactly as integers, including integral block, chunk and section coordinates printed with `.0`. Read
+draw tuple entries and peeks as signed 32-bit integers, and clocks, timestamps and seeds as signed 64-bit
+integers. Keep their full precision through JSON parsing and comparison.
 
 ### Row 17 replay boundaries
 
