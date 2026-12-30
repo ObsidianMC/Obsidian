@@ -30,6 +30,30 @@ itself: each row's `soundStepDraws` lists the indices of the tick's sound seed d
 by the player or not. The replay drops those draws and the heard step sounds from vanilla's row, and skips the same
 draws at the same points in Obsidian's sound stream.
 
+`SnifferBrainReplay` also leaves out the sniffer's step sounds. Vanilla's `Sniffer.playStepSound` plays
+`entity.sniffer.step` at volume 0.15 and pitch 1. `AbstractLevel.EmitMovementGameEventsAsync` can emit a step or
+swim vibration, but plays neither sound. The sniffer uses `WaterMovementSounds.UpdateContact` for splashes only.
+Vanilla's swim fallback also plays a swim sound, drawing two mob floats for pitch and a level sound seed
+(`Entity.applyMovementEmissionAndPlaySound` and `waterSwimSound`).
+
+The shared vibration path still differs from `Entity.applyMovementEmissionAndPlaySound`:
+
+- `AbstractLevel.EmitMovementGameEventsAsync` chooses SWIM from the raw water block at the feet. Vanilla requires
+  non-air support at the threshold, lets an eligible STEP win and falls back to SWIM using fluid contact. A grounded
+  wader can step, and a waterlogged block or fluid touching only the edge of the box can count as water. Water contact
+  over air can emit neither. Vanilla keeps the threshold pending when neither branch emits.
+- Vanilla counts vertical motion on climbable support and uses climbable, rail and crouching-with-zero-Y checks to
+  qualify a step. It suppresses steps while swimming and sends the support block state with STEP. The Obsidian
+  emitter uses horizontal distance, checks grounded for a dry step and leaves the state unset.
+  `AbstractLevel.ValidVibration` samples beneath the source's centre, so a wide mob supported off-centre can have
+  its step dampened by the wrong block (`Entity.vibrationAndSoundEffectsFromBlock` and `VibrationSystem` in vanilla).
+- The emitter counts net movement from its caller and skips distances at most 0.00001 or above 8 blocks.
+  Vanilla counts each clipped move with emission enabled in `Entity.move`. Two moves in one tick that cancel each
+  other can advance vanilla's threshold while the net displacement advances nothing. Vanilla also skips this
+  accounting for a grounded player moving discreetly (`Player.getMovementEmission`). In Obsidian,
+  `PlayerBase.ApplyPlayerMovementAsync` counts the distance before `AbstractLevel.ValidVibration` filters the
+  sneaking player's vibration.
+
 **Where to start:** keep `moveDist` and `nextStep` on the entity, add each travel's clipped horizontal distance
 (the full distance while climbing) times 0.6, and play the supporting block's step sound, or the mob's own, when it
 passes `nextStep`. Then remove the `StepSounds` exclusions from `MobAiTickReplay` and `CamelBrainReplay`.
