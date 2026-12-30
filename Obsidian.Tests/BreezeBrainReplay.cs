@@ -53,6 +53,10 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
             "vanilla draws for its constructor and again as it loads. Obsidian builds a loaded mob's brain once, so the "
             + "replay takes the constructor's draws with a second breeze that never enters the level"),
         new(
+            "the unknown brain entry of reload_unknown_brain_entry, in the save after the load",
+            "vanilla drops it. The replay checks that Obsidian resaves the injected integer unchanged, then removes "
+            + "that entry for the vanilla comparison"),
+        new(
             "breeze.water and breeze.waterHeight of the constructed, spawn and reload's after snapshots",
             "vanilla keeps both from the entity's last tick, so they're false and 0 before its first, even in water. "
             + "Obsidian reads them from the terrain when asked"),

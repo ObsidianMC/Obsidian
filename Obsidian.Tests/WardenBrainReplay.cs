@@ -94,8 +94,8 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
             + "second warden that never enters the level"),
         new(
             "the unknown brain entry of reload_unknown_brain_entry, in the save after the load",
-            "vanilla drops it; Obsidian keeps unknown Brain entries on purpose (docs/mob-ai-brains-plan.md). The "
-            + "entries both know are compared"),
+            "vanilla drops it. The replay checks that Obsidian resaves the injected integer unchanged, then removes "
+            + "that entry for the vanilla comparison"),
         new(
             "water, waterHeight and lava of the constructed, spawn and reload's after snapshots",
             "vanilla keeps them from the entity's last tick, so they're false and 0 before its first. Obsidian reads "
