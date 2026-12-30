@@ -42,10 +42,6 @@
 - **A sitting wolf in fire.** In vanilla, fire damage makes a wolf that was told to sit stand up, even if Fire Resistance
   then refuses the damage. In Obsidian Fire Resistance refuses it first (`Mob.ApplyDamageAsync`), so a tamed wolf with
   the effect stays sitting in the fire.
-- **A sniffer's dug seed.** Vanilla draws the item from the `gameplay/sniffer_digging` table's own random sequence,
-  drops it at the block its head is over and plays `entity.sniffer.drop_seed`. `Sniffer.DropSeed` seeds the
-  roll from the sniffer's random, drops the item where the mob drops any other, and plays no sound. A player sees the
-  seed come out of the sniffer's body in silence, and a world seed doesn't give vanilla's order of seeds.
 
 Poplar boats and chest boats use the existing boat implementation, including its item mapping and inventory.
 
