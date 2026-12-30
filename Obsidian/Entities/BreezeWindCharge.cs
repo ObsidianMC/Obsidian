@@ -90,7 +90,23 @@ internal sealed class BreezeWindCharge : Entity
         BoundingBox = CurrentBox;
     }
 
-    internal IEntity? Owner => owner;
+    /// <summary>
+    /// Who shot the charge. One that left its level, such as a breeze whose chunk unloaded or a player who
+    /// disconnected, can come back as another entity, so it's looked up again by its UUID each time it's asked for.
+    /// </summary>
+    internal IEntity? Owner
+    {
+        get
+        {
+            if (owner is { Level: AbstractLevel home } && !ReferenceEquals(home.FindEntity(owner.Uuid), owner))
+                owner = null;
+
+            if (owner is null && ownerUuid != Guid.Empty)
+                owner = (Level as AbstractLevel)?.FindEntity(ownerUuid);
+
+            return owner;
+        }
+    }
 
     internal int TicksExisted => age;
 
@@ -98,11 +114,22 @@ internal sealed class BreezeWindCharge : Entity
         Dimension.CreateBBFromPosition(Position - new VectorD(0, BoxDrop, 0));
 
     public override void SpawnEntity(Velocity? velocity = null, int additionalData = 0) =>
-        base.SpawnEntity(velocity ?? new Velocity(Motion.X, Motion.Y, Motion.Z), owner?.EntityId ?? 0);
+        base.SpawnEntity(velocity ?? new Velocity(Motion.X, Motion.Y, Motion.Z), Owner?.EntityId ?? 0);
 
     public override async ValueTask TickAsync()
     {
-        if (Level is not AbstractLevel level || !level.IsMobTicking(Position))
+        if (Level is not AbstractLevel level)
+            return;
+
+        // Vanilla discards a charge that flew into a chunk that isn't loaded, without a burst. One in a loaded chunk
+        // that doesn't tick waits there.
+        if (!IsLoaded(level, Position))
+        {
+            await RemoveAsync();
+            return;
+        }
+
+        if (!level.IsMobTicking(Position))
             return;
 
         age++;
@@ -112,7 +139,6 @@ internal sealed class BreezeWindCharge : Entity
             return;
         }
 
-        ResolveOwner(level);
         var terrain = new MobTerrain(level);
         var top = level.MinY + level.Height - 1;
         if (Math.Floor(Position.Y) > top + BurstHeight)
@@ -127,12 +153,18 @@ internal sealed class BreezeWindCharge : Entity
         var (target, next) = FindEntityHit(level, end);
         TurnTowardMotion();
         if (!level.TryMoveEntity(this, Position, next))
+        {
+            // There is no region to move to where nothing is loaded, so it goes now and not on its next tick.
+            if (!IsLoaded(level, next))
+                await RemoveAsync();
+
             return;
+        }
 
         Position = next;
         BoundingBox = CurrentBox;
-        this.EmitShotOnce(owner);
-        CheckLeftOwner(owner);
+        this.EmitShotOnce(Owner);
+        CheckLeftOwner(Owner);
         UpdateWaterContact(level, terrain);
 
         if (target is not null)
@@ -145,7 +177,7 @@ internal sealed class BreezeWindCharge : Entity
         {
             // A quarter of a block out from the face it hit.
             var burst = blockCollision.Location + (VectorD)blockCollision.Face.ToVector() * 0.25;
-            if (await ProjectileBlockHits.HitAsync(level, this, owner, blockCollision, () => BurstAsync(terrain, burst)))
+            if (await ProjectileBlockHits.HitAsync(level, this, Owner, blockCollision, () => BurstAsync(terrain, burst)))
                 await RemoveAsync();
 
             return;
@@ -162,14 +194,10 @@ internal sealed class BreezeWindCharge : Entity
         });
     }
 
-    // An owner that was removed, such as a breeze whose chunk unloaded, can come back as another entity.
-    private void ResolveOwner(AbstractLevel level)
+    private static bool IsLoaded(AbstractLevel level, VectorD position)
     {
-        if (owner is Mob { IsRemoved: true })
-            owner = null;
-
-        if (owner is null && ownerUuid != Guid.Empty)
-            owner = level.FindEntity(ownerUuid);
+        var (x, z) = Region.ChunkOf(position);
+        return level.GetLoadedChunk(x, z) is not null;
     }
 
     // A charge that comes into water splashes, but not on its first tick. The water doesn't slow it.
@@ -253,12 +281,13 @@ internal sealed class BreezeWindCharge : Entity
         IEntity? target = null;
         var nearest = double.PositiveInfinity;
         var move = end - Position;
+        var shooter = Owner;
 
         // Vanilla's ProjectileUtil.computeMargin: it reaches further around itself the longer it flies.
         var margin = new VectorD(Math.Clamp((age - 2) / 20f, 0, 0.3f));
         foreach (var candidate in level.GetEntitiesInRange(Position, (float)move.Magnitude + 20))
         {
-            if (!CanHit(candidate))
+            if (!CanHit(candidate, shooter))
                 continue;
 
             var bounds = candidate.Dimension.CreateBBFromPosition(candidate.Position);
@@ -273,11 +302,11 @@ internal sealed class BreezeWindCharge : Entity
         return (target, target is null ? end : Position + move * nearest);
     }
 
-    private bool CanHit(IEntity candidate) =>
+    private bool CanHit(IEntity candidate, IEntity? shooter) =>
         candidate is Living or VehicleEntity { IsRemoved: false }
         && candidate is not IPlayer { GameMode: GameMode.Spectator }
         && candidate.Health > 0
-        && !IsStillWithOwner(owner, candidate);
+        && !IsStillWithOwner(shooter, candidate);
 
     // Like vanilla's ProjectileUtil.rotateTowardsMovement, whose angles round differently from the ones it's shot with.
     private void TurnTowardMotion()
@@ -297,15 +326,15 @@ internal sealed class BreezeWindCharge : Entity
         if (target is Living victim)
         {
             if (target is not Wither { Armored: true })
-                await victim.DamageCombatAsync(owner ?? this, 1, CombatDamageKind.Projectile, directSource: this);
+                await victim.DamageCombatAsync(Owner ?? this, 1, CombatDamageKind.Projectile, directSource: this);
         }
         else if (target is VehicleEntity vehicle)
         {
-            await vehicle.HurtAsync(owner ?? this, 1, VehicleDamage.Projectile, Motion);
+            await vehicle.HurtAsync(Owner ?? this, 1, VehicleDamage.Projectile, Motion);
         }
 
         await BurstAsync(terrain, Position);
-        level.EmitGameEvent(MobGameEvent.ProjectileLand, Position, this, owner);
+        level.EmitGameEvent(MobGameEvent.ProjectileLand, Position, this, Owner);
         await RemoveAsync();
     }
 
