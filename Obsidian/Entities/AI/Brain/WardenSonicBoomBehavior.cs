@@ -27,6 +27,9 @@ internal sealed class WardenSonicBoomBehavior() : TimedBehavior(
     private const double HorizontalRange = 15;
     private const double VerticalRange = 20;
 
+    // The level the running charge began in. The brain keeps running when the warden changes level.
+    private ILevel? chargeLevel;
+
     protected override bool CanStart(in BrainContext context) =>
         context.Memories.TryGet(VanillaMemories.AttackTarget, out var target) && IsInRange(context.Mob, target);
 
@@ -34,6 +37,7 @@ internal sealed class WardenSonicBoomBehavior() : TimedBehavior(
 
     protected override void Start(in BrainContext context)
     {
+        this.chargeLevel = context.Level;
         context.Memories.Set(VanillaMemories.AttackCoolingDown, true, SonicBoomTicks);
         context.Memories.Set(VanillaMemories.SonicBoomSoundDelay, MemoryFlag.Value, ChargeTicks);
         context.Mob.SendEntityEvent(62);
@@ -53,11 +57,16 @@ internal sealed class WardenSonicBoomBehavior() : TimedBehavior(
 
         // The one attempt is spent whether or not it fires.
         memories.Set(VanillaMemories.SonicBoomSoundCooldown, MemoryFlag.Value, SonicBoomTicks - ChargeTicks);
-        if (hasTarget && warden.CanTarget(target) && IsInRange(warden, target!))
+        var isSameLevel = ReferenceEquals(this.chargeLevel, context.Level);
+        if (isSameLevel && hasTarget && warden.CanTarget(target) && IsInRange(warden, target!))
             warden.Brain!.Defer(() => warden.FireSonicBoomAsync(target!));
     }
 
-    protected override void Finish(in BrainContext context) => ((Warden)context.Mob).RecoverFromSonicBoom();
+    protected override void Finish(in BrainContext context)
+    {
+        this.chargeLevel = null;
+        ((Warden)context.Mob).RecoverFromSonicBoom();
+    }
 
     private static bool IsInRange(Mob warden, ILiving target)
     {
