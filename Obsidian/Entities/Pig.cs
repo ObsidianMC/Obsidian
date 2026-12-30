@@ -1,5 +1,6 @@
 using Obsidian.API.AI;
 using Obsidian.API.Inventory;
+using Obsidian.Entities.Factories;
 using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
@@ -13,7 +14,16 @@ public sealed partial class Pig : Animal, IItemSteerable
     public Pig() => Type = EntityType.Pig;
 
     protected override bool UsesAi => true;
-    protected override string? SoundName => "pig";
+
+    private protected override bool KeepsExactFollowRange => true;
+
+    // An adult's voice is its sound variant's. A baby's has its own sounds in vanilla, which aren't played yet.
+    protected override string? SoundName => SoundVariant switch
+    {
+        0 => "pig_big",
+        2 => "pig_mini",
+        _ => "pig"
+    };
 
     // Vanilla's Pig.getEquipSound: a saddle goes on with the pig's own sound.
     protected override string? GetEquipSound(EquipmentSlot slot, ItemStack item) =>
@@ -28,8 +38,8 @@ public sealed partial class Pig : Animal, IItemSteerable
     internal override float EyeHeight => (IsBaby ? 0.40625f : 0.9f * 0.85f) * this.AttributeScale;
     public int Variant { get; set; } = 1;
 
-    // The registry's big, classic and mini.
-    private const int SoundVariants = 3;
+    // By registry id: a save holds the name, and metadata the id.
+    internal static readonly string[] SoundVariantNames = ["big", "classic", "mini"];
 
     // Vanilla's Pig.finalizeSpawn draws from the level's random in this order, which later spawns continue from: its
     // coat among the best matches (always one), its sound variant, then what every mob draws.
@@ -42,7 +52,7 @@ public sealed partial class Pig : Animal, IItemSteerable
             lock (random)
             {
                 random.NextInt(1);
-                SoundVariant = random.NextInt(SoundVariants);
+                SoundVariant = random.NextInt(SoundVariantNames.Length);
                 draws = DrawMobSpawn(random);
             }
 
@@ -76,12 +86,17 @@ public sealed partial class Pig : Animal, IItemSteerable
         piglin.PersistenceRequired = true;
     }
 
+    // Vanilla's Pig.getBreedOffspring takes a parent's coat and never finalizes the spawn, so a birth draws nothing
+    // from the level's random and the piglet keeps the default sound variant.
     protected override IEntity CreateOffspring(Animal mate)
     {
-        var child = (Pig)base.CreateOffspring(mate);
+        var child = (Pig)EntitySpawner.Create(EntityType.Pig, Level);
+        child.EntityId = Server.GetNextEntityId();
+        child.Position = Position;
+        child.IsBaby = true;
+        child.InitializeAi(false);
         child.Variant = Random.Next(2) == 0 ? Variant : ((Pig)mate).Variant;
-        child.SynchronizeMetadata();
-        return child;
+        return Level.SpawnEntity(child);
     }
 
     protected override ValueTask OnDeathAsync(IEntity source)

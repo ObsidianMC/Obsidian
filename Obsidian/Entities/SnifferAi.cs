@@ -29,7 +29,9 @@ internal static class SnifferAi
 
     public static void UpdateActivity(MobBrain brain) => brain.SetFirstValidActivity(Activities);
 
-    /// <summary>Drops the sniffer's sniffing and digging work, as panic, temptation and mating do when they start.</summary>
+    /// <summary>
+    /// Drops the sniffer's sniffing and digging work, as panic, temptation and mating do when they start.
+    /// </summary>
     public static void ResetSniffing(Mob mob)
     {
         mob.MemoryStore.Erase(VanillaMemories.SnifferDigging);
@@ -40,7 +42,7 @@ internal static class SnifferAi
     private static ActivityGraph Core() => new(
         BrainActivity.Core,
         [
-            (0, new SwimBehavior(0.8f)),
+            (0, new SwimBehavior(0.8f, fromFeet: true)),
             (1, new SnifferPanicBehavior()),
             (2, new MoveToTargetBehavior(minDuration: 500, maxDuration: 700)),
             (3, new CountDownCooldownBehavior(VanillaMemories.TemptationCooldownTicks)),

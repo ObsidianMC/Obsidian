@@ -6,7 +6,6 @@ using Obsidian.Entities.AI.Brain;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.Registries;
 using Obsidian.WorldData;
-using Obsidian.WorldData.Portals;
 
 namespace Obsidian.Entities;
 
@@ -56,7 +55,8 @@ public sealed partial class Sniffer : FarmAnimal
     // Vanilla's Sniffer.getMaxHeadYRot.
     internal override int MaxHeadYawOffset => 50;
 
-    // Vanilla's sniffer type sets its eye height, 0.6 of its height, and scales it with its size.
+    // Vanilla gives the sniffer type an eye height of 1.05 and its digging size one of 0.81, and scales either with its
+    // size.
     internal override float EyeHeight =>
         (State == SnifferState.Digging ? 0.81f : 1.05f) * DimensionScale * AttributeScale;
 
@@ -104,7 +104,7 @@ public sealed partial class Sniffer : FarmAnimal
     private protected override bool KeepsExactFollowRange => true;
 
     protected override bool CanEat(ItemStack? item) =>
-        item is { Count: > 0, Holder.Id: ItemIds.TorchflowerSeeds };
+        item is { Count: > 0 } && TagsRegistry.Item.SnifferFood.Entries.Contains(item.Holder.Id);
 
     internal bool IsFood(ItemStack? stack) => CanEat(stack);
 
@@ -184,7 +184,7 @@ public sealed partial class Sniffer : FarmAnimal
         FinishBreeding(mate);
 
         var pitch = (Random.NextSingle() - Random.NextSingle()) * 0.2f + 0.5f;
-        PlaySound("minecraft:block.sniffer_egg.plop", 1, pitch);
+        PlayStillSound("minecraft:block.sniffer_egg.plop", pitch);
         ItemEntity.PublishDrop(egg);
     }
 
@@ -211,39 +211,75 @@ public sealed partial class Sniffer : FarmAnimal
         level.TrySpawnEntity(orb, hostOwned: true);
     }
 
+    // Vanilla's Entity.playSound: the sound stays where the sniffer was when it started.
+    private void PlayStillSound(string sound, float pitch = 1)
+    {
+        if (!Silent && Level is AbstractLevel level)
+            ProjectileBlockHits.PlaySound(level, Position, sound, volume: 1, pitch);
+    }
+
     /// <summary>
     /// Changes what the sniffer is doing, with the sound that starts it. A dig also sets the tick its seed drops at and
     /// tells clients to start its animation.
     /// </summary>
+    /// <remarks>
+    /// Clients get these in vanilla's order: a scent changes the state before its sound and the other moods after
+    /// theirs, and the metadata goes out last, as vanilla's tracker sends it once the mob has ticked.
+    /// </remarks>
     internal void TransitionTo(SnifferState state)
     {
-        switch (state)
-        {
-            case SnifferState.FeelingHappy:
-                PlaySound("minecraft:entity.sniffer.happy");
-                break;
-            case SnifferState.Scenting:
-                PlaySound("minecraft:entity.sniffer.scenting", 1, IsBaby ? 1.3f : 1);
-                break;
-            case SnifferState.Sniffing:
-                PlaySound("minecraft:entity.sniffer.sniffing");
-                break;
-            case SnifferState.Rising:
-                PlaySound("minecraft:entity.sniffer.digging_stop");
-                break;
-        }
+        if (MoodSound(state) is string sound)
+            PlayStillSound(sound);
 
-        if (State == state)
+        var changed = State != state;
+        if (changed)
+            ChangeState(state);
+
+        if (state == SnifferState.Scenting)
+            PlayStillSound("minecraft:entity.sniffer.scenting", IsBaby ? 1.3f : 1);
+
+        if (!changed)
             return;
 
-        State = state;
         if (state == SnifferState.Digging)
+        {
             DropSeedAt = (int)AiTick + DropSeedDelay;
+            SendEntityEvent(DigEntityEvent);
+        }
 
         SynchronizeMetadata();
-        if (state == SnifferState.Digging)
-            SendEntityEvent(DigEntityEvent);
     }
+
+    // Vanilla's Entity.refreshDimensions: the box takes the new size at once. One that grew, as a dig's does when it
+    // ends, first moves to the nearest place it fits, except on the entity's first tick.
+    private void ChangeState(SnifferState state)
+    {
+        var previous = Dimension;
+        State = state;
+        if (Dimension.Height == previous.Height)
+            return;
+
+        // The fitted spot may be in another region, which the entity's entry moves to first, as any move's does.
+        if (Dimension.Height > previous.Height
+            && AiTick > 0
+            && Level is AbstractLevel level
+            && FreePositions.FitAfterGrowing(this, previous) is VectorD fitted
+            && level.TryMoveEntity(this, Position, fitted))
+        {
+            Position = fitted;
+        }
+
+        BoundingBox = Dimension.CreateBBFromPosition(Position);
+    }
+
+    // The sound that comes before the change to a state, if it has one.
+    private static string? MoodSound(SnifferState state) => state switch
+    {
+        SnifferState.FeelingHappy => "minecraft:entity.sniffer.happy",
+        SnifferState.Sniffing => "minecraft:entity.sniffer.sniffing",
+        SnifferState.Rising => "minecraft:entity.sniffer.digging_stop",
+        _ => null
+    };
 
     private protected override void OnTickStarted() => waterSounds.UpdateContact(Motion);
 
@@ -276,14 +312,18 @@ public sealed partial class Sniffer : FarmAnimal
             DropSeed(level);
     }
 
-    // The item is in the world before the sound plays, and lies at the cell's corner, as in vanilla.
+    // The item lies at the cell's corner and joins the world before the sound plays, as in vanilla, unless the level
+    // can't take it yet: PublishDrop then adds it later.
     private void DropSeed(AbstractLevel level)
     {
         var cell = (VectorD)HeadCell;
         foreach (var stack in RollDigging(level))
-            ItemEntity.PublishDrop(ItemEntity.CreateDropAt(level, cell, stack));
+        {
+            var seed = ItemEntity.CreateDropAt(level, cell, stack);
+            ItemEntity.PublishDrop(seed);
+        }
 
-        PlaySound("minecraft:entity.sniffer.drop_seed");
+        PlayStillSound("minecraft:entity.sniffer.drop_seed");
     }
 
     // From the table's own random sequence, as vanilla rolls it, so a dig draws nothing from the mob or the level.
@@ -303,7 +343,9 @@ public sealed partial class Sniffer : FarmAnimal
                 ThisEntity = this,
                 ResolveTable = resolve
             };
-            return [.. table.GetRandomItems(context).Where(stack => stack is { Count: > 0 })];
+
+            var rolled = table.GetRandomItems(context);
+            return [.. rolled.Where(stack => stack is { Count: > 0 })];
         }
     }
 
@@ -313,6 +355,9 @@ public sealed partial class Sniffer : FarmAnimal
     /// </summary>
     internal Vector? FindSoil()
     {
+        if (Level is not AbstractLevel level)
+            return null;
+
         for (var search = 0; search < 5; search++)
         {
             if (RandomPosition.Find(this, 10 + 2 * search, 3, land: true) is not VectorD found)
@@ -320,7 +365,7 @@ public sealed partial class Sniffer : FarmAnimal
 
             var cell = (Vector)found.Floor();
             var soil = cell + Vector.Down;
-            if (LevelPortals.InsideBorder(cell) && CanDigAt(soil))
+            if (DragonEggs.InsideBorder(level, cell) && CanDigAt(soil))
                 return soil;
         }
 
@@ -331,21 +376,30 @@ public sealed partial class Sniffer : FarmAnimal
     /// Whether it can dig the soil under its head. Like vanilla, that probes a path there, which can change where its
     /// navigation is headed.
     /// </summary>
-    internal bool CanDig() =>
-        !AnimalBehaviors.IsPanicking(this)
-        && !IsTempted
-        && !IsBaby
-        && !InWater
-        && MovementFlags.HasFlag(MovementFlags.OnGround)
-        && Vehicle is null
-        && CanDigAt(HeadCell + Vector.Down);
+    internal bool CanDig()
+    {
+        var distracted = AnimalBehaviors.IsPanicking(this) || IsTempted;
+        var standing = MovementFlags.HasFlag(MovementFlags.OnGround) && !InWater && Vehicle is null;
+        if (distracted || IsBaby || !standing)
+            return false;
+
+        return CanDigAt(HeadCell + Vector.Down);
+    }
 
     // Vanilla looks for the path last, only to soil it hasn't explored.
-    private bool CanDigAt(Vector soil) =>
-        Terrain.GetBlock(soil) is IBlock block
-        && TagsRegistry.Block.SnifferDiggableBlock.Entries.Contains(block.RegistryId)
-        && !ExploredPositions.Any(site => site.Pos == soil && site.Dimension == Level.DimensionName)
-        && NavigationBackend.ProbePath(soil, 1) is { ReachedTarget: true };
+    private bool CanDigAt(Vector soil)
+    {
+        var diggable = Terrain.GetBlock(soil) is IBlock block
+            && TagsRegistry.Block.SnifferDiggableBlock.Entries.Contains(block.RegistryId);
+        if (!diggable)
+            return false;
+
+        var explored = ExploredPositions.Any(site => site.Pos == soil && site.Dimension == Level.DimensionName);
+        if (explored)
+            return false;
+
+        return NavigationBackend.ProbePath(soil, 1) is { ReachedTarget: true };
+    }
 
     private IReadOnlyList<GlobalPos> ExploredPositions =>
         MemoryStore.TryGet(VanillaMemories.SnifferExploredPositions, out var sites) ? sites : [];
