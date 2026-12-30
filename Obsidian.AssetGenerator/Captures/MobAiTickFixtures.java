@@ -23,6 +23,8 @@ import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.MemoryStatus;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.ai.village.poi.PoiSection;
+import net.minecraft.world.entity.ai.village.poi.PoiType;
+import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
@@ -45,6 +47,9 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
@@ -104,6 +109,7 @@ import net.minecraft.world.item.component.AttackRange;
 import net.minecraft.world.item.component.KineticWeapon;
 import net.minecraft.world.level.BlockEventData;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.storage.RegionStorageInfo;
 import net.minecraft.world.level.chunk.storage.SimpleRegionStorage;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.BedBlock;
@@ -8598,10 +8604,13 @@ public final class MobAiTickFixtures {
         }
 
         private void installPoiManager() {
-            var info = new net.minecraft.world.level.chunk.storage.RegionStorageInfo(
-                "villager-poi", level.dimension(), "poi");
-            casePoi = new PoiManager(info, poiDirectory,
-                server.getFixerUpper(), false, level.registryAccess(), server, level);
+            var info = new RegionStorageInfo("villager-poi", level.dimension(), "poi");
+            if (input.has("traceJobBatch") && input.get("traceJobBatch").getAsBoolean()) {
+                casePoi = new JobBatchTrace(info, poiDirectory, level);
+            } else {
+                casePoi = new PoiManager(info, poiDirectory,
+                    server.getFixerUpper(), false, level.registryAccess(), server, level);
+            }
             set(level.getChunkSource().chunkMap, "poiManager", casePoi);
         }
 
@@ -8779,6 +8788,9 @@ public final class MobAiTickFixtures {
 
         private JsonObject tick(int tick, long dayTime, List<JsonObject> actions) {
             beginTrace();
+            if (casePoi instanceof JobBatchTrace trace) {
+                trace.clear();
+            }
             for (var actor : actors) {
                 actor.random.draws = new JsonArray();
                 for (var gate : actor.gates) {
@@ -8819,6 +8831,9 @@ public final class MobAiTickFixtures {
             row.add("dispatch", dispatch);
             row.add("levelDrawOffsets", levelDrawOffsets);
             row.add("results", results);
+            if (casePoi instanceof JobBatchTrace trace && !trace.checked.isEmpty()) {
+                row.add("jobBatch", trace.observe());
+            }
             if (afterActions != null) {
                 row.add("poisAfterActions", afterActions);
             }
@@ -9339,6 +9354,51 @@ public final class MobAiTickFixtures {
 
         private static JsonArray blockVector(BlockPos position) {
             return vector(position.getX(), position.getY(), position.getZ());
+        }
+
+        private static final class JobBatchTrace extends PoiManager {
+            private final Holder<PoiType> farmer = PoiTypes.forState(Blocks.COMPOSTER.defaultBlockState()).orElseThrow();
+            private final List<BlockPos> checked = new ArrayList<>();
+            private final List<Pair<Holder<PoiType>, BlockPos>> batch = new ArrayList<>();
+
+            private JobBatchTrace(RegionStorageInfo info, Path directory, ServerLevel level) {
+                super(info, directory, server.getFixerUpper(), false, level.registryAccess(), server, level);
+            }
+
+            @Override
+            public Stream<Pair<Holder<PoiType>, BlockPos>> findAllClosestFirstWithType(
+                Predicate<Holder<PoiType>> type, Predicate<BlockPos> filter, BlockPos origin, int radius,
+                Occupancy occupancy) {
+                if (!type.test(farmer)) {
+                    return super.findAllClosestFirstWithType(type, filter, origin, radius, occupancy);
+                }
+
+                return super.findAllClosestFirstWithType(type, pos -> {
+                    checked.add(pos);
+                    return filter.test(pos);
+                }, origin, radius, occupancy).peek(batch::add);
+            }
+
+            private void clear() {
+                checked.clear();
+                batch.clear();
+            }
+
+            private JsonObject observe() {
+                var row = new JsonObject();
+                row.add("checked", positions(checked.stream()));
+                row.add("batch", positions(batch.stream().map(Pair::getSecond)));
+                // The job predicate accepts every limited pair. Iterate the same collector over the observed pairs.
+                var pairs = batch.stream().collect(Collectors.toSet());
+                row.add("failureOrder", positions(pairs.stream().map(Pair::getSecond)));
+                return row;
+            }
+
+            private static JsonArray positions(Stream<BlockPos> positions) {
+                var result = new JsonArray();
+                positions.forEach(pos -> result.add(blockVector(pos)));
+                return result;
+            }
         }
 
         @Override
