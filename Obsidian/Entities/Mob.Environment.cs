@@ -259,14 +259,15 @@ public partial class Mob
             Seed = level.NextSoundSeed()
         };
 
-        // Vanilla's SoundEvent.getRange, measured in 3D: 16 blocks, and further for a sound louder than 1.
+        // Vanilla's SoundEvent.getRange, measured in 3D: 16 blocks, and further for a sound louder than 1. The players
+        // past it are left out of the level's own broadcast, which still drops whoever leaves the level before it's sent.
         var position = Position;
         var range = 16 * Math.Max(volume, 1);
-        var hearers = level.GetPlayersInRange(position, range)
-            .Where(player => (player.Position - position).MagnitudeSquared() < range * range)
+        var tooFar = level.GetPlayersInRange(position, level.Configuration.EntityBroadcastRangePercentage)
+            .Where(player => (player.Position - position).MagnitudeSquared() >= range * range)
             .Select(player => player.EntityId)
+            .Append(EntityId)
             .ToArray();
-        if (hearers.Length > 0)
-            PacketBroadcaster.QueuePacketTo(packet, hearers);
+        PacketBroadcaster.QueuePacketToLevelInRange(level, position, packet, tooFar);
     }
 }
