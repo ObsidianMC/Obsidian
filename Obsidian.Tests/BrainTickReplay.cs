@@ -555,6 +555,7 @@ public sealed class BrainTickReplay(ITestOutputHelper output)
                 shuffled: true,
                 runOne: true,
                 [(Pregnant(1), 1), (Pregnant(2), 2), (Pregnant(3), 3)]), gateSeed);
+
             var ordered = this.Gate("ordered_gate", new GateBehavior(
                 "ordered_gate",
                 [(VanillaMemories.Home, MemoryState.Present)],
