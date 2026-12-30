@@ -234,7 +234,8 @@ public sealed partial class EnderPearl : Throwable
                     endermite.SpawnEntity();
             }
 
-            player.LeaveVehicle();
+            // Vanilla sends the player nowhere but to where the pearl landed.
+            player.LeaveVehicle(setDown: false);
             await player.TeleportAsync(level, this.Position, player.Yaw, player.Pitch);
             player.FallDistance = 0;
             await player.DamageCombatAsync(this, 5, CombatDamageKind.Fall);

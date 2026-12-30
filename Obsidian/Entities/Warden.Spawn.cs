@@ -85,6 +85,9 @@ public sealed partial class Warden
         SynchronizeMetadata();
     }
 
+    // Vanilla's Warden.canRide: only a forced ride, such as a command's, seats it on anything.
+    private protected override bool CanRide(Entity vehicle) => false;
+
     // Vanilla's Entity.startRiding: it stands up to ride, even out of the ground.
     private protected override void OnBoarded() => SetPose(Pose.Standing);
 

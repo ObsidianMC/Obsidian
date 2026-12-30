@@ -160,6 +160,7 @@ internal sealed class MobProjectile : Entity
         var terrain = new MobTerrain(level);
 
         // Vanilla's ThrowableProjectile falls and slows down before it moves, so this tick's move has both.
+        var motionBefore = Motion;
         if (IsThrowable)
             ApplyThrowableForces(terrain);
 
@@ -167,7 +168,11 @@ internal sealed class MobProjectile : Entity
         var (target, fraction) = FindEntityHit(blockHit?.Fraction ?? 1);
         var next = Position + Motion * fraction;
         if (!level.TryMoveEntity(this, Position, next))
+        {
+            // It waits in place for the region ahead to load, and keeps its speed until it can move.
+            Motion = motionBefore;
             return;
+        }
 
         Position = next;
         BoundingBox = Dimension.CreateBBFromPosition(Position);
