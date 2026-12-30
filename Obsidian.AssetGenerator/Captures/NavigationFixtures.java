@@ -54,14 +54,17 @@ public final class NavigationFixtures {
                 }
 
                 captureStuck(server.overworld(), root.getAsJsonObject("stuck"));
+
                 for (var entry : root.getAsJsonArray("mounts")) {
                     captureMount(server.overworld(), entry.getAsJsonObject());
                 }
             }).join();
+
             root.addProperty("version", net.minecraft.SharedConstants.getCurrentVersion().id());
             var jar = Path.of(EntityTypes.class.getProtectionDomain().getCodeSource().getLocation().toURI());
             var hash = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(jar));
             root.addProperty("serverSha256", HexFormat.of().formatHex(hash));
+
             var temporary = Files.createTempFile(file.toAbsolutePath().getParent(), "navigation-", ".json");
             try {
                 Files.writeString(temporary,
@@ -83,17 +86,21 @@ public final class NavigationFixtures {
         System.out.println("Capturing navigation " + input.get("name").getAsString());
         prepareTerrain(level, input);
         var mob = createMob(level, input);
+
         float range = input.get("followRange").getAsFloat();
         float length = Math.max(range, input.get("requiredLength").getAsFloat());
         mob.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(range);
+
         var evaluator = new WalkNodeEvaluator();
         evaluator.setCanOpenDoors(flag(input, "canOpenDoors"));
         evaluator.setCanFloat(flag(input, "canFloat"));
         var finder = new PathFinder(evaluator, (int)Math.floor(length * 16));
         finder.setCaptureDebug(() -> true);
+
         var region = new PathNavigationRegion(level, new BlockPos(-32, 32, -32), new BlockPos(96, 96, 32));
         var path = finder.findPath(region, mob, Set.of(position(input.getAsJsonArray("target"))), length,
             input.get("reach").getAsInt(), input.get("multiplier").getAsFloat());
+
         var nodes = new JsonArray();
         for (int i = 0; i < path.getNodeCount(); i++) {
             Node node = path.getNode(i);
@@ -157,14 +164,17 @@ public final class NavigationFixtures {
         var id = input.has("mob") ? input.get("mob").getAsString() : "zombie";
         var type = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:" + id));
         var mob = (Mob)type.create(level, EntitySpawnReason.COMMAND);
+
         var start = input.getAsJsonArray("start");
         mob.setPos(start.get(0).getAsDouble(), start.get(1).getAsDouble(), start.get(2).getAsDouble());
         mob.setOnGround(!flag(input, "airborne"));
+
         if (flag(input, "inWater")) {
             try {
                 var first = Entity.class.getDeclaredField("firstTick");
                 first.setAccessible(true);
                 first.set(mob, false);
+
                 var update = Entity.class.getDeclaredMethod("updateFluidInteraction");
                 update.setAccessible(true);
                 update.invoke(mob);
@@ -190,6 +200,7 @@ public final class NavigationFixtures {
 
     private static void captureUpdates(ServerLevel level, JsonObject root) {
         resetTerrain(level);
+
         var mob = EntityTypes.ZOMBIE.create(level, EntitySpawnReason.COMMAND);
         mob.setPos(0.5, 65, 0.5);
         mob.setOnGround(true);
@@ -197,15 +208,19 @@ public final class NavigationFixtures {
         mob.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(16);
         mob.getNavigation().updatePathfinderMaxVisitedNodes();
         level.addFreshEntity(mob);
+
         var target = EntityTypes.ZOMBIE.create(level, EntitySpawnReason.COMMAND);
         target.setPos(9.5, 65, 0.5);
+
         var navigation = mob.getNavigation();
         navigation.moveTo(target, 0, 1);
         var observations = new JsonArray();
         observe(navigation, observations, "initial");
+
         target.setPos(12.5, 65, 0.5);
         navigation.tick();
         observe(navigation, observations, "target_moved");
+
         var data = (net.minecraft.world.level.storage.ServerLevelData)level.getLevelData();
         var changed = new BlockPos(4, 65, 0);
         data.setGameTime(100);
@@ -224,25 +239,31 @@ public final class NavigationFixtures {
 
         level.sendBlockUpdated(changed, Blocks.STONE.defaultBlockState(), Blocks.AIR.defaultBlockState(), 3);
         observe(navigation, observations, "removed_110");
+
         data.setGameTime(120);
         navigation.tick();
         observe(navigation, observations, "deferred_120");
+
         data.setGameTime(121);
         navigation.tick();
         observe(navigation, observations, "recomputed_121");
+
         data.setGameTime(150);
         var floor = new BlockPos(4, 64, 0);
         level.setBlock(floor, Blocks.DIRT.defaultBlockState(), 560);
         level.sendBlockUpdated(floor, Blocks.STONE.defaultBlockState(), Blocks.DIRT.defaultBlockState(), 3);
         observe(navigation, observations, "same_shape_150");
+
         data.setGameTime(160);
         var distant = new BlockPos(40, 65, 0);
         level.setBlock(distant, Blocks.STONE.defaultBlockState(), 560);
         level.sendBlockUpdated(distant, Blocks.AIR.defaultBlockState(), Blocks.STONE.defaultBlockState(), 3);
         observe(navigation, observations, "distant_160");
+
         mob.setPos(2.1, 65, 0.5);
         navigation.tick();
         observe(navigation, observations, "overshot_corner");
+
         root.add("updates", observations);
         mob.discard();
     }
@@ -330,16 +351,20 @@ public final class NavigationFixtures {
         navigation.moveTo(9.5, 65, 0.5, 0, 1);
         barrier(level, true);
         observe(navigation, observations, "partial_200");
+
         data.setGameTime(210);
         barrier(level, false);
         navigation.stop();
         observe(navigation, observations, "explicit_stop_210");
+
         data.setGameTime(220);
         navigation.tick();
         observe(navigation, observations, "stopped_deferred_220");
+
         data.setGameTime(221);
         navigation.tick();
         observe(navigation, observations, "stopped_recomputed_221");
+
         root.add("stops", observations);
         mob.discard();
     }
@@ -371,8 +396,10 @@ public final class NavigationFixtures {
         System.out.println("Capturing navigation request " + input.get("name").getAsString());
         prepareTerrain(level, input);
         var mob = addNavigatingMob(level, input);
+
         var navigation = mob.getNavigation();
         var reach = input.get("reach").getAsInt();
+
         Entity target = null;
         if (input.has("targetEntity")) {
             var at = input.getAsJsonArray("targetEntity");
@@ -380,6 +407,7 @@ public final class NavigationFixtures {
             target.setPos(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble());
             navigation.moveTo(target, reach, 1);
         } else {
+
             var at = input.getAsJsonArray("request");
             var x = at.get(0).getAsDouble();
             var z = at.get(2).getAsDouble();
@@ -439,14 +467,17 @@ public final class NavigationFixtures {
     // passes its own on; any other vehicle, or one the passenger doesn't control, leaves the passenger's own.
     private static void captureMount(ServerLevel level, JsonObject input) {
         System.out.println("Capturing navigation mount " + input.get("name").getAsString());
+
         var vehicle = (Mob)entityType(input.get("vehicle").getAsString()).create(level, EntitySpawnReason.COMMAND);
         vehicle.setPos(0.5, 65, 0.5);
         vehicle.setNoAi(flag(input, "vehicleNoAi"));
         level.addFreshEntity(vehicle);
+
         var passenger = (Mob)entityType(input.get("passenger").getAsString()).create(level, EntitySpawnReason.COMMAND);
         passenger.setPos(0.5, 66, 0.5);
         passenger.setNoAi(true);
         level.addFreshEntity(passenger);
+
         if (!passenger.startRiding(vehicle, true, false)) {
             throw new IllegalStateException(input.get("name").getAsString() + " could not mount.");
         }
@@ -475,11 +506,14 @@ public final class NavigationFixtures {
                 + "\"biome\"\\:\"minecraft\\:plains\"}",
             "generate-structures=false", "online-mode=false", "server-port=0", "max-tick-time=-1",
             "pause-when-empty-seconds=-1", "sync-chunk-writes=false", "view-distance=2", "simulation-distance=2", ""));
+
         net.minecraft.server.Main.main(new String[]{"--nogui"});
+
         var field = Class.forName("java.lang.ApplicationShutdownHooks").getDeclaredField("hooks");
         field.setAccessible(true);
         @SuppressWarnings("unchecked")
         var hooks = (Map<Thread, Thread>)field.get(null);
+
         for (var hook : new ArrayList<>(hooks.keySet())) {
             if (hook.getClass().getName().equals("net.minecraft.server.Main$1")) {
                 var reference = hook.getClass().getDeclaredField("val$dedicatedServer");
