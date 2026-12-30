@@ -72,10 +72,10 @@ vanilla. What is listed below is outside those scenarios.
   Capture a target that turns creative or dies during the charge, and one that does so earlier in the firing tick.
 - **A scaled warden's sonic boom.** Obsidian raises the beam's origin with the scale attribute, as vanilla scales
   the chest attachment. Capture a boom with a scale of 2 and compare the particle positions.
-- **A sonic boom during dimension transfer.** Vanilla's replacement warden has no running charge. Obsidian transfers
-  the running brain, so the charge runs to its end in the new level and starts the sonic cooldown. It fires at
-  nobody there, also when the warden took a new target meanwhile. Transfer mid-charge and compare the memories on
-  arrival and once the 60 ticks are over.
+- **A sonic boom during dimension transfer.** Vanilla's replacement warden has no running charge and no sonic
+  cooldown. Obsidian transfers the running brain, ends the charge on its first tick in the new level without
+  firing, and starts the sonic cooldown there. The memories the charge set keep counting down. Transfer mid-charge
+  and compare the memories on arrival and 60 ticks later.
 - **Velocity packets of a sonic boom.** Vanilla's `Entity.push` sets `needsSync` and `Entity.markHurt` sets
   `syncVelocity`. On a fresh hit with enough motion change, `ServerEntity.sendChanges` can send final motion
   twice to a tracking observer and once to the victim. Obsidian queues a packet after any ordinary knockback
@@ -393,9 +393,10 @@ See [Mob ambient sounds](mob-ambient-sounds.md#sound-delivery) for the sound ran
 ## Combat checks requiring a plugin or a second thread
 
 - **Shield disable during another item use.** Vanilla's `BlocksAttacks.disable` stops the use in the same
-  damage call. Obsidian can yield during wear or the cooldown send, then cancel whichever use is active. It also
-  requests wear by slot without passing the stack that blocked. Pause a hit during wear or the send, swap the
-  stack or raise a bow or replacement shield, and check wear, use state and finish vibrations.
+  damage call. Obsidian can yield during wear, then cancel whichever use is active. The cooldown send to a
+  connected player completes without waiting, so only a second thread can act during it. It also requests wear by
+  slot without passing the stack that blocked. Pause a hit during wear, or act from a second thread during the
+  send, swap the stack or raise a bow or replacement shield, and check wear, use state and finish vibrations.
 - **Overlapping hits on an iron golem.** Vanilla's `IronGolem.hurtServer` keeps the pre-hit crack level local to
   each hit. Obsidian shares one field between attempts. Pause a hit that crosses 75% health before its
   after-hit callback, attempt a second hit rejected by the hurt cooldown, and check whether the first cue plays.

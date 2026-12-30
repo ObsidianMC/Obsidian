@@ -70,6 +70,10 @@ public sealed partial class Warden
             MemoryStore.Set(VanillaMemories.IsEmerging, MemoryFlag.Value, poseTicks);
         }
 
+        // They're consumed, so a later save doesn't have the warden emerge again on every load.
+        UnmodeledData.Remove("ObsidianWardenPose");
+        UnmodeledData.Remove("ObsidianWardenPoseTicks");
+
         // The attributes are loaded by now, unlike when the brain was built.
         FightLookRange = FollowRange;
     }
