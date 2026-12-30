@@ -39,6 +39,8 @@ public sealed partial class Breeze : PathfinderMob
     public Breeze()
     {
         Type = EntityType.Breeze;
+        SetPathfindingMalus(PathType.ON_TOP_OF_TRAPDOOR, -1);
+        SetPathfindingMalus(PathType.FIRE, -1);
         waterSounds = new WaterMovementSounds(
             this,
             "minecraft:entity.hostile.swim",
