@@ -45,6 +45,9 @@ public sealed partial class WardenBrainReplay
         private readonly List<int> dispatched = [];
         private int lastEntityId = root.GetProperty("entityId").GetInt32();
         private int projectilesCreated;
+
+        // The random of the snowball being launched, which draws from it as it's made.
+        private TickRandom? launching;
         private Gate? gate;
         private SeededMob lead = null!;
 
@@ -58,7 +61,9 @@ public sealed partial class WardenBrainReplay
             this.world.SoundSeedRandom = this.soundRandom;
             var levelSource = this.world.CreateEntityRandom;
             this.world.CreateEntityRandom = entity =>
-                this.actors.FirstOrDefault(actor => actor.Entity == entity)?.Random ?? levelSource(entity);
+                (entity is MobProjectile ? this.launching : null)
+                ?? this.actors.FirstOrDefault(actor => actor.Entity == entity)?.Random
+                ?? levelSource(entity);
             foreach (var player in input.GetProperty("players").EnumerateArray())
             {
                 this.AddPlayer(player);

@@ -154,6 +154,8 @@ public sealed partial class WardenBrainReplay
         {
             var motion = ReadVector(action.GetProperty("motion"));
             var (random, uuid) = this.NextProjectileRandom();
+            var constructionDraws = Draws(random);
+            this.launching = random;
             var snowball = new MobProjectile(
                 this.ActorOf(action),
                 EntityType.Snowball,
@@ -164,6 +166,7 @@ public sealed partial class WardenBrainReplay
                 EntityId = this.NextEntityId(),
                 Uuid = uuid
             };
+            this.launching = null;
             this.actors.Add(new Actor(snowball, random));
             this.tickOrder.Add(snowball);
 
@@ -171,7 +174,7 @@ public sealed partial class WardenBrainReplay
             {
                 ["kind"] = "launch",
                 ["entity"] = snowball.EntityId,
-                ["constructionDraws"] = Draws(random)
+                ["constructionDraws"] = constructionDraws
             };
             this.AddForAll(launch);
             if (action.TryGetProperty("alreadyShot", out var shot) && shot.GetBoolean())

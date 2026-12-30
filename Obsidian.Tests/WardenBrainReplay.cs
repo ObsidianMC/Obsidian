@@ -23,6 +23,7 @@ namespace Obsidian.Tests;
 /// one of those only when nothing else differs. The replay goes on to the last row all the same, so that every action
 /// runs, and a second line gives the tick each field first differs on, with the pending ones on a third. Actors are
 /// named by type and id, and emissions are compared by kind, with <c>emissions.order</c> for their order.
+/// A scenario in <see cref="RowLimits"/> ends early, and a match is printed as <c>MATCH name (through row n)</c>.
 /// </remarks>
 public sealed partial class WardenBrainReplay(ITestOutputHelper output)
 {
@@ -122,25 +123,12 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
         new("emissions.particles[].destination", "a ParticleData for the vibration particle, with its destination"),
         new("otherEmissions.*.particles[].arrivalTicks", "as emissions.particles[].arrivalTicks"),
         new("otherEmissions.*.particles[].destination", "as emissions.particles[].destination"),
-        new("actors.*.blocking", "PlayerBase's raised shield past its delay; usingWeapon and weaponTicks are private"),
-        new("actors.*.shieldCooldown", "PlayerBase.shieldCooldown, which is private"),
-        new("actors.armor_stand*.draws", "an armour stand's own random; ArmorStand has none"),
-        new("actors.armor_stand*.next", "an armour stand's own random; ArmorStand has none"),
-        new("actors.armor_stand*.damageCooldown", "an armour stand's hurt cooldown; only mobs and players have one"),
-        new("actorSpawns.*.blocking", "as actors.*.blocking"),
-        new("actorSpawns.armor_stand*.draws", "as actors.armor_stand*.draws"),
-        new("actorSpawns.armor_stand*.next", "as actors.armor_stand*.next"),
-        new("actorSpawns.armor_stand*.damageCooldown", "as actors.armor_stand*.damageCooldown"),
         new(
             "actions[].anger",
             "an internal Warden.IncreaseAnger(IEntity, int, bool playSound); the scenario ends at this action"),
         new(
             "actions[].invulnerable",
             "a permanent invulnerability flag on entities; the replay sets the player's Invulnerable ability"),
-        new(
-            "actions[].block_with_shield",
-            "an internal tick of a player's item use and cooldowns alone (TickCombatAsync is private), so a raised "
-            + "shield never gets past its delay here"),
         new(
             "triggerAt",
             "an internal AbstractLevel.TrySummonWarden(Vector) that returns the warden and draws from the level's "
@@ -189,6 +177,21 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
             + "with the spawn. The replay takes out of both the fields a client already has, and drops a packet with "
             + "none left"),
         new(
+            "when metadata reaches the client",
+            "Obsidian sends at once, vanilla on its next tracker pass. The replay holds what Obsidian sent until the "
+            + "pass, after the row's actions and before the entity ticks. The fields and values, the row they arrive "
+            + "in and their place among the other packets are compared"),
+        new(
+            "motion packets",
+            "vanilla's tracker sends the warden's motion on some of its passes, once it has changed. Obsidian sends no "
+            + "motion for a mob that moves by itself, only its moves. The motion of the warden and of every actor is "
+            + "compared on every row"),
+        new(
+            "draws, next and damageCooldown of an armour stand",
+            "ArmorStand has no random or hurt cooldown. Vanilla's stand draws only in its constructor, and in every "
+            + "row its next draw stays the same and its cooldown 0. Its UUID, which those draws make, and its place, "
+            + "motion, health and removal are compared"),
+        new(
             "packets about entities over 32 blocks from the player",
             "the capture's view distance of 2 chunks ends vanilla's tracking there. Obsidian broadcasts by one range "
             + "of 100 blocks. The replay leaves such a packet out"),
@@ -218,6 +221,28 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
             "not read: they describe the capture's file"),
     ];
 
+    // The rows a scenario is compared on: whole up to LastWholeRow, then up to LastRow by the fields in Projection.
+    private sealed record RowLimit(int LastWholeRow, int LastRow, params string[] Projection);
+
+    // The scenarios whose later rows need the roar, target lifecycle and melee of pull request 16b, which removes these
+    // rows. Each stops after its last row.
+    private static readonly Dictionary<string, RowLimit> RowLimits = new()
+    {
+        // The roar's target is chosen in row 124 and the roar starts in 125.
+        ["snowballs_and_owner_memory"] = new(124, 124),
+
+        // The first hurt, whose anger is 16b's, comes in row 3.
+        ["saved_anger_merge_then_clamp"] = new(2, 2),
+
+        // The anger is put in from row 21 and the roar starts in 23.
+        ["stale_anger_leader_and_valid_suspect"] = new(
+            20,
+            22,
+            "anger",
+            "brain.activity",
+            "brain.memories.minecraft:roar_target"),
+    };
+
     [Fact]
     public async Task ReplaysCapturedVanillaWardenTicks()
     {
@@ -229,6 +254,7 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
         Assert.Equal(ScenarioCount, scenarios.Length);
         Assert.Equal(ScenarioCount, names.Distinct(StringComparer.Ordinal).Count());
         Assert.Empty(NotYetBuilt.Except(names));
+        Assert.Empty(RowLimits.Keys.Except(names));
 
         var failures = new List<string>();
         for (var index = 0; index < scenarios.Length; index++)
@@ -268,13 +294,17 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
 
     private void Print(string name, Result result)
     {
+        var limit = RowLimits.GetValueOrDefault(name);
         if (result.Differences.Count == 0 && result.Unsupported is null && result.Stopped is null)
         {
-            output.WriteLine($"MATCH {name}");
+            var through = limit is null ? string.Empty : $" (through row {limit.LastRow})";
+            output.WriteLine($"MATCH {name}{through}");
             return;
         }
 
         output.WriteLine($"DIFF {name} {Headline(result)}");
+        if (limit is not null)
+            output.WriteLine($"    limited: whole rows through {limit.LastWholeRow}, last row {limit.LastRow}");
         if ((result.Stopped ?? result.Unsupported) is string ended)
             output.WriteLine($"    {ended}");
 
@@ -299,9 +329,10 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
 
             var ticks = scenario.GetProperty("ticks").GetInt32();
             Assert.Equal(ticks, scenario.GetProperty("observations").GetArrayLength());
-            for (var tick = 1; tick <= ticks; tick++)
+            var limit = RowLimits.GetValueOrDefault(scenario.GetProperty("name").GetString()!);
+            for (var tick = 1; tick <= (limit?.LastRow ?? ticks); tick++)
             {
-                await run.TickAsync(tick);
+                await run.TickAsync(tick, tick > limit?.LastWholeRow ? limit.Projection : null);
             }
         }
         catch (NotSupportedException exception) when (exception.Message.Contains(NotSupportedYet))
@@ -332,12 +363,13 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
         /// <summary>What the replay is doing, for the message of a scenario that stops there.</summary>
         public string Phase { get; private set; } = "spawn";
 
-        public async Task TickAsync(int tick)
+        // Compares the whole row, or only the fields a projection names.
+        public async Task TickAsync(int tick, string[]? projection)
         {
             this.Phase = $"tick {tick} start";
             var row = input.GetProperty("observations")[tick - 1];
             var expected = JsonNode.Parse(row.GetRawText())!.AsObject();
-            this.StartTick(tick);
+            await this.StartTickAsync(tick);
 
             var results = new JsonArray();
             foreach (var action in input.GetProperty("actions").EnumerateArray())
@@ -356,6 +388,8 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
             var actionMobDraws = this.lead.Random.Draws.Count;
             var actionLevelDraws = this.levelRandom.Draws.Count;
 
+            this.SendHeldMetadata();
+
             this.Phase = $"tick {tick} entity ticks";
             await this.TickEntitiesAsync();
 
@@ -365,8 +399,20 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
             actual["actionLevelDraws"] = actionLevelDraws;
             actual["results"] = results;
             this.NameParts(expected);
-            result.CompareObjects(expected, actual, tick, prefix: null);
+            if (projection is null)
+            {
+                result.CompareObjects(expected, actual, tick, prefix: null);
+                return;
+            }
+
+            foreach (var path in projection)
+            {
+                result.Compare(NodeAt(expected, path), NodeAt(actual, path), tick, path);
+            }
         }
+
+        private static JsonNode? NodeAt(JsonNode row, string path) =>
+            path.Split('.').Aggregate((JsonNode?)row, (node, name) => node?[name]);
 
         // Puts a row's actors and emissions in the form they're compared in.
         private void NameParts(JsonObject expected)
@@ -379,7 +425,7 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
         }
 
         // The capture's order: the players' clocks, then the actions, which TickAsync runs.
-        private void StartTick(int tick)
+        private async Task StartTickAsync(int tick)
         {
             this.lead.Random.Draws.Clear();
             this.gate?.Random.Draws.Clear();
@@ -398,13 +444,15 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
             foreach (var player in this.players)
             {
                 if (this.IsPresent(player))
-                    TickClocks(player);
+                    await TickClocksAsync(player);
             }
         }
 
-        private static void TickClocks(Obsidian.Entities.Player player)
+        private static async Task TickClocksAsync(Obsidian.Entities.Player player)
         {
             player.DamageCooldown = Math.Max(0, player.DamageCooldown - 1);
+            player.TickItemCooldowns();
+            await player.TickWeaponUseAsync();
             if (player.ActivePotionEffects.TryGetValue(DarknessId, out var darkness))
                 darkness.CurrentDuration = Math.Max(0, darkness.CurrentDuration - 1);
         }

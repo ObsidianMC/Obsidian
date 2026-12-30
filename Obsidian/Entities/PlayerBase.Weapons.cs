@@ -14,6 +14,19 @@ public partial class PlayerBase
     private ItemStack? usingWeapon;
     private int weaponSlot;
     private int weaponTicks;
+
+    // A shield blocks from this many ticks after it's raised (vanilla's block_delay_seconds of 0.25).
+    private const int ShieldDelayTicks = 5;
+
+    // How long an axe's blow puts shields down for.
+    private const int ShieldDisableTicks = 100;
+
+    /// <summary>Whether a shield is raised and past its delay, so that it blocks what comes from the front.</summary>
+    internal bool IsShieldRaised => usingWeapon?.Is(ItemsRegistry.Shield) == true && weaponTicks >= ShieldDelayTicks;
+
+    /// <summary>How much of a disabled shield's cooldown is left, from 1 down to 0.</summary>
+    internal float ShieldCooldownFraction => (float)shieldCooldown / ShieldDisableTicks;
+
     private int riptideTicks;
     private float riptideDamage;
     private readonly Dictionary<int, int> spearContacts = [];
@@ -484,7 +497,7 @@ public partial class PlayerBase
         return true;
     }
 
-    private async ValueTask TickWeaponUseAsync()
+    internal async ValueTask TickWeaponUseAsync()
     {
         if (!Alive || Respawning)
         {
@@ -785,8 +798,7 @@ public partial class PlayerBase
         ItemStack? weapon,
         VectorD incomingFrom)
     {
-        if (usingWeapon?.Is(ItemsRegistry.Shield) != true
-            || weaponTicks < 5
+        if (!IsShieldRaised
             || shieldCooldown > 0
             || kind is not (CombatDamageKind.Melee
                 or CombatDamageKind.Projectile
@@ -815,7 +827,7 @@ public partial class PlayerBase
             && weapon?.Holder.UnlocalizedName.EndsWith("_axe", StringComparison.Ordinal) == true;
         if (axeBlow)
         {
-            shieldCooldown = 100;
+            shieldCooldown = ShieldDisableTicks;
             CancelWeaponUse();
             await this.QueuePacketAsync(new EntityEventPacket { EntityId = EntityId, Event = 30 });
         }

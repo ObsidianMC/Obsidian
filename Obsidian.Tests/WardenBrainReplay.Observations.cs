@@ -83,7 +83,7 @@ public sealed partial class WardenBrainReplay
     private static readonly string[] EmissionKinds =
     [
         "gameEvent", "launch", "sound", "entityEvent", "damage", "particles", "effect", "metadata", "addWarden",
-        "motion", "remove"
+        "remove"
     ];
 
     // How far from a player vanilla tracks entities at the capture's view distance, in blocks, heights left out.
@@ -122,11 +122,11 @@ public sealed partial class WardenBrainReplay
         }
     }
 
-    private static void DropRemovals(JsonArray stream)
+    private static void DropKind(JsonArray stream, string kind)
     {
         foreach (var emission in stream.ToArray())
         {
-            if (emission!["kind"]!.GetValue<string>() == "remove")
+            if (emission!["kind"]!.GetValue<string>() == kind)
                 stream.Remove(emission);
         }
     }
@@ -139,6 +139,9 @@ public sealed partial class WardenBrainReplay
         // The warden's metadata each client has, by its player's id, in vanilla and here.
         private readonly Dictionary<int, Dictionary<string, string>> vanillaMetadata = [];
         private readonly Dictionary<int, Dictionary<string, string>> obsidianMetadata = [];
+
+        // The metadata each client was sent since the last tracker pass, as it was last sent, by its player's id.
+        private readonly Dictionary<int, JsonObject> heldMetadata = [];
 
         // Whether an action of the tick took a player out of the level (see Exclusions).
         private bool hasPlayerLeft;
@@ -223,7 +226,7 @@ public sealed partial class WardenBrainReplay
             {
                 row["mode"] = player.GameMode.ToString().ToLowerInvariant();
                 row["sneaking"] = player.Sneaking;
-                row["shieldCooldown"] = null;
+                row["shieldCooldown"] = player.ShieldCooldownFraction;
             }
 
             if (entity is MobProjectile or Arrow)
@@ -257,7 +260,7 @@ public sealed partial class WardenBrainReplay
                 Mob mob => mob.HurtCooldown,
                 _ => null
             };
-            row["blocking"] = living is Obsidian.Entities.Player ? null : false;
+            row["blocking"] = living is Obsidian.Entities.Player { IsShieldRaised: true };
 
             var darkness = living.ActivePotionEffects.TryGetValue(DarknessId, out var dark) ? dark : null;
             row["darkness"] = darkness?.CurrentDuration;
@@ -292,7 +295,36 @@ public sealed partial class WardenBrainReplay
                 return;
 
             row["to"] = recipient;
+            var kind = row["kind"]!.GetValue<string>();
+            if (kind == "metadata" && !this.IsSpawning(recipient))
+            {
+                this.heldMetadata[recipient] = row;
+                return;
+            }
+
+            if (packet is RemoveEntitiesPacket removed && removed.Entities.Contains(this.WardenId))
+                this.heldMetadata.Remove(recipient);
+
             this.emissions.Add(row);
+        }
+
+        // Whether the player's client was just sent the warden itself. The metadata that comes with it isn't the
+        // tracker's.
+        private bool IsSpawning(int recipient)
+        {
+            var last = this.emissions.LastOrDefault(emission => emission["to"]?.GetValue<int>() == recipient);
+            return last?["kind"]!.GetValue<string>() == "addWarden";
+        }
+
+        // Vanilla's tracker pass, which gives each client still there what changed since the last (see Exclusions).
+        private void SendHeldMetadata()
+        {
+            foreach (var player in this.players)
+            {
+                if (this.IsPresent(player) && this.heldMetadata.TryGetValue(player.EntityId, out var row))
+                    this.emissions.Add(row);
+            }
+            this.heldMetadata.Clear();
         }
 
         // Whether vanilla tracks the entity the packet is about for the player. A packet for anywhere in hearing or
@@ -300,7 +332,7 @@ public sealed partial class WardenBrainReplay
         private bool IsTracked(JsonObject row, int recipient)
         {
             var kind = row["kind"]!.GetValue<string>();
-            if (kind is not ("addWarden" or "metadata" or "motion" or "entityEvent" or "damage"))
+            if (kind is not ("addWarden" or "metadata" or "entityEvent" or "damage"))
                 return true;
 
             var subject = this.Find((row["entity"] ?? row["victim"])!.GetValue<int>());
@@ -312,7 +344,7 @@ public sealed partial class WardenBrainReplay
             return apart.X * apart.X + apart.Z * apart.Z <= TrackingRange * TrackingRange;
         }
 
-        // The packets the capture records, or null for another.
+        // The packets of the capture that are compared, or null for another.
         private JsonObject? PacketRow(IClientboundPacket packet)
         {
             switch (packet)
@@ -372,13 +404,6 @@ public sealed partial class WardenBrainReplay
                         ["kind"] = "addWarden",
                         ["entity"] = added.EntityId,
                         ["data"] = added.Data
-                    };
-                case SetEntityMotionPacket motion:
-                    return new JsonObject
-                    {
-                        ["kind"] = "motion",
-                        ["entity"] = motion.EntityId,
-                        ["motion"] = new JsonArray(motion.Velocity.X, motion.Velocity.Y, motion.Velocity.Z)
                     };
                 case RemoveEntitiesPacket removed:
                     return new JsonObject
@@ -472,8 +497,9 @@ public sealed partial class WardenBrainReplay
             }
 
             DropKnownMetadata(stream, known);
+            DropKind(stream, "motion");
             if (this.hasPlayerLeft)
-                DropRemovals(stream);
+                DropKind(stream, "remove");
 
             return EmissionsByKind(stream);
         }
