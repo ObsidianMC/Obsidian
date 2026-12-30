@@ -33,16 +33,7 @@ public sealed partial class VillagerPoiReplay
     // The scenarios that don't match vanilla yet, with the tick and path of the first field that differs, under the row
     // of docs/mob-ai-brains-plan.md that owns it. The test fails when one of these matches, so that it's taken out, and
     // when a scenario that isn't here differs. A field that moved is only printed, for whoever moved it to update here.
-    private static readonly Dictionary<string, string> NotYetBuilt = new()
-    {
-
-        // Row 17, storage of the points of interest.
-        ["poi_region_entity_first"] = "37 actions.flush_poi",
-        ["poi_region_region_first"] = "37 actions.flush_poi",
-        ["poi_distance_graph"] = "2 actions.unload_poi_chunk",
-        ["reload_retains_claims"] = "39 results[].poiSections",
-        ["potential_reloaded_during_pursuit"] = "18 results[].poiSections",
-    };
+    private static readonly Dictionary<string, string> NotYetBuilt = [];
 
     /// <summary>The first difference of one field, with the array places left out of its path.</summary>
     private sealed record Difference(int Tick, string Path, string Text);
