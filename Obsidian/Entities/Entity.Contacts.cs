@@ -161,7 +161,8 @@ public partial class Entity
 
     /// <summary>
     /// Whether the entity touched water when it last checked, like vanilla's <c>isInWater</c>, which stops a fall
-    /// building up. Only item entities track it so far; living entities forget their fall in water as they move.
+    /// building up. Only items and breezes track it so far; other living entities forget their fall in water as they
+    /// move.
     /// </summary>
     internal virtual bool TouchesWaterForFalls => false;
 

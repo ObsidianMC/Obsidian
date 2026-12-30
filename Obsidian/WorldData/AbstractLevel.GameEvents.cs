@@ -71,15 +71,20 @@ public abstract partial class AbstractLevel
         if (distance > 0.00001)
             entity.GameEventStepDistance += (float)(distance * 0.6f);
 
-        var water = GameEventBlock((Vector)entity.Position.Floor())?.RegistryId == BlockIds.Water;
-        if (!grounded && !water)
+        // Water's surface is below its block's top, so a mob falling into the block isn't in the water yet.
+        var water = entity is Mob mob
+            ? mob.InWater
+            : GameEventBlock((Vector)entity.Position.Floor())?.RegistryId == BlockIds.Water;
+        // Vanilla asks whether the entity is swimming, not for its pose: a player crawling through a dry gap steps.
+        var step = grounded && !entity.Swimming;
+        if (!step && !water)
             return default;
 
         if (entity.GameEventStepDistance <= entity.NextGameEventStep)
             return default;
 
         entity.NextGameEventStep = (int)entity.GameEventStepDistance + 1;
-        var kind = water ? MobGameEvent.Swim : MobGameEvent.Step;
+        var kind = step ? MobGameEvent.Step : MobGameEvent.Swim;
 
         // Vanilla's Entity.move lands before it steps, but the contact pass that lands runs after a mob's tick. A
         // player may move several times before that pass, so theirs aren't held.
@@ -129,6 +134,10 @@ public abstract partial class AbstractLevel
             effects.After(() => this.EmitGameEvent(kind, position, source, owner, affectedBlock));
             return;
         }
+
+        // Vanilla's step and landing carry the block under the entity, as it is once the landing's hooks ran.
+        if (kind is MobGameEvent.Step or MobGameEvent.Land && source is Entity mover)
+            affectedBlock ??= EntityContactPass.SupportAt(this, mover, position)?.Item2;
 
         var vibration = new MobVibration(kind, position, source, owner, affectedBlock);
         this.GameEventQueued?.Invoke(vibration);

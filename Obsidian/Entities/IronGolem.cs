@@ -1,5 +1,6 @@
 using Obsidian.API.AI;
 using Obsidian.Entities.AI;
+using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
 
@@ -16,9 +17,41 @@ public sealed partial class IronGolem : PathfinderMob
     }
 
     public bool PlayerCreated { get; set; }
+
+    private protected override bool KeepsExactFollowRange => true;
+
+    // Vanilla's iron golem sets itself up only as every mob does: Mob.finalizeSpawn, from the level's random.
+    internal override SpawnCompanions FinalizeBareSpawn(
+        WorldData.AbstractLevel level, API.World.Generator.RandomSources.IRandomSource random)
+    {
+        FinalizeMobSpawnFromLevel(random);
+        return default;
+    }
+
     protected override bool UsesAi => true;
     protected override string? SoundName => "iron_golem";
     protected internal override float AttackDamage => base.AttackDamage / 2 + Random.Next((int)base.AttackDamage);
+
+    private protected override void OnTickStarted()
+    {
+        // Vanilla's Entity.baseTick checks for sprint dust before ambient sounds, using the golem's incoming motion.
+        var horizontalSpeedSquared = Motion.X * Motion.X + Motion.Z * Motion.Z;
+        var makesDust = horizontalSpeedSquared > 2.5000003e-7f && Random.Next(5) == 0;
+        if (!makesDust || Level is not AbstractLevel level)
+            return;
+
+        var block = EntityContactPass.SupportAt(level, this, Position)?.Item2;
+        if (block is not { IsAir: false, IsLiquid: false }
+            || block.RegistryId is BlockIds.Barrier or BlockIds.BubbleColumn or BlockIds.EndGateway
+                or BlockIds.EndPortal or BlockIds.Light or BlockIds.MovingPiston or BlockIds.StructureVoid)
+        {
+            return;
+        }
+
+        // On a visible block, the server still draws the particle's X and Z offsets from the golem's random stream.
+        _ = Random.NextDouble();
+        _ = Random.NextDouble();
+    }
 
     protected override void ConfigureAi(IAiBuilder ai)
     {

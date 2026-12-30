@@ -37,7 +37,12 @@ public partial class WitherSkull : Arrow
         if (Level is not AbstractLevel level || !level.IsMobTicking(Position))
             return;
         Motion += acceleration;
+        var turnedBy = LastDeflectedBy;
         await base.TickAsync();
+
+        // A breeze that turned it back this tick: it speeds up half as fast, the way it now goes.
+        if (!ReferenceEquals(turnedBy, LastDeflectedBy))
+            acceleration *= -0.5;
     }
 
     protected override double GetDrag(bool water) => Invulnerable ? 0.73 : 0.95;

@@ -317,7 +317,8 @@ internal static class RandomPosition
     }
 }
 
-// Minecraft's Mth.atan2 and the float square root of two, ported so the sampled directions match vanilla's exactly.
+// Minecraft's Mth.atan2, Java's Math.atan2 and the float square root of two, ported so the directions vanilla takes
+// from each match exactly. The two arctangents round differently, so each caller needs the one vanilla calls there.
 internal static class JavaMath
 {
     internal const double SqrtOfTwo = 1.41421353816986083984375;
@@ -334,6 +335,25 @@ internal static class JavaMath
             CosTable[index] = Math.Cos(asin);
             AsinTable[index] = asin;
         }
+    }
+
+    /// <summary>
+    /// Java's own <c>Math.atan2</c> for finite arguments, not Minecraft's table (<see cref="Atan2"/>). It takes the
+    /// arctangent of the rounded quotient, so its last bit often isn't .NET's, and a long jump's launch shows it.
+    /// </summary>
+    internal static double MathAtan2(double y, double x)
+    {
+        const double PiRemainder = 1.2246467991473532e-16;
+
+        // The quotient says nothing about a zero height, and isn't a number at the origin: the signs alone decide.
+        if (y == 0)
+            return double.IsNegative(x) ? Math.CopySign(Math.PI, y) : y;
+
+        var angle = Math.Atan(Math.Abs(y / x));
+        if (x < 0)
+            angle = Math.PI - (angle - PiRemainder);
+
+        return Math.CopySign(angle, y);
     }
 
     // A table lookup with one correction step, folded into the first octant and unfolded after.

@@ -86,7 +86,7 @@ internal abstract class VanillaSensor(string id) : BrainSensor(VanillaSensorType
 /// Vanilla's <c>nearest_living_entities</c> sensor: the living entities whose boxes meet the mob's box grown by its
 /// follow range, nearest first, and which of them it can see, decided once each until the next scan.
 /// </summary>
-internal sealed class NearestLivingEntitiesSensor() : VanillaSensor("minecraft:nearest_living_entities")
+internal class NearestLivingEntitiesSensor(string id = "minecraft:nearest_living_entities") : VanillaSensor(id)
 {
     protected override void Scan(in BrainContext context)
     {

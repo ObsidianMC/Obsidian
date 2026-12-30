@@ -49,6 +49,15 @@ internal static class LongJumpFlight
         var gravity = Gravity(mob);
         var next = EntityMovement.Displace(mob, mob.Terrain, mob.Motion + mob.MoveControl.Acceleration, gravity);
         var velocity = mob.Motion;
+
+        // Vanilla's travelInAir: levitation takes gravity's place after the move, whether or not friction follows.
+        if (mob.ActivePotionEffects.TryGetValue((int)PotionEffect.Levitation - 1, out var levitation))
+        {
+            var rise = 0.05 * (levitation.EffectData.Amplifier + 1);
+            mob.Motion = new VectorD(velocity.X, velocity.Y + (rise - velocity.Y) * 0.2, velocity.Z);
+            return next;
+        }
+
         if (velocity.Y <= 0 && mob.HasPotionEffect((int)PotionEffect.SlowFalling - 1))
             gravity = Math.Min(gravity, 0.01);
 
@@ -56,14 +65,23 @@ internal static class LongJumpFlight
         return next;
     }
 
-    internal static VectorD? TryLaunchVector(PathfinderMob mob, VectorD destination, int degrees, float speedLimit)
+    /// <summary>
+    /// The velocity that throws the mob to <paramref name="destination"/> at an angle, or null when that takes more
+    /// than <paramref name="speedLimit"/> or, with <paramref name="checkArc"/>, when a block is in the way.
+    /// </summary>
+    internal static VectorD? TryLaunchVector(
+        PathfinderMob mob,
+        VectorD destination,
+        int degrees,
+        float speedLimit,
+        bool checkArc = true)
     {
         var horizontal = new VectorD(destination.X - mob.Position.X, 0, destination.Z - mob.Position.Z);
-        var target = destination - horizontal.Normalize() * 0.5;
+        var target = destination - Direction(horizontal) * 0.5;
         var delta = target - mob.Position;
         var distanceSquared = delta.X * delta.X + delta.Z * delta.Z;
         var distance = Math.Sqrt(distanceSquared);
-        var heading = Math.Atan2(delta.Z, delta.X);
+        var heading = JavaMath.MathAtan2(delta.Z, delta.X);
         // The native solver converts integer angles using float radians before evaluating the parabola in double.
         var angle = degrees * MathF.PI / 180f;
         var cosine = Math.Cos(angle);
@@ -78,13 +96,20 @@ internal static class LongJumpFlight
             return null;
 
         var horizontalSpeed = speed * cosine;
-        if (!ClearArc(mob, distance, heading, angle, horizontalSpeed, gravity))
+        if (checkArc && !ClearArc(mob, distance, heading, angle, horizontalSpeed, gravity))
             return null;
 
         var velocity = new VectorD(horizontalSpeed * Math.Cos(heading), speed * Math.Sin(angle),
             horizontalSpeed * Math.Sin(heading));
         return velocity * 0.95f;
     }
+
+    /// <summary>
+    /// The unit vector along <paramref name="vector"/>, or zero for one too short to have a direction, as vanilla's
+    /// <c>Vec3.normalize</c>: a jump straight up or down then has no heading instead of an undefined one.
+    /// </summary>
+    internal static VectorD Direction(VectorD vector) =>
+        vector.Magnitude < 1e-5f ? VectorD.Zero : vector.Normalize();
 
     private static bool ClearArc(
         PathfinderMob mob, double distance, double heading, double angle, double horizontalSpeed, double gravity)

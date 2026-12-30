@@ -75,7 +75,9 @@ internal class EntitySpawner(ILevel level) : IEntitySpawner
         return this;
     }
 
-    public IEntity Spawn()
+    public IEntity Spawn() => this.Spawn(bareSummon: false);
+
+    internal IEntity Spawn(bool bareSummon)
     {
         if (entityType is null)
             throw new InvalidOperationException("Entity type must be set");
@@ -101,7 +103,28 @@ internal class EntitySpawner(ILevel level) : IEntitySpawner
         entity.Burning = burning;
         entity.Glowing = glowing;
 
-        return level.SpawnEntity(entity);
+        return bareSummon && level is AbstractLevel world && entity is Mob mob
+            ? SpawnBareSummon(world, mob)
+            : level.SpawnEntity(entity);
+    }
+
+    internal static Mob SpawnBareSummon(AbstractLevel level, Mob mob)
+    {
+        mob.InitializeAi(finalizeSpawn: false);
+        var companions = mob.FinalizeBareSpawn(level, level.GrowthRandom);
+
+        var vehicle = companions.Vehicle;
+        if (vehicle is not null && !level.TrySpawnEntity(vehicle, hostOwned: true))
+            vehicle = null;
+
+        level.SpawnEntity(mob);
+        if (vehicle is not null)
+            mob.TryBoard(vehicle);
+
+        if (companions.Passenger is Mob passenger && level.TrySpawnEntity(passenger, hostOwned: true))
+            passenger.TryBoard(mob);
+
+        return mob;
     }
 
     internal static Entity Create(EntityType type, ILevel level) => CreateMob(level, type) ?? (type switch

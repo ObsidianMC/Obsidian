@@ -1,6 +1,7 @@
 using Obsidian.API.Blocks;
 using Obsidian.API.Inventory;
 using Obsidian.API.Inventory.DataComponents;
+using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData;
@@ -28,6 +29,9 @@ internal sealed class MobProjectile : Entity
     private VectorD acceleration;
     private int age;
     private bool resolveOwner = true;
+
+    // The projectile's own random, made by its level when it first draws and kept for its later draws.
+    private IRandomSource? random;
 
     [System.Diagnostics.CodeAnalysis.SetsRequiredMembers]
     internal MobProjectile(ILevel level, EntityType type)
@@ -141,13 +145,21 @@ internal sealed class MobProjectile : Entity
         Position = next;
         BoundingBox = Dimension.CreateBBFromPosition(Position);
         this.EmitShotOnce(Owner);
-        if (target != null)
+        if (target is Breeze breeze)
+        {
+            // A breeze doesn't turn the projectile it turned last: that one flies on as it was. A turned fireball
+            // speeds up half as fast, the way it now goes.
+            var turns = !ReferenceEquals(LastDeflectedBy, breeze);
+            breeze.TurnBack(this, random ??= level.CreateEntityRandom(this));
+            if (turns)
+                acceleration *= -0.5;
+        }
+        else if (target != null)
         {
             await ImpactAsync(level, terrain, target);
             return;
         }
-
-        if (blockHit is { } hit)
+        else if (blockHit is { } hit)
         {
             await HitBlockAsync(level, terrain, hit);
             return;
@@ -363,6 +375,7 @@ internal sealed class MobProjectile : Entity
     internal override void WriteNbt(NbtCompound tag)
     {
         base.WriteNbt(tag);
+        this.WriteProjectileState(tag);
         tag.Set(new NbtTag<int>("ObsidianLife", age));
         tag.Set(EntityNbt.DoubleList("ObsidianAcceleration", acceleration));
         tag.Set(new NbtTag<int>("ObsidianSplashEffect", SplashEffect));
@@ -379,6 +392,7 @@ internal sealed class MobProjectile : Entity
     internal override void ReadNbt(NbtCompound tag)
     {
         base.ReadNbt(tag);
+        this.ReadProjectileState(tag);
         SplashEffect = tag.TryGetNumber<int>("ObsidianSplashEffect", out var effect) ? effect : -1;
         var duration = tag.TryGetNumber<int>("ObsidianSplashDuration", out var savedDuration) ? savedDuration : 0;
         SplashDuration = Math.Max(0, duration);

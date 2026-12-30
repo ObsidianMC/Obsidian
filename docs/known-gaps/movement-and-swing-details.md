@@ -34,3 +34,19 @@
 **Where to start:** have the entity interactions in `MainEventHandler` and the item uses in `ItemUseBehaviors`
 report vanilla's result, and swing as `Living.SwingForUse` does for blocks; record a per-tick step history on `Mob` for `EntityMoveDelta`'s
 stepped forms.
+
+## Mob travel and fall distance
+
+- **Levitation.** `EntityMovement.Move` applies levitation instead of gravity after ordinary dry travel. The
+  frictionless long-jump path also corrects velocity after the move. Fluid travel skips the lift. Only a breeze
+  on land has a capture for levitation. `Ghast.Travel` also takes the ordinary air correction, while vanilla's
+  flying travel applies 0.91 drag on all three axes and skips levitation. Start by capturing a levitating ghast
+  and a mob with ordinary travel entering water during the effect.
+- **Fall distance at the start of travel.** Vanilla resets fall distance on the water sample and before travel
+  with Levitation or Slow Falling. `EntityMovement.Move` handles wet contact after resolving the move, and the
+  breeze's start-of-tick sample leaves the accumulated distance alone. A mob that exits water on that move or
+  lands on the first move with an effect can keep an old fall. Reset the distance used by the contact pass before
+  travel and capture those transitions.
+- **Striders in lava.** `Living.RaiseLandingDust` skips a strider in lava but `EntityMovement.Move` still tracks
+  its fall. Vanilla resets the distance and skips the fall check. Capture a strider surfacing and then landing on
+  dry ground. Start at the fall check rather than the particle call.

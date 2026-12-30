@@ -57,7 +57,7 @@ internal sealed class MobTerrain(ILevel level) : IPathTerrain
 
                     var above = GetBlock(point + Vector.Up);
                     var full = above != null && (water ? FluidState.Of(above).IsWater : FluidState.Of(above).IsLava);
-                    var surface = y + (full ? 1 : fluid.OwnHeight);
+                    var surface = y + (full ? 1d : fluid.OwnHeight);
                     if (surface >= bottom)
                         height = Math.Max(height ?? 0, surface - bottom);
                 }
@@ -85,7 +85,7 @@ internal sealed class MobTerrain(ILevel level) : IPathTerrain
                     if (!(water ? fluid.IsWater : fluid.IsLava)) continue;
                     var above = GetBlock(point + Vector.Up);
                     var full = above != null && (water ? FluidState.Of(above).IsWater : FluidState.Of(above).IsLava);
-                    var surface = y + (full ? 1 : fluid.OwnHeight);
+                    var surface = y + (full ? 1d : fluid.OwnHeight);
                     if (surface < bounds.Min.Y + 0.001) continue;
                     depth = Math.Max(depth, surface - bounds.Min.Y - 0.001);
                     var current = concrete.Fluids.GetFlow(point);

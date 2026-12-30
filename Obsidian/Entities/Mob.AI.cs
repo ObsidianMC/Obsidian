@@ -37,6 +37,26 @@ public partial class Mob : IMob
     internal bool InWater => this.TouchesFluid(water: true, ref this.waterContact);
     internal bool InLava => this.TouchesFluid(water: false, ref this.lavaContact);
 
+    /// <summary>Whether the mob's last move was stopped up or down, like vanilla's <c>verticalCollision</c>.</summary>
+    internal bool VerticalCollision { get; set; }
+
+    /// <summary>
+    /// How far water reached above the mob's feet when its last tick read it, or 0 in none. As in vanilla that's where
+    /// the tick began, or where the mob moved to if it wasn't in water yet.
+    /// </summary>
+    internal double WaterHeight => this.WaterHeightAt(this.TickStartPosition ?? this.Position)
+        ?? this.WaterHeightAt(this.Position)
+        ?? 0;
+
+    private double? WaterHeightAt(VectorD position)
+    {
+        // FluidHeight measures from a little above the feet.
+        const double MeasuredAbove = 0.001;
+        var bounds = this.Dimension.CreateBBFromPosition(position);
+        var surface = this.Terrain.FluidHeight(bounds, water: true) + (bounds.Min.Y + MeasuredAbove);
+        return surface - bounds.Min.Y;
+    }
+
     // Whether the mob's box touches water and lava, worked out once per position during the level's tick, as vanilla
     // works it out once a tick: its environment, travel, navigation and goals each ask, and each asked the terrain
     // again. Asked outside the tick (a packet's handler), it's worked out again. Each is replaced whole, as packet
@@ -283,6 +303,13 @@ public partial class Mob : IMob
     internal float PreviousPitch { get; private set; }
 
     internal virtual float JumpPower => 0.42f;
+
+    /// <summary>
+    /// The upward velocity a jump adds in the water or lava the mob is in, or null where it jumps off the ground there,
+    /// as it does on land.
+    /// </summary>
+    internal virtual double? FluidJump(bool grounded) => 0.04f;
+
     protected virtual bool TakesFallDamage => !TagsRegistry.EntityType.FallDamageImmune.Entries.Contains(TypeId);
     protected virtual float SafeFallDistance => 3;
     protected virtual bool CanDespawn => this is not Animal;
@@ -499,7 +526,7 @@ public partial class Mob : IMob
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         });
 
-    private static string ProjectileDamageType(IEntity? attacker, IEntity? direct) => direct?.Type switch
+    internal static string ProjectileDamageType(IEntity? attacker, IEntity? direct) => direct?.Type switch
     {
         EntityType.Trident => "trident",
         EntityType.Snowball or EntityType.Egg or EntityType.EnderPearl => "thrown",
@@ -2269,6 +2296,9 @@ public partial class Mob : IMob
         else if (showsHit && ShowsFullHitsOnly)
             SendHurtAnimation(level, source);
 
+        if (!recentlyHurt)
+            SendDamageEvent(level, damageSource, kind);
+
         if (source is IPlayer attackingPlayer && Health < previousHealth)
         {
             attackingPlayer.Statistics.Increment("minecraft:damage_dealt",
@@ -2288,6 +2318,23 @@ public partial class Mob : IMob
         }
 
         OnHurtFinished(damageSource);
+    }
+
+    // Vanilla's hurtServer tells clients what hurt a mob for every full hit, a lethal or absorbed one included, before
+    // its sound. As in its sources without an entity, a mob hurting itself names no cause, and neither does a
+    // projectile nobody shot, which arrives here as its own attacker. A falling block is its own cause.
+    private void SendDamageEvent(ILevel level, Obsidian.API.Entities.DamageSource source, CombatDamageKind kind)
+    {
+        var ownerless = kind == CombatDamageKind.Projectile && source.Attacker is not Living
+            && ReferenceEquals(source.Attacker, source.DirectEntity);
+        PacketBroadcaster.QueuePacketToLevelInRange(level, Position, new DamageEventPacket(
+            EntityId,
+            source.Type,
+            ownerless ? null : IdOf(source.Attacker),
+            IdOf(source.DirectEntity),
+            sourcePosition: null));
+
+        int? IdOf(IEntity? entity) => ReferenceEquals(entity, this) ? null : entity?.EntityId;
     }
 
     // The motion a committed hit knocks the mob back with, or null for none.
