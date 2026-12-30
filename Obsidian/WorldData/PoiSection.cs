@@ -128,7 +128,14 @@ internal sealed class PoiSection
     }
 
     /// <summary>Whether a block of the section may be a point of interest, going by its palette alone.</summary>
-    public static bool MayHoldPois(ChunkSection blocks) => blocks.MayHold(stateId => TypeOf(stateId) is not null);
+    public static bool MayHoldPois(ChunkSection blocks)
+    {
+        // A section of one state throughout, which MayHold doesn't look at.
+        if (blocks.BlockStateContainer.Palette is SingleValuePalette<IBlock> { Value: IBlock only })
+            return PoiType.ForState(only) is not null;
+
+        return blocks.MayHold(stateId => TypeOf(stateId) is not null);
+    }
 
     /// <summary>
     /// Makes the records match the blocks, which leaves the section valid: a position whose block is a point of

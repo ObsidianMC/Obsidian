@@ -1879,8 +1879,13 @@ public abstract partial class AbstractLevel : ILevel
             return null;
 
         // Like GetChunkAsync finding a complete chunk.
-        this.LoadedChunks.Add(NumericsHelper.IntsToLong(chunkX, chunkZ));
+        var isNew = this.LoadedChunks.Add(NumericsHelper.IntsToLong(chunkX, chunkZ));
         this.Fluids.Track(chunk);
+
+        // Read ahead of their first use, which waits for it if it comes first. It logs its own failures.
+        if (isNew)
+            _ = this.Pois.LoadAsync(chunkX, chunkZ).AsTask();
+
         return chunk;
     }
 

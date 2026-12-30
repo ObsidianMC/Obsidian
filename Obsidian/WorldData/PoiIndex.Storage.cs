@@ -21,6 +21,16 @@ internal sealed partial class PoiIndex
     // Moved on whenever records are let go of: what was read from the disk before may be older than they were.
     private long evictions;
 
+    /// <summary>How many sections are in memory, those without points of interest included.</summary>
+    public int HeldSections
+    {
+        get
+        {
+            lock (this.sync)
+                return this.columns.Count * this.sectionCount;
+        }
+    }
+
     /// <summary>
     /// Has the index keep its records in the level's folder. Before, nothing is read or saved.
     /// </summary>
@@ -148,6 +158,42 @@ internal sealed partial class PoiIndex
                 this.lastSave = this.WriteAsync(saving, taken, this.lastSave);
 
             return this.lastSave;
+        }
+    }
+
+    /// <summary>
+    /// The section holding a position as it would be saved, or null if it isn't in memory or has nothing to save. This
+    /// never reads it from the disk.
+    /// </summary>
+    public NbtCompound? SaveSection(Vector position)
+    {
+        if (!this.Holds(position))
+            return null;
+
+        lock (this.sync)
+        {
+            return this.columns.TryGetValue((position.X >> 4, position.Z >> 4), out var column)
+                ? column.Sections[(position.Y >> 4) - this.bottomSection]?.Save()
+                : null;
+        }
+    }
+
+    /// <summary>
+    /// Marks the section holding a position as not known to match its blocks, so that it's compared with them when its
+    /// chunk next comes into the level (see <see cref="CompareWithBlocks"/>).
+    /// </summary>
+    public void Invalidate(Vector position)
+    {
+        if (!this.Holds(position))
+            return;
+
+        lock (this.sync)
+        {
+            if (this.UseSection(position) is not PoiSection section)
+                return;
+
+            section.IsValid = false;
+            this.OnChanged(position, section);
         }
     }
 
