@@ -302,7 +302,7 @@ internal sealed class MobMemories(Mob? owner = null) : IMobMemories
     {
         // The codec decodes a copy, so it can't change the saved entry, which stays kept if decoding fails.
         var value = key.Decode(AttachmentStorage.CopyValue(key.Identifier, entry["value"]));
-        var timeToLive = entry.TryGetTag<NbtTag<long>>("ttl", out var ttl) ? ttl.Value : Permanent;
+        var timeToLive = entry.TryGetNumber<long>("ttl", out var ttl) ? ttl : Permanent;
         slot.Written = true;
         if (value is null || IsEmptyCollection(value))
         {

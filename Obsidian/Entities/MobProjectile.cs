@@ -48,7 +48,13 @@ internal sealed class MobProjectile : Entity
     }
 
     [System.Diagnostics.CodeAnalysis.SetsRequiredMembers]
-    internal MobProjectile(IEntity owner, EntityType type, VectorD position, VectorD direction, float? speed = null)
+    internal MobProjectile(
+        IEntity owner,
+        EntityType type,
+        VectorD position,
+        VectorD direction,
+        float? speed = null,
+        float uncertainty = 0)
         : this(owner.Level, type)
     {
         Owner = owner;
@@ -67,9 +73,8 @@ internal sealed class MobProjectile : Entity
 
         if (IsThrowable)
         {
-            // The direction is the one to fly, so the draws are taken for the ones after them and turn it nowhere.
             random = CreateRandom();
-            Shoot(random, direction, speed ?? defaultSpeed, uncertainty: 0);
+            Shoot(random, direction, speed ?? defaultSpeed, uncertainty);
             return;
         }
 
@@ -81,8 +86,8 @@ internal sealed class MobProjectile : Entity
     }
 
     /// <summary>
-    /// A projectile nothing shot, like a dispenser's: it moves by <paramref name="motion"/> from
-    /// <paramref name="position"/>, and a fireball keeps speeding up along it.
+    /// Starts an ownerless projectile with precomputed <paramref name="motion"/> at <paramref name="position"/>.
+    /// Throwables face that motion on spawn, as dispenser shots do. Fireballs accelerate along it.
     /// </summary>
     [System.Diagnostics.CodeAnalysis.SetsRequiredMembers]
     internal MobProjectile(ILevel level, EntityType type, VectorD position, VectorD motion)
@@ -103,6 +108,9 @@ internal sealed class MobProjectile : Entity
     private IRandomSource CreateRandom() => Level is AbstractLevel level
         ? level.CreateEntityRandom(this)
         : new LegacyRandomSource(System.Random.Shared.NextInt64());
+
+    internal IEntity? FindSavedOwner(AbstractLevel level) =>
+        ownerUuid == Guid.Empty ? null : level.FindEntity(ownerUuid);
 
     public override void SpawnEntity(Velocity? velocity = null, int additionalData = 0) =>
         base.SpawnEntity(velocity ?? new Velocity(Motion.X, Motion.Y, Motion.Z), Owner?.EntityId ?? 0);
@@ -140,8 +148,8 @@ internal sealed class MobProjectile : Entity
             return;
         }
 
-        if (Owner == null && ownerUuid != Guid.Empty && (resolveOwner || age % 20 == 0))
-            Owner = level.FindEntity(ownerUuid);
+        if (Owner is null && (resolveOwner || age % 20 == 0))
+            Owner = FindSavedOwner(level);
 
         resolveOwner = false;
 
@@ -149,11 +157,12 @@ internal sealed class MobProjectile : Entity
         if (Type == EntityType.LlamaSpit)
             this.EmitShotOnce(Owner);
 
+        var terrain = new MobTerrain(level);
+
         // Vanilla's ThrowableProjectile falls and slows down before it moves, so this tick's move has both.
         if (IsThrowable)
-            ApplyThrowableForces();
+            ApplyThrowableForces(terrain);
 
-        var terrain = new MobTerrain(Level);
         var blockHit = ProjectileBlockHits.Find(terrain, Position, Motion);
         var (target, fraction) = FindEntityHit(blockHit?.Fraction ?? 1);
         var next = Position + Motion * fraction;
@@ -198,10 +207,11 @@ internal sealed class MobProjectile : Entity
         BroadcastFlight();
     }
 
-    // Gravity first, then air drag, which is a float in vanilla and rounds the motion as one.
-    private void ApplyThrowableForces()
+    // Apply gravity first, then scale the double-precision motion by vanilla's float drag factor.
+    private void ApplyThrowableForces(MobTerrain terrain)
     {
         const float AirDrag = 0.99f;
+        const float WaterDrag = 0.8f;
 
         if (!NoGravity)
         {
@@ -209,7 +219,8 @@ internal sealed class MobProjectile : Entity
             Motion -= new VectorD(0, gravity, 0);
         }
 
-        Motion *= (double)AirDrag;
+        var drag = terrain.FluidHeight(CurrentBox, water: true) is not null ? WaterDrag : AirDrag;
+        Motion *= (double)drag;
     }
 
     /// <summary>
@@ -306,6 +317,9 @@ internal sealed class MobProjectile : Entity
     /// <summary>Splashes, damages, explodes or sets fire where the projectile hit an entity, then removes it.</summary>
     private async ValueTask ImpactAsync(AbstractLevel level, MobTerrain terrain, IEntity target)
     {
+        if (Type == EntityType.Snowball)
+            await DamageTargetAsync(target);
+
         level.EmitGameEvent(MobGameEvent.ProjectileLand, Position, this, Owner);
         if (Type == EntityType.SplashPotion)
         {
@@ -323,7 +337,8 @@ internal sealed class MobProjectile : Entity
             return;
         }
 
-        await DamageTargetAsync(target);
+        if (Type != EntityType.Snowball)
+            await DamageTargetAsync(target);
 
         if (Type == EntityType.Fireball)
             await level.ExplodeAsync(this, 1, Owner);

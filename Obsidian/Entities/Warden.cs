@@ -12,7 +12,7 @@ public sealed partial class Warden : PathfinderMob
     // agitated from 40 anger and angry from 80.
     protected internal override string? AmbientSound => Pose is Pose.Roaring or Pose.Digging or Pose.Emerging
         ? null
-        : clientAnger switch
+        : ActiveAnger switch
         {
             >= WardenAnger.AngryThreshold => "minecraft:entity.warden.angry",
             >= WardenAnger.AgitatedThreshold => "minecraft:entity.warden.agitated",

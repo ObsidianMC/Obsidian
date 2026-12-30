@@ -387,7 +387,7 @@ public abstract partial class AbstractLevel
                 continue;
             }
 
-            warden.Vibrations.Offer(vibration, LevelData.GameTime);
+            warden.Vibrations.Offer(this, vibration, LevelData.GameTime);
         }
     }
 

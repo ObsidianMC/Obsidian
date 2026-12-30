@@ -1,6 +1,7 @@
 using Obsidian.Nbt;
 using Obsidian.WorldData;
 using System.Collections.Immutable;
+using System.Threading;
 
 namespace Obsidian.Entities;
 
@@ -29,15 +30,30 @@ internal sealed class WardenAnger(Func<IEntity, bool> isTargetable)
 
     internal readonly record struct Suspect(IEntity Entity, int Amount);
 
-    private sealed record State(ImmutableArray<Suspect> Suspects, ImmutableDictionary<Guid, int> Unresolved);
+    private sealed record State(
+        ImmutableArray<Suspect> Suspects,
+        ImmutableDictionary<Guid, int> Unresolved,
+        int LookupDelay);
 
-    private volatile State state = new([], ImmutableDictionary<Guid, int>.Empty);
+    private readonly Lock stateLock = new();
+    private volatile State state = new(
+        [],
+        ImmutableDictionary<Guid, int>.Empty,
+        Random.Shared.Next(LookupInterval + 1));
 
     /// <summary>
     /// The decays left until saved UUIDs are looked up in the level. A new warden's is drawn, as vanilla's is, from a
     /// random of its own.
     /// </summary>
-    internal int LookupDelay { get; set; } = Random.Shared.Next(LookupInterval + 1);
+    internal int LookupDelay
+    {
+        get => this.state.LookupDelay;
+        set
+        {
+            lock (this.stateLock)
+                this.state = this.state with { LookupDelay = value };
+        }
+    }
 
     /// <summary>The suspects the warden knows, the one it would turn on first at the front.</summary>
     internal ImmutableArray<Suspect> Suspects => this.state.Suspects;
@@ -63,29 +79,37 @@ internal sealed class WardenAnger(Func<IEntity, bool> isTargetable)
     /// <returns>The anger at it now.</returns>
     internal int Increase(IEntity entity, int increment)
     {
-        var (suspects, unresolved) = this.state;
-        var index = IndexOf(suspects, entity);
-        var amount = Math.Min(Limit, this.AmountOf(entity) + increment);
-        if (index >= 0)
+        var uuid = entity.Uuid;
+        lock (this.stateLock)
         {
-            suspects = suspects.SetItem(index, new Suspect(entity, amount));
-        }
-        else
-        {
-            amount += unresolved.GetValueOrDefault(entity.Uuid);
-            unresolved = unresolved.Remove(entity.Uuid);
-            suspects = suspects.Add(new Suspect(entity, amount));
-        }
+            var (suspects, unresolved, lookupDelay) = this.state;
+            var index = IndexOf(suspects, entity);
+            var previous = index >= 0 ? suspects[index].Amount : 0;
+            var amount = Math.Min(Limit, previous + increment);
+            if (index >= 0)
+            {
+                suspects = suspects.SetItem(index, new Suspect(entity, amount));
+            }
+            else
+            {
+                amount += unresolved.GetValueOrDefault(uuid);
+                unresolved = unresolved.Remove(uuid);
+                suspects = suspects.Add(new Suspect(entity, amount));
+            }
 
-        this.state = new State(Sorted(suspects), unresolved);
-        return amount;
+            this.state = new State(Sorted(suspects), unresolved, lookupDelay);
+            return amount;
+        }
     }
 
     /// <summary>Drops the anger at an entity the warden knows. What's saved for its UUID stays.</summary>
     internal void Clear(IEntity entity)
     {
-        var (suspects, unresolved) = this.state;
-        this.state = new State(suspects.RemoveAll(suspect => ReferenceEquals(suspect.Entity, entity)), unresolved);
+        lock (this.stateLock)
+        {
+            var suspects = this.state.Suspects.RemoveAll(suspect => ReferenceEquals(suspect.Entity, entity));
+            this.state = this.state with { Suspects = suspects };
+        }
     }
 
     /// <summary>
@@ -95,19 +119,45 @@ internal sealed class WardenAnger(Func<IEntity, bool> isTargetable)
     /// </summary>
     internal void Decay(AbstractLevel level)
     {
-        var (suspects, saved) = this.state;
+        while (true)
+        {
+            // Targetability and level lookups run outside the lock. Publish only if that snapshot is still current.
+            var snapshot = this.state;
+            var decayed = this.Decayed(snapshot, level);
+            lock (this.stateLock)
+            {
+                if (!ReferenceEquals(this.state, snapshot))
+                    continue;
+
+                this.state = decayed;
+                return;
+            }
+        }
+    }
+
+    private State Decayed(State snapshot, AbstractLevel level)
+    {
+        var (suspects, saved, lookupDelay) = snapshot;
         var known = suspects.ToList();
 
-        this.LookupDelay--;
-        if (this.LookupDelay <= 0)
+        if (--lookupDelay <= 0)
         {
-            this.LookupDelay = LookupInterval;
+            lookupDelay = LookupInterval;
             foreach (var (uuid, amount) in saved)
             {
                 if (level.FindEntity(uuid) is not IEntity entity)
                     continue;
 
-                known.Add(new Suspect(entity, amount));
+                var index = known.FindIndex(suspect => ReferenceEquals(suspect.Entity, entity));
+                if (index >= 0)
+                {
+                    known[index] = new Suspect(entity, known[index].Amount + amount);
+                }
+                else
+                {
+                    known.Add(new Suspect(entity, amount));
+                }
+
                 saved = saved.Remove(uuid);
             }
         }
@@ -124,8 +174,10 @@ internal sealed class WardenAnger(Func<IEntity, bool> isTargetable)
 
             if (!ReferenceEquals(level.FindEntity(entity.Uuid), entity))
             {
-                if (MayReturn(entity, level))
+                if (entity is ILiving { Health: > 0 })
+                {
                     unresolved = unresolved.SetItem(entity.Uuid, amount - 1);
+                }
             }
             else if (isTargetable(entity))
             {
@@ -133,13 +185,13 @@ internal sealed class WardenAnger(Func<IEntity, bool> isTargetable)
             }
         }
 
-        this.state = new State(Sorted(kept), unresolved);
+        return new State(Sorted(kept), unresolved, lookupDelay);
     }
 
     /// <summary>Gets vanilla's <c>anger</c> compound: the suspects in order, then the unresolved.</summary>
     internal NbtCompound Save()
     {
-        var (suspects, unresolved) = this.state;
+        var (suspects, unresolved, _) = this.state;
         var entries = new NbtList(NbtTagType.Compound, "suspects");
         foreach (var (entity, amount) in suspects)
         {
@@ -162,10 +214,10 @@ internal sealed class WardenAnger(Func<IEntity, bool> isTargetable)
     /// Replaces everything with what a save's <c>anger</c> compound holds, all of it unresolved. Of two entries for one
     /// UUID the last counts.
     /// </summary>
-    internal void Load(NbtCompound anger)
+    internal void Load(NbtCompound? anger)
     {
         var unresolved = ImmutableDictionary<Guid, int>.Empty;
-        if (anger.TryGetTag<NbtList>("suspects", out var entries))
+        if (anger is not null && anger.TryGetTag<NbtList>("suspects", out var entries))
         {
             foreach (var entry in entries.OfType<NbtCompound>())
             {
@@ -179,7 +231,7 @@ internal sealed class WardenAnger(Func<IEntity, bool> isTargetable)
             }
         }
 
-        this.state = new State([], unresolved);
+        this.ReplaceFromSave(unresolved);
     }
 
     /// <summary>
@@ -199,22 +251,19 @@ internal sealed class WardenAnger(Func<IEntity, bool> isTargetable)
             }
         }
 
-        this.state = new State([], unresolved);
+        this.ReplaceFromSave(unresolved);
+    }
+
+    private void ReplaceFromSave(ImmutableDictionary<Guid, int> unresolved)
+    {
+        lock (this.stateLock)
+            this.state = new State([], unresolved, Random.Shared.Next(LookupInterval + 1));
     }
 
     private static NbtCompound SaveEntry(Guid uuid, int amount) => new()
     {
         new NbtArray<int>("uuid", EntityNbt.UuidToInts(uuid)),
         new NbtTag<int>("anger", amount),
-    };
-
-    // Whether an entity the level doesn't have was unloaded, left with its player or moved to another dimension, rather
-    // than killed or discarded. A player in another dimension is the same entity to vanilla, which forgets them.
-    private static bool MayReturn(IEntity entity, AbstractLevel level) => entity switch
-    {
-        Mob mob => !mob.IsRemoved,
-        IPlayer player => ReferenceEquals(player.Level, level),
-        _ => false
     };
 
     private static int IndexOf(ImmutableArray<Suspect> suspects, IEntity entity)

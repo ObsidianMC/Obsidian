@@ -127,8 +127,12 @@ public sealed partial class Witch : PathfinderMob
         }
         var aim = target.Position + (target is Entity entity ? entity.Motion : VectorD.Zero) + new VectorD(0, target.Dimension.Height * 0.85f - 1.1f, 0) - EyePosition;
         aim.Y += Math.Sqrt(aim.X * aim.X + aim.Z * aim.Z) * 0.2;
-        aim += new VectorD(Random.NextSingle() - Random.NextSingle(), Random.NextSingle() - Random.NextSingle(), Random.NextSingle() - Random.NextSingle()) * 0.13782;
-        Level.SpawnEntity(new MobProjectile(this, EntityType.SplashPotion, EyePosition, aim) { SplashEffect = effect, SplashDuration = duration });
+        var potion = new MobProjectile(this, EntityType.SplashPotion, EyePosition, aim, uncertainty: 8)
+        {
+            SplashEffect = effect,
+            SplashDuration = duration,
+        };
+        Level.SpawnEntity(potion);
         PlayMobSound("throw");
     }
 

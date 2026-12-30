@@ -29,14 +29,22 @@ public sealed partial class Warden
     protected override void ReadAdditionalSave(NbtCompound tag)
     {
         if (tag.TryGetTag<NbtCompound>("anger", out var anger))
+        {
             Anger.Load(anger);
+        }
         else if (tag.TryGetTag<NbtList>(LegacyAnger, out var legacyAnger))
+        {
             Anger.LoadLegacy(legacyAnger);
+        }
+        else
+        {
+            Anger.Load(null);
+        }
 
         UnmodeledData.Remove(LegacyAnger);
         clientAnger = ActiveAnger;
-        if (tag.TryGetTag<NbtCompound>("listener", out var listener))
-            Vibrations.Load(listener);
+        tag.TryGetTag<NbtCompound>("listener", out var listener);
+        Vibrations.Load(listener);
 
         ReadLegacyCooldown(tag, LegacyVibrationCooldown, VanillaMemories.VibrationCooldown, VibrationCooldownTicks);
         ReadLegacyCooldown(tag, LegacyProjectileMemory, VanillaMemories.RecentProjectile, RecentProjectileTicks);

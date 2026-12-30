@@ -1,4 +1,5 @@
 using Obsidian.Nbt;
+using Obsidian.Registries.Codecs;
 using Obsidian.WorldData;
 using System.Threading;
 
@@ -25,8 +26,8 @@ internal sealed class WardenVibrations(Warden warden)
     private const double ParticleRange = 32;
 
     /// <summary>
-    /// A vibration as it was when offered. <paramref name="Source"/> and <paramref name="Owner"/>, the owner of a
-    /// projectile that's the source, are only known until the warden is saved; the ids are kept.
+    /// A vibration as it was when offered. <paramref name="Source"/> is retained until a save and reload, and
+    /// <paramref name="OwnerId"/> records the projectile owner to look up if the current owner can't be found.
     /// </summary>
     internal sealed record Vibration(
         string EventId,
@@ -35,8 +36,7 @@ internal sealed class WardenVibrations(Warden warden)
         float Distance,
         Guid? SourceId,
         Guid? OwnerId,
-        IEntity? Source = null,
-        IEntity? Owner = null);
+        IEntity? Source = null);
 
     private readonly Lock stateLock = new();
 
@@ -65,17 +65,20 @@ internal sealed class WardenVibrations(Warden warden)
     /// Offers an event that the warden can hear. With one in flight it's ignored. Otherwise it replaces the candidate of
     /// the same game time when it's nearer, or as near with a higher frequency. A candidate from another time stays.
     /// </summary>
-    internal void Offer(MobVibration vibration, long gameTime)
+    internal void Offer(AbstractLevel level, MobVibration vibration, long gameTime)
     {
+        var owner = vibration.Owner ?? ProjectileOwnerIn(vibration.Source, level);
+        if (owner is not null && !ReferenceEquals(owner.Level, level))
+            owner = null;
+
         var offered = new Vibration(
             vibration.Kind.Identifier(),
             AbstractLevel.GameEventFrequency(vibration.Kind),
             vibration.Position,
             (float)(this.Position - vibration.Position).Magnitude,
             vibration.Source?.Uuid,
-            vibration.Owner?.Uuid,
-            vibration.Source,
-            vibration.Owner);
+            owner?.Uuid,
+            vibration.Source);
 
         lock (this.stateLock)
         {
@@ -120,7 +123,7 @@ internal sealed class WardenVibrations(Warden warden)
         try
         {
             var origin = (Vector)arriving.Origin.Floor();
-            await warden.ReceiveVibrationAsync(origin, SourceOf(arriving, level), OwnerOf(arriving, level));
+            await warden.ReceiveVibrationAsync(origin, SourceOf(arriving, level), arriving.OwnerId);
         }
         finally
         {
@@ -160,30 +163,34 @@ internal sealed class WardenVibrations(Warden warden)
     }
 
     /// <summary>
-    /// Loads a save's <c>listener</c> compound. One without a readable selector or with a negative delay is ignored
-    /// whole, as vanilla does.
+    /// Replaces the listener with the saved data. An absent listener, unreadable selector or invalid delay starts it
+    /// fresh.
     /// </summary>
-    internal void Load(NbtCompound listener)
+    internal void Load(NbtCompound? listener)
     {
-        if (!listener.TryGetTag<NbtCompound>("selector", out var selector)
-            || !selector.TryGetNumber<long>("tick", out var candidateTime))
+        Vibration? candidate = null;
+        Vibration? inFlight = null;
+        var candidateTime = -1L;
+        var travelTicks = 0;
+        var decoded = false;
+        if (listener is not null
+            && listener.TryGetTag<NbtCompound>("selector", out var selector)
+            && selector.TryGetNumber("tick", out candidateTime)
+            && (!listener.HasTag("event_delay")
+                || (listener.TryGetNumber("event_delay", out travelTicks) && travelTicks >= 0)))
         {
-            return;
+            candidate = ReadVibration(selector);
+            inFlight = ReadVibration(listener);
+            decoded = true;
         }
 
-        var travelTicks = listener.TryGetNumber<int>("event_delay", out var delay) ? delay : 0;
-        if (travelTicks < 0)
-            return;
-
-        var candidate = ReadVibration(selector);
-        var inFlight = ReadVibration(listener);
         lock (this.stateLock)
         {
             this.Candidate = candidate;
             this.CandidateTime = candidate is null ? -1 : candidateTime;
             this.InFlight = inFlight;
-            this.TravelTicks = travelTicks;
-            this.ResendsParticle = true;
+            this.TravelTicks = decoded ? travelTicks : 0;
+            this.ResendsParticle = decoded;
         }
     }
 
@@ -195,8 +202,12 @@ internal sealed class WardenVibrations(Warden warden)
     {
         lock (this.stateLock)
         {
-            if (this.InFlight is not null || this.Candidate is not Vibration candidate || this.CandidateTime >= gameTime)
+            if (this.InFlight is not null
+                || this.Candidate is not Vibration candidate
+                || this.CandidateTime >= gameTime)
+            {
                 return null;
+            }
 
             this.InFlight = candidate;
             this.TravelTicks = (int)MathF.Floor(candidate.Distance);
@@ -231,13 +242,27 @@ internal sealed class WardenVibrations(Warden warden)
     private static IEntity? SourceOf(Vibration vibration, AbstractLevel level) =>
         vibration.Source ?? FindIn(level, vibration.SourceId);
 
-    // The projectile's owner may be in another dimension, but not gone. One from a save has to be in the level.
-    private static IEntity? OwnerOf(Vibration vibration, AbstractLevel level)
+    /// <summary>Finds a source projectile's current owner in the level that hears it.</summary>
+    internal static IEntity? ProjectileOwnerIn(IEntity? source, AbstractLevel level)
     {
-        if (vibration.Owner is { Level: AbstractLevel home } owner && ReferenceEquals(home.FindEntity(owner.Uuid), owner))
-            return owner;
+        var owner = source switch
+        {
+            MobProjectile projectile => projectile.Owner ?? projectile.FindSavedOwner(level),
+            Arrow arrow => arrow.Owner,
+            BreezeWindCharge charge => charge.Owner,
+            DragonFireball fireball => FindIn(level, fireball.OwnerUuid),
+            Egg egg => egg.Owner,
+            EnderPearl pearl => pearl.Owner,
+            FireworkRocket rocket => rocket.Owner,
+            FishingHook hook => hook.Owner,
+            ThrownExperienceBottle bottle => bottle.Owner,
+            _ => null,
+        };
 
-        return FindIn(level, vibration.OwnerId);
+        if (owner is null || !ReferenceEquals(owner.Level, level))
+            return null;
+
+        return level.FindEntity(owner.Uuid);
     }
 
     private static IEntity? FindIn(AbstractLevel level, Guid? id) => id is Guid uuid ? level.FindEntity(uuid) : null;
@@ -262,8 +287,9 @@ internal sealed class WardenVibrations(Warden warden)
     private static Vibration? ReadVibration(NbtCompound container)
     {
         if (!container.TryGetTag<NbtCompound>("event", out var tag)
-            || !tag.TryGetTagValue<string>("game_event", out var id)
-            || string.IsNullOrEmpty(id)
+            || !tag.TryGetTagValue<string>("game_event", out var name)
+            || !CodecJson.TryParseIdentifier(name, out var id)
+            || !VanillaRegistryIds.Get("minecraft:game_event").Contains(id)
             || !tag.TryGetNumber<float>("distance", out var distance)
             || !float.IsFinite(distance)
             || distance < 0

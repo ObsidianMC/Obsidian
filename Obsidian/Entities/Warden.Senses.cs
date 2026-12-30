@@ -158,17 +158,25 @@ public sealed partial class Warden
     /// Reacts to a vibration that arrived from <paramref name="origin"/>. It was accepted when it was offered, so only
     /// the anger and the disturbance check again what may have changed on its way.
     /// </summary>
-    /// <param name="owner">The owner of the projectile that caused it, who's blamed instead of it.</param>
-    internal async ValueTask ReceiveVibrationAsync(Vector origin, IEntity? source, IEntity? owner)
+    /// <param name="ownerId">The recorded owner to look up if the projectile's current owner can't be found.</param>
+    internal async ValueTask ReceiveVibrationAsync(Vector origin, IEntity? source, Guid? ownerId)
     {
         if (!Alive)
             return;
+
+        var level = Level;
+        IEntity? owner = null;
+        if (level is AbstractLevel receivingLevel)
+        {
+            owner = WardenVibrations.ProjectileOwnerIn(source, receivingLevel);
+            if (owner is null && ownerId is Guid uuid)
+                owner = receivingLevel.FindEntity(uuid);
+        }
 
         MemoryStore.Set(VanillaMemories.VibrationCooldown, MemoryFlag.Value, VibrationCooldownTicks);
         SendEntityEvent(61);
         PlaySound("minecraft:entity.warden.tendril_clicks", TendrilClickVolume, VoicePitch);
 
-        var level = Level;
         var suspicious = origin;
         if (owner is null)
         {
