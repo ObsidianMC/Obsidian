@@ -154,6 +154,11 @@ public abstract partial class AbstractLevel
             // mob_griefing.
             if (target is VehicleEntity && (owner ?? source) is Mob && !LevelData.GetBooleanRule("mob_griefing"))
                 continue;
+
+            // Vanilla's Warden.ignoreExplosion: one digging or emerging is neither hurt nor pushed.
+            if (target is Warden { Pose: Pose.Digging or Pose.Emerging })
+                continue;
+
             var distance = (target.Position - center).Magnitude / diameter;
             if (distance > 1)
                 continue;
