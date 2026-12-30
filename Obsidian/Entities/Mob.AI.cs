@@ -2297,7 +2297,7 @@ public partial class Mob : IMob
             SendHurtAnimation(level, source);
 
         if (!recentlyHurt)
-            SendDamageEvent(level, damageSource);
+            SendDamageEvent(level, damageSource, kind);
 
         if (source is IPlayer attackingPlayer && Health < previousHealth)
         {
@@ -2322,10 +2322,11 @@ public partial class Mob : IMob
 
     // Vanilla's hurtServer tells clients what hurt a mob for every full hit, a lethal or absorbed one included, before
     // its sound. As in its sources without an entity, a mob hurting itself names no cause, and neither does a
-    // projectile nobody shot, which arrives here as its own attacker.
-    private void SendDamageEvent(ILevel level, Obsidian.API.Entities.DamageSource source)
+    // projectile nobody shot, which arrives here as its own attacker. A falling block is its own cause.
+    private void SendDamageEvent(ILevel level, Obsidian.API.Entities.DamageSource source, CombatDamageKind kind)
     {
-        var ownerless = source.Attacker is not Living && ReferenceEquals(source.Attacker, source.DirectEntity);
+        var ownerless = kind == CombatDamageKind.Projectile && source.Attacker is not Living
+            && ReferenceEquals(source.Attacker, source.DirectEntity);
         PacketBroadcaster.QueuePacketToLevelInRange(level, Position, new DamageEventPacket(
             EntityId,
             source.Type,
