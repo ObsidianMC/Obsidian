@@ -31,36 +31,6 @@ internal static class VillagerAi
 
     private static readonly int farmer = Array.IndexOf(Villager.Professions, "farmer");
 
-    // The order vanilla's brain visits the activities in at each priority. It comes from the activities' places in a
-    // Java HashMap, and decides the order of the draws and which control sees another's writes, so it's kept as data.
-    private static readonly Dictionary<int, BrainActivity[]> adultOrder = new()
-    {
-        [0] = [BrainActivity.Core, Hide, PreRaid, Raid, Panic],
-        [1] = [BrainActivity.Core, Hide, Panic],
-        [2] = [Rest, BrainActivity.Core, Meet, BrainActivity.Idle, Work, Raid],
-        [3] = [Rest, BrainActivity.Core, Meet, BrainActivity.Idle, Work, Panic],
-        [5] = [Rest, BrainActivity.Core, Hide, Meet, PreRaid, BrainActivity.Idle, Work, Raid, Panic],
-        [6] = [BrainActivity.Core],
-        [7] = [BrainActivity.Core],
-        [8] = [BrainActivity.Core],
-        [10] = [BrainActivity.Core, Meet, Work],
-        [99] = [Rest, Meet, PreRaid, BrainActivity.Idle, Work, Raid],
-    };
-
-    private static readonly Dictionary<int, BrainActivity[]> babyOrder = new()
-    {
-        [0] = [Play, BrainActivity.Core, Hide, PreRaid, Raid, Panic],
-        [1] = [BrainActivity.Core, Hide, Panic],
-        [2] = [Rest, BrainActivity.Core, Meet, BrainActivity.Idle, Raid],
-        [3] = [Rest, BrainActivity.Core, Meet, BrainActivity.Idle, Panic],
-        [5] = [Play, Rest, BrainActivity.Core, Hide, Meet, PreRaid, BrainActivity.Idle, Raid, Panic],
-        [6] = [BrainActivity.Core],
-        [7] = [BrainActivity.Core],
-        [8] = [BrainActivity.Core],
-        [10] = [BrainActivity.Core, Meet],
-        [99] = [Play, Rest, Meet, PreRaid, BrainActivity.Idle, Raid],
-    };
-
     /// <summary>
     /// Builds the brain of the villager's age and profession on its memory store, drawing the nine sensors' first
     /// delays from its random, then loads <paramref name="saved"/> into it and looks at the schedule.
@@ -95,7 +65,7 @@ internal static class VillagerAi
             Hiding(),
         ];
 
-        var brain = new MobBrain(villager, sensors, activities, isBaby ? babyOrder : adultOrder);
+        var brain = new MobBrain(villager, sensors, activities);
         if (saved is not null)
             villager.MemoryStore.Load(saved);
 

@@ -34,27 +34,15 @@ internal sealed partial class MobBrain : IMobBrain
     private readonly SortedDictionary<int, PriorityActivities> byPriority = [];
     private long nextActivityInsertion;
 
-    // The order a species' own table gives a priority's activities, or null to order them as Java's HashMap does.
-    private readonly IReadOnlyDictionary<int, BrainActivity[]>? activityOrder;
-
     private readonly Dictionary<BrainActivity, IReadOnlyList<(MemoryKey Key, MemoryState State)>> requirements = [];
     private readonly Dictionary<BrainActivity, IReadOnlyList<MemoryKey>> exitErased = [];
     private readonly HashSet<BrainActivity> active = [];
 
     private BrainActivity defaultActivity = BrainActivity.Idle;
 
-    /// <param name="activityOrder">
-    /// The order the activities run in at each priority, pinned as data, or null to work it out from their hashes. An
-    /// activity the table doesn't list at a priority goes after those it does.
-    /// </param>
-    public MobBrain(
-        Mob mob,
-        IEnumerable<BrainSensor> sensors,
-        IEnumerable<ActivityGraph> activities,
-        IReadOnlyDictionary<int, BrainActivity[]>? activityOrder = null)
+    public MobBrain(Mob mob, IEnumerable<BrainSensor> sensors, IEnumerable<ActivityGraph> activities)
     {
         this.Mob = mob;
-        this.activityOrder = activityOrder;
         this.sensors = [.. sensors];
         foreach (var sensor in this.sensors)
         {
@@ -450,13 +438,8 @@ internal sealed partial class MobBrain : IMobBrain
             needsSort = true;
         }
         entries[index].Behaviors.Add(behavior);
-        if (!needsSort)
-            return;
-
-        if (this.activityOrder is null)
+        if (needsSort)
             SortLikeJavaHashMap(activities);
-        else
-            SortAsPinned(activities, this.activityOrder.GetValueOrDefault(priority) ?? []);
     }
 
     private void RegisterMemories(IEnumerable<MemoryKey> keys)
@@ -588,21 +571,6 @@ internal sealed partial class MobBrain : IMobBrain
             var rightBucket = Bucket(right.Activity.JavaHash, capacity);
             var order = leftBucket.CompareTo(rightBucket);
             return order != 0 ? order : right.Insertion.CompareTo(left.Insertion);
-        });
-    }
-
-    private static void SortAsPinned(PriorityActivities activities, BrainActivity[] pinned)
-    {
-        int Place(BrainActivity activity)
-        {
-            var place = Array.IndexOf(pinned, activity);
-            return place < 0 ? int.MaxValue : place;
-        }
-
-        activities.Entries.Sort((left, right) =>
-        {
-            var order = Place(left.Activity).CompareTo(Place(right.Activity));
-            return order != 0 ? order : left.Insertion.CompareTo(right.Insertion);
         });
     }
 
