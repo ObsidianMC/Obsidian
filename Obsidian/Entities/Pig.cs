@@ -1,5 +1,6 @@
 using Obsidian.API.AI;
 using Obsidian.API.Inventory;
+using Obsidian.Entities.Factories;
 using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
@@ -76,12 +77,17 @@ public sealed partial class Pig : Animal, IItemSteerable
         piglin.PersistenceRequired = true;
     }
 
+    // Vanilla's Pig.getBreedOffspring takes a parent's coat and never finalizes the spawn, so a birth draws nothing from
+    // the level's random and the piglet keeps the default sound variant.
     protected override IEntity CreateOffspring(Animal mate)
     {
-        var child = (Pig)base.CreateOffspring(mate);
+        var child = (Pig)EntitySpawner.Create(EntityType.Pig, Level);
+        child.EntityId = Server.GetNextEntityId();
+        child.Position = Position;
+        child.IsBaby = true;
+        child.InitializeAi(false);
         child.Variant = Random.Next(2) == 0 ? Variant : ((Pig)mate).Variant;
-        child.SynchronizeMetadata();
-        return child;
+        return Level.SpawnEntity(child);
     }
 
     protected override ValueTask OnDeathAsync(IEntity source)
