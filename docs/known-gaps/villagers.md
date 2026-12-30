@@ -11,6 +11,17 @@ REST projection after tick 21. See [POI storage](poi-storage.md) for the index a
   in `Villager.cs` copies plugin memory key registrations into the new memory store and builds the stock graph
   again. Plugin behaviours and sensors disappear. The row 17 replay exercises stock refreshes. Start with a plugin
   that registers a memory key, a behaviour and a sensor, then change the villager's profession and age.
+- **A refresh requested by a plugin's stop callback.** `Villager.RefreshBrain` in `Villager.cs` coalesces requests
+  made during a rebuild and runs a pending refresh after it. If a plugin's stop callback starts a refresh during
+  `MobBrain.TickAsync` in `MobBrain.cs`, the tick continues through the old list of running behaviours. A later
+  behaviour can get `Stop` during the rebuild and again when the old tick reaches it. Start with two running plugin
+  behaviours and have the first one's stop callback refresh the brain.
+- **Claims from an older Obsidian save.** `Villager.TakeOldClaims` in `Villager.Claims.cs` waits until the claim's
+  chunk has been compared with its POIs. It then consumes the old `ObsidianHome` or `ObsidianJobSite` claim and
+  remembers the position only if it takes a ticket on a matching POI. Pending claims stay in the save while they
+  wait for their chunk. An unskilled villager can lose its profession on its first tick if the old job site's chunk
+  is still pending. Start with `TakeOldClaims` and `VillagerPoiBehaviors.ResetProfession` in `VillagerPoiBehaviors.cs`,
+  using a saved job site in a chunk that becomes ready after the first tick.
 - **A claim replaced during lightning conversion.** `Villager.ThunderHitAsync` in `Villager.cs` saves the index
   and position of each claim, waits for conversion to a witch, then releases by position. If another villager takes
   a ticket on a replacement POI at that position during conversion, the release gives back that ticket. This takes
@@ -36,8 +47,14 @@ REST projection after tick 21. See [POI storage](poi-storage.md) for the index a
   a successful witch conversion. The row 17 capture leaves out that release. Start with a claimed POI and record
   its free ticket count before and after a strike that converts the villager.
 - **Brain rebuild after a cure.** `ZombieVillager.TickMobAsync` in `ZombieVillager.cs` restores the cured villager's
-  profession and age before calling `RefreshBrain`. The replay leaves out the cure. Start with a zombie villager
-  whose profession and age differ from those of a newly created adult without a profession.
+  profession and age, finalizes the new villager, then calls `RefreshBrain`. The replay leaves out the cure. Start
+  with a zombie villager whose profession and age differ from those of a newly created adult without a profession.
+- **Biome type, cure finalization, both lightning outcomes and nested refreshes.** The vanilla captures leave out
+  biome type selection for villagers and zombie villagers, the cured villager's finalization, lightning's finalized
+  witch and ordinary strike, and a refresh requested during another refresh. Start with `VillagerBiomes.TypeAt` in
+  `VillagerBiomes.cs`, `ZombieVillager.TickMobAsync` in `ZombieVillager.cs`, and `Villager.ThunderHitAsync` and
+  `RefreshBrain` in `Villager.cs`. Record a spawn in a biome with its own type, a cure, and strikes with and without
+  a replacement witch. Exercise the nested refresh with a plugin stop callback.
 
 ## Not built in row 17
 
@@ -57,7 +74,14 @@ Each group goes with the gameplay and capture of its row in the [brain plan](../
   the reset when a raid is quiet and a villager with an eligible hero nearby.
 - **Sleeping and fleeing.** A villager can claim a bed and its brain can enter PANIC. Sleeping in the bed and
   fleeing in panic are inactive controls in `VillagerAi.Resting` and `VillagerAi.Panicking` in `VillagerAi.cs`.
-  Start with the sleep transition in row 18 and the panic walk targets in row 20.
+  Start with the sleep transition in row 18 and the panic walk targets in row 20. Restocking and facing the
+  trading player run through the interim method below.
+- **Interim restocking and customer facing.** `Villager.TickTradingUntilBuilt` in `Villager.cs` keeps the
+  villager still and facing a nearby player who has its trade menu open. Outside that interaction, it replenishes
+  used offers during work hours within 10 blocks of the claimed job site, up to twice a day with at least 2,000
+  ticks between restocks. The method carries over the pre-brain gameplay and takes no random draws. Start with
+  this method when replacing its restocking in row 18 and its customer facing with the trading-player follow
+  control in row 19.
 - **Gossip decay and food level.** `Villager.TickGossipClock` in `Villager.cs` advances the saved decay timestamp
   without changing gossip. `ReadAdditionalSave` and `WriteAdditionalSave` carry `FoodLevel` through the save,
   and gameplay leaves it alone. Start with decay, eating and breeding captures in row 19.
