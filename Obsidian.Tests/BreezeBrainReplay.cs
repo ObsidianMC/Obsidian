@@ -47,7 +47,6 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         "jump_rejected_by_ceiling",
         "jump_no_surface",
         "hurt_and_target_replacement",
-        "arrow_deflection",
         "jump_leaving_water",
         "deep_water_swim",
         "reload_during_charge",

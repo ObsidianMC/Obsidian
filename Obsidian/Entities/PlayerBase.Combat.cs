@@ -191,8 +191,9 @@ public partial class PlayerBase
             this.QueueDamageEvent(source, directSource, kind, sourcePosition);
 
         // Vanilla's hurtServer knocks back only for a hit that took full damage, not for a stronger one that adds the
-        // difference inside the cooldown.
-        if (freshHit && kind is CombatDamageKind.Melee or CombatDamageKind.Projectile && !ReferenceEquals(source, this))
+        // difference inside the cooldown. A player's own projectile, turned back at them, knocks like any other.
+        var selfInflicted = ReferenceEquals(directSource ?? source, this);
+        if (freshHit && kind is CombatDamageKind.Melee or CombatDamageKind.Projectile && !selfInflicted)
         {
             // Vanilla's LivingEntity.dealDefaultKnockback: a projectile knocks along its own flight
             // (Projectile.calculateHorizontalHurtKnockbackDirection), anything else away from where it is. Straight
@@ -328,8 +329,9 @@ public partial class PlayerBase
 
     private void QueueDamageEvent(IEntity source, IEntity? directSource, CombatDamageKind kind, VectorD? sourcePosition)
     {
-        // Like vanilla's sources without an entity (falls), a player hurting themselves names no cause.
-        var cause = ReferenceEquals(source, this) ? (int?)null : source.EntityId;
+        // Like vanilla's sources without an entity (falls), a player hurting themselves names no cause. One hit by
+        // their own projectile is named as its cause.
+        var cause = ReferenceEquals(directSource ?? source, this) ? (int?)null : source.EntityId;
         var direct = directSource is null || ReferenceEquals(directSource, this) ? (int?)null : directSource.EntityId;
         PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, new DamageEventPacket(
             EntityId, DamageTypeNames[kind], cause, direct, sourcePosition));

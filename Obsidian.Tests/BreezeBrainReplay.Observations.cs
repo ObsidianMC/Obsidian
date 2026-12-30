@@ -103,11 +103,11 @@ public sealed partial class BreezeBrainReplay
                     ["id"] = this.vanillaIds[player],
                     ["type"] = TypeId(player),
                     ["position"] = Vector(player.Position),
-                    ["motion"] = Vector(player.CombatMotion),
+                    ["motion"] = Vector(player.Motion),
                     ["rotation"] = new JsonArray((double)player.Yaw, (double)player.Pitch, (double)player.Yaw),
                     ["onGround"] = player.MovementFlags.HasFlag(MovementFlags.OnGround),
                     ["health"] = player.Health,
-                    ["damageCooldown"] = player.DamageCooldown,
+                    ["damageCooldown"] = VanillaCooldown(player.DamageCooldown),
                     ["randomDraws"] = Draws(random),
                     ["nextRandom"] = random.Peek(),
                     ["mode"] = player.GameMode.ToString().ToLowerInvariant()
@@ -115,6 +115,10 @@ public sealed partial class BreezeBrainReplay
             }
             return rows;
         }
+
+        // Vanilla counts a player's cooldown from 20 and lets every hit through at 10 or less. Obsidian counts only
+        // the ticks that hold hits back, from 10, so vanilla's last ten have no counterpart and read 0 here.
+        private static int VanillaCooldown(int cooldown) => cooldown > 0 ? cooldown + 10 : 0;
 
         // A projectile's owner UUID is read from its saved form, as it has no other reader. One that never asked the
         // level for its random shows no draws.
