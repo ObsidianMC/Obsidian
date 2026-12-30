@@ -1,8 +1,11 @@
 using Obsidian.API.AI;
 using Obsidian.API.Inventory;
+using Obsidian.API.Loot;
 using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
+using Obsidian.Registries;
 using Obsidian.WorldData;
+using Obsidian.WorldData.Portals;
 
 namespace Obsidian.Entities;
 
@@ -21,6 +24,13 @@ internal enum SnifferState
 [MinecraftEntity("minecraft:sniffer")]
 public sealed partial class Sniffer : FarmAnimal
 {
+    private const string DiggingTable = "minecraft:gameplay/sniffer_digging";
+    private const byte DigEntityEvent = 63;
+    private const int DropSeedDelay = 120;
+
+    // Vanilla keeps this many of the places it explored before, and adds the new one ahead of them.
+    private const int KeptExploredPositions = 20;
+
     public Sniffer()
     {
         Type = EntityType.Sniffer;
@@ -39,12 +49,45 @@ public sealed partial class Sniffer : FarmAnimal
     internal override int MaxHeadYawOffset => 50;
 
     // Vanilla's sniffer type sets its eye height, 0.6 of its height, and scales it with its size.
-    internal override float EyeHeight => 1.05f * DimensionScale * AttributeScale;
+    internal override float EyeHeight =>
+        (State == SnifferState.Digging ? 0.81f : 1.05f) * DimensionScale * AttributeScale;
+
+    // Vanilla's Sniffer.getDefaultDimensions: a digging sniffer is 0.4 lower.
+    public override EntityDimension Dimension
+    {
+        get => ScaleDimensions(1.9f, State == SnifferState.Digging ? 1.75f - 0.4f : 1.75f);
+        protected set => base.Dimension = value;
+    }
 
     internal SnifferState State { get; private set; }
 
     /// <summary>The entity tick a dig drops its seed at. It keeps its last value when the dig ends.</summary>
     internal int DropSeedAt { get; private set; }
+
+    /// <summary>Whether nothing keeps it from sniffing, or from walking to what it sniffed out.</summary>
+    internal bool CanSniff =>
+        !IsTempted
+        && !AnimalBehaviors.IsPanicking(this)
+        && !InWater
+        && LoveTicks <= 0
+        && MovementFlags.HasFlag(MovementFlags.OnGround)
+        && Vehicle is null
+        && LeashHolder is null;
+
+    private bool IsTempted => MemoryStore.Has(VanillaMemories.TemptingPlayer);
+
+    // Vanilla's Sniffer.getHeadBlock: 2.25 blocks along where it looks, pitch included, but at the height of its feet.
+    private Vector HeadCell
+    {
+        get
+        {
+            var look = GetLookDirection();
+            return new Vector(
+                (int)Math.Floor(Position.X + look.X * 2.25),
+                (int)Math.Floor(Position.Y + 0.2f),
+                (int)Math.Floor(Position.Z + look.Z * 2.25));
+        }
+    }
 
     protected override int StartingBabyAge => -48000;
 
@@ -95,8 +138,8 @@ public sealed partial class Sniffer : FarmAnimal
     }
 
     /// <summary>
-    /// Changes what the sniffer is doing, with the sound that starts it. Digging's own entry (its drop tick, size and
-    /// entity event) isn't handled here yet.
+    /// Changes what the sniffer is doing, with the sound that starts it. A dig also sets the tick its seed drops at and
+    /// tells clients to start its animation.
     /// </summary>
     internal void TransitionTo(SnifferState state)
     {
@@ -120,7 +163,135 @@ public sealed partial class Sniffer : FarmAnimal
             return;
 
         State = state;
+        if (state == SnifferState.Digging)
+            DropSeedAt = (int)AiTick + DropSeedDelay;
+
         SynchronizeMetadata();
+        if (state == SnifferState.Digging)
+            SendEntityEvent(DigEntityEvent);
+    }
+
+    public override async ValueTask TickAsync()
+    {
+        if (State == SnifferState.Digging && UsesAi && Level is AbstractLevel level)
+            TickDig(level);
+
+        await base.TickAsync();
+    }
+
+    // Vanilla digs before the rest of its tick, whose number it already has: the event and the drop come from where the
+    // last tick left the sniffer. The soil's particles and hit sounds are drawn by clients.
+    private void TickDig(AbstractLevel level)
+    {
+        var tick = AiTick + 1;
+        if (tick % 10 == 0)
+            level.EmitGameEvent(MobGameEvent.EntityAction, HeadCell + new VectorD(0.5, 0.5, 0.5), this);
+
+        if (tick == DropSeedAt)
+            DropSeed(level);
+    }
+
+    // The item is in the world before the sound plays, and lies at the cell's corner, as in vanilla.
+    private void DropSeed(AbstractLevel level)
+    {
+        var cell = (VectorD)HeadCell;
+        foreach (var stack in RollDigging(level))
+            ItemEntity.PublishDrop(ItemEntity.CreateDropAt(level, cell, stack));
+
+        PlaySound("minecraft:entity.sniffer.drop_seed");
+    }
+
+    // From the table's own random sequence, as vanilla rolls it, so a dig draws nothing from the mob or the level.
+    private List<ItemStack> RollDigging(AbstractLevel level)
+    {
+        var resolve = PluginLootTables.CaptureResolver();
+        if (resolve(DiggingTable) is not LootTable table)
+            return [];
+
+        var random = table.CreateRandom(0, BlockLoot.SequencesFor(level));
+        lock (random)
+        {
+            var context = new LootContext
+            {
+                Random = random,
+                Origin = Position,
+                ThisEntity = this,
+                ResolveTable = resolve
+            };
+            return [.. table.GetRandomItems(context).Where(stack => stack is { Count: > 0 })];
+        }
+    }
+
+    /// <summary>
+    /// Looks for soil to dig, as vanilla's <c>Sniffer.calculateDigPosition</c> does: up to five searches, each wider,
+    /// take ten blocks from the mob's random, and only the best of each ten is checked for soil.
+    /// </summary>
+    internal Vector? FindSoil()
+    {
+        for (var search = 0; search < 5; search++)
+        {
+            if (RandomPosition.Find(this, 10 + 2 * search, 3, land: true) is not VectorD found)
+                continue;
+
+            var cell = (Vector)found.Floor();
+            var soil = cell + Vector.Down;
+            if (LevelPortals.InsideBorder(cell) && CanDigAt(soil))
+                return soil;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether it can dig the soil under its head. Like vanilla, that probes a path there, which can change where its
+    /// navigation is headed.
+    /// </summary>
+    internal bool CanDig() =>
+        !AnimalBehaviors.IsPanicking(this)
+        && !IsTempted
+        && !IsBaby
+        && !InWater
+        && MovementFlags.HasFlag(MovementFlags.OnGround)
+        && Vehicle is null
+        && CanDigAt(HeadCell + Vector.Down);
+
+    // Vanilla looks for the path last, only to soil it hasn't explored.
+    private bool CanDigAt(Vector soil) =>
+        Terrain.GetBlock(soil) is IBlock block
+        && TagsRegistry.Block.SnifferDiggableBlock.Entries.Contains(block.RegistryId)
+        && !ExploredPositions.Any(site => site.Pos == soil && site.Dimension == Level.DimensionName)
+        && NavigationBackend.ProbePath(soil, 1) is { ReachedTarget: true };
+
+    private IReadOnlyList<GlobalPos> ExploredPositions =>
+        MemoryStore.TryGet(VanillaMemories.SnifferExploredPositions, out var sites) ? sites : [];
+
+    /// <summary>Remembers the block it stands on as explored, ahead of the others, even if it's among them.</summary>
+    internal void RememberExplored()
+    {
+        var site = new GlobalPos
+        {
+            Dimension = Level.DimensionName,
+            Pos = SupportCell()
+        };
+        MemoryStore.Set(
+            VanillaMemories.SnifferExploredPositions,
+            [site, .. ExploredPositions.Take(KeptExploredPositions)]);
+    }
+
+    // Vanilla's getOnPos: the block holding it up, which a sniffer over an edge doesn't have under its middle.
+    private Vector SupportCell()
+    {
+        var y = (int)Math.Floor(Position.Y - 1e-5f);
+        return Level is IContactLevel level
+            ? EntityContactPass.MovementCellAt(level, this, Position, y)
+            : new Vector((int)Math.Floor(Position.X), y, (int)Math.Floor(Position.Z));
+    }
+
+    // Vanilla's Sniffer.die: a sniffer that dies stops what it was doing, so it doesn't drop a seed.
+    protected override ValueTask OnDeathAsync(IEntity source)
+    {
+        TransitionTo(SnifferState.Idling);
+        return base.OnDeathAsync(source);
     }
 
     public override void Write(INetStreamWriter writer)
