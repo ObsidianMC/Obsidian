@@ -333,7 +333,9 @@ public partial class PlayerBase
         // their own projectile is named as its cause.
         var cause = ReferenceEquals(directSource ?? source, this) ? (int?)null : source.EntityId;
         var direct = directSource is null || ReferenceEquals(directSource, this) ? (int?)null : directSource.EntityId;
-        var type = directSource is BreezeWindCharge ? "minecraft:wind_charge" : DamageTypeNames[kind];
+        var type = kind == CombatDamageKind.Projectile
+            ? "minecraft:" + Mob.ProjectileDamageType(source, directSource)
+            : DamageTypeNames[kind];
         PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, new DamageEventPacket(
             EntityId, type, cause, direct, sourcePosition));
     }

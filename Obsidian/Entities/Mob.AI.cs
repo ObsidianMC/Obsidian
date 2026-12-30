@@ -526,7 +526,7 @@ public partial class Mob : IMob
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         });
 
-    private static string ProjectileDamageType(IEntity? attacker, IEntity? direct) => direct?.Type switch
+    internal static string ProjectileDamageType(IEntity? attacker, IEntity? direct) => direct?.Type switch
     {
         EntityType.Trident => "trident",
         EntityType.Snowball or EntityType.Egg or EntityType.EnderPearl => "thrown",
