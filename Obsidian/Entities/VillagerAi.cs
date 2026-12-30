@@ -118,15 +118,13 @@ internal static class VillagerAi
             (0, NotBuilt("wake_up")),
             (0, NotBuilt("react_to_bell", (VanillaMemories.HeardBellTime, MemoryState.Present))),
             (0, SetRaidStatus()),
-            (0, NotBuilt("validate_nearby_poi:job_site", (VanillaMemories.JobSite, MemoryState.Present))),
-            (0, NotBuilt(
-                "validate_nearby_poi:potential_job_site",
-                (VanillaMemories.PotentialJobSite, MemoryState.Present))),
+            (0, Validate("job_site", VanillaMemories.JobSite, type => VillagerClaims.IsHeldJob(profession, type))),
+            (0, Validate(
+                "potential_job_site",
+                VanillaMemories.PotentialJobSite,
+                type => VillagerClaims.IsWantedJob(profession, type))),
             (1, new MoveToTargetBehavior()),
-            (2, NotBuilt(
-                "poi_competitor_scan",
-                (VanillaMemories.JobSite, MemoryState.Present),
-                (VanillaMemories.Mobs, MemoryState.Present))),
+            (2, CompeteForJobSite()),
             (3, NotBuilt(
                 "look_and_follow_trading_player_sink",
                 (VanillaMemories.WalkTarget, MemoryState.Registered),
@@ -138,21 +136,12 @@ internal static class VillagerAi
                 (VanillaMemories.NearestVisibleWantedItem, MemoryState.Present),
                 (VanillaMemories.ItemPickupCooldownTicks, MemoryState.Registered))),
             (6, AcquireJobSite(profession)),
-            (7, NotBuilt("go_to_potential_job_site", (VanillaMemories.PotentialJobSite, MemoryState.Present))),
-            (8, NotBuilt(
-                "yield_job_site",
-                (VanillaMemories.PotentialJobSite, MemoryState.Present),
-                (VanillaMemories.JobSite, MemoryState.Absent),
-                (VanillaMemories.Mobs, MemoryState.Present),
-                (VanillaMemories.WalkTarget, MemoryState.Registered),
-                (VanillaMemories.LookTarget, MemoryState.Registered))),
+            (7, new GoToPotentialJobSiteBehavior(WalkSpeed)),
+            (8, YieldJobSite(WalkSpeed)),
             (10, AcquireHome()),
             (10, AcquireMeetingPoint()),
-            (10, NotBuilt(
-                "assign_profession_from_job_site",
-                (VanillaMemories.PotentialJobSite, MemoryState.Present),
-                (VanillaMemories.JobSite, MemoryState.Registered))),
-            (10, NotBuilt("reset_profession", (VanillaMemories.JobSite, MemoryState.Absent))),
+            (10, TakeJobSite()),
+            (10, ResetProfession()),
         ],
         [],
         []);
@@ -214,7 +203,7 @@ internal static class VillagerAi
                     (VanillaMemories.WalkTarget, MemoryState.Absent)), isFarmer ? 4 : 7))),
             (10, ShowTrades()),
             (10, LookAtCustomer()),
-            (2, WalkToPoi("job_site", VanillaMemories.JobSite)),
+            (2, WalkTo("job_site", VanillaMemories.JobSite, WalkSpeed, 9, 100, 1200)),
             (3, GiveGiftToHero()),
             (99, FollowSchedule(schedule)),
         ],
@@ -248,8 +237,8 @@ internal static class VillagerAi
     private static ActivityGraph Resting(VillagerSchedule schedule) => new(
         Rest,
         [
-            (2, WalkToPoi("home", VanillaMemories.Home)),
-            (3, NotBuilt("validate_nearby_poi:home", (VanillaMemories.Home, MemoryState.Present))),
+            (2, WalkTo("home", VanillaMemories.Home, WalkSpeed, 1, 150, 1200)),
+            (3, Validate("home", VanillaMemories.Home, VillagerClaims.IsHome)),
             (3, NotBuilt(
                 "sleep_in_bed",
                 (VanillaMemories.Home, MemoryState.Present),
@@ -284,9 +273,9 @@ internal static class VillagerAi
                 (VanillaMemories.InteractionTarget, MemoryState.Absent))),
             (10, ShowTrades()),
             (10, LookAtCustomer()),
-            (2, WalkToPoi("meeting_point", VanillaMemories.MeetingPoint)),
+            (2, WalkTo("meeting_point", VanillaMemories.MeetingPoint, WalkSpeed, 6, 100, 200)),
             (3, GiveGiftToHero()),
-            (3, NotBuilt("validate_nearby_poi:meeting_point", (VanillaMemories.MeetingPoint, MemoryState.Present))),
+            (3, Validate("meeting_point", VanillaMemories.MeetingPoint, VillagerClaims.IsMeetingPoint)),
             (3, TradeWithVillager()),
             (5, FullLook()),
             (99, FollowSchedule(schedule)),
@@ -423,13 +412,6 @@ internal static class VillagerAi
         (VanillaMemories.LookTarget, MemoryState.Registered),
         (VanillaMemories.InteractionTarget, MemoryState.Registered),
         (VanillaMemories.NearestVisiblePlayer, MemoryState.Present));
-
-    // Vanilla's SetWalkTargetFromBlockMemory, which gives a place it can't reach up.
-    private static OneShotBehavior WalkToPoi(string name, MemoryKey<GlobalPos> place) => NotBuilt(
-        $"set_walk_target_from_block_memory:{name}",
-        (VanillaMemories.CantReachWalkTargetSince, MemoryState.Registered),
-        (VanillaMemories.WalkTarget, MemoryState.Absent),
-        (place, MemoryState.Present));
 
     private static OneShotBehavior LocateHidingPlace(string name) => NotBuilt(
         $"locate_hiding_place:{name}",

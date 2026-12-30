@@ -25,8 +25,6 @@ public sealed partial class Villager : AgeableMob
     public int VillagerProfession { get; set; }
     public int VillagerLevel { get; set; } = 1;
     public int VillagerXp { get; set; }
-    internal Vector? Home { get; private set; }
-    internal Vector? JobSite { get; private set; }
     private ImmutableArray<TradeEntry> offers = [];
     private int restocks;
     private long restockDay = -1;
@@ -139,23 +137,27 @@ public sealed partial class Villager : AgeableMob
         return new MerchantTradeUpdate(offers, VillagerLevel, VillagerXp);
     }
 
-    // Vanilla's Villager.thunderHit: unless the difficulty is peaceful, the villager lets go of its bed and job site
-    // and becomes a witch that never despawns; on peaceful it's struck like anything living.
+    // Vanilla's Villager.thunderHit: unless the difficulty is peaceful, the villager becomes a witch that never
+    // despawns and lets go of its claims; on peaceful it's struck like anything living.
     internal override async ValueTask ThunderHitAsync(LightningBolt bolt)
     {
-        if (Level.LevelData.Difficulty == Difficulty.Peaceful || Level is not AbstractLevel level)
+        if (Level.LevelData.Difficulty == Difficulty.Peaceful || Level is not AbstractLevel)
         {
             await base.ThunderHitAsync(bolt);
             return;
         }
 
-        if (Home is { } home)
-            level.ReleaseVillagePoi(home, Uuid);
-        if (JobSite is { } job)
-            level.ReleaseVillagePoi(job, Uuid);
-
+        // Found first, as the conversion leaves the villager without its memories.
+        var held = claims.Select(FindClaim).ToList();
         if (await ConvertToAsync(EntityType.Witch, keepHealth: false) is not Mob witch)
             return;
+
+        foreach (var claim in held)
+        {
+            if (claim is var (pois, position))
+                pois.Release(position);
+        }
+
         witch.PersistenceRequired = true;
     }
 
@@ -205,10 +207,6 @@ public sealed partial class Villager : AgeableMob
         writer.WriteInt("RestocksToday", restocks);
         writer.WriteLong("LastRestock", lastRestock);
         writer.WriteLong("ObsidianRestockDay", restockDay);
-        if (Home is { } home)
-            writer.WriteArray("ObsidianHome", [home.X, home.Y, home.Z]);
-        if (JobSite is { } job)
-            writer.WriteArray("ObsidianJobSite", [job.X, job.Y, job.Z]);
         MerchantOffers.Write(writer, offers);
     }
 
@@ -234,23 +232,8 @@ public sealed partial class Villager : AgeableMob
             lastRestock = last;
         if (tag.TryGetNumber<long>("ObsidianRestockDay", out var day))
             restockDay = day;
-        if (tag.TryGetTag<NbtArray<int>>("ObsidianHome", out var home) && home.Count == 3)
-        {
-            var values = home.GetArray();
-            Home = new Vector(values[0], values[1], values[2]);
-    }
-        if (tag.TryGetTag<NbtArray<int>>("ObsidianJobSite", out var job) && job.Count == 3)
-        {
-            var values = job.GetArray();
-            JobSite = new Vector(values[0], values[1], values[2]);
-        }
-        if (Level is AbstractLevel village)
-        {
-            if (Home is { } h)
-                village.TryClaimVillagePoi(h, Uuid);
-            if (JobSite is { } j)
-                village.TryClaimVillagePoi(j, Uuid);
-        }
+        LoadOldClaim(tag, "ObsidianHome", VanillaMemories.Home);
+        LoadOldClaim(tag, "ObsidianJobSite", VanillaMemories.JobSite);
 
         // The brain was built before the profession was read.
         RefreshBrain();
@@ -263,15 +246,10 @@ public sealed partial class Villager : AgeableMob
             tradingLevel = VillagerLevel;
     }
 
+    // Vanilla's LivingEntity.remove forgets everything. Only a death gives the claims back: a villager that's removed
+    // without one leaves them taken.
     public override async ValueTask RemoveAsync()
     {
-        if (Level is AbstractLevel village)
-        {
-            if (Home is { } h)
-                village.ReleaseVillagePoi(h, Uuid);
-            if (JobSite is { } j)
-                village.ReleaseVillagePoi(j, Uuid);
-        }
         foreach (var player in Level.GetPlayersInRange(Position, 16))
         {
             if (player.OpenedContainer is MerchantContainer merchant && ReferenceEquals(merchant.Merchant, this))
@@ -279,6 +257,10 @@ public sealed partial class Villager : AgeableMob
         }
 
         await base.RemoveAsync();
+        foreach (var key in MemoryStore.Keys.Where(key => key != VanillaMemories.AttackTarget))
+        {
+            MemoryStore.Erase(key);
+        }
     }
 }
 
