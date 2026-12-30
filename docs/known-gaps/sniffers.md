@@ -28,11 +28,10 @@ scenarios in `sniffer_ticks.json`. See the [brain plan](../mob-ai-brains-plan.md
 - **An orb in a block.** `Sniffer.DropBreedingExperience` tries to spawn the orb at the parent's position.
   Vanilla's `ExperienceOrb` constructor looks for room to move its box out of blocks before it is added. The
   breeding capture has room for the orb.
-- **Gift table overrides.** `Sniffer.RollDigging` gives the loot table the sniffer and its position. It leaves
-  `OriginBiome` and `TestLocation` unset, so supported biome and block predicates can fail in an override.
-  An override without a named sequence gets a newly seeded random source from `LootTable.CreateRandom`. Vanilla's
-  `LivingEntity.dropFromGiftLootTable` and `LootContext.Builder.create` evaluate location conditions in the level
-  and use the level's random source for an unnamed table. See also
+- **Gift table overrides.** `Sniffer.RollDigging` gives the loot table the sniffer, its position and the level's
+  biome and block checks there. An override without a named sequence gets a newly seeded random source from
+  `LootTable.CreateRandom`. Vanilla's `LootContext.Builder.create` uses the level's random source for an unnamed
+  table. See also
   [Loot random sequences](loot-random-sequences.md) for the lifetime of named streams.
 - **Death.** `Sniffer.OnDeathAsync` resets the state after `Mob.DieAsync` handles player kill credit and sculk
   catalysts. The base death hook is empty, so a data pack's override of the sniffer death table has no effect.
@@ -118,6 +117,12 @@ See [Mob step sounds](mob-step-sounds.md) for shared movement emission,
 - `Mob.RunTickAsync` notes whether the mob is in lava before its move and `Mob.BurnInLavaAsync` uses that after it.
   A plugin or another thread that teleports the mob out between the two makes the old place count as contact for a
   move that never touched it (`Entity.applyEffectsFromBlocks` works on the move's own segments in vanilla).
+- `Mob.BurnInLavaAsync` marks its hit as lava's with a flag on the mob while the hit is applied. A plugin that
+  ticks the mob itself while that hit waits on a hurt callback can have a second fire hit read the flag, or clear it
+  early (`Entity.lavaHurt` passes the damage source with each hit in vanilla).
+- `AbstractLevel` emits a held step for a mob whose contacts it skips after checking the mob is still in its grid.
+  A `DestroyEntityAsync` from another thread between the check and the event still lets the step out
+  (`Entity.move` checks removal before it emits in vanilla).
 - `Mob.WalkToLeashHolder` sets speed before requesting its path. During `Navigator.MoveTo`, a plugin's path-cost
   callback can start a different request between `PrepareMove` and applying the path. The close-lead call supplies
   no request version to prevent the earlier search from replacing that request (`PathfinderMob.closeRangeLeashBehaviour`

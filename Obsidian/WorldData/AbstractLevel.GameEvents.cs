@@ -60,14 +60,16 @@ public abstract partial class AbstractLevel
 
         var delta = entity.Position - oldPosition;
         var distance = Math.Sqrt(delta.X * delta.X + delta.Z * delta.Z);
-        if (distance <= 0.00001 || distance > 8 || entity is Warden or Allay)
+        if (distance > 8 || entity is Warden or Allay)
             return default;
 
         // Vanilla's Entity.applyMovementEmissionAndPlaySound: 0.6 of each horizontal move adds up, in the air too. Once
         // the sum passes the next whole number, about every 1.67 blocks walked, an event goes out as soon as the entity
         // is on the ground or in water. Sculk hears every one, so the spacing has to be vanilla's. The sum here is of
         // each update's whole horizontal move, where vanilla adds every collided move and counts height while climbing.
-        entity.GameEventStepDistance += (float)(distance * 0.6f);
+        // An update that moved nothing sideways adds nothing, but can still be the landing a waiting event goes out on.
+        if (distance > 0.00001)
+            entity.GameEventStepDistance += (float)(distance * 0.6f);
 
         var water = GameEventBlock((Vector)entity.Position.Floor())?.RegistryId == BlockIds.Water;
         if (!grounded && !water)

@@ -1654,7 +1654,8 @@ public partial class Mob : IMob
             }
         }
 
-        if (movementAccepted && !IsRemoved)
+        // A mob whose move the level refused stays where it was, and burns there if that is in lava.
+        if (!IsRemoved)
             await BurnInLavaAsync(movedFromLava);
 
         // Vanilla refreshes frost after travel, so this tick's freeze penalty applies to the next control tick.

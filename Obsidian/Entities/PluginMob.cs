@@ -250,6 +250,7 @@ internal sealed class PluginMob(EntityDefinition definition) : PathfinderMob
             CombatDamageKind.Projectile => direct is Arrow ? "minecraft:arrow" : "minecraft:thrown",
             CombatDamageKind.Fall => "minecraft:fall",
             CombatDamageKind.Fire => "minecraft:on_fire",
+            CombatDamageKind.FireContact when this.InLava || this.lavaHit => "minecraft:lava",
             CombatDamageKind.FireContact => "minecraft:in_fire",
             CombatDamageKind.Explosion when attacker is IPlayer => "minecraft:player_explosion",
             CombatDamageKind.Explosion => "minecraft:explosion",

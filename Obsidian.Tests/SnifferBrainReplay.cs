@@ -277,8 +277,10 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
             if (vibration.Source is not Obsidian.Entities.Sniffer)
                 return;
 
+            // The capture reads the listener's block as whole numbers, which drops a fraction toward zero.
             var at = input.TryGetProperty("snifferEventPosition", out var named) ? named : input.GetProperty("position");
-            var listener = ReadVector(at).Floor();
+            var listener = new VectorD(Math.Truncate(at[0].GetDouble()), Math.Truncate(at[1].GetDouble()),
+                Math.Truncate(at[2].GetDouble()));
             var distance = vibration.Position.Floor() - listener;
             if (distance.MagnitudeSquared() > GameEventRange * GameEventRange)
                 return;

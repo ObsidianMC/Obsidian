@@ -218,16 +218,17 @@ public sealed partial class Sniffer : FarmAnimal
         if (Silent || Level is not AbstractLevel level)
             return;
 
+        var at = Position;
         var packet = new SoundPacket
         {
             SoundLocation = sound,
-            SoundPosition = new SoundPosition(Position.X, Position.Y, Position.Z),
+            SoundPosition = new SoundPosition(at.X, at.Y, at.Z),
             Category = MobSoundCategory,
             Volume = 1,
             Pitch = pitch,
             Seed = level.NextSoundSeed()
         };
-        PacketBroadcaster.QueuePacketToLevelInRange(level, Position, packet);
+        PacketBroadcaster.QueuePacketToLevelInRange(level, at, packet);
     }
 
     /// <summary>
@@ -346,13 +347,17 @@ public sealed partial class Sniffer : FarmAnimal
             return [];
 
         var random = table.CreateRandom(0, BlockLoot.SequencesFor(level));
+        var origin = Position;
+        var cell = (Vector)origin.Floor();
         lock (random)
         {
             var context = new LootContext
             {
                 Random = random,
-                Origin = Position,
+                Origin = origin,
                 ThisEntity = this,
+                OriginBiome = level.LootOriginBiome,
+                TestLocation = condition => BlockLoot.TestLocation(level, cell, condition),
                 ResolveTable = resolve
             };
 

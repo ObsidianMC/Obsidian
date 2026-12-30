@@ -203,8 +203,9 @@ public partial class Mob
             writer.WriteInt("ObsidianVariant", pig.Variant);
 
             // A plugin can set a variant the registry doesn't have; vanilla saves only a key that exists.
-            if ((uint)pig.SoundVariant < (uint)Pig.SoundVariantNames.Length)
-                writer.WriteString("sound_variant", $"minecraft:{Pig.SoundVariantNames[pig.SoundVariant]}");
+            var voice = pig.SoundVariant;
+            if ((uint)voice < (uint)Pig.SoundVariantNames.Length)
+                writer.WriteString("sound_variant", $"minecraft:{Pig.SoundVariantNames[voice]}");
         }
         if (this is Chicken chicken)
             WriteChickenSave(writer, chicken);

@@ -106,12 +106,12 @@ public partial class Mob
             QueueSound(sound, SoundVolume, pitch);
     }
 
+    // Whether BurnInLavaAsync's hit is being applied: lava's damage, though the move took the mob out of the lava.
+    private protected bool lavaHit;
+
     // Vanilla's lava burns what is inside it once the tick's move is made (LivingEntity.aiStep's
     // applyEffectsFromBlocks), so the mob's AI doesn't know of the hit until its next tick. A mob that was in lava
     // before the move burns too, though the move took it out. Lava it only passes through on the way doesn't count.
-    // Whether BurnInLavaAsync's hit is being applied: lava's damage, though the move took the mob out of the lava.
-    private bool lavaHit;
-
     private async ValueTask BurnInLavaAsync(bool movedFromLava)
     {
         if (IsFireImmune || (!movedFromLava && !InLava))
