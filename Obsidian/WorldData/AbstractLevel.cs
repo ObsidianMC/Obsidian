@@ -679,11 +679,11 @@ public abstract partial class AbstractLevel : ILevel
                 return null;
             }
 
-            var isNew = LoadedChunks.Add(packedXZ);
+            LoadedChunks.Add(packedXZ);
             this.Fluids.Track(chunk);
 
             // Vanilla reads a chunk's points of interest with the chunk too.
-            if (isNew)
+            if (!this.Pois.HasCompared(chunk))
                 await this.Pois.LoadAsync(chunkX, chunkZ);
 
             return chunk;
@@ -1879,11 +1879,11 @@ public abstract partial class AbstractLevel : ILevel
             return null;
 
         // Like GetChunkAsync finding a complete chunk.
-        var isNew = this.LoadedChunks.Add(NumericsHelper.IntsToLong(chunkX, chunkZ));
+        this.LoadedChunks.Add(NumericsHelper.IntsToLong(chunkX, chunkZ));
         this.Fluids.Track(chunk);
 
-        // Read ahead of their first use, which waits for it if it comes first. It logs its own failures.
-        if (isNew)
+        // Its points of interest are read ahead of their first use. A failure is logged there.
+        if (!this.Pois.HasCompared(chunk))
             _ = this.Pois.LoadAsync(chunkX, chunkZ).AsTask();
 
         return chunk;

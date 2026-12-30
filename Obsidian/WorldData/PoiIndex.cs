@@ -208,6 +208,11 @@ internal sealed partial class PoiIndex(int minY, int height, Func<int, int, IChu
         }
     }
 
+    /// <summary>
+    /// Whether a chunk's blocks were compared with its records, which were read by then. It takes no lock.
+    /// </summary>
+    public bool HasCompared(IChunk chunk) => this.comparedChunks.TryGetValue(chunk, out _);
+
     // Call under the lock after a section's records changed.
     private void OnChanged(Vector position, PoiSection section)
     {
@@ -229,7 +234,7 @@ internal sealed partial class PoiIndex(int minY, int height, Func<int, int, IChu
         var (chunkX, chunkZ) = (position.X >> 4, position.Z >> 4);
         var section = new PoiSection
         {
-            IsValid = getChunk(chunkX, chunkZ) is IChunk chunk && this.comparedChunks.TryGetValue(chunk, out _)
+            IsValid = getChunk(chunkX, chunkZ) is IChunk chunk && this.HasCompared(chunk)
         };
 
         this.columns[(chunkX, chunkZ)].Sections[(position.Y >> 4) - this.bottomSection] = section;
@@ -245,7 +250,7 @@ internal sealed partial class PoiIndex(int minY, int height, Func<int, int, IChu
             this.AddColumn(chunkX, chunkZ, column);
         }
 
-        if (getChunk(chunkX, chunkZ) is IChunk chunk && !this.comparedChunks.TryGetValue(chunk, out _))
+        if (getChunk(chunkX, chunkZ) is IChunk chunk && !this.HasCompared(chunk))
             this.Compare(column, chunk);
 
         return column;
