@@ -47,17 +47,18 @@ public sealed partial class Warden
         var isDirect = directSource is null || ReferenceEquals(directSource, attacker);
         var isClose = (living.Position - Position).MagnitudeSquared() < CloseAttackerRange * CloseAttackerRange;
         if (isDirect || isClose)
-            await StartAttackingAsync(living, TargetReason.HurtBy);
+            await StartAttackingAsync(living, TargetReason.HurtBy, level);
     }
 
     /// <summary>
     /// Vanilla's <c>Warden.setAttackTarget</c>: turns on <paramref name="target"/> without asking whether it still
     /// may, which its fight does. It roars at nobody then, and waits before its first sonic boom. A handler of the
-    /// target event can prevent all of it.
+    /// target event can prevent all of it, and so does the warden leaving <paramref name="level"/>, the level it
+    /// decided in (its current one if none is given).
     /// </summary>
-    internal async ValueTask StartAttackingAsync(ILiving target, TargetReason reason)
+    internal async ValueTask StartAttackingAsync(ILiving target, TargetReason reason, ILevel? level = null)
     {
-        if (!await TakeUncheckedTargetAsync(target, reason))
+        if (!await TakeUncheckedTargetAsync(target, reason, level ?? Level))
             return;
 
         MemoryStore.Erase(VanillaMemories.RoarTarget);

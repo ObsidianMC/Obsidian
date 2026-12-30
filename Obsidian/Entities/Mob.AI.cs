@@ -932,9 +932,10 @@ public partial class Mob : IMob
     /// Changes the target as <see cref="TryChangeTargetAsync"/> does, but to one the mob may no longer attack or that
     /// left its level, too: vanilla's warden remembers such a target until its fight looks at it.
     /// </summary>
+    /// <param name="level">The level the mob decided in. One that left it since doesn't take the target.</param>
     /// <returns>Whether the target was set: false if a handler cancelled the event or changed the target.</returns>
-    private protected ValueTask<bool> TakeUncheckedTargetAsync(ILiving target, TargetReason reason) =>
-        ChangeTargetAsync(target, reason, targetChanges, Level, isChecked: false);
+    private protected ValueTask<bool> TakeUncheckedTargetAsync(ILiving target, TargetReason reason, ILevel level) =>
+        ChangeTargetAsync(target, reason, targetChanges, level, isChecked: false);
 
     private bool IsResidentIn(ILevel level) => Alive && IsPresentIn(level);
 
