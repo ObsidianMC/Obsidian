@@ -16,6 +16,9 @@ scenarios in `sniffer_ticks.json`. See the [brain plan](../mob-ai-brains-plan.md
   finds support again and uses the feet's Y except on a wall or fence gate. Vanilla's `Sniffer.onDiggingComplete`
   uses `Entity.getOnPos`, which keeps the recorded support cell, including a fence or support found under an earlier
   footprint. A rise at an edge can save a different site.
+- **The block under its head.** `Sniffer.HeadCell` multiplies `Entity.GetLookDirection` by 2.25. Vanilla's
+  `Sniffer.getHeadBlock` uses `Entity.getForward`, which works the same direction out in floats in another order. A
+  head right on the line between two blocks can land in the other one.
 - **A dig requested twice.** `Sniffer.TransitionTo` returns when already digging. Vanilla's `Sniffer.transitionTo`
   runs `onDiggingStart` again, which sets the drop tick 120 ticks ahead and sends event 63 again. The captured dig
   starts enter from another state.
@@ -79,6 +82,13 @@ scenarios in `sniffer_ticks.json`. See the [brain plan](../mob-ai-brains-plan.md
   Vanilla's `Entity.doWaterSplashEffect` and `Entity.lavaHurt` send a positional sound.
   A client can hear the sound at the mob's tracked position, which
   can differ from where it hit the fluid. The splash helper is also used by frogs, axolotls and nautiluses.
+- **How loud a sniffer's splash is.** `Sniffer.AfterTravelAsync` gives `WaterMovementSounds.UpdateContact` the
+  motion left after the move's drag and gravity. Vanilla's `LivingEntity.checkFallDamage` reads the motion the move
+  was made with, so the volume, and with it the choice between the slow and the fast splash, can differ. The draws
+  are the same. `Frog.Travel` keeps the earlier motion for this; the shared travel doesn't hand it out. No capture
+  has a splash a player hears.
+- **A baby pig's voice.** `Pig.SoundName` gives a baby its variant's adult sounds. Vanilla's `PigSoundVariant` has
+  a second set for babies.
 
 See [Mob step sounds](mob-step-sounds.md) for shared movement emission,
 [Stepped and fallen-on contacts](stepped-and-fallen-on-contacts.md) for landing and lava contact, and
@@ -96,7 +106,7 @@ See [Mob step sounds](mob-step-sounds.md) for shared movement emission,
   and the sound call each read the parent's current level and position (`Sniffer.spawnChildFromBreeding` and
   `Animal.finalizeSpawnChildFromBreeding` in vanilla).
 - In `Sniffer.DropSeed` a move between reading `HeadCell` and `RollDigging` reading `Position` can put the gift
-  and loot origin at different places. A further move before `Mob.PlaySound` can put the sound somewhere else
+  and loot origin at different places. A further move before `Sniffer.PlayStillSound` can put the sound somewhere else
   (`Sniffer.dropSeed` and `LivingEntity.dropFromGiftLootTable` in vanilla).
 - In `Entity.StepOff` moving or transferring the vehicle after the detach releases its lock and before
   `Entity.EmitDismount` reads the level and position can move or suppress the event (`Entity.removeVehicle` in vanilla).
@@ -155,6 +165,15 @@ See [Mob step sounds](mob-step-sounds.md) for shared movement emission,
   The baby feeding sample ends during the growth particle timer. Group age rolls and egg block placement and
   hatching also lie outside the isolated mob ticks (`HurtBySensor.Scan`, `Sniffer.CanSniff` and `CanDig`,
   `AgeableMob.Grow` and `TickGrowthParticles`, vanilla's `AnimalPanic`, `Sniffer`, `AgeableMob` and `SnifferEggBlock`).
+- **Rules taken from source.** These came from reading vanilla, with no capture behind them: a sniffer's food is
+  the `minecraft:sniffer_food` tag (`Sniffer.CanEat`); its dig is probed before its love is checked
+  (`SnifferDiggingBehavior.CanContinue`); its box changes size as a dig starts and ends (`Sniffer.ChangeState`); its
+  soil search stays inside the level's border (`Sniffer.FindSoil`); a mob that leaves lava in its move still burns
+  and a silent one draws no burn pitch (`Mob.BurnInLavaAsync`); a llama follows a slack lead at twice the speed
+  (`Mob.LeashFollowSpeed`); a piglet takes no spawn draws and gets a parent's coat on vanilla's draw
+  (`Pig.CreateOffspring`); a pig's voice follows its saved sound variant (`Pig.SoundName`); passengers and flying
+  players add nothing to the step distance (`AbstractLevel.EmitMovementGameEventsAsync`); and a held step goes out
+  when the level skips a mob's contacts (`EntityContactPass.HeldMovementEvent`).
 - **Observation points.** Scenting starts on row 14 of the idle-look case with navigation active. Horizontal motion
   follows on row 15. The visible-mob row shows candidates (`SnifferBrainReplay.ObserveBrain` and vanilla's
   `NearestVisibleLivingEntities`). The filter and cache's later answers sit outside that field. The observer sees

@@ -113,7 +113,11 @@ What's still different:
   pass runs, it emits LAND and BOUNCE before the held STEP or SWIM. Vanilla's `Entity.move` finishes the fall hook,
   ground event, restitution, bounce and movement emission before `LivingEntity.aiStep` runs inside effects. A fall onto
   shallow lava can give lava the first damage attempt in Obsidian. In vanilla, fall damage gets the first attempt.
-- **Swept lava and mixed contacts.** `Mob.BurnInLavaAsync` checks lava separately from `EntityContactPass.TouchAsync`.
+  When the level skips a mob's contact pass, as for one that walked out of the ticking range, it emits the held STEP
+  or SWIM at once (`EntityContactPass.HeldMovementEvent`) and the landing waits for a later pass, so the step comes
+  first. A mob that changed level in its tick keeps its held event until its next pass.
+- **Swept lava and mixed contacts.** `Mob.BurnInLavaAsync` checks lava where the mob stood before its move and where
+  it stands after, separately from `EntityContactPass.TouchAsync`.
   Vanilla's `Entity.applyEffectsFromBlocks` checks the ordered movement segments against fluid shapes and runs
   `stepOn` before inside effects. It can find lava crossed partway through a move and order it with water, fire
   and powder snow along that path.

@@ -97,6 +97,9 @@ and for passengers in saves [Saved passenger trees and leads](saved-passenger-tr
   - **Disconnect from a shared vehicle.** `MainEventHandler.RemoveRiddenVehicleAsync` explicitly detaches a player
     riding alone. On a shared vehicle the event waits for invalid-passenger cleanup, which requires another vehicle
     tick. Vanilla detaches the player on disconnect (`ServerPlayer.disconnect` and `PlayerList.remove`).
+  - **Several riders thrown off at once.** `Entity.EjectPassengers` emits from the first seat to the last, whether
+    the vehicle sank or was removed. Vanilla's `Entity.ejectPassengers` goes from the last seat to the first, and only
+    `Entity.setRemoved` goes forward. A sculk sensor in reach of both events can pick the other rider's.
 
 **Where to start:** capture a skeleton on a spider that chases a player, with its seat, its path and the way off. It covers
 the steering and the seats, which players see most.
