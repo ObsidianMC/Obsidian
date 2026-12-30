@@ -92,6 +92,10 @@ internal sealed partial class PoiIndex
         var saved = await this.ReadColumnAsync(source, chunkX, chunkZ);
         lock (this.sync)
         {
+            // Closed meanwhile, which forgot every record: none comes back.
+            if (!ReferenceEquals(source, this.store))
+                return;
+
             if (version == this.evictions)
             {
                 if (!this.columns.ContainsKey((chunkX, chunkZ)))
