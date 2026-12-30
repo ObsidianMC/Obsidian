@@ -59,22 +59,20 @@ internal static class LongJumpFlight
     /// <summary>
     /// The velocity that throws the mob to <paramref name="destination"/> at an angle, or null when that takes more
     /// than <paramref name="speedLimit"/> or, with <paramref name="checkArc"/>, when a block is in the way.
-    /// <paramref name="atan2"/> takes the heading in place of .NET's arctangent, which can round otherwise than Java's.
     /// </summary>
     internal static VectorD? TryLaunchVector(
         PathfinderMob mob,
         VectorD destination,
         int degrees,
         float speedLimit,
-        bool checkArc = true,
-        Func<double, double, double>? atan2 = null)
+        bool checkArc = true)
     {
         var horizontal = new VectorD(destination.X - mob.Position.X, 0, destination.Z - mob.Position.Z);
-        var target = destination - horizontal.Normalize() * 0.5;
+        var target = destination - Direction(horizontal) * 0.5;
         var delta = target - mob.Position;
         var distanceSquared = delta.X * delta.X + delta.Z * delta.Z;
         var distance = Math.Sqrt(distanceSquared);
-        var heading = atan2 is null ? Math.Atan2(delta.Z, delta.X) : atan2(delta.Z, delta.X);
+        var heading = JavaMath.MathAtan2(delta.Z, delta.X);
         // The native solver converts integer angles using float radians before evaluating the parabola in double.
         var angle = degrees * MathF.PI / 180f;
         var cosine = Math.Cos(angle);
@@ -96,6 +94,13 @@ internal static class LongJumpFlight
             horizontalSpeed * Math.Sin(heading));
         return velocity * 0.95f;
     }
+
+    /// <summary>
+    /// The unit vector along <paramref name="vector"/>, or zero for one too short to have a direction, as vanilla's
+    /// <c>Vec3.normalize</c>: a jump straight up or down then has no heading instead of an undefined one.
+    /// </summary>
+    internal static VectorD Direction(VectorD vector) =>
+        vector.Magnitude < 1e-5f ? VectorD.Zero : vector.Normalize();
 
     private static bool ClearArc(
         PathfinderMob mob, double distance, double heading, double angle, double horizontalSpeed, double gravity)
