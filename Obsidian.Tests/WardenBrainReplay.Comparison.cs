@@ -140,11 +140,23 @@ public sealed partial class WardenBrainReplay
             var type = actor!["type"]!.GetValue<string>().Replace("minecraft:", string.Empty);
             var name = $"{type}#{actor["id"]}";
             order.Add(name);
-            named[name] = actor.DeepClone();
+            var compared = actor.DeepClone().AsObject();
+            if (type == "armor_stand")
+                DropStandClocks(compared);
+
+            named[name] = compared;
         }
 
         named["order"] = order;
         return named;
+    }
+
+    // What Obsidian's armour stand has no member for, and never changes in the capture (see Exclusions).
+    private static void DropStandClocks(JsonObject stand)
+    {
+        stand.Remove("draws");
+        stand.Remove("next");
+        stand.Remove("damageCooldown");
     }
 
     // Splits a recipient's stream by kind, so that each kind's first difference is known, and keeps the stream's

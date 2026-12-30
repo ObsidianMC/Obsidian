@@ -160,6 +160,8 @@ public sealed partial class WardenBrainReplay
         {
             var motion = ReadVector(action.GetProperty("motion"));
             var (random, uuid) = this.NextProjectileRandom();
+            var constructionDraws = Draws(random);
+            this.launching = random;
             var snowball = new MobProjectile(
                 this.ActorOf(action),
                 EntityType.Snowball,
@@ -170,6 +172,7 @@ public sealed partial class WardenBrainReplay
                 EntityId = this.NextEntityId(),
                 Uuid = uuid
             };
+            this.launching = null;
             this.actors.Add(new Actor(snowball, random));
             this.tickOrder.Add(snowball);
 
@@ -177,33 +180,23 @@ public sealed partial class WardenBrainReplay
             {
                 ["kind"] = "launch",
                 ["entity"] = snowball.EntityId,
-                ["constructionDraws"] = Draws(random)
+                ["constructionDraws"] = constructionDraws
             };
             this.AddForAll(launch);
             if (action.TryGetProperty("alreadyShot", out var shot) && shot.GetBoolean())
-                this.MarkShot(snowball);
+                MarkShot(snowball);
 
             Assert.True(this.world.TrySpawnEntity(snowball));
             launch["launchDraws"] = Draws(random);
         }
 
-        // Has the snowball emit its shot now, unheard, so that it won't in flight. The events already waiting go back.
-        private void MarkShot(MobProjectile snowball)
+        // Has the snowball count its shot as emitted, unheard. Without a level it has nobody to emit it to.
+        private static void MarkShot(MobProjectile snowball)
         {
-            var waiting = this.world.TakeGameEvents();
-            this.world.GameEventQueued = null;
+            var level = snowball.Level;
+            snowball.Level = null!;
             snowball.EmitShotOnce(snowball.Owner);
-            this.world.TakeGameEvents();
-            foreach (var vibration in waiting)
-            {
-                this.world.EmitGameEvent(
-                    vibration.Kind,
-                    vibration.Position,
-                    vibration.Source,
-                    vibration.Owner,
-                    vibration.AffectedBlock);
-            }
-            this.world.GameEventQueued = this.HearGameEvent;
+            snowball.Level = level;
         }
 
         private async Task<JsonObject> HurtAsync(JsonElement action)
