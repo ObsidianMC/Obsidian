@@ -193,8 +193,8 @@ public sealed partial class VillagerPoiReplay
             var saved = Assert.IsType<NbtCompound>(EntityNbt.Save(old));
             var savedState = SavedState(saved);
 
-            // Vanilla's constructor and its load each build a brain. The first of those takes its draws here.
-            this.Construct(old.EntityId, actor.Random, old.Position);
+            // Obsidian's constructor draws neither, and the load replaces both.
+            TakeUuidAndYawDraws(actor.Random);
             var fresh = Assert.IsType<Villager>(EntitySpawner.Create(EntityType.Villager, this.world));
             ((MobRandom)fresh.Random).UseSource(actor.Random);
             Assert.Same(fresh, EntityNbt.Restore(fresh, saved));
