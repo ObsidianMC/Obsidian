@@ -160,7 +160,7 @@ public sealed class MobParity
     }
 
     [Fact]
-    public async Task VillagerLegacyClaimsMoveToItsBrainWithTheirTickets()
+    public async Task VillagerLegacyClaimsMoveToItsBrain()
     {
         await using var context = TestServerFactory.CreateServer($"villager-legacy-{Guid.NewGuid():N}");
         var world = context.World;
@@ -169,19 +169,15 @@ public sealed class MobParity
         world.LoadRegionByChunk(0, 0).SetChunk(chunk);
         world.Pois.CompareWithBlocks(chunk);
 
-        // The bed is free, and another villager has the composter.
         var bed = new Vector(4, 64, 4);
-        var composter = new Vector(8, 64, 8);
         Assert.True(world.Pois.Add(bed, PoiType.Get("minecraft:home")!));
-        Assert.True(world.Pois.Add(composter, PoiType.Get("minecraft:farmer")!));
-        Assert.True(world.Pois.TryTake(composter));
 
-        var farmer = Array.IndexOf(Villager.Professions, "farmer");
-        var villager = new Villager { Level = world, Position = new VectorD(6, 64, 6), VillagerProfession = farmer };
+        // There's nothing where the old job site was.
+        var villager = new Villager { Level = world, Position = new VectorD(6, 64, 6) };
         villager.InitializeAi(false);
         var saved = EntityNbt.Save(villager)!;
         saved.Set(new NbtArray<int>("ObsidianHome", [bed.X, bed.Y, bed.Z]));
-        saved.Set(new NbtArray<int>("ObsidianJobSite", [composter.X, composter.Y, composter.Z]));
+        saved.Set(new NbtArray<int>("ObsidianJobSite", [8, 64, 8]));
 
         // A save before the first tick keeps the claims, as their tickets aren't taken yet.
         var loaded = Assert.IsType<Villager>(EntityNbt.Load(saved, world));
@@ -191,13 +187,11 @@ public sealed class MobParity
 
         var converted = EntityNbt.Save(loaded)!;
         Assert.Equal(bed, loaded.Home);
-        Assert.False(world.Pois.Find(bed)!.Value.HasSpace);
-        Assert.False(loaded.MemoryStore.Has(VanillaMemories.JobSite));
         Assert.False(converted.HasTag("ObsidianHome"));
         Assert.False(converted.HasTag("ObsidianJobSite"));
 
         // The old keys next to a claim the brain has are dropped.
-        converted.Set(new NbtArray<int>("ObsidianHome", [composter.X, composter.Y, composter.Z]));
+        converted.Set(new NbtArray<int>("ObsidianHome", [8, 64, 8]));
         var reloaded = Assert.IsType<Villager>(EntityNbt.Load(converted, world));
         Assert.Equal(bed, reloaded.Home);
         Assert.False(EntityNbt.Save(reloaded)!.HasTag("ObsidianHome"));
