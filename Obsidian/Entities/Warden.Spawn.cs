@@ -12,11 +12,14 @@ public sealed partial class Warden
     private const float Width = 0.9f;
     private const float StandingHeight = 2.9f;
 
-    // How long a summoned warden takes to come out of the ground, in ticks.
-    private const long EmergingTicks = 134;
+    // Where its rider sits while it stands, a little above it.
+    private const float SeatHeight = 3.15f;
 
-    // Loud enough to be heard past the usual 16 blocks.
-    private const float SummonedVolume = 5;
+    // How long a summoned warden takes to come out of the ground, in ticks.
+    internal const long EmergingTicks = 134;
+
+    // How loud it is on its way into or out of the ground, enough to be heard past the usual 16 blocks.
+    internal const float BurrowVolume = 5;
 
     /// <summary>The size of a warden above the ground, which a summoned one needs room for.</summary>
     internal static EntityDimension StandingSize => new()
@@ -33,6 +36,12 @@ public sealed partial class Warden
             : ScaleDimensions(Width, StandingHeight);
         protected set => base.Dimension = value;
     }
+
+    // On its way into or out of the ground its rider sits right on top of it.
+    private protected override VectorD PassengerAttachmentPoint(int index, Entity passenger, int passengerCount) =>
+        Pose is Pose.Digging or Pose.Emerging
+            ? base.PassengerAttachmentPoint(index, passenger, passengerCount)
+            : new VectorD(0, SeatHeight * AttributeScale, 0);
 
     private protected override bool KeepsExactFollowRange => true;
 
@@ -76,6 +85,9 @@ public sealed partial class Warden
         SynchronizeMetadata();
     }
 
+    // Vanilla's Entity.startRiding: it stands up to ride, even out of the ground.
+    private protected override void OnBoarded() => SetPose(Pose.Standing);
+
     private void TakePose(Pose pose)
     {
         Pose = pose;
@@ -102,7 +114,7 @@ public sealed partial class Warden
             SoundLocation = "minecraft:entity.warden.agitated",
             SoundPosition = new SoundPosition(Position.X, Position.Y, Position.Z),
             Category = MobSoundCategory,
-            Volume = SummonedVolume,
+            Volume = BurrowVolume,
             Pitch = 1,
             Seed = level.NextSoundSeed()
         };
