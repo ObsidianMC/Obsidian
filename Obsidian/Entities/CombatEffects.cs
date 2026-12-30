@@ -75,8 +75,9 @@ internal static class CombatEffects
         }
         if (entity.ActivePotionEffects.TryGetValue((int)PotionEffect.Resistance - 1, out var resistance))
         {
-            // Vanilla's getDamageAfterMagicAbsorb, whose order of operations decides how the damage rounds.
-            var keptParts = Math.Max(0, 25 - 5 * (resistance.EffectData.Amplifier + 1));
+            // Vanilla's getDamageAfterMagicAbsorb, whose order of operations decides how the damage rounds. A plugin's
+            // amplifier can be any int, so the parts are counted in longs.
+            var keptParts = Math.Max(0L, 25L - 5L * (resistance.EffectData.Amplifier + 1L));
             amount = amount * keptParts / 25f;
         }
 

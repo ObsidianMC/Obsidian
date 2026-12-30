@@ -4,10 +4,10 @@ namespace Obsidian.Entities.AI.Brain;
 
 /// <summary>
 /// Vanilla's <c>SonicBoom</c>: with its target near enough the warden charges, and tries once to fire a sonic boom at
-/// it. It runs for 60 ticks, which nothing cuts short, and the warden hits nobody meanwhile. The try comes 35 ticks
-/// after the start, the first tick without the 34-tick delay memory. It comes later if a sound cooldown is left over
-/// from before, and not at all if that outlasts the 60 ticks. A target it may no longer attack, or that got out of
-/// reach, by then is spared, and the warden recovers all the same.
+/// it. It runs for 60 ticks, which nothing cuts short, and the warden swings at nobody meanwhile. The try comes 35
+/// ticks after the start, the first tick without the 34-tick delay memory. It comes later if a sound cooldown is left
+/// over from before, and not at all if that outlasts the 60 ticks. A target it may no longer attack, or that got out
+/// of reach, by then is spared, and the warden recovers all the same.
 /// </summary>
 internal sealed class WardenSonicBoomBehavior() : TimedBehavior(
     "sonic_boom",
