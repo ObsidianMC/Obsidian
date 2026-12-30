@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Obsidian.Nbt;
+using System.IO;
 using System.Threading;
 
 namespace Obsidian.WorldData;
@@ -13,6 +14,12 @@ internal sealed partial class PoiIndex
 
     // The last save started. Each waits for the one before it, so a chunk's saves are written in order.
     private Task lastSave = Task.CompletedTask;
+
+    // The chunks that left the level and whose records are still here.
+    private readonly ConcurrentQueue<(int X, int Z)> unloadedChunks = [];
+
+    // Moved on whenever records are let go of: what was read from the disk before may be older than they were.
+    private long evictions;
 
     /// <summary>
     /// Has the index keep its records in the level's folder. Before, nothing is read or saved.
@@ -42,6 +49,7 @@ internal sealed partial class PoiIndex
             this.store = null;
             this.columns.Clear();
             this.distances = new PoiVillageDistances();
+            this.evictions++;
         }
 
         // Its failure is its caller's.
@@ -51,9 +59,71 @@ internal sealed partial class PoiIndex
     }
 
     /// <summary>
+    /// Reads a chunk's saved records if they aren't here yet, and compares them with its blocks if it's loaded (see
+    /// <see cref="CompareWithBlocks"/>). For a chunk coming into the level, so that nothing that uses its records later
+    /// has to wait for the disk.
+    /// </summary>
+    /// <remarks>Records that can't be read are logged and count as missing, like vanilla's.</remarks>
+    public async ValueTask LoadAsync(int chunkX, int chunkZ)
+    {
+        PoiStore? source;
+        long version;
+        lock (this.sync)
+        {
+            source = this.store;
+            version = this.evictions;
+            if (source is null || this.columns.ContainsKey((chunkX, chunkZ)))
+            {
+                this.UseColumn(chunkX, chunkZ);
+                return;
+            }
+        }
+
+        var saved = await this.ReadColumnAsync(source, chunkX, chunkZ);
+        lock (this.sync)
+        {
+            // Otherwise it's read again when it's first used.
+            if (version != this.evictions)
+                return;
+
+            if (!this.columns.ContainsKey((chunkX, chunkZ)))
+                this.AddColumn(chunkX, chunkZ, saved);
+
+            this.UseColumn(chunkX, chunkZ);
+        }
+    }
+
+    /// <summary>
+    /// Notes that a chunk left the level. The next save lets go of its records once they're on the disk, unless the
+    /// chunk is back by then. Its sections still count for the village distances of those around them: vanilla keeps
+    /// the records of unloaded chunks in memory.
+    /// </summary>
+    public void Unload(int chunkX, int chunkZ) => this.unloadedChunks.Enqueue((chunkX, chunkZ));
+
+    /// <summary>
+    /// Saves what changed and drops a chunk's records from memory, whether or not the chunk is loaded, and takes its
+    /// sections out of the village distances. They're read again when they're next used.
+    /// </summary>
+    public async Task EvictAsync(int chunkX, int chunkZ)
+    {
+        await this.SaveAsync();
+        lock (this.sync)
+        {
+            if (!this.columns.Remove((chunkX, chunkZ)))
+                return;
+
+            this.evictions++;
+            for (var index = 0; index < this.sectionCount; index++)
+            {
+                this.distances.SetCenter(new Vector(chunkX, this.bottomSection + index, chunkZ), isCenter: false);
+            }
+        }
+    }
+
+    /// <summary>
     /// Takes the chunks whose records changed since they were last taken, and writes them. They're taken by the time
     /// this returns, so changes made while they're written belong to the next save. Chunks that aren't written count as
-    /// changed again.
+    /// changed again. Records of chunks that left the level go once they're saved (see <see cref="Unload"/>).
     /// </summary>
     /// <returns>The writing, which ends once they're on the disk, and fails if some aren't.</returns>
     public Task SaveAsync()
@@ -74,7 +144,7 @@ internal sealed partial class PoiIndex
                 column.Writes++;
             }
 
-            if (taken.Count != 0)
+            if (taken.Count != 0 || !this.unloadedChunks.IsEmpty)
                 this.lastSave = this.WriteAsync(saving, taken, this.lastSave);
 
             return this.lastSave;
@@ -99,7 +169,95 @@ internal sealed partial class PoiIndex
             }
         }
 
+        if (this.DropUnloaded() is { } chunksLeft)
+            await saving.CloseUnusedAsync(chunksLeft);
+
         if (failures.Count != 0)
             throw new AggregateException("Could not save every point of interest.", failures.Values);
+    }
+
+    // Lets go of the saved records of chunks that left the level. Those with changes left wait for the next save.
+    // Returns the chunks still held, or null if none was let go of.
+    private (int X, int Z)[]? DropUnloaded()
+    {
+        lock (this.sync)
+        {
+            var dropped = false;
+            for (var count = this.unloadedChunks.Count; count > 0; count--)
+            {
+                if (!this.unloadedChunks.TryDequeue(out var position))
+                    break;
+
+                if (getChunk(position.X, position.Z) is not null
+                    || !this.columns.TryGetValue(position, out var column))
+                {
+                    continue;
+                }
+
+                if (column.IsUnsaved || column.Writes != 0)
+                {
+                    this.unloadedChunks.Enqueue(position);
+                    continue;
+                }
+
+                this.columns.Remove(position);
+                this.evictions++;
+                dropped = true;
+            }
+
+            return dropped ? [.. this.columns.Keys] : null;
+        }
+    }
+
+    // The saved records of a chunk that none are held of. Vanilla reads a chunk nobody prepared when it's first used
+    // too, and the level's tick waits for the chunks it reads the same way. A chunk that loads is read by then (see
+    // LoadAsync), and one whose region has no file isn't waited for. Call under the lock.
+    private PoiColumn ReadColumn(int chunkX, int chunkZ)
+    {
+        if (this.store is not PoiStore source || !File.Exists(source.PathOf(chunkX, chunkZ)))
+            return this.NewColumn();
+
+        return Task.Run(() => this.ReadColumnAsync(source, chunkX, chunkZ)).GetAwaiter().GetResult();
+    }
+
+    private async Task<PoiColumn> ReadColumnAsync(PoiStore source, int chunkX, int chunkZ)
+    {
+        try
+        {
+            return await source.ReadAsync(chunkX, chunkZ) is NbtCompound saved
+                ? PoiColumn.Read(saved, this.bottomSection, this.sectionCount)
+                : this.NewColumn();
+        }
+        catch (Exception exception)
+        {
+            if (this.logger is ILogger log)
+                Log.Unreadable(log, exception, chunkX, chunkZ);
+
+            return this.NewColumn();
+        }
+    }
+
+    private PoiColumn NewColumn() => new(this.bottomSection, this.sectionCount);
+
+    // Call under the lock.
+    private void AddColumn(int chunkX, int chunkZ, PoiColumn column)
+    {
+        this.columns.Add((chunkX, chunkZ), column);
+        for (var index = 0; index < this.sectionCount; index++)
+        {
+            if (column.Sections[index] is PoiSection section)
+            {
+                var position = new Vector(chunkX, this.bottomSection + index, chunkZ);
+                this.distances.SetCenter(position, section.IsVillageCenter);
+            }
+        }
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(
+            Level = LogLevel.Error,
+            Message = "Could not read the points of interest of chunk ({ChunkX}, {ChunkZ})")]
+        public static partial void Unreadable(ILogger logger, Exception exception, int chunkX, int chunkZ);
     }
 }

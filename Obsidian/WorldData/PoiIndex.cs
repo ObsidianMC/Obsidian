@@ -11,8 +11,12 @@ namespace Obsidian.WorldData;
 /// <remarks>
 /// <para>
 /// Block changes keep it in step (<see cref="ChangeBlock"/>). Blocks that got into the level another way, with
-/// their chunk, are compared with the records once, when the index first uses the chunk (see
+/// their chunk, are compared with the records once, as the chunk loads or when the index first uses it (see
 /// <see cref="CompareWithBlocks"/>).
+/// </para>
+/// <para>
+/// The level loads a chunk's saved records with the chunk (<see cref="LoadAsync"/>), saves the changed ones with its
+/// own saves (<see cref="SaveAsync"/>), and says which chunks unloaded (<see cref="Unload"/>).
 /// </para>
 /// <para>
 /// Every member can be called from any thread. Nothing that's passed in runs while the index holds its lock. Queries
@@ -237,8 +241,8 @@ internal sealed partial class PoiIndex(int minY, int height, Func<int, int, IChu
     {
         if (!this.columns.TryGetValue((chunkX, chunkZ), out var column))
         {
-            column = new PoiColumn(this.bottomSection, this.sectionCount);
-            this.columns.Add((chunkX, chunkZ), column);
+            column = this.ReadColumn(chunkX, chunkZ);
+            this.AddColumn(chunkX, chunkZ, column);
         }
 
         if (getChunk(chunkX, chunkZ) is IChunk chunk && !this.comparedChunks.TryGetValue(chunk, out _))

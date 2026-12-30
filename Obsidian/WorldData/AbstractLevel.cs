@@ -647,6 +647,7 @@ public abstract partial class AbstractLevel : ILevel
             return;
 
         Interlocked.Increment(ref this.chunkUnloadEpoch);
+        this.Pois.Unload(chunk.X, chunk.Z);
         (this.Generator as IStructureStartStorage)?.UntrackStructureChunk(chunk);
     }
 
@@ -678,8 +679,13 @@ public abstract partial class AbstractLevel : ILevel
                 return null;
             }
 
-            LoadedChunks.Add(packedXZ);
+            var isNew = LoadedChunks.Add(packedXZ);
             this.Fluids.Track(chunk);
+
+            // Vanilla reads a chunk's points of interest with the chunk too.
+            if (isNew)
+                await this.Pois.LoadAsync(chunkX, chunkZ);
+
             return chunk;
         }
 
