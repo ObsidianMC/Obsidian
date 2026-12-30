@@ -87,7 +87,7 @@ public sealed partial class IronGolem : PathfinderMob
     private protected override void OnHurtFinished(Obsidian.API.Entities.DamageSource source)
     {
         if (CrackLevel != crackLevelBeforeHit)
-            PlaySound("minecraft:entity.iron_golem.damage");
+            PlaySoundInPlace("minecraft:entity.iron_golem.damage");
     }
 
     protected internal override async ValueTask PerformMeleeAttackAsync(IEntity target)

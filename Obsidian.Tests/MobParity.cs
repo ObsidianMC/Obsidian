@@ -131,7 +131,7 @@ public sealed class MobParity
     }
 
     [Fact]
-    public async Task WardenLegacySaveRestoresUsablePoseAndDefaultCooldowns()
+    public async Task WardenLegacySaveRestoresStandingPoseAndConvertsItsTimers()
     {
         await using var context = TestServerFactory.CreateServer($"warden-legacy-{Guid.NewGuid():N}");
         var warden = new Warden { Level = context.World };

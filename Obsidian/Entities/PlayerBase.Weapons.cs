@@ -22,8 +22,12 @@ public partial class PlayerBase
     // How long an axe's blow puts shields down for, and a warden's.
     private const int ShieldDisableTicks = 100;
 
-    /// <summary>Whether a shield is raised and past its delay, so that it blocks what comes from the front.</summary>
-    internal bool IsShieldRaised => usingWeapon?.Is(ItemsRegistry.Shield) == true && weaponTicks >= ShieldDelayTicks;
+    /// <summary>
+    /// Whether a shield is raised and past its delay, so that it blocks what comes from the front. One that broke while
+    /// raised is empty and blocks nothing.
+    /// </summary>
+    internal bool IsShieldRaised =>
+        usingWeapon is { Count: > 0 } weapon && weapon.Is(ItemsRegistry.Shield) && weaponTicks >= ShieldDelayTicks;
 
     /// <summary>How much of a disabled shield's cooldown is left, from 1 down to 0.</summary>
     internal float ShieldCooldownFraction => (float)shieldCooldown / ShieldDisableTicks;
@@ -226,8 +230,8 @@ public partial class PlayerBase
         if (usingWeapon == null)
             return;
 
-        // Vanilla's stopUsingItem: the end of a use is heard, for items whose use_effects allow it. Only the brush
-        // emits it here so far (see known-gaps/brushing-and-armor-stands.md); a broken one is empty and has none.
+        // Vanilla's stopUsingItem: the end of a use is heard, for items whose use_effects allow it. The brush and the
+        // shield emit it here (see known-gaps/brushing-and-armor-stands.md); a broken one is empty and has none.
         if (usingWeapon.Is(ItemsRegistry.Brush) && usingWeapon.Count > 0 && Level is WorldData.AbstractLevel level)
             level.EmitGameEvent(WorldData.MobGameEvent.ItemInteractFinish, Position, this);
 
@@ -802,34 +806,34 @@ public partial class PlayerBase
         }
     }
 
-    // Blocks the damage with a raised shield facing incomingFrom, where it comes from.
-    private async ValueTask<bool> TryBlockDamageAsync(
+    // Blocks the damage with a raised shield facing incomingFrom, where it comes from. Returns the shield that blocked
+    // it, which is empty if the hit broke it, or null if nothing did.
+    private async ValueTask<ItemStack?> TryBlockDamageAsync(
         IEntity source,
         float amount,
         CombatDamageKind kind,
         ItemStack? weapon,
         VectorD incomingFrom)
     {
-        if (!IsShieldRaised
+        if (usingWeapon is not ItemStack shield
+            || !IsShieldRaised
             || shieldCooldown > 0
             || kind is not (CombatDamageKind.Melee
                 or CombatDamageKind.Projectile
                 or CombatDamageKind.Explosion
                 or CombatDamageKind.Thorns))
         {
-            return false;
+            return null;
         }
 
         if (kind == CombatDamageKind.Projectile
             && CombatItems.EnchantmentLevel(weapon, EnchantmentsRegistry.Piercing) > 0)
         {
-            return false;
+            return null;
         }
 
-        var incoming = incomingFrom - Position;
-        var look = GetLookDirection();
-        if (incoming.X * look.X + incoming.Z * look.Z <= 0)
-            return false;
+        if (!ShieldCovers(incomingFrom))
+            return null;
 
         if (amount >= 3)
             await DamageInventoryItemAsync(weaponSlot, 1 + (int)Math.Floor(amount));
@@ -837,10 +841,31 @@ public partial class PlayerBase
         var axeBlow = source is Living
             && weapon?.Holder.UnlocalizedName.EndsWith("_axe", StringComparison.Ordinal) == true;
         var disabledTicks = axeBlow ? ShieldDisableTicks : (source as Mob)?.ShieldDisableTicks ?? 0;
-        if (kind == CombatDamageKind.Melee && disabledTicks > 0)
+
+        // The shield wore first, and one that broke isn't put down for a while: another can be raised at once.
+        if (kind == CombatDamageKind.Melee && disabledTicks > 0 && IsShieldRaised)
             await DisableShieldAsync(disabledTicks);
 
-        return true;
+        return shield;
+    }
+
+    // Whether a raised shield covers what comes from position: up to 90 degrees to either side of where the player
+    // faces, that angle included, however far up or down they look. The mix of float and double is vanilla's
+    // (LivingEntity.applyItemBlocking), as its rounding decides a hit from exactly the side.
+    private bool ShieldCovers(VectorD position)
+    {
+        const float widestAngle = (float)(Math.PI / 180) * 90;
+
+        var toward = position - Position;
+        var distance = Math.Sqrt(toward.X * toward.X + toward.Z * toward.Z);
+        if (distance < 1e-5f)
+            return true;
+
+        var facing = ViewVector(0, Yaw);
+        var angle = Math.Acos(toward.X / distance * facing.X + toward.Z / distance * facing.Z);
+
+        // Straight ahead can round to a cosine past 1, whose angle isn't a number. That's covered too.
+        return !(angle > widestAngle);
     }
 
     // Vanilla's BlocksAttacks.disable: the shield goes down and cools down, which its holder's client is told, and is
