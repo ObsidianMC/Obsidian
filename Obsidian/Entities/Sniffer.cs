@@ -2,6 +2,7 @@ using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
+using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
@@ -80,18 +81,84 @@ public sealed partial class Sniffer : FarmAnimal
         ApplyMobSpawnDraws(draws);
     }
 
-    protected override IEntity CreateOffspring(Animal mate)
+    // Vanilla's Sniffer.canMate: neither of the pair may be busy with a scent or a dig.
+    internal override bool CanMateWith(Animal mate) =>
+        mate is Sniffer partner && IsFreeToMate(State) && IsFreeToMate(partner.State) && base.CanMateWith(mate);
+
+    private static bool IsFreeToMate(SnifferState state) =>
+        state is SnifferState.Idling or SnifferState.Scenting or SnifferState.FeelingHappy;
+
+    // Vanilla's Animal.mobInteract makes the eating sound, and Sniffer.mobInteract makes it again.
+    internal override async ValueTask<bool> FeedInReachAsync(IPlayer player, InteractionHand hand)
     {
-        var egg = new ItemEntity
+        var fed = await base.FeedInReachAsync(player, hand);
+        if (fed)
+            PlayEatingSound();
+
+        return fed;
+    }
+
+    // Vanilla draws the pitch from the level's random, then the sound's seed.
+    private protected override void PlayEatingSound()
+    {
+        if (Level is not AbstractLevel level)
+            return;
+
+        var random = level.GrowthRandom;
+        float roll;
+        lock (random)
         {
-            Level = Level,
+            roll = random.NextFloat();
+        }
+
+        var packet = new SoundEntityPacket
+        {
+            EntityId = EntityId,
+            SoundLocation = "minecraft:entity.sniffer.eat",
+            Category = SoundCategory.Neutral,
+            Volume = 1,
+            Pitch = roll * (1.2f - 0.8f) + 0.8f,
+            Seed = level.NextSoundSeed()
+        };
+        level.PacketBroadcaster.QueuePacketToLevelInRange(level, Position, packet);
+    }
+
+    // Vanilla's Sniffer.spawnChildFromBreeding: an egg to pick up instead of a baby. It's made before the experience
+    // and joins the level after it and the plop, which decides the entity ids and the draws' order.
+    internal override void SpawnChildFromBreeding(Animal mate)
+    {
+        if (Level is not AbstractLevel level)
+            return;
+
+        var egg = ItemEntity.CreateDropAt(level, Position, ItemsRegistry.GetSingleItem(ItemsRegistry.SnifferEgg));
+        FinishBreeding(mate);
+
+        var pitch = (Random.NextSingle() - Random.NextSingle()) * 0.2f + 0.5f;
+        PlaySound("minecraft:block.sniffer_egg.plop", 1, pitch);
+        ItemEntity.PublishDrop(egg);
+    }
+
+    // Vanilla drops breeding experience as one orb of the whole value, pushed as its own random draws.
+    private protected override void DropBreedingExperience(int value)
+    {
+        if (Level is not AbstractLevel level)
+            return;
+
+        var orb = new ExperienceOrb
+        {
+            Level = level,
             EntityId = Server.GetNextEntityId(),
             Position = Position,
-            Item = ItemsRegistry.GetSingleItem(ItemsRegistry.SnifferEgg),
-            CanPickup = false
+            Value = value
         };
-        Level.SpawnEntity(egg);
-        return egg;
+
+        var random = level.CreateEntityRandom(orb);
+        orb.Yaw = random.NextFloat() * 360;
+        var x = (random.NextDouble() * 0.2 - 0.1) * 2;
+        var y = random.NextDouble() * 0.2 * 2;
+        var z = (random.NextDouble() * 0.2 - 0.1) * 2;
+        orb.Motion = new VectorD(x, y, z);
+        level.TrySpawnEntity(orb, hostOwned: true);
     }
 
     /// <summary>

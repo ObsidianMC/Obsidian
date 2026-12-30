@@ -771,12 +771,14 @@ internal sealed class RandomLookAroundBehavior(int minInterval, int maxInterval,
 /// and the two lock gazes and walk to each other, each stopping within <paramref name="closeEnoughDistance"/> blocks of
 /// the other (vanilla's default of 2 unless a species names another), at <paramref name="speed"/>. Between 60 and 109 ticks later, a time drawn from
 /// the mob's random, the pair breeds once within 3 blocks; it stops if either panics, this animal falls out of love,
-/// the partner can't mate or goes out of sight, or that time passes.
+/// the partner can't mate or goes out of sight, or that time passes. <paramref name="started"/>, if any, runs first
+/// when it starts.
 /// </summary>
 internal sealed class AnimalMakeLoveBehavior(
     EntityType partnerType,
     int closeEnoughDistance = 2,
-    float speed = 1.0f) : TimedBehavior(
+    float speed = 1.0f,
+    Action<Mob>? started = null) : TimedBehavior(
     "animal_make_love",
     [
         (VanillaMemories.VisibleMobs, MemoryState.Present),
@@ -798,6 +800,7 @@ internal sealed class AnimalMakeLoveBehavior(
 
     protected override void Start(in BrainContext context)
     {
+        started?.Invoke(context.Mob);
         var animal = (Animal)context.Mob;
         var partner = this.FindPartner(context, animal)!;
         animal.MemoryStore.Set(VanillaMemories.BreedTarget, partner);

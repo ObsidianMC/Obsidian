@@ -27,7 +27,7 @@ internal static class SnifferAi
 
     public static void UpdateActivity(MobBrain brain) => brain.SetFirstValidActivity(Activities);
 
-    /// <summary>Drops the sniffer's sniffing and digging work, as panic and temptation do when they start.</summary>
+    /// <summary>Drops the sniffer's sniffing and digging work, as panic, temptation and mating do when they start.</summary>
     public static void ResetSniffing(Mob mob)
     {
         mob.MemoryStore.Erase(VanillaMemories.SnifferDigging);
@@ -64,10 +64,10 @@ internal static class SnifferAi
                 (new DoNothingBehavior(5, 20), 2),
             ]);
 
-        // Mating belongs at priority 0 here.
         return new ActivityGraph(
             BrainActivity.Idle,
             [
+                (0, new AnimalMakeLoveBehavior(EntityType.Sniffer, started: ResetSniffing)),
                 (1, new FollowTemptationBehavior(
                     1.25f,
                     mob => mob is Sniffer { IsBaby: true } ? 2.5 : 3.5,
