@@ -1,7 +1,6 @@
 using Obsidian.API.AI;
 using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
-using Obsidian.Net.Packets.Play.Clientbound;
 
 namespace Obsidian.Entities;
 
@@ -30,10 +29,6 @@ public sealed partial class Warden : PathfinderMob
     // A player whose darkness lasts at least this long isn't given it anew.
     private const int LastingDarknessTicks = 200;
 
-    // How long a sonic boom takes, its charge included, in ticks.
-    private const int SonicBoomTicks = 60;
-
-    private int sonicTicks;
     private int clientAnger;
 
     public Warden()
@@ -58,7 +53,6 @@ public sealed partial class Warden : PathfinderMob
     protected override string? SoundName => "warden";
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
     protected override int GetExperienceReward() => 5;
-    internal override float MovementSpeed => sonicTicks > 0 ? 0 : base.MovementSpeed;
 
     protected override void ConfigureAi(IAiBuilder ai)
     {
@@ -82,35 +76,6 @@ public sealed partial class Warden : PathfinderMob
 
     protected override bool CanTakeDamage(IEntity? source) => Pose is not (Pose.Digging or Pose.Emerging);
 
-    // The sonic boom the brain has no behaviour for yet. It charges at a target the brain's fight kept.
-    protected override async ValueTask TickMobAsync()
-    {
-        if (!AiEnabled || AttackTarget is not IEntity target || !CanTarget(target))
-        {
-            sonicTicks = 0;
-            return;
-        }
-
-        if (sonicTicks > 0)
-        {
-            LookControl.LookAt(GetAimPoint(target), 30, 30);
-            await TickSonicBoomAsync(target);
-            return;
-        }
-
-        if (!MemoryStore.Has(VanillaMemories.SonicBoomCooldown) && InSonicRange(target))
-            ChargeSonicBoom();
-    }
-
-    // It hits nobody while it charges.
-    private void ChargeSonicBoom()
-    {
-        sonicTicks = SonicBoomTicks;
-        MemoryStore.Set(VanillaMemories.AttackCoolingDown, true, SonicBoomTicks);
-        SendEntityEvent(62);
-        PlayMobSound("sonic_charge");
-    }
-
     /// <summary>
     /// Vanilla's <c>Warden.applyDarknessAround</c>: darkens the sight of the survival and adventure players near, but
     /// for teammates and those it stays dark for anyway.
@@ -131,89 +96,6 @@ public sealed partial class Warden : PathfinderMob
             if (!staysDark)
                 player.AddPotionEffect(darkness, DarknessTicks);
         }
-    }
-
-    private static VectorD GetAimPoint(IEntity target) =>
-        target.Position + new VectorD(0, target.Dimension.Height * 0.85f, 0);
-
-    private async ValueTask TickSonicBoomAsync(IEntity target)
-    {
-        sonicTicks--;
-        if (sonicTicks == 0)
-            SetSonicCooldown(SonicCooldownTicks);
-
-        if (sonicTicks == 26)
-            await FireSonicBoomAsync(target);
-    }
-
-    private async ValueTask FireSonicBoomAsync(IEntity target)
-    {
-        PlayMobSound("sonic_boom");
-        var beam = GetAimPoint(target) - EyePosition;
-        var beamLength = beam.Magnitude;
-        if (beamLength > 0)
-            ShowSonicBeam(beam, beamLength);
-
-        if (!InSonicRange(target))
-            return;
-
-        var damage = GetSonicBoomDamage(target);
-        if (target is Living living)
-        {
-            var accepted = living.AcceptedDamageCount;
-            await living.DamageCombatAsync(this, damage, CombatDamageKind.SonicBoom);
-            if (living.AcceptedDamageCount != accepted && beamLength > 0)
-                KnockBackSonicBoom(living, beam, beamLength);
-        }
-    }
-
-    private void ShowSonicBeam(VectorD beam, double beamLength)
-    {
-        for (var step = 1; step < beamLength + 7; step++)
-        {
-            var particle = new LevelParticlesPacket
-            {
-                Position = EyePosition + beam / beamLength * step,
-                ParticleCount = 1,
-                Data = new SonicParticle(),
-            };
-
-            PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, particle);
-        }
-    }
-
-    private int GetSonicBoomDamage(IEntity target)
-    {
-        if (target is not IPlayer)
-            return 10;
-
-        return Level.LevelData.Difficulty switch
-        {
-            Difficulty.Easy => 6,
-            Difficulty.Hard => 15,
-            Difficulty.Peaceful => 0,
-            _ => 10,
-        };
-    }
-
-    private static void KnockBackSonicBoom(Living living, VectorD beam, double beamLength)
-    {
-        var factor = 1 - living.GetAttributeValueDouble("minecraft:knockback_resistance");
-        var direction = beam / beamLength;
-        var horizontal = 2.5 * factor;
-        var vertical = 0.5 * factor;
-        living.Motion += new VectorD(direction.X * horizontal, direction.Y * vertical, direction.Z * horizontal);
-    }
-
-    private sealed class SonicParticle : ParticleData
-    {
-        public override ParticleType ParticleType => ParticleType.SonicBoom;
-    }
-
-    private bool InSonicRange(IEntity target)
-    {
-        var delta = target.Position - Position;
-        return delta.X * delta.X + delta.Z * delta.Z <= 225 && Math.Abs(delta.Y) <= 20;
     }
 
     protected override ValueTask OnDeathAsync(IEntity source)

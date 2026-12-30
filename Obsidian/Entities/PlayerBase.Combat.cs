@@ -205,7 +205,8 @@ public partial class PlayerBase
         // Vanilla's hurtServer knocks back only for a hit that took full damage, not for a stronger one that adds the
         // difference inside the cooldown. A player's own projectile, turned back at them, knocks like any other.
         var selfInflicted = ReferenceEquals(directSource ?? source, this);
-        if (freshHit && kind is CombatDamageKind.Melee or CombatDamageKind.Projectile && !selfInflicted)
+        var knocksBack = kind is CombatDamageKind.Melee or CombatDamageKind.Projectile or CombatDamageKind.SonicBoom;
+        if (freshHit && knocksBack && !selfInflicted)
         {
             // Vanilla's LivingEntity.dealDefaultKnockback: a projectile knocks along its own flight
             // (Projectile.calculateHorizontalHurtKnockbackDirection), anything else away from where it is. Straight
