@@ -9354,14 +9354,28 @@ public final class MobAiTickFixtures {
             private JsonObject observe() {
                 var row = WorldMobTicks.observeGate(random);
                 row.addProperty("id", id);
+                boolean shuffled = !random.draws.isEmpty();
+                var order = new JsonArray();
+                var running = new JsonArray();
                 var runningNames = new JsonArray();
                 for (var child : random.gateChildren) {
                     var behavior = (net.minecraft.world.entity.ai.behavior.BehaviorControl<?>)child;
+                    int index = random.initialGateOrder.indexOf(child);
+                    if (shuffled) {
+                        order.add(index);
+                    }
                     if (behavior.getStatus() == Behavior.Status.RUNNING) {
+                        running.add(index);
                         runningNames.add(behavior.getClass().getSimpleName());
                     }
                 }
-                row.add("runningChildren", runningNames);
+                if (shuffled) {
+                    row.add("order", order);
+                }
+                if (!running.isEmpty()) {
+                    row.add("running", running);
+                    row.add("runningChildren", runningNames);
+                }
                 return row;
             }
         }
@@ -9395,11 +9409,10 @@ public final class MobAiTickFixtures {
                         for (var behavior : activity.getValue()) {
                             if (behavior instanceof GateBehavior<?> gate) {
                                 var random = new TickRandom(gateSeed + gates.size());
-                                random.gateActivity = activity.getKey().getName();
                                 random.gateChildren = (ShufflingList<?>)get(gate, "behaviors");
                                 random.initialGateOrder = random.gateChildren.stream().toList();
                                 set(random.gateChildren, "random", random);
-                                var id = priority.getKey() + ":" + random.gateActivity + ":" + index;
+                                var id = priority.getKey() + ":" + activity.getKey().getName() + ":" + index;
                                 gates.add(new VillagerGate(id, random));
                             }
                             index++;
