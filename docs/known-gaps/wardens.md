@@ -42,6 +42,16 @@ updates go only to the affected player.
   abilities. Its incoming mob damage path also lets a melee hit hurt a warden with the saved invulnerability
   flag, where vanilla's `LivingEntity.hurtServer` refuses damage and `Warden.hurtServer` still reacts.
   Capture both cases, sampling health, target and anger separately from the hurt cooldown.
+- **Indirect hits from other producers.** Vanilla's `Warden.hurtServer` takes the attacker as its target at once
+  only for a direct hit or an attacker closer than 5 blocks. Obsidian tells an indirect hit by the direct entity
+  its producer names, as snowballs, splash potions, rockets and explosions do. Fireballs, llama spit and evoker
+  fangs hand over their owner alone (`MobProjectile.DamageTargetAsync`, `EvokerFangs`), so a warden they hit
+  targets the owner from any distance. Capture a ghast's fireball and an evoker's fangs hitting a warden from more
+  than 5 blocks. The damage event's type for owned TNT and rockets has no comparison with vanilla's either.
+- **Hits that do no damage.** Vanilla's `LivingEntity.hurtServer` goes on with a hit of no damage: a fresh one
+  starts the hurt cooldown and sends the damage event and the hurt sound. In Obsidian a snowball or egg that does
+  no damage reaches the warden's anger and nothing else (`Mob.TakeHitAsync` returns before the hit commits), for
+  every mob. Capture a snowball hitting a warden and another mob, and compare the cooldown, event and sound.
 - **Anger on a lethal hit.** Vanilla's `Warden.hurtServer` still raises anger after ordinary death processing.
   It can refresh an existing dig cooldown and install the attack target and sonic cooldown. Obsidian's
   after-hit handler exits when the warden dies. Capture a lethal direct hit from a survival player and sample
@@ -372,6 +382,10 @@ See [Status effect packets](status-effect-packets.md) for effect flags, riders a
 - **Overlapping hits on an iron golem.** Vanilla's `IronGolem.hurtServer` keeps the pre-hit crack level local to
   each hit. Obsidian shares one field between attempts. Pause a hit that crosses 75% health before its
   after-hit callback, attempt a second hit rejected by the hurt cooldown, and check whether the first cue plays.
+- **A candidate moved during the target event.** A hit whose plugin hook suspends while the warden or the attacker
+  leaves the level no longer sets a target. A handler of the target event that accepts the change and moves the
+  candidate to another level still has it installed, as the change isn't checked again after the event. Move the
+  candidate from the handler and check the target and the sonic cooldown on the next tick.
 - **Target state during callbacks.** Vanilla's `Roar.stop` and `Warden.setAttackTarget` change the memories
   in a single server-thread call, and `Warden.getTarget` filters the result through `Mob.getTargetFromBrain`.
   Obsidian clears the roar memory before the roar-end event. On direct hurt it commits the target first, and
