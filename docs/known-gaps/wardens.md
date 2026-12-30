@@ -381,9 +381,10 @@ See [Status effect packets](status-effect-packets.md) for effect flags, riders a
 ## Combat checks requiring a plugin or a second thread
 
 - **Shield disable during another item use.** Vanilla's `BlocksAttacks.disable` stops the use in the same
-  damage call. Obsidian can yield during wear or the cooldown send, then cancel whichever use is active. It also
-  requests wear by slot without passing the stack that blocked. Pause a hit during wear or the send, swap the
-  stack or raise a bow or replacement shield, and check wear, use state and finish vibrations.
+  damage call. Obsidian can yield during wear, then cancel whichever use is active. The cooldown send to a
+  connected player completes without waiting, so only a second thread can act during it. It also requests wear by
+  slot without passing the stack that blocked. Pause a hit during wear, or act from a second thread during the
+  send, swap the stack or raise a bow or replacement shield, and check wear, use state and finish vibrations.
 - **Overlapping hits on an iron golem.** Vanilla's `IronGolem.hurtServer` keeps the pre-hit crack level local to
   each hit. Obsidian shares one field between attempts. Pause a hit that crosses 75% health before its
   after-hit callback, attempt a second hit rejected by the hurt cooldown, and check whether the first cue plays.
