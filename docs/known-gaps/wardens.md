@@ -72,10 +72,10 @@ vanilla. What is listed below is outside those scenarios.
   Capture a target that turns creative or dies during the charge, and one that does so earlier in the firing tick.
 - **A scaled warden's sonic boom.** Obsidian raises the beam's origin with the scale attribute, as vanilla scales
   the chest attachment. Capture a boom with a scale of 2 and compare the particle positions.
-- **A sonic boom during dimension transfer.** Vanilla's replacement warden has no running charge. Obsidian transfers
-  the running brain, so the charge runs to its end in the new level and starts the sonic cooldown. It fires at
-  nobody there, also when the warden took a new target meanwhile. Transfer mid-charge and compare the memories on
-  arrival and once the 60 ticks are over.
+- **A sonic boom during dimension transfer.** Vanilla's replacement warden has no running charge and no sonic
+  cooldown. Obsidian transfers the running brain, ends the charge on its first tick in the new level without
+  firing, and starts the sonic cooldown there. The memories the charge set keep counting down. Transfer mid-charge
+  and compare the memories on arrival and 60 ticks later.
 - **Velocity packets of a sonic boom.** Vanilla's `Entity.push` sets `needsSync` and `Entity.markHurt` sets
   `syncVelocity`. On a fresh hit with enough motion change, `ServerEntity.sendChanges` can send final motion
   twice to a tracking observer and once to the victim. Obsidian queues a packet after any ordinary knockback

@@ -4,10 +4,10 @@ namespace Obsidian.Entities.AI.Brain;
 
 /// <summary>
 /// Vanilla's <c>SonicBoom</c>: with its target near enough the warden charges, and tries once to fire a sonic boom at
-/// it. It runs for 60 ticks, which nothing cuts short, and the warden swings at nobody meanwhile. The try comes 35
-/// ticks after the start, the first tick without the 34-tick delay memory. It comes later if a sound cooldown is left
-/// over from before, and not at all if that outlasts the 60 ticks. A target it may no longer attack, or that got out
-/// of reach, by then is spared, and the warden recovers all the same.
+/// it. It runs for 60 ticks, which only a change of level cuts short, and the warden swings at nobody meanwhile. The
+/// try comes 35 ticks after the start, the first tick without the 34-tick delay memory. It comes later if a sound
+/// cooldown is left over from before, and not at all if that outlasts the 60 ticks. A target it may no longer attack,
+/// or that got out of reach, by then is spared, and the warden recovers all the same.
 /// </summary>
 internal sealed class WardenSonicBoomBehavior() : TimedBehavior(
     "sonic_boom",
@@ -29,13 +29,15 @@ internal sealed class WardenSonicBoomBehavior() : TimedBehavior(
     private const double HorizontalRange = 15;
     private const double VerticalRange = 20;
 
-    // The level the running charge began in. The brain keeps running when the warden changes level.
+    // The level the running charge began in. The brain keeps running when the warden changes level, where vanilla's
+    // warden is a new entity with no charge. The new level's clock needn't be the old one's either, so the charge
+    // ends there.
     private ILevel? chargeLevel;
 
     protected override bool CanStart(in BrainContext context) =>
         context.Memories.TryGet(VanillaMemories.AttackTarget, out var target) && IsInRange(context.Mob, target);
 
-    protected override bool CanContinue(in BrainContext context) => true;
+    protected override bool CanContinue(in BrainContext context) => ReferenceEquals(this.chargeLevel, context.Level);
 
     protected override void Start(in BrainContext context)
     {
@@ -59,8 +61,7 @@ internal sealed class WardenSonicBoomBehavior() : TimedBehavior(
 
         // The one attempt is spent whether or not it fires.
         memories.Set(VanillaMemories.SonicBoomSoundCooldown, MemoryFlag.Value, SonicBoomTicks - ChargeTicks);
-        var isSameLevel = ReferenceEquals(this.chargeLevel, context.Level);
-        if (isSameLevel && hasTarget && warden.CanTarget(target) && IsInRange(warden, target!))
+        if (hasTarget && warden.CanTarget(target) && IsInRange(warden, target!))
             warden.Brain!.Defer(() => warden.FireSonicBoomAsync(target!));
     }
 
