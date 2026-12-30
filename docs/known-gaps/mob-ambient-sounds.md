@@ -32,12 +32,24 @@ vanilla's reads.
   `ProjectileBlockHits.PlaySound`, whose recipient range is horizontal from the floored position. Vanilla hears
   that splash within 16 blocks in 3D from the charge. The capture has a near listener. Add listeners at different
   heights and at the edges of both ranges.
-- **Recipients moving during a sound.** `Mob.QueueSound` builds a list of players to exclude, then the broadcaster
-  selects recipients in a second pass. A player crossing the sound boundary between the passes can receive or
-  miss the sound based on the first sample. Vanilla checks each player's distance once. Start with a sound range
-  parameter on `IPacketBroadcaster` so one pass can choose recipients and preserve the later level check.
+  Vanilla's `ServerLevel.playSeededSound` passes the event's radius directly to `PlayerList.broadcast`.
+  Obsidian's `PlayerBase.PlayPlayerSound` also applies the horizontal entity broadcast cap to the player's hurt,
+  death and thorns sounds. Set the cap to 10 blocks and record a same-level observer 12 blocks from the player
+  and one 20 blocks from the warden during its volume-3 charge and boom, whose sound radius is 48 blocks.
+  See [Breezes](breezes.md#summoning-and-iron-golems) for the iron golem's crack cue under the same cap.
 - **Packet type.** `Mob.QueueSound` sends a `SoundEntityPacket`, which follows the tracked mob. Vanilla sends
   some of these sounds at the position where they were played. `BreezeBrainReplay` names this exclusion
   `the packet type of a sound the breeze makes at its own position`. It accepts an entity sound for a vanilla
   positioned sound only when the recorded position matches the breeze's position at the start or end of the
   tick. Start at the sound call site so it can pass the position at playback time.
+
+## Sound checks requiring a plugin or a second thread
+
+- **Recipients moving during a sound.** `Mob.QueueSound` builds a list of players to exclude, then the broadcaster
+  selects recipients in a second pass. A player crossing the sound boundary between the passes can receive or
+  miss the sound based on the first sample. Vanilla checks each player's distance once. Start with a sound range
+  parameter on `IPacketBroadcaster` so one pass can choose recipients and preserve the later level check.
+  The same applies to `PlayerBase.PlayPlayerSound`. Vanilla's `PlayerList.broadcast` checks each listener's range
+  as it sends. With an entity broadcast cap above 17 blocks, move a same-level observer from 15 to 17 blocks
+  between Obsidian's passes and check for an out-of-range hurt sound. Reverse the move and check for a missed sound.
+  Also check an observer who starts outside the entity broadcast range and enters it for the second pass.

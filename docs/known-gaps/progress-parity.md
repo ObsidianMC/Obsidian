@@ -43,6 +43,10 @@ Progress item from being marked done:
   scoreboard stat criteria, and item uses outside those confirmed hooks need additional event integration.
   The requested swim/distance stats follow the server's existing movement flags and terrain checks; complete
   physics/swimming validation is outside progress. Statistics are sent on request, not periodically unsolicited.
+- **Damage resisted and absorbed.** Vanilla's `LivingEntity.getDamageAfterMagicAbsorb` awards the player damage
+  resisted, and `Player.actuallyHurt` awards damage absorbed. Obsidian applies both reductions and records damage
+  taken, but omits the two mitigation statistics. Capture a fresh Normal sonic hit with Resistance I and at
+  least eight absorption points. Compare the player's resisted and absorbed stat increases of 20 and 80.
 - Custom stat ids are synced and remain reserved across unload. The Obsidian client's registry API still needs
   matching custom-stat registration before a client-side plugin can declare these through the same method.
   Server-only players (`ServerPlayer`) and alternative `IPlayer` implementations retain the default unsupported

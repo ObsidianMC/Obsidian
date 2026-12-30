@@ -60,6 +60,10 @@ vanilla. What is listed below is outside those scenarios.
   player, but `Mob.TakeHitAsync` leaves the first out for a mob, and the push doesn't count the knockback resistance
   of a mob's worn armour. A mob takes 10 damage at every difficulty in both. Capture a boom at a grounded cow and at
   a zombie in netherite, on Normal and Hard, and compare health and motion.
+- **A baby mob's eye height in the beam.** Vanilla's `SonicBoom.tick` uses the target's eye position for the
+  particles and the push. `Cow.getDefaultDimensions` gives a calf eyes 0.69 blocks above its feet. Obsidian's
+  `Mob.EyeHeight` fallback uses 85% of the box height, about 0.595 blocks for a calf. Capture a boom at a calf
+  and compare the particle positions and the direction of the beam push.
 - **A sonic boom that is refused or absorbed.** As in vanilla, Obsidian sends the beam and its sound before the hit,
   pushes nobody when the hit is refused, and pushes a target whose absorption took all of it. Capture a target still
   in the hurt cooldown of a hit of 10 or more, one with 10 absorption hearts, and a player on Peaceful.
@@ -71,14 +75,20 @@ vanilla. What is listed below is outside those scenarios.
 - **A sonic boom during dimension transfer.** Vanilla's replacement warden has no running charge. Obsidian transfers
   the running brain, so the charge runs to its end without a target and starts the sonic cooldown. Transfer
   mid-charge and compare the memories on arrival and once the 60 ticks are over.
-- **Velocity packets of a sonic boom.** Obsidian sends one after the ordinary knockback and another after the push,
-  where vanilla's tracker sends the final motion once. The replay compares the motion and leaves the packets out.
+- **Velocity packets of a sonic boom.** Vanilla's `Entity.push` sets `needsSync` and `Entity.markHurt` sets
+  `syncVelocity`. On a fresh hit with enough motion change, `ServerEntity.sendChanges` can send final motion
+  twice to a tracking observer and once to the victim. Obsidian queues a packet after any ordinary knockback
+  and again after the beam push. A stronger hit accepted during the hurt cooldown or a hit against full knockback
+  resistance can queue just the beam packet. The replay compares motion. Capture the packets to a victim and a
+  tracking observer for all three cases, including their timing and velocity values.
 See [Shields](shields.md) for blocking, cooldown groups and feedback.
 See [Brushing and armor stands](brushing-and-armor-stands.md#brushing) for missing weapon use vibrations.
 See [Entity behavior beyond 26.3 metadata](entity-behavior-beyond-26-3-metadata.md) for repeat-hit voice cues.
 See [Entity velocity packets](entity-velocity-packets.md) for melee knockback and packet timing.
 See [Death protection](death-protection.md) for held protection items on lethal hits.
 See [Status effect packets](status-effect-packets.md) for effect flags, riders and removal recipients.
+See [Player damage](player-damage.md) for hurt animations, effect hooks and shoulder parrots.
+See [Mob ambient sounds](mob-ambient-sounds.md#sound-delivery) for the sound range cap.
 
 ## What the replay leaves out
 
@@ -407,3 +417,20 @@ See [Status effect packets](status-effect-packets.md) for effect flags, riders a
   another thread can replace it before the remaining memory writes. Its public `Target` exposes raw references
   during the grace tick. Inspect both transitions from a callback, replace the target between the writes and
   check pursuit and melee after cancelling the clear of an out-of-border target.
+- **A sonic target changed after validation.** Vanilla's `SonicBoom.tick` validates and fires in one server-thread
+  call. Obsidian's `WardenSonicBoomBehavior.Tick` defers the shot with the validated target, and
+  `Warden.FireSonicBoomAsync` reads that victim's position without checking the attack memory or range again.
+  Between validation and the deferred shot, move the victim from 14 to 18 horizontal blocks away or replace the
+  attack target. Check the beam, the damage recipient and the victim's motion.
+- **A sonic victim transferred between the level check and the push.** Vanilla's `SonicBoom.tick` calls
+  `Entity.push` on the server thread before a later transfer can run. Obsidian checks that the victim is still in
+  the source level after the hit, then applies the push outside the transfer lock used by `Living.TryCommitDamage`.
+  The velocity broadcast uses the victim's live level and position. Transfer the victim between the check
+  and the push, then compare motion and velocity packets in the destination.
+- **A queued sonic particle after an observer transfers.** Vanilla's `ServerLevel.sendParticles` checks the
+  observer's level when sending. Obsidian's `AbstractLevel.SpawnParticles` queues the selected entity IDs without
+  the source level, so the broadcaster looks them up among all online players. Transfer a selected observer
+  before the queue drains and check for a source-level beam particle in the destination.
+
+See [Mob ambient sounds](mob-ambient-sounds.md#sound-checks-requiring-a-plugin-or-a-second-thread) for a listener
+moving between the two recipient scans for a player sound.
