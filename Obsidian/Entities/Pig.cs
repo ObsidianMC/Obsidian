@@ -95,7 +95,9 @@ public sealed partial class Pig : Animal, IItemSteerable
         child.Position = Position;
         child.IsBaby = true;
         child.InitializeAi(false);
-        child.Variant = Random.Next(2) == 0 ? Variant : ((Pig)mate).Variant;
+
+        // Vanilla draws a boolean, which is the same draw as a number below two: true takes this parent's coat.
+        child.Variant = Random.Next(2) != 0 ? Variant : ((Pig)mate).Variant;
         return Level.SpawnEntity(child);
     }
 
