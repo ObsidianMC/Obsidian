@@ -7736,7 +7736,7 @@ public final class MobAiTickFixtures {
         }
     }
 
-    /** Runs the native tick list with a Breeze, scripted players, and any projectiles its behavior creates. */
+    /** Runs native entity ticks for the actors and projectiles in a scripted Breeze arena. */
     private static final class BreezeCapture implements GameEventListener {
         private static final ThreadLocal<BreezeCapture> ACTIVE = new ThreadLocal<>();
         private static final List<MemoryModuleType<?>> MEMORIES = List.of(
@@ -7761,10 +7761,13 @@ public final class MobAiTickFixtures {
         private final List<ServerPlayer> players = new ArrayList<>();
         private final List<Mob> actors = new ArrayList<>();
         private final List<Projectile> projectiles = new ArrayList<>();
+        private final Set<Entity> previousEntities = Collections.newSetFromMap(new IdentityHashMap<>());
         private final BlockPositionSource eventPosition;
         private final Map<ChunkPos, Visibility> previousVisibility = new LinkedHashMap<>();
 
         private final Map<EntityType<?>, Long> nextEntitySeeds = new IdentityHashMap<>();
+        private TickRandom breezeConstructionRandom;
+        private long gameTimeOffset;
         private Breeze breeze;
         private List<TickRandom> gates;
         private TickListener listener;
@@ -7773,11 +7776,13 @@ public final class MobAiTickFixtures {
         private JsonArray packets;
         private JsonArray impacts;
         private JsonArray births;
+        private List<JsonObject> soundOrigins;
 
         private BreezeCapture(ServerLevel level, JsonObject root, JsonObject input) {
             this.level = level;
             this.input = input;
             mobRandom = new TickRandom(input.get("seed").getAsLong());
+            breezeConstructionRandom = mobRandom;
             levelRandom = new TickRandom(input.get("levelSeed").getAsLong());
             soundRandom = new WorldMobTicks.SoundSeedRandom(root.get("soundSeed").getAsLong());
             gateSeed = input.get("gateSeed").getAsLong();
@@ -7787,6 +7792,9 @@ public final class MobAiTickFixtures {
             nextEntitySeeds.put(EntityTypes.IRON_GOLEM, root.get("actorSeed").getAsLong());
             nextEntitySeeds.put(EntityTypes.ARROW, root.get("arrowSeed").getAsLong());
             nextEntitySeeds.put(EntityTypes.BREEZE_WIND_CHARGE, root.get("chargeSeed").getAsLong());
+            if (root.has("playerChargeSeed")) {
+                nextEntitySeeds.put(EntityTypes.WIND_CHARGE, root.get("playerChargeSeed").getAsLong());
+            }
         }
 
         static void capture(ServerLevel level, JsonObject root, JsonObject input) {
@@ -7799,24 +7807,34 @@ public final class MobAiTickFixtures {
             var originalRandom = get(level, "random");
             var originalSound = get(level, "soundSeedGenerator");
             var difficulty = level.getDifficulty();
+            var mobGriefing = level.getGameRules().get(GameRules.MOB_GRIEFING);
+            var gameTime = level.getGameTime();
+            var counter = (java.util.concurrent.atomic.AtomicInteger)WorldMobTicks.staticField(
+                ServerLevel.class, "ENTITY_COUNTER");
+            var originalEntityId = counter.get();
             ACTIVE.set(capture);
             try {
-                capture.run(root);
+                capture.run(root, counter);
             } finally {
                 ACTIVE.remove();
                 capture.removeEntities();
                 capture.restoreArenaVisibility();
+                counter.set(originalEntityId);
+                setTime(level, gameTime);
                 set(level, "random", originalRandom);
                 set(level, "soundSeedGenerator", originalSound);
                 if (level.getDifficulty() != difficulty) {
                     server.setDifficulty(difficulty, true);
+                }
+                if (level.getGameRules().get(GameRules.MOB_GRIEFING) != mobGriefing) {
+                    level.getGameRules().set(GameRules.MOB_GRIEFING, mobGriefing, server);
                 }
             }
         }
 
         RandomSource entityRandom(EntityType<?> type) {
             if (type == EntityTypes.BREEZE) {
-                return mobRandom;
+                return breezeConstructionRandom;
             }
 
             var seed = nextEntitySeeds.get(type);
@@ -7827,16 +7845,15 @@ public final class MobAiTickFixtures {
             return new TickRandom(seed);
         }
 
-        private void run(JsonObject root) {
+        private void run(JsonObject root, java.util.concurrent.atomic.AtomicInteger counter) {
             WorldMobTicks.buildArena(level, false);
             WorldMobTicks.buildBlocks(level, input);
             WorldMobTicks.buildFills(level, input);
             WorldMobTicks.settleLight(level);
             enableArenaTicks();
+            level.getAllEntities().forEach(previousEntities::add);
             var start = root.get("startGameTime").getAsLong();
             setTime(level, start);
-            var counter = (java.util.concurrent.atomic.AtomicInteger)WorldMobTicks.staticField(
-                ServerLevel.class, "ENTITY_COUNTER");
             counter.set(root.get("entityCounter").getAsInt());
             set(level, "random", levelRandom);
             set(level, "soundSeedGenerator", soundRandom);
@@ -7870,6 +7887,10 @@ public final class MobAiTickFixtures {
                 level.addFreshEntity(golem);
                 input.add("golemSpawn", describeEntity(golem));
                 input.add("golemConstructionDraws", ((TickRandom)get(golem, "random")).draws);
+                input.add("spawnDraws", levelRandom.draws.deepCopy());
+            }
+            if (input.has("secondBreeze")) {
+                addSecondBreeze(input.getAsJsonObject("secondBreeze"));
                 input.add("spawnDraws", levelRandom.draws.deepCopy());
             }
 
@@ -7919,6 +7940,25 @@ public final class MobAiTickFixtures {
             }
         }
 
+        private void addSecondBreeze(JsonObject spec) {
+            var random = new TickRandom(spec.get("seed").getAsLong());
+            breezeConstructionRandom = random;
+            Breeze actor;
+            try {
+                actor = EntityTypes.BREEZE.create(level, WorldMobTicks.spawnReason(spec));
+            } finally {
+                breezeConstructionRandom = mobRandom;
+            }
+
+            actor.setId(spec.get("id").getAsInt());
+            WorldMobTicks.place(actor, spec.getAsJsonArray("position"));
+            WorldMobTicks.finalizeSpawn(level, actor, spec);
+            actor.setNoAi(true);
+            actors.add(actor);
+            level.addFreshEntity(actor);
+            input.add("secondBreezeSpawn", describeEntity(actor));
+        }
+
         @SuppressWarnings("unchecked")
         private void enableArenaTicks() {
             var manager = (PersistentEntitySectionManager<?>)get(level, "entityManager");
@@ -7940,17 +7980,15 @@ public final class MobAiTickFixtures {
                 server.getPlayerList().getPlayers().remove(player);
             }
 
-            var remaining = new ArrayList<Entity>();
-            level.getAllEntities().forEach(remaining::add);
-            for (var entity : remaining) {
-                if (!(entity instanceof Player)) {
-                    entity.discard();
-                }
+            if (breeze != null) {
+                breeze.discard();
             }
+            actors.forEach(Entity::discard);
+            projectiles.forEach(Entity::discard);
         }
 
         private JsonObject tick(long start, int tick, JsonArray actionList) {
-            setTime(level, start + tick);
+            setTime(level, start + tick + gameTimeOffset);
             resetObservations();
 
             var effects = new JsonArray();
@@ -7966,15 +8004,13 @@ public final class MobAiTickFixtures {
             var tickList = (EntityTickList)get(level, "entityTickList");
             trackBirths();
             tickList.forEach(entity -> {
-                if (entity.isRemoved() || entity instanceof Player) {
+                if (entity.isRemoved() || entity instanceof Player || previousEntities.contains(entity)) {
                     return;
                 }
                 entity.checkDespawn();
-                if (!entity.isRemoved()) {
-                    tickOrder.add(entity.getId());
-                    level.tickNonPassenger(entity);
-                    trackBirths();
-                }
+                tickOrder.add(entity.getId());
+                level.tickNonPassenger(entity);
+                trackBirths();
             });
 
             var row = observe(breeze, players.getFirst());
@@ -8000,7 +8036,7 @@ public final class MobAiTickFixtures {
             }
             row.add("gates", gateRows);
             row.add("soundRandomDraws", soundRandom.draws);
-            row.add("sounds", listener.sounds);
+            row.add("sounds", observeSounds());
             row.add("events", listener.events);
             row.add("gameEvents", gameEvents);
             row.add("packets", packets);
@@ -8020,6 +8056,7 @@ public final class MobAiTickFixtures {
             packets = new JsonArray();
             impacts = new JsonArray();
             births = new JsonArray();
+            soundOrigins = new ArrayList<>();
             for (var gate : gates) {
                 gate.draws = new JsonArray();
             }
@@ -8038,7 +8075,7 @@ public final class MobAiTickFixtures {
         private void act(JsonObject action, JsonArray effects) {
             var kind = action.get("kind").getAsString();
             switch (kind) {
-                case "reload" -> effects.add(reload());
+                case "reload" -> effects.add(reload(action));
                 case "set_block" -> WorldMobTicks.setBlock(level, action);
                 case "fill" -> WorldMobTicks.buildFills(level, action);
                 case "difficulty" -> server.setDifficulty(
@@ -8046,6 +8083,18 @@ public final class MobAiTickFixtures {
                 case "kill_player" -> players.get(action.get("player").getAsInt()).setHealth(0);
                 case "hurt" -> effects.add(hurt(action));
                 case "arrow" -> launchArrow(action);
+                case "wind_charge" -> launchCharge(action);
+                case "mob_griefing" -> level.getGameRules().set(GameRules.MOB_GRIEFING,
+                    action.get("value").getAsBoolean(), server);
+                case "advance_game_time" -> {
+                    long elapsed = action.get("ticks").getAsLong();
+                    gameTimeOffset += elapsed;
+                    setTime(level, level.getGameTime() + elapsed);
+                }
+                case "levitation" -> breeze.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                    net.minecraft.world.effect.MobEffects.LEVITATION, action.get("duration").getAsInt()));
+                case "breeze_gravity" -> breeze.getAttribute(Attributes.GRAVITY)
+                    .setBaseValue(action.get("value").getAsDouble());
                 default -> {
                     if (!WorldMobTicks.actOnPlayer(players, action)) {
                         throw new IllegalArgumentException("Unknown Breeze action " + kind);
@@ -8076,9 +8125,31 @@ public final class MobAiTickFixtures {
                 velocity.x, velocity.y, velocity.z, (float)velocity.length(), 0);
         }
 
-        private JsonObject reload() {
+        private void launchCharge(JsonObject action) {
+            var from = point(action.getAsJsonArray("position"));
+            var velocity = point(action.getAsJsonArray("motion"));
+            var owner = level.getEntity(action.get("owner").getAsInt());
+            var charge = switch (owner) {
+                case Breeze shooter ->
+                    new net.minecraft.world.entity.projectile.hurtingprojectile.windcharge.BreezeWindCharge(
+                        shooter, level);
+                case Player shooter ->
+                    new net.minecraft.world.entity.projectile.hurtingprojectile.windcharge.WindCharge(
+                        shooter, level, from.x, from.y, from.z);
+                case null, default -> throw new IllegalArgumentException("Wind charge needs a Breeze or player owner");
+            };
+            charge.setPos(from);
+            Projectile.spawnProjectileUsingShoot(charge, level, ItemStack.EMPTY,
+                velocity.x, velocity.y, velocity.z, (float)velocity.length(), 0);
+        }
+
+        private JsonObject reload(JsonObject action) {
             var saved = saveEntity(breeze);
             var from = saved.getCompoundOrEmpty("Brain");
+            var unknown = action.get("unknownBrainEntry");
+            if (unknown != null) {
+                from.getCompoundOrEmpty("memories").putInt(unknown.getAsString(), 1);
+            }
             var before = snapshot();
             var firstDraw = mobRandom.draws.size();
             var replacement = EntityTypes.BREEZE.create(level, EntitySpawnReason.LOAD);
@@ -8088,7 +8159,7 @@ public final class MobAiTickFixtures {
                 level.registryAccess(), saved);
             replacement.load(inputTag);
             var to = saveEntity(replacement).getCompoundOrEmpty("Brain");
-            if (!from.equals(to)) {
+            if (unknown == null && !from.equals(to)) {
                 throw new IllegalStateException("Breeze Brain changed on entity load: " + from + " -> " + to);
             }
 
@@ -8222,7 +8293,8 @@ public final class MobAiTickFixtures {
 
         private void trackBirths() {
             for (var entity : level.getAllEntities()) {
-                if (entity instanceof Projectile projectile && !projectiles.contains(projectile)) {
+                if (entity instanceof Projectile projectile
+                    && !previousEntities.contains(projectile) && !projectiles.contains(projectile)) {
                     projectiles.add(projectile);
                     births.add(describeProjectile(projectile));
                 }
@@ -8248,14 +8320,43 @@ public final class MobAiTickFixtures {
             row.add("rotation", vector(projectile.getYRot(), projectile.getXRot(), 0));
             row.addProperty("removed", projectile.isRemoved());
             row.addProperty("leftOwner", (Boolean)get(projectile, "leftOwner"));
-            var owner = projectile.getOwner();
+            var reference = (net.minecraft.world.entity.EntityReference<?>)get(projectile, "owner");
+            var owner = peekOwner(projectile, reference);
             row.addProperty("owner", owner == null ? null : owner.getId());
+            row.addProperty("ownerUuid", reference == null ? null : reference.getUUID().toString());
             var deflectedBy = (Entity)get(projectile, "lastDeflectedBy");
             row.addProperty("deflectedBy", deflectedBy == null ? null : deflectedBy.getId());
             var random = (TickRandom)get(projectile, "random");
             row.add("randomDraws", random.draws.deepCopy());
             row.addProperty("nextRandom", random.peek());
             return row;
+        }
+
+        private static Entity peekOwner(Projectile projectile, net.minecraft.world.entity.EntityReference<?> reference) {
+            if (reference == null) {
+                return null;
+            }
+
+            // Keep the live-ID field without letting the observer refresh the reference's cached entity.
+            var stored = (com.mojang.datafixers.util.Either<?, ?>)get(reference, "entity");
+            var cached = (Entity)stored.right().orElse(null);
+            if (cached != null && !cached.isRemoved()) {
+                return cached;
+            }
+            var live = projectile.level().getEntityInAnyDimension(reference.getUUID());
+            return live != null && !live.isRemoved() ? live : null;
+        }
+
+        private JsonArray observeSounds() {
+            if (listener.sounds.size() != soundOrigins.size()) {
+                throw new IllegalStateException("Breeze sound trace lost its packet origin");
+            }
+
+            for (int index = 0; index < soundOrigins.size(); index++) {
+                var sound = listener.sounds.get(index).getAsJsonObject();
+                soundOrigins.get(index).entrySet().forEach(field -> sound.add(field.getKey(), field.getValue()));
+            }
+            return listener.sounds;
         }
 
         void projectileHit(Projectile projectile, HitResult hit) {
@@ -8319,6 +8420,18 @@ public final class MobAiTickFixtures {
 
             var row = new JsonObject();
             switch (packet) {
+                case net.minecraft.network.protocol.game.ClientboundSoundPacket sound -> {
+                    row.addProperty("kind", "position");
+                    row.add("position", vector(sound.getX(), sound.getY(), sound.getZ()));
+                    soundOrigins.add(row);
+                    return;
+                }
+                case net.minecraft.network.protocol.game.ClientboundSoundEntityPacket sound -> {
+                    row.addProperty("kind", "entity");
+                    row.addProperty("entity", sound.getId());
+                    soundOrigins.add(row);
+                    return;
+                }
                 case net.minecraft.network.protocol.game.ClientboundExplodePacket explosion -> {
                     row.addProperty("kind", "explosion");
                     row.add("position", BrainMobTicks.value(explosion.center()));
