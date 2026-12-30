@@ -26,6 +26,12 @@ internal sealed class BreezeWindCharge : Entity
     private Guid ownerUuid;
     private int age;
 
+    // The charge's own random, which one not made by a shooter asks the level for as it first draws.
+    private IRandomSource? random;
+
+    // Whether it touched water when it last checked, which decides its splash.
+    private bool touchingWater;
+
     internal static BreezeWindCharge FromOminous(OminousItemSpawner spawner, VectorD motion) => new(spawner.Level)
     {
         EntityId = Server.GetNextEntityId(),
@@ -77,7 +83,7 @@ internal sealed class BreezeWindCharge : Entity
         if (shooter is not Breeze)
             Type = EntityType.WindCharge;
 
-        var random = Level is AbstractLevel level
+        random = Level is AbstractLevel level
             ? level.CreateEntityRandom(this)
             : new LegacyRandomSource(System.Random.Shared.NextInt64());
         Shoot(random, direction, speed, uncertainty);
@@ -127,6 +133,7 @@ internal sealed class BreezeWindCharge : Entity
         BoundingBox = CurrentBox;
         this.EmitShotOnce(owner);
         CheckLeftOwner(owner);
+        UpdateWaterContact(level, terrain);
 
         if (target is not null)
         {
@@ -161,8 +168,39 @@ internal sealed class BreezeWindCharge : Entity
         if (owner is Mob { IsRemoved: true })
             owner = null;
 
-        if (owner is null && ownerUuid != Guid.Empty && (age == 1 || age % 20 == 0))
+        if (owner is null && ownerUuid != Guid.Empty)
             owner = level.FindEntity(ownerUuid);
+    }
+
+    // A charge that comes into water splashes, but not on its first tick. The water doesn't slow it.
+    private void UpdateWaterContact(AbstractLevel level, MobTerrain terrain)
+    {
+        var inWater = terrain.FluidHeight(CurrentBox, water: true) is not null;
+        if (inWater && !touchingWater && age > 1)
+            Splash(level);
+
+        touchingWater = inWater;
+    }
+
+    // Vanilla's Entity.doWaterSplashEffect, with its draws from the charge's random: two floats for the pitch, and then
+    // three doubles a bubble and two a drop, which clients draw themselves.
+    private void Splash(AbstractLevel level)
+    {
+        random ??= level.CreateEntityRandom(this);
+        var sideways = Motion.X * Motion.X * 0.2f + Motion.Z * Motion.Z * 0.2f;
+        var speed = (float)Math.Sqrt(sideways + Motion.Y * Motion.Y);
+        var volume = Math.Min(1, speed * 0.2f);
+        var pitch = 1 + (random.NextFloat() - random.NextFloat()) * 0.4f;
+        if (!Silent)
+            ProjectileBlockHits.PlaySound(level, Position, "minecraft:entity.generic.splash", volume, pitch);
+
+        var particles = (int)Math.Ceiling(1 + Dimension.Width * 20);
+        for (var draw = 0; draw < particles * 5; draw++)
+        {
+            random.NextDouble();
+        }
+
+        level.EmitGameEvent(MobGameEvent.Splash, Position, this);
     }
 
     // The block the charge's move runs into, or the world border where it comes first.

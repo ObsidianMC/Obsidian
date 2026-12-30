@@ -33,7 +33,18 @@ public sealed partial class Breeze : PathfinderMob
         return default;
     }
 
-    public Breeze() => Type = EntityType.Breeze;
+    // Only the splash is used: the breeze's swim sound isn't played.
+    private readonly WaterMovementSounds waterSounds;
+
+    public Breeze()
+    {
+        Type = EntityType.Breeze;
+        waterSounds = new WaterMovementSounds(
+            this,
+            "minecraft:entity.hostile.swim",
+            "minecraft:entity.hostile.splash");
+    }
+
     protected override bool UsesAi => true;
     internal override bool Hostile => true;
     internal override bool PanicsWhenHurt => false;
@@ -88,6 +99,21 @@ public sealed partial class Breeze : PathfinderMob
         }
 
         return base.TickAsync();
+    }
+
+    // The water a breeze's tick began in still breaks its fall as it moves out of it.
+    internal override bool TouchesWaterForFalls => waterSounds.TouchingWater;
+
+    private protected override void OnTickStarted() => waterSounds.UpdateContact(Motion);
+
+    // Vanilla's LivingEntity.checkFallDamage: a mob that moved while out of the water checks for it again, at the speed
+    // it moved with, before gravity.
+    private protected override async ValueTask AfterTravelAsync()
+    {
+        if (Alive && !waterSounds.TouchingWater)
+            waterSounds.UpdateContact(Position - LastPosition);
+
+        await base.AfterTravelAsync();
     }
 
     // The particles are the clients' own. The server only counts the trail, and draws how many particles rise off the

@@ -103,7 +103,7 @@ public sealed partial class BreezeBrainReplay
                     ["id"] = this.vanillaIds[player],
                     ["type"] = TypeId(player),
                     ["position"] = Vector(player.Position),
-                    ["motion"] = Vector(player.CombatMotion),
+                    ["motion"] = Vector(player.Motion),
                     ["rotation"] = new JsonArray((double)player.Yaw, (double)player.Pitch, (double)player.Yaw),
                     ["onGround"] = player.MovementFlags.HasFlag(MovementFlags.OnGround),
                     ["health"] = player.Health,

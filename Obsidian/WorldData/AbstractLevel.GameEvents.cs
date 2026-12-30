@@ -71,7 +71,10 @@ public abstract partial class AbstractLevel
         if (distance > 0.00001)
             entity.GameEventStepDistance += (float)(distance * 0.6f);
 
-        var water = GameEventBlock((Vector)entity.Position.Floor())?.RegistryId == BlockIds.Water;
+        // Water's surface is below its block's top, so a mob falling into the block isn't in the water yet.
+        var water = entity is Mob mob
+            ? mob.InWater
+            : GameEventBlock((Vector)entity.Position.Floor())?.RegistryId == BlockIds.Water;
         if (!grounded && !water)
             return default;
 

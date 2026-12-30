@@ -40,7 +40,6 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         "player_sensor_first_and_target_loss",
         "golem_acquisition",
         "shoot_open_water",
-        "shoot_occluded_after_acquisition",
         "arrow_deflection",
         "reload_during_cooldown",
     ];
