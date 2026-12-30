@@ -553,6 +553,7 @@ public abstract partial class AbstractLevel
         MobGameEvent.Step or MobGameEvent.Swim => 1,
         MobGameEvent.ProjectileLand or MobGameEvent.Land or MobGameEvent.Bounce or MobGameEvent.Splash => 2,
         MobGameEvent.ItemInteractFinish => 3,
+        MobGameEvent.EntityAction => 4,
         MobGameEvent.EntityDismount => 5,
         MobGameEvent.Eat => 8,
         MobGameEvent.BlockClose or MobGameEvent.ContainerClose => 9,
