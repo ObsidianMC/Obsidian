@@ -236,8 +236,9 @@ public partial class Entity
             riders[index].StepOff(this, seats[index]);
     }
 
-    // Vanilla's Entity.removeVehicle: a rider that gets off is heard where its vehicle is, before it steps aside. One
-    // that is unloaded or travels to another level isn't; Obsidian doesn't tell those from other removals.
+    // Vanilla's Entity.removeVehicle: a rider that gets off is heard where its vehicle is, before it steps aside. No
+    // event goes out for a mob already removed, nor while the thread holds a transfer lock, as travel does when it
+    // detaches riders.
     private void EmitDismount(Entity vehicle)
     {
         if (this is Mob { IsRemoved: true } || EntityTransferLock.IsAnyHeldByCurrentThread)
