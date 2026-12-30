@@ -1,0 +1,736 @@
+#nullable enable
+
+using System.Collections.Generic;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Text.Json.Nodes;
+using System.Text.Json;
+using System.Threading.Tasks;
+using System;
+using Obsidian.API.AI;
+using Obsidian.API.BlockStates.Builders;
+using Obsidian.API.Blocks;
+using Obsidian.API.ChunkData;
+using Obsidian.API.Entities;
+using Obsidian.API.Inventory.DataComponents;
+using Obsidian.API.Inventory;
+using Obsidian.API.Loot;
+using Obsidian.API.Registries;
+using Obsidian.API.World.Generator.RandomSources;
+using Obsidian.API;
+using Obsidian.Entities.AI.Brain;
+using Obsidian.Entities.AI;
+using Obsidian.Entities.Factories;
+using Obsidian.Entities;
+using Obsidian.Nbt.Interfaces;
+using Obsidian.Nbt;
+using Obsidian.Net.Packets.Play.Clientbound;
+using Obsidian.Registries;
+using Obsidian.Tests.Fakes;
+using Obsidian.API.Utilities;
+using Obsidian.WorldData;
+using Xunit.Abstractions;
+using Xunit;
+
+namespace Obsidian.Tests;
+
+/// <summary>Replays the native sniffer captures through the server's spawn, tick and persistence paths.</summary>
+public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
+{
+    private sealed record Exclusion(string Name, string Gap);
+
+    private const string DigLoot = "minecraft:gameplay/sniffer_digging";
+
+    // What the replay skips, and why.
+    private static readonly Exclusion[] Exclusions =
+    [
+        new("movement step sounds", "docs/known-gaps/mob-step-sounds.md"),
+        new("mob sound range", "docs/known-gaps/camels.md"),
+    ];
+
+    private static readonly Guid PlayerUuid = new("00000000-0000-0000-0000-000000000001");
+
+    private readonly record struct Hearing(VectorD Before, VectorD After);
+
+    // The memories each row records, in the capture's order.
+    private static readonly MemoryKey[] Observed =
+    [
+        VanillaMemories.Mobs,
+        VanillaMemories.VisibleMobs,
+        VanillaMemories.NearestPlayers,
+        VanillaMemories.NearestVisiblePlayer,
+        VanillaMemories.NearestVisibleTargetablePlayer,
+        VanillaMemories.NearestVisibleTargetablePlayers,
+        VanillaMemories.HurtBy,
+        VanillaMemories.HurtByEntity,
+        VanillaMemories.TemptingPlayer,
+        VanillaMemories.TemptationCooldownTicks,
+        VanillaMemories.WalkTarget,
+        VanillaMemories.LookTarget,
+        VanillaMemories.Path,
+        VanillaMemories.CantReachWalkTargetSince,
+        VanillaMemories.BreedTarget,
+        VanillaMemories.IsPanicking,
+        VanillaMemories.SnifferDigging,
+        VanillaMemories.SnifferHappy,
+        VanillaMemories.SniffCooldown,
+        VanillaMemories.SnifferSniffingTarget,
+        VanillaMemories.SnifferExploredPositions,
+    ];
+
+    [Fact]
+    public async Task ReplaysCapturedVanillaSnifferTicks()
+    {
+        using var fixture = ReadFixture();
+        var root = fixture.RootElement;
+        Assert.Equal("26.3", root.GetProperty("version").GetString());
+        var scenarios = root.GetProperty("worldMobScenarios").EnumerateArray().ToArray();
+        Assert.NotEmpty(scenarios);
+
+        var differing = new List<string>();
+        foreach (var scenario in scenarios)
+        {
+            var name = scenario.GetProperty("name").GetString()!;
+            var differences = await this.ReplayAsync(root, scenario);
+            if (differences.Count == 0)
+            {
+                output.WriteLine($"MATCH {name}");
+                continue;
+            }
+
+            output.WriteLine($"DIFF {name} {differences[0]}");
+            foreach (var difference in differences.Skip(1).Take(5))
+            {
+                output.WriteLine($"    {difference}");
+            }
+            differing.Add($"{name} ({differences[0]})");
+        }
+
+        foreach (var exclusion in Exclusions)
+        {
+            output.WriteLine($"Excluded: {exclusion.Name} ({exclusion.Gap})");
+        }
+        Assert.True(differing.Count == 0, $"Scenarios differing from vanilla: {string.Join("; ", differing)}");
+    }
+
+    private async Task<List<string>> ReplayAsync(JsonElement root, JsonElement scenario)
+    {
+        var differences = new List<string>();
+        try
+        {
+            await using var context = TestServerFactory.CreateServer($"sniffer-ticks-{Guid.NewGuid():N}");
+            var run = new ScenarioRun(context, root, scenario, differences);
+            run.Spawn();
+
+            var ticks = scenario.GetProperty("ticks").GetInt32();
+            Assert.Equal(ticks, scenario.GetProperty("observations").GetArrayLength());
+
+            // Later ticks follow from the first that differs, so the replay stops there.
+            for (var tick = 1; tick <= ticks && differences.Count == 0; tick++)
+            {
+                await run.TickAsync(tick);
+            }
+        }
+        catch (Exception exception)
+        {
+            differences.Add($"stopped by {exception.GetType().Name}: {exception.Message}");
+            output.WriteLine(exception.ToString());
+        }
+        return differences;
+    }
+
+    // An actor with its random and gates.
+    private sealed record Actor(Mob Mob, TickRandom Random)
+    {
+        public List<Gate> Gates { get; set; } = [];
+
+        public JsonArray ConstructionDraws { get; set; } = [];
+    }
+
+    // A gate, its random and its children in the order the brain declared them.
+    private sealed record Gate(GateBehavior Behavior, TickRandom Random, string Activity, BrainBehavior[] Declared);
+
+    private sealed class ScenarioRun(
+        RealServerContext context,
+        JsonElement root,
+        JsonElement input,
+        List<string> differences)
+    {
+        private readonly World world = context.World;
+        private readonly long start = root.GetProperty("startGameTime").GetInt64();
+        private readonly TickRandom levelRandom = new(input.GetProperty("levelSeed").GetInt64());
+        private readonly SoundRandom soundRandom = new(root.GetProperty("soundSeed").GetInt64());
+        private readonly Dictionary<IEntity, int> vanillaIds = new(ReferenceEqualityComparer.Instance);
+        private readonly HashSet<IEntity> known = new(ReferenceEqualityComparer.Instance);
+        private readonly List<Actor> actors = [];
+        private readonly Dictionary<Entity, TickRandom> dropRandoms = new(ReferenceEqualityComparer.Instance);
+
+        // Each game event of the tick, with how many packets the player had been sent before it.
+        private readonly List<(int PacketsBefore, MobVibration Event)> gameEvents = [];
+        private readonly JsonArray feeding = [];
+        private int entityCounter = root.GetProperty("entityCounter").GetInt32();
+        private int dropsCreated;
+        private int lootRolls;
+        private Actor lead = null!;
+        private Obsidian.Entities.Player player = null!;
+
+        private TestClient Client => Assert.IsType<TestClient>(this.player.Client);
+
+        private Sniffer Sniffer => (Sniffer)this.lead.Mob;
+
+        private long LootSeed => input.GetProperty("lootWorldSeed").GetInt64();
+
+        // The lead ticks first, then the actors.
+        private IEnumerable<Actor> TickOrder => this.actors.Prepend(this.lead);
+
+        public void Spawn()
+        {
+            PrepareArena(this.world, input);
+            this.world.LevelData.GameTime = this.start;
+            this.world.GrowthRandom = this.levelRandom;
+            this.world.CreateEntityRandom = this.CreateDropRandom;
+            this.UseLootSequences();
+
+            this.lead = this.SpawnMob(input, root.GetProperty("entityId").GetInt32(), compareConstruction: true);
+            this.CompareLead();
+            if (input.TryGetProperty("actors", out var specs))
+            {
+                foreach (var spec in specs.EnumerateArray())
+                {
+                    this.actors.Add(this.SpawnMob(spec, spec.GetProperty("id").GetInt32(), compareConstruction: false));
+                }
+            }
+            Compare(input.GetProperty("spawnDraws"), Draws(this.levelRandom), "spawnDraws", differences);
+            this.CompareSpawn("spawnActors", new JsonArray([.. this.actors.Select(this.ObserveSpawnedActor)]));
+
+            this.entityCounter++;
+            this.player = AddPlayer(
+                context,
+                "tick-player",
+                PlayerUuid,
+                root.GetProperty("playerId").GetInt32(),
+                input.GetProperty("playerPosition"));
+            this.world.SoundSeedRandom = this.soundRandom;
+            this.world.GameEventQueued = queued =>
+                this.gameEvents.Add((this.Client.SentPackets.Count(), queued));
+        }
+
+        public async Task TickAsync(int tick)
+        {
+            var expected = JsonNode.Parse(input.GetProperty("observations")[tick - 1].GetRawText())!.AsObject();
+            this.StartTick(tick, expected);
+
+            foreach (var action in input.GetProperty("actions").EnumerateArray())
+            {
+                if (action.GetProperty("tick").GetInt32() != tick)
+                    continue;
+
+                if (action.GetProperty("kind").GetString() == "reload")
+                    await this.ReloadAsync(expected, tick);
+                else
+                    await this.ActAsync(action);
+            }
+            var actionDraws = this.lead.Random.Draws.Count;
+
+            var heardFrom = new Dictionary<int, Hearing>();
+            var listener = this.player.Position;
+            foreach (var mob in this.TickOrder.Select(actor => actor.Mob).ToArray())
+            {
+                var before = mob.Position;
+                if (!mob.IsRemoved)
+                    await mob.TickAsync();
+                heardFrom[mob.EntityId] = new Hearing(before, mob.Position);
+            }
+
+            this.soundRandom.FinishTick();
+            var actual = this.Observe(tick, heardFrom, listener);
+            actual["actionDraws"] = actionDraws;
+            this.ObserveLoot(expected, actual);
+            CompareNode(JsonSerializer.SerializeToElement(expected), actual, $"tick {tick}", differences);
+        }
+
+        private Actor SpawnMob(JsonElement spec, int id, bool compareConstruction)
+        {
+            this.entityCounter++;
+            var type = spec.GetProperty("mob").GetString() switch
+            {
+                "sniffer" => EntityType.Sniffer,
+                "pig" => EntityType.Pig,
+                var other => throw new InvalidDataException($"Unknown captured mob {other}")
+            };
+            var mob = Assert.IsAssignableFrom<Mob>(EntitySpawner.CreateMob(this.world, type));
+            var actor = new Actor(mob, new TickRandom(spec.GetProperty("seed").GetInt64()));
+            mob.EntityId = id;
+            ((MobRandom)mob.Random).UseSource(actor.Random);
+            mob.Uuid = TakeUuidAndYawDraws(actor.Random);
+            mob.Position = ReadVector(spec.GetProperty("position"));
+            mob.Yaw = 0;
+            mob.Pitch = 0;
+            mob.LookControl.SnapHeadYaw(0);
+            mob.MovementFlags |= MovementFlags.OnGround;
+            mob.PersistenceRequired = true;
+
+            mob.InitializeAi(finalizeSpawn: false);
+            actor.ConstructionDraws = Draws(actor.Random);
+            if (compareConstruction)
+            {
+                this.CompareSpawn("constructionDraws", actor.ConstructionDraws.DeepClone());
+                this.CompareSpawn("constructedSniffer", ObserveSniffer((Sniffer)mob, this.vanillaIds));
+                this.CompareSpawn("constructedBrain", ObserveBrain(mob.Brain!, this.vanillaIds));
+            }
+
+            mob.FinalizeBareSpawn(this.world, this.levelRandom);
+            if (spec.TryGetProperty("baby", out var baby) && baby.GetBoolean())
+                ((AgeableMob)mob).IsBaby = true;
+            mob.AiEnabled = !spec.TryGetProperty("noAi", out var noAi) || !noAi.GetBoolean();
+            Assert.True(this.world.TrySpawnEntity(mob));
+            this.known.Add(mob);
+            actor.Gates = SeedGates(mob, spec.GetProperty("gateSeed").GetInt64());
+            return actor;
+        }
+
+        private void CompareLead()
+        {
+            this.CompareSpawn("spawnSniffer", ObserveSniffer(this.Sniffer, this.vanillaIds));
+            this.CompareSpawn("spawnBrain", ObserveBrain(this.Sniffer.Brain!, this.vanillaIds));
+            this.CompareSpawn("nextSpawnRandom", this.lead.Random.Peek());
+            this.CompareSpawn("nextSpawnLevel", this.levelRandom.Peek());
+
+            // A sequence doesn't show its state, so a source in the captured state has to draw the same next value.
+            var next = BlockLoot.SequencesFor(this.world).Get(DigLoot).NextLong();
+            this.UseLootSequences();
+            if (SourceAt(input.GetProperty("initialLootState")).NextLong() != next)
+                differences.Add("spawn initialLootState: the loot sequence's next draw differs");
+        }
+
+        private void CompareSpawn(string field, JsonNode actual) =>
+            CompareNode(input.GetProperty(field), actual, $"spawn {field}", differences);
+
+        private void StartTick(int tick, JsonObject expected)
+        {
+            foreach (var actor in this.TickOrder)
+            {
+                actor.Random.Draws.Clear();
+                foreach (var gate in actor.Gates)
+                {
+                    gate.Random.Draws.Clear();
+                }
+            }
+
+            this.levelRandom.Draws.Clear();
+            this.soundRandom.StartTick(DropMovementSteps(expected));
+            this.Client.ClearPackets();
+            this.gameEvents.Clear();
+            this.feeding.Clear();
+            this.world.LevelData.GameTime = this.start + tick;
+        }
+
+        private async ValueTask ActAsync(JsonElement action)
+        {
+            var kind = action.GetProperty("kind").GetString();
+            switch (kind)
+            {
+                case "set_block":
+                    // The capture's flags, 818.
+                    const BlockUpdateFlags flags = BlockUpdateFlags.Clients | BlockUpdateFlags.KnownShape
+                        | BlockUpdateFlags.SuppressDrops | BlockUpdateFlags.SkipBlockEntitySideEffects
+                        | BlockUpdateFlags.SkipOnPlace;
+                    var block = BlocksRegistry.Get(action.GetProperty("block").GetString()!);
+                    this.world.BlockUpdates.SetBlock(ReadBlock(action.GetProperty("position")), block, flags);
+                    break;
+                case "hit":
+                    await this.Sniffer.DamageCombatAsync(this.player, 1, CombatDamageKind.Melee);
+                    break;
+                case "place":
+                    this.player.Position = ReadVector(action.GetProperty("position"));
+                    break;
+                case "equip":
+                    Assert.Equal("mainhand", action.GetProperty("slot").GetString());
+                    var item = ItemsRegistry.Get(action.GetProperty("item").GetString()!);
+                    var stack = new ItemStack(item, action.GetProperty("count").GetInt32());
+                    this.player.Inventory.SetItem(this.player.CurrentHeldItemSlot, stack);
+                    break;
+                case "empty_hand":
+                    this.player.Inventory.SetItem(this.player.CurrentHeldItemSlot, null);
+                    break;
+                case "sniffer_explored":
+                    this.Explore(action.GetProperty("positions"));
+                    break;
+                case "sniffer_cooldown":
+                    Assert.True(this.Sniffer.MemoryStore.Has(VanillaMemories.SniffCooldown));
+                    this.Sniffer.MemoryStore.Set(
+                        VanillaMemories.SniffCooldown,
+                        MemoryFlag.Value,
+                        action.GetProperty("ttl").GetInt64());
+                    break;
+                case "sniffer_feed":
+                    await this.FeedAsync(action);
+                    break;
+                case "sniffer_ride":
+                    var vehicle = this.actors[action.GetProperty("actor").GetInt32()].Mob;
+                    Assert.True(this.Sniffer.StartRiding(vehicle));
+                    break;
+                case "sniffer_dismount":
+                    this.Sniffer.StopRiding();
+                    break;
+                case "sniffer_leash":
+                    this.Sniffer.LeashTo(this.player);
+                    break;
+                case "sniffer_unleash":
+                    this.Sniffer.DropLeash(dropItem: false);
+                    break;
+                default:
+                    throw new InvalidDataException($"Unknown captured tick action {kind}");
+            }
+        }
+
+        private void Explore(JsonElement positions)
+        {
+            GlobalPos[] sites =
+            [
+                .. positions.EnumerateArray().Select(position => new GlobalPos
+                {
+                    Dimension = this.world.DimensionName,
+                    Pos = ReadBlock(position)
+                })
+            ];
+            this.Sniffer.MemoryStore.Set(VanillaMemories.SnifferExploredPositions, sites);
+        }
+
+        private async ValueTask FeedAsync(JsonElement action)
+        {
+            var target = action.TryGetProperty("actor", out var actor)
+                ? this.actors[actor.GetInt32()].Mob
+                : this.Sniffer;
+            var before = this.player.GetHeldItem()?.Count ?? 0;
+            var consumed = await target.InteractAsync(this.player, InteractionHand.MainHand);
+            this.feeding.Add(new JsonObject
+            {
+                ["target"] = Id(target, this.vanillaIds),
+                ["before"] = before,
+                ["consumedAction"] = consumed,
+                ["after"] = this.player.GetHeldItem()?.Count ?? 0
+            });
+        }
+
+        private async Task ReloadAsync(JsonObject expected, int tick)
+        {
+            this.entityCounter++;
+            var old = this.Sniffer;
+            var saved = Assert.IsType<NbtCompound>(EntityNbt.Save(old));
+            this.CompareSave(expected, "saved", saved, tick);
+
+            var fresh = Assert.IsType<Sniffer>(EntitySpawner.Create(EntityType.Sniffer, this.world));
+            var draws = this.lead.Random.Draws.Count;
+            ((MobRandom)fresh.Random).UseSource(this.lead.Random);
+            Assert.Same(fresh, EntityNbt.Restore(fresh, saved));
+            fresh.EntityId = old.EntityId;
+            this.CompareSave(expected, "loaded", EntityNbt.Save(fresh)!, tick);
+
+            await old.RemoveAsync();
+            Assert.True(this.world.TrySpawnEntity(fresh));
+            this.known.Remove(old);
+            this.known.Add(fresh);
+            this.lead = new Actor(fresh, this.lead.Random)
+            {
+                Gates = SeedGates(fresh, input.GetProperty("gateSeed").GetInt64())
+            };
+
+            var reload = new JsonObject
+            {
+                ["sniffer"] = ObserveSniffer(fresh, this.vanillaIds),
+                ["brain"] = ObserveBrain(fresh.Brain!, this.vanillaIds),
+                ["tickOrder"] = new JsonArray([.. this.TickOrder
+                    .Select(actor => (JsonNode)Id(actor.Mob, this.vanillaIds))]),
+                ["loadDraws"] = new JsonArray([.. Draws(this.lead.Random).Skip(draws).Select(draw => draw!.DeepClone())])
+            };
+            CompareNode(
+                JsonSerializer.SerializeToElement(expected["snifferReload"]),
+                reload,
+                $"tick {tick}.snifferReload",
+                differences);
+            expected.Remove("snifferReload");
+        }
+
+        private void CompareSave(JsonObject expected, string key, NbtCompound tag, int tick)
+        {
+            var native = ParseSaved(expected[key]!.GetValue<string>());
+            CompareNbt(native, tag["Brain"], $"tick {tick}.{key}", differences);
+            expected.Remove(key);
+        }
+
+        private JsonObject Observe(int tick, Dictionary<int, Hearing> heardFrom, VectorD listener)
+        {
+            var drops = new JsonArray();
+            var experience = new JsonArray();
+            var born = new JsonArray();
+            this.ObserveNewEntities(drops, experience, born);
+
+            var packets = this.Client.SentPackets.ToArray();
+            var actual = ObserveMob(this.Sniffer, this.player, this.vanillaIds);
+            actual["sniffer"] = ObserveSniffer(this.Sniffer, this.vanillaIds);
+            actual["actors"] = new JsonArray([.. this.actors.Select(this.ObserveActor)]);
+            actual["drops"] = drops;
+            actual["experience"] = experience;
+            actual["gameEvents"] = new JsonArray([.. this.gameEvents
+                .Select(entry => this.ObserveGameEvent(entry.Event))]);
+            actual["levelEvents"] = new JsonArray([.. packets.OfType<LevelEventPacket>().Select(ObserveLevelEvent)]);
+            actual["particles"] = new JsonArray([.. packets.OfType<LevelParticlesPacket>().Select(ObserveParticles)]);
+            actual["broadcastOrder"] = this.BroadcastOrder(packets, heardFrom, listener);
+            actual["tick"] = tick;
+            actual["randomDraws"] = Draws(this.lead.Random);
+            actual["nextRandom"] = this.lead.Random.Peek();
+            actual["levelDraws"] = Draws(this.levelRandom);
+            actual["nextLevel"] = this.levelRandom.Peek();
+            actual["gates"] = ObserveGates(this.lead.Gates);
+            actual["soundRandomDraws"] = new JsonArray([.. this.soundRandom.Draws
+                .Select(draw => (JsonNode)new JsonArray(draw[0], draw[1]))]);
+            actual["sounds"] = new JsonArray([.. packets
+                .Select(packet => (JsonNode?)HeardSound(packet, heardFrom, listener))
+                .Where(sound => sound is not null)]);
+            actual["born"] = born;
+            actual["events"] = new JsonArray([.. packets.OfType<EntityEventPacket>()
+                .Select(packet => (JsonNode)new JsonArray(packet.EntityId, (int)packet.Event))]);
+            actual["playerPosition"] = Vector(this.player.Position);
+            if (this.feeding.Count > 0)
+                actual["feeding"] = this.feeding.DeepClone();
+            return actual;
+        }
+
+        private JsonNode ObserveActor(Actor actor)
+        {
+            var row = new JsonObject
+            {
+                ["id"] = Id(actor.Mob, this.vanillaIds),
+                ["type"] = actor.Mob is Sniffer ? "minecraft:sniffer" : "minecraft:pig",
+                ["position"] = Vector(actor.Mob.Position),
+                ["motion"] = Vector(actor.Mob.Motion),
+                ["health"] = actor.Mob.Health,
+                ["randomDraws"] = Draws(actor.Random),
+                ["nextRandom"] = actor.Random.Peek()
+            };
+            if (actor.Mob is Sniffer sniffer)
+            {
+                row["sniffer"] = ObserveSniffer(sniffer, this.vanillaIds);
+                row["brain"] = ObserveBrain(sniffer.Brain!, this.vanillaIds);
+                row["gates"] = ObserveGates(actor.Gates);
+            }
+            return row;
+        }
+
+        private JsonNode ObserveSpawnedActor(Actor actor)
+        {
+            var row = this.ObserveActor(actor);
+            row["constructionDraws"] = actor.ConstructionDraws.DeepClone();
+            return row;
+        }
+
+        private JsonNode ObserveGameEvent(MobVibration vibration) => new JsonObject
+        {
+            ["id"] = vibration.Kind.Identifier(),
+            ["source"] = vibration.Source is IEntity source ? Id(source, this.vanillaIds) : null,
+            ["position"] = Vector(vibration.Position)
+        };
+
+        // The game events among the packets the player was sent, in the order they happened.
+        private JsonArray BroadcastOrder(
+            IClientboundPacket[] packets,
+            Dictionary<int, Hearing> heardFrom,
+            VectorD listener)
+        {
+            var order = new JsonArray();
+            var nextEvent = 0;
+            for (var index = 0; index <= packets.Length; index++)
+            {
+                while (nextEvent < this.gameEvents.Count && this.gameEvents[nextEvent].PacketsBefore <= index)
+                {
+                    order.Add($"gameEvent:{this.gameEvents[nextEvent].Event.Kind.Identifier()}");
+                    nextEvent++;
+                }
+
+                if (index < packets.Length && BroadcastName(packets[index], heardFrom, listener) is string name)
+                    order.Add(name);
+            }
+            return order;
+        }
+
+        private static string? BroadcastName(
+            IClientboundPacket packet,
+            Dictionary<int, Hearing> heardFrom,
+            VectorD listener) => packet switch
+        {
+            EntityEventPacket sent => $"event:{(int)sent.Event}",
+            LevelEventPacket level => $"levelEvent:{level.Type}",
+            LevelParticlesPacket particles => $"particle:{ParticleId(particles)}",
+            _ => HeardSound(packet, heardFrom, listener) is JsonObject sound ? $"sound:{sound["id"]}" : null
+        };
+
+        private void ObserveNewEntities(JsonArray drops, JsonArray experience, JsonArray born)
+        {
+            // The native counter is local to each scenario; Obsidian's is shared by the test process.
+            var spawned = this.world.SnapshotEntities()
+                .Where(entity => entity is not IPlayer && this.known.Add(entity))
+                .OrderBy(entity => entity.EntityId);
+            foreach (var entity in spawned)
+            {
+                var id = ++this.entityCounter;
+                this.vanillaIds.Add(entity, id);
+                if (entity is ItemEntity item)
+                {
+                    var row = this.ObserveSpawned(item, id);
+                    row["item"] = item.Item.Holder.UnlocalizedName;
+                    row["count"] = item.Item.Count;
+                    row["pickupDelay"] = item.PickupDelay;
+                    drops.Add(row);
+                }
+                else if (entity is ExperienceOrb orb)
+                {
+                    var row = this.ObserveSpawned(orb, id);
+                    row["value"] = orb.Value;
+                    experience.Add(row);
+                }
+                else
+                {
+                    born.Add(id);
+                }
+            }
+        }
+
+        // A drop that never asked the level for its random shows no draws, which differs from the capture.
+        private JsonObject ObserveSpawned(Entity entity, int id)
+        {
+            this.dropRandoms.TryGetValue(entity, out var random);
+            return new JsonObject
+            {
+                ["id"] = id,
+                ["position"] = Vector(entity.Position),
+                ["motion"] = Vector(entity.Motion),
+                ["constructionDraws"] = random is null ? null : Draws(random),
+                ["nextRandom"] = random?.Peek()
+            };
+        }
+
+        private IRandomSource CreateDropRandom(Entity entity)
+        {
+            var random = new TickRandom(input.GetProperty("dropSeed").GetInt64() + this.dropsCreated++);
+            this.dropRandoms[entity] = random;
+            return random;
+        }
+
+        private void UseLootSequences()
+        {
+            var sequences = new RandomSequences(this.LootSeed);
+            var digging = sequences.Get(DigLoot);
+            for (var roll = 0; roll < this.lootRolls; roll++)
+            {
+                digging.NextLong();
+            }
+            BlockLoot.UseSequences(this.world, sequences);
+        }
+
+        // A sequence shows neither its draws nor its state. On a row with a roll, this draws its next value, finds how
+        // far along the declared stream that is, and puts the sequence back there.
+        private void ObserveLoot(JsonObject expected, JsonObject actual)
+        {
+            if (!expected.ContainsKey("lootState") && actual["drops"]!.AsArray().Count == 0)
+                return;
+
+            var probe = BlockLoot.SequencesFor(this.world).Get(DigLoot).NextLong();
+            this.UseLootSequences();
+            var stream = BlockLoot.SequencesFor(this.world).Get(DigLoot);
+            var draws = new JsonArray();
+            for (var value = stream.NextLong(); value != probe; value = stream.NextLong())
+            {
+                Assert.True(draws.Count < 16, "The dig loot sequence left its declared stream");
+                draws.Add(value);
+            }
+
+            this.lootRolls += draws.Count;
+            this.UseLootSequences();
+            if (draws.Count == 0)
+                return;
+
+            actual["lootDraws"] = draws;
+            var state = expected["lootState"];
+            var agrees = state is not null
+                && SourceAt(JsonSerializer.SerializeToElement(state)).NextLong() == probe;
+            actual["lootState"] = agrees ? state!.DeepClone() : null;
+        }
+    }
+
+    private static XoroshiroRandomSource SourceAt(JsonElement state) =>
+        new(state[0].GetInt64(), state[1].GetInt64());
+
+    private static JsonObject ObserveSniffer(Sniffer sniffer, Dictionary<IEntity, int> ids) => new()
+    {
+        ["state"] = (int)sniffer.State,
+        ["dropSeedAt"] = sniffer.DropSeedAt,
+        ["entityTick"] = sniffer.AiTick,
+        ["age"] = sniffer.Age,
+        ["baby"] = sniffer.IsBaby,
+        ["inLove"] = sniffer.LoveTicks,
+        ["pose"] = sniffer.Pose.ToString().ToUpperInvariant(),
+        ["width"] = sniffer.Dimension.Width,
+        ["height"] = sniffer.Dimension.Height,
+        ["eyeHeight"] = sniffer.EyeHeight,
+        ["leftHanded"] = sniffer.MobBitMask.HasFlag(MobBitmask.LeftHanded),
+        ["followRange"] = sniffer.GetAttributeValueDouble("minecraft:generic.follow_range"),
+        ["water"] = sniffer.InWater,
+        ["lava"] = sniffer.InLava,
+        ["leashed"] = sniffer.LeashHolder is not null,
+        ["vehicle"] = sniffer.Vehicle is IEntity vehicle ? Id(vehicle, ids) : null
+    };
+
+    private static JsonNode ObserveLevelEvent(LevelEventPacket packet) => new JsonObject
+    {
+        ["id"] = packet.Type,
+        ["data"] = packet.Data,
+        ["position"] = Vector((VectorD)packet.Position)
+    };
+
+    private static JsonNode ObserveParticles(LevelParticlesPacket packet) => new JsonObject
+    {
+        ["id"] = ParticleId(packet),
+        ["position"] = Vector(packet.Position),
+        ["offset"] = new JsonArray(packet.Offset.X, packet.Offset.Y, packet.Offset.Z),
+        ["count"] = packet.ParticleCount
+    };
+
+    private static string ParticleId(LevelParticlesPacket packet) =>
+        $"minecraft:{packet.Data.ParticleType.ToString().ToSnakeCase()}";
+
+    // Each gate's random, in the brain's order (priority, activity, insertion), seeded from seed up.
+    private static List<Gate> SeedGates(Mob mob, long seed)
+    {
+        var gates = new List<Gate>();
+        if (mob.Brain is not MobBrain brain)
+            return gates;
+
+        foreach (var behavior in brain.Behaviors().OfType<GateBehavior>())
+        {
+            var random = new TickRandom(seed + gates.Count);
+            behavior.Random = random;
+            gates.Add(new Gate(behavior, random, brain.ActivityOf(behavior)!.Name, [.. behavior.Children]));
+        }
+        return gates;
+    }
+
+    private static JsonArray ObserveGates(List<Gate> gates) => new([.. gates.Select(ObserveGate)]);
+
+    // A gate's children are named by their place in the order the brain declared them.
+    private static JsonNode ObserveGate(Gate gate)
+    {
+        var order = gate.Behavior.Children.Select(child => Array.IndexOf(gate.Declared, child)).ToArray();
+        var running = order.Where(child => gate.Declared[child].IsRunning);
+        return new JsonObject
+        {
+            ["draws"] = Draws(gate.Random),
+            ["next"] = gate.Random.Peek(),
+            ["activity"] = gate.Activity,
+            ["order"] = new JsonArray([.. order.Select(child => (JsonNode)child)]),
+            ["running"] = new JsonArray([.. running.Select(child => (JsonNode)child)])
+        };
+    }
+}
