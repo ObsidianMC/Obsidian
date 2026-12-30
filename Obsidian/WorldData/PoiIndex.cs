@@ -1,4 +1,5 @@
 using Obsidian.ChunkData;
+using System.Runtime.CompilerServices;
 using System.Threading;
 
 namespace Obsidian.WorldData;
@@ -10,7 +11,8 @@ namespace Obsidian.WorldData;
 /// <remarks>
 /// <para>
 /// Block changes keep it in step (<see cref="ChangeBlock"/>). Blocks that got into the level another way, with
-/// their chunk, are looked for when the index first uses the chunk's sections.
+/// their chunk, are compared with the records once, when the index first uses the chunk (see
+/// <see cref="CompareWithBlocks"/>).
 /// </para>
 /// <para>
 /// Every member can be called from any thread. Nothing that's passed in runs while the index holds its lock. Queries
@@ -26,9 +28,16 @@ namespace Obsidian.WorldData;
 internal sealed partial class PoiIndex(int minY, int height, Func<int, int, IChunk?> getChunk)
 {
     private readonly Lock sync = new();
-    private readonly Dictionary<(int X, int Z), PoiSection[]> columns = [];
-    private readonly PoiVillageDistances distances = new();
+    private readonly Dictionary<(int X, int Z), PoiColumn> columns = [];
     private readonly int bottomSection = minY >> 4;
+    private readonly int sectionCount = (height + 15) >> 4;
+
+    // The chunks whose blocks were compared with the records. A chunk is compared once, as it comes into the level,
+    // like vanilla's: its records may be dropped and read again meanwhile.
+    private readonly ConditionalWeakTable<IChunk, object> comparedChunks = [];
+    private static readonly object comparedMark = new();
+
+    private PoiVillageDistances distances = new();
 
     /// <summary>
     /// Follows a block that was just stored: a record whose type no longer fits goes, tickets included, and a block of
@@ -52,14 +61,18 @@ internal sealed partial class PoiIndex(int minY, int height, Func<int, int, IChu
                 : added;
 
             var isLateReport = !ReferenceEquals(present, added);
-            if (isLateReport && ReferenceEquals(section.Find(position)?.Type, present))
+            if (isLateReport && ReferenceEquals(section?.Find(position)?.Type, present))
                 return;
 
-            section.Remove(position);
+            section?.Remove(position);
             if (present is not null)
+            {
+                section ??= this.AddSection(position);
                 section.Put(NewRecord(position, present));
+            }
 
-            this.OnChanged(position, section);
+            if (section is not null)
+                this.OnChanged(position, section);
         }
     }
 
@@ -75,7 +88,7 @@ internal sealed partial class PoiIndex(int minY, int height, Func<int, int, IChu
 
         lock (this.sync)
         {
-            var section = this.UseSection(position);
+            var section = this.UseSection(position) ?? this.AddSection(position);
             if (ReferenceEquals(section.Find(position)?.Type, type))
                 return false;
 
@@ -94,8 +107,7 @@ internal sealed partial class PoiIndex(int minY, int height, Func<int, int, IChu
 
         lock (this.sync)
         {
-            var section = this.UseSection(position);
-            if (!section.Remove(position))
+            if (this.UseSection(position) is not PoiSection section || !section.Remove(position))
                 return false;
 
             this.OnChanged(position, section);
@@ -119,9 +131,12 @@ internal sealed partial class PoiIndex(int minY, int height, Func<int, int, IChu
 
         lock (this.sync)
         {
-            var section = this.UseSection(position);
-            if (section.Find(position) is not Poi poi || poi.FreeTickets >= poi.Type.MaxTickets)
+            if (this.UseSection(position) is not PoiSection section
+                || section.Find(position) is not Poi poi
+                || poi.FreeTickets >= poi.Type.MaxTickets)
+            {
                 return false;
+            }
 
             section.SetFreeTickets(position, poi.FreeTickets + 1);
             this.OnChanged(position, section);
@@ -156,9 +171,11 @@ internal sealed partial class PoiIndex(int minY, int height, Func<int, int, IChu
 
         lock (this.sync)
         {
-            var section = this.UseSection(position);
-            if (section.Find(position) is not Poi { HasSpace: true } poi)
+            if (this.UseSection(position) is not PoiSection section
+                || section.Find(position) is not Poi { HasSpace: true } poi)
+            {
                 return false;
+            }
 
             if (type is not null && !ReferenceEquals(poi.Type, type))
                 return false;
@@ -169,51 +186,90 @@ internal sealed partial class PoiIndex(int minY, int height, Func<int, int, IChu
         }
     }
 
-    // Call under the lock after a section's records changed.
-    private void OnChanged(Vector position, PoiSection section) =>
-        this.distances.SetCenter(SectionOf(position), section.IsVillageCenter);
-
-    // The section of a position the index holds. Call under the lock.
-    private PoiSection UseSection(Vector position)
+    /// <summary>
+    /// Compares a loaded chunk's blocks with its records, as vanilla does when a chunk is read: a section saved as
+    /// valid is trusted, one that isn't is made to match its blocks (see <see cref="PoiSection.Reconcile"/>), and one
+    /// without records gets those its blocks ask for.
+    /// </summary>
+    /// <remarks>
+    /// The index does this by itself, once for each chunk that comes into the level. Call it to have a chunk that's
+    /// loaded already compared again.
+    /// </remarks>
+    public void CompareWithBlocks(IChunk chunk)
     {
-        var column = this.UseColumn(position.X >> 4, position.Z >> 4);
-        return column[(position.Y >> 4) - this.bottomSection];
+        lock (this.sync)
+        {
+            var column = this.UseColumn(chunk.X, chunk.Z);
+            this.Compare(column, chunk);
+        }
     }
 
-    // The sections of a chunk, from the bottom, compared with its blocks if they weren't yet and it's loaded. Call
-    // under the lock.
-    private PoiSection[] UseColumn(int chunkX, int chunkZ)
+    // Call under the lock after a section's records changed.
+    private void OnChanged(Vector position, PoiSection section)
+    {
+        this.columns[(position.X >> 4, position.Z >> 4)].IsUnsaved = true;
+        this.distances.SetCenter(SectionOf(position), section.IsVillageCenter);
+    }
+
+    // The section of a position the index holds, or null if it never had a point of interest. Call under the lock.
+    private PoiSection? UseSection(Vector position)
+    {
+        var column = this.UseColumn(position.X >> 4, position.Z >> 4);
+        return column.Sections[(position.Y >> 4) - this.bottomSection];
+    }
+
+    // Gives a used column the section it doesn't have. It's valid if the chunk's blocks were looked through, and
+    // otherwise they are once the chunk loads. Call under the lock.
+    private PoiSection AddSection(Vector position)
+    {
+        var (chunkX, chunkZ) = (position.X >> 4, position.Z >> 4);
+        var section = new PoiSection
+        {
+            IsValid = getChunk(chunkX, chunkZ) is IChunk chunk && this.comparedChunks.TryGetValue(chunk, out _)
+        };
+
+        this.columns[(chunkX, chunkZ)].Sections[(position.Y >> 4) - this.bottomSection] = section;
+        return section;
+    }
+
+    // The sections of a chunk, compared with its blocks if it's loaded and they weren't yet. Call under the lock.
+    private PoiColumn UseColumn(int chunkX, int chunkZ)
     {
         if (!this.columns.TryGetValue((chunkX, chunkZ), out var column))
         {
-            column = new PoiSection[(height + 15) >> 4];
-            for (var index = 0; index < column.Length; index++)
-            {
-                column[index] = new PoiSection();
-            }
-
+            column = new PoiColumn(this.bottomSection, this.sectionCount);
             this.columns.Add((chunkX, chunkZ), column);
         }
 
-        if (Array.TrueForAll(column, section => section.IsReconciled) || getChunk(chunkX, chunkZ) is not IChunk chunk)
-            return column;
+        if (getChunk(chunkX, chunkZ) is IChunk chunk && !this.comparedChunks.TryGetValue(chunk, out _))
+            this.Compare(column, chunk);
+
+        return column;
+    }
+
+    // Call under the lock.
+    private void Compare(PoiColumn column, IChunk chunk)
+    {
+        this.comparedChunks.AddOrUpdate(chunk, comparedMark);
 
         var chunkBottom = chunk.MinY >> 4;
         for (var index = 0; index < chunk.Sections.Length; index++)
         {
             var sectionY = chunkBottom + index;
             var place = sectionY - this.bottomSection;
-            if (place < 0 || place >= column.Length || column[place].IsReconciled)
+            if (place < 0 || place >= column.Sections.Length || column.Sections[place] is { IsValid: true })
                 continue;
 
-            var origin = new Vector(chunkX << 4, sectionY << 4, chunkZ << 4);
-            column[place].Reconcile((ChunkSection)chunk.Sections[index], origin);
-            this.OnChanged(origin, column[place]);
+            var blocks = (ChunkSection)chunk.Sections[index];
+            if (column.Sections[place] is null && !PoiSection.MayHoldPois(blocks))
+                continue;
+
+            var section = column.Sections[place] ??= new PoiSection();
+            var origin = new Vector(chunk.X << 4, sectionY << 4, chunk.Z << 4);
+            section.Reconcile(blocks, origin);
+            this.OnChanged(origin, section);
         }
-
-        return column;
     }
-
     private bool Holds(Vector position) => position.Y >= minY && position.Y < minY + height;
 
     private static Poi NewRecord(Vector position, PoiType type) => new(position, type, type.MaxTickets);

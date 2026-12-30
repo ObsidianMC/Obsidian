@@ -1,4 +1,6 @@
 using Obsidian.ChunkData;
+using Obsidian.Nbt;
+using Obsidian.Nbt.Interfaces;
 
 namespace Obsidian.WorldData;
 
@@ -7,19 +9,91 @@ internal sealed class PoiSection
 {
     private const string VillageTag = "minecraft:village";
 
+    // Vanilla's names in a saved section and its records.
+    private const string RecordsKey = "Records";
+    private const string ValidKey = "Valid";
+    private const string PositionKey = "pos";
+    private const string TypeKey = "type";
+    private const string FreeTicketsKey = "free_tickets";
+
     // Grouped by type in registry order, and in the order they were added within a type. Vanilla walks its records
     // by type too, but in the order of identity hashes, which no two runs share.
     private readonly List<Poi> records = [];
 
+    // What a saved section held besides the tags read here, to be saved with it again.
+    private NbtCompound? unreadTags;
+
     /// <summary>
-    /// Whether the records were compared with the section's blocks. From then on block changes keep them in step.
+    /// Whether the records are known to match the section's blocks. Block changes keep a valid section in step, and it's
+    /// saved as such, so its blocks aren't looked through again when its chunk loads.
     /// </summary>
-    public bool IsReconciled { get; private set; }
+    public bool IsValid { get; set; }
 
     public IReadOnlyList<Poi> Records => this.records;
 
     /// <summary>Whether the section makes its surroundings a village: a villager holds a claim in it.</summary>
     public bool IsVillageCenter => this.records.Exists(poi => poi.IsOccupied && poi.Type.IsInTag(VillageTag));
+
+    /// <summary>
+    /// Reads a section as <see cref="Save"/> and vanilla write it. A record that can't be read, or whose type isn't
+    /// registered, is left out.
+    /// </summary>
+    /// <returns>The section, or null if the tag has no list of records.</returns>
+    public static PoiSection? Read(NbtCompound tag)
+    {
+        if (!tag.TryGetTag<NbtList>(RecordsKey, out var saved))
+            return null;
+
+        var section = new PoiSection
+        {
+            IsValid = tag.TryGetTag<NbtTag<byte>>(ValidKey, out var valid) && valid.Value != 0
+        };
+
+        foreach (var record in saved)
+        {
+            if (record is NbtCompound compound && ReadRecord(compound) is Poi poi)
+                section.Put(poi);
+        }
+
+        foreach (var (name, value) in tag)
+        {
+            if (name is RecordsKey or ValidKey)
+                continue;
+
+            section.unreadTags ??= [];
+            section.unreadTags.Add(name, value);
+        }
+
+        return section;
+    }
+
+    /// <summary>
+    /// The section as vanilla saves it. Vanilla leaves out a flag that's false and a count that's 0, and gives positions
+    /// in the world, not in the section.
+    /// </summary>
+    public NbtCompound Save()
+    {
+        var saved = new NbtList(NbtTagType.Compound, RecordsKey);
+        foreach (var poi in this.records)
+        {
+            saved.Add(SaveRecord(poi));
+        }
+
+        var tag = new NbtCompound();
+        tag.Add(RecordsKey, saved);
+        if (this.IsValid)
+            tag.Add(ValidKey, new NbtTag<byte>(ValidKey, 1));
+
+        if (this.unreadTags is not null)
+        {
+            foreach (var (name, value) in this.unreadTags)
+            {
+                tag.Add(name, value);
+            }
+        }
+
+        return tag;
+    }
 
     public Poi? Find(Vector position)
     {
@@ -53,18 +127,22 @@ internal sealed class PoiSection
         this.records[index] = this.records[index] with { FreeTickets = freeTickets };
     }
 
+    /// <summary>Whether a block of the section may be a point of interest, going by its palette alone.</summary>
+    public static bool MayHoldPois(ChunkSection blocks) => blocks.MayHold(stateId => TypeOf(stateId) is not null);
+
     /// <summary>
-    /// Makes the records match the blocks: a position whose block is a point of interest keeps the record it has,
-    /// with that record's type and tickets, or gets a new one, and every other record goes.
+    /// Makes the records match the blocks, which leaves the section valid: a position whose block is a point of
+    /// interest keeps the record it has, with that record's type and tickets, or gets a new one, and every other record
+    /// goes. Vanilla keeps the old type too, even when the block is now of another.
     /// </summary>
     /// <param name="blocks">The section's blocks.</param>
     /// <param name="origin">The position of the section's lowest corner.</param>
     public void Reconcile(ChunkSection blocks, Vector origin)
     {
-        this.IsReconciled = true;
+        this.IsValid = true;
         var known = this.records.ToDictionary(poi => poi.Position);
         this.records.Clear();
-        if (!blocks.MayHold(stateId => TypeOf(stateId) is not null))
+        if (!MayHoldPois(blocks))
             return;
 
         for (var y = 0; y < 16; y++)
@@ -82,6 +160,31 @@ internal sealed class PoiSection
                 }
             }
         }
+    }
+
+    // Free tickets are kept as they were saved, even when the type has fewer, as vanilla keeps them.
+    private static Poi? ReadRecord(NbtCompound tag)
+    {
+        if (!tag.TryGetTag<NbtArray<int>>(PositionKey, out var position) || position.Count != 3)
+            return null;
+
+        if (!tag.TryGetTagValue<string>(TypeKey, out var id) || PoiType.Get(id) is not PoiType type)
+            return null;
+
+        var freeTickets = tag.TryGetTagValue<int>(FreeTicketsKey, out var saved) ? saved : 0;
+        return new Poi(new Vector(position[0], position[1], position[2]), type, freeTickets);
+    }
+
+    private static NbtCompound SaveRecord(Poi poi)
+    {
+        var tag = new NbtCompound();
+        var position = poi.Position;
+        tag.Add(PositionKey, new NbtArray<int>(PositionKey, [position.X, position.Y, position.Z]));
+        tag.Add(TypeKey, new NbtTag<string>(TypeKey, poi.Type.Id));
+        if (poi.FreeTickets != 0)
+            tag.Add(FreeTicketsKey, new NbtTag<int>(FreeTicketsKey, poi.FreeTickets));
+
+        return tag;
     }
 
     private int IndexOf(Vector position) => this.records.FindIndex(poi => poi.Position == position);

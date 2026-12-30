@@ -11,7 +11,7 @@ internal sealed partial class PoiIndex
             return null;
 
         lock (this.sync)
-            return this.UseSection(position).Find(position);
+            return this.UseSection(position)?.Find(position);
     }
 
     /// <summary>Whether a position has a record of a type <paramref name="types"/> accepts.</summary>
@@ -132,7 +132,7 @@ internal sealed partial class PoiIndex
     private Poi[] ReadChunk(int chunkX, int chunkZ)
     {
         lock (this.sync)
-            return [.. this.UseColumn(chunkX, chunkZ).SelectMany(section => section.Records)];
+            return [.. this.UseColumn(chunkX, chunkZ).Sections.SelectMany(section => section?.Records ?? [])];
     }
 
     private static long DistanceSquared(Vector left, Vector right)
