@@ -92,6 +92,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
         using var fixture = ReadFixture();
         var root = fixture.RootElement;
         Assert.Equal("26.3", root.GetProperty("version").GetString());
+        Assert.Matches("^[0-9A-Fa-f]{64}$", root.GetProperty("jarSha256").GetString()!);
         var scenarios = root.GetProperty("worldMobScenarios").EnumerateArray().ToArray();
         Assert.NotEmpty(scenarios);
 
@@ -124,10 +125,11 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
     private async Task<List<string>> ReplayAsync(JsonElement root, JsonElement scenario)
     {
         var differences = new List<string>();
+        ScenarioRun? run = null;
         try
         {
             await using var context = TestServerFactory.CreateServer($"sniffer-ticks-{Guid.NewGuid():N}");
-            var run = new ScenarioRun(context, root, scenario, differences);
+            run = new ScenarioRun(context, root, scenario, differences);
             run.Spawn();
 
             var ticks = scenario.GetProperty("ticks").GetInt32();
@@ -141,7 +143,8 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
         }
         catch (Exception exception)
         {
-            differences.Add($"stopped by {exception.GetType().Name}: {exception.Message}");
+            var phase = run?.Phase ?? "setup";
+            differences.Add($"stopped at {phase} by {exception.GetType().Name}: {exception.Message}");
             output.WriteLine(exception.ToString());
         }
         return differences;
@@ -187,6 +190,9 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
         private Seed128Bit lootState;
         private Actor lead = null!;
         private Obsidian.Entities.Player player = null!;
+
+        /// <summary>What the replay is doing, for the message of a scenario that stops there.</summary>
+        public string Phase { get; private set; } = "spawn";
 
         private TestClient Client => Assert.IsType<TestClient>(this.player.Client);
 
@@ -248,6 +254,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
 
         public async Task TickAsync(int tick)
         {
+            this.Phase = $"tick {tick} start";
             var expected = JsonNode.Parse(input.GetProperty("observations")[tick - 1].GetRawText())!.AsObject();
             this.StartTick(tick, expected);
 
@@ -256,17 +263,21 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
                 if (action.GetProperty("tick").GetInt32() != tick)
                     continue;
 
-                if (action.GetProperty("kind").GetString() == "reload")
+                var kind = action.GetProperty("kind").GetString();
+                this.Phase = $"tick {tick} action {kind}";
+                if (kind == "reload")
                     await this.ReloadAsync(expected, tick);
                 else
                     await this.ActAsync(action);
             }
             var actionDraws = this.lead.Random.Draws.Count;
 
+            this.Phase = $"tick {tick} mob ticks";
             var listener = this.player.Position;
             var heardFrom = await this.TickMobsAsync();
             this.soundRandom.FinishTick();
 
+            this.Phase = $"tick {tick} observation";
             var actual = this.Observe(tick, heardFrom, listener);
             actual["actionDraws"] = actionDraws;
             this.ObserveLoot(actual);
