@@ -78,8 +78,9 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
             "normalised to the fixture's counter, so a gap in the server's own ids doesn't show"),
         new(
             "impact entries of broadcastOrder",
-            "impacts are told from the projectile's flight and its victims after its tick, so their place among the "
-            + "packets isn't known; the impacts field compares the rest"),
+            "impacts are inferred from the state after the projectile's tick, so their place among the packets "
+            + "isn't known. A projectile removed by another path at the same place can produce the same impact "
+            + "entry in the impacts field"),
         new(
             "the packet type of a sound the breeze makes at its own position",
             "vanilla sends it at the position, Obsidian from the entity, as for every mob (Mob.QueueSound). The replay "
