@@ -84,6 +84,7 @@ import net.minecraft.world.entity.monster.piglin.PiglinBrute;
 import net.minecraft.world.entity.monster.hoglin.Hoglin;
 import net.minecraft.world.entity.monster.Zoglin;
 import net.minecraft.world.entity.monster.breeze.Breeze;
+import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
@@ -134,6 +135,10 @@ public final class MobAiTickFixtures {
     private static MinecraftServer server;
 
     public static RandomSource captureEntityRandom(EntityType<?> type) {
+        var warden = WardenCapture.ACTIVE.get();
+        if (warden != null) {
+            return warden.entityRandom(type);
+        }
         var breeze = BreezeCapture.ACTIVE.get();
         if (breeze != null) {
             return breeze.entityRandom(type);
@@ -212,6 +217,8 @@ public final class MobAiTickFixtures {
                         withDifficulty(level, input, () -> {
                             if (input.get("mob").getAsString().equals("breeze")) {
                                 BreezeCapture.capture(level, root, input);
+                            } else if (input.get("mob").getAsString().equals("warden")) {
+                                WardenCapture.capture(level, root, input);
                             } else {
                                 WorldMobTicks.capture(level, root, input);
                             }
@@ -8472,6 +8479,929 @@ public final class MobAiTickFixtures {
             }
             packets.add(row);
             listener.order.add("packet:" + row.get("kind").getAsString());
+        }
+    }
+
+    /** Runs the Warden and its actors through the level's native entity dispatcher. */
+    private static final class WardenCapture implements GameEventListener {
+        private static final ThreadLocal<WardenCapture> ACTIVE = new ThreadLocal<>();
+        private static final List<MemoryModuleType<?>> MEMORIES = List.of(
+            MemoryModuleType.NEAREST_LIVING_ENTITIES, MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES,
+            MemoryModuleType.NEAREST_PLAYERS, MemoryModuleType.NEAREST_VISIBLE_PLAYER,
+            MemoryModuleType.NEAREST_VISIBLE_ATTACKABLE_PLAYER, MemoryModuleType.NEAREST_VISIBLE_ATTACKABLE_PLAYERS,
+            MemoryModuleType.NEAREST_VISIBLE_NEMESIS, MemoryModuleType.NEAREST_ATTACKABLE,
+            MemoryModuleType.ROAR_TARGET, MemoryModuleType.ATTACK_TARGET, MemoryModuleType.ATTACK_COOLING_DOWN,
+            MemoryModuleType.WALK_TARGET, MemoryModuleType.LOOK_TARGET, MemoryModuleType.PATH,
+            MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE,
+            MemoryModuleType.IS_EMERGING, MemoryModuleType.IS_SNIFFING, MemoryModuleType.DIG_COOLDOWN,
+            MemoryModuleType.SNIFF_COOLDOWN, MemoryModuleType.ROAR_SOUND_DELAY, MemoryModuleType.ROAR_SOUND_COOLDOWN,
+            MemoryModuleType.TOUCH_COOLDOWN, MemoryModuleType.VIBRATION_COOLDOWN, MemoryModuleType.RECENT_PROJECTILE,
+            MemoryModuleType.SONIC_BOOM_COOLDOWN, MemoryModuleType.SONIC_BOOM_SOUND_DELAY,
+            MemoryModuleType.SONIC_BOOM_SOUND_COOLDOWN
+        );
+        private static final List<String> SAVED_KEYS = List.of("Brain", "anger", "listener", "Pose",
+            "PersistenceRequired");
+        private static final java.lang.reflect.Method ITEM_USE_TICK =
+            wardenMethod(LivingEntity.class, "updatingUsingItem");
+        private static final java.lang.reflect.Method EQUIPMENT_TICK =
+            wardenMethod(LivingEntity.class, "detectEquipmentUpdates");
+        private static final java.lang.reflect.Method PASSENGER_TICK =
+            wardenMethod(ServerLevel.class, "tickPassenger", Entity.class, Entity.class);
+
+        private final ServerLevel level;
+        private final JsonObject input;
+        private final TickRandom mobRandom;
+        private final TickRandom levelRandom;
+        private final WorldMobTicks.SoundSeedRandom soundRandom;
+        private final long gateSeed;
+        private final int id;
+        private final int conversionDelay;
+        private final List<ServerPlayer> players = new ArrayList<>();
+        private final Map<Integer, Entity> actors = new LinkedHashMap<>();
+        private final Set<Entity> previousEntities = Collections.newSetFromMap(new IdentityHashMap<>());
+        private final Map<ChunkPos, Visibility> previousVisibility = new LinkedHashMap<>();
+        private final PositionSource eventPosition = new BlockPositionSource(new BlockPos(0, 64, 0));
+        private Warden warden;
+        private TickRandom constructingRandom;
+        private TickRandom gateRandom;
+        private long projectileSeed;
+        private long dropSeed;
+        private JsonArray emissionOrder;
+
+        private WardenCapture(ServerLevel level, JsonObject root, JsonObject input) {
+            this.level = level;
+            this.input = input;
+            mobRandom = new TickRandom(input.get("seed").getAsLong());
+            levelRandom = new TickRandom(input.get("levelSeed").getAsLong());
+            soundRandom = new WorldMobTicks.SoundSeedRandom(root.get("soundSeed").getAsLong());
+            gateSeed = input.get("gateSeed").getAsLong();
+            id = root.get("entityId").getAsInt();
+            conversionDelay = root.get("angerConversionDelay").getAsInt();
+            projectileSeed = root.get("projectileSeed").getAsLong();
+            dropSeed = root.get("actorSeed").getAsLong() + 100_000;
+        }
+
+        static void capture(ServerLevel level, JsonObject root, JsonObject input) {
+            if (!PiglinCaptureAgent.installed()) {
+                throw new IllegalStateException("Run CaptureMobAiTicks.ps1 with -Warden for Warden scenarios");
+            }
+
+            System.out.println("Capturing Warden ticks: " + input.get("name").getAsString());
+            var capture = new WardenCapture(level, root, input);
+            var originalRandom = get(level, "random");
+            var originalSound = get(level, "soundSeedGenerator");
+            var gameTime = level.getGameTime();
+            var counter = (java.util.concurrent.atomic.AtomicInteger)WorldMobTicks.staticField(
+                ServerLevel.class, "ENTITY_COUNTER");
+            var originalId = counter.get();
+            ACTIVE.set(capture);
+            try {
+                capture.run(root, counter);
+            } finally {
+                ACTIVE.remove();
+                capture.close();
+                counter.set(originalId);
+                setTime(level, gameTime);
+                set(level, "random", originalRandom);
+                set(level, "soundSeedGenerator", originalSound);
+            }
+        }
+
+        private RandomSource entityRandom(EntityType<?> type) {
+            if (constructingRandom != null) {
+                return constructingRandom;
+            }
+            if (type == EntityTypes.ITEM || type == EntityTypes.EXPERIENCE_ORB) {
+                return new TickRandom(dropSeed++);
+            }
+            throw new IllegalStateException("Unseeded Warden scenario entity " + type);
+        }
+
+        @SuppressWarnings("unchecked")
+        private void openArena() {
+            WorldMobTicks.buildArena(level, false);
+            WorldMobTicks.buildBlocks(level, input);
+            WorldMobTicks.buildFills(level, input);
+            WorldMobTicks.settleLight(level);
+
+            var manager = (PersistentEntitySectionManager<?>)get(level, "entityManager");
+            var visibility = (it.unimi.dsi.fastutil.longs.Long2ObjectMap<Visibility>)get(manager, "chunkVisibility");
+            for (var chunk : ARENA_CHUNKS) {
+                previousVisibility.put(chunk, visibility.get(chunk.pack()));
+                manager.updateChunkStatus(chunk, Visibility.TICKING);
+            }
+            level.getAllEntities().forEach(previousEntities::add);
+        }
+
+        private void close() {
+            for (var player : players) {
+                level.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+                server.getPlayerList().getPlayers().remove(player);
+            }
+            if (warden != null) {
+                warden.discard();
+            }
+            actors.values().forEach(Entity::discard);
+            var manager = (PersistentEntitySectionManager<?>)get(level, "entityManager");
+            previousVisibility.forEach(manager::updateChunkStatus);
+        }
+
+        private void run(JsonObject root, java.util.concurrent.atomic.AtomicInteger counter) {
+            openArena();
+            var start = root.get("startGameTime").getAsLong();
+            setTime(level, start);
+            set(level, "random", levelRandom);
+            set(level, "soundSeedGenerator", soundRandom);
+            addPlayers(root);
+
+            var at = new BlockPos(0, 64, 0);
+            var registry = level.getChunkAt(at).getListenerRegistry(SectionPos.blockToSectionCoord(at.getY()));
+            registry.register(this);
+            try {
+                counter.set(id - 1);
+                beginTrace();
+                spawn();
+                input.add("spawn", snapshot());
+                input.add("spawnEmissions", emissionsFor(players.getFirst().getId()));
+                input.add("spawnOtherEmissions", otherEmissions());
+                input.add("constructionAndSpawnMobDraws", mobRandom.draws);
+                input.add("spawnLevelDraws", levelRandom.draws.deepCopy());
+                input.add("spawnSoundDraws", soundRandom.draws);
+                input.add("spawnNbt", savedState(save(warden)));
+                var tickList = (EntityTickList)get(level, "entityTickList");
+                if (!tickList.contains(warden) || level.getEntity(warden.getUUID()) != warden) {
+                    throw new IllegalStateException("The Warden did not join the arena");
+                }
+                addActors(root);
+                configureStart();
+
+                var observations = new JsonArray();
+                for (int tick = 1; tick <= input.get("ticks").getAsInt(); tick++) {
+                    setTime(level, start + tick);
+                    observations.add(tick(tick, tickList));
+                }
+                input.add("observations", observations);
+            } finally {
+                registry.unregister(this);
+            }
+        }
+
+        private void spawn() {
+            constructingRandom = mobRandom;
+            try {
+                if (input.has("triggerAt")) {
+                    var at = WorldMobTicks.corner(input.getAsJsonArray("triggerAt"));
+                    warden = net.minecraft.util.SpawnUtil.trySpawnMob(EntityTypes.WARDEN,
+                        EntitySpawnReason.TRIGGERED, level, at, 20, 5, 6,
+                        net.minecraft.util.SpawnUtil.Strategy.ON_TOP_OF_COLLIDER, false).orElseThrow();
+                    input.remove("constructed");
+                } else {
+                    warden = EntityTypes.WARDEN.create(level, EntitySpawnReason.COMMAND);
+                    setAngerConversionPhase();
+                    input.add("constructed", snapshot());
+                    var position = BreezeCapture.point(input.getAsJsonArray("position"));
+                    warden.snapTo(position, 0, 0);
+                    warden.setYHeadRot(0);
+                    warden.yBodyRot = 0;
+                    warden.setOnGround(true);
+                    WorldMobTicks.finalizeSpawn(level, warden, input);
+                    level.addFreshEntity(warden);
+                }
+            } finally {
+                constructingRandom = null;
+            }
+            prepareBrain();
+        }
+
+        private void prepareBrain() {
+            setAngerConversionPhase();
+            var seededGates = WorldMobTicks.seedGates(warden, gateSeed);
+            if (seededGates.size() != 1) {
+                throw new IllegalStateException("Expected a single Warden idle gate");
+            }
+            gateRandom = seededGates.getFirst();
+            var byPriority = (Map<?, ?>)get(warden.getBrain(), "availableBehaviorsByPriority");
+            var idle = (Map<?, ?>)byPriority.get(12);
+            var controls = (Set<?>)idle.get(net.minecraft.world.entity.schedule.Activity.IDLE);
+            var gate = (GateBehavior<?>)controls.iterator().next();
+            gateRandom.gateActivity = "idle";
+            gateRandom.gateChildren = (ShufflingList<?>)get(gate, "behaviors");
+            gateRandom.initialGateOrder = gateRandom.gateChildren.stream().toList();
+        }
+
+        private void setAngerConversionPhase() {
+            // Anger uses an independent thread-local initial phase. Select a native phase for reproducible reloads.
+            set(warden.getAngerManagement(), "conversionDelay", conversionDelay);
+        }
+
+        private void addPlayers(JsonObject root) {
+            int index = 0;
+            for (var entry : input.getAsJsonArray("players")) {
+                var spec = entry.getAsJsonObject();
+                int actorId = spec.get("id").getAsInt();
+                var profile = new com.mojang.authlib.GameProfile(new UUID(0, actorId), "warden-player-" + index);
+                constructingRandom = new TickRandom(root.get("playerSeed").getAsLong() + index);
+                var player = new ServerPlayer(server, level, profile,
+                    net.minecraft.server.level.ClientInformation.createDefault());
+                constructingRandom = null;
+
+                var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+                player.connection = new Observer(connection, player, profile);
+                set(player.connection, "clientLoadedTimeoutTimer", 0);
+                player.setId(actorId);
+                WorldMobTicks.place(player, spec);
+                player.setYHeadRot(player.getYRot());
+                if (spec.has("maxHealth")) {
+                    var maxHealth = spec.get("maxHealth").getAsInt();
+                    player.getAttribute(Attributes.MAX_HEALTH).setBaseValue(maxHealth);
+                    player.setHealth(maxHealth);
+                }
+                level.addNewPlayer(player);
+                server.getPlayerList().getPlayers().add(player);
+                player.setGameMode(net.minecraft.world.level.GameType.valueOf(spec.get("mode").getAsString()));
+                players.add(player);
+                actors.put(actorId, player);
+                index++;
+            }
+        }
+
+        private void addActors(JsonObject root) {
+            if (!input.has("actors")) {
+                return;
+            }
+            var initial = new JsonArray();
+            for (var entry : input.getAsJsonArray("actors")) {
+                var spec = entry.getAsJsonObject();
+                var type = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(spec.get("type").getAsString()));
+                int actorId = spec.get("id").getAsInt();
+                constructingRandom = new TickRandom(root.get("actorSeed").getAsLong() + actorId);
+                var actor = (LivingEntity)type.create(level, EntitySpawnReason.COMMAND);
+                constructingRandom = null;
+                actor.setId(actorId);
+                actor.snapTo(BreezeCapture.point(spec.getAsJsonArray("position")), 0, 0);
+                actor.setYHeadRot(0);
+                actor.setOnGround(true);
+                if (spec.has("maxHealth")) {
+                    var maxHealth = spec.get("maxHealth").getAsInt();
+                    actor.getAttribute(Attributes.MAX_HEALTH).setBaseValue(maxHealth);
+                    actor.setHealth(maxHealth);
+                }
+                if (actor instanceof Mob mob) {
+                    mob.setNoAi(true);
+                    mob.setPersistenceRequired();
+                }
+                level.addFreshEntity(actor);
+                actors.put(actorId, actor);
+                initial.add(actorState(actor));
+            }
+            input.add("actorSpawns", initial);
+        }
+
+        private void configureStart() {
+            if (input.has("digTtl")) {
+                warden.getBrain().setMemoryWithExpiry(MemoryModuleType.DIG_COOLDOWN, net.minecraft.util.Unit.INSTANCE,
+                    input.get("digTtl").getAsInt());
+            }
+            if (input.has("persistent")) {
+                warden.setPersistenceRequired();
+            }
+        }
+
+        private void beginTrace() {
+            emissionOrder = new JsonArray();
+        }
+
+        private JsonArray emissionsFor(int recipient) {
+            // A connection observes the order of its own packets, independently of other tracking connections.
+            var ordered = new JsonArray();
+            for (var entry : emissionOrder) {
+                var current = entry.getAsJsonObject();
+                if (!current.has("to") || current.get("to").getAsInt() == recipient) {
+                    ordered.add(current);
+                }
+            }
+            return ordered;
+        }
+
+        private JsonObject otherEmissions() {
+            var others = new JsonObject();
+            for (var observer : players.subList(1, players.size())) {
+                var observerId = observer.getId();
+                others.add(Integer.toString(observerId), emissionsFor(observerId));
+            }
+            return others;
+        }
+
+        private static java.lang.reflect.Method wardenMethod(Class<?> type, String name, Class<?>... parameters) {
+            try {
+                var method = type.getDeclaredMethod(name, parameters);
+                method.setAccessible(true);
+                return method;
+            } catch (ReflectiveOperationException error) {
+                throw new IllegalStateException(error);
+            }
+        }
+
+        private static void invoke(java.lang.reflect.Method method, Object target, Object... arguments) {
+            try {
+                method.invoke(target, arguments);
+            } catch (ReflectiveOperationException error) {
+                throw new IllegalStateException(error);
+            }
+        }
+
+        private JsonObject tick(int tick, EntityTickList tickList) {
+            beginTrace();
+            mobRandom.draws = new JsonArray();
+            levelRandom.draws = new JsonArray();
+            gateRandom.draws = new JsonArray();
+            soundRandom.draws = new JsonArray();
+            soundRandom.stepDraws = new JsonArray();
+            for (var actor : actors.values()) {
+                ((TickRandom)get(actor, "random")).draws = new JsonArray();
+            }
+            for (var player : players) {
+                // The arena does not tick mock players. Advance their damage and item-use clocks explicitly.
+                player.damageCooldownTime = Math.max(0, player.damageCooldownTime - 1);
+                player.getCooldowns().tick();
+                invoke(ITEM_USE_TICK, player);
+                var darkness = player.getEffect(net.minecraft.world.effect.MobEffects.DARKNESS);
+                if (darkness != null) {
+                    darkness.tickServer(level, player, () -> {});
+                }
+            }
+
+            var results = new JsonArray();
+            for (var entry : input.getAsJsonArray("actions")) {
+                var action = entry.getAsJsonObject();
+                if (action.get("tick").getAsInt() == tick) {
+                    act(action, results);
+                }
+            }
+            int actionMobDraws = mobRandom.draws.size();
+            int actionLevelDraws = levelRandom.draws.size();
+            sendTrackedChanges();
+            var order = new JsonArray();
+            tickList.forEach(entity -> {
+                if (entity.isRemoved() || previousEntities.contains(entity)) {
+                    return;
+                }
+                if (entity instanceof Player) {
+                    tickWardenPassenger(entity, order);
+                    return;
+                }
+                if (entity instanceof Mob) {
+                    entity.checkDespawn();
+                }
+                if (!entity.isRemoved() && !entity.isPassenger()) {
+                    order.add(entity.getId());
+                    level.tickNonPassenger(entity);
+                }
+            });
+
+            var row = snapshot();
+            row.addProperty("tick", tick);
+            row.addProperty("gameTime", level.getGameTime());
+            row.add("dispatch", order);
+            row.add("results", results);
+            row.addProperty("actionMobDraws", actionMobDraws);
+            row.addProperty("actionLevelDraws", actionLevelDraws);
+            row.add("mobDraws", mobRandom.draws);
+            row.add("levelDraws", levelRandom.draws);
+            row.add("gate", WorldMobTicks.observeGate(gateRandom));
+            row.add("soundDraws", soundRandom.draws);
+            row.add("emissions", emissionsFor(players.getFirst().getId()));
+            if (players.size() > 1) {
+                row.add("otherEmissions", otherEmissions());
+            }
+            for (var entity : level.getAllEntities()) {
+                if (entity != warden && !previousEntities.contains(entity)) {
+                    actors.putIfAbsent(entity.getId(), entity);
+                }
+            }
+            var actorRows = new JsonArray();
+            for (var actor : actors.values()) {
+                actorRows.add(actorState(actor));
+            }
+            row.add("actors", actorRows);
+            return row;
+        }
+
+        private void tickWardenPassenger(Entity vehicle, JsonArray order) {
+            if (!warden.isRemoved() && warden.getVehicle() == vehicle) {
+                order.add(warden.getId());
+                invoke(PASSENGER_TICK, level, vehicle, warden);
+            }
+        }
+
+        private void sendTrackedChanges() {
+            // Sample vanilla's pre-entity tracking phase without running asynchronous chunk IO.
+            var tracked = (Map<?, ?>)get(level.getChunkSource().chunkMap, "entityMap");
+            var entry = tracked.get(warden.getId());
+            if (entry != null) {
+                ((net.minecraft.server.level.ServerEntity)get(entry, "serverEntity")).sendChanges();
+            }
+        }
+
+        private void act(JsonObject action, JsonArray results) {
+            var kind = action.get("kind").getAsString();
+            switch (kind) {
+                case "reload" -> results.add(reload());
+                case "event" -> results.add(emitEvent(action));
+                case "snowball" -> launchSnowball(action);
+                case "hurt" -> results.add(hurt(action));
+                case "set_block" -> WorldMobTicks.setBlock(level, action);
+                case "move_actor" -> actor(action).setPos(BreezeCapture.point(action.getAsJsonArray("position")));
+                case "move_warden" -> {
+                    warden.setPos(BreezeCapture.point(action.getAsJsonArray("position")));
+                    warden.setDeltaMovement(Vec3.ZERO);
+                    warden.setOnGround(action.get("ground").getAsBoolean());
+                    warden.getNavigation().stop();
+                }
+                case "sneak" -> actor(action).setShiftKeyDown(action.get("value").getAsBoolean());
+                case "kill" -> ((LivingEntity)actor(action)).setHealth(0);
+                case "unload" -> actor(action).setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+                case "difficulty" -> server.setDifficulty(
+                    Difficulty.byName(action.get("difficulty").getAsString()), true);
+                case "block_with_shield" -> {
+                    var player = (ServerPlayer)actor(action);
+                    player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SHIELD));
+                    player.startUsingItem(InteractionHand.MAIN_HAND);
+                }
+                case "armour" -> {
+                    var living = (LivingEntity)actor(action);
+                    living.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.NETHERITE_HELMET));
+                    living.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.NETHERITE_CHESTPLATE));
+                    living.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.NETHERITE_LEGGINGS));
+                    living.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.NETHERITE_BOOTS));
+                    // Mock players skip LivingEntity.tick, which normally applies the equipment modifiers.
+                    invoke(EQUIPMENT_TICK, living);
+                }
+                case "ride" -> {
+                    var rider = action.get("wardenRides").getAsBoolean() ? warden : actor(action);
+                    var mount = rider == warden ? actor(action) : warden;
+                    var row = new JsonObject();
+                    row.addProperty("kind", "ride");
+                    row.addProperty("rider", rider.getId());
+                    row.addProperty("mount", mount.getId());
+                    row.addProperty("accepted", rider.startRiding(mount, true, false));
+                    results.add(row);
+                }
+                default -> {
+                    if (!WorldMobTicks.actOnPlayer(players, action)) {
+                        throw new IllegalArgumentException("Unknown Warden action " + kind);
+                    }
+                }
+            }
+        }
+
+        private Entity actor(JsonObject action) {
+            int actorId = action.get("actor").getAsInt();
+            if (actorId == id) {
+                return warden;
+            }
+            return java.util.Objects.requireNonNull(actors.get(actorId), "Unknown actor " + actorId);
+        }
+
+        private JsonObject emitEvent(JsonObject action) {
+            var registries = level.registryAccess();
+            var registry = registries.lookupOrThrow(net.minecraft.core.registries.Registries.GAME_EVENT);
+            var key = net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.GAME_EVENT,
+                Identifier.parse(action.get("event").getAsString()));
+            var event = registry.getOrThrow(key);
+            var entity = action.has("actor") ? actor(action) : null;
+            var pos = action.has("position") ? BreezeCapture.point(action.getAsJsonArray("position"))
+                : java.util.Objects.requireNonNull(entity).position();
+            var block = action.has("affectedBlock")
+                ? BuiltInRegistries.BLOCK.getValue(Identifier.parse(action.get("affectedBlock").getAsString()))
+                    .defaultBlockState() : null;
+            level.gameEvent(event, pos, new GameEvent.Context(entity, block));
+
+            var row = new JsonObject();
+            row.addProperty("kind", "offer");
+            row.addProperty("id", key.identifier().toString());
+            row.add("selector", selector());
+            return row;
+        }
+
+        private void launchSnowball(JsonObject action) {
+            var from = BreezeCapture.point(action.getAsJsonArray("position"));
+            var motion = BreezeCapture.point(action.getAsJsonArray("motion"));
+            constructingRandom = new TickRandom(projectileSeed++);
+            var snowball = new net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball(
+                level, from.x, from.y, from.z, new ItemStack(Items.SNOWBALL));
+            constructingRandom = null;
+            snowball.setOwner(actor(action));
+            if (action.has("alreadyShot") && action.get("alreadyShot").getAsBoolean()) {
+                // Start in flight for landing cases so the earlier shoot event cannot take the listener slot.
+                set(snowball, "hasBeenShot", true);
+            }
+            var random = (TickRandom)get(snowball, "random");
+            var launch = new JsonObject();
+            launch.addProperty("kind", "launch");
+            launch.addProperty("entity", snowball.getId());
+            launch.add("constructionDraws", random.draws.deepCopy());
+            emissionOrder.add(launch);
+            Projectile.spawnProjectileUsingShoot(snowball, level, ItemStack.EMPTY,
+                motion.x, motion.y, motion.z, (float)motion.length(), 0);
+            launch.add("launchDraws", random.draws.deepCopy());
+            actors.put(snowball.getId(), snowball);
+        }
+
+        private JsonObject hurt(JsonObject action) {
+            var source = (LivingEntity)actor(action);
+            var damage = action.get("damage").getAsFloat();
+            var sources = level.damageSources();
+            var type = sources.mobAttack(source);
+            if (action.has("indirect")) {
+                // Construct a direct projectile solely for native damage attribution.
+                constructingRandom = new TickRandom(projectileSeed++);
+                var arrow = new Arrow(level, source.getX(), source.getY(), source.getZ(),
+                    new ItemStack(Items.ARROW), null);
+                constructingRandom = null;
+                arrow.setOwner(source);
+                type = sources.arrow(arrow, source);
+            } else if (source instanceof Player player) {
+                type = sources.playerAttack(player);
+            }
+            var row = new JsonObject();
+            row.addProperty("kind", "hurt");
+            row.addProperty("source", source.getId());
+            row.addProperty("healthBefore", warden.getHealth());
+            row.addProperty("accepted", warden.hurtServer(level, type, damage));
+            row.addProperty("healthAfter", warden.getHealth());
+            return row;
+        }
+
+        private CompoundTag save(Warden entity) {
+            var output = TagValueOutput.createWithContext(
+                net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess());
+            entity.saveWithoutId(output);
+            return output.buildResult();
+        }
+
+        private JsonObject reload() {
+            var row = new JsonObject();
+            row.addProperty("kind", "reload");
+            row.add("before", snapshot());
+            var saved = save(warden);
+            row.add("saved", savedState(saved));
+            row.addProperty("constructorDrawStart", mobRandom.draws.size());
+            constructingRandom = mobRandom;
+            var replacement = EntityTypes.WARDEN.create(level, EntitySpawnReason.LOAD);
+            constructingRandom = null;
+            replacement.setId(id);
+            row.addProperty("loadDrawStart", mobRandom.draws.size());
+            replacement.load(TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING,
+                level.registryAccess(), saved));
+            row.addProperty("loadDrawEnd", mobRandom.draws.size());
+            var loaded = save(replacement);
+            for (var key : List.of("Brain", "listener")) {
+                if (!saved.getCompoundOrEmpty(key).equals(loaded.getCompoundOrEmpty(key))) {
+                    throw new IllegalStateException("Warden reload changed " + key + ": "
+                        + saved.getCompoundOrEmpty(key) + " -> " + loaded.getCompoundOrEmpty(key));
+                }
+            }
+            if (!savedAnger(saved).equals(savedAnger(loaded))) {
+                throw new IllegalStateException("Warden reload changed the saved suspect amounts");
+            }
+            warden.discard();
+            warden = replacement;
+            prepareBrain();
+            level.addFreshEntity(warden);
+            row.add("loaded", savedState(loaded));
+            row.add("after", snapshot());
+            return row;
+        }
+
+        private static JsonObject savedState(CompoundTag tag) {
+            var row = new JsonObject();
+            for (var key : SAVED_KEYS) {
+                row.add(key, typedNbt(tag.get(key)));
+            }
+            return row;
+        }
+
+        private static Map<String, Integer> savedAnger(CompoundTag saved) {
+            var suspects = saved.getCompoundOrEmpty("anger").getListOrEmpty("suspects");
+            var result = new LinkedHashMap<String, Integer>();
+            for (int index = 0; index < suspects.size(); index++) {
+                var suspect = suspects.getCompoundOrEmpty(index);
+                result.put(suspect.get("uuid").toString(), suspect.getIntOr("anger", 0));
+            }
+            return result;
+        }
+
+        // Preserve NBT leaf types and list order while making compound key order irrelevant.
+        private static JsonElement typedNbt(net.minecraft.nbt.Tag tag) {
+            if (tag == null) {
+                return JsonNull.INSTANCE;
+            }
+            if (tag instanceof CompoundTag compound) {
+                var row = new JsonObject();
+                for (var key : new java.util.TreeSet<>(compound.keySet())) {
+                    row.add(key, typedNbt(compound.get(key)));
+                }
+                return row;
+            }
+            if (tag instanceof net.minecraft.nbt.ListTag list) {
+                var row = new JsonArray();
+                for (var item : list) {
+                    row.add(typedNbt(item));
+                }
+                return row;
+            }
+            return new com.google.gson.JsonPrimitive(tag.toString());
+        }
+
+        private JsonObject snapshot() {
+            var row = observe(warden, players.getFirst());
+            row.add("brain", brain());
+            row.add("anger", anger());
+            row.add("vibration", vibration());
+            row.addProperty("pose", warden.getPose().name());
+            row.addProperty("tickCount", warden.tickCount);
+            row.addProperty("removed", warden.isRemoved());
+            row.addProperty("removalReason", warden.isRemoved() ? warden.getRemovalReason().name() : null);
+            row.addProperty("water", warden.isInWater());
+            row.addProperty("waterHeight", warden.getFluidHeight(net.minecraft.tags.FluidTags.WATER));
+            row.addProperty("lava", warden.isInLava());
+            row.addProperty("horizontalCollision", warden.horizontalCollision);
+            row.addProperty("verticalCollision", warden.verticalCollision);
+            row.addProperty("vehicle", warden.isPassenger() ? warden.getVehicle().getId() : null);
+            row.addProperty("leftHanded", warden.isLeftHanded());
+            row.addProperty("followRange", warden.getAttributeValue(Attributes.FOLLOW_RANGE));
+            row.addProperty("eyeHeight", warden.getEyeHeight());
+            row.addProperty("nextMob", mobRandom.peek());
+            row.addProperty("nextLevel", levelRandom.peek());
+            return row;
+        }
+
+        private JsonObject brain() {
+            var brain = warden.getBrain();
+            var row = BrainMobTicks.observeBrain(brain, MEMORIES);
+            var memories = row.getAsJsonObject("memories");
+            WorldMobTicks.AllayCapture.memory(memories, brain, MemoryModuleType.DISTURBANCE_LOCATION,
+                pos -> vector(pos.getX(), pos.getY(), pos.getZ()));
+            WorldMobTicks.AllayCapture.memory(memories, brain, MemoryModuleType.LOOK_TARGET,
+                WorldMobTicks.AllayCapture::tracker);
+            WorldMobTicks.AllayCapture.memory(memories, brain, MemoryModuleType.WALK_TARGET, walk -> {
+                var tracker = WorldMobTicks.AllayCapture.tracker(walk.getTarget());
+                tracker.addProperty("speed", walk.getSpeedModifier());
+                tracker.addProperty("closeEnough", walk.getCloseEnoughDist());
+                return tracker;
+            });
+            var activities = new JsonArray();
+            brain.getActiveActivities().stream().map(net.minecraft.world.entity.schedule.Activity::getName)
+                .sorted().forEach(activities::add);
+            row.add("active", activities);
+            var sensors = new JsonObject();
+            var instances = (Map<?, ?>)get(brain, "sensors");
+            for (var sensor : instances.entrySet()) {
+                var type = (net.minecraft.world.entity.ai.sensing.SensorType<?>)sensor.getKey();
+                sensors.addProperty(BuiltInRegistries.SENSOR_TYPE.getKey(type).toString(),
+                    (Number)get(sensor.getValue(), "timeToTick"));
+            }
+            row.add("sensors", sensors);
+            return row;
+        }
+
+        private JsonObject anger() {
+            var manager = warden.getAngerManagement();
+            var row = new JsonObject();
+            row.addProperty("active", manager.getActiveAnger(warden.getTarget()));
+            row.addProperty("level", warden.getAngerLevel().name());
+            row.addProperty("client", warden.getClientAngerLevel());
+            row.addProperty("conversionDelay", (Number)get(manager, "conversionDelay"));
+            var suspects = new JsonArray();
+            var amounts = (Map<?, ?>)get(manager, "angerBySuspect");
+            for (var suspect : (List<?>)get(manager, "suspects")) {
+                var entity = (Entity)suspect;
+                var value = new JsonObject();
+                value.addProperty("id", entity.getId());
+                value.addProperty("uuid", entity.getUUID().toString());
+                value.addProperty("amount", (Number)amounts.get(entity));
+                suspects.add(value);
+            }
+            row.add("suspects", suspects);
+            var uuids = new JsonObject();
+            ((Map<?, ?>)get(manager, "angerByUuid")).entrySet().stream()
+                .sorted(java.util.Comparator.comparing(entry -> entry.getKey().toString()))
+                .forEach(entry -> uuids.addProperty(entry.getKey().toString(), (Number)entry.getValue()));
+            row.add("unresolved", uuids);
+            return row;
+        }
+
+        private JsonObject vibration() {
+            var data = warden.getVibrationData();
+            var row = new JsonObject();
+            var destination = warden.getVibrationUser().getPositionSource().getPosition(level);
+            row.add("destination", destination.map(BrainMobTicks::value).orElse(JsonNull.INSTANCE));
+            row.add("event", vibrationEvent(data.getCurrentVibration()));
+            row.addProperty("travel", data.getTravelTimeInTicks());
+            row.addProperty("reloadParticle", data.shouldReloadVibrationParticle());
+            row.add("selector", selector());
+            return row;
+        }
+
+        private JsonObject selector() {
+            var data = warden.getVibrationData();
+            var candidate = (java.util.Optional<?>)get(data.getSelectionStrategy(), "currentVibrationData");
+            var selector = new JsonObject();
+            if (candidate.isPresent()) {
+                var event = candidate.get();
+                selector.addProperty("gameTime", (Number)get(event, "tick"));
+                selector.add("event", vibrationEvent(
+                    (net.minecraft.world.level.gameevent.vibrations.VibrationInfo)get(event, "event")));
+            }
+            return selector;
+        }
+
+        private static JsonElement vibrationEvent(net.minecraft.world.level.gameevent.vibrations.VibrationInfo event) {
+            if (event == null) {
+                return JsonNull.INSTANCE;
+            }
+            var row = new JsonObject();
+            row.addProperty("id", event.gameEvent().unwrapKey().orElseThrow().identifier().toString());
+            row.add("position", BrainMobTicks.value(event.pos()));
+            row.addProperty("distance", event.distance());
+            row.addProperty("source", event.uuid() == null ? null : event.uuid().toString());
+            row.addProperty("owner", event.projectileOwnerUuid() == null ? null : event.projectileOwnerUuid().toString());
+            return row;
+        }
+
+        private JsonObject actorState(Entity entity) {
+            var row = new JsonObject();
+            row.addProperty("id", entity.getId());
+            row.addProperty("uuid", entity.getUUID().toString());
+            row.addProperty("type", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
+            row.add("position", BrainMobTicks.value(entity.position()));
+            row.add("motion", BrainMobTicks.value(entity.getDeltaMovement()));
+            row.add("rotation", vector(entity.getYRot(), entity.getXRot(), entity.getYHeadRot()));
+            row.addProperty("removed", entity.isRemoved());
+            row.addProperty("vehicle", entity.isPassenger() ? entity.getVehicle().getId() : null);
+            if (entity instanceof LivingEntity living) {
+                row.addProperty("health", living.getHealth());
+                row.addProperty("armour", living.getArmorValue());
+                row.addProperty("knockbackResistance", living.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE));
+                row.addProperty("damageCooldown", living.damageCooldownTime);
+                row.addProperty("blocking", living.isBlocking());
+                var darkness = living.getEffect(net.minecraft.world.effect.MobEffects.DARKNESS);
+                row.addProperty("darkness", darkness == null ? null : darkness.getDuration());
+            }
+            if (entity instanceof ServerPlayer player) {
+                row.addProperty("mode", player.gameMode().getName());
+                row.addProperty("sneaking", player.isShiftKeyDown());
+                row.addProperty("shieldCooldown", player.getCooldowns()
+                    .getCooldownPercent(new ItemStack(Items.SHIELD), 0));
+            }
+            if (entity instanceof Projectile projectile) {
+                row.addProperty("owner", projectile.getOwner() == null ? null : projectile.getOwner().getId());
+            }
+            if (entity instanceof ItemEntity item) {
+                row.addProperty("item", BuiltInRegistries.ITEM.getKey(item.getItem().getItem()).toString());
+                row.addProperty("count", item.getItem().getCount());
+            }
+            var random = (TickRandom)get(entity, "random");
+            row.add("draws", random.draws.deepCopy());
+            row.addProperty("next", random.peek());
+            return row;
+        }
+
+        @Override
+        public PositionSource getListenerSource() {
+            return eventPosition;
+        }
+
+        @Override
+        public int getListenerRadius() {
+            return 48;
+        }
+
+        @Override
+        public boolean handleGameEvent(ServerLevel level, Holder<GameEvent> event, GameEvent.Context context,
+            Vec3 position) {
+            var row = new JsonObject();
+            row.addProperty("kind", "gameEvent");
+            row.addProperty("id", event.unwrapKey().orElseThrow().identifier().toString());
+            row.add("position", BrainMobTicks.value(position));
+            var source = context.sourceEntity();
+            row.addProperty("source", source == null ? null : source.getId());
+            var state = context.affectedState();
+            row.addProperty("block", state == null ? null : state.toString());
+            emissionOrder.add(row);
+            return true;
+        }
+
+        private final class Observer extends net.minecraft.server.network.ServerGamePacketListenerImpl {
+            Observer(net.minecraft.network.Connection connection, ServerPlayer player,
+                com.mojang.authlib.GameProfile profile) {
+                super(MobAiTickFixtures.server, connection, player,
+                    net.minecraft.server.network.CommonListenerCookie.createInitial(profile, false));
+            }
+
+            @Override
+            public void send(net.minecraft.network.protocol.Packet<?> packet) {
+                if (emissionOrder == null) {
+                    return;
+                }
+                if (packet instanceof net.minecraft.network.protocol.game.ClientboundBundlePacket bundle) {
+                    bundle.subPackets().forEach(this::send);
+                    return;
+                }
+                var row = new JsonObject();
+                switch (packet) {
+                    case net.minecraft.network.protocol.game.ClientboundSoundPacket sound -> {
+                        addSound(row, sound.getSound().value(), sound.getSource(), sound.getVolume(),
+                            sound.getPitch(), sound.getSeed());
+                        row.add("position", vector(sound.getX(), sound.getY(), sound.getZ()));
+                    }
+                    case net.minecraft.network.protocol.game.ClientboundSoundEntityPacket sound -> {
+                        addSound(row, sound.getSound().value(), sound.getSource(), sound.getVolume(),
+                            sound.getPitch(), sound.getSeed());
+                        row.addProperty("entity", sound.getId());
+                    }
+                    case net.minecraft.network.protocol.game.ClientboundEntityEventPacket event -> {
+                        row.addProperty("kind", "entityEvent");
+                        row.addProperty("entity", (Number)get(event, "entityId"));
+                        row.addProperty("id", event.getEventId());
+                    }
+                    case net.minecraft.network.protocol.game.ClientboundDamageEventPacket damage -> {
+                        row.addProperty("kind", "damage");
+                        row.addProperty("victim", damage.entityId());
+                        row.addProperty("source", damage.sourceCauseId());
+                        row.addProperty("direct", damage.sourceDirectId());
+                        row.addProperty("id", damage.sourceType().unwrapKey().orElseThrow().identifier().toString());
+                    }
+                    case net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket particle -> {
+                        row.addProperty("kind", "particles");
+                        row.addProperty("id", BuiltInRegistries.PARTICLE_TYPE.getKey(particle.particle().getType())
+                            .toString());
+                        row.addProperty("count", particle.count());
+                        row.add("position", vector(particle.x(), particle.y(), particle.z()));
+                        row.add("offset", vector(particle.xDist(), particle.yDist(), particle.zDist()));
+                        row.add("speed", vector(particle.xMaxSpeed(), particle.yMaxSpeed(), particle.zMaxSpeed()));
+                        row.addProperty("overrideLimiter", particle.overrideLimiter());
+                        row.addProperty("alwaysShow", particle.alwaysShow());
+                        if (particle.particle() instanceof net.minecraft.core.particles.VibrationParticleOption data) {
+                            row.addProperty("arrivalTicks", data.getArrivalInTicks());
+                            row.add("destination", data.getDestination().getPosition(level).map(BrainMobTicks::value)
+                                .orElse(JsonNull.INSTANCE));
+                        }
+                    }
+                    case net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket effect -> {
+                        row.addProperty("kind", "effect");
+                        row.addProperty("entity", effect.getEntityId());
+                        row.addProperty("id", effect.getEffect().unwrapKey().orElseThrow().identifier().toString());
+                        row.addProperty("amplifier", effect.getEffectAmplifier());
+                        row.addProperty("duration", effect.getEffectDurationTicks());
+                    }
+                    case net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket data -> {
+                        if (data.id() != id) {
+                            return;
+                        }
+                        row.addProperty("kind", "metadata");
+                        row.addProperty("entity", id);
+                        for (var value : data.packedItems()) {
+                            row.addProperty(Integer.toString(value.id()), value.value().toString());
+                        }
+                    }
+                    case net.minecraft.network.protocol.game.ClientboundAddEntityPacket add -> {
+                        if (add.getType() != EntityTypes.WARDEN) {
+                            return;
+                        }
+                        row.addProperty("kind", "addWarden");
+                        row.addProperty("entity", add.getId());
+                        row.addProperty("data", add.getData());
+                    }
+                    case net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket motion -> {
+                        row.addProperty("kind", "motion");
+                        row.addProperty("entity", motion.id());
+                        row.add("motion", BrainMobTicks.value(motion.movement()));
+                    }
+                    case net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket remove -> {
+                        row.addProperty("kind", "remove");
+                        var ids = new JsonArray();
+                        remove.entityIds().forEach((int entityId) -> ids.add(entityId));
+                        row.add("entities", ids);
+                    }
+                    default -> {
+                        return;
+                    }
+                }
+                row.addProperty("to", player.getId());
+                emissionOrder.add(row);
+            }
+
+            private void addSound(JsonObject row, net.minecraft.sounds.SoundEvent sound,
+                net.minecraft.sounds.SoundSource category, float volume, float pitch, long seed) {
+                row.addProperty("kind", "sound");
+                row.addProperty("id", sound.location().toString());
+                row.addProperty("category", category.getName());
+                row.addProperty("volume", volume);
+                row.addProperty("pitch", pitch);
+                row.addProperty("seed", seed);
+            }
         }
     }
 

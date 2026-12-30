@@ -5,7 +5,8 @@ param(
     [switch] $PiglinItems,
     [switch] $PiglinHunt,
     [switch] $Sniffer,
-    [switch] $Breeze
+    [switch] $Breeze,
+    [switch] $Warden
 )
 $ErrorActionPreference = 'Stop'
 if ($PiglinItems -and !$PSBoundParameters.ContainsKey('Fixture')) {
@@ -17,13 +18,22 @@ if ($PiglinHunt -and !$PSBoundParameters.ContainsKey('Fixture')) {
 if ($Breeze -and !$PSBoundParameters.ContainsKey('Fixture')) {
     $Fixture = "$PSScriptRoot/../../Obsidian.Tests/Assets/breeze_ticks.json"
 }
+if ($Warden -and !$PSBoundParameters.ContainsKey('Fixture')) {
+    $Fixture = "$PSScriptRoot/../../Obsidian.Tests/Assets/warden_ticks.json"
+}
 $jar = (Resolve-Path -LiteralPath (Join-Path $Cache 'versions/26.3/server-26.3.jar')).Path
 $fixturePath = (Resolve-Path -LiteralPath $Fixture).Path
 $Sniffer = $Sniffer -or [IO.Path]::GetFileName($fixturePath) -eq 'sniffer_ticks.json'
 $Breeze = $Breeze -or [IO.Path]::GetFileName($fixturePath) -eq 'breeze_ticks.json'
+$Warden = $Warden -or [IO.Path]::GetFileName($fixturePath) -eq 'warden_ticks.json'
 $source = Join-Path $PSScriptRoot 'MobAiTickFixtures.java'
 $agentSource = Join-Path $PSScriptRoot 'PiglinCaptureAgent.java'
-$scratch = Join-Path ([IO.Path]::GetTempPath()) ("obsidian-mob-ticks-" + [Guid]::NewGuid().ToString('N'))
+$tempRoot = [IO.Path]::GetTempPath()
+if ($Warden) {
+    $tempRoot = Join-Path $tempRoot 'obsidian-agents/warden'
+    New-Item -ItemType Directory -Force -Path $tempRoot | Out-Null
+}
+$scratch = Join-Path $tempRoot ("obsidian-mob-ticks-" + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $scratch | Out-Null
 $classpath = (@($jar) + @(Get-ChildItem -LiteralPath (Join-Path $Cache 'libraries') -Recurse -Filter '*.jar' |
     Select-Object -ExpandProperty FullName)) -join [IO.Path]::PathSeparator
@@ -36,7 +46,10 @@ try {
     try {
         $runtimeClasspath = @($scratch, $classpath) -join [IO.Path]::PathSeparator
         $agentArgs = @()
-        if ($PiglinWeapons -or $PiglinItems -or $PiglinHunt -or $Sniffer -or $Breeze) {
+        if ($Warden) {
+            $agentArgs += "-Djava.io.tmpdir=$scratch"
+        }
+        if ($PiglinWeapons -or $PiglinItems -or $PiglinHunt -or $Sniffer -or $Breeze -or $Warden) {
             $manifest = Join-Path $scratch 'agent.mf'
             $agentJar = Join-Path $scratch 'piglin-agent.jar'
             Set-Content -LiteralPath $manifest -Value 'Premain-Class: PiglinCaptureAgent' -Encoding ascii
@@ -57,8 +70,8 @@ try {
 finally {
     if ($completed) {
         $resolvedScratch = [IO.Path]::GetFullPath($scratch)
-        $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
-        if (!$resolvedScratch.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase) -or
+        $resolvedTempRoot = [IO.Path]::GetFullPath($tempRoot)
+        if ([IO.Path]::GetDirectoryName($resolvedScratch) -ne $resolvedTempRoot.TrimEnd('/', '\') -or
             [IO.Path]::GetFileName($resolvedScratch) -notlike 'obsidian-mob-ticks-*') {
             throw "Unexpected capture cleanup path: $resolvedScratch"
         }
