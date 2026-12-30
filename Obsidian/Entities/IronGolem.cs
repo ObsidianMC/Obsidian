@@ -18,6 +18,18 @@ public sealed partial class IronGolem : PathfinderMob
 
     public bool PlayerCreated { get; set; }
 
+    // How cracked the golem was as the latest hit on it began.
+    private int crackLevelBeforeHit;
+
+    // Vanilla's IronGolem.getCrackiness: one level more below each of these shares of its health.
+    private int CrackLevel => (Health / GetAttributeValue("minecraft:generic.max_health")) switch
+    {
+        < 0.25f => 3,
+        < 0.5f => 2,
+        < 0.75f => 1,
+        _ => 0
+    };
+
     private protected override bool KeepsExactFollowRange => true;
 
     // Vanilla's iron golem sets itself up only as every mob does: Mob.finalizeSpawn, from the level's random.
@@ -68,6 +80,15 @@ public sealed partial class IronGolem : PathfinderMob
         EntityType.Parched or EntityType.WitherSkeleton or EntityType.Spider or EntityType.CaveSpider or EntityType.Pillager or
         EntityType.Vindicator or EntityType.Evoker or EntityType.Witch or EntityType.Ravager or EntityType.Silverfish or
         EntityType.Endermite or EntityType.Blaze or EntityType.Slime or EntityType.MagmaCube;
+
+    private protected override void OnHurtAttempted() => crackLevelBeforeHit = CrackLevel;
+
+    // Vanilla's IronGolem.hurtServer: a hit that landed and changed how cracked the golem is can be heard.
+    private protected override void OnHurtFinished(Obsidian.API.Entities.DamageSource source)
+    {
+        if (CrackLevel != crackLevelBeforeHit)
+            PlaySound("minecraft:entity.iron_golem.damage");
+    }
 
     protected internal override async ValueTask PerformMeleeAttackAsync(IEntity target)
     {

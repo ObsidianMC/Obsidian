@@ -1,4 +1,5 @@
 using Obsidian.API;
+using Obsidian.API.AI;
 using Obsidian.API.Inventory;
 using Obsidian.API.Effects;
 using Obsidian.API.Registries;
@@ -138,13 +139,12 @@ public sealed class MobParity
         var saved = EntityNbt.Save(warden)!;
         saved.Set(new NbtTag<int>("ObsidianWardenPose", (int)Pose.Emerging));
         saved.Remove("ObsidianWardenPoseTicks");
-        saved.Remove("ObsidianWardenSonicCooldown");
+        saved.Set(new NbtTag<int>("ObsidianWardenSonicCooldown", 120));
 
         var loaded = Assert.IsType<Warden>(EntityNbt.Load(saved, context.World));
-        var restored = EntityNbt.Save(loaded)!;
 
         Assert.Equal(Pose.Standing, loaded.Pose);
-        Assert.Equal(200, restored.GetInt("ObsidianWardenSonicCooldown"));
+        Assert.Equal(120, loaded.MemoryStore.GetTimeToLive(VanillaMemories.SonicBoomCooldown));
     }
 
     [Fact]

@@ -61,11 +61,6 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
         "sonic_shield_protection_easy",
         "sonic_shield_protection_hard",
         "sonic_charge_waits_for_sound_cooldown",
-
-        // The hit that cracks the iron golem on row 44 also plays entity.iron_golem.damage, which takes two draws of
-        // the sound stream (vanilla's IronGolem.hurtServer), and Obsidian's golem has no such sound. The seeds of later
-        // sounds follow from those draws. No other field differs.
-        "mob_target_and_melee",
     ];
 
     // What Obsidian has no member for. Remove a row once the replay reads or calls the member.
