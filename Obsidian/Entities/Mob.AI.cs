@@ -2296,6 +2296,9 @@ public partial class Mob : IMob
         else if (showsHit && ShowsFullHitsOnly)
             SendHurtAnimation(level, source);
 
+        if (!recentlyHurt)
+            SendDamageEvent(level, damageSource);
+
         if (source is IPlayer attackingPlayer && Health < previousHealth)
         {
             attackingPlayer.Statistics.Increment("minecraft:damage_dealt",
@@ -2315,6 +2318,20 @@ public partial class Mob : IMob
         }
 
         OnHurtFinished(damageSource);
+    }
+
+    // Vanilla's hurtServer tells clients what hurt a mob for every full hit, a lethal or absorbed one included, before
+    // its sound. As in its sources without an entity, a mob hurting itself names no cause.
+    private void SendDamageEvent(ILevel level, Obsidian.API.Entities.DamageSource source)
+    {
+        PacketBroadcaster.QueuePacketToLevelInRange(level, Position, new DamageEventPacket(
+            EntityId,
+            source.Type,
+            IdOf(source.Attacker),
+            IdOf(source.DirectEntity),
+            sourcePosition: null));
+
+        int? IdOf(IEntity? entity) => ReferenceEquals(entity, this) ? null : entity?.EntityId;
     }
 
     // The motion a committed hit knocks the mob back with, or null for none.

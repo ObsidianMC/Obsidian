@@ -89,6 +89,10 @@ internal static class ProjectileBlockHits
         if (Loaded(level, hit.Block) is IBlock block)
             await ReactAsync(level, projectile, owner, hit, block);
 
+        // The block's reaction is awaited, so the projectile may have been removed or moved to another level meanwhile.
+        if (!IsInLevel(level, projectile))
+            return false;
+
         if (ownReaction is not null)
             await ownReaction();
 

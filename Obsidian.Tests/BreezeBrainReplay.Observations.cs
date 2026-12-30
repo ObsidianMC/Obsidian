@@ -110,7 +110,7 @@ public sealed partial class BreezeBrainReplay
                     ["rotation"] = new JsonArray((double)player.Yaw, (double)player.Pitch, (double)player.Yaw),
                     ["onGround"] = player.MovementFlags.HasFlag(MovementFlags.OnGround),
                     ["health"] = player.Health,
-                    ["damageCooldown"] = VanillaCooldown(player.DamageCooldown),
+                    ["damageCooldown"] = player.DamageCooldown,
                     ["randomDraws"] = Draws(random),
                     ["nextRandom"] = random.Peek(),
                     ["mode"] = player.GameMode.ToString().ToLowerInvariant()
@@ -119,9 +119,15 @@ public sealed partial class BreezeBrainReplay
             return rows;
         }
 
-        // Vanilla counts a player's cooldown from 20 and lets every hit through at 10 or less. Obsidian counts only
-        // the ticks that hold hits back, from 10, so vanilla's last ten have no counterpart and read 0 here.
-        private static int VanillaCooldown(int cooldown) => cooldown > 0 ? cooldown + 10 : 0;
+        // Takes vanilla's last ten ticks off the players' cooldowns, which Obsidian doesn't count (see Exclusions).
+        private static void DropOpenCooldown(JsonObject expected)
+        {
+            foreach (var actor in expected["actors"]!.AsArray())
+            {
+                if (actor!["type"]!.GetValue<string>() == "minecraft:player")
+                    actor["damageCooldown"] = Math.Max(0, actor["damageCooldown"]!.GetValue<int>() - 10);
+            }
+        }
 
         // A projectile's owner UUID is read from its saved form, as it has no other reader. One that never asked the
         // level for its random shows no draws.

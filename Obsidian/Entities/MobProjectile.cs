@@ -375,6 +375,7 @@ internal sealed class MobProjectile : Entity
     internal override void WriteNbt(NbtCompound tag)
     {
         base.WriteNbt(tag);
+        this.WriteProjectileState(tag);
         tag.Set(new NbtTag<int>("ObsidianLife", age));
         tag.Set(EntityNbt.DoubleList("ObsidianAcceleration", acceleration));
         tag.Set(new NbtTag<int>("ObsidianSplashEffect", SplashEffect));
@@ -391,6 +392,7 @@ internal sealed class MobProjectile : Entity
     internal override void ReadNbt(NbtCompound tag)
     {
         base.ReadNbt(tag);
+        this.ReadProjectileState(tag);
         SplashEffect = tag.TryGetNumber<int>("ObsidianSplashEffect", out var effect) ? effect : -1;
         var duration = tag.TryGetNumber<int>("ObsidianSplashDuration", out var savedDuration) ? savedDuration : 0;
         SplashDuration = Math.Max(0, duration);
