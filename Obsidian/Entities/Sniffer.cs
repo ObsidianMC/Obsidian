@@ -184,7 +184,7 @@ public sealed partial class Sniffer : FarmAnimal
         FinishBreeding(mate);
 
         var pitch = (Random.NextSingle() - Random.NextSingle()) * 0.2f + 0.5f;
-        PlaySound("minecraft:block.sniffer_egg.plop", 1, pitch);
+        PlayStillSound("minecraft:block.sniffer_egg.plop", pitch);
         ItemEntity.PublishDrop(egg);
     }
 
@@ -211,6 +211,13 @@ public sealed partial class Sniffer : FarmAnimal
         level.TrySpawnEntity(orb, hostOwned: true);
     }
 
+    // Vanilla's Entity.playSound: the sound stays where the sniffer was when it started.
+    private void PlayStillSound(string sound, float pitch = 1)
+    {
+        if (!Silent && Level is AbstractLevel level)
+            ProjectileBlockHits.PlaySound(level, Position, sound, volume: 1, pitch);
+    }
+
     /// <summary>
     /// Changes what the sniffer is doing, with the sound that starts it. A dig also sets the tick its seed drops at and
     /// tells clients to start its animation.
@@ -222,14 +229,14 @@ public sealed partial class Sniffer : FarmAnimal
     internal void TransitionTo(SnifferState state)
     {
         if (MoodSound(state) is string sound)
-            PlaySound(sound);
+            PlayStillSound(sound);
 
         var changed = State != state;
         if (changed)
             ChangeState(state);
 
         if (state == SnifferState.Scenting)
-            PlaySound("minecraft:entity.sniffer.scenting", 1, IsBaby ? 1.3f : 1);
+            PlayStillSound("minecraft:entity.sniffer.scenting", IsBaby ? 1.3f : 1);
 
         if (!changed)
             return;
@@ -316,7 +323,7 @@ public sealed partial class Sniffer : FarmAnimal
             ItemEntity.PublishDrop(seed);
         }
 
-        PlaySound("minecraft:entity.sniffer.drop_seed");
+        PlayStillSound("minecraft:entity.sniffer.drop_seed");
     }
 
     // From the table's own random sequence, as vanilla rolls it, so a dig draws nothing from the mob or the level.
