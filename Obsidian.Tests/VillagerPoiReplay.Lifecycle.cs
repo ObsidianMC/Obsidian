@@ -1,0 +1,198 @@
+#nullable enable
+
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading.Tasks;
+using System;
+using Obsidian.API;
+using Obsidian.API.World.Generator.RandomSources;
+using Obsidian.Entities;
+using Obsidian.Entities.AI;
+using Obsidian.Entities.Factories;
+using Obsidian.Nbt;
+using Obsidian.Tests.Fakes;
+using Obsidian.Utilities;
+using Xunit;
+
+namespace Obsidian.Tests;
+
+public sealed partial class VillagerPoiReplay
+{
+    // The capture's unticked player, who receives the packets and watches from the side.
+    private const int ObserverId = 2100;
+    private static readonly VectorD observerPosition = new(0.5, 61, 18.5);
+
+    /// <summary>One of the scenario's villagers, whose mob a reload replaces, with its random stream.</summary>
+    private sealed class Actor(Villager villager, TickRandom random)
+    {
+        public Villager Villager { get; set; } = villager;
+
+        public TickRandom Random { get; } = random;
+
+        /// <summary>How many of the row's draws its actions took, before the villager ticked.</summary>
+        public int ActionDraws { get; set; }
+    }
+
+    private sealed partial class ScenarioRun
+    {
+        // The villagers in the capture's order, and in the order they last entered the level.
+        private readonly List<Actor> actors = [];
+        private readonly List<Villager> tickOrder = [];
+        private Obsidian.Entities.Player observer = null!;
+        private int dropsCreated;
+
+        public void Spawn()
+        {
+            Assert.Equal("villager", input.GetProperty("mob").GetString());
+            this.PrepareArena();
+            this.world.LevelData.GameTime = this.start;
+            this.world.LevelData.DayTime = input.GetProperty("dayTime").GetInt32();
+            this.UseSeededRandoms();
+            this.AddObserver();
+            this.world.GameEventQueued = this.HearGameEvent;
+
+            this.emissions.Clear();
+            foreach (var spec in input.GetProperty("actors").EnumerateArray())
+            {
+                this.AddVillager(spec);
+            }
+
+            var expected = JsonNode.Parse(input.GetProperty("spawn").GetRawText())!.AsObject();
+            this.Compare(expected, this.Observe(), tick: 0);
+        }
+
+        // Dropped items and experience each get the next stream of their own, counted up from the capture's seed.
+        private void UseSeededRandoms()
+        {
+            this.world.GrowthRandom = this.levelRandom;
+            this.world.SoundSeedRandom = this.soundRandom;
+            var dropSeed = root.GetProperty("dropSeed").GetInt64();
+            var levelSource = this.world.CreateEntityRandom;
+            this.world.CreateEntityRandom = entity => entity is ItemEntity or ExperienceOrb
+                ? new LegacyRandomSource(dropSeed + this.dropsCreated++)
+                : levelSource(entity);
+        }
+
+        private void AddObserver()
+        {
+            this.observer = TestServerFactory.CreateConnectedPlayer(
+                context.Server,
+                this.world,
+                "poi-observer",
+                observerPosition,
+                Guid.ParseExact(ObserverId.ToString("x32", CultureInfo.InvariantCulture), "N"));
+            this.observer.EntityId = ObserverId;
+            this.observer.GameMode = GameMode.Spectator;
+            this.observer.Health = 20;
+
+            // A client is only sent entities in the chunks it has.
+            for (var x = -ChunkRadius; x <= ChunkRadius; x++)
+            {
+                for (var z = -ChunkRadius; z <= ChunkRadius; z++)
+                {
+                    this.observer.LoadedChunks.Add(NumericsHelper.IntsToLong(x, z));
+                }
+            }
+
+            Assert.True(context.Server.AddPlayer(this.observer));
+            Assert.True(this.world.TryAddPlayer(this.observer));
+            this.ObserveClient();
+        }
+
+        // The capture's order: construct, place, finalize, then the baby flag, the profession, the XP and the join.
+        private void AddVillager(JsonElement spec)
+        {
+            var random = new TickRandom(spec.GetProperty("seed").GetInt64());
+            var villager = this.Construct(spec.GetProperty("id").GetInt32(), random);
+            villager.Position = ReadPoint(spec.GetProperty("position"));
+            villager.Yaw = 0;
+            villager.Pitch = 0;
+            villager.LookControl.SnapHeadYaw(0);
+            villager.MovementFlags |= MovementFlags.OnGround;
+            villager.FinalizeBareSpawn(this.world, this.levelRandom);
+
+            if (spec.TryGetProperty("baby", out var baby) && baby.GetBoolean())
+                villager.IsBaby = true;
+
+            if (spec.TryGetProperty("profession", out var profession))
+            {
+                villager.VillagerLevel = spec.TryGetProperty("villagerLevel", out var level) ? level.GetInt32() : 1;
+                SetProfession(villager, profession.GetString()!);
+            }
+
+            if (spec.TryGetProperty("xp", out var xp))
+                villager.VillagerXp = xp.GetInt32();
+
+            Assert.True(this.world.TrySpawnEntity(villager));
+            this.actors.Add(new Actor(villager, random));
+            this.tickOrder.Add(villager);
+        }
+
+        // A villager as its constructor leaves it.
+        private Villager Construct(int id, TickRandom random)
+        {
+            var villager = Assert.IsType<Villager>(EntitySpawner.CreateMob(this.world, EntityType.Villager));
+            villager.EntityId = id;
+            ((MobRandom)villager.Random).UseSource(random);
+
+            var (uuid, yaw) = TakeUuidAndYawDraws(random);
+            villager.Uuid = uuid;
+            villager.Yaw = yaw;
+            villager.LookControl.SnapHeadYaw(yaw);
+            villager.InitializeAi(finalizeSpawn: false);
+            return villager;
+        }
+
+        // Obsidian's villager has no brain to rebuild for its profession yet, so this only sets the profession.
+        private static void SetProfession(Villager villager, string profession)
+        {
+            var index = Array.IndexOf(Villager.Professions, profession.Replace("minecraft:", string.Empty));
+            Assert.True(index >= 0, $"Unknown profession {profession}");
+            villager.VillagerProfession = index;
+        }
+
+        // Saves the villager and loads it into a new one that takes its place at the end of the level's list, with
+        // the same id and the same random.
+        private async Task<JsonObject> ReloadAsync(string kind, Actor actor)
+        {
+            var old = actor.Villager;
+            var saved = Assert.IsType<NbtCompound>(EntityNbt.Save(old));
+            var savedState = SavedState(saved);
+
+            // Vanilla's constructor and its load each build a brain. The first of those takes its draws here.
+            this.Construct(old.EntityId, actor.Random);
+            var fresh = Assert.IsType<Villager>(EntitySpawner.Create(EntityType.Villager, this.world));
+            ((MobRandom)fresh.Random).UseSource(actor.Random);
+            Assert.Same(fresh, EntityNbt.Restore(fresh, saved));
+            fresh.EntityId = old.EntityId;
+
+            // Taken out as an unloading chunk does, which releases no claim.
+            Assert.True(this.world.RemoveEntity(old, transferring: true));
+            Assert.True(this.world.TrySpawnEntity(fresh));
+            this.tickOrder.Remove(old);
+            this.tickOrder.Add(fresh);
+            actor.Villager = fresh;
+
+            return new JsonObject
+            {
+                ["kind"] = kind,
+                ["actor"] = fresh.EntityId,
+                ["saved"] = savedState,
+                ["loaded"] = SavedState(Assert.IsType<NbtCompound>(EntityNbt.Save(fresh)))
+            };
+        }
+    }
+
+    // An entity's UUID, of two longs, then a living entity's starting yaw: one float times a full turn in radians.
+    // Vanilla's constructors draw these first.
+    private static (Guid Uuid, float Yaw) TakeUuidAndYawDraws(TickRandom random)
+    {
+        var most = (unchecked((ulong)random.NextLong()) & 0xffff_ffff_ffff_0fffUL) | 0x4000UL;
+        var least = (unchecked((ulong)random.NextLong()) & 0x3fff_ffff_ffff_ffffUL) | 0x8000_0000_0000_0000UL;
+        var uuid = Guid.ParseExact($"{most:x16}{least:x16}", "N");
+        return (uuid, random.NextFloat() * MathF.Tau);
+    }
+}

@@ -1,0 +1,277 @@
+#nullable enable
+
+using System.Collections.Generic;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading.Tasks;
+using System;
+using System.Linq;
+using Obsidian.API;
+using Obsidian.API.AI;
+using Obsidian.API.Blocks;
+using Obsidian.API.ChunkData;
+using Obsidian.Entities;
+using Obsidian.Registries;
+using Obsidian.Tests.Utilities;
+using Obsidian.WorldData;
+using Xunit;
+
+namespace Obsidian.Tests;
+
+public sealed partial class VillagerPoiReplay
+{
+    // The prepared chunks, and the box of the arena in them.
+    private const int ChunkRadius = 2;
+    private const int ArenaRadius = 24;
+    private const int ArenaBottom = 56;
+    private const int ArenaFloor = 60;
+    private const int ArenaTop = 90;
+
+    // How far above a bed's block a sleeper lies.
+    private const double SleeperHeight = 0.6875;
+
+    // Vanilla's flags for the capture's literal changes, 818.
+    private const BlockUpdateFlags QuietChange = BlockUpdateFlags.Clients | BlockUpdateFlags.KnownShape
+        | BlockUpdateFlags.SuppressDrops | BlockUpdateFlags.SkipBlockEntitySideEffects
+        | BlockUpdateFlags.SkipOnPlace;
+
+    private sealed partial class ScenarioRun
+    {
+        private void PrepareArena()
+        {
+            for (var x = -ChunkRadius; x <= ChunkRadius; x++)
+            {
+                for (var z = -ChunkRadius; z <= ChunkRadius; z++)
+                {
+                    var chunk = new Chunk(x, z);
+                    chunk.SetChunkStatus(ChunkGenStage.full);
+                    this.world.LoadRegionByChunk(x, z).SetChunk(chunk);
+                }
+            }
+
+            // Vanilla's arena chunks were fully loaded and didn't tick blocks, so no literal change told a mob to find
+            // a new path.
+            this.world.NavigationChunksOnlyLoaded = true;
+            this.world.SnapshotPlayers();
+            this.world.LevelData.Difficulty = Difficulty.Easy;
+
+            for (var x = -ArenaRadius; x <= ArenaRadius; x++)
+            {
+                for (var z = -ArenaRadius; z <= ArenaRadius; z++)
+                {
+                    FillColumn(this.world.GetLoadedChunk(x >> 4, z >> 4)!, x, z);
+                }
+            }
+
+            this.ApplySetup();
+        }
+
+        private void ApplySetup()
+        {
+            if (input.TryGetProperty("blocks", out var blocks))
+            {
+                foreach (var block in blocks.EnumerateArray())
+                {
+                    this.SetBlock(ReadBlock(block), BlocksRegistry.Sandstone);
+                }
+            }
+
+            if (input.TryGetProperty("fills", out var fills))
+            {
+                foreach (var fill in fills.EnumerateArray())
+                {
+                    this.Fill(fill, BlockProbes.ParseState(fill.GetProperty("block").GetString()!));
+                }
+            }
+
+            foreach (var state in input.GetProperty("states").EnumerateArray())
+            {
+                this.SetBlock(ReadBlock(state.GetProperty("pos")), StateOf(state));
+            }
+        }
+
+        private void SetBlock(Vector position, IBlock block) =>
+            this.world.BlockUpdates.SetBlock(position, block, QuietChange);
+
+        private void Fill(JsonElement fill, IBlock block)
+        {
+            var from = ReadBlock(fill.GetProperty("from"));
+            var to = ReadBlock(fill.GetProperty("to"));
+            for (var x = from.X; x <= to.X; x++)
+            {
+                for (var y = from.Y; y <= to.Y; y++)
+                {
+                    for (var z = from.Z; z <= to.Z; z++)
+                    {
+                        this.SetBlock(new Vector(x, y, z), block);
+                    }
+                }
+            }
+        }
+
+        // Runs an action and returns the result the capture records for it, if it records one. An action Obsidian has
+        // nothing to drive with yet is a difference of its row, and the rows after it still run.
+        private async Task<JsonObject?> ActAsync(string kind, JsonElement action, int tick)
+        {
+            switch (kind)
+            {
+                case "clock":
+                    // SetClocks applied it before the row's first action.
+                    return null;
+                case "block":
+                    this.SetBlock(ReadBlock(action.GetProperty("pos")), StateOf(action));
+                    return null;
+                case "fill":
+                    this.Fill(action, StateOf(action));
+                    return null;
+                case "job_memory":
+                    this.SetClaim(action, VanillaMemories.JobSite);
+                    return null;
+                case "potential_memory":
+                    this.SetClaim(action, VanillaMemories.PotentialJobSite);
+                    return null;
+                case "home_memory":
+                    this.SetClaim(action, VanillaMemories.Home);
+                    return null;
+                case "snap":
+                    var snapped = this.ActorOf(action).Villager;
+                    snapped.Position = ReadPoint(action.GetProperty("position"));
+                    snapped.Motion = VectorD.Zero;
+                    return null;
+                case "age":
+                    this.ActorOf(action).Villager.Age = action.GetProperty("age").GetInt32();
+                    return null;
+                case "refresh_profession":
+                    SetProfession(this.ActorOf(action).Villager, action.GetProperty("profession").GetString()!);
+                    return null;
+                case "blocked_since":
+                    this.SetBlockedSince(action);
+                    return null;
+                case "sleep_villager":
+                    this.Sleep(this.ActorOf(action).Villager, ReadBlock(action.GetProperty("pos")));
+                    return null;
+                case "sleep_player":
+                    this.observer.GameMode = GameMode.Survival;
+                    this.Sleep(this.observer, ReadBlock(action.GetProperty("pos")));
+                    return new JsonObject
+                    {
+                        ["actor"] = this.observer.EntityId,
+                        ["kind"] = kind,
+                        ["pose"] = PoseName(this.observer.Pose)
+                    };
+                case "completed_trade":
+                    return this.CompleteTrade(kind, this.ActorOf(action));
+                case "kill":
+                    var killed = this.ActorOf(action).Villager;
+                    await killed.KillAsync(killed);
+                    return null;
+                case "discard":
+                    await this.ActorOf(action).Villager.RemoveAsync();
+                    return null;
+                case "reload":
+                    return await this.ReloadAsync(kind, this.ActorOf(action));
+                case "reopen_poi":
+                    // Only the villager is saved and loaded: there is no index to reopen yet.
+                    result.Add(tick, $"actions.{kind}", "reopens the POI storage", "has no POI index");
+                    return await this.ReloadAsync(kind, this.ActorOf(action));
+                case "poi_ticket" or "flush_poi" or "unload_poi_chunk" or "load_poi_chunk":
+                    result.Add(tick, $"actions.{kind}", "applies it", "has no POI index");
+                    return null;
+                default:
+                    throw new InvalidOperationException($"Unknown action {kind}");
+            }
+        }
+
+        private Actor ActorOf(JsonElement action)
+        {
+            var id = action.GetProperty("actor").GetInt32();
+            return this.actors.Single(actor => actor.Villager.EntityId == id);
+        }
+
+        // Installs a claim without a ticket. Only a brain that registers the memory can hold it.
+        private void SetClaim(JsonElement action, MemoryKey<GlobalPos> key)
+        {
+            var villager = this.ActorOf(action).Villager;
+            if (!villager.MemoryStore.IsRegistered(key))
+                return;
+
+            var dimension = action.TryGetProperty("dimension", out var given)
+                ? given.GetString()!
+                : this.world.DimensionName;
+            villager.MemoryStore.Set(key, new GlobalPos
+            {
+                Dimension = dimension,
+                Pos = ReadBlock(action.GetProperty("pos"))
+            });
+        }
+
+        private void SetBlockedSince(JsonElement action)
+        {
+            var memories = this.ActorOf(action).Villager.MemoryStore;
+            if (!memories.IsRegistered(VanillaMemories.CantReachWalkTargetSince))
+                return;
+
+            var since = this.world.LevelData.GameTime - action.GetProperty("elapsed").GetInt64();
+            memories.Erase(VanillaMemories.WalkTarget);
+            memories.Set(VanillaMemories.CantReachWalkTargetSince, since);
+        }
+
+        // Puts someone in the bed without asking whether they may sleep. The foot follows the head's occupancy.
+        private void Sleep(Living sleeper, Vector head)
+        {
+            var bed = this.world.BlockUpdates.GetBlock(head)!;
+            Assert.True(this.world.BlockUpdates.SetBlock(
+                head,
+                bed.WithProperty("occupied", "true"),
+                BlockUpdateFlags.All));
+
+            sleeper.Position = new VectorD(head.X + 0.5, head.Y + SleeperHeight, head.Z + 0.5);
+            sleeper.Motion = VectorD.Zero;
+            sleeper.BedBlockPosition = head;
+            sleeper.Pose = Pose.Sleeping;
+        }
+
+        // The capture's trade has no customer, so it can't go through a menu. This gives the villager what a finished
+        // trade leaves with it: the draw for the experience orb and the offer's 2 XP. Its ambient counter, which
+        // vanilla sets to -80, can't be set from here.
+        private JsonObject CompleteTrade(string kind, Actor actor)
+        {
+            const int offerExperience = 2;
+            var villager = actor.Villager;
+            var orbValue = 3 + actor.Random.NextInt(4);
+            villager.VillagerXp += offerExperience;
+            this.world.SpawnExperienceOrbs(villager.Position + new VectorD(0, 0.5, 0), (short)orbValue);
+            return new JsonObject
+            {
+                ["actor"] = villager.EntityId,
+                ["kind"] = kind,
+                ["uses"] = 1,
+                ["xp"] = villager.VillagerXp
+            };
+        }
+    }
+
+    // Sandstone, a floor of sand and air above, all in full sky light.
+    private static void FillColumn(IChunk chunk, int x, int z)
+    {
+        for (var y = ArenaBottom; y <= ArenaTop; y++)
+        {
+            var block = BlocksRegistry.Air;
+            if (y < ArenaFloor)
+                block = BlocksRegistry.Sandstone;
+            else if (y == ArenaFloor)
+                block = BlocksRegistry.Sand;
+
+            chunk.SetBlock(x, y, z, block);
+            chunk.SetLightLevel(x, y, z, LightType.Sky, 15);
+        }
+    }
+
+    private static IBlock StateOf(JsonElement source) => BlockProbes.ParseState(source.GetProperty("state").GetString()!);
+
+    private static Vector ReadBlock(JsonElement values) =>
+        new(values[0].GetInt32(), values[1].GetInt32(), values[2].GetInt32());
+
+    private static VectorD ReadPoint(JsonElement values) =>
+        new(values[0].GetDouble(), values[1].GetDouble(), values[2].GetDouble());
+}
