@@ -78,7 +78,8 @@ internal static class CombatEffects
             // Vanilla's getDamageAfterMagicAbsorb, whose order of operations decides how the damage rounds. A plugin's
             // amplifier can be any int, so the parts are counted in longs.
             var keptParts = Math.Max(0L, 25L - 5L * (resistance.EffectData.Amplifier + 1L));
-            amount = amount * keptParts / 25f;
+            // The product overflows for a hit that kills outright, such as lightning on a turtle. It stays lethal.
+            amount = Math.Min(amount * keptParts / 25f, float.MaxValue);
         }
 
         if (kind == CombatDamageKind.SonicBoom) return amount;
