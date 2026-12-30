@@ -1228,6 +1228,7 @@ public abstract partial class AbstractLevel : ILevel
         this.Lighting.Flush(LightBorderBudget);
         timings.Lap("lighting");
         this.TickRandomBlocks();
+        this.Pois.SettleDistances();
         timings.Lap("random ticks");
 
         // Like vanilla's chunk broadcast, which ends its chunk ticks: the blocks changed since the last one, before

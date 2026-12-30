@@ -42,11 +42,6 @@ public sealed partial class VillagerPoiReplay
         private JsonObject? spawnPois;
         private JsonNode? remoteHomeAfterActions;
 
-        // What CheckPois compares with, and whether it's done: a villager of the capture claimed or released something.
-        private JsonObject? lastVanillaPois;
-        private bool isVillagerActing;
-
-
         private void TakeSetupTickets()
         {
             foreach (var state in input.GetProperty("states").EnumerateArray())
@@ -93,13 +88,11 @@ public sealed partial class VillagerPoiReplay
         // Reloads the villager alone. The sections are sampled before it's taken out of the level.
         private async Task<JsonObject> ReloadBesidePoisAsync(string kind, Actor actor, int tick)
         {
-            var ownTickets = this.TakeCapturedTickets(tick);
             var sections = this.ObserveSections();
             var row = await this.ReloadAsync(kind, actor);
             row["poiSections"] = sections;
 
             this.CheckStorage(kind, row, tick);
-            this.SetTickets(ownTickets);
             return row;
         }
 
@@ -111,7 +104,6 @@ public sealed partial class VillagerPoiReplay
             var actor = this.ActorOf(action);
             var isEntityFirst = action.GetProperty("entityFirst").GetBoolean();
             var isInvalidated = action.TryGetProperty("invalidate", out var invalidated);
-            var ownTickets = this.TakeCapturedTickets(tick);
             var row = new JsonObject();
 
             // Save and close.
@@ -145,7 +137,6 @@ public sealed partial class VillagerPoiReplay
             }
 
             this.CheckStorage(kind, row, tick);
-            this.SetTickets(ownTickets);
             return row;
 
             async Task ReloadVillagerAsync()
@@ -216,37 +207,6 @@ public sealed partial class VillagerPoiReplay
             }
 
             return rows;
-        }
-
-        // Gives the watched records the free tickets the capture had as the row began, so that what's stored can be
-        // compared although Obsidian's villagers may not have claimed the same. Once they do, this changes nothing.
-        // Returns the free tickets there were.
-        private Dictionary<Vector, int> TakeCapturedTickets(int tick)
-        {
-            var before = tick == 1 ? input.GetProperty("spawn") : input.GetProperty("observations")[tick - 2];
-            var captured = before.GetProperty("pois").EnumerateArray()
-                .Where(poi => poi.TryGetProperty("freeTickets", out _))
-                .ToDictionary(
-                    poi => (Vector)ReadPoint(poi.GetProperty("pos")),
-                    poi => poi.GetProperty("freeTickets").GetInt32());
-
-            var own = captured.Keys
-                .Where(position => this.world.Pois.Find(position) is not null)
-                .ToDictionary(position => position, position => this.world.Pois.Find(position)!.Value.FreeTickets);
-
-            this.SetTickets(captured);
-            return own;
-        }
-
-        private void SetTickets(Dictionary<Vector, int> freeTickets)
-        {
-            foreach (var (position, wanted) in freeTickets)
-            {
-                while (this.world.Pois.Find(position) is Poi poi && poi.FreeTickets != wanted)
-                {
-                    this.ChangeTicket(position, take: poi.FreeTickets > wanted);
-                }
-            }
         }
 
         // Compares a storage action's result with the capture's, but for the villager's own data. Any difference fails
@@ -349,9 +309,8 @@ public sealed partial class VillagerPoiReplay
             row["freeTickets"] = poi.FreeTickets;
         }
 
-        // Compares the POI fields up to the capture's first claim or release by a villager, which until the brain is
-        // whole Obsidian can't follow. Any difference before that fails the test, listed in NotYetBuilt or not. The
-        // row of that claim is still compared as its actions left it.
+        // Compares the POI fields of the spawn snapshot and of every row, as its actions left them and at its end. Any
+        // difference fails the test, listed in NotYetBuilt or not.
         private void CheckPois(JsonObject expected, JsonObject actual, int tick)
         {
             if (this.remoteHomeAfterActions is JsonNode remoteHome && actual.ContainsKey("poisAfterActions"))
@@ -359,30 +318,18 @@ public sealed partial class VillagerPoiReplay
 
             if (tick == 1)
             {
-                this.lastVanillaPois = JsonNode.Parse(input.GetProperty("spawn").GetRawText())!.AsObject();
-                this.FailOnPoiDifferences(PoiFields(this.lastVanillaPois), PoiFields(this.spawnPois!), tick: 0);
+                var spawn = JsonNode.Parse(input.GetProperty("spawn").GetRawText())!.AsObject();
+                this.FailOnPoiDifferences(PoiFields(spawn), PoiFields(this.spawnPois!), tick: 0);
             }
 
             if (expected["jobBatch"] is JsonObject batch)
                 this.CheckQueryOrder(batch, tick);
 
-            if (this.isVillagerActing)
-                return;
-
-
-            var before = Records(this.lastVanillaPois!, "pois", "remoteHome");
             if (expected.ContainsKey("poisAfterActions"))
-            {
                 this.FailOnPoiDifferences(ActionPoiFields(expected), ActionPoiFields(actual), tick);
-                before = Records(expected, "poisAfterActions", "remoteHomeAfterActions");
-            }
 
-            this.isVillagerActing = before != Records(expected, "pois", "remoteHome");
-            this.lastVanillaPois = expected;
-            if (!this.isVillagerActing)
-                this.FailOnPoiDifferences(PoiFields(expected), PoiFields(actual), tick);
+            this.FailOnPoiDifferences(PoiFields(expected), PoiFields(actual), tick);
         }
-
 
         // Compares the order the index finds and sorts free composters in with that of the villager's search in the
         // capture, which recorded every position it looked at and the ones it then tried to reach. The villager
@@ -430,7 +377,6 @@ public sealed partial class VillagerPoiReplay
         {
             foreach (var field in expected.Keys.Union(actual.Keys))
             {
-
                 var vanilla = expected.GetValueOrDefault(field, "nothing");
                 var obsidian = actual.GetValueOrDefault(field, "nothing");
                 if (vanilla == obsidian)
@@ -443,7 +389,7 @@ public sealed partial class VillagerPoiReplay
         private void FailOnPois(string difference) =>
             result.Stopped = result.Stopped is string earlier
                 ? $"{earlier}; {difference}"
-                : $"POI fields differ whatever the villagers do: {difference}";
+                : $"POI fields differ: {difference}";
 
         private static Dictionary<string, string> PoiFields(JsonObject row) =>
             ReadPoiFields(row, "pois", "remoteHome", "graphDistances");
@@ -480,15 +426,6 @@ public sealed partial class VillagerPoiReplay
                         fields[$"{path}.{name}"] = Format(value);
                 }
             }
-        }
-
-        // The records of a snapshot alone, to tell whether one changed.
-        private static string Records(JsonObject row, string watched, string remote)
-        {
-            var records = row[watched]!.AsArray().Append(row[remote]).Select(poi => string.Join(
-                ' ',
-                recordFields.Select(field => poi is null ? "none" : Format(poi[field]))));
-            return string.Join('|', records);
         }
     }
 }

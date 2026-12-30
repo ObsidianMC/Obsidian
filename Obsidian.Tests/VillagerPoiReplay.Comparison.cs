@@ -30,58 +30,10 @@ public sealed partial class VillagerPoiReplay
         "RestocksToday", "Gossips", "Offers"
     ];
 
-    // The scenarios that don't match vanilla yet, with the tick and path of the first field that differs. The test
-    // fails when one of these matches, so that it's taken out, and when a scenario that isn't here differs. A field
-    // that moved is only printed, for whoever moved it to update here.
-    private static readonly Dictionary<string, string> NotYetBuilt = new()
-    {
-        ["job_claim"] = "0 brain.activity",
-        ["one_job_two_adults"] = "0 brain.activity",
-        ["duplicate_job_prefers_more_xp"] = "0 brain.activity",
-        ["job_break_untrained"] = "0 brain.activity",
-        ["job_break_trained"] = "0 brain.activity",
-        ["bed_claim_and_occupancy"] = "0 brain.activity",
-        ["bed_break_clears_home"] = "0 brain.activity",
-        ["meeting_claim"] = "0 brain.activity",
-        ["unreachable_job_retry"] = "0 brain.activity",
-        ["potential_job_timeout"] = "0 brain.activity",
-        ["death_releases_claims"] = "0 brain.activity",
-        ["death_releases_potential_job"] = "0 brain.activity",
-        ["discard_retains_claims"] = "0 brain.activity",
-        ["reload_retains_claims"] = "0 brain.activity",
-        ["baby_bed_no_job_or_bell"] = "0 brain.activity",
-        ["nitwit_bed_and_bell"] = "0 brain.activity",
-        ["bell_last_ticket"] = "0 brain.activity",
-        ["poi_region_entity_first"] = "0 brain.activity",
-        ["poi_region_region_first"] = "0 brain.activity",
-        ["job_mixed_candidates"] = "0 brain.activity",
-        ["job_retry_progression"] = "0 brain.activity",
-        ["occupied_beds_fill_candidate_batch"] = "0 brain.activity",
-        ["job_equal_path_tie"] = "0 brain.activity",
-        ["job_scan_radius"] = "0 brain.activity",
-        ["job_scan_outside_radius"] = "0 brain.activity",
-        ["yield_job_none"] = "0 brain.activity",
-        ["yield_job_different"] = "0 brain.activity",
-        ["yield_job_same"] = "0 brain.activity",
-        ["blocked_home_deadline"] = "0 brain.activity",
-        ["occupied_home_villager"] = "0 brain.activity",
-        ["occupied_home_player"] = "0 brain.activity",
-        ["duplicate_equal_xp"] = "0 brain.activity",
-        ["duplicate_equal_xp_reverse"] = "0 brain.activity",
-        ["baby_takes_free_home"] = "0 brain.activity",
-        ["baby_grows_with_home"] = "0 brain.activity",
-        ["poi_distance_graph"] = "0 brain.activity",
-        ["potential_removed_before_promotion"] = "0 brain.activity",
-        ["potential_retyped_before_promotion"] = "0 brain.activity",
-        ["potential_interrupted_by_refresh"] = "0 brain.activity",
-        ["potential_reloaded_during_pursuit"] = "0 brain.activity",
-        ["level_two_without_xp"] = "0 brain.activity",
-        ["home_validation_radius"] = "0 brain.activity",
-        ["job_promotion_radius"] = "0 brain.activity",
-        ["job_retry_batch"] = "0 brain.activity",
-        ["job_same_pop_tie"] = "0 brain.activity",
-        ["blocked_home_other_dimension"] = "0 brain.activity",
-    };
+    // The scenarios that don't match vanilla yet, with the tick and path of the first field that differs, under the row
+    // of docs/mob-ai-brains-plan.md that owns it. The test fails when one of these matches, so that it's taken out, and
+    // when a scenario that isn't here differs. A field that moved is only printed, for whoever moved it to update here.
+    private static readonly Dictionary<string, string> NotYetBuilt = [];
 
     /// <summary>The first difference of one field, with the array places left out of its path.</summary>
     private sealed record Difference(int Tick, string Path, string Text);

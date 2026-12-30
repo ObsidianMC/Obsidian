@@ -168,6 +168,7 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
             this.ResetTraces();
 
             var results = new JsonArray();
+            var places = this.actors.Select(actor => actor.Villager.Position).ToArray();
             foreach (var action in actions)
             {
                 var kind = action.GetProperty("kind").GetString()!;
@@ -176,12 +177,17 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
                     results.Add(acted);
             }
 
+            this.MoveInLevel(places);
             var poisAfterActions = actions.Length > 0 ? this.ObservePois() : null;
             foreach (var actor in this.actors)
             {
                 actor.ActionDraws = actor.Random.Draws.Count;
+
+                // A brain an action had built ticks this row, with gates of its own.
+                actor.SeedNewBrain();
             }
 
+            var visits = this.FollowRecordedVisits(expected);
             this.Phase = $"tick {tick} entity ticks";
             await this.TickEntitiesAsync();
 
@@ -193,8 +199,16 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
             actual["dispatch"] = new JsonArray([.. this.dispatched.Select(id => (JsonNode)id)]);
             actual["levelDrawOffsets"] = new JsonArray([.. this.levelDrawOffsets.Select(count => (JsonNode)count)]);
             actual["results"] = results;
+            if (visits?.Observe() is JsonObject visited)
+                actual["jobBatch"] = visited;
             if (poisAfterActions is not null)
                 actual["poisAfterActions"] = poisAfterActions;
+
+            // A brain built while the villagers ticked is seeded after the row, which has the old one's gates.
+            foreach (var actor in this.actors)
+            {
+                actor.SeedNewBrain();
+            }
 
             this.CheckPois(expected, actual, tick);
             this.Compare(expected, actual, tick);
@@ -239,6 +253,7 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
             foreach (var actor in this.actors)
             {
                 actor.Random.Draws.Clear();
+                actor.Gates.Clear();
             }
 
             this.emissions.Clear();

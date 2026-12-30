@@ -34,15 +34,27 @@ internal sealed partial class MobBrain : IMobBrain
     private readonly SortedDictionary<int, PriorityActivities> byPriority = [];
     private long nextActivityInsertion;
 
+    // The order a species' own table gives a priority's activities, or null to order them as Java's HashMap does.
+    private readonly IReadOnlyDictionary<int, BrainActivity[]>? activityOrder;
+
     private readonly Dictionary<BrainActivity, IReadOnlyList<(MemoryKey Key, MemoryState State)>> requirements = [];
     private readonly Dictionary<BrainActivity, IReadOnlyList<MemoryKey>> exitErased = [];
     private readonly HashSet<BrainActivity> active = [];
 
     private BrainActivity defaultActivity = BrainActivity.Idle;
 
-    public MobBrain(Mob mob, IEnumerable<BrainSensor> sensors, IEnumerable<ActivityGraph> activities)
+    /// <param name="activityOrder">
+    /// The order the activities run in at each priority, pinned as data, or null to work it out from their hashes. An
+    /// activity the table doesn't list at a priority goes after those it does.
+    /// </param>
+    public MobBrain(
+        Mob mob,
+        IEnumerable<BrainSensor> sensors,
+        IEnumerable<ActivityGraph> activities,
+        IReadOnlyDictionary<int, BrainActivity[]>? activityOrder = null)
     {
         this.Mob = mob;
+        this.activityOrder = activityOrder;
         this.sensors = [.. sensors];
         foreach (var sensor in this.sensors)
         {
@@ -438,8 +450,13 @@ internal sealed partial class MobBrain : IMobBrain
             needsSort = true;
         }
         entries[index].Behaviors.Add(behavior);
-        if (needsSort)
+        if (!needsSort)
+            return;
+
+        if (this.activityOrder is null)
             SortLikeJavaHashMap(activities);
+        else
+            SortAsPinned(activities, this.activityOrder.GetValueOrDefault(priority) ?? []);
     }
 
     private void RegisterMemories(IEnumerable<MemoryKey> keys)
@@ -520,6 +537,23 @@ internal sealed partial class MobBrain : IMobBrain
     internal IEnumerable<BrainBehavior> Behaviors() => this.Entries().Select(entry => entry.Behavior);
 
     /// <summary>
+    /// Every behaviour the brain holds with where it sits, as <see cref="RunningSlots"/> gives the running ones.
+    /// </summary>
+    internal IEnumerable<(int Priority, BrainActivity Activity, int Index, BrainBehavior Behavior)> Slots()
+    {
+        foreach (var (priority, activities) in this.byPriority)
+        {
+            foreach (var (activity, behaviors, _) in activities.Entries)
+            {
+                for (var index = 0; index < behaviors.Count; index++)
+                {
+                    yield return (priority, activity, index, behaviors[index]);
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// The activity the brain holds <paramref name="behavior"/> under, or null for one that isn't the brain's own.
     /// </summary>
     internal BrainActivity? ActivityOf(BrainBehavior behavior) =>
@@ -554,6 +588,21 @@ internal sealed partial class MobBrain : IMobBrain
             var rightBucket = Bucket(right.Activity.JavaHash, capacity);
             var order = leftBucket.CompareTo(rightBucket);
             return order != 0 ? order : right.Insertion.CompareTo(left.Insertion);
+        });
+    }
+
+    private static void SortAsPinned(PriorityActivities activities, BrainActivity[] pinned)
+    {
+        int Place(BrainActivity activity)
+        {
+            var place = Array.IndexOf(pinned, activity);
+            return place < 0 ? int.MaxValue : place;
+        }
+
+        activities.Entries.Sort((left, right) =>
+        {
+            var order = Place(left.Activity).CompareTo(Place(right.Activity));
+            return order != 0 ? order : left.Insertion.CompareTo(right.Insertion);
         });
     }
 
