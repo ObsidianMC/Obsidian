@@ -121,6 +121,7 @@ public sealed partial class BreezeBrainReplay
         {
             var random = new TickRandom(seed);
             var mob = this.Construct(type, spec.GetProperty("id").GetInt32(), random);
+
             if (constructionDraws is not null)
             {
                 this.CompareField(constructionDraws, tick: 0, differences =>
@@ -145,14 +146,17 @@ public sealed partial class BreezeBrainReplay
         private Mob Construct(EntityType type, int id, TickRandom random)
         {
             this.entityCounter++;
+
             var mob = Assert.IsAssignableFrom<Mob>(EntitySpawner.CreateMob(this.world, type));
             mob.EntityId = id;
             ((MobRandom)mob.Random).UseSource(random);
+
             var (uuid, yaw) = TakeUuidAndYawDraws(random);
             mob.Uuid = uuid;
             mob.Yaw = yaw;
             mob.LookControl.SnapHeadYaw(yaw);
             mob.InitializeAi(finalizeSpawn: false);
+
             this.vanillaIds.Add(mob, id);
             return mob;
         }
@@ -182,6 +186,7 @@ public sealed partial class BreezeBrainReplay
                 $"tick-player-{index}",
                 ReadVector(spec.GetProperty("position")),
                 new Guid(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (byte)(index + 1)));
+
             player.EntityId = spec.GetProperty("id").GetInt32();
             player.GameMode = spec.TryGetProperty("mode", out var mode)
                 ? ParseGameMode(mode)
@@ -189,6 +194,7 @@ public sealed partial class BreezeBrainReplay
             player.Health = 20;
             player.Yaw = spec.TryGetProperty("yaw", out var yaw) ? yaw.GetSingle() : 0;
             player.Pitch = 0;
+
             Assert.True(context.Server.AddPlayer(player));
             Assert.True(this.world.TryAddPlayer(player));
 
