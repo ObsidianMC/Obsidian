@@ -73,6 +73,7 @@ import net.minecraft.world.entity.animal.frog.Frog;
 import net.minecraft.world.entity.animal.frog.ShootTongue;
 import net.minecraft.world.entity.animal.frog.Tadpole;
 import net.minecraft.world.entity.animal.goat.Goat;
+import net.minecraft.world.entity.animal.sniffer.Sniffer;
 import net.minecraft.world.entity.animal.golem.CopperGolem;
 import net.minecraft.world.entity.animal.happyghast.HappyGhast;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -125,10 +126,14 @@ import net.minecraft.world.phys.Vec3;
 public final class MobAiTickFixtures {
     private static final java.util.List<ChunkPos> ARENA_CHUNKS = ChunkPos.rangeClosed(new ChunkPos(0, 0), 2).toList();
     private static final ThreadLocal<WorldMobTicks.PiglinCapture> PIGLIN_BIRTH_CAPTURE = new ThreadLocal<>();
+    private static final ThreadLocal<TickRandom> SNIFFER_CONSTRUCTION_RANDOM = new ThreadLocal<>();
 
     private static MinecraftServer server;
 
     public static RandomSource captureEntityRandom(EntityType<?> type) {
+        if (type == EntityTypes.SNIFFER && SNIFFER_CONSTRUCTION_RANDOM.get() != null) {
+            return SNIFFER_CONSTRUCTION_RANDOM.get();
+        }
         var capture = PIGLIN_BIRTH_CAPTURE.get();
         return capture == null ? RandomSource.create() : capture.birthRandom(type);
     }
@@ -1398,8 +1403,10 @@ public final class MobAiTickFixtures {
             counter.set(root.get("entityCounter").getAsInt());
 
             var random = new TickRandom(input.get("seed").getAsLong());
-            var mob = create(level, input.get("mob").getAsString(), root.get("entityId").getAsInt(), random,
-                spawnReason(input));
+            var mobName = input.get("mob").getAsString();
+            var id = root.get("entityId").getAsInt();
+            var mob = mobName.equals("sniffer") ? createSniffer(level, id, random, spawnReason(input))
+                : create(level, mobName, id, random, spawnReason(input));
             if (copperCapture != null) {
                 copperCapture.finishConstruction((CopperGolem)mob, random);
             }
@@ -1407,6 +1414,9 @@ public final class MobAiTickFixtures {
             var frogScenario = mob instanceof Frog || frogConversion;
             if (mob instanceof Frog frog) {
                 input.add("constructedFrog", observeFrog(frog));
+            } else if (mob instanceof Sniffer sniffer) {
+                input.add("constructedSniffer", observeSniffer(sniffer));
+                input.add("constructedBrain", observeSnifferBrain(sniffer));
             }
             var goatDetails = mob instanceof Goat
                 && input.has("observeGoatDetails") && input.get("observeGoatDetails").getAsBoolean();
@@ -1433,6 +1443,11 @@ public final class MobAiTickFixtures {
             } else if (mob instanceof Goat goat) {
                 input.add("spawnGoat", observeGoat(goat, goatDetails));
                 input.add("spawnBrain", BrainMobTicks.observeBrain(goat.getBrain(), GOAT_OBSERVED));
+            } else if (mob instanceof Sniffer sniffer) {
+                input.add("spawnSniffer", observeSniffer(sniffer));
+                input.add("spawnBrain", observeSnifferBrain(sniffer));
+                input.addProperty("nextSpawnRandom", random.peek());
+                input.addProperty("nextSpawnLevel", levelRandom.peek());
             } else if (mob instanceof Allay allay) {
                 input.add("spawnAllay", allayCapture.observeAllay(allay));
                 input.add("spawnBrain", AllayCapture.observeBrain(allay));
@@ -1801,6 +1816,9 @@ public final class MobAiTickFixtures {
                 } else if (mob instanceof Goat goat) {
                     row.add("brain", BrainMobTicks.observeBrain(goat.getBrain(), GOAT_OBSERVED));
                     row.add("goat", observeGoat(goat, goatDetails));
+                } else if (mob instanceof Sniffer sniffer) {
+                    row.add("brain", observeSnifferBrain(sniffer));
+                    row.add("sniffer", observeSniffer(sniffer));
                 } else if (mob instanceof Allay allay) {
                     allayCapture.observeTick(row, allay, players, listener);
                 } else if (mob instanceof CopperGolem golem) {
@@ -2191,6 +2209,21 @@ public final class MobAiTickFixtures {
             return create(level, name, id, random, EntitySpawnReason.COMMAND);
         }
 
+        private static Sniffer createSniffer(ServerLevel level, int id, TickRandom random, EntitySpawnReason reason) {
+            if (!PiglinCaptureAgent.installed()) {
+                throw new IllegalStateException("Run CaptureMobAiTicks.ps1 with -Sniffer for sniffer scenarios");
+            }
+
+            SNIFFER_CONSTRUCTION_RANDOM.set(random);
+            try {
+                var sniffer = EntityTypes.SNIFFER.create(level, reason);
+                sniffer.setId(id);
+                return sniffer;
+            } finally {
+                SNIFFER_CONSTRUCTION_RANDOM.remove();
+            }
+        }
+
         private static Mob create(ServerLevel level, String name, int id, TickRandom random,
             EntitySpawnReason reason) {
             var type = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:" + name));
@@ -2282,6 +2315,11 @@ public final class MobAiTickFixtures {
                                 gateRandom.gateActivity = activityName;
                                 gateRandom.gateChildren =
                                     (net.minecraft.world.entity.ai.behavior.ShufflingList<?>)children;
+                                gateRandom.initialGateOrder = gateRandom.gateChildren.stream().toList();
+                            } else if (mob instanceof Sniffer) {
+                                gateRandom = new TickRandom(seed);
+                                gateRandom.gateActivity = activity.getKey().getName();
+                                gateRandom.gateChildren = (ShufflingList<?>)children;
                                 gateRandom.initialGateOrder = gateRandom.gateChildren.stream().toList();
                             } else {
                                 gateRandom = new TickRandom(seed + randoms.size());
@@ -2930,6 +2968,79 @@ public final class MobAiTickFixtures {
                 row.addProperty("attackDamage", goat.getAttributeValue(Attributes.ATTACK_DAMAGE));
                 row.addProperty("inLove", (Number)get(goat, "inLove"));
             }
+            return row;
+        }
+
+        private static final List<MemoryModuleType<?>> SNIFFER_OBSERVED = List.of(
+            MemoryModuleType.NEAREST_LIVING_ENTITIES, MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES,
+            MemoryModuleType.NEAREST_PLAYERS, MemoryModuleType.NEAREST_VISIBLE_PLAYER,
+            MemoryModuleType.NEAREST_VISIBLE_ATTACKABLE_PLAYER, MemoryModuleType.NEAREST_VISIBLE_ATTACKABLE_PLAYERS,
+            MemoryModuleType.HURT_BY, MemoryModuleType.HURT_BY_ENTITY, MemoryModuleType.TEMPTING_PLAYER,
+            MemoryModuleType.TEMPTATION_COOLDOWN_TICKS, MemoryModuleType.WALK_TARGET, MemoryModuleType.LOOK_TARGET,
+            MemoryModuleType.PATH, MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE, MemoryModuleType.BREED_TARGET,
+            MemoryModuleType.IS_PANICKING, MemoryModuleType.SNIFFER_DIGGING, MemoryModuleType.SNIFFER_HAPPY,
+            MemoryModuleType.SNIFF_COOLDOWN);
+
+        private static JsonObject observeSnifferBrain(Sniffer sniffer) {
+            var brain = sniffer.getBrain();
+            var row = BrainMobTicks.observeBrain(brain, SNIFFER_OBSERVED);
+            var memories = row.getAsJsonObject("memories");
+            observeSnifferMemory(brain, memories, MemoryModuleType.SNIFFER_SNIFFING_TARGET,
+                pos -> vector(pos.getX(), pos.getY(), pos.getZ()));
+            observeSnifferMemory(brain, memories, MemoryModuleType.SNIFFER_EXPLORED_POSITIONS, positions -> {
+                var entries = new JsonArray();
+                for (var position : positions) {
+                    var pos = position.pos();
+                    var entry = vector(pos.getX(), pos.getY(), pos.getZ());
+                    entry.add(position.dimension().identifier().toString());
+                    entries.add(entry);
+                }
+                return entries;
+            });
+            return row;
+        }
+
+        private static <T> void observeSnifferMemory(Brain<Sniffer> brain, JsonObject memories,
+            MemoryModuleType<T> type, java.util.function.Function<T, JsonArray> encode) {
+            var key = BuiltInRegistries.MEMORY_MODULE_TYPE.getKey(type).toString();
+            var memory = brain.getMemory(type);
+            if (memory.isEmpty()) {
+                memories.addProperty(key, "absent");
+                return;
+            }
+
+            var row = new JsonObject();
+            row.add("value", encode.apply(memory.get()));
+            var ttl = brain.getTimeUntilExpiry(type);
+            row.add("ttl", ttl == Long.MAX_VALUE ? JsonNull.INSTANCE : new com.google.gson.JsonPrimitive(ttl));
+            memories.add(key, row);
+        }
+
+        @SuppressWarnings("unchecked")
+        private static <T> T snifferData(Sniffer sniffer, String field) {
+            var accessor = (net.minecraft.network.syncher.EntityDataAccessor<T>)staticField(Sniffer.class, field);
+            return sniffer.getEntityData().get(accessor);
+        }
+
+        private static JsonObject observeSniffer(Sniffer sniffer) {
+            Sniffer.State state = snifferData(sniffer, "DATA_STATE");
+            int dropSeedAt = snifferData(sniffer, "DATA_DROP_SEED_AT_TICK");
+            var row = new JsonObject();
+            row.addProperty("state", state.id());
+            row.addProperty("dropSeedAt", dropSeedAt);
+            row.addProperty("entityTick", sniffer.tickCount);
+            row.addProperty("age", sniffer.getAge());
+            row.addProperty("inLove", sniffer.getInLoveTime());
+            row.addProperty("pose", sniffer.getPose().name());
+            row.addProperty("width", sniffer.getBbWidth());
+            row.addProperty("height", sniffer.getBbHeight());
+            row.addProperty("eyeHeight", sniffer.getEyeHeight());
+            row.addProperty("leftHanded", sniffer.isLeftHanded());
+            row.addProperty("followRange", sniffer.getAttributeValue(Attributes.FOLLOW_RANGE));
+            row.addProperty("water", sniffer.isInWater());
+            row.addProperty("lava", sniffer.isInLava());
+            row.addProperty("leashed", sniffer.isLeashed());
+            row.addProperty("vehicle", sniffer.isPassenger() ? sniffer.getVehicle().getId() : null);
             return row;
         }
 
