@@ -195,7 +195,10 @@ public partial class PlayerBase
             if (!ReferenceEquals(source, this))
                 Wolf.AlertOwnedWolves(this, source);
 
-            AddExhaustion(0.1f);
+            // Vanilla's sonic_boom damage type has no exhaustion.
+            if (kind != CombatDamageKind.SonicBoom)
+                AddExhaustion(0.1f);
+
             await QueuePacketAsync(new SetHealthPacket(Math.Max(0, Health), FoodLevel, FoodSaturationLevel));
         }
 
