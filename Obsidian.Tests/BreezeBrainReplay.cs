@@ -61,7 +61,12 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         new(
             "breeze.water and breeze.waterHeight of the constructed, spawn and reload's after snapshots",
             "vanilla keeps both from the entity's last tick, so they're false and 0 before its first, even in water. "
-            + "Obsidian reads them from the terrain when asked; the rows, taken after a tick, compare them"),
+            + "Obsidian reads them from the terrain when asked"),
+        new(
+            "direct breeze.water on water exit ticks",
+            "in jump_leaving_water tick 14 and shoot_occluded_after_acquisition ticks 102 and 108, vanilla retains "
+            + "the tick-start sample while Obsidian's InWater reads the dry end position. Allow the retained depth "
+            + "to count as water contact on those three rows; compare waterHeight directly"),
         new(
             "projectile UUID draws",
             "the replay takes the UUID draws of a projectile's constructor itself, as it hands out the random"),

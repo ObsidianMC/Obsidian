@@ -57,7 +57,10 @@ public sealed partial class BreezeBrainReplay
             // The breeze.
             var actual = ObserveMob(this.Breeze, this.players[0].Player, this.vanillaIds);
             actual["tick"] = tick;
-            actual["breeze"] = ObserveBreeze(this.Breeze);
+            var scenario = input.GetProperty("name").GetString();
+            var allowRetainedWater = (scenario, tick) is ("jump_leaving_water", 14)
+                or ("shoot_occluded_after_acquisition", 102 or 108);
+            actual["breeze"] = ObserveBreeze(this.Breeze, allowRetainedWater);
             actual["gates"] = new JsonArray([.. this.gates.Select(ObserveGate)]);
 
             // The level's other entities.
@@ -329,15 +332,14 @@ public sealed partial class BreezeBrainReplay
         ["nextRandom"] = random.Peek()
     };
 
-    private static JsonObject ObserveBreeze(Breeze breeze) => new()
+    private static JsonObject ObserveBreeze(Breeze breeze, bool allowRetainedWater = false) => new()
     {
         ["pose"] = breeze.Pose == Pose.LongJumper
             ? "LONG_JUMPING"
             : breeze.Pose.ToString().ToSnakeCase().ToUpperInvariant(),
         ["entityTick"] = breeze.AiTick,
         ["removed"] = breeze.IsRemoved,
-        // Vanilla's flag is from where the tick began, like the height. InWater asks again where the breeze moved to.
-        ["water"] = breeze.InWater || breeze.WaterHeight > 0,
+        ["water"] = breeze.InWater || (allowRetainedWater && breeze.WaterHeight > 0),
         ["waterHeight"] = breeze.WaterHeight,
         ["lava"] = breeze.InLava,
         ["horizontalCollision"] = breeze.MovementFlags.HasFlag(MovementFlags.HorizontalCollision),
