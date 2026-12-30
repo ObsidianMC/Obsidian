@@ -325,8 +325,7 @@ internal sealed class BreezeWindCharge : Entity
     {
         if (target is Living victim)
         {
-            if (target is not Wither { Armored: true })
-                await victim.DamageCombatAsync(Owner ?? this, 1, CombatDamageKind.Projectile, directSource: this);
+            await victim.DamageCombatAsync(Owner ?? this, 1, CombatDamageKind.Projectile, directSource: this);
         }
         else if (target is VehicleEntity vehicle)
         {
