@@ -83,6 +83,7 @@ internal static class WardenAi
     // Vanilla's getFluidJumpThreshold, for a mob whose eyes are no lower than it. The water's depth is the one the tick
     // began with, as vanilla measures it before the brain runs.
     private static bool IsInDeepWater(Mob warden) => warden.WaterHeight > 0.4;
+
     private static ActivityGraph Core() => new(
         BrainActivity.Core,
         [
