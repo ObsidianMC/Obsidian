@@ -14,10 +14,12 @@ are still Obsidian's own, or not covered by those captures:
   times the volume for a sound louder than 1. Obsidian sends it to every player in entity broadcast range.
   `CamelBrainReplay` keeps only the sounds vanilla's rule would let the player hear (its `SoundRange` exclusion,
   from where each camel was as the tick began). The gap is in how every mob's sound is sent, not in the camel.
-- **A player who gets off a mount stays where it sat.** Vanilla's `getDismountLocationForPassenger` sets the player
-  down beside the mount where there's room (`DismountHelper`). `Entity.LeaveVehicle` leaves the player at the seat,
-  inside the camel's box, so its push moves the camel. `CamelBrainReplay` puts the player where vanilla's is after a
-  dismount (its `PlayerDismount` exclusion).
+- **A player who gets off an animal, boat or minecart stays where it sat.** Vanilla's `getDismountLocationForPassenger`
+  sets the player down beside the mount where there's room (`DismountHelper`). `Entity.LeaveVehicle` leaves the player
+  at the seat, inside the camel's box, so its push moves the camel. `CamelBrainReplay` puts the player where vanilla's
+  is after a dismount (its `PlayerDismount` exclusion). A mob that is no animal sets the player down on top of it, and
+  seats a boarding player at once, as vanilla's general rule does (`Entity.Riding.cs` `PlacesPlayers`; captured for
+  the warden, see [Wardens](wardens.md)).
 - **A dying horse stops its AI step.** Vanilla's `AbstractHorse.isImmobile` is false for a dead horse unless a rider
   sits on its saddle, so a dying camel keeps its brain, walking and draws until it's removed (`AbstractHorse.java`
   `isImmobile`, `LivingEntity.java` `aiStep`). Obsidian's dead mob counts its death ticks and runs only the species'

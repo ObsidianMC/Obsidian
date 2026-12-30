@@ -138,6 +138,26 @@ anger, spawn, emerge, dig, investigate, sniff, touch and Darkness. `WardenBrainR
   adding anger. A plugin cancelling the clear can keep the old target, affecting subsequent sounds and
   disturbance. A callback replacing the target can also have its replacement cleared by the returning call.
 
+## Touch and riding
+
+- **Mobs in the capture's arena are never touched.** Vanilla pushes a mob other than a player only where the level
+  ticks entities (`LivingEntity.isPushable`, `ServerLevel.isPositionEntityTicking`). The capture marks its arena's
+  chunks for the entity storage alone and ticks each actor itself, so no mob there starts the warden's touch
+  cooldown (the golem of `ridden_warden_and_force_unmount`, for one). The replay's level ticks no mob's position
+  either (its `mobs the warden touches` exclusion), except in the snowball scenarios, which have no other mob. So
+  the rows show a player's touch and a mob that isn't touched; a mob's touch where entities tick rests on the
+  source. Capture a zombie walking into a warden in chunks with a ticket.
+- **What counts as a touch.** The warden's touch counts players, the mobs the shared push step calls pushable, and
+  every other living entity that is alive, off a climbable block and where the level ticks mobs, leaving out armour
+  stands, bats, a creaking that is looked at and a warden in the ground. Vanilla also pushes boats and minecarts,
+  which start the touch cooldown and set a disturbance; Obsidian's touch leaves them out. A player on a ladder still
+  counts here, where vanilla's doesn't, and an open trapdoor above a ladder isn't treated as climbable. See
+  [Camels](camels.md) for the shared push step's limits.
+- **Boarding and getting off.** A player who boards a mob that is no animal is seated at once, and one who gets off
+  is set down on top of it, vanilla's general rule; `ridden_warden_and_force_unmount` shows both for the warden, the
+  only mob with captured rows for it. Animals, boats and minecarts, which have set-down spots of their own in
+  vanilla, keep the older behaviour described in [Camels](camels.md).
+
 ## Movement and summoning
 
 - **Nearby warden at summon.** Vanilla checks for a nearby warden when raising the shrieker warning,
