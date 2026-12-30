@@ -156,7 +156,7 @@ public sealed partial class VillagerPoiReplay
             .OfType<AcquirePoiBehavior>()
             .Single(search => search.Name == "acquire_poi:potential_job_site");
 
-        // Has the first villager's job search visit places in the order the capture's row did, if it recorded one.
+        // Has the first villager's job search visit the types in the order the capture's row did, if it recorded one.
         private RecordedVisits? FollowRecordedVisits(JsonObject expected)
         {
             if (!input.TryGetProperty("traceJobBatch", out var traced) || !traced.GetBoolean())
@@ -294,14 +294,20 @@ public sealed partial class VillagerPoiReplay
     }
 
     /// <summary>
-    /// The capture's orders for a job search, which vanilla took from hash tables that differ from run to run. They
-    /// only order what Obsidian's own search found: a place the capture doesn't have comes last, and differs.
+    /// The capture's order of the point of interest types in a job search, which vanilla took from hash tables that
+    /// differ from run to run. Places of one type keep the order Obsidian's own search has them in, and it alone says
+    /// which places there are.
     /// </summary>
     private sealed class RecordedVisits(JsonObject? recorded) : PoiVisitOrder
     {
         private JsonObject? observed;
 
-        public override IEnumerable<Poi> Checked(IEnumerable<Poi> found) => this.InOrder("checked", found);
+        // The types' order is a section's own; the sections come in a fixed one.
+        public override IEnumerable<Poi> Checked(IEnumerable<Poi> found)
+        {
+            var bySection = found.GroupBy(poi => (poi.Position.X >> 4, poi.Position.Y >> 4, poi.Position.Z >> 4));
+            return this.Record("checked", bySection.SelectMany(section => this.InTypeOrder("checked", section)));
+        }
 
         public override void OnBatch(IReadOnlyList<Poi> closest)
         {
@@ -309,19 +315,31 @@ public sealed partial class VillagerPoiReplay
                 this.observed["batch"] = Positions(closest);
         }
 
-        public override IEnumerable<Poi> Failed(IReadOnlyList<Poi> batch) => this.InOrder("failureOrder", batch);
+        public override IEnumerable<Poi> Failed(IReadOnlyList<Poi> batch) =>
+            this.Record("failureOrder", this.InTypeOrder("failureOrder", batch));
 
         /// <summary>What the row's search visited, or null if it came to no place.</summary>
         public JsonObject? Observe() => this.observed;
 
-        private List<Poi> InOrder(string list, IEnumerable<Poi> pois)
+        // Puts the types in the order the capture first has a place of each, those it doesn't have last.
+        private IEnumerable<Poi> InTypeOrder(string list, IEnumerable<Poi> pois)
         {
             var order = (recorded?[list]?.AsArray() ?? []).Select(position => PositionKey(position!)).ToList();
-            var visited = pois
-                .OrderBy(poi => order.IndexOf(PositionKey(Point((VectorD)poi.Position))) is var place and >= 0
-                    ? place
-                    : int.MaxValue)
-                .ToList();
+            return pois
+                .GroupBy(poi => poi.Type)
+                .OrderBy(type => type.Min(PlaceOf))
+                .SelectMany(type => type);
+
+            int PlaceOf(Poi poi)
+            {
+                var place = order.IndexOf(PositionKey(Point((VectorD)poi.Position)));
+                return place < 0 ? int.MaxValue : place;
+            }
+        }
+
+        private List<Poi> Record(string list, IEnumerable<Poi> pois)
+        {
+            var visited = pois.ToList();
             if (visited.Count > 0)
             {
                 this.observed ??= [];
