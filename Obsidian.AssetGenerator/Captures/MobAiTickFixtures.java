@@ -1603,6 +1603,7 @@ public final class MobAiTickFixtures {
             var actorRandoms = new ArrayList<TickRandom>();
             var frogActorGates = new ArrayList<java.util.List<TickRandom>>();
             var frogActorSpawns = new JsonArray();
+
             if (input.has("actors")) {
                 for (var entry : input.getAsJsonArray("actors")) {
                     var spec = entry.getAsJsonObject();
@@ -1610,6 +1611,7 @@ public final class MobAiTickFixtures {
                     var actorName = spec.get("mob").getAsString();
                     var actorId = spec.get("id").getAsInt();
                     var actorReason = spawnReason(spec);
+
                     var nativeSniffer = snifferCapture != null && actorName.equals("sniffer");
                     var actor = nativeSniffer
                         ? createSniffer(level, actorId, actorRandom, actorReason)
@@ -1666,19 +1668,24 @@ public final class MobAiTickFixtures {
             var profile = new com.mojang.authlib.GameProfile(new UUID(0, 1), "tick-player");
             var player = new ServerPlayer(server, level, profile,
                 net.minecraft.server.level.ClientInformation.createDefault());
-            var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+
+            var connection = new net.minecraft.network.Connection(
+                net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
             var listener = new TickListener(connection, player, profile);
             player.connection = allayCapture == null ? listener
                 : allayCapture.listen(connection, player, profile, listener);
             if (copperCapture != null) {
                 player.connection = copperCapture.listen(connection, player, profile, listener);
             }
+
             set(player.connection, "clientLoadedTimeoutTimer", 0);
             player.setId(root.get("playerId").getAsInt());
+
             var playerAt = input.getAsJsonArray("playerPosition");
             player.setPos(playerAt.get(0).getAsDouble(), playerAt.get(1).getAsDouble(), playerAt.get(2).getAsDouble());
             player.setYRot(0);
             player.setXRot(0);
+
             level.addNewPlayer(player);
             server.getPlayerList().getPlayers().add(player);
 
@@ -1828,15 +1835,18 @@ public final class MobAiTickFixtures {
                         var reloaded = mob instanceof CopperGolem golem ? copperCapture.reload(golem, random)
                             : reload(level, mob, random, kind.equals("reload_extras"),
                                 kind.equals("reload_danger"), savedPregnancy);
+
                         known.remove(mob);
                         order.remove(mob);
                         mob = reloaded;
                         known.add(mob);
                         order.add(mob);
+
                         saved = lastSave;
                         loaded = lastLoad;
                         savedState = lastSaveState;
                         loadedState = lastLoadState;
+
                         gates = seedGates(mob, input.get("gateSeed").getAsLong(),
                             combatCapture instanceof PiglinCapture);
                         if (combatCapture instanceof PiglinCapture piglinCapture) {
@@ -1961,6 +1971,7 @@ public final class MobAiTickFixtures {
                         }
 
                         born.add(child.getId());
+
                         if (goatDetails && child instanceof Goat) {
                             var birth = new JsonObject();
                             birth.addProperty("id", child.getId());
@@ -1980,6 +1991,7 @@ public final class MobAiTickFixtures {
                         xp.addProperty("id", orb.getId());
                         xp.addProperty("value", orb.getValue());
                         xp.add("position", BrainMobTicks.value(orb.position()));
+
                         frogExperience.add(xp);
                     } else if (snifferCapture != null && known.add(entity)) {
                         snifferCapture.observeDrop(entity);
@@ -1987,6 +1999,7 @@ public final class MobAiTickFixtures {
                 }
 
                 var row = observe(mob, player);
+
                 if (mob instanceof net.minecraft.world.entity.animal.armadillo.Armadillo) {
                     row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), ARMADILLO_OBSERVED));
                     row.add("armadillo", observeArmadillo(mob));
@@ -2302,9 +2315,11 @@ public final class MobAiTickFixtures {
                 net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess());
             mob.saveWithoutId(output);
             var tag = output.buildResult();
+
             var brain = tag.getCompoundOrEmpty("Brain");
             if (savedPregnancy) {
                 var memories = brain.getCompoundOrEmpty("memories");
+
                 var unit = new CompoundTag();
                 unit.put("value", new CompoundTag());
                 memories.put("minecraft:is_pregnant", unit);
@@ -2515,12 +2530,14 @@ public final class MobAiTickFixtures {
             var randoms = new ArrayList<TickRandom>();
             var byPriority = (Map<Integer, Map<net.minecraft.world.entity.schedule.Activity, java.util.Set<?>>>)get(
                 mob.getBrain(), "availableBehaviorsByPriority");
+
             for (var priority : byPriority.entrySet()) {
                 for (var activity : priority.getValue().entrySet()) {
                     for (var behavior : activity.getValue()) {
                         if (behavior instanceof GateBehavior<?> gate) {
                             var children = get(gate, "behaviors");
                             TickRandom gateRandom;
+
                             if (piglinProfile && mob instanceof Piglin) {
                                 gateRandom = PiglinCapture.seedGate(seed, activity.getKey().getName(),
                                     priority.getKey(), (ShufflingList<?>)children);
@@ -2532,6 +2549,7 @@ public final class MobAiTickFixtures {
                                     (ShufflingList<?>)children);
                             } else if (mob instanceof Frog) {
                                 var activityName = activity.getKey().getName();
+
                                 var offset = switch (activityName) {
                                     case "idle" -> 0;
                                     case "lay_spawn" -> 1;
@@ -2552,6 +2570,7 @@ public final class MobAiTickFixtures {
                             } else {
                                 gateRandom = new TickRandom(seed + randoms.size());
                             }
+
                             set(children, "random", gateRandom);
                             randoms.add(gateRandom);
                         }
@@ -2570,12 +2589,14 @@ public final class MobAiTickFixtures {
             var row = new JsonObject();
             row.add("draws", gate.draws);
             row.addProperty("next", gate.peek());
+
             if (gate.gateActivity != null) {
                 var order = new JsonArray();
                 var running = new JsonArray();
                 for (var child : gate.gateChildren) {
                     var index = gate.initialGateOrder.indexOf(child);
                     order.add(index);
+
                     var behavior = (net.minecraft.world.entity.ai.behavior.BehaviorControl<?>)child;
                     if (behavior.getStatus() == Behavior.Status.RUNNING) {
                         running.add(index);
@@ -2627,43 +2648,53 @@ public final class MobAiTickFixtures {
                 case "cactus" -> player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.CACTUS));
                 case "rabbit_foot" -> player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.RABBIT_FOOT));
                 case "spider_eye" -> player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.SPIDER_EYE));
+
                 case "sprint" -> player.setSprinting(true);
                 case "walk" -> player.setSprinting(false);
                 case "approach" -> player.setPos(4.5, 61, 0.5);
                 case "retreat" -> player.setPos(20.5, 61, 0.5);
+
                 case "burn" -> mob.hurtServer(level, mob.damageSources().onFire(), 1);
                 case "die" -> player.setHealth(0);
+
                 case "brush" -> {
                     player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BRUSH));
                     mob.interact(player, net.minecraft.world.InteractionHand.MAIN_HAND,
                         new net.minecraft.world.phys.Vec3(mob.getX(), mob.getY(), mob.getZ()));
                 }
+
                 case "love_self" -> ((net.minecraft.world.entity.animal.Animal)mob).setInLove(player);
                 case "love_actors" -> {
                     for (var actor : actors) {
                         ((net.minecraft.world.entity.animal.Animal)actor).setInLove(player);
                     }
                 }
+
                 case "empty_hand" -> player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
                 case "hit" -> mob.hurtServer(level, mob.damageSources().playerAttack(player), 1);
+
                 case "love" -> {
                     ((net.minecraft.world.entity.animal.Animal)mob).setInLove(player);
+
                     for (var actor : actors) {
                         ((net.minecraft.world.entity.animal.Animal)actor).setInLove(player);
                     }
                 }
+
                 case "mount" -> player.startRiding(mob, true, false);
                 case "dismount" -> player.stopRiding();
                 case "saddle" -> mob.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
                 case "unsaddle" -> mob.setItemSlot(EquipmentSlot.SADDLE, ItemStack.EMPTY);
                 case "turn" -> player.setYRot(90);
                 case "forward" -> player.zza = 1;
+
                 case "absorb" -> {
                     // A camel can hold no absorption until its max_absorption allows it.
                     mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_ABSORPTION)
                         .setBaseValue(4);
                     mob.setAbsorptionAmount(4);
                 }
+
                 case "kill" -> mob.hurtServer(level, mob.damageSources().playerAttack(player), 1000);
                 case "sleep" -> {
                     // Asleep where it stands, without a bed: the sleeping position isSleeping reads, and the
@@ -2671,13 +2702,16 @@ public final class MobAiTickFixtures {
                     player.setSleepingPos(player.blockPosition());
                     player.setPose(net.minecraft.world.entity.Pose.SLEEPING);
                 }
+
                 case "team_never" -> joinHerd(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.NEVER);
                 case "team_push_own_team" ->
                     joinHerd(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.PUSH_OWN_TEAM);
                 case "team_always" ->
                     joinHerd(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.ALWAYS);
+
                 case "snowball" -> player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.SNOWBALL));
                 case "spectator" -> player.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
+
                 case "teams_never" ->
                     splitTeams(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.NEVER);
                 case "teams_push_own_team" ->
@@ -2686,14 +2720,17 @@ public final class MobAiTickFixtures {
                     splitTeams(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.PUSH_OTHER_TEAMS);
                 case "teams_always" ->
                     splitTeams(level, mob, actors, net.minecraft.world.scores.Team.CollisionRule.ALWAYS);
+
                 case "creative" -> player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
                 case "invisible" -> player.setInvisible(true);
+
                 case "absorb_player" -> {
                     // More than the scenario's hits take, so none reaches the player's health.
                     player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_ABSORPTION)
                         .setBaseValue(40);
                     player.setAbsorptionAmount(40);
                 }
+
                 case "ally_actor" -> {
                     // Only the first actor joins the observed mob's team.
                     var board = level.getScoreboard();
@@ -2701,13 +2738,16 @@ public final class MobAiTickFixtures {
                     board.addPlayerToTeam(mob.getScoreboardName(), herd);
                     board.addPlayerToTeam(actors.get(0).getScoreboardName(), herd);
                 }
+
                 case "invulnerable_actor" -> actors.get(0).setPermanentlyInvulnerable(true);
                 case "hit_by_actor" -> mob.hurtServer(level, mob.damageSources().mobAttack(actors.get(0)), 1);
+
                 case "camel_to_rivals" -> {
                     // Joining a team takes the camel off the one it's on.
                     var board = level.getScoreboard();
                     board.addPlayerToTeam(mob.getScoreboardName(), board.getPlayerTeam("rivals"));
                 }
+
                 default -> throw new IllegalArgumentException("Unknown world mob action " + kind);
             }
         }
@@ -2718,13 +2758,18 @@ public final class MobAiTickFixtures {
             var profile = new com.mojang.authlib.GameProfile(new UUID(0, 2), "second-player");
             var player = new ServerPlayer(server, level, profile,
                 net.minecraft.server.level.ClientInformation.createDefault());
-            var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+
+            var connection = new net.minecraft.network.Connection(
+                net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
             player.connection = new TickListener(connection, player, profile);
             set(player.connection, "clientLoadedTimeoutTimer", 0);
+
             player.setId(spec.get("id").getAsInt());
             place(player, spec);
+
             level.addNewPlayer(player);
             server.getPlayerList().getPlayers().add(player);
+
             return player;
         }
 
@@ -2798,11 +2843,13 @@ public final class MobAiTickFixtures {
 
             var actor = action.has("actor") ? actors.get(action.get("actor").getAsInt()) : null;
             var player = players.get(action.has("player") ? action.get("player").getAsInt() : 0);
+
             switch (kind) {
                 case "mob_health" -> {
                     var healed = actor == null ? mob : actor;
                     healed.setHealth(action.get("health").getAsFloat());
                 }
+
                 case "mob_air" -> mob.setAirSupply(action.get("air").getAsInt());
                 case "mob_hurt" -> {
                     var source = mob.damageSources().generic();
@@ -2814,22 +2861,26 @@ public final class MobAiTickFixtures {
 
                     mob.hurtServer(level, source, action.get("amount").getAsFloat());
                 }
+
                 case "actor_hurt" -> actor.hurtServer(level, actor.damageSources().playerAttack(player),
                     action.get("amount").getAsFloat());
                 case "actor_place" -> {
                     var at = action.getAsJsonArray("position");
                     actor.setPos(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble());
                 }
+
                 case "player_hold" -> {
                     var item = BuiltInRegistries.ITEM.getValue(Identifier.parse(action.get("item").getAsString()));
                     player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(item));
                 }
+
                 case "player_effect" -> {
                     var id = Identifier.parse(action.get("effect").getAsString());
                     var effect = BuiltInRegistries.MOB_EFFECT.get(id).orElseThrow();
                     player.addEffect(new net.minecraft.world.effect.MobEffectInstance(effect,
                         action.get("duration").getAsInt(), action.get("amplifier").getAsInt()));
                 }
+
                 default -> {
                     return false;
                 }
@@ -2848,7 +2899,11 @@ public final class MobAiTickFixtures {
 
         // Puts the players a scenario's team lists by index, and the observed mob when its "mob" is true, on the
         // scoreboard team "herd", which the scenario's end removes.
-        private static void joinTeam(ServerLevel level, Mob mob, java.util.List<ServerPlayer> players, JsonObject spec) {
+        private static void joinTeam(
+            ServerLevel level,
+            Mob mob,
+            java.util.List<ServerPlayer> players,
+            JsonObject spec) {
             var board = level.getScoreboard();
             var team = teamWithRule(board, "herd", net.minecraft.world.scores.Team.CollisionRule.ALWAYS);
             if (spec.get("mob").getAsBoolean()) {
@@ -2936,6 +2991,7 @@ public final class MobAiTickFixtures {
             row.addProperty("aggressive", zoglin.isAggressive());
             row.addProperty("attackDamage", zoglin.getAttributeValue(
                 net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE));
+
             var health = new JsonArray();
             var motions = new JsonArray();
             for (var actor : actors) {
@@ -2998,12 +3054,14 @@ public final class MobAiTickFixtures {
                 case "frog_place" -> moveFrogCaptureEntity(frog, action);
                 case "frog_cooldown" -> actOnFrogCooldown(frog, action);
                 case "set_block" -> setBlock(level, action);
+
                 case "frog_feed" -> {
                     var player = players.get(action.has("player") ? action.get("player").getAsInt() : 0);
                     var target = action.has("actor") ? actors.get(action.get("actor").getAsInt()) : frog;
                     var hand = net.minecraft.world.InteractionHand.valueOf(action.get("hand").getAsString());
                     target.interact(player, hand, Vec3.ZERO);
                 }
+
                 default -> {
                     return false;
                 }
@@ -3041,14 +3099,17 @@ public final class MobAiTickFixtures {
             row.addProperty("id", entity.getId());
             row.addProperty("uuid", entity.getUUID().toString());
             row.addProperty("type", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
+
             row.addProperty("alive", entity.isAlive());
             row.addProperty("removed", entity.isRemoved());
             row.addProperty("pose", entity.getPose().name());
             row.addProperty("width", entity.getBbWidth());
             row.addProperty("height", entity.getBbHeight());
+
             row.addProperty("health", entity.getHealth());
             row.add("position", BrainMobTicks.value(entity.position()));
             row.add("motion", BrainMobTicks.value(entity.getDeltaMovement()));
+
             return row;
         }
 
@@ -3118,16 +3179,19 @@ public final class MobAiTickFixtures {
             row.addProperty("id", frog.getId());
             row.addProperty("uuid", frog.getUUID().toString());
             row.addProperty("variant", frog.getVariant().unwrapKey().orElseThrow().identifier().toString());
+
             row.addProperty("age", frog.getAge());
             row.addProperty("inLove", (Number)get(frog, "inLove"));
             row.addProperty("pose", frog.getPose().name());
             row.addProperty("width", frog.getBbWidth());
             row.addProperty("height", frog.getBbHeight());
+
             row.addProperty("discardFriction", frog.shouldDiscardFriction());
             row.addProperty("inWater", frog.isInWater());
             row.addProperty("inLava", frog.isInLava());
             row.addProperty("onGround", frog.onGround());
             row.addProperty("health", frog.getHealth());
+
             row.addProperty("leftHanded", frog.isLeftHanded());
             row.addProperty("followRange", frog.getAttributeValue(Attributes.FOLLOW_RANGE));
             row.addProperty("speed", frog.getSpeed());
@@ -3179,6 +3243,7 @@ public final class MobAiTickFixtures {
                     var state = new JsonObject();
                     state.addProperty("prefersSupport", (Boolean)get(jump, "currentlyWantingPreferredOnes"));
                     state.addProperty("rawRemaining", ((java.util.List<?>)get(jump, "jumpCandidates")).size());
+
                     var deferred = (java.util.List<?>)get(jump, "notPrefferedJumpCandidates");
                     state.addProperty("deferredRemaining", deferred.size());
                     if (!deferred.isEmpty()) {
@@ -3329,18 +3394,22 @@ public final class MobAiTickFixtures {
 
             private final ServerLevel level;
             private final JsonObject input;
+
             private final BlockPositionSource eventPosition;
             private final List<SnifferActor> actors = new ArrayList<>();
             private final LoggedXoroshiro loot;
+
             private net.minecraft.world.level.gameevent.GameEventListenerRegistry registry;
             private TickListener listener;
             private int dropsMade;
+
             private JsonArray drops;
             private JsonArray experience;
             private JsonArray gameEvents;
             private JsonArray levelEvents;
             private JsonArray particles;
             private JsonArray feeding;
+
             private JsonObject reload;
 
             private record SnifferActor(Mob entity, TickRandom random, List<TickRandom> gates) {}
@@ -3458,18 +3527,22 @@ public final class MobAiTickFixtures {
                         var row = new JsonObject();
                         row.addProperty("target", target.getId());
                         row.addProperty("before", player.getMainHandItem().getCount());
+
                         var interaction = target.mobInteract(player, InteractionHand.MAIN_HAND);
                         row.addProperty("consumedAction", interaction.consumesAction());
                         row.addProperty("after", player.getMainHandItem().getCount());
                         feeding.add(row);
                     }
+
                     case "sniffer_leash" -> sniffer.setLeashedTo(player, true);
                     case "sniffer_unleash" -> sniffer.removeLeash();
+
                     case "sniffer_ride" -> {
                         var index = action.get("actor").getAsInt();
                         var vehicle = actors.get(index);
                         sniffer.startRiding(vehicle, true, false);
                     }
+
                     case "sniffer_dismount" -> sniffer.stopRiding();
                     default -> {
                         return false;
@@ -3504,6 +3577,7 @@ public final class MobAiTickFixtures {
                     var row = observeFrogDrop(item);
                     row.addProperty("pickupDelay", (Number)get(item, "pickupDelay"));
                     observeDropMotion(item, row);
+
                     drops.add(row);
                 } else if (entity instanceof ExperienceOrb orb) {
                     var row = new JsonObject();
@@ -3511,6 +3585,7 @@ public final class MobAiTickFixtures {
                     row.addProperty("value", orb.getValue());
                     row.add("position", BrainMobTicks.value(orb.position()));
                     observeDropMotion(orb, row);
+
                     experience.add(row);
                 }
             }
@@ -3619,6 +3694,7 @@ public final class MobAiTickFixtures {
                     row.addProperty("id", event.getType());
                     row.addProperty("data", event.getData());
                     row.add("position", vector(at.getX(), at.getY(), at.getZ()));
+
                     levelEvents.add(row);
                     listener.order.add("levelEvent:" + event.getType());
                 } else if (packet
@@ -3626,6 +3702,7 @@ public final class MobAiTickFixtures {
                     var options = particle.particle();
                     var key = BuiltInRegistries.PARTICLE_TYPE.getKey(options.getType());
                     var name = key.toString();
+
                     var position = vector(particle.x(), particle.y(), particle.z());
                     var offset = vector(particle.xDist(), particle.yDist(), particle.zDist());
 
