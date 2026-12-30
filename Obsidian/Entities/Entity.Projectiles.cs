@@ -112,8 +112,9 @@ public partial class Entity
 
         bool IsNear(Entity member)
         {
-            var solid = member is not IPlayer { GameMode: GameMode.Spectator };
-            return solid && member.CurrentBox.Intersects(reach) || member.Passengers.Any(IsNear);
+            // Vanilla counts only who can be picked, which a mob still can as it dies.
+            var pickable = member is Living { Alive: false } || VehicleItems.IsPickable(member);
+            return pickable && member.CurrentBox.Intersects(reach) || member.Passengers.Any(IsNear);
         }
     }
 

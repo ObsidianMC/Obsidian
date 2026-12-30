@@ -244,7 +244,7 @@ internal static class VehicleItems
     }
 
     // Vanilla's EntitySelector.CAN_BE_PICKED: what a player's look can hit, other than spectators.
-    private static bool IsPickable(Entity entity) => entity switch
+    internal static bool IsPickable(Entity entity) => entity switch
     {
         IPlayer { GameMode: GameMode.Spectator } => false,
         VehicleEntity vehicle => !vehicle.IsRemoved,
