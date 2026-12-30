@@ -243,12 +243,12 @@ public sealed partial class VillagerPoiReplay
         }
 
         // The capture's trade has no customer, so it can't go through a menu. This gives the villager what a finished
-        // trade leaves with it: the draw for the experience orb and the offer's 2 XP. Its ambient counter, which
-        // vanilla sets to -80, can't be set from here.
+        // trade leaves with it: the ambient counter's reset, the draw for the experience orb and the offer's 2 XP.
         private JsonObject CompleteTrade(string kind, Actor actor)
         {
             const int offerExperience = 2;
             var villager = actor.Villager;
+            villager.AmbientSoundTime = -80;
             var orbValue = 3 + actor.Random.NextInt(4);
             villager.VillagerXp += offerExperience;
             this.world.SpawnExperienceOrbs(villager.Position + new VectorD(0, 0.5, 0), (short)orbValue);

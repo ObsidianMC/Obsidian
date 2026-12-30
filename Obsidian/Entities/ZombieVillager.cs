@@ -89,6 +89,9 @@ public sealed partial class ZombieVillager : Zombie
         villager.VillagerLevel = VillagerLevel;
         villager.VillagerXp = VillagerXp;
         villager.IsBaby = IsBaby;
+
+        // The conversion built its brain for an adult without a profession.
+        villager.RefreshBrain();
         villager.PersistenceRequired = true;
         villager.UnmodeledData = UnmodeledData;
         villager.UnmodeledData.Remove("ConversionTime");

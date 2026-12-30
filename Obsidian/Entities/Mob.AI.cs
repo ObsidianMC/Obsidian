@@ -2462,14 +2462,22 @@ public partial class Mob : IMob
         }
         if (Interlocked.Exchange(ref deathStarted, 1) != 0)
             return;
-        Health = 0;
 
-        // The voice, the kill's credit, the loot, then the entity event and the pose, in the order of vanilla's
-        // LivingEntity.hurtServer and die. The death's game event isn't sent here: a lethal hit queued it before this.
+        // Vanilla's kill is a hit that takes all the mob's health, with a hit's game events. After a lethal hit there's
+        // no health left to take, and the hit queued both events before this. Vanilla's dragon overrides kill, and its
+        // death at the podium isn't a hit either.
+        var events = Health > 0 && this is not EnderDragon ? Level as AbstractLevel : null;
+        Health = 0;
+        events?.EmitGameEvent(MobGameEvent.EntityDamage, Position, this);
+
+        // The voice, the kill's credit, the death's game event, the loot, then the entity event and the pose, in the
+        // order of vanilla's LivingEntity.hurtServer and die.
         if (!followUp || !ShowsFullHitsOnly)
             PlayMobSound("death");
         if (source is IPlayer killingPlayer)
             await killingPlayer.RecordProgressKillAsync(this);
+
+        events?.EmitGameEvent(MobGameEvent.EntityDie, Position, this);
 
         // Vanilla's entity_die reaches sculk catalysts before the mob drops its loot: one may take its experience,
         // and the player who last hurt the mob earns kill_mob_near_sculk_catalyst when it becomes charge.

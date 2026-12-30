@@ -4,9 +4,14 @@ namespace Obsidian.Entities.AI;
 
 /// <summary>
 /// A found path: its waypoints in travel order, whether it reaches the target, and for a search that recorded them,
-/// each node's path type as the search evaluated it.
+/// each node's path type as the search evaluated it and the target cell it belongs to. A path ends at the node nearest
+/// its target, so the target's cell is often not the last waypoint's.
 /// </summary>
-internal sealed record MobPath(IReadOnlyList<VectorD> Nodes, bool ReachedTarget, IReadOnlyList<PathType>? Types = null);
+internal sealed record MobPath(
+    IReadOnlyList<VectorD> Nodes,
+    bool ReachedTarget,
+    IReadOnlyList<PathType>? Types = null,
+    Vector? Target = null);
 
 /// <summary>
 /// Finds the standing surface in a column from a height, for goals and teleports choosing a destination. Path
@@ -273,7 +278,41 @@ internal sealed class PathFinder(IPathBody body)
     internal int VisitBudget => (int)(MathF.Floor(Math.Max(RequiredPathLength, body.FollowRange) * 16)
         * MaxVisitedNodesMultiplier);
 
-    public MobPath? FindPath(VectorD target, int reach = 1, float? maxPathLength = null)
+    /// <summary>Finds the path to one target: a search over a set holding only the target's cell.</summary>
+    public MobPath? FindPath(VectorD target, int reach = 1, float? maxPathLength = null) =>
+        FindPath([(Vector)target.Floor()], reach, maxPathLength);
+
+    /// <summary>
+    /// Finds one path toward several target cells in a single search, as vanilla does for a batch of points of
+    /// interest. The search stops at the first node within <paramref name="reach"/> blocks (Manhattan) of any target.
+    /// Of the targets that node reaches, the one whose path has the fewest nodes wins. When none is reached, the
+    /// partial path ending nearest its own target wins, then the one with the fewest nodes.
+    /// </summary>
+    /// <remarks>
+    /// The remaining ties go to the target vanilla's hash sets visit first (see <see cref="Goal"/>). That order depends
+    /// on the cells and, where two share a hash bin, on the order of <paramref name="targets"/>. A repeated cell
+    /// counts once.
+    /// </remarks>
+    /// <returns>
+    /// The path, whose <see cref="MobPath.Target"/> is the chosen cell of <paramref name="targets"/> and whose
+    /// <see cref="MobPath.ReachedTarget"/> tells whether the search reached it; null without targets.
+    /// </returns>
+    public MobPath? FindPath(ReadOnlySpan<Vector> targets, int reach, float? maxPathLength = null)
+    {
+        if (targets.IsEmpty)
+            return null;
+
+        // Nearly every search has one target, which needs no order and no array.
+        if (targets.Length == 1)
+        {
+            var goal = new Goal(targets[0]);
+            return FindPath(new Span<Goal>(ref goal), reach, maxPathLength);
+        }
+
+        return FindPath(Goal.InVanillaOrder(targets), reach, maxPathLength);
+    }
+
+    private MobPath? FindPath(Span<Goal> goals, int reach, float? maxPathLength)
     {
         // Terrain and a plugin body's abilities can be a plugin's: read them before taking anything, so a throwing
         // getter leaves nothing held.
@@ -289,7 +328,7 @@ internal sealed class PathFinder(IPathBody body)
         try
         {
             var search = new Search(open, neighbors, EvaluatorFor(kind, retained));
-            var found = Run(search, (Vector)target.Floor(), reach, maxPathLength, out var visited);
+            var found = Run(search, goals, reach, maxPathLength, out var visited);
             VisitedNodes = visited;
             return found;
         }
@@ -321,18 +360,16 @@ internal sealed class PathFinder(IPathBody body)
 
     private readonly record struct Search(SearchQueue Open, List<PathNode> Neighbors, INodeEvaluator Evaluator);
 
-    private MobPath? Run(Search search, Vector target, int reach, float? maxPathLength, out int visited)
+    private MobPath Run(Search search, Span<Goal> goals, int reach, float? maxPathLength, out int visited)
     {
         visited = 0;
         search.Evaluator.Prepare();
         var first = search.Evaluator.Start();
 
         var range = maxPathLength ?? Math.Max(RequiredPathLength, body.FollowRange);
-        var targetCenter = new VectorD(target.X + 0.5, target.Y, target.Z + 0.5);
         first.Cost = 0;
-        first.Estimate = Distance(first.Position, targetCenter);
+        first.Estimate = Approach(goals, first);
         search.Open.Add(first);
-        var best = new Best(first, first.Estimate);
         var budget = VisitBudget;
 
         // PathFinder.findPath counts before removing a node: a budget of N processes at most N - 1 nodes.
@@ -341,23 +378,178 @@ internal sealed class PathFinder(IPathBody body)
             var current = search.Open.Take();
             current.Closed = true;
             visited++;
-            var delta = current.Cell - target;
-            if (Math.Abs(delta.X) + Math.Abs(delta.Y) + Math.Abs(delta.Z) <= reach)
-                return BuildPath(best.Node, true);
+            if (MarkReached(goals, current, reach))
+                return BuildPath(ShortestReached(goals), true);
 
             if (Distance(current.Position, first.Position) >= range)
                 continue;
 
             search.Evaluator.GetNeighbors(current, search.Neighbors);
             foreach (var next in search.Neighbors)
-                Relax(search.Open, current, next, next.CostMalus, range, targetCenter, ref best);
+                Relax(search.Open, current, next, next.CostMalus, range, goals);
         }
 
-        return BuildPath(best.Node, false);
+        return BuildPath(NearestMissed(goals), false);
     }
 
-    // The node nearest the target so far, which a partial path (and a reached one) ends at.
-    private record struct Best(PathNode Node, float Distance);
+    /// <summary>
+    /// One target of a search and the node nearest it so far, which its path ends at whether or not it is reached.
+    /// </summary>
+    private struct Goal(Vector cell)
+    {
+        // A Java hash table's smallest default size.
+        private const int DefaultBins = 16;
+
+        private readonly VectorD center = new(cell.X + 0.5, cell.Y, cell.Z + 0.5);
+        private float nearestDistance = float.MaxValue;
+
+        public Vector Cell { get; } = cell;
+
+        // Set from the start node on, which every search measures first.
+        public PathNode Nearest { get; private set; } = null!;
+
+        public bool Reached { get; set; }
+
+        /// <summary>Measures a node's distance to the target, keeping the node when it's strictly nearest.</summary>
+        public float Approach(PathNode node)
+        {
+            var distance = Distance(node.Position, center);
+            if (distance < nearestDistance)
+            {
+                nearestDistance = distance;
+                Nearest = node;
+            }
+
+            return distance;
+        }
+
+        public readonly int BlocksFrom(PathNode node)
+        {
+            var delta = node.Cell - Cell;
+            return Math.Abs(delta.X) + Math.Abs(delta.Y) + Math.Abs(delta.Z);
+        }
+
+        /// <summary>
+        /// The distinct targets in the order vanilla's target map visits them. Vanilla collects the cells in a hash set
+        /// and fills the map from it. Both visit their bins in ascending order and a bin's cells in insertion order, so
+        /// two stable sorts give the same order. It decides which of two equally good targets a mob takes.
+        /// </summary>
+        public static Goal[] InVanillaOrder(ReadOnlySpan<Vector> targets)
+        {
+            var cells = targets.ToArray().Distinct().ToArray();
+            var bins = Math.Max(DefaultBins, BinsFor(cells.Length));
+
+            return
+            [
+                .. cells
+                    .OrderBy(target => Bin(PositionHash(target), bins))
+                    .OrderBy(target => Bin(NodeHash(target), bins))
+                    .Select(target => new Goal(target))
+            ];
+        }
+
+        /// <summary>The target's bin in vanilla's set of reached targets, sized for all the search's targets.</summary>
+        public readonly int ReachedBin(int targetCount) => Bin(NodeHash(Cell), BinsFor(targetCount));
+
+        // The smallest power of two that holds the entries at Java's load factor of three quarters.
+        private static int BinsFor(int entries) =>
+            (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(entries * 4 + 2) / 3);
+
+        // Java's HashMap folds a hash's upper half into the lower one before it takes the bin.
+        private static int Bin(int hash, int bins) => (hash ^ (hash >>> 16)) & (bins - 1);
+
+        // The hash of vanilla's block positions.
+        private static int PositionHash(Vector cell) => unchecked((cell.Y + cell.Z * 31) * 31 + cell.X);
+
+        // The hash of vanilla's path nodes, which packs the cell's coordinates and the signs of X and Z.
+        private static int NodeHash(Vector cell)
+        {
+            var hash = (cell.Y & 0xFF) | (cell.X & 0x7FFF) << 8 | (cell.Z & 0x7FFF) << 24;
+            if (cell.X < 0)
+                hash |= int.MinValue;
+            if (cell.Z < 0)
+                hash |= 0x8000;
+
+            return hash;
+        }
+    }
+
+    // The distance from a node to the nearest target. Every target sees the node, to keep its own nearest.
+    private static float Approach(Span<Goal> goals, PathNode node)
+    {
+        var nearest = float.MaxValue;
+        foreach (ref var goal in goals)
+            nearest = Math.Min(nearest, goal.Approach(node));
+
+        return nearest;
+    }
+
+    // Marks every target within reach of a node, and tells whether there is one.
+    private static bool MarkReached(Span<Goal> goals, PathNode node, int reach)
+    {
+        var reached = false;
+        foreach (ref var goal in goals)
+        {
+            goal.Reached = goal.BlocksFrom(node) <= reach;
+            reached |= goal.Reached;
+        }
+
+        return reached;
+    }
+
+    // The reached target with the shortest path. Equal ones go by vanilla's reached set, then by target order.
+    private static Goal ShortestReached(ReadOnlySpan<Goal> goals)
+    {
+        if (goals.Length == 1)
+            return goals[0];
+
+        var chosen = goals[0];
+        var chosenRank = (Nodes: int.MaxValue, Bin: int.MaxValue);
+        foreach (var goal in goals)
+        {
+            if (!goal.Reached)
+                continue;
+
+            var rank = (NodeCount(goal.Nearest), goal.ReachedBin(goals.Length));
+            if (rank.CompareTo(chosenRank) >= 0)
+                continue;
+
+            chosen = goal;
+            chosenRank = rank;
+        }
+
+        return chosen;
+    }
+
+    // The target whose partial path ends nearest it, then the one with the shortest path, then by target order.
+    private static Goal NearestMissed(ReadOnlySpan<Goal> goals)
+    {
+        if (goals.Length == 1)
+            return goals[0];
+
+        var chosen = goals[0];
+        var chosenRank = (Blocks: int.MaxValue, Nodes: int.MaxValue);
+        foreach (var goal in goals)
+        {
+            var rank = (goal.BlocksFrom(goal.Nearest), NodeCount(goal.Nearest));
+            if (rank.CompareTo(chosenRank) >= 0)
+                continue;
+
+            chosen = goal;
+            chosenRank = rank;
+        }
+
+        return chosen;
+    }
+
+    private static int NodeCount(PathNode end)
+    {
+        var count = 0;
+        for (var node = end; node is not null; node = node.Parent)
+            count++;
+
+        return count;
+    }
 
     private static void Relax(
         SearchQueue open,
@@ -365,8 +557,7 @@ internal sealed class PathFinder(IPathBody body)
         PathNode next,
         float malus,
         float range,
-        VectorD targetCenter,
-        ref Best best)
+        Span<Goal> goals)
     {
         var distance = Distance(current.Position, next.Position);
         // Vanilla records the latest approach distance even when that approach does not improve g.
@@ -378,21 +569,17 @@ internal sealed class PathFinder(IPathBody body)
 
         next.Parent = current;
         next.Cost = cost;
-        var remaining = Distance(next.Position, targetCenter);
-        if (remaining < best.Distance)
-            best = new Best(next, remaining);
-
-        next.Estimate = cost + remaining * 1.5f;
+        next.Estimate = cost + Approach(goals, next) * 1.5f;
         open.AddOrUpdate(next);
     }
 
     private static float Distance(VectorD left, VectorD right) => (float)(left - right).Magnitude;
 
-    private static MobPath BuildPath(PathNode end, bool reached)
+    private static MobPath BuildPath(Goal goal, bool reached)
     {
         var positions = new List<VectorD>();
         var types = new List<PathType>();
-        for (var node = end; node is not null; node = node.Parent)
+        for (var node = goal.Nearest; node is not null; node = node.Parent)
         {
             positions.Add(node.Position);
             types.Add(node.Type);
@@ -400,7 +587,7 @@ internal sealed class PathFinder(IPathBody body)
 
         positions.Reverse();
         types.Reverse();
-        return new MobPath(positions, reached, types);
+        return new MobPath(positions, reached, types, goal.Cell);
     }
 
     // A binary queue with in-place cost changes. Equal-cost insertion stays below its parent, and removal

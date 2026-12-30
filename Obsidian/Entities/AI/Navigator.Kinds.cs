@@ -158,7 +158,14 @@ public partial class Navigator
         if (toNext.MagnitudeSquared() >= distance && distance >= 0.5)
             return false;
 
-        return toCurrent.X * toNext.X + toCurrent.Y * toNext.Y + toCurrent.Z * toNext.Z < 0;
+        return VectorD.Dot(Direction(toNext), Direction(toCurrent)) < 0;
+    }
+
+    // Vanilla's Vec3.normalize: a vector shorter than the cutoff has no direction, so a mob on a node hasn't passed it.
+    private static VectorD Direction(VectorD vector)
+    {
+        var length = vector.Magnitude;
+        return length < 1.0E-5F ? VectorD.Zero : vector / length;
     }
 
     // The frog's navigation also keeps to a node at a water border.
