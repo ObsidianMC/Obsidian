@@ -38,7 +38,7 @@ internal static class WardenFightBehaviors
             var warden = (Warden)context.Mob;
             context.Memories.TryGet(VanillaMemories.AttackTarget, out var target);
             var mayAttack = warden.CanTarget(target);
-            var isPresent = target is Entity entity && context.Level.Holds(entity);
+            var isPresent = target is not null && ReferenceEquals(context.Level.FindEntity(target.Uuid), target);
             if (mayAttack && isPresent && warden.ActiveAnger >= WardenAnger.AngryThreshold)
                 return true;
 

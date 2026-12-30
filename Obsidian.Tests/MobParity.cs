@@ -155,7 +155,12 @@ public sealed class MobParity
         Assert.Equal(Pose.Standing, converted.Pose);
         Assert.Equal(50, converted.MemoryStore.GetTimeToLive(VanillaMemories.IsEmerging));
         Assert.Equal(20, converted.MemoryStore.GetTimeToLive(VanillaMemories.TouchCooldown));
-        Assert.False(EntityNbt.Save(converted)!.HasTag("ObsidianWardenTouchCooldown"));
+        var resaved = EntityNbt.Save(converted)!;
+        Assert.False(resaved.HasTag("ObsidianWardenTouchCooldown"));
+
+        // Nor the pose it was emerging in, or it would emerge again on every later load.
+        Assert.False(resaved.HasTag("ObsidianWardenPose"));
+        Assert.False(resaved.HasTag("ObsidianWardenPoseTicks"));
     }
 
     [Fact]
