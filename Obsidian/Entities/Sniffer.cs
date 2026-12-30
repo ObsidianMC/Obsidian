@@ -6,7 +6,6 @@ using Obsidian.Entities.AI.Brain;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.Registries;
 using Obsidian.WorldData;
-using Obsidian.WorldData.Portals;
 
 namespace Obsidian.Entities;
 
@@ -349,6 +348,9 @@ public sealed partial class Sniffer : FarmAnimal
     /// </summary>
     internal Vector? FindSoil()
     {
+        if (Level is not AbstractLevel level)
+            return null;
+
         for (var search = 0; search < 5; search++)
         {
             if (RandomPosition.Find(this, 10 + 2 * search, 3, land: true) is not VectorD found)
@@ -356,7 +358,7 @@ public sealed partial class Sniffer : FarmAnimal
 
             var cell = (Vector)found.Floor();
             var soil = cell + Vector.Down;
-            if (LevelPortals.InsideBorder(cell) && CanDigAt(soil))
+            if (DragonEggs.InsideBorder(level, cell) && CanDigAt(soil))
                 return soil;
         }
 
