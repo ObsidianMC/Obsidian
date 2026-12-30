@@ -148,10 +148,11 @@ internal sealed class WardenAnger(Func<IEntity, bool> isTargetable)
                 if (level.FindEntity(uuid) is not IEntity entity)
                     continue;
 
+                // Like vanilla's, a saved amount replaces what the warden already holds against the entity.
                 var index = known.FindIndex(suspect => ReferenceEquals(suspect.Entity, entity));
                 if (index >= 0)
                 {
-                    known[index] = new Suspect(entity, known[index].Amount + amount);
+                    known[index] = new Suspect(entity, amount);
                 }
                 else
                 {
@@ -212,22 +213,26 @@ internal sealed class WardenAnger(Func<IEntity, bool> isTargetable)
 
     /// <summary>
     /// Replaces everything with what a save's <c>anger</c> compound holds, all of it unresolved. Of two entries for one
-    /// UUID the last counts.
+    /// UUID the last counts. As in vanilla, one unreadable entry discards the whole list.
     /// </summary>
     internal void Load(NbtCompound? anger)
     {
         var unresolved = ImmutableDictionary<Guid, int>.Empty;
         if (anger is not null && anger.TryGetTag<NbtList>("suspects", out var entries))
         {
-            foreach (var entry in entries.OfType<NbtCompound>())
+            foreach (var tag in entries)
             {
-                if (entry.TryGetTag<NbtArray<int>>("uuid", out var uuid)
-                    && uuid.Count == 4
-                    && entry.TryGetNumber<int>("anger", out var amount)
-                    && amount >= 0)
+                if (tag is not NbtCompound entry
+                    || !entry.TryGetTag<NbtArray<int>>("uuid", out var uuid)
+                    || uuid.Count != 4
+                    || !entry.TryGetNumber<int>("anger", out var amount)
+                    || amount < 0)
                 {
-                    unresolved = unresolved.SetItem(EntityNbt.UuidFromInts(uuid.GetArray()), amount);
+                    unresolved = ImmutableDictionary<Guid, int>.Empty;
+                    break;
                 }
+
+                unresolved = unresolved.SetItem(EntityNbt.UuidFromInts(uuid.GetArray()), amount);
             }
         }
 
