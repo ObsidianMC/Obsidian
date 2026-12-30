@@ -71,10 +71,12 @@ public final class VolumeNavigationFixtures {
                     captureControl(level, entry.getAsJsonObject());
                 }
             }).join();
+
             root.addProperty("version", net.minecraft.SharedConstants.getCurrentVersion().id());
             var jar = Path.of(Mob.class.getProtectionDomain().getCodeSource().getLocation().toURI());
             var hash = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(jar));
             root.addProperty("serverSha256", HexFormat.of().formatHex(hash));
+
             var temporary = Files.createTempFile(file.toAbsolutePath().getParent(), "volume-navigation-", ".json");
             try {
                 Files.writeString(temporary,
@@ -166,9 +168,11 @@ public final class VolumeNavigationFixtures {
         System.out.println("Capturing volume search " + input.get("name").getAsString());
         prepareTerrain(level, input);
         var mob = createMob(level, input);
+
         float range = input.get("followRange").getAsFloat();
         float length = Math.max(range, input.get("requiredLength").getAsFloat());
         mob.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(range);
+
         var navigation = mob.getNavigation();
         NodeEvaluator evaluator = navigation.getNodeEvaluator();
         if (input.has("evaluator")) {
@@ -193,16 +197,20 @@ public final class VolumeNavigationFixtures {
         seed(mob, input);
         input.addProperty("effectiveCanFloat", evaluator.canFloat());
         input.addProperty("effectiveCanOpenDoors", evaluator.canOpenDoors());
+
         var finder = new PathFinder(evaluator, (int)Math.floor(length * 16));
         finder.setCaptureDebug(() -> true);
+
         var region = new PathNavigationRegion(level, new BlockPos(-32, 32, -32), new BlockPos(96, 96, 32));
         var path = finder.findPath(region, mob, Set.of(position(input.getAsJsonArray("target"))), length,
             input.get("reach").getAsInt(), 1);
+
         if (path == null) {
             input.add("nodes", JsonNull.INSTANCE);
         } else {
             var nodes = new JsonArray();
             var types = new JsonArray();
+
             for (int i = 0; i < path.getNodeCount(); i++) {
                 var node = path.getNode(i);
                 nodes.add(row(node.x, node.y, node.z));
@@ -227,10 +235,12 @@ public final class VolumeNavigationFixtures {
         var navigation = mob.getNavigation();
         applyFlags(navigation, input);
         seed(mob, input);
+
         var at = input.getAsJsonArray("request");
         navigation.moveTo(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble(),
             input.get("reach").getAsInt(), 1);
         record(mob, navigation, input);
+
         for (var entry : input.getAsJsonArray("steps")) {
             var step = entry.getAsJsonObject();
             if (step.has("position")) {
@@ -262,11 +272,13 @@ public final class VolumeNavigationFixtures {
         prepareTerrain(level, input);
         var mob = addNavigatingMob(level, input);
         var navigation = mob.getNavigation();
+
         var data = (net.minecraft.world.level.storage.ServerLevelData)level.getLevelData();
         data.setGameTime(1000);
         var at = input.getAsJsonArray("request");
         navigation.moveTo(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble(),
             input.get("reach").getAsInt(), 1);
+
         var checkpoints = new HashSet<Integer>();
         for (var tick : input.getAsJsonArray("checkpoints")) {
             checkpoints.add(tick.getAsInt());
@@ -450,11 +462,14 @@ public final class VolumeNavigationFixtures {
                 + "\"biome\"\\:\"minecraft\\:plains\"}",
             "generate-structures=false", "online-mode=false", "server-port=0", "max-tick-time=-1",
             "pause-when-empty-seconds=-1", "sync-chunk-writes=false", "view-distance=2", "simulation-distance=2", ""));
+
         net.minecraft.server.Main.main(new String[]{"--nogui"});
+
         var field = Class.forName("java.lang.ApplicationShutdownHooks").getDeclaredField("hooks");
         field.setAccessible(true);
         @SuppressWarnings("unchecked")
         var hooks = (Map<Thread, Thread>)field.get(null);
+
         for (var hook : new ArrayList<>(hooks.keySet())) {
             if (hook.getClass().getName().equals("net.minecraft.server.Main$1")) {
                 var reference = hook.getClass().getDeclaredField("val$dedicatedServer");
