@@ -422,7 +422,9 @@ See [Mob ambient sounds](mob-ambient-sounds.md#sound-delivery) for the sound ran
   call. Obsidian's `WardenSonicBoomBehavior.Tick` defers the shot with the validated target, and
   `Warden.FireSonicBoomAsync` reads that victim's position without checking the attack memory or range again.
   Between validation and the deferred shot, move the victim from 14 to 18 horizontal blocks away or replace the
-  attack target. Check the beam, the damage recipient and the victim's motion.
+  attack target. Check the beam, the damage recipient and the victim's motion. The check that a charge fires only
+  in the level it began in reads the level the brain's tick started with, so a second thread that moves the warden
+  and its target together during that tick can still have it fire in the level they arrived in.
 - **A sonic victim transferred between the level check and the push.** Vanilla's `SonicBoom.tick` calls
   `Entity.push` on the server thread before a later transfer can run. Obsidian checks that the victim is still in
   the source level after the hit, then applies the push outside the transfer lock used by `Living.TryCommitDamage`.

@@ -16,6 +16,10 @@
   has been on the shoulder for more than 20 ticks. Obsidian's player damage path leaves the shoulder state in place.
   Set up a player with a parrot already on their shoulder, then capture an accepted hit and a cooldown-refused hit
   and compare the shoulder state and the parrot's return to the level.
+- **Resistance on damage near the float limit.** Vanilla's `LivingEntity.getDamageAfterMagicAbsorb` multiplies
+  the damage before it divides, and Obsidian does the same. A plugin's hit of about 1e38 on a target with
+  Resistance overflows to infinity there, and Obsidian's health commit then takes no health for an amount that
+  isn't finite (`Living.TryCommitDamage`). No stock damage is that large. Compare a hit of that size in vanilla.
 
 See [Sleeping and spawn points](sleeping-and-spawn-points.md) for waking on a hit and
 [Progress parity](progress-parity.md) for mitigation statistics.
