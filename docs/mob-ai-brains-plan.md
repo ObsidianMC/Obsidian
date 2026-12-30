@@ -161,22 +161,13 @@ species tick, and replaces its known-gaps entries with what's still left.
 | 13 | **Done.** **Piglin**, in three PRs. **13a (#821):** combat and the move off goals (`piglin_ticks.json`, `piglin_weapon_ticks.json`), adding fleeing, telling other piglins, the crossbow and zombification. **13b (#822):** items, admiring, barter and the inventory (`piglin_item_ticks.json`). **13c (#823):** hunting, celebrating with a dance, baby piglins riding, and anger over guarded blocks and containers (`piglin_hunt_ticks.json`), adding the order riders tick in, the boarding cooldown and where a mob gets off | XL | 13a: four spawns, idling, the sword chase and melee, the choice of target, retaliation and telling nearby piglins, `universal_anger`, fleeing zombified mobs, a wither skeleton and an attacker, an outnumbered retreat, the loss and death of a target, a repellent and a door; charging, shooting, interrupting and reloading a crossbow, an adult and a baby zombifying (`PiglinBrainReplay`; see [piglins](known-gaps/piglins.md)). 13b: walking to an ingot and giving up on one, the hand-over, barter with and without a player in sight, gold worn and stored, nuggets and a full inventory, food, better weapons and armor, a baby's ingots, hits while admiring, the pickup switches, death drops and a reload. 13c: who starts and joins a hunt and what blocks one, the kill, the celebration and the dance, a killed wither skeleton, a baby riding a hoglin, losing its mount and stacking on other babies, a guarded block broken with and without `universal_anger`, guarded containers in and out of sight (see also [mob riders](known-gaps/mob-riders.md)) |
 | 14 | **Done.** **Sniffer (#824)** (`sniffer_ticks.json`), moving it to a brain for idle behavior, sniffing, searching and digging, with seed loot, saved explored sites and cooldowns, temptation and egg breeding | M–L | 19 scenarios cover idle looking, scenting and strolling, two digs and their drops, soil rejection, exploration and reloads, panic and interruptions from fluids, a lead, riding and love, adult temptation held and lost, baby temptation and feeding, and the breeding egg and experience (`SnifferBrainReplay`; see [sniffers](known-gaps/sniffers.md)) |
 | 15 | **Done.** **Breeze (#825)** (`breeze_ticks.json`), moving it to a brain for targeting, sliding, long jumps and shooting, with its wind charge's flight and burst, projectile deflection and saved jump and shoot memories | L | 38 scenarios cover idle rest, player and iron golem targets and their loss, sight grace and the unreachable limit, slides, clear, blocked, obstructed and wet long jumps, shots in open water, behind cover, on hard, at the 16-block cutoff, while stuck and with mob griefing off, hits by a player's and a breeze's wind charge, a turned arrow, fall immunity, peaceful despawn and reloads mid-charge, mid-slide, mid-jump and in flight (`BreezeBrainReplay`; see [breezes](known-gaps/breezes.md)) |
-| 16 | **Warden**, in three parts | XL | 16a open, 16b reviewed, 16c in review. See [Warden status](#warden-status). |
+| 16 | **Done.** **Warden**, in three PRs (`warden_ticks.json`). **16a (#826):** listening, anger, emerging, digging away, investigating, sniffing, touch and Darkness. **16b (#827):** the roar, the choice of target and melee, with the shield, damage source and iron golem crack rules they need. **16c (#828):** the sonic boom | XL | 58 scenarios (`WardenBrainReplay`; see [wardens](known-gaps/wardens.md)): 36 for 16a, ten more for 16b and the twelve sonic boom ones for 16c |
 | 17–20 | **Villager:** POIs and claims; work, rest and restock; sharing, farming, breeding and gossip; raids and hiding | XL | One small village arena per step |
 
 PR 1 comes first and alone. After it, PRs 2 to 7 build the shared animal and combat behaviours most other mobs reuse.
 A shared behaviour lands with the first mob whose capture exercises it, so none goes in unproven. From PR 8 on, mobs
 that share no files can run in parallel; PR 9 waits for PR 8. Villagers come last: they need a POI index (vanilla's
 tickets and village distances), which `AbstractLevel.Villages.cs`'s claim dictionary isn't.
-
-### Warden status
-
-- **16a** is open as PR #826. It covers listener, anger, spawn, emerge, dig, investigate, sniff, touch and Darkness,
-  with 36 of the 58 scenarios in `warden_ticks.json` (`WardenBrainReplay`).
-- **16b** covers roar, target lifecycle and melee. It is built and reviewed on `feat/warden-roar-melee`, with no PR yet.
-- **16c** covers sonic boom. It is built on `feat/warden-sonic-boom` and in review.
-
-See [Wardens](known-gaps/wardens.md) for the captured behavior and remaining gaps.
 
 ## Risks
 
