@@ -1,0 +1,23 @@
+# Shields
+
+**Status:** partial. The warden replay covers stock shield use, blocking and disable feedback.
+
+## Blocking and feedback
+
+- **Stack components and cooldown groups.** Vanilla's `LivingEntity.applyItemBlocking` uses the stack's
+  `blocks_attacks` for living entities, including partial blocks and wear based on blocked damage.
+  `BlocksAttacks.disable` scales the disable time and uses the stack's cooldown group, which
+  `ServerItemCooldowns.onCooldownEnded` clears on the client. Obsidian blocks by shield item ID for players only
+  and takes the whole hit on the shield. A warden disables the stock shield group for 100 ticks without an expiry
+  packet. Capture a shield with the component removed, a shield that blocks 15 of 30 damage, a half-scale
+  disable for 50 ticks in a custom group and a mob using a blocking item.
+- **Use vibrations.** Vanilla's `ItemStack.causeUseVibration` checks `use_effects` for both ends of a shield use.
+  Obsidian emits both for a nonempty shield by item ID. Start and release a shield with the component removed
+  and one with interaction vibrations disabled, and compare the game events.
+- **Sound recipients and statistics.** Vanilla's `BlocksAttacks.onBlocked` and `BlocksAttacks.disable` play the
+  stock sounds to players less than 16 blocks away in three dimensions. Obsidian uses the entity broadcast
+  range. Vanilla's `BlocksAttacks.hurtBlockingItem` and `LivingEntity.hurtServer` also award shield use and
+  blocked-damage statistics. Obsidian omits both. Block a fresh 30-damage hit with observers inside and outside
+  16 blocks, and compare their packets and the holder's statistics, including the 300 blocked-damage units.
+
+See [Wardens](wardens.md#combat-checks-requiring-a-plugin-or-a-second-thread) for a disable overlapping another use.

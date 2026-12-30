@@ -1,0 +1,14 @@
+# Entity velocity packets
+
+**Status:** open. The warden replay compares melee motion state and leaves the velocity packets out.
+
+- **Two velocity packets for one hit.** Vanilla's `LivingEntity.dealDefaultKnockback` and
+  `LivingEntity.causeExtraKnockback` accumulate both impulses. `ServerEntity.sendChanges` sends the marked
+  final velocity to the player and tracking observers. Obsidian queues a range packet after each impulse
+  during an unblocked warden hit on a grounded player. Capture the player, a watcher and a nearby non-watcher
+  through the damage call and the next tracker pass.
+- **Extra knockback on ordinary mob melee.** Vanilla's `Mob.doHurtTarget` calls
+  `LivingEntity.causeExtraKnockback` after an accepted hit. Obsidian's shared ordinary mob melee path leaves
+  that step out. The warden adds it in its override, and special attacks such as spears have their own paths.
+  Capture an ordinary hit from another mob with a positive attack knockback attribute and compare the
+  victim's motion and the attacker's horizontal slowdown.

@@ -59,8 +59,10 @@ and where to start.
 - [26.3 gameplay left out of the port](26-3-gameplay-left-out-of-the-port.md)
 - [Breezes](breezes.md)
 - [Camels](camels.md)
+- [Death protection](death-protection.md)
 - [Entities lost when an unloading save fails](entities-lost-when-an-unloading-save-fails.md)
 - [Entity behavior beyond 26.3 metadata](entity-behavior-beyond-26-3-metadata.md)
+- [Entity velocity packets](entity-velocity-packets.md)
 - [Equipment and removal packets](equipment-and-removal-packets.md)
 - [Happy ghasts](happy-ghasts.md)
 - [Hit attribution in plugin overrides and levels](hit-attribution-in-plugin-overrides-and-levels.md)
@@ -75,9 +77,12 @@ and where to start.
 - [Player-steered mounts](player-steered-mounts.md)
 - [Plugin entities](plugin-entities.md)
 - [Saved passenger trees and leads](saved-passenger-trees-and-leads.md)
+- [Shields](shields.md)
 - [Sleeping and spawn points](sleeping-and-spawn-points.md)
 - [Sniffers](sniffers.md)
+- [Status effect packets](status-effect-packets.md)
 - [Tadpoles](tadpoles.md)
+- [Wardens](wardens.md)
 - [Zombie village goal](zombie-village-goal.md)
 
 ## Server, commands and networking

@@ -25,10 +25,10 @@
   and the credit for the kill. Obsidian queues it with the lethal hit (`Living.ShowDamageAsync`), before both. A mob
   killed directly sends none, so a sculk sensor doesn't hear the death of one that `/kill` or a plugin's `KillAsync`
   kills. Catalysts are told of every mob's death separately.
-- **Silent deaths.** Vanilla plays no death sound when the lethal hit is a stronger one during the hurt cooldown, which
-  only deals the difference. Obsidian leaves it out only for the species that set `Mob.ShowsFullHitsOnly` (the piglin,
-  the piglin brute and the zombies). A player who hits any other mob twice in quick succession hears it die where
-  vanilla is silent.
+- **Repeat-hit voice cues.** Vanilla's `LivingEntity.hurtServer` applies just the difference for a stronger hit
+  during the hurt cooldown and skips the hurt or death voice cue. Obsidian still plays it for mobs that leave
+  `Mob.ShowsFullHitsOnly` at its default, including the warden, consuming the voice-pitch draws and sound seed.
+  Capture hits for 1 and 4 inside the window, with living and lethal follow-up cases, and compare cues and draws.
 - **The dying pose.** Vanilla sets the pose after entity event 3 and sends it after that. Obsidian sets it then too, but
   a lethal hit has already queued the mob's metadata, which is only read as the packet is written
   (`SetEntityDataPacket`). If the death is through by then, a client gets the dying pose before the death sound, the

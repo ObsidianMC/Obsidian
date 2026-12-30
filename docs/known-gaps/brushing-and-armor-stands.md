@@ -23,9 +23,10 @@ by `brushing.json` and `armor_stand_use.json` (see [scenario captures](../scenar
 - **Another brush in the same hand.** Vanilla's `updatingUsingItem` keeps a use going when the hand holds another stack
   of the same item, so swapping one brush for another mid-brush carries on with the new one. Obsidian's held use
   follows the stack it started with and stops when it's replaced. Not captured.
-- **The use's start and end game events for other items.** `item_interact_start` and `item_interact_finish`, which
-  vanilla emits for every item whose `use_effects` allow it (bows, shields, food, spyglasses), are emitted for brushes
-  only.
+- **The use's start and end game events for other items.** Vanilla's `LivingEntity.startUsingItem` and
+  `LivingEntity.stopUsingItem` use the stack's `use_effects` to emit `item_interact_start` and
+  `item_interact_finish`. Obsidian emits these for brushes and shields in its weapon-use paths, and omits
+  them for bows, crossbows and tridents. Capture starting and ending a use of each weapon near a listener.
 - **Container loot doesn't fire `player_generates_container_loot`.** Brushing fires it with the loot table rolled;
   chests, barrels and chest vehicles opening their loot don't yet.
 - **Loot rolled from the level's sequence.** A brushable block with no `LootTableSeed` rolls from the level's random
