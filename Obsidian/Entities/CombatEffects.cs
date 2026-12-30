@@ -74,7 +74,12 @@ internal static class CombatEffects
             return 0;
         }
         if (entity.ActivePotionEffects.TryGetValue((int)PotionEffect.Resistance - 1, out var resistance))
-            amount *= Math.Max(0, 1 - 0.2f * (resistance.EffectData.Amplifier + 1));
+        {
+            // Vanilla's getDamageAfterMagicAbsorb, whose order of operations decides how the damage rounds.
+            var keptParts = Math.Max(0, 25 - 5 * (resistance.EffectData.Amplifier + 1));
+            amount = amount * keptParts / 25f;
+        }
+
         if (kind == CombatDamageKind.SonicBoom) return amount;
         var protection = 0;
         foreach (var (item, _) in Armor(entity))
