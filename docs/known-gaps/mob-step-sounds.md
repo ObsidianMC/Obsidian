@@ -38,10 +38,10 @@ Vanilla's swim fallback also plays a swim sound, drawing two mob floats for pitc
 
 The shared vibration path still differs from `Entity.applyMovementEmissionAndPlaySound`:
 
-- `AbstractLevel.EmitMovementGameEventsAsync` chooses SWIM from the raw water block at the feet. Vanilla requires
-  non-air support at the threshold, lets an eligible STEP win and falls back to SWIM using fluid contact. A grounded
-  wader can step, and a waterlogged block or fluid touching only the edge of the box can count as water. Water contact
-  over air can emit neither. Vanilla keeps the threshold pending when neither branch emits.
+- `AbstractLevel.EmitMovementGameEventsAsync` checks for non-air support and gives STEP priority if the entity is
+  grounded outside the swimming pose. The captures have no row that distinguishes either change. Mobs use fluid
+  contact for the SWIM fallback, while other entities still test the raw water block at the feet. Vanilla uses
+  fluid contact, which can include a waterlogged block or water at the edge of the box.
 - Vanilla counts vertical motion on climbable support and uses climbable, rail and crouching-with-zero-Y checks to
   qualify a step. It suppresses steps while swimming and sends the support block state with STEP. The Obsidian
   emitter uses horizontal distance, checks grounded for a dry step and uses the legacy support state. See

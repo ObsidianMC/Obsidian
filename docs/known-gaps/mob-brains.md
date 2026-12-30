@@ -109,3 +109,7 @@ and the brain running under a passenger but skipped while a player steers. What'
   double precision, as vanilla's fluid interaction does. The breeze replay has no row that distinguishes this
   change from adding the height in single precision. Start with a current that changes its measured depth when
   the surface rounds to the neighbouring float.
+- **Long-jump heading precision.** `LongJumpFlight.Direction` uses `JavaMath.MathAtan2` for the breeze, goat and
+  frog. It uses the platform's `Math.Atan` inside the calculation, where Java uses its own implementation. In the
+  review's 1,024 short-offset probe, eight headings differed from Java by one bit. The previous `.NET Math.Atan2`
+  differed on 180 of the same inputs. Start with a short jump whose initial velocity differs in the probe.

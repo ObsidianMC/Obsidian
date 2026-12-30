@@ -59,3 +59,22 @@ and fails once one goes.
   campfires and soul campfires. The vanilla wind-charge explosion dispatches block explosion callbacks, and no
   corresponding extinguish callback was found for these blocks. Capture a burst that reaches each of them before
   changing the block reactions.
+- **Tied entity hits.** `BreezeWindCharge.FindEntityHit` clips rebuilt boxes and keeps the first candidate at the
+  nearest distance in `AbstractLevel.GetEntitiesInRange` order. Vanilla queries the charge's swept box and clips
+  the candidates' current boxes in its own query order. Overlapping candidates can tie and receive a different
+  direct hit. Start with two eligible targets at the same clip distance.
+- **Redirectable projectiles.** `AbstractLevel.BurstWindChargeAsync` pushes fireballs without changing their owner
+  and skips other wind charges. Vanilla assigns the explosion's indirect source as owner of redirectable
+  projectiles, including charges that ignore the push. Compare ownership and motion separately in a burst.
+- **Enchantment effects.** `BreezeWindCharge.HitEntityAsync` attempts direct damage before the burst. Vanilla also
+  runs post-attack enchantment effects when a living victim accepts that damage. Start at the accepted-hit path
+  with an enchantment that acts after a hit.
+- **Owner in another dimension.** `BreezeWindCharge.Owner` retries the UUID lookup in the charge's level after an
+  owner disappears. Vanilla's projectile owner reference looks across dimensions. Capture an owner that leaves
+  and returns in another dimension while the charge remains active.
+- **Water current.** `BreezeWindCharge.UpdateWaterContact` handles entry and the splash. The flight never adds
+  fluid flow to its motion. Vanilla's fluid interaction can push the charge even though water does not slow it.
+  Capture a charge crossing flowing water and compare the drift.
+- **Block event positions.** `AbstractLevel.TriggerWindChargeBlockAsync` emits door, trapdoor, fence gate and bell
+  events at block centres. The breeze replay has a fence gate row. Capture the other block reactions to check
+  their event positions and context.
