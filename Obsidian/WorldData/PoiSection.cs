@@ -18,12 +18,15 @@ internal sealed class PoiSection
 
     // Vanilla keeps the records of each type in a Java hash set, whose order decides which of two equally close ones a
     // villager takes. A set starts with 16 bins, and doubles them once more than three quarters as many records are in.
+    // One of fewer than 64 bins also doubles them when a record is added to a bin that has eight.
     private const int FirstBinCount = 16;
+    private const int FullBinSize = 8;
+    private const int FirstTreeBinCount = 64;
 
     // Grouped by type in registry order, and within a type in the order of vanilla's set: by bin, then in the order they
     // were added. Vanilla walks its records by type too, but in the order of identity hashes, which no two runs share.
-    // It also turns a bin that is to hold more than eight records into a tree, or adds bins instead, which isn't
-    // followed here.
+    // With 64 bins or more it also turns a bin that is to hold more than eight records into a tree, which isn't followed
+    // here.
     private readonly List<Poi> records = [];
 
     // How many bins the set of a type has. Removing records never makes them fewer.
@@ -120,13 +123,18 @@ internal sealed class PoiSection
     {
         this.Remove(poi.Position);
 
-        var binCount = this.binCounts.GetValueOrDefault(poi.Type, FirstBinCount);
-        var typeCount = this.records.Count(other => ReferenceEquals(other.Type, poi.Type)) + 1;
-        if (typeCount > binCount / 4 * 3)
-        {
+        var oldBinCount = this.binCounts.GetValueOrDefault(poi.Type, FirstBinCount);
+        var binCount = oldBinCount;
+        var sameType = this.records.Where(other => ReferenceEquals(other.Type, poi.Type)).ToArray();
+        var binSize = sameType.Count(other => BinOf(other, oldBinCount) == BinOf(poi, oldBinCount));
+        if (binSize >= FullBinSize && binCount < FirstTreeBinCount)
             binCount *= 2;
+
+        if (sameType.Length + 1 > binCount / 4 * 3)
+            binCount *= 2;
+
+        if (binCount != oldBinCount)
             this.SortIntoBins(poi.Type, binCount);
-        }
 
         this.binCounts[poi.Type] = binCount;
 
