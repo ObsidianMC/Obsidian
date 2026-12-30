@@ -245,15 +245,28 @@ public partial class Mob
     private void QueueSound(string location, float volume, float pitch)
     {
         // Vanilla's Level.playSound seeds the packet from the level's sound seed generator, not the mob's random.
-        var seed = Level is AbstractLevel level ? level.NextSoundSeed() : Random.NextInt64();
-        PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, new Obsidian.Net.Packets.Play.Clientbound.SoundEntityPacket
+        // A sound nobody is near enough to hear takes its seed all the same.
+        if (Level is not AbstractLevel level)
+            return;
+
+        var packet = new Obsidian.Net.Packets.Play.Clientbound.SoundEntityPacket
         {
             EntityId = EntityId,
             SoundLocation = location,
             Category = MobSoundCategory,
             Volume = volume,
             Pitch = pitch,
-            Seed = seed
-        }, EntityId);
+            Seed = level.NextSoundSeed()
+        };
+
+        // Vanilla's SoundEvent.getRange, measured in 3D: 16 blocks, and further for a sound louder than 1.
+        var position = Position;
+        var range = 16 * Math.Max(volume, 1);
+        var hearers = level.GetPlayersInRange(position, range)
+            .Where(player => (player.Position - position).MagnitudeSquared() < range * range)
+            .Select(player => player.EntityId)
+            .ToArray();
+        if (hearers.Length > 0)
+            PacketBroadcaster.QueuePacketTo(packet, hearers);
     }
 }

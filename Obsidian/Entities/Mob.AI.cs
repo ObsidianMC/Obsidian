@@ -37,6 +37,26 @@ public partial class Mob : IMob
     internal bool InWater => this.TouchesFluid(water: true, ref this.waterContact);
     internal bool InLava => this.TouchesFluid(water: false, ref this.lavaContact);
 
+    /// <summary>Whether the mob's last move was stopped up or down, like vanilla's <c>verticalCollision</c>.</summary>
+    internal bool VerticalCollision { get; set; }
+
+    /// <summary>
+    /// How far water reached above the mob's feet when its last tick read it, or 0 in none. As in vanilla that's where
+    /// the tick began, or where the mob moved to if it wasn't in water yet.
+    /// </summary>
+    internal double WaterHeight => this.WaterHeightAt(this.TickStartPosition ?? this.Position)
+        ?? this.WaterHeightAt(this.Position)
+        ?? 0;
+
+    private double? WaterHeightAt(VectorD position)
+    {
+        // FluidHeight measures from a little above the feet.
+        const double MeasuredAbove = 0.001;
+        var bounds = this.Dimension.CreateBBFromPosition(position);
+        var surface = this.Terrain.FluidHeight(bounds, water: true) + (bounds.Min.Y + MeasuredAbove);
+        return surface - bounds.Min.Y;
+    }
+
     // Whether the mob's box touches water and lava, worked out once per position during the level's tick, as vanilla
     // works it out once a tick: its environment, travel, navigation and goals each ask, and each asked the terrain
     // again. Asked outside the tick (a packet's handler), it's worked out again. Each is replaced whole, as packet

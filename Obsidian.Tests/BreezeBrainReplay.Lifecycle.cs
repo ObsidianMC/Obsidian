@@ -83,7 +83,7 @@ public sealed partial class BreezeBrainReplay
             var random = new TickRandom(input.GetProperty("seed").GetInt64());
             var breeze = (Breeze)this.Construct(EntityType.Breeze, root.GetProperty("entityId").GetInt32(), random);
             this.lead = new SeededMob(breeze, random);
-            this.CompareSnapshot("constructed", ReadNode(input, "constructed")!.AsObject(), tick: 0);
+            this.CompareSnapshot("constructed", ReadNode(input, "constructed")!.AsObject(), tick: 0, ticked: false);
             this.CompareField("constructionDraws", tick: 0, differences =>
                 Compare(
                     ReadNode(input, "constructionDraws"),
@@ -94,7 +94,7 @@ public sealed partial class BreezeBrainReplay
             var airborne = input.TryGetProperty("airborne", out var inAir) && inAir.GetBoolean();
             this.Place(breeze, input, onGround: !airborne);
             this.gates = SeedGates(breeze, input.GetProperty("gateSeed").GetInt64());
-            this.CompareSnapshot("spawn", ReadNode(input, "spawn")!.AsObject(), tick: 0);
+            this.CompareSnapshot("spawn", ReadNode(input, "spawn")!.AsObject(), tick: 0, ticked: false);
         }
 
         private void SpawnGolem(JsonElement spec)
@@ -213,7 +213,7 @@ public sealed partial class BreezeBrainReplay
 
             this.lead = new SeededMob(fresh, random);
             this.gates = SeedGates(fresh, input.GetProperty("gateSeed").GetInt64());
-            this.CompareSnapshot("actionResults.after", expected["after"]!.AsObject(), tick);
+            this.CompareSnapshot("actionResults.after", expected["after"]!.AsObject(), tick, ticked: false);
 
             foreach (var compared in new[] { "before", "after", "saved", "loaded" })
             {
@@ -241,10 +241,22 @@ public sealed partial class BreezeBrainReplay
             });
         }
 
-        private void CompareSnapshot(string name, JsonObject expected, int tick)
+        // Ticked is whether the breeze has ticked since it was built: until then its water isn't compared (see
+        // Exclusions).
+        private void CompareSnapshot(string name, JsonObject expected, int tick, bool ticked = true)
         {
             RemovePending(expected, isRow: false);
-            this.CompareFields(expected, this.ObserveSnapshot(), tick, name);
+            var actual = this.ObserveSnapshot();
+            if (!ticked)
+            {
+                foreach (var field in new[] { "water", "waterHeight" })
+                {
+                    Assert.True(expected["breeze"]!.AsObject().Remove(field), $"The capture has no breeze.{field}");
+                    actual["breeze"]!.AsObject().Remove(field);
+                }
+            }
+
+            this.CompareFields(expected, actual, tick, name);
         }
 
         // A projectile's random, seeded by its type's counter. Vanilla's Entity constructor takes two longs for the

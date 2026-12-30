@@ -216,6 +216,8 @@ internal static class EntityMovement
         var onGround = hitY && velocity.Y < 0;
         entity.MovementFlags = (onGround ? MovementFlags.OnGround : MovementFlags.None)
             | (hitX || hitZ ? MovementFlags.HorizontalCollision : MovementFlags.None);
+        if (entity is Mob collided)
+            collided.VerticalCollision = hitY;
 
         // Vanilla's Entity.move moves the entity unless collision took all but 1e-7 of a longer move.
         var moved = displacement.MagnitudeSquared();
@@ -242,6 +244,10 @@ internal static class EntityMovement
         }
         else
         {
+            // Vanilla's dust counts the fall up to this move, without the move itself.
+            if (onGround && entity is Living living && support is var (_, landedOn))
+                living.RaiseLandingDust(next, landedOn);
+
             entity.TrackContactFall(displacement.Y, onGround, next, support);
         }
         var motionY = motion.Y;

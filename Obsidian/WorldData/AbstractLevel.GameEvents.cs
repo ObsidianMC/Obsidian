@@ -130,6 +130,10 @@ public abstract partial class AbstractLevel
             return;
         }
 
+        // Vanilla's step and landing carry the block under the entity, as it is once the landing's hooks ran.
+        if (kind is MobGameEvent.Step or MobGameEvent.Land && source is Entity mover)
+            affectedBlock ??= EntityContactPass.SupportAt(this, mover, position)?.Item2;
+
         var vibration = new MobVibration(kind, position, source, owner, affectedBlock);
         this.GameEventQueued?.Invoke(vibration);
         mobGameEvents.Enqueue((vibration, this.Fluids.Clock.GameTime));

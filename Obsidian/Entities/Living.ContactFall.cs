@@ -39,13 +39,46 @@ public partial class Living
 
     internal double ContactFallDamageAmount(double distance, float multiplier)
     {
+        var damageMultiplier = this.GetAttributeValueDouble("minecraft:fall_damage_multiplier");
+        // 26.3 floors after both multipliers.
+        return Math.Floor(this.FallPower(distance) * multiplier * damageMultiplier);
+    }
+
+    // How far past its safe distance a fall went: 26.3 adds the tolerance before subtracting the safe distance.
+    private double FallPower(double distance)
+    {
         var safe = this.GetAttributeValueDouble("minecraft:safe_fall_distance");
         if (this is Mob mob && !this.HasAttribute("minecraft:safe_fall_distance"))
             safe = mob.ContactSafeFallDistance;
 
-        var damageMultiplier = this.GetAttributeValueDouble("minecraft:fall_damage_multiplier");
-        // 26.3 adds the tolerance before subtracting safe distance, then floors after both multipliers.
-        return Math.Floor((distance + 1e-6 - safe) * multiplier * damageMultiplier);
+        return distance + 1e-6 - safe;
+    }
+
+    /// <summary>
+    /// Shows the dust of a landing at <paramref name="position"/> on <paramref name="block"/>, more of it the further
+    /// <see cref="Entity.ContactFallDistance"/> is past the safe distance, whether or not the fall hurts. Call before
+    /// the landing's own move is added to the fall: vanilla's particle count leaves it out.
+    /// </summary>
+    internal void RaiseLandingDust(VectorD position, IBlock block)
+    {
+        // Vanilla's fliers, and striders on lava, don't check their falls.
+        if (this is Allay or Bat or Bee or Ghast or HappyGhast or Parrot or Phantom or Strider { InLava: true })
+            return;
+
+        var power = Math.Floor(this.FallPower(this.ContactFallDistance));
+        if (power <= 0 || block.IsAir || this.Level is not AbstractLevel world)
+            return;
+
+        // Vanilla's count, with its float 0.2.
+        var scale = Math.Min(0.2f + power / 15.0, 2.5);
+        world.SpawnParticles(new BlockDust(block), position, (int)(150.0 * scale), speed: 0.15f);
+    }
+
+    private sealed class BlockDust(IBlock block) : ParticleData
+    {
+        public override ParticleType ParticleType => ParticleType.Block;
+
+        public override void Write(INetStreamWriter writer) => writer.WriteVarInt(block.GetHashCode());
     }
 }
 

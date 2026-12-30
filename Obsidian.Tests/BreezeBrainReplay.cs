@@ -34,7 +34,6 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
     // when a scenario that isn't here differs.
     private static readonly HashSet<string> NotYetBuilt =
     [
-        "idle_rest_reload",
         "player_sensor_first_and_target_loss",
         "target_out_of_follow_range",
         "coincident_living_scans",
@@ -50,7 +49,6 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         "hurt_acquisition_behind_wall",
         "hurt_and_target_replacement",
         "arrow_deflection",
-        "fall_damage_immune",
         "jump_leaving_water",
         "deep_water_swim",
         "reload_during_charge",
@@ -62,8 +60,6 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
     // ObserveProjectile reads the member.
     private static readonly PendingObservation[] PendingObservations =
     [
-        new("breeze.waterHeight", "an internal reader of how deep the mob's box is in water"),
-        new("breeze.verticalCollision", "an internal reader of whether the mob's last move was stopped up or down"),
         new("breeze.discardFriction", "an internal flag on Breeze (or Mob) that a long jump sets to skip friction"),
         new("breeze.firingY", "an internal property on Breeze giving the height its wind charges leave from"),
         new("projectiles[].leftOwner", "an internal flag on BreezeWindCharge and Arrow for having left the owner's box"),
@@ -83,6 +79,10 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
             "reload construction",
             "vanilla draws for its constructor and again as it loads. Obsidian builds a loaded mob's brain once, so the "
             + "replay takes the constructor's draws with a second breeze that never enters the level"),
+        new(
+            "breeze.water and breeze.waterHeight of the constructed, spawn and reload's after snapshots",
+            "vanilla keeps both from the entity's last tick, so they're false and 0 before its first, even in water. "
+            + "Obsidian reads them from the terrain when asked; the rows, taken after a tick, compare them"),
         new(
             "projectile UUID draws",
             "the replay takes the UUID draws of a projectile's constructor itself, as it hands out the random"),
