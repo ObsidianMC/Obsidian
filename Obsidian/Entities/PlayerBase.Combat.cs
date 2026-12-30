@@ -731,16 +731,7 @@ public partial class PlayerBase
             attackTicks = 0;
             lastAttackItem = GetHeldItem()?.Holder;
         }
-        if (shieldCooldown > 0)
-            shieldCooldown--;
-        if (this.itemCooldowns.Count > 0)
-        {
-            foreach (var group in this.itemCooldowns.Keys.ToArray())
-            {
-                if (--this.itemCooldowns[group] <= 0)
-                    this.itemCooldowns.Remove(group);
-            }
-        }
+        TickItemCooldowns();
         CombatMotion = combatPosition is VectorD previous ? Position - previous : VectorD.Zero;
         combatPosition = Position;
         await TickWeaponUseAsync();
@@ -756,6 +747,21 @@ public partial class PlayerBase
         }
         if (equipment.Count > 0)
             PacketBroadcaster.QueuePacketToLevelInRange(Level, Position, new SetEquipmentPacket { EntityId = EntityId, Equipment = equipment }, EntityId);
+    }
+
+    // Counts down the disabled shield and the used items.
+    internal void TickItemCooldowns()
+    {
+        if (shieldCooldown > 0)
+            shieldCooldown--;
+        if (this.itemCooldowns.Count > 0)
+        {
+            foreach (var group in this.itemCooldowns.Keys.ToArray())
+            {
+                if (--this.itemCooldowns[group] <= 0)
+                    this.itemCooldowns.Remove(group);
+            }
+        }
     }
 
     // Takes an experience orb's experience, at most every other tick, mending items with it first.

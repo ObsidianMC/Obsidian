@@ -53,6 +53,10 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
             "vanilla draws for its constructor and again as it loads. Obsidian builds a loaded mob's brain once, so the "
             + "replay takes the constructor's draws with a second breeze that never enters the level"),
         new(
+            "the unknown brain entry of reload_unknown_brain_entry, in the save after the load",
+            "vanilla drops it. The replay checks that Obsidian resaves the injected integer unchanged, then removes "
+            + "that entry for the vanilla comparison"),
+        new(
             "breeze.water and breeze.waterHeight of the constructed, spawn and reload's after snapshots",
             "vanilla keeps both from the entity's last tick, so they're false and 0 before its first, even in water. "
             + "Obsidian reads them from the terrain when asked"),
@@ -118,6 +122,10 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         Assert.Equal(ScenarioCount, names.Distinct(StringComparer.Ordinal).Count());
         Assert.Empty(NotYetBuilt.Except(names));
 
+        // The server counts its own entity ids up from 1. It is moved past the capture's ids first, so that nothing a scenario
+        // spawns takes the id of one of its mobs or players.
+        Obsidian.Server.ReserveEntityIds(HighestCapturedId(root, scenarios));
+
         var failures = new List<string>();
         for (var index = 0; index < scenarios.Length; index++)
         {
@@ -144,6 +152,27 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         }
 
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+    }
+
+    // The highest id the scenarios give a mob or a player.
+    private static int HighestCapturedId(JsonElement root, JsonElement[] scenarios)
+    {
+        var highest = root.GetProperty("entityId").GetInt32();
+        foreach (var scenario in scenarios)
+        {
+            foreach (var player in scenario.GetProperty("players").EnumerateArray())
+            {
+                highest = Math.Max(highest, player.GetProperty("id").GetInt32());
+            }
+
+            foreach (var name in new[] { "golem", "secondBreeze" })
+            {
+                if (scenario.TryGetProperty(name, out var mob))
+                    highest = Math.Max(highest, mob.GetProperty("id").GetInt32());
+            }
+        }
+
+        return highest;
     }
 
     // What a scenario's replay found: its differences in order, the tick each field first differs on, and what

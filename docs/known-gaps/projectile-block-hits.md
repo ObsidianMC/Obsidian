@@ -31,12 +31,64 @@ and fails once one goes.
 - **Other projectile coverage.** This fixture omits player wind charges and lingering potions. The ominous trial
   release probes cover their flight, bursts and potion break events; lingering area-effect clouds remain a gap.
 - **Firework rockets** don't take the path: their flight ends on any collision.
-- **Projectile flight.** The cases start each projectile just above the block, falling straight at it, so that the hit
-  lands on the same tick on both sides. Obsidian moves thrown and hurting projectiles with gravity and drag after the
-  move, where vanilla applies them before; longer flights can land elsewhere or later.
+- **Projectile flight.** The cases start each projectile just above the block, falling straight at it. This checks
+  block reactions with hits on the same tick. Longer flights need their own captures.
 - **Explosion fire.** With `mob_griefing` on, a ghast's fireball sets one fire where it lands instead of vanilla's
   explosion fires. The cases run with it off, as explosions' random drops would otherwise differ.
 - **Projectiles hitting entities** keep their own paths, which this change didn't touch.
+
+## Thrown projectiles
+
+- **Bubble columns.** Vanilla applies bubble-column contact on a throwable's first tick and applies block
+  effects during flight before the base projectile tick. Obsidian moves snowballs and thrown potions through
+  its throwable path without those effects. Launch a snowball from inside a column and compare its first move.
+- **Water bubbles.** Vanilla's throwable water drag also emits four bubble particles. Obsidian applies
+  the water drag without those particles. Follow a snowball or potion for a tick underwater.
+- **Water drag and current.** Obsidian reads the terrain for drag, so a throw starting submerged uses 0.8 on its
+  first move. Vanilla starts with air drag and samples water after movement. Flowing water also pushes the vanilla
+  projectile during that sample. Obsidian applies drag alone. Capture the first moves in still and flowing water.
+- **Flight lifetime.** Obsidian removes a throwable after 600 ticks or below Y −128. Vanilla has no such
+  throwable cutoff. Follow a long-lived throw in ticking chunks without an impact or a world removal.
+- **Leaving the owner.** Vanilla excludes the owner's vehicle group until the projectile clears it.
+  Obsidian excludes only the owner for the first 25 ticks. Turn a throw back toward its owner after it
+  clears the group, or throw it through another member of the same vehicle group before it clears.
+- **Non-living collisions.** Vanilla checks projectile-pickable entities. Obsidian's throwable entity
+  query only accepts living entities. Throw at a pickable non-living entity, such as an empty boat,
+  and compare the hit and landing event.
+- **Creative player collisions.** Obsidian's snowballs and splash potions pass through creative players.
+  Vanilla can stop the projectile on them even when they reject damage. Put a creative player in front of
+  a survival target and compare the landing position and splash.
+- **Launch position and aim.** Vanilla starts snow golem and witch throws 0.1 blocks below their eyes and aims
+  1.1 blocks below the target's eyes before arc compensation. Obsidian starts at the thrower's eyes. The golem aims
+  at 85% of the target's height, and the witch aims from its own eyes and leads vertically. For player splash potions,
+  Obsidian offsets the pitch on every axis. Vanilla offsets only the vertical component. Capture each launch vector.
+- **Witch throws at close range.** Vanilla uses speed 0.45 at two blocks or closer. Obsidian uses the usual
+  potion speed of 0.75 there. Compare the launch motion against the same target just inside and just
+  outside two blocks.
+- **Motion inherited from a player.** Vanilla adds the thrower's horizontal motion, and adds vertical
+  motion only while airborne. Obsidian adds the player's full `CombatMotion` to snowballs and thrown
+  potions. Compare the first tick of a throw on the ground with nonzero vertical movement and an airborne control.
+- **Projectile UUID draws.** Vanilla draws the UUID from the projectile's own random before the launch
+  draws. Obsidian assigns a separate GUID. `WardenBrainReplay` takes the missing UUID draws itself.
+  A seeded throw through the ordinary item or mob attack would compare the launch stream from construction.
+- **Dispenser and trial-spawner launch draws.** Obsidian draws a dispenser snowball's or trial potion's spread
+  before constructing the projectile, outside the random it uses for deflection. Vanilla uses the projectile's
+  random for both. Capture a seeded shot through either launcher and compare the yaw after a Breeze deflects it.
+- **Llama spit gravity.** Vanilla applies drag and then subtracts 0.06 per tick. Obsidian subtracts 0.03
+  before drag in `MobProjectile`. Compare the height on successive ticks in open air.
+- **Fireball flight order.** Vanilla applies acceleration and drag before tracing and moving. Obsidian's
+  `MobProjectile` fireball moves and checks hits before that update. Compare a ghast fireball launched
+  several blocks from a target, recording position, motion and the impact tick. The block-hit fixture
+  lacks a flight row that checks this order.
+
+### Throwable rules without a captured comparison
+
+- **Snowball damage and landing.** Vanilla and Obsidian apply the hit's damage before the
+  `projectile_land` event. The Warden launch rows hit blocks. Hit a blaze to compare damage and landing
+  event order on the same tick.
+- **Launch spread.** Obsidian passes vanilla's uncertainty values to the launch helper for snow golems
+  (12), witches (8) and players (1). The scripted launch checks zero spread. Record each ordinary throw
+  with its random draws and initial motion to check the production values.
 
 ## Wind charge hits and bursts
 

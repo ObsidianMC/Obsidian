@@ -33,6 +33,9 @@ internal sealed class MobProjectile : Entity
     // The projectile's own random, made by its level when it first draws and kept for its later draws.
     private IRandomSource? random;
 
+    // The kinds that fly by vanilla's ThrowableProjectile. Llama spit falls too, but by a tick of its own.
+    private bool IsThrowable => Type is EntityType.Snowball or EntityType.SplashPotion or EntityType.LingeringPotion;
+
     [System.Diagnostics.CodeAnalysis.SetsRequiredMembers]
     internal MobProjectile(ILevel level, EntityType type)
     {
@@ -45,7 +48,13 @@ internal sealed class MobProjectile : Entity
     }
 
     [System.Diagnostics.CodeAnalysis.SetsRequiredMembers]
-    internal MobProjectile(IEntity owner, EntityType type, VectorD position, VectorD direction, float? speed = null)
+    internal MobProjectile(
+        IEntity owner,
+        EntityType type,
+        VectorD position,
+        VectorD direction,
+        float? speed = null,
+        float uncertainty = 0)
         : this(owner.Level, type)
     {
         Owner = owner;
@@ -53,8 +62,6 @@ internal sealed class MobProjectile : Entity
         EntityId = Server.GetNextEntityId();
         Position = position;
         BoundingBox = Dimension.CreateBBFromPosition(Position);
-        if (direction.Magnitude > 0.0001f)
-            direction /= direction.Magnitude;
 
         var defaultSpeed = type switch
         {
@@ -64,17 +71,23 @@ internal sealed class MobProjectile : Entity
             _ => 0.2f,
         };
 
+        if (IsThrowable)
+        {
+            random = CreateRandom();
+            Shoot(random, direction, speed ?? defaultSpeed, uncertainty);
+            return;
+        }
+
+        if (direction.Magnitude > 0.0001f)
+            direction /= direction.Magnitude;
+
         Motion = direction * (speed ?? defaultSpeed);
-        var thrown = type is EntityType.Snowball or EntityType.LlamaSpit
-            or EntityType.SplashPotion or EntityType.LingeringPotion;
-        acceleration = thrown ? VectorD.Zero : direction * 0.1f;
-        NoGravity = type is not (EntityType.Snowball or EntityType.LlamaSpit
-            or EntityType.SplashPotion or EntityType.LingeringPotion);
+        acceleration = type == EntityType.LlamaSpit ? VectorD.Zero : direction * 0.1f;
     }
 
     /// <summary>
-    /// A projectile nothing shot, like a dispenser's: it moves by <paramref name="motion"/> from
-    /// <paramref name="position"/>, and a fireball keeps speeding up along it.
+    /// Starts an ownerless projectile with precomputed <paramref name="motion"/> at <paramref name="position"/>.
+    /// Throwables face that motion on spawn, as dispenser shots do. Fireballs accelerate along it.
     /// </summary>
     [System.Diagnostics.CodeAnalysis.SetsRequiredMembers]
     internal MobProjectile(ILevel level, EntityType type, VectorD position, VectorD motion)
@@ -88,7 +101,16 @@ internal sealed class MobProjectile : Entity
         var thrown = type is EntityType.Snowball or EntityType.LlamaSpit
             or EntityType.SplashPotion or EntityType.LingeringPotion;
         acceleration = thrown || motion.Magnitude < 0.0001f ? VectorD.Zero : motion / motion.Magnitude * 0.1f;
+        if (IsThrowable)
+            (Yaw, Pitch) = FlightRotation(motion);
     }
+
+    private IRandomSource CreateRandom() => Level is AbstractLevel level
+        ? level.CreateEntityRandom(this)
+        : new LegacyRandomSource(System.Random.Shared.NextInt64());
+
+    internal IEntity? FindSavedOwner(AbstractLevel level) =>
+        ownerUuid == Guid.Empty ? null : level.FindEntity(ownerUuid);
 
     public override void SpawnEntity(Velocity? velocity = null, int additionalData = 0) =>
         base.SpawnEntity(velocity ?? new Velocity(Motion.X, Motion.Y, Motion.Z), Owner?.EntityId ?? 0);
@@ -126,8 +148,8 @@ internal sealed class MobProjectile : Entity
             return;
         }
 
-        if (Owner == null && ownerUuid != Guid.Empty && (resolveOwner || age % 20 == 0))
-            Owner = level.FindEntity(ownerUuid);
+        if (Owner is null && (resolveOwner || age % 20 == 0))
+            Owner = FindSavedOwner(level);
 
         resolveOwner = false;
 
@@ -135,22 +157,41 @@ internal sealed class MobProjectile : Entity
         if (Type == EntityType.LlamaSpit)
             this.EmitShotOnce(Owner);
 
-        var terrain = new MobTerrain(Level);
+        var terrain = new MobTerrain(level);
+
+        // Vanilla's ThrowableProjectile falls and slows down before it moves, so this tick's move has both.
+        var motionBefore = Motion;
+        if (IsThrowable)
+            ApplyThrowableForces(terrain);
+
         var blockHit = ProjectileBlockHits.Find(terrain, Position, Motion);
         var (target, fraction) = FindEntityHit(blockHit?.Fraction ?? 1);
         var next = Position + Motion * fraction;
         if (!level.TryMoveEntity(this, Position, next))
+        {
+            // It waits in place for the region ahead to load, and keeps its speed until it can move.
+            if (IsThrowable)
+                Motion = motionBefore;
+
             return;
+        }
 
         Position = next;
         BoundingBox = Dimension.CreateBBFromPosition(Position);
+        if (IsThrowable)
+        {
+            var (yaw, pitch) = FlightRotation(Motion);
+            Yaw = TurnAngle(Yaw, yaw);
+            Pitch = TurnAngle(Pitch, pitch);
+        }
+
         this.EmitShotOnce(Owner);
         if (target is Breeze breeze)
         {
             // A breeze doesn't turn the projectile it turned last: that one flies on as it was. A turned fireball
             // speeds up half as fast, the way it now goes.
             var turns = !ReferenceEquals(LastDeflectedBy, breeze);
-            breeze.TurnBack(this, random ??= level.CreateEntityRandom(this));
+            breeze.TurnBack(this, random ??= CreateRandom());
             if (turns)
                 acceleration *= -0.5;
         }
@@ -165,19 +206,28 @@ internal sealed class MobProjectile : Entity
             return;
         }
 
-        if (Type is EntityType.Snowball or EntityType.LlamaSpit
-            or EntityType.SplashPotion or EntityType.LingeringPotion)
-        {
-            // Vanilla throwable flight applies gravity before air drag; arrows use the opposite order.
-            var gravity = Type is EntityType.SplashPotion or EntityType.LingeringPotion ? 0.05 : 0.03;
-            Motion = (Motion - new VectorD(0, gravity, 0)) * 0.99;
-        }
-        else
-        {
+        if (Type == EntityType.LlamaSpit)
+            Motion = (Motion - new VectorD(0, 0.03, 0)) * 0.99;
+        else if (!IsThrowable)
             Motion = (Motion + acceleration) * 0.95f;
-        }
 
         BroadcastFlight();
+    }
+
+    // Apply gravity first, then scale the double-precision motion by vanilla's float drag factor.
+    private void ApplyThrowableForces(MobTerrain terrain)
+    {
+        const float AirDrag = 0.99f;
+        const float WaterDrag = 0.8f;
+
+        if (!NoGravity)
+        {
+            var gravity = Type == EntityType.Snowball ? 0.03 : 0.05;
+            Motion -= new VectorD(0, gravity, 0);
+        }
+
+        var drag = terrain.FluidHeight(CurrentBox, water: true) is not null ? WaterDrag : AirDrag;
+        Motion *= (double)drag;
     }
 
     /// <summary>
@@ -274,6 +324,9 @@ internal sealed class MobProjectile : Entity
     /// <summary>Splashes, damages, explodes or sets fire where the projectile hit an entity, then removes it.</summary>
     private async ValueTask ImpactAsync(AbstractLevel level, MobTerrain terrain, IEntity target)
     {
+        if (Type == EntityType.Snowball)
+            await DamageTargetAsync(target);
+
         level.EmitGameEvent(MobGameEvent.ProjectileLand, Position, this, Owner);
         if (Type == EntityType.SplashPotion)
         {
@@ -291,7 +344,8 @@ internal sealed class MobProjectile : Entity
             return;
         }
 
-        await DamageTargetAsync(target);
+        if (Type != EntityType.Snowball)
+            await DamageTargetAsync(target);
 
         if (Type == EntityType.Fireball)
             await level.ExplodeAsync(this, 1, Owner);

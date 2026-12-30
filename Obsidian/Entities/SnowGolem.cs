@@ -123,7 +123,9 @@ internal sealed class SnowGolemAttackGoal(SnowGolem golem) : NavigationGoal(gole
             cooldown = 40;
             var direction = target.Position + new VectorD(0, target.Dimension.Height * 0.85f, 0) - golem.EyePosition;
             direction.Y += Math.Sqrt(direction.X * direction.X + direction.Z * direction.Z) * 0.2f;
-            golem.Level.SpawnEntity(new MobProjectile(golem, EntityType.Snowball, golem.EyePosition, direction));
+            var snowball = new MobProjectile(
+                golem, EntityType.Snowball, golem.EyePosition, direction, uncertainty: 12);
+            golem.Level.SpawnEntity(snowball);
             golem.PlayMobSound("shoot");
         }
         return default;

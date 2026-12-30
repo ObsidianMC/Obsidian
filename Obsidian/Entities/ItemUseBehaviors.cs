@@ -141,7 +141,8 @@ internal static class ItemUseBehaviors
                 EntityType.SplashPotion,
                 new VectorD(player.Position.X, player.HeadY - 0.1, player.Position.Z),
                 ThrownExperienceBottle.Direction(player.Yaw, player.Pitch + PitchOffset),
-                Speed)
+                Speed,
+                uncertainty: 1)
             {
                 SplashEffects = [.. ArrowPotionEffects.Get(stack.GetComponent<PotionContentsDataComponent>(DataComponentType.PotionContents))],
                 SplashItem = new ItemStack(stack, 1)
@@ -190,7 +191,8 @@ internal static class ItemUseBehaviors
                 EntityType.Snowball,
                 new VectorD(player.Position.X, player.HeadY - 0.1, player.Position.Z),
                 player.ShotDirection(0),
-                1.5f);
+                1.5f,
+                uncertainty: 1);
             snowball.Motion += player.CombatMotion;
 
             if (!level.TrySpawnEntity(snowball))

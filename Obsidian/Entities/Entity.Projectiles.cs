@@ -11,7 +11,7 @@ public partial class Entity
     // Whether this projectile has emitted projectile_shoot (vanilla's Projectile.hasBeenShot).
     private bool hasBeenShot;
 
-    // Vanilla's conversion is this float, which decides how a projectile's angles round.
+    // Vanilla's server uses the float quotient widened to double for projectile angles.
     private protected const float DegreesPerRadian = 180 / MathF.PI;
 
     /// <summary>

@@ -34,7 +34,7 @@ internal static class CombatBehaviors
 
     // Vanilla's canBeSeenAsEnemy leaves out a player whose abilities make it invulnerable, and any entity with the
     // saved Invulnerable flag, which Obsidian keeps as it was loaded.
-    private static bool IsInvulnerable(ILiving target)
+    internal static bool IsInvulnerable(ILiving target)
     {
         if (target is IPlayer player && player.Abilities.HasFlag(PlayerAbility.Invulnerable))
             return true;

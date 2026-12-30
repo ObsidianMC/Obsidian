@@ -15,11 +15,11 @@ The project targets Java 26.3, but the available cached reference server and map
 | Horses | Coat and markings are chosen independently: each parent's coat has a 4/9 chance, with 1/9 random; each parent's markings have a 2/5 chance, with 1/5 random. Crossbreeding still produces a mule through the existing path. |
 | Slimes and Magma Cubes | Split children preserve the parent's mob flags (including NoAI) and custom-name visibility, alongside the existing name and persistence transfer. |
 | Dolphins | Add the missing adult XP reward. Breathing checks actual fluid occupancy at the eyes, including waterlogged blocks but not bubble columns; NoAI dolphins replenish air rather than drowning. |
-| Warden | A save with a missing or expired pose timer loads standing instead of stuck digging or emerging; missing sniff and sonic cooldowns load as their spawn defaults. |
+| Warden | Emerge, dig and sniff now use Brain memories and behaviors. The legacy pose timer resumes only a saved roar. The old sonic cooldown still defaults to 200 ticks when absent. See [Wardens](known-gaps/wardens.md). |
 | Ender Dragon | A dead dragon ignores damage, projectile damage of any kind is ignored while perched (broader than vanilla, which only ignores arrows and players' wind charges), accepted hits are counted (arrows hitting a part check the dragon itself), and a dying dragon's death timer survives a reload. |
 | Wither | Health changes are sent to clients on spawn and on each regeneration step, and it only regenerates below full health. |
 
-These rules are not covered by hand-written tests; they should be checked against vanilla captures. One Obsidian save check was added to `MobParity`: a Warden save missing its pose and cooldown timers loads standing with default cooldowns.
+These rules are not covered by hand-written tests; they should be checked against vanilla captures. The Obsidian save check in `MobParity` verifies that a legacy Warden save with an emerging pose and no pose timer loads standing, and that its missing sonic cooldown defaults to 200 ticks.
 
 ## Significant work deferred
 

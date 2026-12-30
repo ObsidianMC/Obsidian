@@ -1,9 +1,11 @@
+using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData.Features;
 using Obsidian.WorldData.Redstone;
+using Obsidian.WorldData.TrialSpawners;
 
 namespace Obsidian.WorldData;
 
@@ -29,6 +31,20 @@ internal static class MobGameEvents
         MobGameEvent.Land => "minecraft:hit_ground",
         _ => "minecraft:" + kind.ToString().ToSnakeCase()
     };
+
+    /// <summary>
+    /// The vibration frequency of the game event with an identifier, or 0 for one without a frequency or a kind here.
+    /// </summary>
+    internal static int FrequencyOf(string identifier)
+    {
+        foreach (var kind in Enum.GetValues<MobGameEvent>())
+        {
+            if (kind.Identifier() == identifier)
+                return AbstractLevel.GameEventFrequency(kind);
+        }
+
+        return 0;
+    }
 }
 
 internal readonly record struct MobVibration(
@@ -42,7 +58,6 @@ public abstract partial class AbstractLevel
 {
     // Each event with the game time it was emitted at, which times its arrival at sculk.
     private readonly ConcurrentQueue<(MobVibration Vibration, long EmittedAt)> mobGameEvents = new();
-    private readonly Dictionary<int, PendingMobVibration> mobVibrations = [];
     private readonly Dictionary<Vector, PendingMobVibration> blockVibrations = [];
     private readonly Dictionary<Vector, int> activeSculk = [];
     private readonly Dictionary<Guid, WardenWarning> wardenWarnings = [];
@@ -148,13 +163,16 @@ public abstract partial class AbstractLevel
             NotifyJukeboxListeners(vibration);
         else if (kind == MobGameEvent.NoteBlockPlay && ValidVibration(vibration))
             OfferNoteToAllays(vibration);
+
+        // Wardens too are offered an event as it happens. They pick one, and count its travel, in their own ticks.
+        if (EntityGrid.HasWardens && IsAudibleToWardens(vibration))
+            OfferToWardens(vibration);
     }
 
     internal async ValueTask TickMobGameEventsAsync()
     {
         gameEventTick++;
         TickJukeboxes();
-        DeliverMobVibrations();
 
         // Like vanilla's, active sculk settles (a scheduled block tick) before sculk hears vibrations (its block
         // entity's tick), so a sensor activated this tick isn't counted down until the next.
@@ -165,22 +183,6 @@ public abstract partial class AbstractLevel
 
         // A vibration from before this tick that travels a single tick reaches sculk now, as vanilla's does.
         await DeliverBlockVibrationsAsync();
-    }
-
-    /// <summary>Hands each warden the vibration that has reached it this tick.</summary>
-    private void DeliverMobVibrations()
-    {
-        foreach (var (id, pending) in mobVibrations.ToArray())
-        {
-            if (pending.ArrivalAt > gameEventTick)
-                continue;
-
-            mobVibrations.Remove(id);
-            var listener = GetNonPlayerEntitiesInRange(pending.Event.Position, 32)
-                .FirstOrDefault(entity => entity.EntityId == id);
-            if (listener is Warden warden && warden.Alive && IsMobTicking(warden.Position))
-                warden.ReceiveVibration(pending.Event);
-        }
     }
 
     /// <summary>Activates each sculk sensor, and sets off each shrieker, a vibration has reached this tick.</summary>
@@ -276,7 +278,6 @@ public abstract partial class AbstractLevel
         if (!ValidVibration(vibration))
             return;
 
-        OfferToMobListeners(vibration);
         OfferToSculk(vibration, emittedAt);
     }
 
@@ -330,21 +331,63 @@ public abstract partial class AbstractLevel
         }
     }
 
-    private void OfferToMobListeners(MobVibration vibration)
+    /// <summary>
+    /// Whether an event is one wardens listen to, and neither its source nor the block it affects keeps it quiet.
+    /// </summary>
+    private bool IsAudibleToWardens(MobVibration vibration)
     {
-        var listeners = GetNonPlayerEntitiesInRange(vibration.Position, 16, static entity => entity is Warden)
-            .Cast<Warden>();
-        foreach (var listener in listeners)
+        // Every other kind here is in vanilla's warden_can_listen tag.
+        if (vibration.Kind is MobGameEvent.JukeboxPlay or MobGameEvent.JukeboxStop or MobGameEvent.ItemInteractStart)
+            return false;
+
+        if (vibration.Source is IPlayer { GameMode: GameMode.Spectator } or Warden)
+            return false;
+
+        // Vanilla's ignore_vibrations_sneaking tag.
+        var isHushedBySneaking = vibration.Kind is MobGameEvent.Step
+            or MobGameEvent.Swim
+            or MobGameEvent.Land
+            or MobGameEvent.ProjectileShoot
+            or MobGameEvent.ItemInteractFinish;
+        if (isHushedBySneaking && vibration.Source?.Sneaking == true)
+            return false;
+
+        if (vibration.Source is ItemEntity dropped
+            && TagsRegistry.Item.DampensVibrations.Entries.Contains(dropped.Item.Holder.Id))
         {
-            if (!IsMobTicking(listener.Position) || !listener.AcceptsVibration(vibration))
-                continue;
+            return false;
+        }
 
-            var receiver = listener.Position + new VectorD(0, listener.Dimension.Height * 0.85, 0);
-            var distance = (receiver - vibration.Position).Magnitude;
-            if (distance > 16 || WoolOccludes(vibration.Position, receiver))
-                continue;
+        var affected = vibration.AffectedBlock;
+        if (vibration.Kind is MobGameEvent.BlockPlace or MobGameEvent.BlockDestroy or MobGameEvent.BlockChange)
+            affected ??= GameEventBlock((Vector)vibration.Position.Floor());
 
-            SelectVibration(mobVibrations, listener.EntityId, vibration, distance);
+        return !DampensVibrations(affected);
+    }
+
+    private void OfferToWardens(MobVibration vibration)
+    {
+        var origin = (Vector)vibration.Position.Floor();
+
+        // The query measures to the wardens' feet, and range is measured between blocks, from their eyes.
+        var wardens = GetNonPlayerEntitiesInRange(
+                vibration.Position,
+                WardenVibrations.Range + 5,
+                static entity => entity is Warden)
+            .Cast<Warden>();
+        foreach (var warden in wardens)
+        {
+            var listener = (Vector)warden.Vibrations.Position.Floor();
+            if (warden.Vibrations.InFlight is not null
+                || !IsWithinHearing(origin, listener, WardenVibrations.Range)
+                || GetLoadedChunk(listener.X >> 4, listener.Z >> 4) is null
+                || !warden.AcceptsVibration(this, vibration)
+                || WoolOccludes(vibration.Position, (VectorD)listener + new VectorD(0.5, 0.5, 0.5)))
+            {
+                continue;
+            }
+
+            warden.Vibrations.Offer(this, vibration, LevelData.GameTime);
         }
     }
 
@@ -478,6 +521,10 @@ public abstract partial class AbstractLevel
 
     private bool ValidVibration(MobVibration vibration)
     {
+        // A warden muffles all it causes, its footsteps too, so sculk never hears it.
+        if (vibration.Source is Warden)
+            return false;
+
         if (vibration.Source is IPlayer { GameMode: GameMode.Spectator })
             return false;
 
@@ -668,32 +715,86 @@ public abstract partial class AbstractLevel
             shriekerSummons.Add(point);
     }
 
-    private void TrySummonWarden(Vector point)
+    // Where a shrieker looks for a place for its warden, and how often.
+    private const int SummonAttempts = 20;
+    private const int SummonRangeAcross = 5;
+    private const int SummonRangeUp = 6;
+
+    /// <summary>
+    /// Has a warden come out of the ground near a shrieker, on the highest floor of a column drawn up to 5 blocks away,
+    /// where it has room. Each try's column and turn, and the warden's setup, draw from the level's random in vanilla's
+    /// order, those of a try that fails too.
+    /// </summary>
+    /// <param name="create">
+    /// Makes a warden of the level for a try, or null for a new one. Replays give it a random before its brain draws.
+    /// </param>
+    /// <returns>The warden, or null when none may come or no try found a place.</returns>
+    internal Warden? TrySummonWarden(Vector point, Func<Warden>? create = null)
     {
         if (!LevelData.GetBooleanRule("spawn_wardens")
             || LevelData.Difficulty == Difficulty.Peaceful
             || GetNonPlayerEntitiesInRange((VectorD)point, 48).Any(entity => entity is Warden))
         {
-            return;
+            return null;
         }
 
         var terrain = new MobTerrain(this);
-        var wardenSize = new EntityDimension { Width = 0.9f, Height = 2.9f };
-        for (var attempt = 0; attempt < 20; attempt++)
+        for (var attempt = 0; attempt < SummonAttempts; attempt++)
         {
-            var offset = new Vector(Random.Shared.Next(-5, 6), Random.Shared.Next(-6, 7), Random.Shared.Next(-5, 6));
-            var spawn = point + offset;
-            var position = (VectorD)spawn + new VectorD(0.5, 0, 0.5);
-            if (terrain.GetBlock(spawn - new Vector(0, 1, 0)) is not { IsAir: false, IsLiquid: false }
-                || !terrain.IsFree(wardenSize.CreateBBFromPosition(position)))
-            {
+            var column = point + new Vector(DrawSummonOffset(), 0, DrawSummonOffset());
+            if (!DragonEggs.InsideBorder(this, column) || FindSummonFloor(terrain, column) is not Vector spawn)
                 continue;
-            }
 
-            var warden = new Warden { Level = this, EntityId = Server.GetNextEntityId(), Position = position };
-            warden.BeginEmerging();
-            SpawnEntity(warden);
-            return;
+            var warden = create?.Invoke() ?? new Warden { Level = this, EntityId = Server.GetNextEntityId() };
+            warden.InitializeAi(finalizeSpawn: false);
+            PlaceSummonedWarden(warden, (VectorD)spawn + new VectorD(0.5, 0, 0.5));
+
+            // It emerges in a low pose, but it needs room to stand up.
+            var standing = Warden.StandingSize.CreateBBFromPosition(warden.Position);
+            if (TrialSpawnRules.IsUnobstructed(this, warden)
+                && terrain.IsFreeFor(standing, warden)
+                && TrySpawnEntity(warden))
+            {
+                return warden;
+            }
         }
+
+        return null;
+    }
+
+    private int DrawSummonOffset()
+    {
+        lock (GrowthRandom)
+            return GrowthRandom.NextInt(2 * SummonRangeAcross + 1) - SummonRangeAcross;
+    }
+
+    // The highest place in the column to stand on: nothing to collide with, over a floor that's whole.
+    private static Vector? FindSummonFloor(MobTerrain terrain, Vector column)
+    {
+        for (var y = SummonRangeUp; y >= -SummonRangeUp; y--)
+        {
+            var place = column + new Vector(0, y, 0);
+            if (terrain.GetBlock(place)?.HasEmptyCollision() == true
+                && terrain.GetBlock(place + Vector.Down)?.HasFullTopCollisionFace() == true)
+            {
+                return place;
+            }
+        }
+
+        return null;
+    }
+
+    // Puts a warden at its place, turned a way drawn from the level's random, and sets it up as summoned.
+    private void PlaceSummonedWarden(Warden warden, VectorD position)
+    {
+        float turn;
+        lock (GrowthRandom)
+            turn = GrowthRandom.NextFloat();
+
+        warden.Position = position;
+        warden.Yaw = Mth.WrapDegrees(turn * 360);
+        warden.Pitch = 0;
+        warden.LookControl.SnapHeadYaw(warden.Yaw);
+        warden.FinalizeSummon(this);
     }
 }
