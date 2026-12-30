@@ -2558,10 +2558,10 @@ in a recorded scenario.
 | Movement | `position` and `motion` are XYZ arrays. `rotation` is yaw, pitch, head yaw, with `bodyYaw` separate. After dispatch, `move.wanted` is the stored XYZ when `move.operation` is `MOVE_TO`, otherwise null. `look.wanted` is the stored XYZ when the look controller's post-tick cooldown is positive, otherwise null. `move.speed` and the `look.yawSpeed` and `look.pitchSpeed` caps are always read, including when the corresponding `wanted` is null. `jumpRequested` is the controller flag and `jumping` is the actor flag. `navigation` has ordered `nodes`, `next` node index and `reached` (`Path.canReach`), all null when there is no path. `done` is the navigation object's state and `target` its independently cached integer position or null. An empty node list represents an existing path with no nodes. |
 | Inherited fields | `goals` and `targetGoals` contain `priority:class` descriptions of active goals. `target` and `controller` are entity IDs or null. `passengers` counts riders. `ambientTime` is the sound counter, `playerHealth` is the observer's health and `arrows` counts arrows in the fixed box from (−64, 0, −64) to (64, 128, 64). `meleePathDelay` and `stillTimeout` are generic probe fields and appear as null for these villagers. |
 | Brain | `activity` is the lowercase active non-core activity or null. `running` enumerates live controls as gate-style IDs in brain visitation order. `sensors` maps each registry ID to its post-row countdown. `memories` uses registry IDs and values of null for unregistered, `"absent"` for registered and empty, or `{value, ttl}` for present, with null TTL for an indefinite value. Entity references are numeric IDs. Visible mobs contain the ordered candidates in the lazy visibility object. Walk targets encode `[x,y,z,speed,tolerance]`. Look targets are tracker positions. PATH is a list of node XYZ positions alone. Damage types are registry IDs. Global positions use `{dimension, pos}`. `nearest_bed` is a block XYZ array, secondary POIs preserve list order, and doors are sorted by the JSON representation of their global positions. |
-| Random | Draw tuples are `[requested bits, returned integer]` from the legacy LCG. `nextMob`, `nextLevel` and each gate's `next` peek the next signed 32-bit draw without advancing. `actionMobDraws` counts the prefix consumed before dispatch. `levelDrawOffsets` gives the cumulative count after actions and again after each ID in `dispatch`. `gates` are in seed order with `id`, `draws` and `next`, plus `order` as original child indices in post-shuffle order on a shuffle row. If children are running, `running` lists their original indices and `runningChildren` gives the corresponding native class names, both in current child order. `soundDraws` shows the separate sound stream. |
-| POI | `pois` uses the watch order. A missing `type`, `capacity` and `freeTickets` means no record. A watched bed half exposes `bedOccupied` independently. `block` is the native diagnostic block-state string. `sectionsToVillage` reads the floor-divided section containing `pos`. `adjacentSectionsToVillage` reads its same-X/Y, Z+1 neighbor. Distance reads drain pending graph updates. An untouched section starts at 7 and a section with propagated distance history can read 6 after sources are removed. `poisAfterActions` is present only on action rows. Optional `graphSections` specifies section XYZ inputs in order, with corresponding `graphDistances` after the normal snapshot. |
+| Random | Draw tuples are `[requested bits, returned integer]` from the legacy LCG. `nextMob`, `nextLevel` and each gate's `next` peek the next signed 32-bit draw without advancing. `actionMobDraws` counts the prefix consumed before dispatch. `levelDrawOffsets` gives the cumulative count after actions and again after each ID in `dispatch`. Each entry in `gates` always has `id`, `draws` and `next` in seed order. `order` is present only if the gate drew to shuffle in that frame and lists original child indices in post-shuffle order. `running` and `runningChildren` are present together only when a child is running, with original indices and corresponding native class names in current child order. Omit these optional fields when their conditions are false. `soundDraws` shows the separate sound stream. |
+| POI | `pois` uses the watch order. A missing `type`, `capacity` and `freeTickets` means no record. A watched bed half exposes `bedOccupied` independently. `block` has the diagnostic format described below. `sectionsToVillage` reads the floor-divided section containing `pos`. `adjacentSectionsToVillage` reads its same-X/Y, Z+1 neighbor. Distance reads drain pending graph updates. An untouched section starts at 7 and a section with propagated distance history can read 6 after sources are removed. `poisAfterActions` is present only on action rows. Optional `graphSections` specifies section XYZ inputs in order, with corresponding `graphDistances` after the normal snapshot. |
 | Retry | `watchJobRetry` enables `jobRetry` on actor snapshots. `nextScan` is the native job acquisition clock. Each entry in `markers` has the marked block `pos`, `previous` attempt timestamp, `next` eligible timestamp and current `delay`. Markers appear in native map iteration order. Clock values are absolute game ticks, and a rebuilt brain starts with an empty retry table. |
-| Results and saves | `results` is in action order. Trade reports `actor`, `kind`, `uses` and `xp`. Player sleep reports `actor`, `kind` and `pose`. Reload reports `actor`, `kind`, `saved`, `loaded` and the pre-replacement `poiSections`. Reopen adds `writtenSections`, `coldSections`, `coldDistance`, `sectionsAfterEntity`, `diskChunks`, `regionPois`, `readSections` and, when applicable, `reconciledSections`. `coldSections` and `sectionsAfterEntity` count cache entries including cached empty sections. `regionPois` shows the first loaded index before reconciliation. Section rows use section XYZ and chunk rows use chunk XZ. The NBT projection sorts compound keys, renders lists as arrays and missing tags as null, and uses typed SNBT strings for scalar and array leaves, including quoted strings and `[I;...]`. A POI `Records` list retains storage iteration order. |
+| Results | `results` is in action order. Trade reports `actor`, `kind`, `uses` and `xp`. Player sleep reports `actor`, `kind` and `pose`. Reload and POI reopen report `actor`, `kind` and the save fields described below. |
 | Emissions | `events` stores `[entity ID, event byte]`. `sounds` stores `id`, `volume`, `pitch` and signed 64-bit `seed` from the selected native sound or entity-sound packets. `gameEvents` has registry `id`, XYZ `position`, nullable entity `source` and nullable affected `block` diagnostic state. `emissionOrder` interleaves `event:<byte>`, `sound:<id>` and `gameEvent:<zero-based index>`. Retain signed 64-bit integers when reading JSON, separately from the floating-point movement observations. |
 
 Compare floating-point observations exactly at their native precision. Parse rotations, look caps, health and
@@ -2570,6 +2570,53 @@ and move speed as binary64. In a walk target, position is binary64 and speed is 
 values exactly as integers, including integral block, chunk and section coordinates printed with `.0`. Read
 draw tuple entries and peeks as signed 32-bit integers, and clocks, timestamps and seeds as signed 64-bit
 integers. Keep their full precision through JSON parsing and comparison.
+
+For `block` in POI rows and affected blocks in `gameEvents`, use `Block{<namespace>:<id>}`. If the block has
+state properties, append `[name=value,...]` with names in ascending order and serialized values, without
+spaces. For example, a red bed head facing east is `Block{minecraft:red_bed}[facing=east,occupied=false,part=head]`.
+
+The `brain.memories` projection contains exactly these registry keys, each prefixed with `minecraft:`.
+
+- `mobs`, `visible_mobs`, `nearest_players`, `nearest_visible_player`, `nearest_visible_targetable_player`,
+  `nearest_visible_targetable_players`, `nearest_visible_wanted_item`, `hurt_by`, `hurt_by_entity`,
+  `nearest_hostile`, `visible_villager_babies`, `golem_detected_recently`
+- `walk_target`, `look_target`, `path`, `cant_reach_walk_target_since`, `last_slept`, `last_woken`,
+  `last_worked_at_poi`, `heard_bell_time`, `interaction_target`, `breed_target`
+- `home`, `job_site`, `potential_job_site`, `meeting_point`, `hiding_place`, `nearest_bed`,
+  `secondary_job_site`, `doors_to_close`
+
+### Save and region comparison
+
+Entity `saved` and `loaded` project `Brain`, `VillagerData`, `VillagerDataFinalized`, `Xp`, `Age`, `FoodLevel`,
+`LastRestock`, `LastGossipDecay`, `RestocksToday`, `Gossips` and `Offers`. Emit null for any missing one of those
+tags. The NBT projection sorts compound keys, represents lists as arrays and represents scalar and array
+leaves as typed SNBT strings, including quoted strings and `[I;...]` integer arrays. Ordinary `reload` samples
+`saved` and `poiSections` before unloading the original entity, and samples `loaded` from the joined
+replacement before its first dispatch.
+
+The `poiSections`, `writtenSections`, `readSections` and `reconciledSections` arrays use distinct watched
+sections in first-watch order, skipping absent cache entries and cached empty optionals. Each row has
+`section` as XYZ and `nbt` as the packed section. `diskChunks` uses distinct watched chunks in first-watch
+order and only includes present region tags, with `chunk` as XZ and `nbt` as the raw chunk tag. In each packed
+section and each raw chunk's `Sections`, compare the POI `Records` as a set keyed by decoded block position.
+Compare each record's entire typed NBT, including which tags are present. The recorded list reflects the
+native store's iteration order. Other arrays retain their specified order.
+
+The `reopen_poi` row results follow this sequence.
+
+1. Save and unload the actor. Apply optional invalidation, then sample `writtenSections`, flush and synchronize
+   the writer, and close the old manager. Install a cold manager using the same region directory.
+2. Sample `coldSections` and `coldDistance`. The distance reads the section containing the first watched
+   position. When `entityFirst` is true, load the actor now and sample `sectionsAfterEntity` immediately.
+3. Read raw `diskChunks` from the region before warming the cache. `regionPois` is the watched POI snapshot
+   that warms the index. Read `readSections` after that snapshot, before reconciliation. With `entityFirst`
+   false, now load the actor and sample `sectionsAfterEntity` immediately.
+4. Reconcile the invalidated section against blocks and read `reconciledSections` if invalidation was authored.
+   Sample `loaded` before dispatch, after these steps.
+
+`coldSections` and `sectionsAfterEntity` count cache entries including cached empty sections. In the two
+recorded reopen cases, `sectionsAfterEntity` is 0 for entity-first and 24 for region-first. Warming the one
+watched chunk caches a value or empty entry for every vertical section.
 
 ### Row 17 replay boundaries
 
