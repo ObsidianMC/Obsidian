@@ -51,7 +51,9 @@ internal sealed class BreezeShootBehavior() : TimedBehavior(
     protected override void Start(in BrainContext context)
     {
         var breeze = (Breeze)context.Mob;
-        breeze.ChangePose(Pose.Shooting);
+        if (context.Memories.Has(VanillaMemories.AttackTarget))
+            breeze.ChangePose(Pose.Shooting);
+
         context.Memories.Set(VanillaMemories.BreezeShootCharging, MemoryFlag.Value, ChargeTicks);
         breeze.PlaySound("minecraft:entity.breeze.inhale");
     }
