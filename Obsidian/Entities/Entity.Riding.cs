@@ -169,6 +169,7 @@ public partial class Entity
                 vehicle.passengers = Array.AsReadOnly<Entity>([.. vehicle.passengers, this]);
         }
 
+        this.OnBoarded();
         previous?.SynchronizePassengers();
         vehicle.SynchronizePassengers();
         vehicle.OnPassengerAdded(this);
@@ -176,6 +177,11 @@ public partial class Entity
             this.StepOff(previous, seat, riding: vehicle);
 
         return true;
+    }
+
+    /// <summary>What the entity does once it has boarded a vehicle, before players hear of it.</summary>
+    private protected virtual void OnBoarded()
+    {
     }
 
     /// <summary>What the vehicle does once <paramref name="passenger"/> has boarded, as vanilla's addPassenger.</summary>

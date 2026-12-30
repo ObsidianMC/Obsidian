@@ -49,11 +49,7 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
     // when a scenario that isn't here differs.
     private static readonly HashSet<string> NotYetBuilt =
     [
-        "command_idle_dig",
         "triggered_emerge",
-        "reload_emerging",
-        "dig_in_water",
-        "reload_digging",
         "vibration_delays_dig",
         "persistent_and_peaceful",
         "step_cooldown_and_investigation",

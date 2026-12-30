@@ -12,12 +12,51 @@ public sealed partial class Warden
     // How much further it moves, in vanilla's moveDist, before its next step is heard.
     private const float StepLength = 0.55f;
 
-    private protected override ValueTask AfterTravelAsync()
+    // What a fall gains each tick, before drag.
+    private const double Gravity = 0.08;
+
+    /// <summary>Whether the warden dug itself in, or gave up on it, and goes away as this tick of it ends.</summary>
+    internal bool IsLeaving { get; private set; }
+
+    // Vanilla keeps the path of a mob it takes away.
+    private protected override void EndNavigation() => NavigationBackend.EndRequest();
+
+    private protected override bool LeavesBeforeTick => true;
+
+    /// <summary>
+    /// Takes the warden out of its level once it has moved. Vanilla discards it at once, which empties its memories,
+    /// but still finishes the tick it's in.
+    /// </summary>
+    internal void Leave()
     {
+        IsLeaving = true;
+        ForgetAll();
+    }
+
+    // Vanilla's Entity.move ends early for a warden that was discarded in the same tick: the ground it stands on
+    // doesn't stop its fall.
+    protected override VectorD Travel()
+    {
+        var fall = Motion.Y;
+        var position = base.Travel();
+        if (IsLeaving && VerticalCollision)
+            Motion = new VectorD(Motion.X, (fall - Gravity) * 0.98f, Motion.Z);
+
+        return position;
+    }
+
+    private protected override async ValueTask AfterTravelAsync()
+    {
+        if (IsLeaving)
+        {
+            await RemoveAsync();
+            return;
+        }
+
         if (Vehicle is null && Level is AbstractLevel level)
             TakeStep(level);
 
-        return base.AfterTravelAsync();
+        await base.AfterTravelAsync();
     }
 
     // Clients show how much air it has left, so they hear of each change.
@@ -29,12 +68,16 @@ public sealed partial class Warden
             SynchronizeMetadata();
     }
 
-    // Vanilla's LivingEntity.remove empties the brain's memories. A plugin's own keys aren't the brain's, and the mob's
-    // removal drops the attack target itself.
     public override async ValueTask RemoveAsync()
     {
         await base.RemoveAsync();
+        ForgetAll();
+    }
 
+    // Vanilla's LivingEntity.remove empties the brain's memories. A plugin's own keys aren't the brain's, and the mob's
+    // removal drops the attack target itself.
+    private void ForgetAll()
+    {
         var memories = MemoryStore.Keys
             .Where(key => key.Owner is null && !ReferenceEquals(key, VanillaMemories.AttackTarget))
             .ToList();

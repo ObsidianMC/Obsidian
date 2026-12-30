@@ -118,17 +118,18 @@ internal static class WardenAi
             []);
     }
 
-    // Still without its behaviour, which belongs at priority 5.
     private static ActivityGraph Emerging() => new(
         Emerge,
-        [],
+        [(5, new WardenEmergeBehavior())],
         [(VanillaMemories.IsEmerging, MemoryState.Present)],
         [VanillaMemories.IsEmerging]);
 
-    // Still without its behaviours: getting off what it rides at priority 0, and digging at 1.
     private static ActivityGraph Digging() => new(
         Dig,
-        [],
+        [
+            (0, new ForceUnmountBehavior()),
+            (1, new WardenDigBehavior()),
+        ],
         [
             (VanillaMemories.RoarTarget, MemoryState.Absent),
             (VanillaMemories.DigCooldown, MemoryState.Absent),

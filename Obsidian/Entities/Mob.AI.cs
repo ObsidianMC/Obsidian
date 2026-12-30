@@ -1471,8 +1471,24 @@ public partial class Mob : IMob
         }
     }
 
+    /// <summary>
+    /// Whether the mob goes away on Peaceful before anything of its tick runs, as vanilla's despawn check does. The
+    /// others go away within it.
+    /// </summary>
+    private protected virtual bool LeavesBeforeTick => false;
+
+    private bool LeavesOnPeaceful => Hostile
+        && Level.LevelData.Difficulty == Difficulty.Peaceful
+        && Level is not AbstractLevel { Generator: Obsidian.WorldData.Generators.MobTestGenerator };
+
     private async ValueTask RunTickAsync()
     {
+        if (LeavesBeforeTick && !IsRemoved && LeavesOnPeaceful)
+        {
+            await RemoveAsync();
+            return;
+        }
+
         // Where the mob was as its tick began, vanilla's previous position, which turning the body compares with.
         // Getting off a mount resets it, so that doesn't count as moving.
         TickStartPosition = Position;
@@ -1508,8 +1524,7 @@ public partial class Mob : IMob
         PreviousHeadYaw = LookControl.HeadYaw;
         PreviousPitch = Pitch;
         visibility.Clear();
-        if (Hostile && Level.LevelData.Difficulty == Difficulty.Peaceful &&
-            Level is not AbstractLevel { Generator: Obsidian.WorldData.Generators.MobTestGenerator })
+        if (LeavesOnPeaceful)
         {
             await RemoveAsync();
             return;
@@ -2353,9 +2368,12 @@ public partial class Mob : IMob
         IsRemoved = true;
         CancelGoalsDroppingTarget(goals);
         CancelGoalsDroppingTarget(TargetGoals);
-        NavigationBackend.Reset();
+        EndNavigation();
         await base.RemoveAsync();
     }
+
+    /// <summary>Ends the navigation of a mob that's being removed, which drops its path.</summary>
+    private protected virtual void EndNavigation() => NavigationBackend.Reset();
 
     protected virtual ValueTask OnDeathAsync(IEntity source) => default;
     protected virtual int GetExperienceReward() => 0;

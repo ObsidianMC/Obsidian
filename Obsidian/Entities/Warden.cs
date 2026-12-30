@@ -22,6 +22,14 @@ public sealed partial class Warden : PathfinderMob
     internal override float GetWalkTargetValue(Vector position) =>
         0;
 
+    // Darkness spreads from the warden this often, in ticks, to the players this near, in blocks, and lasts this long.
+    private const int DarknessInterval = 120;
+    private const double DarknessRange = 20;
+    private const int DarknessTicks = 260;
+
+    // A player whose darkness lasts at least this long isn't given it anew.
+    private const int LastingDarknessTicks = 200;
+
     private int poseTicks;
     private int meleeCooldown;
     private int sonicCooldown = 200;
@@ -63,9 +71,13 @@ public sealed partial class Warden : PathfinderMob
         Brain = WardenAi.CreateBrain(this);
     }
 
-    // Vanilla's Warden.customServerAiStep: its anger fades after the brain ran and before it chooses its activity.
+    // Vanilla's Warden.customServerAiStep: after the brain ran, and before the warden chooses its activity, darkness
+    // spreads around it and its anger fades.
     private protected override void UpdateBrainActivity(MobBrain brain)
     {
+        if ((AiTick + EntityId) % DarknessInterval == 0)
+            SpreadDarkness();
+
         DecayAnger();
         WardenAi.UpdateActivity(brain);
     }
@@ -74,6 +86,10 @@ public sealed partial class Warden : PathfinderMob
 
     protected override async ValueTask OnHurtAsync(IEntity source)
     {
+        // Only what kills outright hurts a warden in the ground, and it isn't angry at that.
+        if (Pose is Pose.Digging or Pose.Emerging)
+            return;
+
         await IncreaseAngerAsync(source, 100, playSound: false);
 
         // Vanilla's hurtServer: a direct or close attacker becomes the target at once, skipping the roar.
@@ -88,7 +104,7 @@ public sealed partial class Warden : PathfinderMob
             }
         }
 
-        if (Pose is Pose.Digging or Pose.Sniffing)
+        if (Pose == Pose.Sniffing)
         {
             poseTicks = 0;
             SetPose(Pose.Standing);
@@ -111,9 +127,6 @@ public sealed partial class Warden : PathfinderMob
         // A handler of the target event may have killed the warden or moved it; then it doesn't act here.
         if (!IsStillIn(level))
             return;
-
-        if (AiTick % 120 == 0)
-            SpreadDarkness();
 
         if (poseTicks > 0)
         {
@@ -181,12 +194,26 @@ public sealed partial class Warden : PathfinderMob
         }
     }
 
+    /// <summary>
+    /// Vanilla's <c>Warden.applyDarknessAround</c>: darkens the sight of the survival and adventure players near, but
+    /// for teammates and those it stays dark for anyway.
+    /// </summary>
     private void SpreadDarkness()
     {
-        var players = Level.GetPlayersInRange(Position, 20)
-            .Where(player => player.GameMode is GameMode.Survival or GameMode.Adventure);
-        foreach (var player in players)
-            player.AddPotionEffect((int)PotionEffect.Darkness - 1, 260);
+        const int darkness = (int)PotionEffect.Darkness - 1;
+        foreach (var player in Level.GetPlayersInRange(Position, (float)DarknessRange))
+        {
+            var isNear = (player.Position - Position).MagnitudeSquared() < DarknessRange * DarknessRange;
+            var isPlaying = player.GameMode is GameMode.Survival or GameMode.Adventure;
+            if (!isNear || !isPlaying || VanillaSensor.IsTeammate(this, player))
+                continue;
+
+            // A duration of -1 never ends.
+            var staysDark = player.ActivePotionEffects.TryGetValue(darkness, out var active)
+                && active.CurrentDuration is -1 or >= LastingDarknessTicks;
+            if (!staysDark)
+                player.AddPotionEffect(darkness, DarknessTicks);
+        }
     }
 
     /// <summary>Holds still through a roar, then stands up.</summary>
