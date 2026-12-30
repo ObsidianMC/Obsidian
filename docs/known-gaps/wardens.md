@@ -2,24 +2,11 @@
 
 **Status:** open. Part 16a of [the Warden brain work](../mob-ai-brains-plan.md) covers the listener, anger,
 spawn, emerge, dig, investigate, sniff, touch and Darkness. Part 16b runs the ROAR and FIGHT activities,
-including hurt-driven anger, target acquisition and loss, pursuit and melee with stock shields. Darkness
-updates go only to the affected player.
+including hurt-driven anger, target acquisition and loss, pursuit and melee with stock shields. Part 16c adds
+the sonic boom to FIGHT. Darkness updates go only to the affected player.
 
-`WardenBrainReplay` runs all 58 scenarios in `warden_ticks.json` with no early row limits. Twelve remain in
-`NotYetBuilt`, all sonic boom cases whose first difference is at the start of the charge.
-
-- `sonic_armour_and_darkness`
-- `reload_sonic_charge`
-- `sonic_target_moves_out_of_range`
-- `sonic_horizontal_exact_boundary`
-- `sonic_horizontal_inside_boundary`
-- `sonic_vertical_exact_boundary`
-- `sonic_vertical_inside_boundary`
-- `sonic_shield_protection_normal`
-- `sonic_shield_protection_resistance`
-- `sonic_shield_protection_easy`
-- `sonic_shield_protection_hard`
-- `sonic_charge_waits_for_sound_cooldown`
+`WardenBrainReplay` runs all 58 scenarios in `warden_ticks.json` with no early row limits, and all of them match
+vanilla. What is listed below is outside those scenarios.
 
 ## Roar, targets and melee
 
@@ -68,10 +55,24 @@ updates go only to the affected player.
 - **A cancelled target at the end of a roar.** Vanilla's `Roar.stop` installs the remembered target. Obsidian lets
   a plugin cancel that change after the roar memory has been cleared, so the still-angry warden can roar again.
   Cancel the first `Provoked` target event and check the next activity and target event.
-- **Sonic boom during FIGHT.** Vanilla starts the charge in `SonicBoom.start` with a sound-delay memory.
-  Obsidian's older `TickSonicBoomAsync` path uses a separate timer and has no parity check for the full
-  attack. Part 16c covers charge, sound, firing, damage, knockback and recovery in the twelve sonic scenarios.
-
+- **A sonic boom at a mob.** The captures aim only at players. Vanilla's `LivingEntity.hurtServer` first knocks any
+  victim back as a melee hit does, and `SonicBoom.tick` adds the push along the beam. Obsidian does both for a
+  player, but `Mob.TakeHitAsync` leaves the first out for a mob, and the push doesn't count the knockback resistance
+  of a mob's worn armour. A mob takes 10 damage at every difficulty in both. Capture a boom at a grounded cow and at
+  a zombie in netherite, on Normal and Hard, and compare health and motion.
+- **A sonic boom that is refused or absorbed.** As in vanilla, Obsidian sends the beam and its sound before the hit,
+  pushes nobody when the hit is refused, and pushes a target whose absorption took all of it. Capture a target still
+  in the hurt cooldown of a hit of 10 or more, one with 10 absorption hearts, and a player on Peaceful.
+- **A sonic boom's target changing before it fires.** Both ask again, as the warden fires, whether it may attack its
+  target, and go on to the end without firing when it has none. The captures cover only a target out of range.
+  Capture a target that turns creative or dies during the charge, and one that does so earlier in the firing tick.
+- **A scaled warden's sonic boom.** Obsidian raises the beam's origin with the scale attribute, as vanilla scales
+  the chest attachment. Capture a boom with a scale of 2 and compare the particle positions.
+- **A sonic boom during dimension transfer.** Vanilla's replacement warden has no running charge. Obsidian transfers
+  the running brain, so the charge runs to its end without a target and starts the sonic cooldown. Transfer
+  mid-charge and compare the memories on arrival and once the 60 ticks are over.
+- **Velocity packets of a sonic boom.** Obsidian sends one after the ordinary knockback and another after the push,
+  where vanilla's tracker sends the final motion once. The replay compares the motion and leaves the packets out.
 See [Shields](shields.md) for blocking, cooldown groups and feedback.
 See [Brushing and armor stands](brushing-and-armor-stands.md#brushing) for missing weapon use vibrations.
 See [Entity behavior beyond 26.3 metadata](entity-behavior-beyond-26-3-metadata.md) for repeat-hit voice cues.
