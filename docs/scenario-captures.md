@@ -2337,7 +2337,7 @@ Scenario milestones:
 
 ## Breeze brain oracle
 
-`breeze_ticks.json` records 22 scenarios against the pinned 26.3 server jar.
+`breeze_ticks.json` records 38 scenarios and 1,217 tick rows against the pinned 26.3 server jar.
 
 ```powershell
 pwsh Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -Fixture Obsidian.Tests/Assets/breeze_ticks.json
@@ -2346,9 +2346,19 @@ pwsh Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -Fixture Obsidian.Te
 The filename enables the construction agent. Pass `-Breeze` for a copy under a different name. The agent
 installs the mob's random before vanilla draws its UUID, yaw and four independent sensor delays. The capture
 places the Breeze and uses normal `COMMAND` finalization, then seeds its idle gate. Actor and projectile
-constructors also get seeded randoms. The registered Breeze, golem and projectiles run in the fixed arena's
-native entity tick list. Scripted players are registered and can receive damage and knockback. Their positions
-change through scenario actions, and their ordinary entity ticks, apart from damage cooldown, are skipped.
+constructors also get seeded randoms.
+
+The harness forces arena chunks into ticking visibility and runs the case's registered nonplayers through
+`ServerLevel.tickNonPassenger` in the native entity tick list's order. It checks removal before despawn and
+completes that callback even if despawn just removed the entity. `peaceful_despawn` shows the removed Breeze
+entering entity tick 10. The harness advances game time directly, decrements scripted player damage cooldowns
+before actions and skips ordinary player ticks. Players can receive damage and knockback, and their positions
+change through scripted actions.
+
+Level tick-rate, chunk-distance and empty-time gates, the outer vehicle dispatch and guarded entity tick are
+outside this wrapper. It also leaves out weather, day-time and border progression, sleep, scheduled functions,
+raids and dragon-fight updates, scheduled and random block/fluid ticks, chunk tickets and load/ticking, queued
+block events, block entities, entity management ticks and tracker synchronization. The cases use no mounted actors.
 
 `constructed` and `spawn` bracket placement and finalization. `brain.sensors` lists the countdowns in sensor
 order. The visible-mob memory records the candidate list behind vanilla's lazy visibility wrapper.
@@ -2357,12 +2367,15 @@ sensor rescans on tick 22. `player_sensor_first_and_target_loss` sees the player
 and assigns an attack target through the Breeze sensor on tick 4. Both nearest-living scans run on tick 6 of
 `coincident_living_scans`.
 
-Rows record navigation, the active brain, memory TTLs, pose, motion, rotations, collision, random draws and
-continuations. `born` holds projectile state at registration. `projectiles` follows each projectile through its
-last tick, with `impacts` recording native hit dispatch. `packets`, `gameEvents`, `sounds`, `events` and
-`broadcastOrder` describe emissions observed by the first player's listener and the arena game-event listener.
-The explosion packet carries the burst sound and visual. Local idle and whirl audio and local pose particles
-are outside the packet stream. The Breeze's timers and random draws still advance for these effects.
+Rows record navigation, the active brain, memory TTLs, pose, motion, rotations, collision and random continuation
+after every entity in the row has ticked. Fluid flags and depth come from the entity's cached fluid processing.
+`born` samples action spawns before the entity loop and native in-tick spawns after the spawning entity returns.
+`projectiles` includes the final row of a discarded projectile, with `impacts` recording native hit dispatch.
+`owner` gives the live owner ID and `ownerUuid` the stored reference UUID. The observer leaves the reference cache
+untouched. `sounds.kind` gives `entity` with an entity ID or `position` with the decoded packet coordinates.
+`packets`, `sounds`, `events` and `broadcastOrder` include deliveries to the first player's packet listener.
+`gameEvents` comes from a listener with a 24-block radius. The explosion packet carries the burst sound and
+particle. The Breeze's timers and random draws also advance for local audio and particles outside the packet stream.
 
 - `shoot_open_water` starts charging on tick 4, launches on tick 20 and starts its cooldown on tick 25. The charge
   hits the player on tick 32. In `shoot_occluded_after_acquisition`, sandstone goes up on tick 11. That same shot
@@ -2371,8 +2384,19 @@ are outside the packet stream. The Breeze's timers and random draws still advanc
   sliding on tick 10. `jump_clear` and `jump_obstructed_after_selection` inhale on tick 3, launch on tick 14
   and finish landing on tick 38. The wall in the obstructed case clips the path on tick 29.
 - `jump_leaving_water` sets its leaving-water memory on launch at tick 14 and clears it on tick 15.
+  `jump_grounded_while_wet` lands on tick 28 while that marker is present. `jump_landing_space_occupied`
+  replaces the selected landing block before launch. `jump_all_angles_fail` raises gravity after target
+  selection and records the failed launch and memory cleanup.
+- `sight_grace_across_replacement` replaces a dead target with an occluded attacker and clears that attacker
+  on the 101st combined negative sight check. `unreachable_200_201` advances game time after a native partial
+  path so consecutive FIGHT checks sample unreachable ages 200 and 201.
+- A dry levitation grant, a Hard shot and the strict 16-block Shoot cutoff have separate cases. Two real charge
+  impacts distinguish damage from Breeze and player owners. With mob griefing disabled the Breeze burst
+  still samples rays and pushes its shooter, and the watched gate stays closed.
+- `hurt_cooldown_and_sensor_expiry` records a differential hit and the later independent clearing of HURT_BY.
   `hurt_and_target_replacement` retains its target after another player hits it, takes the two-tick hurt landing
   cooldown on tick 38 and picks that attacker on tick 41 after its original target dies.
 - Reload actions use whole-entity NBT and keep the runtime entity ID. `actionResults` records both Brain compounds
-  in base64 and the constructor and load draw ranges. The capture checks compound equality before continuing.
-  Rest, charge, cooldown and inhale cases reload on ticks 2, 9, 27 and 9 of their respective scenarios.
+  in base64 and the constructor and load draw ranges. The capture checks compound equality for ordinary reloads.
+  Cases reload at rest, while charging or recovering, during shot cooldown, during a slide, while inhaling and
+  during wet flight. `reload_unknown_brain_entry` injects one unknown key before load and records the re-save.
