@@ -741,6 +741,7 @@ public partial class Arrow : Entity
         var uuid = Owner?.Uuid ?? ownerUuid;
         var ownerTag = uuid == Guid.Empty ? null : new NbtArray<int>("Owner", EntityNbt.UuidToInts(uuid));
         tag.SetOrRemove("Owner", ownerTag);
+        this.WriteProjectileState(tag);
         tag.Set(new NbtTag<int>("ObsidianLife", age));
         tag.Set(new NbtTag<short>("life", (short)this.inGroundLife));
         tag.Set(new NbtTag<bool>("inGround", embedded));
@@ -766,6 +767,7 @@ public partial class Arrow : Entity
         if (tag.TryGetTag<NbtArray<int>>("Owner", out var owner) && owner.Count == 4)
             ownerUuid = EntityNbt.UuidFromInts(owner.GetArray());
 
+        this.ReadProjectileState(tag);
         if (tag.TryGetNumber<int>("ObsidianLife", out var life))
             age = Math.Clamp(life, 0, 1200);
 

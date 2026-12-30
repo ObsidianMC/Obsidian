@@ -1,4 +1,5 @@
 using Obsidian.API.World.Generator.RandomSources;
+using Obsidian.Nbt;
 using Obsidian.WorldData;
 using Obsidian.WorldData.Generators.Density;
 using JavaMath = Obsidian.Entities.AI.JavaMath;
@@ -33,6 +34,23 @@ public partial class Entity
     /// the owner too.
     /// </summary>
     internal bool LeftOwner { get; private set; }
+
+    /// <summary>
+    /// Saves whether this projectile has left its owner and has been shot, under vanilla's names, so that a reload
+    /// neither shields the owner again nor emits a second <c>projectile_shoot</c>.
+    /// </summary>
+    private protected void WriteProjectileState(NbtCompound tag)
+    {
+        tag.SetOrRemove("LeftOwner", this.LeftOwner ? new NbtTag<bool>("LeftOwner", true) : null);
+        tag.Set(new NbtTag<bool>("HasBeenShot", this.hasBeenShot));
+    }
+
+    /// <summary>Loads what <see cref="WriteProjectileState"/> saved; either is false when absent.</summary>
+    private protected void ReadProjectileState(NbtCompound tag)
+    {
+        this.LeftOwner = tag.TryGetBool("LeftOwner", out var leftOwner) && leftOwner;
+        this.hasBeenShot = tag.TryGetBool("HasBeenShot", out var beenShot) && beenShot;
+    }
 
     /// <summary>The entity that last turned this projectile back, which it can't hit or be turned by again.</summary>
     internal IEntity? LastDeflectedBy { get; set; }
