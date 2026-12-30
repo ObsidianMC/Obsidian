@@ -22,9 +22,12 @@
   hit kills a zombie on Hard, the called zombie appears before the death is heard, and the roll and its position take
   their draws from the zombie's random before the death sound's pitch.
 - **The vibration of a mob's death.** Vanilla sends the `entity_die` game event as the mob dies, after its death sound
-  and the credit for the kill. Obsidian queues it with the lethal hit (`Living.ShowDamageAsync`), before both. A mob
-  killed directly sends none, so a sculk sensor doesn't hear the death of one that `/kill` or a plugin's `KillAsync`
-  kills. Catalysts are told of every mob's death separately.
+  and the credit for the kill. Obsidian queues it with an ordinary lethal hit (`Living.ShowDamageAsync`), before both.
+  Direct kills of ordinary AI mobs emit it in `Mob.DieAsync`. Catalysts are told of mob deaths separately.
+- **The vibration of an ender dragon's death.** Vanilla's dragon emits `entity_die` on a direct kill or at the end
+  of its death animation. `Mob.DieAsync` in `Mob.AI.cs` skips the game event for a dragon, and
+  `EnderDragon.TickDeathAsync` in `EnderDragon.cs` sends none. The villager replay leaves dragon deaths out.
+  Start by recording the event for a direct kill and for the completed death animation after a lethal hit.
 - **Repeat-hit voice cues.** Vanilla's `LivingEntity.hurtServer` applies just the difference for a stronger hit
   during the hurt cooldown and skips the hurt or death voice cue. Obsidian still plays it for mobs that leave
   `Mob.ShowsFullHitsOnly` at its default, including the warden, consuming the voice-pitch draws and sound seed.

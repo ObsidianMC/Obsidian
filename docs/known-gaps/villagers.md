@@ -1,0 +1,63 @@
+# Villagers
+
+**Status:** open. Row 17 of the [brain plan](../mob-ai-brains-plan.md) gives villagers a schedule, sensors and
+claims on beds, job sites and meeting points. `VillagerPoiReplay` matches all 46 scenarios in
+`villager_poi_ticks.json` with the comparisons defined for row 17. Seven scenarios compare only the recorded
+REST projection after tick 21. See [POI storage](poi-storage.md) for the index and region files.
+
+## Brain refresh, claims and movement
+
+- **Plugin controls after a brain refresh.** A profession or age change rebuilds the brain. `Villager.RefreshBrain`
+  in `Villager.cs` copies plugin memory key registrations into the new memory store and builds the stock graph
+  again. Plugin behaviours and sensors disappear. The row 17 replay exercises stock refreshes. Start with a plugin
+  that registers a memory key, a behaviour and a sensor, then change the villager's profession and age.
+- **A claim replaced during lightning conversion.** `Villager.ThunderHitAsync` in `Villager.cs` saves the index
+  and position of each claim, waits for conversion to a witch, then releases by position. If another villager takes
+  a ticket on a replacement POI at that position during conversion, the release gives back that ticket. This takes
+  a change during the conversion. Start with a test that replaces the POI and claims it while conversion is pending.
+- **Amethyst step chime.** `Villager.PlayStepSound` in `Villager.Body.cs` plays the ordinary block step. Vanilla
+  can also play the crystal chime and take its random draws when the step qualifies and the chime cooldown has
+  elapsed. The replay leaves that branch out. Start with a recorded step on amethyst after the cooldown.
+- **Unused villager goals.** `VillagerAvoidThreatGoal` and `VillagerShelterGoal` in `Villager.cs` have no callers.
+  The old classes stay until the 26.3 port ships. Start with those two class definitions when removing them.
+
+## Behaviour outside the capture
+
+- **A stroll towards a nearer village section.** `VillagerPoiBehaviors.StrollNearVillage` in
+  `VillagerPoiBehaviors.cs` looks for a section closer to a village and can pick a walk target towards it. The
+  replay leaves out that choice. Start with a villager outside a village and a closer section within search range.
+- **The tick's village distance update.** `AbstractLevel.TickLevelAsync` in `AbstractLevel.cs` calls
+  `Pois.SettleDistances` after random block ticks. Queries settle pending changes too, so the recorded distance
+  reads leave the tick hook untested. Start by capturing when a change reaches the distance graph during a tick.
+- **Walking towards a far claim.** `VillagerPoiBehaviors.WalkTo` in `VillagerPoiBehaviors.cs` can call
+  `StepTowards` for an intermediate walk target. The replay leaves that branch out. Start with a claim beyond
+  the direct walk range and record the chosen target and random draws.
+- **Releasing claims on lightning.** `Villager.ThunderHitAsync` in `Villager.cs` releases the saved claims after
+  a successful witch conversion. The row 17 capture leaves out that release. Start with a claimed POI and record
+  its free ticket count before and after a strike that converts the villager.
+- **Brain rebuild after a cure.** `ZombieVillager.TickMobAsync` in `ZombieVillager.cs` restores the cured villager's
+  profession and age before calling `RefreshBrain`. The replay leaves out the cure. Start with a zombie villager
+  whose profession and age differ from those of a newly created adult without a profession.
+
+## Not built in row 17
+
+Each group goes with the gameplay and capture of its row in the [brain plan](../mob-ai-brains-plan.md).
+
+- **Row 18.** Wake-up, the sleeping box in bed validation and the baby's bed jump. `VillagerAi.Core` and
+  `VillagerAi.JumpOnBed` in `VillagerAi.cs` register inactive controls. `Villager.Dimension` in `Villager.Body.cs`
+  uses the standing dimensions even in the sleeping pose, so `VillagerPoiBehaviors.Validate` in
+  `VillagerPoiBehaviors.cs` can count a sleeper whose sleeping box would miss the bed block. Start with a sleeper
+  leaving REST, bed validation at the edge of the sleeping box and a baby near a bed.
+- **Row 19.** Following the trading player, trading with another villager, showing trades, the make-love
+  lifecycle and walking to a wanted item. `VillagerAi.Core`, `TradeWithVillager`, `ShowTrades` and `MakeLove`
+  in `VillagerAi.cs` register inactive controls. Start by recording the starts, stops and target memories with
+  the corresponding interactions, inventories and breeding in place.
+- **Row 20.** The bell reaction, the raid reset's quiet roll and the hero gift. `VillagerAi.Core`, `BeforeRaid`,
+  `InRaid` and `GiveGiftToHero` in `VillagerAi.cs` register inactive controls. Start by recording a heard bell,
+  the reset when a raid is quiet and a villager with an eligible hero nearby.
+- **Sleeping and fleeing.** A villager can claim a bed and its brain can enter PANIC. Sleeping in the bed and
+  fleeing in panic are inactive controls in `VillagerAi.Resting` and `VillagerAi.Panicking` in `VillagerAi.cs`.
+  Start with the sleep transition in row 18 and the panic walk targets in row 20.
+- **Gossip decay and food level.** `Villager.TickGossipClock` in `Villager.cs` advances the saved decay timestamp
+  without changing gossip. `ReadAdditionalSave` and `WriteAdditionalSave` carry `FoodLevel` through the save,
+  and gameplay leaves it alone. Start with decay, eating and breeding captures in row 19.
