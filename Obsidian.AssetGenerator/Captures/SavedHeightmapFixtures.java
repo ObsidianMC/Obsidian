@@ -19,8 +19,10 @@ public final class SavedHeightmapFixtures {
     public static void main(String[] args) throws Exception {
         var path = Path.of(args[0]);
         var root = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+
         try {
             startServer(root.get("seed").getAsLong(), root.get("structures").getAsBoolean());
+
             server.submit(() -> {
                 try {
                     capture(root);
@@ -28,9 +30,11 @@ public final class SavedHeightmapFixtures {
                     throw new RuntimeException(error);
                 }
             }).join();
+
             root.addProperty("version", server.getServerVersion());
             var gson = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
             Files.writeString(path, gson.toJson(root).replace("\r\n", "\n") + "\n");
+
             System.out.println("Wrote " + path);
             Runtime.getRuntime().halt(0);
         } catch (Throwable error) {
@@ -106,6 +110,7 @@ public final class SavedHeightmapFixtures {
             "enable-rcon=false",
             "enable-query=false",
             ""));
+
         net.minecraft.server.Main.main(new String[]{"--nogui"});
 
         var hooksField = Class.forName("java.lang.ApplicationShutdownHooks").getDeclaredField("hooks");
