@@ -111,8 +111,14 @@ public sealed class PoiStorageLifecycle
         // Read past the level's own index, from the files alone.
         var saved = new PoiIndex(world.MinY, world.Height, (_, _) => null);
         saved.Open(() => world.FolderPath, NullLogger.Instance);
-        AssertClaimed(saved);
-        await saved.CloseAsync();
+        try
+        {
+            AssertClaimed(saved);
+        }
+        finally
+        {
+            await saved.CloseAsync();
+        }
     }
 
     [Fact(Timeout = TestServerFactory.TestTimeout)]
