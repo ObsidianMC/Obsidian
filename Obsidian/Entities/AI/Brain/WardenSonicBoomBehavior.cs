@@ -3,9 +3,11 @@ using Obsidian.API.AI;
 namespace Obsidian.Entities.AI.Brain;
 
 /// <summary>
-/// Vanilla's <c>SonicBoom</c>: with its target near enough the warden charges for 34 ticks and then fires a sonic boom
-/// at it, once. It takes 60 ticks in all, which nothing cuts short, and the warden hits nobody meanwhile. A target it
-/// may no longer attack, or that got out of reach, as it would fire is spared, and the warden recovers all the same.
+/// Vanilla's <c>SonicBoom</c>: with its target near enough the warden charges, and tries once to fire a sonic boom at
+/// it. It runs for 60 ticks, which nothing cuts short, and the warden hits nobody meanwhile. The try comes 35 ticks
+/// after the start, the first tick without the 34-tick delay memory. It comes later if a sound cooldown is left over
+/// from before, and not at all if that outlasts the 60 ticks. A target it may no longer attack, or that got out of
+/// reach, by then is spared, and the warden recovers all the same.
 /// </summary>
 internal sealed class WardenSonicBoomBehavior() : TimedBehavior(
     "sonic_boom",
@@ -20,7 +22,7 @@ internal sealed class WardenSonicBoomBehavior() : TimedBehavior(
 {
     private const int SonicBoomTicks = 60;
 
-    // How long the warden charges before it fires.
+    // How long the memory that holds back the shot lasts.
     private const int ChargeTicks = 34;
 
     // How near the target has to be, in blocks.
