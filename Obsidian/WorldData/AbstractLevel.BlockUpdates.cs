@@ -199,6 +199,9 @@ public abstract partial class AbstractLevel
             return;
         }
 
+        // Quiet changes count too, so this comes before anything the flags can skip.
+        this.Pois.ChangeBlock(position, old, block);
+
         if ((flags & BlockUpdateFlags.Clients) != 0 && old.GetHashCode() != block.GetHashCode())
             this.QueueNavigationChange(position, old, block);
 
