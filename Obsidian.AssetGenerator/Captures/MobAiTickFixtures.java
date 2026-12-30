@@ -157,14 +157,17 @@ public final class MobAiTickFixtures {
         if (villager != null) {
             return villager.entityRandom(type);
         }
+
         var warden = WardenCapture.ACTIVE.get();
         if (warden != null) {
             return warden.entityRandom(type);
         }
+
         var breeze = BreezeCapture.ACTIVE.get();
         if (breeze != null) {
             return breeze.entityRandom(type);
         }
+
         var snifferRandom = SNIFFER_CONSTRUCTION_RANDOM.get();
         if (type == EntityTypes.SNIFFER && snifferRandom != null) {
             return snifferRandom;
@@ -186,6 +189,7 @@ public final class MobAiTickFixtures {
         if (breeze != null) {
             breeze.projectileHit(projectile, hit);
         }
+
         var capture = PIGLIN_BIRTH_CAPTURE.get();
         if (capture != null) {
             capture.projectileHit(projectile, hit);
@@ -205,12 +209,14 @@ public final class MobAiTickFixtures {
             if (args.length > 2 && !args[2].isBlank()) {
                 throw new IllegalArgumentException("Whole tick captures must refresh all scenarios");
             }
+
             // A fixture names its scenarios under one key or both; a misspelt key must not pass as an empty capture.
             if (!hasArray(root, "scenarios") && !hasArray(root, "brainScenarios")
                 && !hasArray(root, "brainMobScenarios") && !hasArray(root, "worldMobScenarios")) {
                 throw new IllegalArgumentException(fixture
                     + " has no scenarios, brainScenarios, brainMobScenarios or worldMobScenarios array");
             }
+
             startServer();
             server.submit(() -> {
                 var level = server.overworld();
@@ -222,17 +228,20 @@ public final class MobAiTickFixtures {
                         capture(level, root, entry.getAsJsonObject());
                     }
                 }
+
                 if (root.has("brainScenarios")) {
                     for (var entry : root.getAsJsonArray("brainScenarios")) {
                         BrainTicks.capture(level, root, entry.getAsJsonObject());
                     }
                 }
+
                 if (root.has("brainMobScenarios")) {
                     for (var entry : root.getAsJsonArray("brainMobScenarios")) {
                         var input = entry.getAsJsonObject();
                         withDifficulty(level, input, () -> BrainMobTicks.capture(level, root, input));
                     }
                 }
+
                 if (root.has("worldMobScenarios")) {
                     for (var entry : root.getAsJsonArray("worldMobScenarios")) {
                         var input = entry.getAsJsonObject();
@@ -260,6 +269,7 @@ public final class MobAiTickFixtures {
             } finally {
                 Files.deleteIfExists(temporary);
             }
+
             System.out.flush();
             Runtime.getRuntime().halt(0);
         } catch (Throwable error) {
@@ -280,6 +290,7 @@ public final class MobAiTickFixtures {
             writer.setIndent("  ");
             writeFixtureValue(writer, gson, root, indentedLevels);
         }
+
         return output.toString();
     }
 
@@ -298,10 +309,12 @@ public final class MobAiTickFixtures {
                     return;
                 }
             }
+
             writer.beginArray();
             for (var child : array) {
                 writeFixtureValue(writer, gson, child, indentedLevels - 1);
             }
+
             writer.endArray();
         } else if (value.isJsonObject()) {
             var object = value.getAsJsonObject();
@@ -312,11 +325,13 @@ public final class MobAiTickFixtures {
                     return;
                 }
             }
+
             writer.beginObject();
             for (var entry : object.entrySet()) {
                 writer.name(entry.getKey());
                 writeFixtureValue(writer, gson, entry.getValue(), indentedLevels - 1);
             }
+
             writer.endObject();
         } else {
             gson.toJson(value, writer);
@@ -330,6 +345,7 @@ public final class MobAiTickFixtures {
                 : Blocks.AIR.defaultBlockState(), 818);
             level.getPathTypeCache().invalidate(pos);
         }
+
         var type = BuiltInRegistries.ENTITY_TYPE.getValue(
             Identifier.parse("minecraft:" + input.get("mob").getAsString()));
         var mob = (Mob)type.create(level, EntitySpawnReason.COMMAND);
@@ -344,9 +360,11 @@ public final class MobAiTickFixtures {
         if (mob instanceof AbstractHorse horse) {
             horse.setTamed(true);
         }
+
         if (input.get("mob").getAsString().equals("skeleton")) {
             mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
         }
+
         if (mob instanceof HappyGhast) {
             mob.setPos(0.5, 70, 0.5);
         }
@@ -383,6 +401,7 @@ public final class MobAiTickFixtures {
                     act(level, mob, player, action.get("kind").getAsString());
                 }
             }
+
             // ServerLevel's entity loop: the despawn check, then tickNonPassenger's commonTick (the previous
             // position and rotation, invulnerability countdown and tick count) and the tick itself.
             mob.checkDespawn();
@@ -391,6 +410,7 @@ public final class MobAiTickFixtures {
             for (var passenger : mob.getPassengers()) {
                 mob.positionRider(passenger);
             }
+
             var row = observe(mob, player);
             row.addProperty("tick", tick);
             row.add("randomDraws", random.draws);
@@ -399,6 +419,7 @@ public final class MobAiTickFixtures {
             row.add("sounds", listener.sounds);
             observations.add(row);
         }
+
         input.add("observations", observations);
         mob.ejectPassengers();
         level.players().remove(player);
@@ -462,6 +483,7 @@ public final class MobAiTickFixtures {
                 nodes.add(vector(node.getX(), node.getY(), node.getZ()));
             }
         }
+
         navigation.add("nodes", path == null ? JsonNull.INSTANCE : nodes);
         navigation.add("next", path == null ? JsonNull.INSTANCE
             : new com.google.gson.JsonPrimitive(path.getNextNodeIndex()));
@@ -524,6 +546,7 @@ public final class MobAiTickFixtures {
                 result.add(goal.getPriority() + ":" + goal.getGoal().getClass().getSimpleName());
             }
         }
+
         return result;
     }
 
@@ -545,6 +568,7 @@ public final class MobAiTickFixtures {
                 // Continue through native control/entity inheritance.
             }
         }
+
         throw new IllegalArgumentException(target.getClass() + "." + name);
     }
 
@@ -620,12 +644,15 @@ public final class MobAiTickFixtures {
             if (breeze != null && breeze.listener == this) {
                 breeze.observePacket(packet);
             }
+
             if (combatCapture != null) {
                 combatCapture.observePacket(packet);
             }
+
             if (snifferCapture != null) {
                 snifferCapture.observePacket(packet);
             }
+
             if (packet instanceof net.minecraft.network.protocol.game.ClientboundSoundPacket sound) {
                 sound(sound.getSound().value(), sound.getVolume(), sound.getPitch(), sound.getSeed());
             } else if (packet instanceof net.minecraft.network.protocol.game.ClientboundSoundEntityPacket sound) {
@@ -676,6 +703,7 @@ public final class MobAiTickFixtures {
                 || !context.affectedState().is(Blocks.FROGSPAWN)) {
                 return false;
             }
+
             var pos = BlockPos.containing(position);
             var chunk = level.getChunkAt(pos);
             var ticks = (net.minecraft.world.ticks.LevelChunkTicks<?>)chunk.getBlockTicks();
@@ -744,6 +772,7 @@ public final class MobAiTickFixtures {
                 for (var gate : test.gates.values()) {
                     ((TickRandom)gateRandom(gate)).draws = new JsonArray();
                 }
+
                 setTime(level, root.get("startGameTime").getAsLong() + tick);
                 String saved = null;
                 for (var entry : input.getAsJsonArray("actions")) {
@@ -751,6 +780,7 @@ public final class MobAiTickFixtures {
                     if (action.get("tick").getAsInt() != tick) {
                         continue;
                     }
+
                     var kind = action.get("kind").getAsString();
                     if (kind.equals("save")) {
                         saved = save(brain);
@@ -787,12 +817,15 @@ public final class MobAiTickFixtures {
                     draws.addProperty("next", gateRandom.peek());
                     gateDraws.add(gate.getKey(), draws);
                 }
+
                 row.add("gates", gateDraws);
                 if (saved != null) {
                     row.addProperty("saved", saved);
                 }
+
                 observations.add(row);
             }
+
             input.add("buildDraws", buildDraws);
             input.add("observations", observations);
             set(level, "random", originalLevelRandom);
@@ -847,6 +880,7 @@ public final class MobAiTickFixtures {
                     } else {
                         cooldown.set(left - 1);
                     }
+
                     return true;
                 })));
             var count = name("timed_a", new TestTimed(
@@ -905,6 +939,7 @@ public final class MobAiTickFixtures {
                     return body.getBrain().hasMemoryValue(MemoryModuleType.IS_PANICKING);
                 }
             });
+
             // Registers play_dead_ticks, so leaving panic erases a present exit memory.
             var panicHold = name("panic_hold", new TestTimed(
                 Map.of(MemoryModuleType.PLAY_DEAD_TICKS, MemoryStatus.REGISTERED), 3, 3, true, null, null, null));
@@ -982,6 +1017,7 @@ public final class MobAiTickFixtures {
                     memories.keySet().stream().sorted().forEach(key -> ordered.put(key, memories.get(key)));
                     packed.put("memories", ordered);
                 });
+
                 var bytes = new java.io.ByteArrayOutputStream();
                 net.minecraft.nbt.NbtIo.write(packed, new java.io.DataOutputStream(bytes));
                 return java.util.Base64.getEncoder().encodeToString(bytes.toByteArray());
@@ -998,11 +1034,13 @@ public final class MobAiTickFixtures {
             for (var behavior : brain.getRunningBehaviors()) {
                 running.add(names.get(behavior));
             }
+
             row.add("running", running);
             var memories = new JsonObject();
             for (var type : OBSERVED) {
                 memories.add(BuiltInRegistries.MEMORY_MODULE_TYPE.getKey(type).toString(), memory(brain, type));
             }
+
             row.add("memories", memories);
             return row;
         }
@@ -1011,10 +1049,12 @@ public final class MobAiTickFixtures {
             if (!brain.checkMemory(type, MemoryStatus.REGISTERED)) {
                 return JsonNull.INSTANCE;
             }
+
             var value = brain.getMemory(type);
             if (value.isEmpty()) {
                 return new com.google.gson.JsonPrimitive("absent");
             }
+
             var result = new JsonObject();
             result.add("value", value(value.get()));
             var ttl = brain.getTimeUntilExpiry(type);
@@ -1137,6 +1177,7 @@ public final class MobAiTickFixtures {
                     if (action.get("tick").getAsInt() != tick) {
                         continue;
                     }
+
                     var kind = action.get("kind").getAsString();
                     if (kind.equals("reload")) {
                         // Saves the brain and builds it again from the save, as loading the mob would: the sensor
@@ -1148,6 +1189,7 @@ public final class MobAiTickFixtures {
                         act(level, mob, player, kind);
                     }
                 }
+
                 mob.checkDespawn();
                 mob.commonTick();
                 mob.tick();
@@ -1163,8 +1205,10 @@ public final class MobAiTickFixtures {
                 if (saved != null) {
                     row.addProperty("saved", saved);
                 }
+
                 observations.add(row);
             }
+
             input.add("observations", observations);
             level.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
             server.getPlayerList().getPlayers().remove(player);
@@ -1188,9 +1232,11 @@ public final class MobAiTickFixtures {
             if (pos.getY() <= 59) {
                 return Blocks.GRASS_BLOCK.defaultBlockState();
             }
+
             if (pos.getY() > 65) {
                 return Blocks.AIR.defaultBlockState();
             }
+
             var inside = Math.abs(pos.getX()) <= 12 && Math.abs(pos.getZ()) <= 12;
             return inside ? Blocks.WATER.defaultBlockState() : Blocks.GRASS_BLOCK.defaultBlockState();
         }
@@ -1214,6 +1260,7 @@ public final class MobAiTickFixtures {
                         // Look in the superclass.
                     }
                 }
+
                 make.setAccessible(true);
                 set(mob, "brain", make.invoke(mob, packed));
             } catch (ReflectiveOperationException error) {
@@ -1267,15 +1314,18 @@ public final class MobAiTickFixtures {
                         if (control.getStatus() == Behavior.Status.RUNNING) {
                             running.add(priority.getKey() + ":" + activities.getKey().getName() + ":" + index);
                         }
+
                         index++;
                     }
                 }
             }
+
             row.add("running", running);
             var memories = new JsonObject();
             for (var type : observed) {
                 memories.add(BuiltInRegistries.MEMORY_MODULE_TYPE.getKey(type).toString(), memory(brain, type));
             }
+
             row.add("memories", memories);
             return row;
         }
@@ -1284,10 +1334,12 @@ public final class MobAiTickFixtures {
             if (!brain.checkMemory(type, MemoryStatus.REGISTERED)) {
                 return JsonNull.INSTANCE;
             }
+
             var value = brain.getMemory(type);
             if (value.isEmpty()) {
                 return new com.google.gson.JsonPrimitive("absent");
             }
+
             var result = new JsonObject();
             result.add("value", value(value.get()));
             var ttl = brain.getTimeUntilExpiry(type);
@@ -1310,6 +1362,7 @@ public final class MobAiTickFixtures {
                     for (var element : collection) {
                         elements.add(value(element));
                     }
+
                     yield elements;
                 }
                 case net.minecraft.world.level.pathfinder.Path path -> {
@@ -1318,6 +1371,7 @@ public final class MobAiTickFixtures {
                         var node = path.getNode(index);
                         nodes.add(vector(node.x, node.y, node.z));
                     }
+
                     yield nodes;
                 }
                 case net.minecraft.world.damagesource.DamageSource source -> new com.google.gson.JsonPrimitive(
@@ -1450,16 +1504,20 @@ public final class MobAiTickFixtures {
             if (copperCapture != null) {
                 copperCapture.buildContainers();
             }
+
             if (combatCapture instanceof PiglinBruteCapture bruteCapture) {
                 bruteCapture.buildDoors();
             }
+
             if (combatCapture instanceof PiglinCapture piglinCapture) {
                 piglinCapture.setRules();
             }
+
             var customBiome = input.has("arenaBiome");
             if (customBiome) {
                 setArenaBiome(level, Identifier.parse(input.get("arenaBiome").getAsString()));
             }
+
             settleLight(level);
             var start = (input.has("startGameTime") ? input : root).get("startGameTime").getAsLong();
             var spawnTime = input.has("spawnGameTime") ? input.get("spawnGameTime").getAsLong() : start;
@@ -1479,6 +1537,7 @@ public final class MobAiTickFixtures {
             if (copperCapture != null) {
                 copperCapture.finishConstruction((CopperGolem)mob, random);
             }
+
             var frogConversion = mob instanceof Tadpole && input.has("tadpoleAge");
             var frogScenario = mob instanceof Frog || frogConversion;
             if (mob instanceof Frog frog) {
@@ -1487,6 +1546,7 @@ public final class MobAiTickFixtures {
                 input.add("constructedSniffer", observeSniffer(sniffer));
                 input.add("constructedBrain", observeSnifferBrain(sniffer));
             }
+
             var goatDetails = mob instanceof Goat
                 && input.has("observeGoatDetails") && input.get("observeGoatDetails").getAsBoolean();
             var allayCapture = mob instanceof Allay ? new AllayCapture(level, input) : null;
@@ -1504,6 +1564,7 @@ public final class MobAiTickFixtures {
             if (copperCapture != null) {
                 set(level, "soundSeedGenerator", copperSoundRandom);
             }
+
             finalizeSpawn(level, mob, input);
             if (combatCapture != null) {
                 combatCapture.observeSpawn(mob, input, random, levelRandom);
@@ -1531,6 +1592,7 @@ public final class MobAiTickFixtures {
                 set(tadpole, "age", input.get("tadpoleAge").getAsInt());
                 input.add("spawnTadpole", observeConversionTadpole(tadpole));
             }
+
             var gates = seedGates(mob, input.get("gateSeed").getAsLong(), combatCapture instanceof PiglinCapture);
             if (combatCapture instanceof PiglinCapture piglinCapture) {
                 piglinCapture.setLead(mob, random, gates);
@@ -1556,12 +1618,14 @@ public final class MobAiTickFixtures {
                     if (combatCapture instanceof PiglinCapture piglinCapture) {
                         piglinCapture.finishConstruction(actor, spec, actorRandom);
                     }
+
                     place(actor, spec.getAsJsonArray("position"));
                     finalizeSpawn(level, actor, spec);
                     var noAi = spec.has("noAi") && spec.get("noAi").getAsBoolean();
                     if (noAi && !(combatCapture instanceof PiglinCapture)) {
                         actor.setNoAi(true);
                     }
+
                     if (frogScenario && spec.has("size") && actor instanceof AbstractCubeMob cube) {
                         cube.setSize(spec.get("size").getAsInt(), true);
                         if (spec.has("maxHealth")) {
@@ -1569,6 +1633,7 @@ public final class MobAiTickFixtures {
                             cube.setHealth(cube.getMaxHealth());
                         }
                     }
+
                     var actorGates = seedGates(actor, spec.get("gateSeed").getAsLong(),
                         combatCapture instanceof PiglinCapture);
                     actors.add(actor);
@@ -1576,21 +1641,26 @@ public final class MobAiTickFixtures {
                     if (combatCapture != null) {
                         combatCapture.addActor(actor, spec, actorRandom, actorGates, levelRandom);
                     }
+
                     if (noAi && combatCapture instanceof PiglinCapture) {
                         actor.setNoAi(true);
                     }
+
                     if (frogScenario) {
                         frogActorGates.add(actorGates);
                         frogActorSpawns.add(observeFrogActor(actor, actorRandom, actorGates, null));
                     }
+
                     if (snifferCapture != null) {
                         snifferCapture.addActor(actor, actorRandom, actorGates);
                     }
                 }
             }
+
             if (frogScenario) {
                 input.add("spawnActors", frogActorSpawns);
             }
+
             input.add("spawnDraws", levelRandom.draws);
 
             var profile = new com.mojang.authlib.GameProfile(new UUID(0, 1), "tick-player");
@@ -1617,6 +1687,7 @@ public final class MobAiTickFixtures {
             if (input.has("secondPlayer")) {
                 players.add(addSecondPlayer(level, input.getAsJsonObject("secondPlayer")));
             }
+
             if (input.has("playerSeed")) {
                 // A player's own random pitches the sounds others hear it make, and its constructor turned its head by
                 // an unseeded draw, so each random is seeded and each head faces the way its body does.
@@ -1626,9 +1697,11 @@ public final class MobAiTickFixtures {
                     seeded.setYHeadRot(seeded.getYRot());
                 }
             }
+
             if (input.has("team")) {
                 joinTeam(level, mob, players, input.getAsJsonObject("team"));
             }
+
             var playerCooldowns = input.has("playerCooldowns") && input.get("playerCooldowns").getAsBoolean();
 
             // The mobs join the level's entity storage, and its tick list, in the scenario's order.
@@ -1636,6 +1709,7 @@ public final class MobAiTickFixtures {
             for (var actor : actors) {
                 level.addFreshEntity(actor);
             }
+
             var known = new java.util.HashSet<Entity>(actors);
             known.add(mob);
             // The level's tick list: the order the mobs joined it. A reloaded mob leaves it and its replacement joins
@@ -1654,15 +1728,18 @@ public final class MobAiTickFixtures {
                 frogspawnRegistry = level.getChunkAt(at).getListenerRegistry(section);
                 frogspawnRegistry.register(frogspawn);
             }
+
             var soundRandom = copperSoundRandom != null ? copperSoundRandom
                 : new SoundSeedRandom(root.get("soundSeed").getAsLong());
             set(level, "soundSeedGenerator", soundRandom);
             if (combatCapture != null) {
                 combatCapture.start(players, listener);
             }
+
             if (snifferCapture != null) {
                 snifferCapture.start(listener);
             }
+
             var observations = new JsonArray();
             Frog convertedFrog = null;
             String convertedIdentity = null;
@@ -1674,6 +1751,7 @@ public final class MobAiTickFixtures {
                 } else if (combatCapture != null) {
                     combatCapture.beginTick();
                 }
+
                 random.draws = new JsonArray();
                 levelRandom.draws = new JsonArray();
                 soundRandom.draws = new JsonArray();
@@ -1681,28 +1759,34 @@ public final class MobAiTickFixtures {
                 for (var gate : gates) {
                     gate.draws = new JsonArray();
                 }
+
                 if (frogScenario) {
                     for (var actorRandom : actorRandoms) {
                         actorRandom.draws = new JsonArray();
                     }
+
                     for (var actorGates : frogActorGates) {
                         for (var gate : actorGates) {
                             gate.draws = new JsonArray();
                         }
                     }
                 }
+
                 if (shuffle != null) {
                     shuffle.draws = new JsonArray();
                 }
+
                 listener.sounds = new JsonArray();
                 listener.events = new JsonArray();
                 listener.order = new JsonArray();
                 if (frogspawn != null) {
                     frogspawn.events = new JsonArray();
                 }
+
                 if (snifferCapture != null) {
                     snifferCapture.beginTick();
                 }
+
                 setTime(level, start + tick);
                 if (playerCooldowns) {
                     // The one step of a player's tick the scenario needs: without it, one hit makes a player immune
@@ -1711,6 +1795,7 @@ public final class MobAiTickFixtures {
                         target.damageCooldownTime = Math.max(0, target.damageCooldownTime - 1);
                     }
                 }
+
                 String saved = null;
                 String loaded = null;
                 String savedState = null;
@@ -1721,6 +1806,7 @@ public final class MobAiTickFixtures {
                     if (action.get("tick").getAsInt() != tick) {
                         continue;
                     }
+
                     var kind = action.get("kind").getAsString();
                     var savedPregnancy = mob instanceof Frog && kind.equals("frog_load_pregnant");
                     if (kind.equals("reload") || kind.equals("reload_extras") || kind.equals("reload_danger")
@@ -1729,12 +1815,15 @@ public final class MobAiTickFixtures {
                         if (saved != null) {
                             throw new IllegalArgumentException("Two reloads at tick " + tick);
                         }
+
                         if (mob instanceof Allay allay) {
                             allayCapture.beforeReload(allay);
                         }
+
                         if (combatCapture instanceof PiglinCapture piglinCapture) {
                             piglinCapture.beforeReload();
                         }
+
                         var firstReloadDraw = random.draws.size();
                         var reloaded = mob instanceof CopperGolem golem ? copperCapture.reload(golem, random)
                             : reload(level, mob, random, kind.equals("reload_extras"),
@@ -1753,6 +1842,7 @@ public final class MobAiTickFixtures {
                         if (combatCapture instanceof PiglinCapture piglinCapture) {
                             piglinCapture.setLead(mob, random, gates);
                         }
+
                         if (mob instanceof Allay allay) {
                             allayCapture.afterReload(allay);
                         } else if (combatCapture != null) {
@@ -1767,11 +1857,13 @@ public final class MobAiTickFixtures {
                             for (var entity : order) {
                                 tickOrder.add(entity.getId());
                             }
+
                             frogReload.add("tickOrder", tickOrder);
                             var draws = new JsonArray();
                             for (int index = firstReloadDraw; index < random.draws.size(); index++) {
                                 draws.add(random.draws.get(index));
                             }
+
                             frogReload.add("loadDraws", draws);
                         } else if (reloaded instanceof Sniffer sniffer) {
                             snifferCapture.afterReload(sniffer, order, random, firstReloadDraw);
@@ -1824,6 +1916,7 @@ public final class MobAiTickFixtures {
                         if (combatCapture instanceof HoglinCapture hoglinCapture) {
                             hoglinCapture.observeNativeNewMob(child);
                         }
+
                         var nativePiglinConversion = combatCapture instanceof PiglinCapture piglinCapture
                             && piglinCapture.isConversionChild(child);
                         TickRandom childRandom;
@@ -1833,6 +1926,7 @@ public final class MobAiTickFixtures {
                             childRandom = new TickRandom(input.get("childSeed").getAsLong());
                             set(child, "random", childRandom);
                         }
+
                         if (frogConversion && child instanceof Frog frog) {
                             // The conversion callback finalized the frog before it joined the level.
                             var jump = frog.getBrain().getMemory(MemoryModuleType.LONG_JUMP_COOLDOWN_TICKS);
@@ -1852,10 +1946,12 @@ public final class MobAiTickFixtures {
                         } else if (!nativePiglinConversion) {
                             rebuildChildBrain(child);
                         }
+
                         var childGates = seedGates(child, input.get("childGateSeed").getAsLong());
                         if (combatCapture != null) {
                             combatCapture.addNewMob(mob, child, childRandom, childGates);
                         }
+
                         known.add(child);
                         actors.add(child);
                         order.add(child);
@@ -1863,6 +1959,7 @@ public final class MobAiTickFixtures {
                         if (frogScenario) {
                             frogActorGates.add(childGates);
                         }
+
                         born.add(child.getId());
                         if (goatDetails && child instanceof Goat) {
                             var birth = new JsonObject();
@@ -1928,6 +2025,7 @@ public final class MobAiTickFixtures {
                     row.add("brain", BrainMobTicks.observeBrain(mob.getBrain(), OBSERVED));
                     row.add("camel", observeCamel(mob));
                 }
+
                 if (frogScenario) {
                     var actorRows = new JsonArray();
                     for (int index = 0; index < actors.size(); index++) {
@@ -1936,11 +2034,13 @@ public final class MobAiTickFixtures {
                         actorRows.add(observeFrogActor(
                             actor, actorRandoms.get(index), frogActorGates.get(index), identity));
                     }
+
                     row.add("actors", actorRows);
                     var playerRows = new JsonArray();
                     for (var target : players) {
                         playerRows.add(observeFrogPlayer(target));
                     }
+
                     row.add("players", playerRows);
                     row.add("drops", frogDrops);
                     row.add("experience", frogExperience);
@@ -1948,9 +2048,11 @@ public final class MobAiTickFixtures {
                     if (frogspawn != null) {
                         row.add("frogspawn", frogspawn.events);
                     }
+
                     if (frogReload != null) {
                         row.add("frogReload", frogReload);
                     }
+
                     if (conversion != null) {
                         var tickOrder = new JsonArray();
                         for (var registered : order) {
@@ -1958,12 +2060,14 @@ public final class MobAiTickFixtures {
                                 tickOrder.add(registered.getId());
                             }
                         }
+
                         conversion.add("nextTickOrder", tickOrder);
                         row.add("conversion", conversion);
                     }
                 } else if (combatCapture == null && snifferCapture == null) {
                     row.add("actors", observeActors(actors, actorRandoms, goatDetails));
                 }
+
                 row.addProperty("tick", tick);
                 row.add("randomDraws", random.draws);
                 row.addProperty("actionDraws", actionDraws);
@@ -1973,10 +2077,12 @@ public final class MobAiTickFixtures {
                 if (shuffle != null) {
                     row.add("longJumpShuffleDraws", shuffle.draws);
                 }
+
                 var gateRows = new JsonArray();
                 for (var gate : gates) {
                     gateRows.add(observeGate(gate));
                 }
+
                 row.add("gates", gateRows);
                 row.add("soundRandomDraws", soundRandom.draws);
                 row.add("soundStepDraws", soundRandom.stepDraws);
@@ -1987,23 +2093,28 @@ public final class MobAiTickFixtures {
                     row.add("hornDrops", hornDrops);
                     row.add("broadcastOrder", listener.order);
                 }
+
                 row.add("events", listener.events);
                 row.add("playerPosition", vector(player.getX(), player.getY(), player.getZ()));
                 if (saved != null) {
                     row.addProperty("saved", saved);
                     row.addProperty("loaded", loaded);
                 }
+
                 if (savedState != null) {
                     row.addProperty("savedState", savedState);
                     row.addProperty("loadedState", loadedState);
                 }
+
                 observations.add(row);
             }
+
             requireVisible(level, player, order, "after the last tick");
             input.add("observations", observations);
             if (frogspawnRegistry != null) {
                 frogspawnRegistry.unregister(frogspawn);
             }
+
             if (snifferCapture != null) {
                 snifferCapture.close();
             }
@@ -2022,24 +2133,30 @@ public final class MobAiTickFixtures {
                     entity.discard();
                 }
             }
+
             if (allayCapture != null) {
                 allayCapture.releaseBlockChunks();
             }
+
             if (copperCapture != null) {
                 copperCapture.close();
             }
+
             if (combatCapture instanceof PiglinBruteCapture bruteCapture) {
                 bruteCapture.close();
             }
+
             if (combatCapture instanceof PiglinCapture piglinCapture) {
                 piglinCapture.close();
             }
+
             for (var name : new String[] { "herd", "rivals" }) {
                 var team = level.getScoreboard().getPlayerTeam(name);
                 if (team != null) {
                     level.getScoreboard().removePlayerTeam(team);
                 }
             }
+
             if (customBiome) {
                 setArenaBiome(level, Identifier.parse("minecraft:plains"));
             }
@@ -2058,12 +2175,14 @@ public final class MobAiTickFixtures {
                 } else if (pos.getY() == 60) {
                     block = Blocks.SAND.defaultBlockState();
                 }
+
                 var ring = Math.max(Math.abs(pos.getX()), Math.abs(pos.getZ()));
                 if (shallowWater && ring <= 3 && pos.getY() == 61) {
                     block = shallow;
                 } else if (shallowWater && ring == 4 && (pos.getY() == 61 || pos.getY() == 62)) {
                     block = Blocks.SANDSTONE.defaultBlockState();
                 }
+
                 level.setBlock(pos, block, 818);
                 level.getPathTypeCache().invalidate(pos);
             }
@@ -2127,9 +2246,11 @@ public final class MobAiTickFixtures {
                 if (System.nanoTime() - deadline >= 0) {
                     throw new IllegalStateException("Arena light updates did not finish");
                 }
+
                 engine.tryScheduleUpdate();
                 LockSupport.parkNanos(200_000);
             }
+
             lighting.join();
         }
 
@@ -2190,11 +2311,13 @@ public final class MobAiTickFixtures {
                 brain.put("memories", memories);
                 tag.put("Brain", brain);
             }
+
             lastSave = encode(brain);
             lastSaveState = savedSpeciesState(mob, tag);
             if (mob instanceof Frog) {
                 lastFrogSavedKeys = savedKeys(tag);
             }
+
             if (permanentDanger) {
                 var memories = brain.getCompoundOrEmpty("memories");
                 var danger = new net.minecraft.nbt.CompoundTag();
@@ -2203,6 +2326,7 @@ public final class MobAiTickFixtures {
                 brain.put("memories", memories);
                 tag.put("Brain", brain);
             }
+
             if (extras) {
                 var memories = brain.getCompoundOrEmpty("memories");
                 var gaze = new net.minecraft.nbt.CompoundTag();
@@ -2230,6 +2354,7 @@ public final class MobAiTickFixtures {
             if (fresh instanceof Frog) {
                 lastFrogLoadedKeys = savedKeys(reloadedTag);
             }
+
             mob.discard();
             level.addFreshEntity(fresh);
             return fresh;
@@ -2243,8 +2368,10 @@ public final class MobAiTickFixtures {
                         state.put(key, tag.get(key));
                     }
                 }
+
                 return encode(state);
             }
+
             if (mob instanceof Goat) {
                 var state = new net.minecraft.nbt.CompoundTag();
                 state.put("IsScreamingGoat", tag.get("IsScreamingGoat"));
@@ -2252,15 +2379,19 @@ public final class MobAiTickFixtures {
                 state.put("HasRightHorn", tag.get("HasRightHorn"));
                 return encode(state);
             }
+
             if (mob instanceof PiglinBrute) {
                 return PiglinBruteCapture.savedState(tag);
             }
+
             if (mob instanceof Hoglin) {
                 return HoglinCapture.savedState(tag);
             }
+
             if (!(mob instanceof net.minecraft.world.entity.animal.armadillo.Armadillo)) {
                 return null;
             }
+
             var state = new net.minecraft.nbt.CompoundTag();
             state.put("state", tag.get("state"));
             state.put("scute_time", tag.get("scute_time"));
@@ -2332,6 +2463,7 @@ public final class MobAiTickFixtures {
                 // again here from the seeded random, after the sensor delays.
                 set(mob, "scuteTime", callPickNextScuteDropTime(mob));
             }
+
             return mob;
         }
 
@@ -2367,6 +2499,7 @@ public final class MobAiTickFixtures {
             if (spec.has("baby") && spec.get("baby").getAsBoolean()) {
                 ((net.minecraft.world.entity.AgeableMob)mob).setBaby(true);
             }
+
             if (spec.has("age")) {
                 ((net.minecraft.world.entity.AgeableMob)mob).setAge(spec.get("age").getAsInt());
             }
@@ -2405,6 +2538,7 @@ public final class MobAiTickFixtures {
                                     case "swim" -> 2;
                                     default -> throw new IllegalArgumentException("Unknown frog gate " + activityName);
                                 };
+
                                 gateRandom = new TickRandom(seed + offset);
                                 gateRandom.gateActivity = activityName;
                                 gateRandom.gateChildren =
@@ -2424,9 +2558,11 @@ public final class MobAiTickFixtures {
                     }
                 }
             }
+
             if (mob instanceof Frog) {
                 randoms.sort(java.util.Comparator.comparing(gate -> gate.gateActivity));
             }
+
             return randoms;
         }
 
@@ -2445,10 +2581,12 @@ public final class MobAiTickFixtures {
                         running.add(index);
                     }
                 }
+
                 row.addProperty("activity", gate.gateActivity);
                 row.add("order", order);
                 row.add("running", running);
             }
+
             return row;
         }
 
@@ -2459,14 +2597,17 @@ public final class MobAiTickFixtures {
                 if (entity.isRemoved()) {
                     continue;
                 }
+
                 entity.checkDespawn();
                 var vehicle = entity.getVehicle();
                 if (vehicle != null) {
                     if (!vehicle.isRemoved() && vehicle.hasPassenger(entity)) {
                         continue;
                     }
+
                     entity.stopRiding();
                 }
+
                 entity.commonTick();
                 entity.tick();
                 for (var passenger : entity.getPassengers()) {
@@ -2594,10 +2735,12 @@ public final class MobAiTickFixtures {
                 var at = spec.getAsJsonArray("position");
                 player.setPos(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble());
             }
+
             if (spec.has("yaw")) {
                 player.setYRot(spec.get("yaw").getAsFloat());
                 player.setYHeadRot(spec.get("yaw").getAsFloat());
             }
+
             if (spec.has("pitch")) {
                 player.setXRot(spec.get("pitch").getAsFloat());
             }
@@ -2616,6 +2759,7 @@ public final class MobAiTickFixtures {
                     return false;
                 }
             }
+
             return true;
         }
 
@@ -2627,6 +2771,7 @@ public final class MobAiTickFixtures {
                 case "ram_cooldown_ticks" -> MemoryModuleType.RAM_COOLDOWN_TICKS;
                 default -> throw new IllegalArgumentException("Unknown goat cooldown " + name);
             };
+
             var value = action.get("value");
             if (value.isJsonNull()) {
                 goat.getBrain().eraseMemory(type);
@@ -2666,6 +2811,7 @@ public final class MobAiTickFixtures {
                     } else if (action.has("player")) {
                         source = mob.damageSources().playerAttack(player);
                     }
+
                     mob.hurtServer(level, source, action.get("amount").getAsFloat());
                 }
                 case "actor_hurt" -> actor.hurtServer(level, actor.damageSources().playerAttack(player),
@@ -2688,6 +2834,7 @@ public final class MobAiTickFixtures {
                     return false;
                 }
             }
+
             return true;
         }
 
@@ -2707,6 +2854,7 @@ public final class MobAiTickFixtures {
             if (spec.get("mob").getAsBoolean()) {
                 board.addPlayerToTeam(mob.getScoreboardName(), team);
             }
+
             for (var member : spec.getAsJsonArray("players")) {
                 board.addPlayerToTeam(players.get(member.getAsInt()).getScoreboardName(), team);
             }
@@ -2720,6 +2868,7 @@ public final class MobAiTickFixtures {
             if (herd == null) {
                 herd = board.addPlayerTeam("herd");
             }
+
             herd.setCollisionRule(rule);
             board.addPlayerToTeam(mob.getScoreboardName(), herd);
             for (var actor : actors) {
@@ -2748,6 +2897,7 @@ public final class MobAiTickFixtures {
             if (team == null) {
                 team = board.addPlayerTeam(name);
             }
+
             team.setCollisionRule(rule);
             return team;
         }
@@ -2793,6 +2943,7 @@ public final class MobAiTickFixtures {
                 var motion = actor.getDeltaMovement();
                 motions.add(vector(motion.x, motion.y, motion.z));
             }
+
             row.add("actorHealth", health);
             var pushed = player.getDeltaMovement();
             row.add("playerMotion", vector(pushed.x, pushed.y, pushed.z));
@@ -2834,6 +2985,7 @@ public final class MobAiTickFixtures {
                 playerRow.add("motion", vector(motion.x, motion.y, motion.z));
                 playerRows.add(playerRow);
             }
+
             row.add("players", playerRows);
             row.add("broadcastOrder", listener.order);
             return row;
@@ -2856,6 +3008,7 @@ public final class MobAiTickFixtures {
                     return false;
                 }
             }
+
             return true;
         }
 
@@ -2874,6 +3027,7 @@ public final class MobAiTickFixtures {
                 case "temptation_cooldown_ticks" -> MemoryModuleType.TEMPTATION_COOLDOWN_TICKS;
                 default -> throw new IllegalArgumentException("Unknown frog cooldown " + name);
             };
+
             var value = action.get("value");
             if (value.isJsonNull()) {
                 frog.getBrain().eraseMemory(type);
@@ -2907,6 +3061,7 @@ public final class MobAiTickFixtures {
                 row.addProperty("size", cube.getSize());
                 row.addProperty("maxHealth", cube.getMaxHealth());
             }
+
             if (actor instanceof Frog frog) {
                 var frogState = observeFrog(frog);
                 if (canonicalIdentity != null) {
@@ -2914,14 +3069,17 @@ public final class MobAiTickFixtures {
                     row.addProperty("uuid", canonicalIdentity);
                     frogState.addProperty("uuid", canonicalIdentity);
                 }
+
                 row.add("frog", frogState);
                 row.add("brain", observeFrogBrain(frog));
                 var gateRows = new JsonArray();
                 for (var gate : gates) {
                     gateRows.add(observeGate(gate));
                 }
+
                 row.add("gates", gateRows);
             }
+
             return row;
         }
 
@@ -3005,6 +3163,7 @@ public final class MobAiTickFixtures {
                 state.add("target", vector(target.getX(), target.getY(), target.getZ()));
                 row.add("pathState", state);
             });
+
             for (var behavior : brain.getRunningBehaviors()) {
                 if (behavior instanceof ShootTongue tongue) {
                     var state = new JsonObject();
@@ -3026,15 +3185,18 @@ public final class MobAiTickFixtures {
                         var first = (BlockPos)get(deferred.getFirst(), "targetPos");
                         state.add("firstDeferred", vector(first.getX(), first.getY(), first.getZ()));
                     }
+
                     state.addProperty("tries", (Number)get(jump, "findJumpTries"));
                     var launch = (Vec3)get(jump, "chosenJump");
                     if (launch != null) {
                         state.add("chosenVector", BrainMobTicks.value(launch));
                         state.addProperty("prepareStart", (Number)get(jump, "prepareJumpStart"));
                     }
+
                     row.add("longJump", state);
                 }
             }
+
             return row;
         }
 
@@ -3045,6 +3207,7 @@ public final class MobAiTickFixtures {
             if (tracker instanceof net.minecraft.world.entity.ai.behavior.EntityTracker entityTracker) {
                 row.addProperty("entityId", entityTracker.getEntity().getId());
             }
+
             return row;
         }
 
@@ -3062,6 +3225,7 @@ public final class MobAiTickFixtures {
                 row.addProperty("attackDamage", goat.getAttributeValue(Attributes.ATTACK_DAMAGE));
                 row.addProperty("inLove", (Number)get(goat, "inLove"));
             }
+
             return row;
         }
 
@@ -3098,8 +3262,10 @@ public final class MobAiTickFixtures {
                     entry.add(dimension.toString());
                     entries.add(entry);
                 }
+
                 return entries;
             });
+
             return row;
         }
 
@@ -3206,6 +3372,7 @@ public final class MobAiTickFixtures {
                     row.add("constructionDraws", actor.random().draws);
                     spawnActors.add(row);
                 }
+
                 input.add("spawnActors", spawnActors);
 
                 var listenerPosition = eventPosition.getPosition(level).orElseThrow();
@@ -3308,6 +3475,7 @@ public final class MobAiTickFixtures {
                         return false;
                     }
                 }
+
                 return true;
             }
 
@@ -3320,12 +3488,14 @@ public final class MobAiTickFixtures {
                 for (var mob : order) {
                     tickOrder.add(mob.getId());
                 }
+
                 reload.add("tickOrder", tickOrder);
 
                 var draws = new JsonArray();
                 for (int index = firstReloadDraw; index < random.draws.size(); index++) {
                     draws.add(random.draws.get(index));
                 }
+
                 reload.add("loadDraws", draws);
             }
 
@@ -3374,8 +3544,10 @@ public final class MobAiTickFixtures {
                     for (var gate : actor.gates()) {
                         gates.add(observeGate(gate));
                     }
+
                     row.add("gates", gates);
                 }
+
                 return row;
             }
 
@@ -3387,6 +3559,7 @@ public final class MobAiTickFixtures {
                 for (var actor : actors) {
                     actorRows.add(observeActor(actor));
                 }
+
                 row.add("actors", actorRows);
 
                 row.add("drops", drops);
@@ -3399,10 +3572,12 @@ public final class MobAiTickFixtures {
                 if (!feeding.isEmpty()) {
                     row.add("feeding", feeding);
                 }
+
                 if (!loot.draws.isEmpty()) {
                     row.add("lootDraws", loot.draws);
                     row.add("lootState", loot.state());
                 }
+
                 if (reload != null) {
                     row.add("snifferReload", reload);
                 }
@@ -3424,6 +3599,7 @@ public final class MobAiTickFixtures {
                 if (!(context.sourceEntity() instanceof Sniffer source)) {
                     return false;
                 }
+
                 var key = event.unwrapKey().orElseThrow();
                 var name = key.identifier().toString();
 
@@ -3476,6 +3652,7 @@ public final class MobAiTickFixtures {
                 var key = component.instrument().unwrapKey().orElseThrow();
                 row.addProperty("instrument", key.identifier().toString());
             }
+
             row.add("position", vector(horn.getX(), horn.getY(), horn.getZ()));
             var motion = horn.getDeltaMovement();
             row.add("motion", vector(motion.x, motion.y, motion.z));
@@ -3492,6 +3669,7 @@ public final class MobAiTickFixtures {
             } catch (ReflectiveOperationException error) {
                 throw new IllegalStateException("Cannot tick arena block events", error);
             }
+
             afterBlockEvents.run();
 
             for (var entity : new ArrayList<>(ordered)) {
@@ -3502,6 +3680,7 @@ public final class MobAiTickFixtures {
                     }
                 }
             }
+
             afterEntities.run();
             level.tickBlockEntities();
         }
@@ -3576,6 +3755,7 @@ public final class MobAiTickFixtures {
                         gate.draws = new JsonArray();
                     }
                 }
+
                 for (var random : playerRandoms) {
                     random.draws = new JsonArray();
                 }
@@ -3585,9 +3765,11 @@ public final class MobAiTickFixtures {
                 for (var actor : actors) {
                     actionDraws.put(actor.random(), actor.random().draws.size());
                 }
+
                 for (var random : playerRandoms) {
                     actionDraws.put(random, random.draws.size());
                 }
+
                 levelOffsets.add(levelRandom.draws.size());
                 tickActorOrder(order, body -> {
                     levelOffsets.add(levelRandom.draws.size());
@@ -3621,6 +3803,7 @@ public final class MobAiTickFixtures {
                     addRandom(row, playerRandoms.get(index));
                     rows.add(row);
                 }
+
                 return rows;
             }
 
@@ -3676,9 +3859,11 @@ public final class MobAiTickFixtures {
                         if (entity instanceof Mob mob) {
                             entry.addProperty("dropChance", mob.getDropChances().byEquipment(slot));
                         }
+
                         equipment.add(slot.getName(), entry);
                     }
                 }
+
                 return equipment;
             }
 
@@ -3706,6 +3891,7 @@ public final class MobAiTickFixtures {
                 if (soundOrigins == null) {
                     return;
                 }
+
                 if (packet instanceof net.minecraft.network.protocol.game.ClientboundSoundEntityPacket sound) {
                     var row = new JsonObject();
                     row.addProperty("entity", sound.getId());
@@ -3741,6 +3927,7 @@ public final class MobAiTickFixtures {
                 } else if (action.has("player")) {
                     source = body.damageSources().playerAttack(player(players, action));
                 }
+
                 return source;
             }
 
@@ -3755,6 +3942,7 @@ public final class MobAiTickFixtures {
                 for (int index = firstDraw; index < random.draws.size(); index++) {
                     draws.add(random.draws.get(index));
                 }
+
                 reloaded.add("loadDraws", draws);
                 return reloaded;
             }
@@ -3767,6 +3955,7 @@ public final class MobAiTickFixtures {
                     target.addProperty("closeEnough", walk.getCloseEnoughDist());
                     return target;
                 });
+
                 AllayCapture.memory(memories, brain, MemoryModuleType.PATH, CombatCapture::path);
             }
 
@@ -3782,6 +3971,7 @@ public final class MobAiTickFixtures {
                     sensors.addProperty(BuiltInRegistries.SENSOR_TYPE.getKey(type).toString(),
                         (Number)get(entry.getValue(), "timeToTick"));
                 }
+
                 row.add("sensors", sensors);
             }
 
@@ -3789,6 +3979,7 @@ public final class MobAiTickFixtures {
                 if (path == null) {
                     return JsonNull.INSTANCE;
                 }
+
                 var row = new JsonObject();
                 row.add("nodes", BrainMobTicks.value(path));
                 row.add("target", AllayCapture.blockPosition(path.getTarget()));
@@ -3869,9 +4060,11 @@ public final class MobAiTickFixtures {
                 if (!weaponTrace.isEmpty() && !PiglinCaptureAgent.installed()) {
                     throw new IllegalStateException("Run the piglin weapon capture with -PiglinWeapons");
                 }
+
                 if (weaponTrace.equals("crossbow")) {
                     birthSeeds.put(EntityTypes.ARROW, input.get("projectileSeed").getAsLong());
                 }
+
                 if (weaponTrace.equals("conversion")) {
                     birthSeeds.put(EntityTypes.ZOMBIFIED_PIGLIN, input.get("childSeed").getAsLong());
                     birthSeeds.put(EntityTypes.ITEM, input.get("itemSeed").getAsLong());
@@ -3883,6 +4076,7 @@ public final class MobAiTickFixtures {
                     if (!PiglinCaptureAgent.installed()) {
                         throw new IllegalStateException("Run the piglin item capture with -PiglinItems");
                     }
+
                     birthSeeds.put(EntityTypes.ITEM, input.get("itemSeed").getAsLong());
                 }
 
@@ -3914,6 +4108,7 @@ public final class MobAiTickFixtures {
                     // Placement makes every captured mob persistent. Here the item it takes has to do that.
                     set(mob, "persistenceRequired", false);
                 }
+
                 spec.add("spawnState", observeState(mob, null));
                 spec.add("spawnBrain", observeBrain(mob.getBrain()));
                 var state = spawnNbt(mob);
@@ -3933,9 +4128,11 @@ public final class MobAiTickFixtures {
                     var range = mob.getAttackRangeWith(weapon);
                     spec.add("kineticAttackRange", AttackRange.CODEC.encodeStart(itemOps, range).getOrThrow());
                 }
+
                 if (mob instanceof AbstractPiglin piglin && spec.has("immune")) {
                     piglin.setImmuneToZombification(spec.get("immune").getAsBoolean());
                 }
+
                 if (huntTrace != null && mob instanceof Hoglin hoglin && spec.has("immune")) {
                     hoglin.setImmuneToZombification(spec.get("immune").getAsBoolean());
                 }
@@ -3954,6 +4151,7 @@ public final class MobAiTickFixtures {
                         selected.put(key, all.get(key));
                     }
                 }
+
                 if (all.contains("attributes")) {
                     // Attribute instances are mapped by registry id, but vanilla saves them as a list.
                     var attributes = all.getListOrEmpty("attributes");
@@ -3963,6 +4161,7 @@ public final class MobAiTickFixtures {
                         .forEach(sorted::add);
                     selected.put("attributes", sorted);
                 }
+
                 return selected;
             }
 
@@ -3976,6 +4175,7 @@ public final class MobAiTickFixtures {
                     case "celebrate:15" -> 4;
                     default -> throw new IllegalArgumentException("Unknown piglin gate " + label);
                 };
+
                 var random = new TickRandom(seed + offset);
                 random.gateActivity = label;
                 random.gateChildren = children;
@@ -3987,12 +4187,15 @@ public final class MobAiTickFixtures {
                 if (nativeTicks) {
                     enableArenaEntityTicks();
                 }
+
                 if (itemTrace != null) {
                     itemTrace.seedBarter();
                 }
+
                 if (huntTrace != null) {
                     huntTrace.seedLoot();
                 }
+
                 level.getGameRules().set(GameRules.UNIVERSAL_ANGER, input.get("universalAnger").getAsBoolean(), server);
                 level.getGameRules().set(GameRules.FORGIVE_DEAD_PLAYERS, input.get("forgiveDeadPlayers").getAsBoolean(),
                     server);
@@ -4018,9 +4221,11 @@ public final class MobAiTickFixtures {
                     doorRegistry = level.getChunkAt(door).getListenerRegistry(SectionPos.blockToSectionCoord(door.getY()));
                     doorRegistry.register(this);
                 }
+
                 if (huntTrace != null) {
                     huntTrace.start();
                 }
+
                 input.add("beforeFirstTick", combatMemories());
             }
 
@@ -4028,6 +4233,7 @@ public final class MobAiTickFixtures {
                 if (doorRegistry != null) {
                     doorRegistry.unregister(this);
                 }
+
                 level.getGameRules().set(GameRules.UNIVERSAL_ANGER, universalAnger, server);
                 level.getGameRules().set(GameRules.FORGIVE_DEAD_PLAYERS, forgiveDeadPlayers, server);
                 level.getGameRules().set(GameRules.MOB_GRIEFING, mobGriefing, server);
@@ -4035,9 +4241,11 @@ public final class MobAiTickFixtures {
                     var manager = (PersistentEntitySectionManager<?>)get(level, "entityManager");
                     previousVisibility.forEach(manager::updateChunkStatus);
                 }
+
                 if (huntTrace != null) {
                     huntTrace.requireSeededLoot();
                 }
+
                 if (itemTrace != null) {
                     server.getRandomSequences().clear();
                 }
@@ -4059,9 +4267,11 @@ public final class MobAiTickFixtures {
                     arrows.values().forEach(random -> random.draws = new JsonArray());
                     drops.values().forEach(random -> random.draws = new JsonArray());
                 }
+
                 if (itemTrace != null) {
                     itemTrace.beginTick();
                 }
+
                 if (huntTrace != null) {
                     huntTrace.beginTick();
                 }
@@ -4080,10 +4290,12 @@ public final class MobAiTickFixtures {
                     if (itemTrace.act(action)) {
                         return true;
                     }
+
                     var applied = huntTrace != null && huntTrace.act(mob, actors, players, action);
                     if (!applied) {
                         applied = applyAction(mob, actors, players, action);
                     }
+
                     itemTrace.findBirths("action", null);
                     return applied;
                 } finally {
@@ -4164,6 +4376,7 @@ public final class MobAiTickFixtures {
                         return false;
                     }
                 }
+
                 return true;
             }
 
@@ -4201,13 +4414,16 @@ public final class MobAiTickFixtures {
                 if (!weaponTrace.isEmpty()) {
                     before.add("weapon", observeWeapon((Piglin)lead.mob()));
                 }
+
                 steps.add(before);
                 if (itemTrace != null && itemTrace.acted) {
                     itemTrace.afterActions = itemTrace.carried();
                 }
+
                 if (huntTrace != null) {
                     huntTrace.beforeMobTicks(before);
                 }
+
                 super.tick(order, levelRandom);
             }
 
@@ -4226,6 +4442,7 @@ public final class MobAiTickFixtures {
                         if (entity.isRemoved() || entity instanceof Player) {
                             return;
                         }
+
                         entity.checkDespawn();
                         if (entity.isRemoved()) {
                             return;
@@ -4237,6 +4454,7 @@ public final class MobAiTickFixtures {
                             if (!vehicle.isRemoved() && vehicle.hasPassenger(entity)) {
                                 return;
                             }
+
                             entity.stopRiding();
                         }
 
@@ -4246,6 +4464,7 @@ public final class MobAiTickFixtures {
                         } else {
                             level.tickNonPassenger(entity);
                         }
+
                         if (entity instanceof Mob mob && order.contains(mob)) {
                             findBirths(mob);
                             afterActor.accept(mob);
@@ -4266,6 +4485,7 @@ public final class MobAiTickFixtures {
                 if (seed == null) {
                     return RandomSource.create();
                 }
+
                 birthSeeds.put(type, seed + 1);
                 return new TickRandom(seed);
             }
@@ -4312,6 +4532,7 @@ public final class MobAiTickFixtures {
                 for (var actor : actors) {
                     actorStreams.add(stream(actor));
                 }
+
                 step.add("actorStreams", actorStreams);
                 var playerStreams = new JsonArray();
                 for (var player : players) {
@@ -4321,6 +4542,7 @@ public final class MobAiTickFixtures {
                     cursor.addProperty("next", random.peek());
                     playerStreams.add(cursor);
                 }
+
                 step.add("playerStreams", playerStreams);
                 var levelRandom = (TickRandom)get(level, "random");
                 step.addProperty("levelDrawsEnd", levelRandom.draws.size());
@@ -4335,9 +4557,11 @@ public final class MobAiTickFixtures {
                         recordSpearContacts((Piglin)mob);
                     }
                 }
+
                 if (huntTrace != null) {
                     huntTrace.addStep(step);
                 }
+
                 steps.add(step);
             }
 
@@ -4352,6 +4576,7 @@ public final class MobAiTickFixtures {
                     observed.addProperty("drawsEnd", gate.draws.size());
                     gates.add(observed);
                 }
+
                 row.add("gates", gates);
                 return row;
             }
@@ -4364,6 +4589,7 @@ public final class MobAiTickFixtures {
                         snapshots.add(combatMemories(actor.mob()));
                     }
                 }
+
                 return snapshots;
             }
 
@@ -4375,6 +4601,7 @@ public final class MobAiTickFixtures {
                     var key = BuiltInRegistries.MEMORY_MODULE_TYPE.getKey(type).getPath();
                     row.add(key, BrainMobTicks.memory(brain, type));
                 }
+
                 return row;
             }
 
@@ -4382,6 +4609,7 @@ public final class MobAiTickFixtures {
                 if (!weaponTrace.isEmpty()) {
                     preReloadWeapon = observeWeapon((Piglin)lead.mob());
                 }
+
                 if (itemTrace != null) {
                     itemTrace.acted = true;
                     itemTrace.savedItems = itemTrace.savedTags(lead.mob());
@@ -4395,6 +4623,7 @@ public final class MobAiTickFixtures {
                     reloaded.add("weaponBefore", preReloadWeapon);
                     reloaded.add("weaponAfter", observeWeapon((Piglin)mob));
                 }
+
                 if (itemTrace != null) {
                     reloaded.add("savedItems", itemTrace.savedItems);
                     reloaded.add("loadedItems", itemTrace.savedTags(mob));
@@ -4445,6 +4674,7 @@ public final class MobAiTickFixtures {
                     row.addProperty("sidewaysInput", piglin.xxa);
                     row.add("stowedWeapon", observeStack(stowedWeapon));
                 }
+
                 if (weaponTrace.equals("spear")) {
                     var memories = new JsonObject();
                     var brain = piglin.getBrain();
@@ -4456,14 +4686,17 @@ public final class MobAiTickFixtures {
                     memory(memories, brain, MemoryModuleType.SPEAR_FLEEING_POSITION, BrainMobTicks::value);
                     row.add("spearMemories", memories);
                 }
+
                 if (weaponTrace.equals("conversion")) {
                     var inventory = new JsonArray();
                     var container = piglin.getInventory();
                     for (int slot = 0; slot < container.getContainerSize(); slot++) {
                         inventory.add(observeStack(container.getItem(slot)));
                     }
+
                     row.add("inventory", inventory);
                 }
+
                 return row;
             }
 
@@ -4491,6 +4724,7 @@ public final class MobAiTickFixtures {
                         }
                     }
                 }
+
                 throw new IllegalStateException("Piglin brain has no crossbow behavior");
             }
 
@@ -4507,6 +4741,7 @@ public final class MobAiTickFixtures {
                     if (!Long.valueOf(level.getGameTime()).equals(contacts.get(target))) {
                         continue;
                     }
+
                     var row = new JsonObject();
                     row.addProperty("source", piglin.getId());
                     row.addProperty("target", target.getId());
@@ -4533,6 +4768,7 @@ public final class MobAiTickFixtures {
                     row.add("block", AllayCapture.blockPosition(blockHit.getBlockPos()));
                     row.addProperty("face", blockHit.getDirection().getName());
                 }
+
                 arrowHits.add(row);
             }
 
@@ -4580,15 +4816,18 @@ public final class MobAiTickFixtures {
                     if (huntTrace != null && body instanceof Hoglin hoglin) {
                         state.add("hoglin", HuntTrace.observeHoglin(hoglin));
                     }
+
                     state.add("control", observeControl(body, players.getFirst()));
                     addRandom(state, actor.random());
                     var gates = new JsonArray();
                     for (var gate : actor.gates()) {
                         gates.add(observeGate(gate));
                     }
+
                     state.add("gates", gates);
                     observedActors.add(state);
                 }
+
                 row.add("actors", observedActors);
                 row.add("players", observePlayers(players));
                 row.add("actionResults", actionResults);
@@ -4599,6 +4838,7 @@ public final class MobAiTickFixtures {
                 if (repellent != null) {
                     row.addProperty("repellentState", level.getBlockState(repellent).toString());
                 }
+
                 if (door != null) {
                     var states = new JsonObject();
                     states.addProperty("lower", level.getBlockState(door).toString());
@@ -4606,20 +4846,25 @@ public final class MobAiTickFixtures {
                     row.add("door", states);
                     row.add("doorEvents", doorEvents);
                 }
+
                 if (reloaded != null) {
                     row.add("piglinReload", reloaded);
                 }
+
                 if (!weaponTrace.isEmpty()) {
                     row.add("weapon", observeWeapon((Piglin)mob));
                     row.add("nativeTickOrder", nativeTickOrder);
                 }
+
                 if (itemTrace != null) {
                     row.add("nativeTickOrder", nativeTickOrder);
                     itemTrace.observeTick(row);
                 }
+
                 if (huntTrace != null) {
                     huntTrace.observeTick(row);
                 }
+
                 if (weaponTrace.equals("crossbow")) {
                     var projectileStates = new JsonArray();
                     arrows.forEach((arrow, random) -> projectileStates.add(observeArrow(arrow, random)));
@@ -4627,9 +4872,11 @@ public final class MobAiTickFixtures {
                     row.add("projectileBirths", arrowBirths);
                     row.add("projectileHits", arrowHits);
                 }
+
                 if (weaponTrace.equals("spear")) {
                     row.add("spearContacts", spearContacts);
                 }
+
                 if (weaponTrace.equals("conversion")) {
                     var itemStates = new JsonArray();
                     drops.forEach((item, random) -> itemStates.add(observeDrop(item, random)));
@@ -4646,6 +4893,7 @@ public final class MobAiTickFixtures {
                     "rotation", "bodyYaw", "onGround", "controller", "passengers", "ambientTime")) {
                     control.add(key, observed.get(key));
                 }
+
                 return control;
             }
 
@@ -4663,14 +4911,17 @@ public final class MobAiTickFixtures {
                     row.addProperty("immune", piglin.getEntityData().get(PiglinBruteCapture.IMMUNE));
                     row.addProperty("exposure", (Number)get(piglin, "timeInOverworld"));
                 }
+
                 if (mob instanceof Piglin piglin) {
                     row.addProperty("cannotHunt", (Boolean)get(piglin, "cannotHunt"));
                 }
+
                 var brain = mob.getBrain();
                 if (brain.checkMemory(MemoryModuleType.ATTACK_TARGET, MemoryStatus.REGISTERED)) {
                     var target = brain.getMemory(MemoryModuleType.ATTACK_TARGET);
                     row.addProperty("attackTargetLineOfSight", target.map(mob::hasLineOfSight).orElse(null));
                 }
+
                 return row;
             }
 
@@ -4682,6 +4933,7 @@ public final class MobAiTickFixtures {
                     && brain.checkMemory(MemoryModuleType.PATH, MemoryStatus.REGISTERED)) {
                     observeTrackers(memories, brain);
                 }
+
                 memory(memories, brain, MemoryModuleType.CELEBRATE_LOCATION, AllayCapture::blockPosition);
                 memory(memories, brain, MemoryModuleType.NEAREST_REPELLENT, AllayCapture::blockPosition);
                 memory(memories, brain, MemoryModuleType.DOORS_TO_CLOSE, CopperGolemCapture::positions);
@@ -4716,6 +4968,7 @@ public final class MobAiTickFixtures {
                 if (doorEvents == null || (event != GameEvent.BLOCK_OPEN && event != GameEvent.BLOCK_CLOSE)) {
                     return false;
                 }
+
                 var key = event.unwrapKey().orElseThrow().identifier().toString();
                 var row = new JsonObject();
                 row.addProperty("event", key);
@@ -4733,6 +4986,7 @@ public final class MobAiTickFixtures {
                 if (itemTrace != null && itemTrace.packets != null) {
                     itemTrace.observePacket(packet);
                 }
+
                 if (huntTrace != null && huntTrace.packets != null) {
                     huntTrace.observePacket(packet);
                 }
@@ -4807,6 +5061,7 @@ public final class MobAiTickFixtures {
                             return false;
                         }
                     }
+
                     return true;
                 }
 
@@ -4856,6 +5111,7 @@ public final class MobAiTickFixtures {
                     if (item.isRemoved()) {
                         row.addProperty("removalReason", item.getRemovalReason().name());
                     }
+
                     return row;
                 }
 
@@ -4882,12 +5138,14 @@ public final class MobAiTickFixtures {
                             for (var slot : equipment.getSlots()) {
                                 slots.add(slot.getFirst().getName(), observeStack(slot.getSecond()));
                             }
+
                             row.add("slots", slots);
                         }
                         default -> {
                             return;
                         }
                     }
+
                     packets.add(row);
                     listener.order.add(row.get("kind").getAsString());
                 }
@@ -4900,6 +5158,7 @@ public final class MobAiTickFixtures {
                             rows.add(carried(piglin));
                         }
                     }
+
                     return rows;
                 }
 
@@ -4913,6 +5172,7 @@ public final class MobAiTickFixtures {
                     for (var stack : piglin.getInventory().getItems()) {
                         inventory.add(observeStack(stack));
                     }
+
                     row.add("inventory", inventory);
 
                     var memories = new JsonObject();
@@ -4920,6 +5180,7 @@ public final class MobAiTickFixtures {
                         var key = BuiltInRegistries.MEMORY_MODULE_TYPE.getKey(type).getPath();
                         memories.add(key, BrainMobTicks.memory(piglin.getBrain(), type));
                     }
+
                     row.add("memories", memories);
                     return row;
                 }
@@ -4935,6 +5196,7 @@ public final class MobAiTickFixtures {
                             selected.put(key, all.get(key));
                         }
                     }
+
                     return brainJson(selected).getAsJsonObject();
                 }
 
@@ -4990,6 +5252,7 @@ public final class MobAiTickFixtures {
                         loot.put(name, sequence);
                         states.add(name.toString(), sequence.state());
                     }
+
                     input.add("lootSequences", states);
                 }
 
@@ -5047,6 +5310,7 @@ public final class MobAiTickFixtures {
                         if (type.isInstance(value)) {
                             return type.cast(value);
                         }
+
                         if (!seen.add(value)) {
                             continue;
                         }
@@ -5057,6 +5321,7 @@ public final class MobAiTickFixtures {
                             addFields(value, pending);
                         }
                     }
+
                     throw new IllegalStateException("No " + type.getSimpleName() + " below " + root);
                 }
 
@@ -5067,6 +5332,7 @@ public final class MobAiTickFixtures {
                                 || field.getType().isPrimitive()) {
                                 continue;
                             }
+
                             try {
                                 field.setAccessible(true);
                                 var child = field.get(value);
@@ -5110,6 +5376,7 @@ public final class MobAiTickFixtures {
                             return false;
                         }
                     }
+
                     return true;
                 }
 
@@ -5166,6 +5433,7 @@ public final class MobAiTickFixtures {
                     if (itemTrace.acted) {
                         afterActions = observeMobs();
                     }
+
                     step.add("hunt", huntMemories());
                     lastCombatMemories = step.get("combatMemories");
                     lastHunt = step.get("hunt");
@@ -5181,6 +5449,7 @@ public final class MobAiTickFixtures {
                         if (entry == null) {
                             continue;
                         }
+
                         var syncVelocity = mob.syncVelocity;
                         ((net.minecraft.server.level.ServerEntity)get(entry, "serverEntity")).sendChanges();
                         mob.syncVelocity = syncVelocity;
@@ -5203,6 +5472,7 @@ public final class MobAiTickFixtures {
                         for (var id : riding.getPassengers()) {
                             passengers.add(id);
                         }
+
                         row.add("passengers", passengers);
                         addPacket(row);
                     } else if (packet instanceof
@@ -5215,6 +5485,7 @@ public final class MobAiTickFixtures {
                     if (!(level.getEntity(data.id()) instanceof Piglin)) {
                         return;
                     }
+
                     for (var item : data.packedItems()) {
                         if (item.id() == IS_DANCING.id()) {
                             var row = new JsonObject();
@@ -5254,6 +5525,7 @@ public final class MobAiTickFixtures {
                     for (var stream : step.getAsJsonArray("actorStreams")) {
                         stream.getAsJsonObject().remove("gates");
                     }
+
                     step.add("riders", tickedRiders);
 
                     var hunt = huntMemories();
@@ -5279,8 +5551,10 @@ public final class MobAiTickFixtures {
                             memory(memories, brain, MemoryModuleType.ATTACK_TARGET, BrainMobTicks::value);
                             memory(memories, brain, MemoryModuleType.AVOID_TARGET, BrainMobTicks::value);
                         }
+
                         rows.add(memories);
                     }
+
                     return rows;
                 }
 
@@ -5304,8 +5578,10 @@ public final class MobAiTickFixtures {
                             row.addProperty("rideTicker", (Number)get(rider.ticker(), "ticksUntilNextStart"));
                             row.add("rideGate", observeGate(rider.gate()));
                         }
+
                         rows.add(row);
                     }
+
                     return rows;
                 }
 
@@ -5328,6 +5604,7 @@ public final class MobAiTickFixtures {
                         rolled.add("draws", roll.random().draws);
                         rolls.add(rolled);
                     }
+
                     row.add("danceRolls", rolls);
                     row.add("huntPackets", packets);
                     row.add("huntAfterActions", afterActions == null ? JsonNull.INSTANCE : afterActions);
@@ -5339,6 +5616,7 @@ public final class MobAiTickFixtures {
                         draws.add(name.toString(), sequence.draws);
                         states.add(name.toString(), sequence.state());
                     });
+
                     row.add("lootDraws", draws);
                     row.add("lootStates", states);
                 }
@@ -5401,6 +5679,7 @@ public final class MobAiTickFixtures {
                 if (!input.has("doors")) {
                     return;
                 }
+
                 for (var entry : input.getAsJsonArray("doors")) {
                     var spec = entry.getAsJsonObject();
                     var pos = corner(spec.getAsJsonArray("position"));
@@ -5417,6 +5696,7 @@ public final class MobAiTickFixtures {
                     level.getPathTypeCache().invalidate(pos.above());
                     doors.add(pos);
                 }
+
                 input.add("spawnDoors", observeDoors());
             }
 
@@ -5425,6 +5705,7 @@ public final class MobAiTickFixtures {
                 if (mob instanceof AbstractPiglin piglin && spec.has("immune")) {
                     piglin.setImmuneToZombification(spec.get("immune").getAsBoolean());
                 }
+
                 spec.add("spawnState", observeState(mob, null));
                 spec.addProperty("nextSpawnRandom", random.peek());
                 spec.addProperty("nextSpawnLevel", levelRandom.peek());
@@ -5451,6 +5732,7 @@ public final class MobAiTickFixtures {
                 if (eventsRegistry != null) {
                     eventsRegistry.unregister(this);
                 }
+
                 level.getGameRules().set(GameRules.UNIVERSAL_ANGER, universalAnger, server);
                 level.getGameRules().set(GameRules.FORGIVE_DEAD_PLAYERS, forgiveDeadPlayers, server);
             }
@@ -5500,6 +5782,7 @@ public final class MobAiTickFixtures {
                         return false;
                     }
                 }
+
                 return true;
             }
 
@@ -5508,11 +5791,13 @@ public final class MobAiTickFixtures {
                 if (!(follower instanceof PiglinBrute) || !follower.isNoAi()) {
                     throw new IllegalArgumentException("The declared door path requires an inert brute actor");
                 }
+
                 var nodes = new ArrayList<net.minecraft.world.level.pathfinder.Node>();
                 for (var entry : action.getAsJsonArray("nodes")) {
                     var pos = corner(entry.getAsJsonArray());
                     nodes.add(new net.minecraft.world.level.pathfinder.Node(pos.getX(), pos.getY(), pos.getZ()));
                 }
+
                 var path = new net.minecraft.world.level.pathfinder.Path(nodes, nodes.getLast().asBlockPos(), true);
                 path.setNextNodeIndex(action.get("nextIndex").getAsInt());
                 follower.getBrain().setMemory(MemoryModuleType.PATH, path);
@@ -5531,6 +5816,7 @@ public final class MobAiTickFixtures {
                         brains.add(anger(other));
                     }
                 }
+
                 result.add("anger", brains);
                 actionResults.add(result);
             }
@@ -5554,6 +5840,7 @@ public final class MobAiTickFixtures {
                 if (!from.isRemoved() || !(to instanceof ZombifiedPiglin)) {
                     throw new IllegalStateException("Unexpected actor birth in brute capture: " + to.getType());
                 }
+
                 var identity = "conversion:" + to.getId();
                 var state = observeState(to, identity);
                 conversion = new JsonObject();
@@ -5579,10 +5866,13 @@ public final class MobAiTickFixtures {
                         for (var gate : actor.gates()) {
                             gates.add(observeGate(gate));
                         }
+
                         actorRow.add("gates", gates);
                     }
+
                     observedActors.add(actorRow);
                 }
+
                 row.add("actors", observedActors);
                 row.add("players", observePlayers(players));
                 row.add("actionResults", actionResults);
@@ -5593,9 +5883,11 @@ public final class MobAiTickFixtures {
                     row.add("doors", observeDoors());
                     row.add("doorEvents", doorEvents);
                 }
+
                 if (reloaded != null) {
                     row.add("bruteReload", reloaded);
                 }
+
                 if (conversion != null) {
                     row.add("conversion", conversion);
                 }
@@ -5609,11 +5901,13 @@ public final class MobAiTickFixtures {
                     row.addProperty("immune", piglin.getEntityData().get(IMMUNE));
                     row.addProperty("exposure", (Number)get(piglin, "timeInOverworld"));
                 }
+
                 if (mob instanceof ZombifiedPiglin zombified) {
                     row.addProperty("angerEndTime", zombified.getPersistentAngerEndTime());
                     var target = zombified.getPersistentAngerTarget();
                     row.addProperty("angerTarget", target == null ? null : target.getUUID().toString());
                 }
+
                 return row;
             }
 
@@ -5642,6 +5936,7 @@ public final class MobAiTickFixtures {
                         state.put(key, tag.get(key));
                     }
                 }
+
                 return encode(state);
             }
 
@@ -5654,6 +5949,7 @@ public final class MobAiTickFixtures {
                     row.addProperty("upper", level.getBlockState(pos.above()).toString());
                     rows.add(row);
                 }
+
                 return rows;
             }
 
@@ -5673,6 +5969,7 @@ public final class MobAiTickFixtures {
                 if (doorEvents == null || (event != GameEvent.BLOCK_OPEN && event != GameEvent.BLOCK_CLOSE)) {
                     return false;
                 }
+
                 var key = event.unwrapKey().orElseThrow().identifier().toString();
                 var row = new JsonObject();
                 row.addProperty("event", key);
@@ -5736,6 +6033,7 @@ public final class MobAiTickFixtures {
                     case "avoid" -> 1;
                     default -> throw new IllegalArgumentException("Unexpected hoglin gate " + activity);
                 };
+
                 var random = new TickRandom(seed + offset);
                 random.gateActivity = activity + ":movement";
                 random.gateChildren = children;
@@ -5748,16 +6046,20 @@ public final class MobAiTickFixtures {
                 if (spec == input) {
                     subject = mob;
                 }
+
                 if (mob instanceof Hoglin hoglin) {
                     if (spec.has("immune")) {
                         hoglin.setImmuneToZombification(spec.get("immune").getAsBoolean());
                     }
+
                     if (spec.has("cannotBeHunted")) {
                         set(hoglin, "cannotBeHunted", spec.get("cannotBeHunted").getAsBoolean());
                     }
+
                     if (spec.has("persistent")) {
                         set(hoglin, "persistenceRequired", spec.get("persistent").getAsBoolean());
                     }
+
                     spec.add("spawnBrain", observeBrain(hoglin));
                     var tag = packedBrain(hoglin);
                     spec.add("savedSpawnBrain", brainJson(tag));
@@ -5766,10 +6068,12 @@ public final class MobAiTickFixtures {
                     if (spec.has("immune")) {
                         piglin.setImmuneToZombification(spec.get("immune").getAsBoolean());
                     }
+
                     if (spec.has("baby")) {
                         piglin.setBaby(spec.get("baby").getAsBoolean());
                     }
                 }
+
                 spec.add("spawnState", observeState(mob, null));
                 spec.addProperty("nextSpawnRandom", random.peek());
                 spec.addProperty("nextSpawnLevel", levelRandom.peek());
@@ -5803,6 +6107,7 @@ public final class MobAiTickFixtures {
                         return false;
                     }
                 }
+
                 return true;
             }
 
@@ -5853,6 +6158,7 @@ public final class MobAiTickFixtures {
                 for (var actor : actors) {
                     rows.add(herdState(actor.mob()));
                 }
+
                 return rows;
             }
 
@@ -5869,6 +6175,7 @@ public final class MobAiTickFixtures {
                     row.add("pacified", BrainMobTicks.memory(brain, MemoryModuleType.PACIFIED));
                     row.add("breed", BrainMobTicks.memory(brain, MemoryModuleType.BREED_TARGET));
                 }
+
                 return row;
             }
 
@@ -5902,6 +6209,7 @@ public final class MobAiTickFixtures {
                 } else {
                     throw new IllegalStateException("Unexpected actor birth in hoglin capture: " + child.getType());
                 }
+
                 nativeNewMob.add("seededBrain", observeBrain(child));
                 nativeNewMob.add("seededDraws", random.draws.deepCopy());
                 actors.add(new CapturedActor(child, random, gates, identity));
@@ -5929,10 +6237,13 @@ public final class MobAiTickFixtures {
                         for (var gate : actor.gates()) {
                             gates.add(observeGate(gate));
                         }
+
                         actorRow.add("gates", gates);
                     }
+
                     observedActors.add(actorRow);
                 }
+
                 row.add("actors", observedActors);
                 row.add("players", observePlayers(players));
                 row.add("actionResults", actionResults);
@@ -5942,6 +6253,7 @@ public final class MobAiTickFixtures {
                 if (observeHerdSteps) {
                     row.add("herdSteps", herdSteps);
                 }
+
                 if (!repellentSites.isEmpty()) {
                     var sites = new JsonArray();
                     for (var site : repellentSites) {
@@ -5950,17 +6262,22 @@ public final class MobAiTickFixtures {
                         state.addProperty("state", level.getBlockState(site).toString());
                         sites.add(state);
                     }
+
                     row.add("repellentSites", sites);
                 }
+
                 if (reloaded != null) {
                     row.add("hoglinReload", reloaded);
                 }
+
                 if (birth != null) {
                     row.add("birth", birth);
                 }
+
                 if (!experience.isEmpty()) {
                     row.add("experience", experience);
                 }
+
                 if (conversion != null) {
                     row.add("conversion", conversion);
                 }
@@ -5982,6 +6299,7 @@ public final class MobAiTickFixtures {
                 } else if (mob instanceof Zoglin zoglin) {
                     row.addProperty("attackAnimation", zoglin.getAttackAnimationRemainingTicks());
                 }
+
                 return row;
             }
 
@@ -6006,6 +6324,7 @@ public final class MobAiTickFixtures {
                 if (mob instanceof Hoglin) {
                     AllayCapture.memory(memories, brain, MemoryModuleType.NEAREST_REPELLENT, AllayCapture::blockPosition);
                 }
+
                 observeTrackers(memories, brain);
                 observeBrainStatus(row, brain);
                 return row;
@@ -6019,6 +6338,7 @@ public final class MobAiTickFixtures {
                         state.put(key, tag.get(key));
                     }
                 }
+
                 return encode(state);
             }
         }
@@ -6070,12 +6390,14 @@ public final class MobAiTickFixtures {
                 if (input.has("secondPlayer")) {
                     forcePlayerChunk(input.getAsJsonObject("secondPlayer").getAsJsonArray("position"));
                 }
+
                 for (var entry : input.getAsJsonArray("actions")) {
                     var action = entry.getAsJsonObject();
                     if (action.get("kind").getAsString().equals("place") && action.has("position")) {
                         forcePlayerChunk(action.getAsJsonArray("position"));
                     }
                 }
+
                 level.getChunkSource().tick(() -> false, false);
                 awaitForcedChunks();
             }
@@ -6101,9 +6423,11 @@ public final class MobAiTickFixtures {
                     if (forcedChunks.stream().allMatch(level::areEntitiesActuallyLoadedAndTicking)) {
                         return true;
                     }
+
                     if (System.nanoTime() - deadline >= 0) {
                         throw new IllegalStateException("Forced allay chunks did not finish loading: " + forcedChunks);
                     }
+
                     return false;
                 });
             }
@@ -6112,6 +6436,7 @@ public final class MobAiTickFixtures {
                 for (var chunk : forcedChunks) {
                     level.setChunkForced(chunk.x(), chunk.z(), false);
                 }
+
                 if (!forcedChunks.isEmpty()) {
                     level.getChunkSource().tick(() -> false, false);
                 }
@@ -6134,6 +6459,7 @@ public final class MobAiTickFixtures {
                         gate.draws = new JsonArray();
                     }
                 }
+
                 packets = new JsonArray();
                 allayBirths = new JsonArray();
                 itemBirths = new JsonArray();
@@ -6166,6 +6492,7 @@ public final class MobAiTickFixtures {
                         if (!state.is(Blocks.NOTE_BLOCK) || !level.shouldTickBlocksAt(position)) {
                             throw new IllegalStateException("Note block cannot tick at " + position);
                         }
+
                         state.attack(level, position, player);
                     }
                     case "allay_note_cooldown" -> allay.getBrain().setMemory(
@@ -6181,6 +6508,7 @@ public final class MobAiTickFixtures {
                             || !level.shouldTickBlocksAt(position)) {
                             throw new IllegalStateException("Jukebox cannot tick at " + position);
                         }
+
                         jukebox = box;
                         jukebox.setTheItem(readStack(action));
                     }
@@ -6189,6 +6517,7 @@ public final class MobAiTickFixtures {
                         return false;
                     }
                 }
+
                 return true;
             }
 
@@ -6208,6 +6537,7 @@ public final class MobAiTickFixtures {
                 if (!level.addFreshEntity(item)) {
                     throw new IllegalStateException("Could not register item " + item.getId());
                 }
+
                 recordItemBirth(item, "drop", random);
             }
 
@@ -6216,6 +6546,7 @@ public final class MobAiTickFixtures {
                     if (ordered.contains(entity)) {
                         continue;
                     }
+
                     if (entity instanceof ItemEntity item) {
                         var random = new TickRandom(itemSeed + item.getId());
                         set(item, "random", random);
@@ -6271,6 +6602,7 @@ public final class MobAiTickFixtures {
                     } else {
                         level.tickNonPassenger(entity);
                     }
+
                     findBirths("entity");
                 }, () -> {
                     known.addAll(children.keySet());
@@ -6285,6 +6617,7 @@ public final class MobAiTickFixtures {
                         counts.put(item, item.getItem().getCount());
                     }
                 }
+
                 level.tickNonPassenger(allay);
                 // Measure the carrier's transfers before any later item ticks can merge or discard stacks.
                 for (var entry : counts.entrySet()) {
@@ -6317,6 +6650,7 @@ public final class MobAiTickFixtures {
                     row.add("allayBirths", allayBirths);
                     row.add("allayChildren", observeChildren(players.get(0)));
                 }
+
                 if (jukebox != null) {
                     var box = new JsonObject();
                     box.add("position", blockPosition(jukebox.getBlockPos()));
@@ -6325,6 +6659,7 @@ public final class MobAiTickFixtures {
                     box.addProperty("songTick", jukebox.getSongPlayer().getTicksSinceSongStarted());
                     row.add("jukebox", box);
                 }
+
                 if (reload != null) {
                     row.add("reload", reload);
                 }
@@ -6335,12 +6670,14 @@ public final class MobAiTickFixtures {
                         items.add(observeItem(item));
                     }
                 }
+
                 row.add("items", items);
 
                 var playerRows = new JsonArray();
                 for (var player : players) {
                     playerRows.add(observePlayer(player));
                 }
+
                 row.add("players", playerRows);
             }
 
@@ -6364,9 +6701,11 @@ public final class MobAiTickFixtures {
                         gateRow.addProperty("next", gate.peek());
                         gateRows.add(gateRow);
                     }
+
                     row.add("gates", gateRows);
                     rows.add(row);
                 }
+
                 return rows;
             }
 
@@ -6422,6 +6761,7 @@ public final class MobAiTickFixtures {
                         return;
                     }
                 }
+
                 packets.add(row);
             }
 
@@ -6457,6 +6797,7 @@ public final class MobAiTickFixtures {
                         state.put(key, value);
                     }
                 }
+
                 row.addProperty("state", encode(state));
                 row.addProperty("stateSnbt", state.toString());
                 return row;
@@ -6503,8 +6844,10 @@ public final class MobAiTickFixtures {
                     for (var activity : priority.getValue().keySet()) {
                         activities.add(activity.getName());
                     }
+
                     row.add(priority.getKey().toString(), activities);
                 }
+
                 return row;
             }
 
@@ -6520,13 +6863,16 @@ public final class MobAiTickFixtures {
                     value.add("position", blockPosition(position.pos()));
                     return value;
                 });
+
                 memory(memories, brain, MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES, visible -> {
                     var ids = new JsonArray();
                     for (var entity : visible.nearbyEntities()) {
                         ids.add(entity.getId());
                     }
+
                     return ids;
                 });
+
                 memory(memories, brain, MemoryModuleType.LOOK_TARGET, AllayCapture::tracker);
                 memory(memories, brain, MemoryModuleType.WALK_TARGET, walk -> {
                     var value = tracker(walk.getTarget());
@@ -6547,6 +6893,7 @@ public final class MobAiTickFixtures {
                         (net.minecraft.world.entity.ai.sensing.SensorType<?>)entry.getKey());
                     sensors.addProperty(key.toString(), (Number)get(entry.getValue(), "timeToTick"));
                 }
+
                 row.add("sensors", sensors);
                 return row;
             }
@@ -6576,6 +6923,7 @@ public final class MobAiTickFixtures {
                 } else {
                     row.addProperty("kind", "block");
                 }
+
                 row.add("block", blockPosition(tracker.currentBlockPosition()));
                 row.add("position", coordinates(tracker.currentPosition()));
                 return row;
@@ -6617,6 +6965,7 @@ public final class MobAiTickFixtures {
                         inventory.add(entry);
                     }
                 }
+
                 row.add("inventory", inventory);
                 return row;
             }
@@ -6625,6 +6974,7 @@ public final class MobAiTickFixtures {
                 if (!action.has("stack") || action.get("stack").isJsonNull()) {
                     return ItemStack.EMPTY;
                 }
+
                 return ItemStack.CODEC.parse(itemOps, action.get("stack")).getOrThrow();
             }
 
@@ -6632,6 +6982,7 @@ public final class MobAiTickFixtures {
                 if (stack.isEmpty()) {
                     return JsonNull.INSTANCE;
                 }
+
                 return ItemStack.CODEC.encodeStart(itemOps, stack).getOrThrow();
             }
 
@@ -6689,6 +7040,7 @@ public final class MobAiTickFixtures {
                 } catch (ReflectiveOperationException error) {
                     throw new IllegalStateException("Cannot access the vanilla scheduled block tick", error);
                 }
+
                 var requiredChunks = new ArrayList<ChunkPos>();
                 for (var entry : input.getAsJsonArray("blockTickChunks")) {
                     var chunk = entry.getAsJsonArray();
@@ -6698,6 +7050,7 @@ public final class MobAiTickFixtures {
                         forcedChunks.add(pos);
                     }
                 }
+
                 level.getChunkSource().tick(() -> false, false);
                 var deadline = System.nanoTime() + 60_000_000_000L;
                 server.managedBlock(() -> {
@@ -6706,11 +7059,14 @@ public final class MobAiTickFixtures {
                     if (ready) {
                         return true;
                     }
+
                     if (System.nanoTime() >= deadline) {
                         throw new IllegalStateException("Copper golem chunks did not become eligible for scheduled ticks");
                     }
+
                     return false;
                 });
+
                 level.getChunkAt(EVENT_RECEIVER).getListenerRegistry(
                     SectionPos.blockToSectionCoord(EVENT_RECEIVER.getY())).register(this);
             }
@@ -6723,6 +7079,7 @@ public final class MobAiTickFixtures {
                 for (var chunk : forcedChunks) {
                     level.setChunkForced(chunk.x(), chunk.z(), false);
                 }
+
                 if (!forcedChunks.isEmpty()) {
                     level.getChunkSource().tick(() -> false, false);
                 }
@@ -6749,9 +7106,11 @@ public final class MobAiTickFixtures {
                 if (spec.has("facing")) {
                     state = state.setValue(ChestBlock.FACING, Direction.byName(spec.get("facing").getAsString()));
                 }
+
                 if (spec.has("type")) {
                     state = state.setValue(ChestBlock.TYPE, ChestType.valueOf(spec.get("type").getAsString()));
                 }
+
                 level.setBlock(pos, state, flags);
                 level.getPathTypeCache().invalidate(pos);
             }
@@ -6766,19 +7125,23 @@ public final class MobAiTickFixtures {
                 if (input.has("noAi")) {
                     golem.setNoAi(input.get("noAi").getAsBoolean());
                 }
+
                 if (input.has("customName")) {
                     golem.setCustomName(Component.literal(input.get("customName").getAsString()));
                 }
+
                 if (input.has("yaw")) {
                     var yaw = input.get("yaw").getAsFloat();
                     golem.setYRot(yaw);
                     golem.setYHeadRot(yaw);
                     golem.yBodyRot = yaw;
                 }
+
                 if (input.has("mainHand")) {
                     golem.setItemSlot(EquipmentSlot.MAINHAND, readStack(input.get("mainHand")));
                     golem.setGuaranteedDrop(EquipmentSlot.MAINHAND);
                 }
+
                 input.add("spawnGolem", observeGolem(golem));
                 input.add("spawnBrain", observeBrain(golem));
                 input.add("activityOrder", observeActivityOrder(golem.getBrain()));
@@ -6793,6 +7156,7 @@ public final class MobAiTickFixtures {
                 for (var random : itemRandoms.values()) {
                     random.draws = new JsonArray();
                 }
+
                 packets = new JsonArray();
                 gameEvents = new JsonArray();
                 itemBirths = new JsonArray();
@@ -6809,6 +7173,7 @@ public final class MobAiTickFixtures {
                 if (!kind.startsWith("golem_")) {
                     return false;
                 }
+
                 var player = players.get(action.has("player") ? action.get("player").getAsInt() : 0);
                 switch (kind) {
                     case "golem_cooldown" -> golem.getBrain().setMemory(
@@ -6870,6 +7235,7 @@ public final class MobAiTickFixtures {
                     }
                     default -> throw new IllegalArgumentException("Unknown copper golem action " + kind);
                 }
+
                 findItems("action");
                 return true;
             }
@@ -6921,6 +7287,7 @@ public final class MobAiTickFixtures {
                         persisted.put(key, tag);
                     }
                 }
+
                 row.addProperty("stateSnbt", persisted.toString());
                 return row;
             }
@@ -6975,6 +7342,7 @@ public final class MobAiTickFixtures {
                         births.add(item);
                     }
                 }
+
                 births.sort(java.util.Comparator.comparingInt(Entity::getId));
                 for (var item : births) {
                     var random = new TickRandom(input.get("itemSeed").getAsLong() + item.getId());
@@ -7000,8 +7368,10 @@ public final class MobAiTickFixtures {
                     } catch (ReflectiveOperationException error) {
                         throw new IllegalStateException("Cannot run scheduled block tick at " + pos, error);
                     }
+
                     findItems("scheduledBlock");
                 });
+
                 levelDrawOffsets.addProperty("scheduledBlocks", random.draws.size());
                 pendingBlockEvents.add("beforeBlockEvents", observePendingBlockEvents());
                 tickBlockWorld(level, ordered, () -> {
@@ -7026,8 +7396,10 @@ public final class MobAiTickFixtures {
                         var name = entity.components().get(DataComponents.CUSTOM_NAME);
                         statue.addProperty("customName", name == null ? null : name.getString());
                     }
+
                     row.add("statue", statue);
                 }
+
                 row.addProperty("gameTime", level.getGameTime());
                 row.add("containers", observeContainers(false));
                 row.add("scheduledBlocks", scheduledBlocks);
@@ -7039,20 +7411,24 @@ public final class MobAiTickFixtures {
                 if (golemReload != null) {
                     row.add("golemReload", golemReload);
                 }
+
                 if (storageReload != null) {
                     row.add("storageReload", storageReload);
                 }
+
                 row.add("levelDrawOffsets", levelDrawOffsets);
                 row.add("itemBirths", itemBirths);
                 var items = new JsonArray();
                 for (var item : itemRandoms.keySet()) {
                     items.add(observeItem(item));
                 }
+
                 row.add("items", items);
                 var playerRows = new JsonArray();
                 for (var player : players) {
                     playerRows.add(observePlayer(player));
                 }
+
                 row.add("players", playerRows);
             }
 
@@ -7064,6 +7440,7 @@ public final class MobAiTickFixtures {
                 if (golem.hasCustomName()) {
                     row.addProperty("customName", golem.getCustomName().getString());
                 }
+
                 row.addProperty("pose", golem.getPose().name());
                 row.addProperty("state", golem.getState().getSerializedName());
                 row.addProperty("weatherState", golem.getWeatherState().getSerializedName());
@@ -7076,6 +7453,7 @@ public final class MobAiTickFixtures {
                 if (panic.getStatus() == Behavior.Status.RUNNING) {
                     row.addProperty("panicEndTime", (Number)get(panic, "endTimestamp"));
                 }
+
                 row.add("idleGate", observeIdleGate(golem.getBrain()));
 
                 var transport = behavior(golem.getBrain(), TransportItemsBetweenContainers.class);
@@ -7090,6 +7468,7 @@ public final class MobAiTickFixtures {
                     state.addProperty("targetState", target.state().toString());
                     state.addProperty("targetContainer", containerId(target.blockEntity()));
                 }
+
                 row.add("transport", state);
                 return row;
             }
@@ -7108,9 +7487,11 @@ public final class MobAiTickFixtures {
                     } else {
                         row.addProperty("behavior", "RandomStroll");
                     }
+
                     row.addProperty("status", control.getStatus().name());
                     children.add(row);
                 }
+
                 return children;
             }
 
@@ -7135,6 +7516,7 @@ public final class MobAiTickFixtures {
                         }
                     }
                 }
+
                 throw new IllegalArgumentException("Missing copper golem behavior " + type.getSimpleName());
             }
 
@@ -7145,8 +7527,10 @@ public final class MobAiTickFixtures {
                     for (var activity : priority.getValue().keySet()) {
                         activities.add(activity.getName());
                     }
+
                     row.add(priority.getKey().toString(), activities);
                 }
+
                 return row;
             }
 
@@ -7161,23 +7545,27 @@ public final class MobAiTickFixtures {
                     value.addProperty("closeEnough", walk.getCloseEnoughDist());
                     return value;
                 });
+
                 AllayCapture.memory(memories, brain, MemoryModuleType.PATH, path -> {
                     var value = new JsonObject();
                     var nodes = new JsonArray();
                     for (int index = 0; index < path.getNodeCount(); index++) {
                         nodes.add(point(path.getNodePos(index)));
                     }
+
                     value.add("nodes", nodes);
                     value.addProperty("next", path.getNextNodeIndex());
                     value.addProperty("reached", path.canReach());
                     value.add("target", point(path.getTarget()));
                     return value;
                 });
+
                 AllayCapture.memory(memories, brain, MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES, visible -> {
                     var ids = new JsonArray();
                     visible.nearbyEntities().forEach(entity -> ids.add(entity.getId()));
                     return ids;
                 });
+
                 AllayCapture.memory(memories, brain, MemoryModuleType.DOORS_TO_CLOSE, CopperGolemCapture::positions);
                 AllayCapture.memory(memories, brain, MemoryModuleType.VISITED_BLOCK_POSITIONS,
                     CopperGolemCapture::positions);
@@ -7195,6 +7583,7 @@ public final class MobAiTickFixtures {
                     sensors.addProperty(BuiltInRegistries.SENSOR_TYPE.getKey(type).toString(),
                         (Number)get(entry.getValue(), "timeToTick"));
                 }
+
                 row.add("sensors", sensors);
                 return row;
             }
@@ -7210,6 +7599,7 @@ public final class MobAiTickFixtures {
                     row.add("position", point(position.pos()));
                     rows.add(row);
                 }
+
                 return rows;
             }
 
@@ -7236,10 +7626,12 @@ public final class MobAiTickFixtures {
                             slots.add(observeStack((ItemStack)stack));
                         }
                     }
+
                     if (state.is(Blocks.TRAPPED_CHEST)) {
                         row.addProperty("signal", state.getSignal(level, pos, Direction.NORTH));
                         row.addProperty("directSignalUp", state.getDirectSignal(level, pos, Direction.UP));
                     }
+
                     if (initial) {
                         row.add("slots", slots);
                     } else if (!slots.equals(entry.getValue())) {
@@ -7251,11 +7643,14 @@ public final class MobAiTickFixtures {
                                 changed.add(Integer.toString(slot), after);
                             }
                         }
+
                         row.add("changedSlots", changed);
                     }
+
                     entry.setValue(slots);
                     rows.add(row);
                 }
+
                 return rows;
             }
 
@@ -7290,6 +7685,7 @@ public final class MobAiTickFixtures {
                         inventory.add(Integer.toString(slot), observeStack(stack));
                     }
                 }
+
                 row.add("inventory", inventory);
                 return row;
             }
@@ -7316,6 +7712,7 @@ public final class MobAiTickFixtures {
                     var event = (BlockEventData)value;
                     rows.add(blockEvent(event.pos(), event.block(), event.paramA(), event.paramB()));
                 }
+
                 return rows;
             }
 
@@ -7340,6 +7737,7 @@ public final class MobAiTickFixtures {
                         if (packets == null) {
                             return;
                         }
+
                         delegate.send(packet);
                         observePacket(packet);
                     }
@@ -7401,6 +7799,7 @@ public final class MobAiTickFixtures {
                     listener.order.add("gameEvent:" + gameEvents.size());
                     gameEvents.add(row);
                 }
+
                 return false;
             }
         }
@@ -7432,6 +7831,7 @@ public final class MobAiTickFixtures {
             for (var activity : (java.util.Set<?>)get(axolotl.getBrain(), "activeActivities")) {
                 activities.add(((net.minecraft.world.entity.schedule.Activity)activity).getName());
             }
+
             // The set has no order of its own.
             java.util.Collections.sort(activities);
             var activityRows = new JsonArray();
@@ -7454,6 +7854,7 @@ public final class MobAiTickFixtures {
                     ? JsonNull.INSTANCE : new com.google.gson.JsonPrimitive(target.getId()));
                 actorRows.add(actorRow);
             }
+
             row.add("actors", actorRows);
 
             var playerRows = new JsonArray();
@@ -7465,6 +7866,7 @@ public final class MobAiTickFixtures {
                 playerRow.add("effects", observeEffects(player));
                 playerRows.add(playerRow);
             }
+
             row.add("players", playerRows);
             row.add("broadcastOrder", listener.order);
             return row;
@@ -7491,6 +7893,7 @@ public final class MobAiTickFixtures {
                 held.addProperty("ttl", brain.getTimeUntilExpiry(MemoryModuleType.ANGRY_AT));
                 memory = held;
             }
+
             row.getAsJsonObject("memories").add("minecraft:angry_at", memory);
             return row;
         }
@@ -7525,6 +7928,7 @@ public final class MobAiTickFixtures {
                     } else if (action.has("player")) {
                         source = mob.damageSources().playerAttack(player);
                     }
+
                     mob.hurtServer(level, source, action.get("amount").getAsFloat());
                 }
                 case "mob_place", "actor_place" -> {
@@ -7552,6 +7956,7 @@ public final class MobAiTickFixtures {
                     return false;
                 }
             }
+
             return true;
         }
 
@@ -7585,6 +7990,7 @@ public final class MobAiTickFixtures {
             for (var activity : (java.util.Set<?>)get(nautilus.getBrain(), "activeActivities")) {
                 activities.add(((net.minecraft.world.entity.schedule.Activity)activity).getName());
             }
+
             // The set has no order of its own.
             java.util.Collections.sort(activities);
             var activityRows = new JsonArray();
@@ -7606,8 +8012,10 @@ public final class MobAiTickFixtures {
                     actorRow.add("owner", actorOwner == null
                         ? JsonNull.INSTANCE : new com.google.gson.JsonPrimitive(actorOwner.getUUID().toString()));
                 }
+
                 actorRows.add(actorRow);
             }
+
             row.add("actors", actorRows);
 
             var playerRows = new JsonArray();
@@ -7626,6 +8034,7 @@ public final class MobAiTickFixtures {
                 playerRow.add("effects", observeEffects(player));
                 playerRows.add(playerRow);
             }
+
             row.add("players", playerRows);
             row.add("broadcastOrder", listener.order);
             return row;
@@ -7698,11 +8107,13 @@ public final class MobAiTickFixtures {
                 if (actor instanceof net.minecraft.world.entity.AgeableMob ageable) {
                     row.addProperty("age", ageable.getAge());
                 }
+
                 row.addProperty("pose", actor.getPose().name());
                 if (actor instanceof net.minecraft.world.entity.animal.camel.Camel) {
                     row.addProperty("lastPoseTick", actor.getEntityData().get(
                         net.minecraft.world.entity.animal.camel.Camel.LAST_POSE_CHANGE_TICK));
                 }
+
                 row.addProperty("nextRandom", randoms.get(index).peek());
                 if (goatDetails) {
                     row.addProperty("health", actor.getHealth());
@@ -7713,8 +8124,10 @@ public final class MobAiTickFixtures {
                         row.add("brain", BrainMobTicks.observeBrain(goat.getBrain(), GOAT_OBSERVED));
                     }
                 }
+
                 rows.add(row);
             }
+
             return rows;
         }
 
@@ -7736,6 +8149,7 @@ public final class MobAiTickFixtures {
                 if (inStepSound()) {
                     stepDraws.add(draws.size());
                 }
+
                 var draw = new JsonArray();
                 draw.add(bits);
                 draw.add(value);
@@ -7857,6 +8271,7 @@ public final class MobAiTickFixtures {
                 if (level.getDifficulty() != difficulty) {
                     server.setDifficulty(difficulty, true);
                 }
+
                 if (level.getGameRules().get(GameRules.MOB_GRIEFING) != mobGriefing) {
                     level.getGameRules().set(GameRules.MOB_GRIEFING, mobGriefing, server);
                 }
@@ -7872,6 +8287,7 @@ public final class MobAiTickFixtures {
             if (seed == null) {
                 throw new IllegalStateException("Unseeded Breeze scenario entity " + type);
             }
+
             nextEntitySeeds.put(type, seed + 1);
             return new TickRandom(seed);
         }
@@ -7897,6 +8313,7 @@ public final class MobAiTickFixtures {
             if (input.has("airborne")) {
                 breeze.setOnGround(!input.get("airborne").getAsBoolean());
             }
+
             WorldMobTicks.finalizeSpawn(level, breeze, input);
             gates = WorldMobTicks.seedGates(breeze, gateSeed);
             input.add("spawn", snapshot());
@@ -7906,6 +8323,7 @@ public final class MobAiTickFixtures {
             for (int index = 0; index < playerSpecs.size(); index++) {
                 addPlayer(playerSpecs.get(index).getAsJsonObject(), index);
             }
+
             level.addFreshEntity(breeze);
             if (input.has("golem")) {
                 var spec = input.getAsJsonObject("golem");
@@ -7920,6 +8338,7 @@ public final class MobAiTickFixtures {
                 input.add("golemConstructionDraws", ((TickRandom)get(golem, "random")).draws);
                 input.add("spawnDraws", levelRandom.draws.deepCopy());
             }
+
             if (input.has("secondBreeze")) {
                 addSecondBreeze(input.getAsJsonObject("secondBreeze"));
                 input.add("spawnDraws", levelRandom.draws.deepCopy());
@@ -7932,6 +8351,7 @@ public final class MobAiTickFixtures {
             if (!tickList.contains(breeze)) {
                 throw new IllegalStateException("The Breeze did not join the level's entity tick list");
             }
+
             var anchor = BlockPos.containing(eventPosition.getPosition(level).orElseThrow());
             var registry = level.getChunkAt(anchor).getListenerRegistry(SectionPos.blockToSectionCoord(anchor.getY()));
             registry.register(this);
@@ -7941,6 +8361,7 @@ public final class MobAiTickFixtures {
                 for (int tick = 1; tick <= input.get("ticks").getAsInt(); tick++) {
                     observations.add(tick(start, tick, actionList));
                 }
+
                 input.add("observations", observations);
             } finally {
                 registry.unregister(this);
@@ -7956,6 +8377,7 @@ public final class MobAiTickFixtures {
             if (index == 0) {
                 listener = playerListener;
             }
+
             player.connection = playerListener;
             set(player.connection, "clientLoadedTimeoutTimer", 0);
             player.setId(spec.get("id").getAsInt());
@@ -8014,6 +8436,7 @@ public final class MobAiTickFixtures {
             if (breeze != null) {
                 breeze.discard();
             }
+
             actors.forEach(Entity::discard);
             projectiles.forEach(Entity::discard);
         }
@@ -8029,6 +8452,7 @@ public final class MobAiTickFixtures {
                     act(action, effects);
                 }
             }
+
             int actionDraws = mobRandom.draws.size();
 
             var tickOrder = new JsonArray();
@@ -8038,6 +8462,7 @@ public final class MobAiTickFixtures {
                 if (entity.isRemoved() || entity instanceof Player || previousEntities.contains(entity)) {
                     return;
                 }
+
                 entity.checkDespawn();
                 tickOrder.add(entity.getId());
                 level.tickNonPassenger(entity);
@@ -8065,6 +8490,7 @@ public final class MobAiTickFixtures {
             for (var gate : gates) {
                 gateRows.add(WorldMobTicks.observeGate(gate));
             }
+
             row.add("gates", gateRows);
             row.add("soundRandomDraws", soundRandom.draws);
             row.add("sounds", observeSounds());
@@ -8091,12 +8517,15 @@ public final class MobAiTickFixtures {
             for (var gate : gates) {
                 gate.draws = new JsonArray();
             }
+
             for (var projectile : projectiles) {
                 ((TickRandom)get(projectile, "random")).draws = new JsonArray();
             }
+
             for (var actor : actors) {
                 ((TickRandom)get(actor, "random")).draws = new JsonArray();
             }
+
             for (var player : players) {
                 ((TickRandom)get(player, "random")).draws = new JsonArray();
                 player.damageCooldownTime = Math.max(0, player.damageCooldownTime - 1);
@@ -8169,6 +8598,7 @@ public final class MobAiTickFixtures {
                         shooter, level, from.x, from.y, from.z);
                 case null, default -> throw new IllegalArgumentException("Wind charge needs a Breeze or player owner");
             };
+
             charge.setPos(from);
             Projectile.spawnProjectileUsingShoot(charge, level, ItemStack.EMPTY,
                 velocity.x, velocity.y, velocity.z, (float)velocity.length(), 0);
@@ -8181,6 +8611,7 @@ public final class MobAiTickFixtures {
             if (unknown != null) {
                 from.getCompoundOrEmpty("memories").putInt(unknown.getAsString(), 1);
             }
+
             var before = snapshot();
             var firstDraw = mobRandom.draws.size();
             var replacement = EntityTypes.BREEZE.create(level, EntitySpawnReason.LOAD);
@@ -8242,6 +8673,7 @@ public final class MobAiTickFixtures {
             } else {
                 memories.addProperty("minecraft:breeze_jump_target", "absent");
             }
+
             brain.getMemory(MemoryModuleType.HURT_BY).ifPresent(source -> {
                 var damage = memories.getAsJsonObject("minecraft:hurt_by");
                 var causing = source.getEntity();
@@ -8257,6 +8689,7 @@ public final class MobAiTickFixtures {
                 var key = BuiltInRegistries.SENSOR_TYPE.getKey(type);
                 sensors.addProperty(key.toString(), (Number)get(sensor.getValue(), "timeToTick"));
             }
+
             row.add("sensors", sensors);
 
             var active = new JsonArray();
@@ -8294,11 +8727,13 @@ public final class MobAiTickFixtures {
             for (var actor : actors) {
                 rows.add(describeEntity(actor));
             }
+
             for (var player : players) {
                 var row = describeEntity(player);
                 row.addProperty("mode", player.gameMode().getName());
                 rows.add(row);
             }
+
             return rows;
         }
 
@@ -8337,6 +8772,7 @@ public final class MobAiTickFixtures {
             for (var projectile : projectiles) {
                 rows.add(describeProjectile(projectile));
             }
+
             projectiles.removeIf(Entity::isRemoved);
             return rows;
         }
@@ -8374,6 +8810,7 @@ public final class MobAiTickFixtures {
             if (cached != null && !cached.isRemoved()) {
                 return cached;
             }
+
             var live = projectile.level().getEntityInAnyDimension(reference.getUUID());
             return live != null && !live.isRemoved() ? live : null;
         }
@@ -8387,6 +8824,7 @@ public final class MobAiTickFixtures {
                 var sound = listener.sounds.get(index).getAsJsonObject();
                 soundOrigins.get(index).entrySet().forEach(field -> sound.add(field.getKey(), field.getValue()));
             }
+
             return listener.sounds;
         }
 
@@ -8402,6 +8840,7 @@ public final class MobAiTickFixtures {
                 row.add("block", vector(pos.getX(), pos.getY(), pos.getZ()));
                 row.addProperty("face", block.getDirection().getName());
             }
+
             impacts.add(row);
             listener.order.add("impact:" + projectile.getId());
         }
@@ -8414,6 +8853,7 @@ public final class MobAiTickFixtures {
                     rows.add(level.getBlockState(at).toString());
                 }
             }
+
             return rows;
         }
 
@@ -8501,6 +8941,7 @@ public final class MobAiTickFixtures {
                     return;
                 }
             }
+
             packets.add(row);
             listener.order.add("packet:" + row.get("kind").getAsString());
         }
@@ -8605,6 +9046,7 @@ public final class MobAiTickFixtures {
                 } catch (java.io.IOException error) {
                     throw new java.io.UncheckedIOException("Could not close the villager POI store", error);
                 }
+
                 counter.set(originalId);
                 capture.setTime(clock, originalDayTime, originalGameTime);
                 set(level, "random", originalRandom);
@@ -8669,9 +9111,11 @@ public final class MobAiTickFixtures {
             if (constructingRandom != null) {
                 return constructingRandom;
             }
+
             if (type == EntityTypes.ITEM || type == EntityTypes.EXPERIENCE_ORB) {
                 return new TickRandom(nextDropSeed++);
             }
+
             throw new IllegalStateException("Unseeded villager scenario entity " + type);
         }
 
@@ -8687,6 +9131,7 @@ public final class MobAiTickFixtures {
                     watched.add(pos);
                 }
             }
+
             finishPoiUpdates();
             for (var entry : input.getAsJsonArray("states")) {
                 var spec = entry.getAsJsonObject();
@@ -8697,6 +9142,7 @@ public final class MobAiTickFixtures {
                     }
                 }
             }
+
             WorldMobTicks.settleLight(level);
 
             var manager = (PersistentEntitySectionManager<?>)get(level, "entityManager");
@@ -8712,12 +9158,14 @@ public final class MobAiTickFixtures {
                 level.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
                 server.getPlayerList().getPlayers().remove(player);
             }
+
             var added = new ArrayList<Entity>();
             for (var entity : level.getAllEntities()) {
                 if (!previousEntities.contains(entity)) {
                     added.add(entity);
                 }
             }
+
             added.forEach(Entity::discard);
             var manager = (PersistentEntitySectionManager<?>)get(level, "entityManager");
             previousVisibility.forEach(manager::updateChunkStatus);
@@ -8766,19 +9214,24 @@ public final class MobAiTickFixtures {
                         if (spec.has("profession")) {
                             data = withProfession(actor.mob, spec.get("profession").getAsString());
                         }
+
                         if (spec.has("villagerLevel")) {
                             data = data.withLevel(spec.get("villagerLevel").getAsInt());
                         }
+
                         actor.mob.setVillagerData(data);
                         actor.mob.refreshBrain(level);
                     }
+
                     if (spec.has("xp")) {
                         actor.mob.setVillagerXp(spec.get("xp").getAsInt());
                     }
+
                     actor.seedGates();
                     join(actor.mob);
                     actors.add(actor);
                 }
+
                 input.add("spawn", snapshot());
                 var observations = new JsonArray();
                 long timeOffset = 0;
@@ -8788,13 +9241,16 @@ public final class MobAiTickFixtures {
                         if (action.has("skipGameTicks")) {
                             timeOffset += action.get("skipGameTicks").getAsLong();
                         }
+
                         if (action.has("dayTime")) {
                             dayTime = action.get("dayTime").getAsLong() - tick;
                         }
                     }
+
                     setTime(clock, dayTime + tick, gameTime + tick + timeOffset);
                     observations.add(tick(tick, dayTime + tick, actions));
                 }
+
                 input.add("observations", observations);
             } finally {
                 registry.unregister(this);
@@ -8826,6 +9282,7 @@ public final class MobAiTickFixtures {
                     actions.add(action);
                 }
             }
+
             return actions;
         }
 
@@ -8834,6 +9291,7 @@ public final class MobAiTickFixtures {
             if (casePoi instanceof JobBatchTrace trace) {
                 trace.clear();
             }
+
             for (var actor : actors) {
                 actor.random.draws = new JsonArray();
                 for (var gate : actor.gates) {
@@ -8845,6 +9303,7 @@ public final class MobAiTickFixtures {
             for (var action : actions) {
                 apply(action, results);
             }
+
             var afterActions = actions.isEmpty() ? null : poiSnapshot();
             var remoteAfterActions = afterActions != null && remoteLevel != null ? remoteHomeSnapshot() : null;
             var dispatch = new JsonArray();
@@ -8853,6 +9312,7 @@ public final class MobAiTickFixtures {
             for (var actor : actors) {
                 actor.actionMobDraws = actor.random.draws.size();
             }
+
             var tickList = (EntityTickList)get(level, "entityTickList");
             tickList.forEach(entity -> {
                 for (var actor : actors) {
@@ -8863,11 +9323,13 @@ public final class MobAiTickFixtures {
                             level.tickNonPassenger(entity);
                             levelDrawOffsets.add(levelRandom.draws.size());
                         }
+
                         actor.finishTick();
                         break;
                     }
                 }
             });
+
             var row = snapshot();
             row.addProperty("tick", tick);
             row.addProperty("gameTime", level.getGameTime());
@@ -8878,12 +9340,15 @@ public final class MobAiTickFixtures {
             if (casePoi instanceof JobBatchTrace trace && !trace.checked.isEmpty()) {
                 row.add("jobBatch", trace.observe());
             }
+
             if (afterActions != null) {
                 row.add("poisAfterActions", afterActions);
             }
+
             if (remoteAfterActions != null) {
                 row.add("remoteHomeAfterActions", remoteAfterActions);
             }
+
             return row;
         }
 
@@ -8894,6 +9359,7 @@ public final class MobAiTickFixtures {
                 finishPoiUpdates();
                 return;
             }
+
             if (kind.equals("fill")) {
                 var from = blockPosition(action.getAsJsonArray("from"));
                 var to = blockPosition(action.getAsJsonArray("to"));
@@ -8901,16 +9367,20 @@ public final class MobAiTickFixtures {
                 for (var pos : BlockPos.betweenClosed(from, to)) {
                     putBlock(pos, state);
                 }
+
                 finishPoiUpdates();
                 return;
             }
+
             if (kind.equals("clock")) {
                 return;
             }
+
             if (kind.equals("flush_poi")) {
                 flushPoi();
                 return;
             }
+
             if (kind.equals("poi_ticket")) {
                 var pos = blockPosition(action.getAsJsonArray("pos"));
                 if (action.get("take").getAsBoolean()) {
@@ -8918,13 +9388,16 @@ public final class MobAiTickFixtures {
                 } else {
                     casePoi.release(pos);
                 }
+
                 return;
             }
+
             if (kind.equals("sleep_player")) {
                 player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
                 if (!player.startSleeping(blockPosition(action.getAsJsonArray("pos")))) {
                     throw new IllegalStateException("Could not start sleeping the arena player");
                 }
+
                 var result = new JsonObject();
                 result.addProperty("kind", kind);
                 result.addProperty("actor", player.getId());
@@ -8932,6 +9405,7 @@ public final class MobAiTickFixtures {
                 results.add(result);
                 return;
             }
+
             if (kind.equals("unload_poi_chunk") || kind.equals("load_poi_chunk")) {
                 var pos = blockPosition(action.getAsJsonArray("pos"));
                 var chunk = ChunkPos.containing(pos);
@@ -8940,6 +9414,7 @@ public final class MobAiTickFixtures {
                 } else {
                     casePoi.getType(pos);
                 }
+
                 return;
             }
 
@@ -8990,11 +9465,13 @@ public final class MobAiTickFixtures {
                         dimension = ResourceKey.create(Registries.DIMENSION,
                             Identifier.parse(action.get("dimension").getAsString()));
                     }
+
                     var memory = switch (kind) {
                         case "job_memory" -> MemoryModuleType.JOB_SITE;
                         case "potential_memory" -> MemoryModuleType.POTENTIAL_JOB_SITE;
                         default -> MemoryModuleType.HOME;
                     };
+
                     actor.mob.getBrain().setMemory(memory, GlobalPos.of(dimension, pos));
                 }
                 case "reload" -> results.add(reload(actor));
@@ -9083,9 +9560,11 @@ public final class MobAiTickFixtures {
             if (!java.util.Objects.equals(saved.get("Brain"), reloaded.get("Brain"))) {
                 throw new IllegalStateException("Villager reload changed its saved Brain");
             }
+
             if (!savedPois.equals(packedPoiSections())) {
                 throw new IllegalStateException("Villager reload changed its POI records");
             }
+
             var result = new JsonObject();
             result.addProperty("kind", "reload");
             result.addProperty("actor", actor.id);
@@ -9121,6 +9600,7 @@ public final class MobAiTickFixtures {
                 var section = (PoiSection)poiCache().get(invalidSection.asLong()).orElseThrow();
                 set(section, "isValid", false);
             }
+
             var result = new JsonObject();
             result.addProperty("kind", "reopen_poi");
             result.addProperty("actor", actor.id);
@@ -9133,6 +9613,7 @@ public final class MobAiTickFixtures {
             } catch (java.io.IOException error) {
                 throw new java.io.UncheckedIOException("Could not flush and reopen the villager POI store", error);
             }
+
             installPoiManager();
             result.addProperty("coldSections", poiCache().size());
             result.addProperty("coldDistance", casePoi.sectionsToVillage(SectionPos.of(watched.getFirst())));
@@ -9142,6 +9623,7 @@ public final class MobAiTickFixtures {
                 load(actor, saved);
                 result.addProperty("sectionsAfterEntity", poiCache().size());
             }
+
             var rawChunks = new JsonArray();
             var region = poiRegion();
             for (var chunk : watched.stream().map(ChunkPos::containing).distinct().toList()) {
@@ -9156,23 +9638,27 @@ public final class MobAiTickFixtures {
                     rawChunks.add(raw);
                 }
             }
+
             result.add("diskChunks", rawChunks);
             result.add("regionPois", poiSnapshot());
             var readSections = packedPoiSections();
             if (!writtenSections.equals(readSections)) {
                 throw new IllegalStateException("Reopened POI region differs from the flushed sections");
             }
+
             result.add("readSections", readSections);
             if (!entityFirst) {
                 load(actor, saved);
                 result.addProperty("sectionsAfterEntity", poiCache().size());
             }
+
             if (invalidSection != null) {
                 var chunk = level.getChunk(invalidSection.x(), invalidSection.z());
                 var blocks = chunk.getSection(level.getSectionIndexFromSectionY(invalidSection.y()));
                 casePoi.checkConsistencyWithBlocks(invalidSection, blocks);
                 result.add("reconciledSections", packedPoiSections());
             }
+
             result.add("loaded", savedState(save(actor.mob)));
             return result;
         }
@@ -9189,6 +9675,7 @@ public final class MobAiTickFixtures {
                 if (saved == null || saved.isEmpty()) {
                     continue;
                 }
+
                 var output = TagValueOutput.createWithContext(
                     net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess());
                 output.store("section", PoiSection.Packed.CODEC, ((PoiSection)saved.get()).pack());
@@ -9197,6 +9684,7 @@ public final class MobAiTickFixtures {
                 row.add("nbt", WardenCapture.typedNbt(output.buildResult().get("section")));
                 sections.add(row);
             }
+
             return sections;
         }
 
@@ -9212,6 +9700,7 @@ public final class MobAiTickFixtures {
             for (var key : SAVED_KEYS) {
                 row.add(key, WardenCapture.typedNbt(tag.get(key)));
             }
+
             return row;
         }
 
@@ -9231,11 +9720,13 @@ public final class MobAiTickFixtures {
             for (int index = 1; index < actors.size(); index++) {
                 additional.add(actorSnapshot(actors.get(index)));
             }
+
             row.add("actors", additional);
             row.add("pois", poiSnapshot());
             if (remoteLevel != null) {
                 row.add("remoteHome", remoteHomeSnapshot());
             }
+
             if (input.has("graphSections")) {
                 var distances = new JsonArray();
                 for (var entry : input.getAsJsonArray("graphSections")) {
@@ -9243,8 +9734,10 @@ public final class MobAiTickFixtures {
                     var location = SectionPos.of(section.getX(), section.getY(), section.getZ());
                     distances.add(casePoi.sectionsToVillage(location));
                 }
+
                 row.add("graphDistances", distances);
             }
+
             row.add("levelDraws", levelRandom.draws);
             row.addProperty("nextLevel", levelRandom.peek());
             row.add("soundDraws", soundRandom.draws);
@@ -9266,18 +9759,21 @@ public final class MobAiTickFixtures {
                 if (state.hasProperty(BedBlock.OCCUPIED)) {
                     row.addProperty("bedOccupied", state.getValue(BedBlock.OCCUPIED));
                 }
+
                 var record = manager.getDebugPoiInfo(pos);
                 if (record != null) {
                     row.addProperty("type", record.poiType().getRegisteredName());
                     row.addProperty("capacity", record.poiType().value().maxTickets());
                     row.addProperty("freeTickets", record.freeTicketCount());
                 }
+
                 var section = SectionPos.of(pos);
                 row.addProperty("sectionsToVillage", manager.sectionsToVillage(section));
                 row.addProperty("adjacentSectionsToVillage", manager.sectionsToVillage(SectionPos.of(
                     section.x(), section.y(), section.z() + 1)));
                 result.add(row);
             }
+
             return result;
         }
 
@@ -9289,6 +9785,7 @@ public final class MobAiTickFixtures {
                 row.addProperty("capacity", record.poiType().value().maxTickets());
                 row.addProperty("freeTickets", record.freeTicketCount());
             }
+
             return row;
         }
 
@@ -9308,6 +9805,7 @@ public final class MobAiTickFixtures {
             if (input.has("watchJobRetry") && input.get("watchJobRetry").getAsBoolean()) {
                 row.add("jobRetry", jobRetrySnapshot(mob));
             }
+
             row.add("mobDraws", actor.random.draws);
             row.addProperty("actionMobDraws", actor.actionMobDraws);
             row.addProperty("nextMob", actor.random.peek());
@@ -9315,6 +9813,7 @@ public final class MobAiTickFixtures {
             for (var gate : actor.frameGates) {
                 gates.add(gate.observe());
             }
+
             row.add("gates", gates);
             return row;
         }
@@ -9339,6 +9838,7 @@ public final class MobAiTickFixtures {
                     enqueueBehaviorFields(object, pending);
                 }
             }
+
             if (nextScan == null || retries == null) {
                 throw new IllegalStateException("Could not find the villager job acquisition clock and retry markers");
             }
@@ -9355,6 +9855,7 @@ public final class MobAiTickFixtures {
                 state.addProperty("delay", (Number)get(marker, "currentDelay"));
                 markers.add(state);
             }
+
             row.add("markers", markers);
             return row;
         }
@@ -9364,6 +9865,7 @@ public final class MobAiTickFixtures {
                 if (java.lang.reflect.Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive()) {
                     continue;
                 }
+
                 try {
                     field.setAccessible(true);
                     var value = field.get(object);
@@ -9383,6 +9885,7 @@ public final class MobAiTickFixtures {
             for (var key : POSITIONS) {
                 WorldMobTicks.AllayCapture.memory(memories, brain, key, VillagerPoiCapture::globalPosition);
             }
+
             WorldMobTicks.AllayCapture.memory(memories, brain, MemoryModuleType.NEAREST_BED,
                 VillagerPoiCapture::blockVector);
             WorldMobTicks.AllayCapture.memory(memories, brain, MemoryModuleType.SECONDARY_JOB_SITE, positions -> {
@@ -9390,12 +9893,14 @@ public final class MobAiTickFixtures {
                 positions.forEach(position -> values.add(globalPosition(position)));
                 return values;
             });
+
             WorldMobTicks.AllayCapture.memory(memories, brain, MemoryModuleType.DOORS_TO_CLOSE, doors -> {
                 var values = new JsonArray();
                 doors.stream().map(VillagerPoiCapture::globalPosition)
                     .sorted(java.util.Comparator.comparing(JsonObject::toString)).forEach(values::add);
                 return values;
             });
+
             var sensors = new JsonObject();
             var instances = (Map<?, ?>)get(brain, "sensors");
             for (var entry : instances.entrySet()) {
@@ -9403,6 +9908,7 @@ public final class MobAiTickFixtures {
                 sensors.addProperty(BuiltInRegistries.SENSOR_TYPE.getKey(type).toString(),
                     (Number)get(entry.getValue(), "timeToTick"));
             }
+
             row.add("sensors", sensors);
             return row;
         }
@@ -9506,18 +10012,22 @@ public final class MobAiTickFixtures {
                     if (shuffled) {
                         order.add(index);
                     }
+
                     if (behavior.getStatus() == Behavior.Status.RUNNING) {
                         running.add(index);
                         runningNames.add(behavior.getClass().getSimpleName());
                     }
                 }
+
                 if (shuffled) {
                     row.add("order", order);
                 }
+
                 if (!running.isEmpty()) {
                     row.add("running", running);
                     row.add("runningChildren", runningNames);
                 }
+
                 return row;
             }
         }
@@ -9557,10 +10067,12 @@ public final class MobAiTickFixtures {
                                 var id = priority.getKey() + ":" + activity.getKey().getName() + ":" + index;
                                 gates.add(new VillagerGate(id, random));
                             }
+
                             index++;
                         }
                     }
                 }
+
                 frameGates = gates;
             }
 
@@ -9664,6 +10176,7 @@ public final class MobAiTickFixtures {
                 if (input.has("borderSize")) {
                     border.setSize(originalBorderSize);
                 }
+
                 counter.set(originalId);
                 setTime(level, gameTime);
                 set(level, "random", originalRandom);
@@ -9675,9 +10188,11 @@ public final class MobAiTickFixtures {
             if (constructingRandom != null) {
                 return constructingRandom;
             }
+
             if (type == EntityTypes.ITEM || type == EntityTypes.EXPERIENCE_ORB) {
                 return new TickRandom(dropSeed++);
             }
+
             throw new IllegalStateException("Unseeded Warden scenario entity " + type);
         }
 
@@ -9694,6 +10209,7 @@ public final class MobAiTickFixtures {
                 previousVisibility.put(chunk, visibility.get(chunk.pack()));
                 manager.updateChunkStatus(chunk, Visibility.TICKING);
             }
+
             level.getAllEntities().forEach(previousEntities::add);
         }
 
@@ -9702,9 +10218,11 @@ public final class MobAiTickFixtures {
                 level.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
                 server.getPlayerList().getPlayers().remove(player);
             }
+
             if (warden != null) {
                 warden.discard();
             }
+
             actors.values().forEach(Entity::discard);
             var manager = (PersistentEntitySectionManager<?>)get(level, "entityManager");
             previousVisibility.forEach(manager::updateChunkStatus);
@@ -9715,6 +10233,7 @@ public final class MobAiTickFixtures {
             if (input.has("borderSize")) {
                 level.getWorldBorder().setSize(input.get("borderSize").getAsDouble());
             }
+
             var start = root.get("startGameTime").getAsLong();
             setTime(level, start);
             set(level, "random", levelRandom);
@@ -9739,6 +10258,7 @@ public final class MobAiTickFixtures {
                 if (!tickList.contains(warden) || level.getEntity(warden.getUUID()) != warden) {
                     throw new IllegalStateException("The Warden did not join the arena");
                 }
+
                 addActors(root);
                 configureStart();
 
@@ -9747,6 +10267,7 @@ public final class MobAiTickFixtures {
                     setTime(level, start + tick);
                     observations.add(tick(tick, tickList));
                 }
+
                 input.add("observations", observations);
             } finally {
                 registry.unregister(this);
@@ -9777,6 +10298,7 @@ public final class MobAiTickFixtures {
             } finally {
                 constructingRandom = null;
             }
+
             prepareBrain();
         }
 
@@ -9786,6 +10308,7 @@ public final class MobAiTickFixtures {
             if (seededGates.size() != 1) {
                 throw new IllegalStateException("Expected a single Warden idle gate");
             }
+
             gateRandom = seededGates.getFirst();
             var byPriority = (Map<?, ?>)get(warden.getBrain(), "availableBehaviorsByPriority");
             var idle = (Map<?, ?>)byPriority.get(12);
@@ -9823,6 +10346,7 @@ public final class MobAiTickFixtures {
                     player.getAttribute(Attributes.MAX_HEALTH).setBaseValue(maxHealth);
                     player.setHealth(maxHealth);
                 }
+
                 level.addNewPlayer(player);
                 server.getPlayerList().getPlayers().add(player);
                 player.setGameMode(net.minecraft.world.level.GameType.valueOf(spec.get("mode").getAsString()));
@@ -9836,6 +10360,7 @@ public final class MobAiTickFixtures {
             if (!input.has("actors")) {
                 return;
             }
+
             var initial = new JsonArray();
             for (var entry : input.getAsJsonArray("actors")) {
                 var spec = entry.getAsJsonObject();
@@ -9853,14 +10378,17 @@ public final class MobAiTickFixtures {
                     actor.getAttribute(Attributes.MAX_HEALTH).setBaseValue(maxHealth);
                     actor.setHealth(maxHealth);
                 }
+
                 if (actor instanceof Mob mob) {
                     mob.setNoAi(true);
                     mob.setPersistenceRequired();
                 }
+
                 level.addFreshEntity(actor);
                 actors.put(actorId, actor);
                 initial.add(actorState(actor));
             }
+
             input.add("actorSpawns", initial);
         }
 
@@ -9869,6 +10397,7 @@ public final class MobAiTickFixtures {
                 warden.getBrain().setMemoryWithExpiry(MemoryModuleType.DIG_COOLDOWN, net.minecraft.util.Unit.INSTANCE,
                     input.get("digTtl").getAsInt());
             }
+
             if (input.has("persistent")) {
                 warden.setPersistenceRequired();
             }
@@ -9887,6 +10416,7 @@ public final class MobAiTickFixtures {
                     ordered.add(current);
                 }
             }
+
             return ordered;
         }
 
@@ -9896,6 +10426,7 @@ public final class MobAiTickFixtures {
                 var observerId = observer.getId();
                 others.add(Integer.toString(observerId), emissionsFor(observerId));
             }
+
             return others;
         }
 
@@ -9927,10 +10458,12 @@ public final class MobAiTickFixtures {
             for (var actor : actors.values()) {
                 ((TickRandom)get(actor, "random")).draws = new JsonArray();
             }
+
             for (var player : players) {
                 if (player.isRemoved()) {
                     continue;
                 }
+
                 // Player clocks run before actions, including for players dispatched below as passengers.
                 player.damageCooldownTime = Math.max(0, player.damageCooldownTime - 1);
                 player.getCooldowns().tick();
@@ -9948,6 +10481,7 @@ public final class MobAiTickFixtures {
                     act(action, results);
                 }
             }
+
             int actionMobDraws = mobRandom.draws.size();
             int actionLevelDraws = levelRandom.draws.size();
             sendTrackedChanges();
@@ -9956,13 +10490,16 @@ public final class MobAiTickFixtures {
                 if (entity.isRemoved() || previousEntities.contains(entity)) {
                     return;
                 }
+
                 if (entity instanceof Player) {
                     tickWardenPassenger(entity, order);
                     return;
                 }
+
                 if (entity instanceof Mob) {
                     entity.checkDespawn();
                 }
+
                 if (!entity.isRemoved() && !entity.isPassenger()) {
                     order.add(entity.getId());
                     level.tickNonPassenger(entity);
@@ -9984,15 +10521,18 @@ public final class MobAiTickFixtures {
             if (players.size() > 1) {
                 row.add("otherEmissions", otherEmissions());
             }
+
             for (var entity : level.getAllEntities()) {
                 if (entity != warden && !previousEntities.contains(entity)) {
                     actors.putIfAbsent(entity.getId(), entity);
                 }
             }
+
             var actorRows = new JsonArray();
             for (var actor : actors.values()) {
                 actorRows.add(actorState(actor));
             }
+
             row.add("actors", actorRows);
             return row;
         }
@@ -10079,6 +10619,7 @@ public final class MobAiTickFixtures {
             if (mob.getRemovalReason() != Entity.RemovalReason.UNLOADED_TO_CHUNK) {
                 throw new IllegalStateException("Scripted return requires an unloaded actor");
             }
+
             invoke(UNSET_REMOVED, mob);
             if (!level.addFreshEntity(mob)) {
                 throw new IllegalStateException("Could not return actor " + mob.getId());
@@ -10097,13 +10638,16 @@ public final class MobAiTickFixtures {
                 if (item == null) {
                     continue;
                 }
+
                 var stack = new ItemStack(item);
                 if (protection != null) {
                     var enchantment = enchantments.getOrThrow(Enchantments.PROTECTION);
                     stack.enchant(enchantment, protection.getAsInt());
                 }
+
                 living.setItemSlot(slot, stack);
             }
+
             // Mock players skip LivingEntity.tick, which normally applies the equipment modifiers.
             invoke(EQUIPMENT_TICK, living);
         }
@@ -10113,6 +10657,7 @@ public final class MobAiTickFixtures {
             if (actorId == id) {
                 return warden;
             }
+
             return java.util.Objects.requireNonNull(actors.get(actorId), "Unknown actor " + actorId);
         }
 
@@ -10149,6 +10694,7 @@ public final class MobAiTickFixtures {
                 // Start in flight for landing cases so the earlier shoot event cannot take the listener slot.
                 set(snowball, "hasBeenShot", true);
             }
+
             var random = (TickRandom)get(snowball, "random");
             var launch = new JsonObject();
             launch.addProperty("kind", "launch");
@@ -10177,6 +10723,7 @@ public final class MobAiTickFixtures {
             } else if (source instanceof Player player) {
                 type = sources.playerAttack(player);
             }
+
             var row = new JsonObject();
             row.addProperty("kind", "hurt");
             row.addProperty("source", source.getId());
@@ -10201,12 +10748,14 @@ public final class MobAiTickFixtures {
             if (action.has("savedSuspects")) {
                 setSavedSuspects(saved, action.getAsJsonArray("savedSuspects"));
             }
+
             var expectedBrain = saved.get("Brain");
             if (action.has("unknownBrainEntry")) {
                 var brain = saved.getCompoundOrEmpty("Brain");
                 expectedBrain = brain.copy();
                 brain.getCompoundOrEmpty("memories").putInt(action.get("unknownBrainEntry").getAsString(), 1);
             }
+
             row.add("saved", savedState(saved));
             row.addProperty("constructorDrawStart", mobRandom.draws.size());
             constructingRandom = mobRandom;
@@ -10222,13 +10771,16 @@ public final class MobAiTickFixtures {
                 throw new IllegalStateException("Warden reload changed Brain: " + expectedBrain
                     + " -> " + loaded.get("Brain"));
             }
+
             if (!java.util.Objects.equals(saved.get("listener"), loaded.get("listener"))) {
                 throw new IllegalStateException("Warden reload changed listener: " + saved.get("listener")
                     + " -> " + loaded.get("listener"));
             }
+
             if (!savedAnger(saved).equals(savedAnger(loaded))) {
                 throw new IllegalStateException("Warden reload changed the saved suspect amounts");
             }
+
             warden.discard();
             warden = replacement;
             prepareBrain();
@@ -10243,6 +10795,7 @@ public final class MobAiTickFixtures {
             for (var key : SAVED_KEYS) {
                 row.add(key, typedNbt(tag.get(key)));
             }
+
             return row;
         }
 
@@ -10255,6 +10808,7 @@ public final class MobAiTickFixtures {
                 suspect.putInt("anger", spec.get("amount").getAsInt());
                 suspects.add(suspect);
             }
+
             var anger = new CompoundTag();
             anger.put("suspects", suspects);
             saved.put("anger", anger);
@@ -10266,6 +10820,7 @@ public final class MobAiTickFixtures {
             for (var suspect : suspects) {
                 result.merge(typedNbt(suspect), 1, Integer::sum);
             }
+
             return result;
         }
 
@@ -10274,20 +10829,25 @@ public final class MobAiTickFixtures {
             if (tag == null) {
                 return JsonNull.INSTANCE;
             }
+
             if (tag instanceof CompoundTag compound) {
                 var row = new JsonObject();
                 for (var key : new java.util.TreeSet<>(compound.keySet())) {
                     row.add(key, typedNbt(compound.get(key)));
                 }
+
                 return row;
             }
+
             if (tag instanceof net.minecraft.nbt.ListTag list) {
                 var row = new JsonArray();
                 for (var item : list) {
                     row.add(typedNbt(item));
                 }
+
                 return row;
             }
+
             return new com.google.gson.JsonPrimitive(tag.toString());
         }
 
@@ -10328,6 +10888,7 @@ public final class MobAiTickFixtures {
                 tracker.addProperty("closeEnough", walk.getCloseEnoughDist());
                 return tracker;
             });
+
             var activities = new JsonArray();
             brain.getActiveActivities().stream().map(net.minecraft.world.entity.schedule.Activity::getName)
                 .sorted().forEach(activities::add);
@@ -10339,6 +10900,7 @@ public final class MobAiTickFixtures {
                 sensors.addProperty(BuiltInRegistries.SENSOR_TYPE.getKey(type).toString(),
                     (Number)get(sensor.getValue(), "timeToTick"));
             }
+
             row.add("sensors", sensors);
             return row;
         }
@@ -10360,6 +10922,7 @@ public final class MobAiTickFixtures {
                 value.addProperty("amount", (Number)amounts.get(entity));
                 suspects.add(value);
             }
+
             row.add("suspects", suspects);
             var uuids = new JsonObject();
             ((Map<?, ?>)get(manager, "angerByUuid")).entrySet().stream()
@@ -10391,6 +10954,7 @@ public final class MobAiTickFixtures {
                 selector.add("event", vibrationEvent(
                     (net.minecraft.world.level.gameevent.vibrations.VibrationInfo)get(event, "event")));
             }
+
             return selector;
         }
 
@@ -10398,6 +10962,7 @@ public final class MobAiTickFixtures {
             if (event == null) {
                 return JsonNull.INSTANCE;
             }
+
             var row = new JsonObject();
             row.addProperty("id", event.gameEvent().unwrapKey().orElseThrow().identifier().toString());
             row.add("position", BrainMobTicks.value(event.pos()));
@@ -10430,20 +10995,24 @@ public final class MobAiTickFixtures {
                     row.addProperty("resistanceAmplifier", resistance.getAmplifier());
                 }
             }
+
             if (entity instanceof ServerPlayer player) {
                 row.addProperty("mode", player.gameMode().getName());
                 row.addProperty("sneaking", player.isShiftKeyDown());
                 row.addProperty("shieldCooldown", player.getCooldowns()
                     .getCooldownPercent(new ItemStack(Items.SHIELD), 0));
             }
+
             if (entity instanceof Projectile projectile) {
                 var owner = projectile.getOwner();
                 row.addProperty("owner", owner == null ? null : owner.getId());
             }
+
             if (entity instanceof ItemEntity item) {
                 row.addProperty("item", BuiltInRegistries.ITEM.getKey(item.getItem().getItem()).toString());
                 row.addProperty("count", item.getItem().getCount());
             }
+
             var random = (TickRandom)get(entity, "random");
             row.add("draws", random.draws.deepCopy());
             row.addProperty("next", random.peek());
@@ -10486,6 +11055,7 @@ public final class MobAiTickFixtures {
                 if (damageCooldownTime > 0) {
                     damageCooldownTime++;
                 }
+
                 super.tick();
             }
         }
@@ -10502,10 +11072,12 @@ public final class MobAiTickFixtures {
                 if (emissionOrder == null) {
                     return;
                 }
+
                 if (packet instanceof net.minecraft.network.protocol.game.ClientboundBundlePacket bundle) {
                     bundle.subPackets().forEach(this::send);
                     return;
                 }
+
                 var row = new JsonObject();
                 switch (packet) {
                     case net.minecraft.network.protocol.game.ClientboundSoundPacket sound -> {
@@ -10557,6 +11129,7 @@ public final class MobAiTickFixtures {
                         if (data.id() != id) {
                             return;
                         }
+
                         row.addProperty("kind", "metadata");
                         row.addProperty("entity", id);
                         for (var value : data.packedItems()) {
@@ -10567,6 +11140,7 @@ public final class MobAiTickFixtures {
                         if (add.getType() != EntityTypes.WARDEN) {
                             return;
                         }
+
                         row.addProperty("kind", "addWarden");
                         row.addProperty("entity", add.getId());
                         row.addProperty("data", add.getData());
@@ -10586,6 +11160,7 @@ public final class MobAiTickFixtures {
                         return;
                     }
                 }
+
                 row.addProperty("to", player.getId());
                 emissionOrder.add(row);
             }
@@ -10717,9 +11292,11 @@ public final class MobAiTickFixtures {
             if (ARENA_CHUNKS.stream().allMatch(chunk -> level.areEntitiesLoaded(chunk.pack()))) {
                 return true;
             }
+
             if (System.nanoTime() - deadline >= 0) {
                 throw new IllegalStateException("Arena chunks did not load their entities");
             }
+
             return false;
         });
     }
@@ -10744,9 +11321,11 @@ public final class MobAiTickFixtures {
                 server = (MinecraftServer)reference.get(hook);
             }
         }
+
         if (server == null) {
             throw new IllegalStateException("Dedicated server not found");
         }
+
         while (!server.isReady()) {
             Thread.sleep(50);
         }
