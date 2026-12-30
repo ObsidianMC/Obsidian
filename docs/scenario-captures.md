@@ -2440,7 +2440,7 @@ default, with paired phase 0 and phase 2 cases. Heartbeat, dig debris and emerge
 
 ## Villager POI ticks
 
-`villager_poi_ticks.json` records 17 scenarios and 625 native villager tick rows against the pinned 26.3 server jar.
+`villager_poi_ticks.json` records 43 scenarios and 1,274 native villager tick rows against the pinned 26.3 server jar.
 
 ```powershell
 pwsh -NoProfile -File Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -VillagerPoi
@@ -2449,21 +2449,157 @@ pwsh -NoProfile -File Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -Vi
 `-Fixture Obsidian.Tests/Assets/villager_poi_ticks.json` selects the same instrumentation. Use `-ScratchRoot` to
 choose the parent directory of the server's working folder.
 
-The probe seeds each villager before construction and seeds its behavior gates after construction, reload or brain
-refresh. It runs each observed villager through native entity dispatch in join order. A spectator receives sound and
-entity-event packets, and an arena listener records game events. The script advances both game time and the
-overworld clock. The potential-job timeout case jumps game time to the native deadline, then ticks once past it.
-The outer level tick, background entities and POI chunk I/O are outside the trace.
+### Arena and tick order
 
-Each row includes whole-mob navigation and movement, brain controls, sensor clocks, memories and the random draws.
-`actors` holds the additional villagers. `levelDrawOffsets` gives the draw count after actions and after each
-villager in `dispatch`. `pois` records watched block states, POI types, capacities, free tickets and section distances.
-`poisAfterActions` gives the corresponding snapshot before entity dispatch on action rows. Arenas reuse level
-sections, so the distance field can retain vanilla's propagated out-of-village value from a preceding case.
+The native dedicated server uses a flat plains overworld with a single air layer, structures disabled, and view
+and simulation distances of 2. Prepare chunks X/Z −2 through 2 and wait for their entity sections to load. Reset
+the inclusive arena X/Z −24 through 24 and Y 56 through 90 to sandstone at Y 56–59, sand at Y 60 and air above.
+The probe drains the reset's POI updates and installs a fresh native POI manager, empty region store and distance
+graph for each case. Results have no previous-case distance history.
 
-The cases cover job acquisition and promotion, ordinary and duplicate-claim competition, job loss before and after
-trade completion, bed occupancy and break, bell capacity, path retry and timeout, death, discard, actor reload, babies
-and nitwits. The trade stimulus supplies a fixed offer to the native completion hook. The occupied-bed stimulus sets
-the block state before REST validation. Reload uses native entity save and load with the same numeric ID and records
-native packed POI section tags alongside the saved Brain. The two REST cases observe POI validation through the
-schedule change. Work, social activity, actual sleep and raids have separate capture boundaries.
+Apply `blocks` in input order as individual sandstone positions, then `fills` in input order as inclusive cuboids
+of the specified block's default state. These and the baseline use native update flags 818. Apply `states` in
+input order as literal `state` strings with `UPDATE_SKIP_ALL_SIDEEFFECTS | UPDATE_CLIENTS`. These flags suppress
+neighbor state propagation and still allow the level to enqueue POI changes. Invalidate the path-type cache for
+each written cell. Drain POI updates, reserve every `taken` count through native exact-position `take` in states
+order, then settle lighting across the prepared chunks and set their entity visibility to ticking. The optional
+`watch` flags select output positions in `states` order. Action `block` and `fill` use the literal-state flags and
+drain the resulting POI changes after each action. Fills during a row accept complete state strings.
+
+The root supplies `startGameTime`, `playerSeed`, `soundSeed` and `dropSeed`. `version` and `jarSha256` identify
+the recording and `inlineShortValues` controls its JSON formatting. Each `worldMobScenarios` entry supplies
+`name`, `mob`, `ticks`, `dayTime`, `levelSeed`, ordered actor and arena inputs, and `actions`. The probe writes
+`spawn` and `observations` from those inputs. Replay uses the authored setup and actions as stimuli. Spawn and
+row snapshots, source distances, retry markers, emitted events and draw lists are observations for comparison.
+
+After settling the arena, install the seeded scenario-level RNG and separate sound RNG, set the two clocks and
+join a seeded unticked player at (0.5, 61, 18.5), ID 2100, in spectator mode. Its native packet listener observes
+selected sends using vanilla's tracking and recipient selection. A game-event listener occupies (0, 64, 0) with
+radius 48 and receives immediate events in range. The sleeping-player case changes the observer's game mode at
+the authored action. It still uses this listener. Neither the observer nor separately spawned background entities
+receive their own dispatch in this trace.
+
+Construct the villagers in actor-array order with `COMMAND` reason and the actor's `seed` installed before
+construction, including the first brain and its sensor timers. Assign the numeric `id`, snap to `position` with
+zero yaw, pitch, head yaw and body yaw, and mark on ground. Finalize spawn natively, using local difficulty and
+plains biome. The level stream supplies the follow-range modifier's two doubles when a modifier is missing and
+the handedness float. Apply optional `baby` and `age`, then optional `profession` and `villagerLevel` followed by
+a brain refresh. Set optional `xp`, seed gates and join the ticking list. XP or item drops use separate entity
+streams starting at `dropSeed` and incrementing per construction. The spectator has its own `playerSeed` stream.
+The spawn snapshot follows the joins and includes actor construction draws and level draws from finalization.
+
+For each one-based row, collect its actions in input order and apply **all** clock edits before executing any
+action. The row's game time is `startGameTime + tick + cumulative skipGameTicks`. A `dayTime` edit sets the
+actual overworld clock for that row and ordinary rows thereafter advance it by one. Invalidate the environment
+attribute tick cache and refresh sky brightness when setting the clocks. Reset trace buffers, apply the actions,
+and, on an action row, sample `poisAfterActions`. Visit the native entity tick list, running its despawn check
+and `tickNonPassenger` for the current tracked actors eligible for dispatch. A replaced entity rejoins that list
+and adopts its new position in dispatch order. Finish the row with actor, emission and POI snapshots. The outer
+level tick, automatic chunk saves and unloads, ordinary block and fluid ticks, player and connection ticks and
+untracked entity ticks are outside this probe. Disk and cache changes during an authored POI action run explicitly.
+
+### Authored actions
+
+| Action | Stimulus |
+| --- | --- |
+| `clock` | Apply `dayTime` or add `skipGameTicks` as described above. The timeout and retry-expiry probes jump the test clock while executing only the authored number of entity ticks. |
+| `block`, `fill` | Write one literal state or all positions between the inclusive corners. The literal occupancy setup can edit a bed head alone and creates no sleeper. The crowded bed scan authors five occupied pairs with free POI tickets to test the acquisition filter. |
+| `job_memory`, `potential_memory`, `home_memory` | Install the named `GlobalPos` in the actor's current dimension without a ticket operation. Setup or a prior native claim accounts for the held tickets in the inconsistent-claim cases. The validation-radius case uses a deliberately missing HOME. |
+| `snap`, `age`, `refresh_profession`, `blocked_since` | Move the actor to the exact test position with zero velocity and its existing yaw and pitch. Set native age or set profession and call the native brain refresh. For `blocked_since`, erase `WALK_TARGET` and stamp `CANT_REACH_WALK_TARGET_SINCE` to current game time minus `elapsed` before dispatch. |
+| `sleep_villager`, `sleep_player` | Force native `startSleeping` at the supplied bed head. It propagates occupancy to both halves. The player first switches from spectator to survival. This supplies an actual occupant without the approach or sleep scheduling phases. |
+| `completed_trade` | Call the native completion hook with a stand-alone offer of 20 wheat for one emerald, 16 max uses, 2 XP and price multiplier 0.05. The hook changes XP and the ambient counter and can spawn an XP orb. This stimulus has no menu, trading player, inventory exchange or menu-selected offer. |
+| `kill`, `discard`, `reload` | Use native `kill` or `discard`, or save the native entity, remove it as `UNLOADED_TO_CHUNK`, and construct and load a replacement using `LOAD`. It reuses the numeric ID and mob stream, rebuilds its brain and gate streams, and starts at tick count 0 before dispatch. The `reload` action leaves the live POI cache in place. |
+| `poi_ticket`, `flush_poi`, `reopen_poi` | Take or release one ticket at the supplied position. Flush via native section storage. For reopen, save and unload the actor, flush and close the region store, and install a fresh manager over the same region directory. With `entityFirst`, load the actor before the region read. Otherwise read the region and warm the index before loading the actor. Optional `invalidate` inserts one synthetic record above the given position and marks the section invalid before flush. After reopen use native `checkConsistencyWithBlocks` on that section. |
+| `unload_poi_chunk`, `load_poi_chunk` | In the graph case, flush the source chunk and evict its cache entries with a native distance update notification. A later native POI lookup reloads its records. The eviction is test instrumentation for the POI cache. It leaves the block chunk and other source in place. |
+
+Loading uses the continuing actor stream through construction and all brain creation phases, including those
+triggered by native deserialization and age or profession data. Before any dispatch of the resulting brain,
+seed its gates. An in-dispatch refresh publishes the replacement brain and sensor state at the end of the row
+with the old brain's gate trace for that dispatch. A refresh performed by an action seeds the replacement for
+the same row's dispatch.
+
+### Behavior gates and random streams
+
+Gate IDs use `priority:activity:control-index`. Enumerate priorities ascending, activities in each priority's
+native hash-map order and controls in their insertion order. The control index counts all controls in that bucket.
+Assign `gateSeed + gate index` to each top-level gate in that enumeration, including ordered and inactive gates.
+The adult order is `2:idle:0`, `3:meet:2`, `3:idle:3`, `3:idle:4`, `5:rest:0`, `5:rest:1`, `5:hide:0`,
+`5:meet:0`, `5:pre_raid:0`, `5:idle:0`, `5:work:0`, `5:work:1`, `5:raid:0`, `5:panic:0`.
+The baby order inserts `5:play:0` and `5:play:2` before `5:rest:0` and omits both WORK gates.
+
+The trace exercises shuffled IDLE movement and look gates with 7 and 10 floats per shuffle, and REST
+home-absent and look gates with 4 and 3 floats. A shuffled gate draws in its current child order and sorts
+the list in place by the negative power of each draw raised to the reciprocal child weight. Ordered gates
+consume no shuffle draws. After the start pass the running pass visits the snapshot of running controls,
+including outgoing controls from an activity transition. The nested shuffled one-shot gates for MEET's
+bell behavior, PRE_RAID's approach and RAID's victory movement are unseeded. None of these packages runs
+in a recorded scenario.
+
+### Observation schema
+
+| Group | Encoding |
+| --- | --- |
+| Row and actor | The first actor's fields are flattened into `spawn` and each row. `actors` contains the additional snapshots in authored order. `tick` is the one-based observation index, `gameTime` is absolute, `dayTime` is the actual clock and `tickCount` is the actor's counter. `id`, `age`, `xp` and `villagerLevel` are integers. `villagerType` and `profession` are registry keys. `onGround`, `ai`, `health`, `pose` and nullable `removalReason` report current actor state. A discarded actor stays in its snapshot but leaves `dispatch`. A dying actor can remain in `dispatch` with its retained memories until removal. |
+| Movement | `position` and `motion` are XYZ arrays. `rotation` is yaw, pitch, head yaw, with `bodyYaw` separate. `move` contains native `operation`, nullable XYZ `wanted` and `speed`. `look` contains nullable XYZ `wanted` and `yawSpeed` and `pitchSpeed` caps. `jumpRequested` is the controller flag and `jumping` is the actor flag. `navigation` has ordered `nodes`, `next` node index and `reached` (`Path.canReach`), all null when there is no path. `done` is the navigation object's state and `target` its independently cached integer position or null. An empty node list represents an existing path with no nodes. |
+| Inherited fields | `goals` and `targetGoals` contain `priority:class` descriptions of active goals. `target` and `controller` are entity IDs or null. `passengers` counts riders. `ambientTime` is the sound counter, `playerHealth` is the observer's health and `arrows` counts arrows in the fixed box from (−64, 0, −64) to (64, 128, 64). `meleePathDelay` and `stillTimeout` are generic probe fields and appear as null for these villagers. |
+| Brain | `activity` is the lowercase active non-core activity or null. `running` enumerates live controls as gate-style IDs in brain visitation order. `sensors` maps each registry ID to its post-row countdown. `memories` uses registry IDs and values of null for unregistered, `"absent"` for registered and empty, or `{value, ttl}` for present, with null TTL for an indefinite value. Entity references are numeric IDs. Visible mobs contain the ordered candidates in the lazy visibility object. Walk targets encode `[x,y,z,speed,tolerance]`. Look targets are tracker positions. PATH is a list of node XYZ positions alone. Damage types are registry IDs. Global positions use `{dimension, pos}`. `nearest_bed` is a block XYZ array, secondary POIs preserve list order, and doors are sorted by the JSON representation of their global positions. |
+| Random | Draw tuples are `[requested bits, returned integer]` from the legacy LCG. `nextMob`, `nextLevel` and each gate's `next` peek the next signed 32-bit draw without advancing. `actionMobDraws` counts the prefix consumed before dispatch. `levelDrawOffsets` gives the cumulative count after actions and again after each ID in `dispatch`. `gates` are in seed order with `id`, `draws` and `next`, plus `order` as original child indices in post-shuffle order on a shuffle row. If children are running, `running` lists their original indices and `runningChildren` gives the corresponding native class names, both in current child order. `soundDraws` shows the separate sound stream. |
+| POI | `pois` uses the watch order. A missing `type`, `capacity` and `freeTickets` means no record. A watched bed half exposes `bedOccupied` independently. `block` is the native diagnostic block-state string. `sectionsToVillage` reads the floor-divided section containing `pos`. `adjacentSectionsToVillage` reads its same-X/Y, Z+1 neighbor. Distance reads drain pending graph updates. An untouched section starts at 7 and a section with propagated distance history can read 6 after sources are removed. `poisAfterActions` is present only on action rows. Optional `graphSections` specifies section XYZ inputs in order, with corresponding `graphDistances` after the normal snapshot. |
+| Retry | `watchJobRetry` enables `jobRetry` on actor snapshots. `nextScan` is the native job acquisition clock. Each entry in `markers` has the marked block `pos`, `previous` attempt timestamp, `next` eligible timestamp and current `delay`. Markers appear in native map iteration order. Clock values are absolute game ticks, and a rebuilt brain starts with an empty retry table. |
+| Results and saves | `results` is in action order. Trade reports `actor`, `kind`, `uses` and `xp`. Player sleep reports `actor`, `kind` and `pose`. Reload reports `actor`, `kind`, `saved`, `loaded` and the pre-replacement `poiSections`. Reopen adds `writtenSections`, `coldSections`, `coldDistance`, `sectionsAfterEntity`, `diskChunks`, `regionPois`, `readSections` and, when applicable, `reconciledSections`. `coldSections` and `sectionsAfterEntity` count cache entries including cached empty sections. `regionPois` shows the first loaded index before reconciliation. Section rows use section XYZ and chunk rows use chunk XZ. The NBT projection sorts compound keys, renders lists as arrays and missing tags as null, and uses typed SNBT strings for scalar and array leaves, including quoted strings and `[I;...]`. A POI `Records` list retains storage iteration order. |
+| Emissions | `events` stores `[entity ID, event byte]`. `sounds` stores `id`, `volume`, `pitch` and signed 64-bit `seed` from the selected native sound or entity-sound packets. `gameEvents` has registry `id`, XYZ `position`, nullable entity `source` and nullable affected `block` diagnostic state. `emissionOrder` interleaves `event:<byte>`, `sound:<id>` and `gameEvent:<zero-based index>`. Retain signed 64-bit integers when reading JSON, separately from the floating-point movement observations. |
+
+### Row 17 replay boundaries
+
+Compare spawn and every observation through the last whole row listed below. Row 17 owns CORE, IDLE and POI
+claims. Six cases enter REST after the row-21 start pass. For their remaining rows compare `brain.activity`,
+`minecraft:home` for each villager, and all watched block, occupancy, POI record, ticket and distance fields in
+`pois` and in `poisAfterActions` when present. Also compare the unreachable timestamp in `blocked_home_deadline`
+and the occupant's sleeping pose, from the actor snapshot or `sleep_player` result, in the two native sleep
+stimuli. The bedtime, work, social and raid packages have their own replay rows in the plan.
+
+| Scenario | Last whole row | Checkpoint and any later projection |
+| --- | ---: | --- |
+| `job_claim` | 61 | Composter reserves at 17, promotes to farmer and emits event 14 at 59. |
+| `one_job_two_adults` | 37 | Actor 2001 gets the sole ticket at 4 and promotes at 17. Actor 2000 stays unclaimed. |
+| `duplicate_job_prefers_more_xp` | 18 | Both actors receive the same job memory at 1. At 16 the zero-XP farmer loses the claim and resets. The ticket count stays held. |
+| `job_break_untrained` | 42 | Promotion at 31. Breaking the composter on 39 clears JOB_SITE and resets the profession. |
+| `job_break_trained` | 43 | The synthetic trade hook at 37 increments uses to 1 and XP to 2. Breaking the job on 39 clears the claim and retains the level-one farmer. |
+| `bed_claim_and_occupancy` | 21 | HOME is claimed at 15. A literal head-only occupancy edit at 19 creates no sleeper. REST projection 22–24 shows claim erased and ticket free with head still occupied. |
+| `bed_break_clears_home` | 21 | HOME is claimed at 15. At 19 both halves and the record disappear. REST projection 22–24 shows the stale memory erased. |
+| `meeting_claim` | 20 | At 18 the bell goes from 32 to 31 free, with event 14 and source/adjacent distances of 0/1. |
+| `unreachable_job_retry` | 91 | First scan at 17 records a backoff deadline of 18085. The path opens at 28, but scan 52 skips the marked candidate. Row 89 takes the ticket and starts pursuit with walk/look writes. The move sink installs the job path at 90. |
+| `potential_job_timeout` | 56 | Pursuit starts at 17 and the route is sealed at 24. Synthetic game time jumps to 19217 on 54, with the hold intact. At 19218 on 55 pursuit stops and releases, with a stale walk target still possible. |
+| `death_releases_claims` | 44 | Native kill at 41 restores the free job, home and meeting counts to 1, 1 and 32 before dispatch, emits event 3 and retains the former memories in the dying actor. |
+| `death_releases_potential_job` | 20 | Native kill at 18, immediately after acquisition, restores the free job ticket before dispatch and leaves the former potential memory visible. |
+| `discard_retains_claims` | 38 | Discard at 37 clears memories, leaves the ticket held and removes the actor from dispatch. |
+| `reload_retains_claims` | 43 | Entity reload at 39 keeps HOME, JOB_SITE and MEETING_POINT and the live POI counts. The replacement dispatches at tick count 1. |
+| `baby_bed_no_job_or_bell` | 23 | The bed begins reserved. NEAREST_BED sees it at 17 while HOME, job and meeting slots stay absent. |
+| `nitwit_bed_and_bell` | 21 | HOME at 15 and MEETING_POINT at 18. The composter stays free and profession stays nitwit. |
+| `bell_last_ticket` | 20 | Setup holds 31 bell tickets. The second actor starts at (14.5, 61, 12.5). Actor 2000 claims the last ticket at 9 and the other remains unclaimed. |
+| `poi_region_entity_first` | 43 | Flush at 37 and release one bell ticket at 38. At 39 reload the actor into an empty cache, load the region with job/home/bell counts 0/0/30 and reconcile the invalid section against blocks. The unbacked record disappears and the retained counts persist. |
+| `poi_region_region_first` | 43 | Same dirty release. At 39 load the region into the fresh index before the actor, with counts 0/0/30. The entity load preserves the same claims and counts. |
+| `job_mixed_candidates` | 20 | Seven jobs, two types and two sections. At 17 the scan selects a reachable barrel over closer sealed composters and more distant free jobs. The occupied-bed case isolates the cap and the retry cases check timestamped failures. |
+| `job_retry_progression` | 91 | Keep the composter sealed. Scans at 17 and 52 show a new marker and a backoff skip. At 89 the due retry grows from 68 to 147 ticks. On 90 the 400-tick clock advance expires that marker and creates a new one with delay 77. |
+| `occupied_beds_fill_candidate_batch` | 55 | Five closer occupied but untaken bed heads consume the first batch. Remove them at 16. The farther free bed at (9, 61, 0) is claimed at 49. |
+| `job_equal_path_tie` | 20 | From the snapped origin, the two workstations are equally distant with symmetric flat approaches. The east composter wins at 17 with the south ticket still free. |
+| `job_scan_radius` | 18 | From snapped X 24, the X −24 composter at the same Z is exactly 48 blocks away. It is reserved on 17. The adjacent Z+1 barrel is outside the radius. |
+| `job_scan_outside_radius` | 18 | Only the outside barrel remains. The due scan at 17 produces neither a reservation nor a retry marker. |
+| `yield_job_none` | 22 | With the composter already held, inject the giver's potential at 18. The qualified jobless farmer receives potential and walk/look targets. The giver clears its potential and the count remains held. |
+| `yield_job_different` | 22 | At 18 the candidate already holds another composter. The giver keeps its potential, with no transfer or count change. |
+| `yield_job_same` | 22 | At 18 the only candidate already holds this job. The giver clears potential and the other actor keeps the original claim without receiving another ticket or potential memory. |
+| `blocked_home_deadline` | 21 | REST projection 22–24 shows HOME held at elapsed 1200, then erased and the ticket released at 1201 with the failure stamp set to the current game time. |
+| `occupied_home_villager` | 21 | Actor 2001 has the native HOME hold from 11. Inject duplicate HOME into the awake actor at 21. REST projection 22–23 shows native villager sleep, two occupied halves and the awake claim erased while the sleeper and ticket remain. |
+| `occupied_home_player` | 21 | REST projection 22–23 shows native player sleep, both halves occupied and the awake villager's claim erased with its ticket returned. |
+| `duplicate_equal_xp` | 24 | Three XP-2 farmers receive the same JOB_SITE. In dispatch order 2000, 2001, 2002, only 2001 retains it at 16. The hold stays fixed. |
+| `duplicate_equal_xp_reverse` | 24 | Reverse that roster's construction and dispatch order. Only 2000 retains it at 16. |
+| `baby_takes_free_home` | 16 | The baby claims the free bed and emits event 14 on 15. |
+| `baby_grows_with_home` | 19 | The same baby claims at 15. Setting age to −1 at 16 crosses into adulthood on that dispatch, rebuilds the brain and preserves HOME and its held ticket. |
+| `poi_distance_graph` | 5 | Two sources, section shifts and a 3D diagonal. Eviction and restore on 2 and 3 change the first source section from 0 to 3 and back to 0. Releasing both sources at 4 and 5 leaves propagated sections at 6 and the untouched remote section at 7. |
+| `potential_removed_before_promotion` | 22 | Composter held on 17 is removed on 18. The pending memory clears with the vanished record. |
+| `potential_retyped_before_promotion` | 22 | Replace the held composter with a barrel at 18. The new ticket is free. At 19 the snapped villager promotes to fisherman with the barrel's ticket still free. |
+| `potential_interrupted_by_refresh` | 22 | At 18 a forced profession refresh stops existing pursuit and clears potential while returning the ticket. Subsequent controls use the replacement brain. |
+| `potential_reloaded_during_pursuit` | 22 | Save and reload at 18 with the potential memory held. Native persistence retains both pending memory and the held ticket across the actor replacement. |
+| `level_two_without_xp` | 2 | A level-two farmer with XP zero keeps its profession without a job. |
+| `home_validation_radius` | 21 | REST projection 22–23 tests a missing HOME at exactly 16 blocks from the snap, where the memory survives. At 15 blocks on 23 it is erased. |
+| `job_promotion_radius` | 4 | A pending reservation survives a snap at exactly 2 blocks on row 1 and promotes inside that radius on row 2. |
