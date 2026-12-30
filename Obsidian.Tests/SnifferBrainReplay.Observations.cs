@@ -390,7 +390,8 @@ public sealed partial class SnifferBrainReplay
     private static NbtCompound ParseSaved(string base64) =>
         Assert.IsType<NbtCompound>(NbtReader.ReadTag(Convert.FromBase64String(base64), true, out _));
 
-    // Parsed NBT equality: tag types and values, compounds by key in any order, lists in order.
+    // Parsed NBT equality: tag types and values, compounds by key in any order, lists by element type and count, then
+    // element by element.
     private static void CompareNbt(
         INbtTag expected,
         INbtTag actual,
@@ -422,18 +423,37 @@ public sealed partial class SnifferBrainReplay
             return;
         }
 
+        if (expected is NbtList expectedList)
+        {
+            CompareNbtLists(expectedList, (NbtList)actual, field, differences);
+            return;
+        }
+
         var expectedValue = NbtValue(expected);
         var actualValue = NbtValue(actual);
         if (expectedValue != actualValue)
             differences.Add($"{field}: vanilla={expectedValue}, Obsidian={actualValue}");
     }
 
+    private static void CompareNbtLists(NbtList expected, NbtList actual, string field, List<string> differences)
+    {
+        if (expected.ListType != actual.ListType || expected.Count != actual.Count)
+        {
+            differences.Add(
+                $"{field}: vanilla has {expected.Count} of {expected.ListType}, "
+                + $"Obsidian {actual.Count} of {actual.ListType}");
+            return;
+        }
+
+        for (var index = 0; index < expected.Count; index++)
+        {
+            CompareNbt(expected[index], actual[index], $"{field}[{index}]", differences);
+        }
+    }
+
+    // The value of a scalar or array tag. Only tags of one type are compared, so equal texts are equal values.
     private static string NbtValue(INbtTag tag) => tag switch
     {
-        NbtList list => string.Join(", ", list.Select(NbtValue)),
-        NbtCompound entries => string.Join(
-            ", ",
-            entries.OrderBy(entry => entry.Key).Select(entry => $"{entry.Key}={NbtValue(entry.Value)}")),
         NbtArray<int> values => string.Join(" ", values.GetArray()),
         NbtTag<bool> flag => flag.Value ? "1" : "0",
         NbtTag<byte> value => value.Value.ToString(),
