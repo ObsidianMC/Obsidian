@@ -205,8 +205,12 @@ internal sealed class EntityContactPass(IContactLevel level)
         entity.ContactBounced = false;
     }
 
-    // The step or swim of the move that landed, which vanilla's Entity.move emits after the landing and the bounce.
-    private void HeldMovementEvent(Entity entity)
+    /// <summary>
+    /// Emits the step or swim of the move that landed, if <paramref name="entity"/> holds one, which vanilla's
+    /// <c>Entity.move</c> emits after the landing and the bounce. The level calls it for an entity whose contacts it
+    /// skips, so the event doesn't wait for a later tick's pass.
+    /// </summary>
+    internal void HeldMovementEvent(Entity entity)
     {
         if (entity.HeldMovementEvent is not var (kind, position))
             return;
