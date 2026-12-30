@@ -71,6 +71,9 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
             "projectile UUID draws",
             "the replay takes the UUID draws of a projectile's constructor itself, as it hands out the random"),
         new(
+            "projectile movement packets",
+            "the capture omits teleport and motion packets, including arrow_deflection tick 1"),
+        new(
             "entity ids",
             "normalised to the fixture's counter, so a gap in the server's own ids doesn't show"),
         new(
