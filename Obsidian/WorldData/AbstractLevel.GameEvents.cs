@@ -64,8 +64,8 @@ public abstract partial class AbstractLevel
             return default;
 
         // Vanilla's Entity.applyMovementEmissionAndPlaySound: 0.6 of each horizontal move adds up, in the air too. Once
-        // the sum passes the next whole number, about every 1.67 blocks walked, an event goes out as soon as the entity
-        // is on the ground or in water. Sculk hears every one, so the spacing has to be vanilla's. The sum here is of
+        // the sum passes the next whole number, about every 1.67 blocks walked, movement can emit an event over a
+        // non-air block. Sculk hears every one, so the spacing has to be vanilla's. The sum here is of
         // each update's whole horizontal move, where vanilla adds every collided move and counts height while climbing.
         // An update that moved nothing sideways adds nothing, but can still be the landing a waiting event goes out on.
         if (distance > 0.00001)
@@ -75,14 +75,18 @@ public abstract partial class AbstractLevel
         var water = entity is Mob mob
             ? mob.InWater
             : GameEventBlock((Vector)entity.Position.Floor())?.RegistryId == BlockIds.Water;
-        if (!grounded && !water)
+        var step = grounded && entity.Pose != Pose.Swimming;
+        if (!step && !water)
             return default;
 
         if (entity.GameEventStepDistance <= entity.NextGameEventStep)
             return default;
 
+        if (EntityContactPass.SupportAt(this, entity, entity.Position)?.Item2 is not { IsAir: false })
+            return default;
+
         entity.NextGameEventStep = (int)entity.GameEventStepDistance + 1;
-        var kind = water ? MobGameEvent.Swim : MobGameEvent.Step;
+        var kind = step ? MobGameEvent.Step : MobGameEvent.Swim;
 
         // Vanilla's Entity.move lands before it steps, but the contact pass that lands runs after a mob's tick. A
         // player may move several times before that pass, so theirs aren't held.

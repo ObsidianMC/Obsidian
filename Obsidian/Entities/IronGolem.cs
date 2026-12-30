@@ -17,6 +17,8 @@ public sealed partial class IronGolem : PathfinderMob
 
     public bool PlayerCreated { get; set; }
 
+    private protected override bool KeepsExactFollowRange => true;
+
     // Vanilla's iron golem sets itself up only as every mob does: Mob.finalizeSpawn, from the level's random.
     internal override SpawnCompanions FinalizeBareSpawn(
         WorldData.AbstractLevel level, API.World.Generator.RandomSources.IRandomSource random)

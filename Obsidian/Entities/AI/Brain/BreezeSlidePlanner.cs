@@ -85,6 +85,6 @@ internal sealed class BreezeSlidePlanner() : TimedBehavior(
 
         var toTarget = target.Position - breeze.Position;
         var fromTarget = FarthestMiddle + random.NextDouble() * (NearestMiddle - FarthestMiddle);
-        return breeze.Position + toTarget.Normalize() * (toTarget.Magnitude - fromTarget);
+        return breeze.Position + LongJumpFlight.Direction(toTarget) * (toTarget.Magnitude - fromTarget);
     }
 }
