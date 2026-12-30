@@ -240,7 +240,11 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
             {
                 var before = mob.Position;
                 if (!mob.IsRemoved)
+                {
+                    // The level runs the contact pass straight after each entity's tick.
                     await mob.TickAsync();
+                    await this.world.EntityContacts.TouchAsync(mob);
+                }
                 heardFrom[mob.EntityId] = new Hearing(before, mob.Position);
             }
 

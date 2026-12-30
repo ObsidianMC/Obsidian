@@ -134,6 +134,7 @@ internal sealed class EntityContactPass(IContactLevel level)
             this.BounceEvent(entity);
         }
 
+        this.HeldMovementEvent(entity);
         return this.StepAndInsideAsync(entity);
     }
 
@@ -180,6 +181,7 @@ internal sealed class EntityContactPass(IContactLevel level)
     {
         await pending;
         this.LandingEvents(entity, fall, beforeHook);
+        this.HeldMovementEvent(entity);
         await this.StepAndInsideAsync(entity);
     }
 
@@ -201,6 +203,17 @@ internal sealed class EntityContactPass(IContactLevel level)
             world.EmitGameEvent(MobGameEvent.Bounce, entity.Position, entity);
 
         entity.ContactBounced = false;
+    }
+
+    // The step or swim of the move that landed, which vanilla's Entity.move emits after the landing and the bounce.
+    private void HeldMovementEvent(Entity entity)
+    {
+        if (entity.HeldMovementEvent is not var (kind, position))
+            return;
+
+        entity.HeldMovementEvent = null;
+        if (level.Level is AbstractLevel world && !IsRemoved(entity))
+            world.EmitGameEvent(kind, position, entity);
     }
 
     private ValueTask StepAndInsideAsync(Entity entity)

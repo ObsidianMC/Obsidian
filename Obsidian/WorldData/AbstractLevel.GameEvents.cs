@@ -70,7 +70,15 @@ public abstract partial class AbstractLevel
             return default;
 
         entity.NextGameEventStep = (int)entity.GameEventStepDistance + 1;
-        EmitGameEvent(water ? MobGameEvent.Swim : MobGameEvent.Step, entity.Position, entity);
+        var kind = water ? MobGameEvent.Swim : MobGameEvent.Step;
+
+        // Vanilla's Entity.move lands before it steps, but the contact pass that lands runs after a mob's tick. A
+        // player may move several times before that pass, so theirs aren't held.
+        if (entity is Mob && (entity.HasLanding || entity.ContactBounced))
+            entity.HeldMovementEvent = (kind, entity.Position);
+        else
+            EmitGameEvent(kind, entity.Position, entity);
+
         return default;
     }
 

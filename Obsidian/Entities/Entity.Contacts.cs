@@ -195,6 +195,15 @@ public partial class Entity
     internal virtual BoundingBox CurrentBox =>
         this.Dimension == EntityDimension.Zero ? this.BoundingBox : this.Dimension.CreateBBFromPosition(this.Position);
 
+    /// <summary>
+    /// The step or swim event of a mob's move that also landed, held until the entity contact pass has emitted the
+    /// landing: sculk hears them in vanilla's order.
+    /// </summary>
+    internal (WorldData.MobGameEvent Kind, VectorD Position)? HeldMovementEvent { get; set; }
+
+    /// <summary>Whether a landing waits for the entity contact pass.</summary>
+    internal bool HasLanding => Volatile.Read(ref this.landedFall) is not null;
+
     /// <summary>The landing recorded by <see cref="RecordLanding"/> since the last call, or null.</summary>
     internal BlockLanding? TakeLanding() => Interlocked.Exchange(ref this.landedFall, null);
 }
