@@ -145,11 +145,13 @@ public sealed partial class BreezeBrainReplay
             var attacker = this.PlayerOf(action);
             var healthBefore = this.Breeze.Health;
             var hit = new Living.HitResult();
+
             await this.Breeze.DamageCombatAsync(
                 attacker,
                 action.GetProperty("damage").GetSingle(),
                 CombatDamageKind.Melee,
                 result: hit);
+
             return new JsonObject
             {
                 ["kind"] = "hurt",
