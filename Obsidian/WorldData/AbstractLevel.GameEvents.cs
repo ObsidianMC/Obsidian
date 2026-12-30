@@ -29,6 +29,20 @@ internal static class MobGameEvents
         MobGameEvent.Land => "minecraft:hit_ground",
         _ => "minecraft:" + kind.ToString().ToSnakeCase()
     };
+
+    /// <summary>
+    /// The vibration frequency of the game event with an identifier, or 0 for one without a frequency or a kind here.
+    /// </summary>
+    internal static int FrequencyOf(string identifier)
+    {
+        foreach (var kind in Enum.GetValues<MobGameEvent>())
+        {
+            if (kind.Identifier() == identifier)
+                return AbstractLevel.GameEventFrequency(kind);
+        }
+
+        return 0;
+    }
 }
 
 internal readonly record struct MobVibration(
@@ -42,7 +56,6 @@ public abstract partial class AbstractLevel
 {
     // Each event with the game time it was emitted at, which times its arrival at sculk.
     private readonly ConcurrentQueue<(MobVibration Vibration, long EmittedAt)> mobGameEvents = new();
-    private readonly Dictionary<int, PendingMobVibration> mobVibrations = [];
     private readonly Dictionary<Vector, PendingMobVibration> blockVibrations = [];
     private readonly Dictionary<Vector, int> activeSculk = [];
     private readonly Dictionary<Guid, WardenWarning> wardenWarnings = [];
@@ -148,13 +161,16 @@ public abstract partial class AbstractLevel
             NotifyJukeboxListeners(vibration);
         else if (kind == MobGameEvent.NoteBlockPlay && ValidVibration(vibration))
             OfferNoteToAllays(vibration);
+
+        // Wardens too are offered an event as it happens. They pick one, and count its travel, in their own ticks.
+        if (IsAudibleToWardens(vibration))
+            OfferToWardens(vibration);
     }
 
     internal async ValueTask TickMobGameEventsAsync()
     {
         gameEventTick++;
         TickJukeboxes();
-        DeliverMobVibrations();
 
         // Like vanilla's, active sculk settles (a scheduled block tick) before sculk hears vibrations (its block
         // entity's tick), so a sensor activated this tick isn't counted down until the next.
@@ -165,22 +181,6 @@ public abstract partial class AbstractLevel
 
         // A vibration from before this tick that travels a single tick reaches sculk now, as vanilla's does.
         await DeliverBlockVibrationsAsync();
-    }
-
-    /// <summary>Hands each warden the vibration that has reached it this tick.</summary>
-    private void DeliverMobVibrations()
-    {
-        foreach (var (id, pending) in mobVibrations.ToArray())
-        {
-            if (pending.ArrivalAt > gameEventTick)
-                continue;
-
-            mobVibrations.Remove(id);
-            var listener = GetNonPlayerEntitiesInRange(pending.Event.Position, 32)
-                .FirstOrDefault(entity => entity.EntityId == id);
-            if (listener is Warden warden && warden.Alive && IsMobTicking(warden.Position))
-                warden.ReceiveVibration(pending.Event);
-        }
     }
 
     /// <summary>Activates each sculk sensor, and sets off each shrieker, a vibration has reached this tick.</summary>
@@ -276,7 +276,6 @@ public abstract partial class AbstractLevel
         if (!ValidVibration(vibration))
             return;
 
-        OfferToMobListeners(vibration);
         OfferToSculk(vibration, emittedAt);
     }
 
@@ -330,21 +329,63 @@ public abstract partial class AbstractLevel
         }
     }
 
-    private void OfferToMobListeners(MobVibration vibration)
+    /// <summary>
+    /// Whether an event is one wardens listen to, and neither its source nor the block it affects keeps it quiet.
+    /// </summary>
+    private bool IsAudibleToWardens(MobVibration vibration)
     {
-        var listeners = GetNonPlayerEntitiesInRange(vibration.Position, 16, static entity => entity is Warden)
-            .Cast<Warden>();
-        foreach (var listener in listeners)
+        // Every other kind here is in vanilla's warden_can_listen tag.
+        if (vibration.Kind is MobGameEvent.JukeboxPlay or MobGameEvent.JukeboxStop or MobGameEvent.ItemInteractStart)
+            return false;
+
+        if (vibration.Source is IPlayer { GameMode: GameMode.Spectator } or Warden)
+            return false;
+
+        // Vanilla's ignore_vibrations_sneaking tag.
+        var isHushedBySneaking = vibration.Kind is MobGameEvent.Step
+            or MobGameEvent.Swim
+            or MobGameEvent.Land
+            or MobGameEvent.ProjectileShoot
+            or MobGameEvent.ItemInteractFinish;
+        if (isHushedBySneaking && vibration.Source?.Sneaking == true)
+            return false;
+
+        if (vibration.Source is ItemEntity dropped
+            && TagsRegistry.Item.DampensVibrations.Entries.Contains(dropped.Item.Holder.Id))
         {
-            if (!IsMobTicking(listener.Position) || !listener.AcceptsVibration(vibration))
-                continue;
+            return false;
+        }
 
-            var receiver = listener.Position + new VectorD(0, listener.Dimension.Height * 0.85, 0);
-            var distance = (receiver - vibration.Position).Magnitude;
-            if (distance > 16 || WoolOccludes(vibration.Position, receiver))
-                continue;
+        var affected = vibration.AffectedBlock;
+        if (vibration.Kind is MobGameEvent.BlockPlace or MobGameEvent.BlockDestroy or MobGameEvent.BlockChange)
+            affected ??= GameEventBlock((Vector)vibration.Position.Floor());
 
-            SelectVibration(mobVibrations, listener.EntityId, vibration, distance);
+        return !DampensVibrations(affected);
+    }
+
+    private void OfferToWardens(MobVibration vibration)
+    {
+        var origin = (Vector)vibration.Position.Floor();
+
+        // The query measures to the wardens' feet, and range is measured between blocks from above their heads.
+        var wardens = GetNonPlayerEntitiesInRange(
+                vibration.Position,
+                WardenVibrations.Range + 5,
+                static entity => entity is Warden)
+            .Cast<Warden>();
+        foreach (var warden in wardens)
+        {
+            var listener = (Vector)warden.Vibrations.Position.Floor();
+            if (warden.Vibrations.InFlight is not null
+                || !IsWithinHearing(origin, listener, WardenVibrations.Range)
+                || GetLoadedChunk(listener.X >> 4, listener.Z >> 4) is null
+                || !warden.AcceptsVibration(this, vibration)
+                || WoolOccludes(vibration.Position, (VectorD)listener + new VectorD(0.5, 0.5, 0.5)))
+            {
+                continue;
+            }
+
+            warden.Vibrations.Offer(vibration, LevelData.GameTime);
         }
     }
 

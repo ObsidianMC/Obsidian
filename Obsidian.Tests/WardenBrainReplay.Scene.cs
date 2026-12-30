@@ -106,6 +106,12 @@ public sealed partial class WardenBrainReplay
                         action.GetProperty("duration").GetInt32(),
                         action.GetProperty("amplifier").GetInt32());
                     return null;
+                case "anger":
+                    await this.Warden.IncreaseAngerAsync(
+                        this.ActorOf(action),
+                        action.GetProperty("amount").GetInt32(),
+                        playSound: false);
+                    return null;
                 case "sonic_sound_cooldown":
                     this.SetFlagMemory(VanillaMemories.SonicBoomSoundCooldown, action.GetProperty("ttl").GetInt64());
                     return null;
@@ -145,7 +151,7 @@ public sealed partial class WardenBrainReplay
             {
                 ["kind"] = "offer",
                 ["id"] = id,
-                ["selector"] = null
+                ["selector"] = ObserveSelector(this.Warden.Vibrations)
             };
         }
 

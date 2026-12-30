@@ -50,6 +50,11 @@ public sealed partial class WardenBrainReplay
 
         private Warden Warden => (Warden)this.lead.Mob;
 
+        // What the capture sets the delay to on a new or loaded warden, instead of vanilla's unseeded draw.
+        private int AngerLookupDelay => (input.TryGetProperty("angerConversionDelay", out var delay)
+            ? delay
+            : root.GetProperty("angerConversionDelay")).GetInt32();
+
         public void Spawn()
         {
             PrepareArena(this.world, input);
@@ -150,6 +155,9 @@ public sealed partial class WardenBrainReplay
             mob.Yaw = yaw;
             mob.LookControl.SnapHeadYaw(yaw);
             mob.InitializeAi(finalizeSpawn: false);
+            if (mob is Warden warden)
+                warden.Anger.LookupDelay = this.AngerLookupDelay;
+
             return mob;
         }
 
@@ -279,6 +287,7 @@ public sealed partial class WardenBrainReplay
             ((MobRandom)fresh.Random).UseSource(random);
             Assert.Same(fresh, EntityNbt.Restore(fresh, saved));
             fresh.EntityId = old.EntityId;
+            fresh.Anger.LookupDelay = this.AngerLookupDelay;
             var loadDrawEnd = random.Draws.Count;
             var loaded = Assert.IsType<NbtCompound>(EntityNbt.Save(fresh));
             if (action.TryGetProperty("unknownBrainEntry", out var kept))

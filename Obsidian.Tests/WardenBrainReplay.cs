@@ -111,17 +111,6 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
     // What Obsidian has no member for. Remove a row once the replay reads or calls the member.
     private static readonly PendingObservation[] PendingObservations =
     [
-        new("anger.active", "the warden's anger at its active suspect; Warden.anger is private and by UUID only"),
-        new("anger.level", "the anger band (CALM, AGITATED, ANGRY) of the active anger"),
-        new("anger.conversionDelay", "the ticks until saved suspects are looked up, readable and settable"),
-        new("anger.suspects", "the sorted live suspects with their amounts"),
-        new("anger.unresolved", "the amounts of saved suspects by UUID"),
-        new("vibration", "the warden's listener: position, event in flight, travel time, resend flag and selector"),
-        new("results[].selector", "the listener's selector, straight after an event is offered"),
-        new("emissions.particles[].arrivalTicks", "a ParticleData for the vibration particle, with its travel time"),
-        new("emissions.particles[].destination", "a ParticleData for the vibration particle, with its destination"),
-        new("otherEmissions.*.particles[].arrivalTicks", "as emissions.particles[].arrivalTicks"),
-        new("otherEmissions.*.particles[].destination", "as emissions.particles[].destination"),
         new("actors.*.blocking", "PlayerBase's raised shield past its delay; usingWeapon and weaponTicks are private"),
         new("actors.*.shieldCooldown", "PlayerBase.shieldCooldown, which is private"),
         new("actors.armor_stand*.draws", "an armour stand's own random; ArmorStand has none"),
@@ -131,9 +120,6 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
         new("actorSpawns.armor_stand*.draws", "as actors.armor_stand*.draws"),
         new("actorSpawns.armor_stand*.next", "as actors.armor_stand*.next"),
         new("actorSpawns.armor_stand*.damageCooldown", "as actors.armor_stand*.damageCooldown"),
-        new(
-            "actions[].anger",
-            "an internal Warden.IncreaseAnger(IEntity, int, bool playSound); the scenario ends at this action"),
         new(
             "actions[].invulnerable",
             "a permanent invulnerability flag on entities; the replay sets the player's Invulnerable ability"),
@@ -146,9 +132,6 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
             "an internal AbstractLevel.TrySummonWarden(Vector) that returns the warden and draws from the level's "
             + "random. It draws from Random.Shared and is private, so the replay puts an emerging warden at vanilla's "
             + "place itself"),
-        new(
-            "digTtl, actions[].sonic_sound_cooldown",
-            "a warden brain that registers the memory; until then the input is dropped"),
     ];
 
     // What the replay skips or can't tell apart, and why.
@@ -196,10 +179,6 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
             "the affected block of a scripted event",
             "EmitGameEvent fills in the block below for steps and landings, which vanilla's callers do themselves. The "
             + "replay records the script's block for these"),
-        new(
-            "when events reach the warden",
-            "the level hands them out after the entities tick, as in the server's own tick; vanilla does as "
-            + "they happen"),
         new(
             "player ticks",
             "the capture's players don't tick either: both count down only the clocks the capture names"),

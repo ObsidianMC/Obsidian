@@ -174,14 +174,7 @@ public sealed partial class WardenBrainReplay
             var row = ObserveMob(warden, this.players[0]);
             row["brain"] = ObserveBrain(warden);
             row["anger"] = ObserveAnger(warden);
-            row["vibration"] = new JsonObject
-            {
-                ["destination"] = null,
-                ["event"] = null,
-                ["travel"] = null,
-                ["reloadParticle"] = null,
-                ["selector"] = null
-            };
+            row["vibration"] = ObserveVibrations(warden.Vibrations);
 
             row["pose"] = PoseName(warden.Pose);
             row["tickCount"] = warden.AiTick;
@@ -536,16 +529,76 @@ public sealed partial class WardenBrainReplay
         };
     }
 
-    // Only the synced anger can be read, from the metadata clients get. The rest is pending.
-    private static JsonObject ObserveAnger(Warden warden) => new()
+    private static JsonObject ObserveAnger(Warden warden)
     {
-        ["active"] = null,
-        ["level"] = null,
-        ["client"] = int.Parse(ReadMetadata(warden)[AngerField]),
-        ["conversionDelay"] = null,
-        ["suspects"] = null,
-        ["unresolved"] = null
+        var suspects = new JsonArray();
+        foreach (var (entity, amount) in warden.Anger.Suspects)
+        {
+            suspects.Add(new JsonObject
+            {
+                ["id"] = entity.EntityId,
+                ["uuid"] = entity.Uuid.ToString(),
+                ["amount"] = amount
+            });
+        }
+
+        var unresolved = new JsonObject();
+        foreach (var (uuid, amount) in warden.Anger.Unresolved)
+        {
+            unresolved[uuid.ToString()] = amount;
+        }
+
+        return new JsonObject
+        {
+            ["active"] = warden.ActiveAnger,
+            ["level"] = warden.ActiveAnger switch
+            {
+                >= WardenAnger.AngryThreshold => "ANGRY",
+                >= WardenAnger.AgitatedThreshold => "AGITATED",
+                _ => "CALM"
+            },
+            ["client"] = int.Parse(ReadMetadata(warden)[AngerField]),
+            ["conversionDelay"] = warden.Anger.LookupDelay,
+            ["suspects"] = suspects,
+            ["unresolved"] = unresolved
+        };
+    }
+
+    private static JsonObject ObserveVibrations(WardenVibrations vibrations) => new()
+    {
+        ["destination"] = Vector(vibrations.Position),
+        ["event"] = VibrationRow(vibrations.InFlight),
+        ["travel"] = vibrations.TravelTicks,
+        ["reloadParticle"] = vibrations.ResendsParticle,
+        ["selector"] = ObserveSelector(vibrations)
     };
+
+    private static JsonObject ObserveSelector(WardenVibrations vibrations)
+    {
+        if (vibrations.Candidate is null)
+            return [];
+
+        return new JsonObject
+        {
+            ["gameTime"] = vibrations.CandidateTime,
+            ["event"] = VibrationRow(vibrations.Candidate)
+        };
+    }
+
+    private static JsonObject? VibrationRow(WardenVibrations.Vibration? vibration)
+    {
+        if (vibration is null)
+            return null;
+
+        return new JsonObject
+        {
+            ["id"] = vibration.EventId,
+            ["position"] = Vector(vibration.Origin),
+            ["distance"] = vibration.Distance,
+            ["source"] = vibration.SourceId?.ToString(),
+            ["owner"] = vibration.OwnerId?.ToString()
+        };
+    }
 
     // A warden without a brain has no activity and no registered memories, so each field differs by itself.
     private static JsonObject ObserveBrain(Mob mob)
@@ -676,7 +729,7 @@ public sealed partial class WardenBrainReplay
     private static JsonObject ParticlesRow(LevelParticlesPacket particles)
     {
         var speed = particles.Speed ?? new VectorF(particles.MaxSpeed, particles.MaxSpeed, particles.MaxSpeed);
-        return new JsonObject
+        var row = new JsonObject
         {
             ["kind"] = "particles",
             ["id"] = $"minecraft:{particles.Data.ParticleType.ToString().ToSnakeCase()}",
@@ -687,6 +740,13 @@ public sealed partial class WardenBrainReplay
             ["overrideLimiter"] = particles.OverrideLimiter,
             ["alwaysShow"] = particles.AlwaysShow
         };
+        if (particles.Data is VibrationParticle vibration)
+        {
+            row["arrivalTicks"] = vibration.ArrivalTicks;
+            row["destination"] = Vector(vibration.Destination);
+        }
+
+        return row;
     }
 
     private static JsonObject Sound(string id, SoundCategory category, float volume, float pitch, long seed) => new()
