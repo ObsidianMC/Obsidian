@@ -97,3 +97,15 @@ and the brain running under a passenger but skipped while a player steers. What'
 
 **Where to start:** draw a new mob's UUID and starting yaw from its random, in vanilla's order, and drop
 `TakeUuidAndYawDraws` from `TadpoleBrainReplay`.
+
+## Shared behavior in the breeze replay
+
+- **A later scan changes the targeting range.** `VanillaSensor.OnScanning` writes the scanner's follow range to
+  `AbstractLevel.SensorTargetingRange`. The next targeting check can therefore use another mob's range in the
+  same tick. Vanilla's `Sensor` keeps that shared range for the whole server, so a scan in another level can also
+  change it there. The breeze capture has no competing scan at the check. Start with two mobs with different
+  follow ranges and vary their scan order, then run the scans in separate levels.
+- **Fluid surface in current calculations.** `MobTerrain.FluidPush` adds the block Y to the fluid height in
+  double precision, as vanilla's fluid interaction does. The breeze replay has no row that distinguishes this
+  change from adding the height in single precision. Start with a current that changes its measured depth when
+  the surface rounds to the neighbouring float.

@@ -37,3 +37,25 @@ and fails once one goes.
 - **Explosion fire.** With `mob_griefing` on, a ghast's fireball sets one fire where it lands instead of vanilla's
   explosion fires. The cases run with it off, as explosions' random drops would otherwise differ.
 - **Projectiles hitting entities** keep their own paths, which this change didn't touch.
+
+## Wind charge hits and bursts
+
+- **World border.** `BreezeWindCharge.FindBlockHit` clamps the endpoint when a charge crosses out of the border,
+  and `TickAsync` uses the block-hit burst path. Vanilla's border clip supplies a marked border hit to the
+  projectile's hit handling. The breeze captures have no border hit. Start with an oblique hit to compare the
+  impact face, burst position and removal at the border.
+- **Boats, minecarts and creative players.** `BreezeWindCharge.CanHit` and `HitEntityAsync` admit vehicles and
+  creative players. A vehicle receives one point of projectile damage, and a creative player rejects the damage
+  while the burst still runs. Vanilla's `AbstractWindCharge.onHitEntity` also attempts the hit before the burst.
+  The breeze capture leaves these direct hits out. Start with a boat, a minecart and a creative player in separate
+  shots to check collision, damage and burst knockback.
+- **Items and armour stands.** `AbstractLevel.BurstWindChargeAsync` skips both, as vanilla's explosion does for
+  wind charges. The breeze capture has no row with either inside a burst. Place both in unobstructed range to
+  compare their motion and survival.
+- **Above the build limit.** `BreezeWindCharge.TickAsync` bursts and removes the charge when its block Y is more
+  than 30 above the top buildable block, as vanilla's `AbstractWindCharge.tick` does. The breeze capture has no
+  high-altitude burst. Check either side of that threshold for the burst and removal.
+- **Fire and campfires.** `AbstractLevel.TriggerWindChargeBlockAsync` clears fire and soul fire and unlights
+  campfires and soul campfires. The vanilla wind-charge explosion dispatches block explosion callbacks, and no
+  corresponding extinguish callback was found for these blocks. Capture a burst that reaches each of them before
+  changing the block reactions.
