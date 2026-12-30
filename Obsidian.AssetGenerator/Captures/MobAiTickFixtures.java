@@ -245,6 +245,7 @@ public final class MobAiTickFixtures {
                 if (root.has("worldMobScenarios")) {
                     for (var entry : root.getAsJsonArray("worldMobScenarios")) {
                         var input = entry.getAsJsonObject();
+
                         withDifficulty(level, input, () -> {
                             if (input.get("mob").getAsString().equals("breeze")) {
                                 BreezeCapture.capture(level, root, input);
@@ -259,8 +260,10 @@ public final class MobAiTickFixtures {
                     }
                 }
             }).join();
+
             root.addProperty("version", server.getServerVersion());
             root.addProperty("jarSha256", args[1]);
+
             var temporary = Files.createTempFile(fixture.toAbsolutePath().getParent(), "mob-ai-ticks-", ".tmp");
             try {
                 var json = renderFixture(root);
@@ -372,29 +375,37 @@ public final class MobAiTickFixtures {
         var profile = new com.mojang.authlib.GameProfile(new UUID(0, 1), "tick-player");
         var player = new ServerPlayer(server, level, profile,
             net.minecraft.server.level.ClientInformation.createDefault());
+
         var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
         var listener = new TickListener(connection, player, profile);
         player.connection = listener;
         set(player.connection, "clientLoadedTimeoutTimer", 0);
+
         player.setId(root.get("playerId").getAsInt());
         player.setPos(6.5, 64, 0.5);
         player.setYRot(0);
         player.setXRot(0);
+
         level.players().add(player);
         server.getPlayerList().getPlayers().add(player);
+
         // The level loop cannot interleave with this server-thread task. Only the selected mob is ticked.
         // Keeping it out of entity storage prevents unrelated ticking, pickups and collision pushes.
         var random = new TickRandom(input.get("seed").getAsLong());
         set(mob, "random", random);
+
         var soundRandom = new TickRandom(root.get("soundSeed").getAsLong());
         set(level, "soundSeedGenerator", soundRandom);
+
         mob.tickCount = 0;
         var observations = new JsonArray();
+
         for (int tick = 1; tick <= input.get("ticks").getAsInt(); tick++) {
             random.draws = new JsonArray();
             soundRandom.draws = new JsonArray();
             listener.sounds = new JsonArray();
             setTime(level, root.get("startGameTime").getAsLong() + tick);
+
             for (var entry : input.getAsJsonArray("actions")) {
                 var action = entry.getAsJsonObject();
                 if (action.get("tick").getAsInt() == tick) {
@@ -436,9 +447,11 @@ public final class MobAiTickFixtures {
             case "wheat" -> player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.WHEAT));
             case "empty_hand" -> player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
             case "carrot_stick" -> player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.CARROT_ON_A_STICK));
+
             case "creative" -> player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
             case "survival" -> player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
             case "hit" -> mob.hurtServer(level, mob.damageSources().playerAttack(player), 1);
+
             case "player_near" -> {
                 mob.setPos(mob.getX(), 64, mob.getZ());
                 mob.setNoGravity(false);
@@ -446,6 +459,7 @@ public final class MobAiTickFixtures {
                 player.setPos(mob.getX() + 0.8, 64, mob.getZ());
             }
             case "player_far" -> player.setPos(16.5, 64, 0.5);
+
             // Lift the chaser off the platform: GroundPathNavigation cannot search while airborne.
             case "player_unreachable" -> {
                 player.setPos(12.5, 64, 0.5);
@@ -453,17 +467,21 @@ public final class MobAiTickFixtures {
                 mob.setNoGravity(true);
                 mob.setOnGround(false);
             }
+
             case "mount" -> player.startRiding(mob, true, false);
             case "dismount" -> {
                 player.stopRiding();
                 player.setPos(6.5, 64, 0.5);
             }
+
             case "saddle" -> mob.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
             case "unsaddle" -> mob.setItemSlot(EquipmentSlot.SADDLE, ItemStack.EMPTY);
+
             case "no_ai" -> mob.setNoAi(true);
             case "ai" -> mob.setNoAi(false);
             case "stand_on_ghast" -> player.setPos(mob.getX(), mob.getBoundingBox().maxY, mob.getZ());
             case "leave_ghast" -> player.setPos(20.5, 64, 0.5);
+
             default -> throw new IllegalArgumentException("Unknown tick action " + kind);
         }
     }
@@ -474,6 +492,7 @@ public final class MobAiTickFixtures {
         row.add("targetGoals", goals((GoalSelector)get(mob, "targetSelector")));
         row.add("target", mob.getTarget() == null ? JsonNull.INSTANCE
             : new com.google.gson.JsonPrimitive(mob.getTarget().getId()));
+
         var path = mob.getNavigation().getPath();
         var navigation = new JsonObject();
         var nodes = new JsonArray();
@@ -502,6 +521,7 @@ public final class MobAiTickFixtures {
             ? vector(move.getWantedX(), move.getWantedY(), move.getWantedZ()) : JsonNull.INSTANCE);
         movement.addProperty("speed", move.getSpeedModifier());
         row.add("move", movement);
+
         var look = mob.getLookControl();
         var looking = new JsonObject();
         looking.add("wanted", look.isLookingAtTarget()
@@ -509,24 +529,30 @@ public final class MobAiTickFixtures {
         looking.addProperty("yawSpeed", (Number)get(look, "yMaxRotSpeed"));
         looking.addProperty("pitchSpeed", (Number)get(look, "xMaxRotAngle"));
         row.add("look", looking);
+
         row.addProperty("jumpRequested", (Boolean)get(mob.getJumpControl(), "jump"));
         row.addProperty("jumping", mob.isJumping());
+
         row.add("position", vector(mob.getX(), mob.getY(), mob.getZ()));
         Vec3 velocity = mob.getDeltaMovement();
         row.add("motion", vector(velocity.x, velocity.y, velocity.z));
         row.add("rotation", vector(mob.getYRot(), mob.getXRot(), mob.getYHeadRot()));
         row.addProperty("bodyYaw", mob.yBodyRot);
         row.addProperty("onGround", mob.onGround());
+
         row.addProperty("ai", !mob.isNoAi());
         row.add("controller", mob.getControllingPassenger() == null ? JsonNull.INSTANCE
             : new com.google.gson.JsonPrimitive(mob.getControllingPassenger().getId()));
         row.addProperty("passengers", mob.getPassengers().size());
+
         row.addProperty("ambientTime", (Number)get(mob, "ambientSoundTime"));
         row.addProperty("health", mob.getHealth());
         row.addProperty("playerHealth", player.getHealth());
+
         row.addProperty("arrows", mob.level().getEntitiesOfClass(
             net.minecraft.world.entity.projectile.arrow.AbstractArrow.class,
             new net.minecraft.world.phys.AABB(-64, 0, -64, 64, 128, 64)).size());
+
         var melee = ((GoalSelector)get(mob, "goalSelector")).getAvailableGoals().stream()
             .map(goal -> goal.getGoal())
             .filter(goal -> goal instanceof net.minecraft.world.entity.ai.goal.MeleeAttackGoal)
@@ -534,8 +560,10 @@ public final class MobAiTickFixtures {
         row.add("meleePathDelay", melee.isPresent()
             ? new com.google.gson.JsonPrimitive((Number)get(melee.get(), "ticksUntilNextPathRecalculation"))
             : JsonNull.INSTANCE);
+
         row.add("stillTimeout", mob instanceof HappyGhast ?
             new com.google.gson.JsonPrimitive((Number)get(mob, "serverStillTimeout")) : JsonNull.INSTANCE);
+
         return row;
     }
 
@@ -709,6 +737,7 @@ public final class MobAiTickFixtures {
             var ticks = (net.minecraft.world.ticks.LevelChunkTicks<?>)chunk.getBlockTicks();
             var hatch = ticks.getAll().filter(tick -> tick.pos().equals(pos) && tick.type() == Blocks.FROGSPAWN)
                 .findFirst().orElseThrow();
+
             var row = new JsonObject();
             row.addProperty("event", event.unwrapKey().orElseThrow().identifier().toString());
             row.addProperty("source", context.sourceEntity().getId());
@@ -716,6 +745,7 @@ public final class MobAiTickFixtures {
             row.add("position", vector(pos.getX(), pos.getY(), pos.getZ()));
             row.addProperty("hatchDelay", hatch.triggerTick() - level.getGameTime());
             events.add(row);
+
             return true;
         }
     }
@@ -725,6 +755,7 @@ public final class MobAiTickFixtures {
      * Sensor machinery with small test behaviours and sensors, hosted by a cow whose own brain it replaces. Only the
      * brain ticks, as a brain mob's customServerAiStep ticks it; the cow itself doesn't.
      */
+
     private static final class BrainTicks {
         private static final java.util.List<net.minecraft.world.entity.ai.memory.MemoryModuleType<?>> OBSERVED =
             java.util.List.of(
@@ -737,7 +768,8 @@ public final class MobAiTickFixtures {
                 MemoryModuleType.VISIBLE_ADULT_PIGLIN_COUNT, MemoryModuleType.VISIBLE_ADULT_HOGLIN_COUNT);
 
         private final Map<Object, String> names = new java.util.HashMap<>();
-        private final java.util.LinkedHashMap<String, GateBehavior<LivingEntity>> gates = new java.util.LinkedHashMap<>();
+        private final java.util.LinkedHashMap<String, GateBehavior<LivingEntity>> gates =
+            new java.util.LinkedHashMap<>();
 
         static void capture(ServerLevel level, JsonObject root, JsonObject input) {
             System.out.println("Capturing brain ticks: " + input.get("name").getAsString());
@@ -788,8 +820,10 @@ public final class MobAiTickFixtures {
                         var packed = Brain.Packed.CODEC.parse(NbtOps.INSTANCE, pack(brain)).getOrThrow();
                         var gateDraws = new java.util.LinkedHashMap<String, JsonArray>();
                         test.gates.forEach((name, gate) -> gateDraws.put(name, ((TickRandom)gateRandom(gate)).draws));
+
                         test = new BrainTicks();
                         brain = test.build(mob, packed, gateSeed);
+
                         for (var gate : test.gates.entrySet()) {
                             ((TickRandom)gateRandom(gate.getValue())).draws = gateDraws.get(gate.getKey());
                         }
@@ -838,6 +872,7 @@ public final class MobAiTickFixtures {
                 case "panic_short" -> brain.setMemoryWithExpiry(MemoryModuleType.IS_PANICKING, true, 4);
                 case "ttl0" -> brain.setMemoryWithExpiry(MemoryModuleType.HAS_HUNTING_COOLDOWN, true, 0);
                 case "ttl1" -> brain.setMemoryWithExpiry(MemoryModuleType.HUNTED_RECENTLY, true, 1);
+
                 case "permanent" -> {
                     brain.setMemory(MemoryModuleType.ANGRY_AT, player.getUUID());
                     brain.setMemory(MemoryModuleType.HOME, net.minecraft.core.GlobalPos.of(
@@ -845,11 +880,14 @@ public final class MobAiTickFixtures {
                     brain.setMemory(MemoryModuleType.IS_IN_WATER, net.minecraft.util.Unit.INSTANCE);
                     brain.setMemoryWithExpiry(MemoryModuleType.BREEZE_JUMP_TARGET, new BlockPos(3, 64, -4), 100);
                 }
+
                 case "cooldown" -> brain.setMemory(MemoryModuleType.TEMPTATION_COOLDOWN_TICKS, 3);
                 case "players" -> brain.setMemory(
-                    MemoryModuleType.NEAREST_PLAYERS, java.util.List.<net.minecraft.world.entity.player.Player>of(player));
+                    MemoryModuleType.NEAREST_PLAYERS,
+                    java.util.List.<net.minecraft.world.entity.player.Player>of(player));
                 case "players_empty" -> brain.setMemory(
                     MemoryModuleType.NEAREST_PLAYERS, java.util.List.<net.minecraft.world.entity.player.Player>of());
+
                 case "unregistered" -> brain.setMemory(MemoryModuleType.UNIVERSAL_ANGER, true);
                 case "cooling" -> brain.setMemory(MemoryModuleType.ATTACK_COOLING_DOWN, true);
                 case "switch" -> brain.setMemoryWithExpiry(MemoryModuleType.DANCING, true, 1);
@@ -866,7 +904,9 @@ public final class MobAiTickFixtures {
                     MemoryModuleType.HEARD_BELL_TIME)),
                 sensorType(() -> new TestSensor(40, java.util.Set.of(MemoryModuleType.LAST_SLEPT),
                     MemoryModuleType.LAST_SLEPT)),
-                sensorType(() -> new TestSensor(7, java.util.Set.of(MemoryModuleType.IS_PANICKING, MemoryModuleType.HOME),
+                sensorType(() -> new TestSensor(
+                    7,
+                    java.util.Set.of(MemoryModuleType.IS_PANICKING, MemoryModuleType.HOME),
                     null)));
 
             var countDown = name("count_down", BehaviorBuilder.<LivingEntity>create(i -> i.group(
@@ -883,6 +923,7 @@ public final class MobAiTickFixtures {
 
                     return true;
                 })));
+
             var count = name("timed_a", new TestTimed(
                 Map.of(MemoryModuleType.LAST_SLEPT, MemoryStatus.VALUE_PRESENT,
                     MemoryModuleType.GAZE_COOLDOWN_TICKS, MemoryStatus.REGISTERED),
@@ -891,10 +932,12 @@ public final class MobAiTickFixtures {
                     var ticks = brain.getMemory(MemoryModuleType.GAZE_COOLDOWN_TICKS).orElse(0);
                     brain.setMemory(MemoryModuleType.GAZE_COOLDOWN_TICKS, ticks + 1);
                 }));
+
             var hold = name("timed_b", new TestTimed(
                 Map.of(MemoryModuleType.HEARD_BELL_TIME, MemoryStatus.VALUE_PRESENT), 20, 20, true, null, null, null));
             var picky = name("picky", new TestTimed(
                 Map.of(), 3, 3, false, body -> body.getRandom().nextInt(4) == 0, null, null));
+
             var failing = gate("failing_gate", new GateBehavior<LivingEntity>(
                 Map.of(), java.util.Set.of(MemoryModuleType.ATTACK_COOLING_DOWN),
                 GateBehavior.OrderPolicy.SHUFFLED, GateBehavior.RunningPolicy.RUN_ONE,
@@ -902,12 +945,14 @@ public final class MobAiTickFixtures {
                     Pair.of(pregnant(), 1),
                     Pair.of(pregnant(), 2),
                     Pair.of(pregnant(), 3))), gateSeed);
+
             var ordered = gate("ordered_gate", new GateBehavior<LivingEntity>(
                 Map.of(MemoryModuleType.HOME, MemoryStatus.VALUE_PRESENT), java.util.Set.of(),
                 GateBehavior.OrderPolicy.ORDERED, GateBehavior.RunningPolicy.TRY_ALL,
                 java.util.List.of(
                     Pair.of(new TestTimed(Map.of(), 2, 4, true, null, null, null), 1),
                     Pair.of(new TestTimed(Map.of(), 1, 1, false, null, null, null), 1))), gateSeed + 1);
+
             // Shuffled run-one, every child able to start: the weighted order alone picks which one does, and it
             // writes its index.
             var weighted = gate("weighted_gate", new GateBehavior<LivingEntity>(
@@ -918,6 +963,7 @@ public final class MobAiTickFixtures {
                     Pair.of(counted(2), 2),
                     Pair.of(counted(3), 3))), gateSeed + 2);
             var idleWait = name("idle_wait", new TestTimed(Map.of(), 10, 30, true, null, null, null));
+
             // Switches to rest as it starts; the next idle behaviour of its priority still tries to start, and records
             // whether rest was already active then (1) or not (0), so the two behaviours' order shows.
             var switcher = name("switcher", new TestTimed(
@@ -930,6 +976,7 @@ public final class MobAiTickFixtures {
                 body -> body.getBrain().setMemory(MemoryModuleType.VISIBLE_ADULT_HOGLIN_COUNT,
                     body.getBrain().isActive(net.minecraft.world.entity.schedule.Activity.REST) ? 1 : 0),
                 null));
+
             var restWait = name("rest_wait", new TestTimed(Map.of(), 2, 2, true, null, null, null));
             var panicStart = name("panic_start", new TestTimed(
                 Map.of(MemoryModuleType.IS_PANICKING, MemoryStatus.VALUE_PRESENT), 4, 8, false, null,
@@ -958,10 +1005,12 @@ public final class MobAiTickFixtures {
                     ImmutableList.of(Pair.of(0, panicStart), Pair.of(1, panicHold)),
                     java.util.Set.of(Pair.of(MemoryModuleType.IS_PANICKING, MemoryStatus.VALUE_PRESENT)),
                     java.util.Set.of(MemoryModuleType.IS_PANICKING, MemoryModuleType.PLAY_DEAD_TICKS)));
+
             var provider = Brain.provider(java.util.List.of(), (java.util.List)sensors,
                 (Brain.ActivitySupplier)body -> activities);
             var brain = (Brain<LivingEntity>)provider.makeBrain(mob, packed);
             set(mob, "brain", brain);
+
             return brain;
         }
 
@@ -971,8 +1020,14 @@ public final class MobAiTickFixtures {
         }
 
         private static TestTimed counted(int index) {
-            return new TestTimed(Map.of(MemoryModuleType.VISIBLE_ADULT_PIGLIN_COUNT, MemoryStatus.REGISTERED), 1, 1,
-                false, null, body -> body.getBrain().setMemory(MemoryModuleType.VISIBLE_ADULT_PIGLIN_COUNT, index), null);
+            return new TestTimed(
+                Map.of(MemoryModuleType.VISIBLE_ADULT_PIGLIN_COUNT, MemoryStatus.REGISTERED),
+                1,
+                1,
+                false,
+                null,
+                body -> body.getBrain().setMemory(MemoryModuleType.VISIBLE_ADULT_PIGLIN_COUNT, index),
+                null);
         }
 
         private <T> T name(String name, T behavior) {
@@ -1029,7 +1084,9 @@ public final class MobAiTickFixtures {
         private JsonObject observe(Brain<?> brain) {
             var row = new JsonObject();
             var activity = brain.getActiveNonCoreActivity();
-            row.addProperty("activity", activity.map(net.minecraft.world.entity.schedule.Activity::getName).orElse(null));
+            row.addProperty(
+                "activity",
+                activity.map(net.minecraft.world.entity.schedule.Activity::getName).orElse(null));
             var running = new JsonArray();
             for (var behavior : brain.getRunningBehaviors()) {
                 running.add(names.get(behavior));
@@ -1103,6 +1160,7 @@ public final class MobAiTickFixtures {
      * seeded level random, recorded as spawnDraws. The player is in the level's entity storage too, as a real
      * player is, so the nearest-living scan and the goals' entity searches find it; it is never ticked.
      */
+
     private static final class BrainMobTicks {
         private static final java.util.List<MemoryModuleType<?>> OBSERVED = java.util.List.of(
             MemoryModuleType.WALK_TARGET, MemoryModuleType.LOOK_TARGET, MemoryModuleType.PATH,
@@ -1146,16 +1204,21 @@ public final class MobAiTickFixtures {
             var profile = new com.mojang.authlib.GameProfile(new UUID(0, 1), "tick-player");
             var player = new ServerPlayer(server, level, profile,
                 net.minecraft.server.level.ClientInformation.createDefault());
-            var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+
+            var connection = new net.minecraft.network.Connection(
+                net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
             var listener = new TickListener(connection, player, profile);
             player.connection = listener;
             set(player.connection, "clientLoadedTimeoutTimer", 0);
+
             player.setId(root.get("playerId").getAsInt());
             player.setPos(9.5, 62, 0.5);
             player.setYRot(0);
             player.setXRot(0);
+
             level.addNewPlayer(player);
             server.getPlayerList().getPlayers().add(player);
+
             var players = java.util.List.of(player);
             if (input.has("team")) {
                 WorldMobTicks.joinTeam(level, mob, players, input.getAsJsonObject("team"));
@@ -1163,15 +1226,19 @@ public final class MobAiTickFixtures {
 
             var soundRandom = new TickRandom(root.get("soundSeed").getAsLong());
             set(level, "soundSeedGenerator", soundRandom);
+
             mob.tickCount = 0;
             var observations = new JsonArray();
+
             for (int tick = 1; tick <= input.get("ticks").getAsInt(); tick++) {
                 random.draws = new JsonArray();
                 levelRandom.draws = new JsonArray();
                 soundRandom.draws = new JsonArray();
                 listener.sounds = new JsonArray();
+
                 setTime(level, root.get("startGameTime").getAsLong() + tick);
                 String saved = null;
+
                 for (var entry : input.getAsJsonArray("actions")) {
                     var action = entry.getAsJsonObject();
                     if (action.get("tick").getAsInt() != tick) {
@@ -1193,15 +1260,18 @@ public final class MobAiTickFixtures {
                 mob.checkDespawn();
                 mob.commonTick();
                 mob.tick();
+
                 var row = observe(mob, player);
                 row.add("brain", observeBrain(mob.getBrain(), observed));
                 row.addProperty("tick", tick);
+
                 row.add("randomDraws", random.draws);
                 row.addProperty("nextRandom", random.peek());
                 row.add("levelDraws", levelRandom.draws);
                 row.addProperty("nextLevel", levelRandom.peek());
                 row.add("soundRandomDraws", soundRandom.draws);
                 row.add("sounds", listener.sounds);
+
                 if (saved != null) {
                     row.addProperty("saved", saved);
                 }
@@ -1302,7 +1372,10 @@ public final class MobAiTickFixtures {
         static JsonObject observeBrain(Brain<?> brain, java.util.List<MemoryModuleType<?>> observed) {
             var row = new JsonObject();
             var activity = brain.getActiveNonCoreActivity();
-            row.addProperty("activity", activity.map(net.minecraft.world.entity.schedule.Activity::getName).orElse(null));
+            row.addProperty(
+                "activity",
+                activity.map(net.minecraft.world.entity.schedule.Activity::getName).orElse(null));
+
             var running = new JsonArray();
             var byPriority = (Map<Integer, Map<net.minecraft.world.entity.schedule.Activity, java.util.Set<?>>>)get(
                 brain, "availableBehaviorsByPriority");
@@ -1405,6 +1478,7 @@ public final class MobAiTickFixtures {
      * Bred children get a seeded random and a rebuilt brain before their next tick. During sniffer mob ticks
      * the construction hook seeds items and XP orbs. The entity counter starts at the scenario's specified value.
      */
+
     private static final class WorldMobTicks {
         private static final java.util.List<MemoryModuleType<?>> OBSERVED = java.util.List.of(
             MemoryModuleType.WALK_TARGET, MemoryModuleType.LOOK_TARGET, MemoryModuleType.PATH,
@@ -1480,8 +1554,10 @@ public final class MobAiTickFixtures {
                 var field = Collections.class.getDeclaredField("r");
                 field.setAccessible(true);
                 var original = (Random)field.get(null);
+
                 var shuffle = new LongJumpShuffle(input.get("longJumpShuffleSeed").getAsLong(), original);
                 field.set(null, shuffle);
+
                 try {
                     capture(level, root, input, shuffle);
                 } finally {
@@ -1566,6 +1642,7 @@ public final class MobAiTickFixtures {
             }
 
             finalizeSpawn(level, mob, input);
+
             if (combatCapture != null) {
                 combatCapture.observeSpawn(mob, input, random, levelRandom);
             } else if (mob instanceof CopperGolem golem) {
@@ -1576,6 +1653,7 @@ public final class MobAiTickFixtures {
             } else if (mob instanceof Sniffer sniffer) {
                 input.add("spawnSniffer", observeSniffer(sniffer));
                 input.add("spawnBrain", observeSnifferBrain(sniffer));
+
                 input.addProperty("nextSpawnRandom", random.peek());
                 input.addProperty("nextSpawnLevel", levelRandom.peek());
             } else if (mob instanceof Allay allay) {
@@ -1585,6 +1663,7 @@ public final class MobAiTickFixtures {
             } else if (mob instanceof Frog frog) {
                 input.add("spawnFrog", observeFrog(frog));
                 input.add("spawnBrain", observeFrogBrain(frog));
+
                 input.addProperty("nextSpawnRandom", random.peek());
                 input.addProperty("nextSpawnLevel", levelRandom.peek());
             } else if (frogConversion) {
@@ -1991,7 +2070,6 @@ public final class MobAiTickFixtures {
                         xp.addProperty("id", orb.getId());
                         xp.addProperty("value", orb.getValue());
                         xp.add("position", BrainMobTicks.value(orb.position()));
-
                         frogExperience.add(xp);
                     } else if (snifferCapture != null && known.add(entity)) {
                         snifferCapture.observeDrop(entity);
@@ -6485,7 +6563,6 @@ public final class MobAiTickFixtures {
             }
         }
 
-
         private static final class AllayCapture {
             private static final java.util.List<MemoryModuleType<?>> MEMORIES = java.util.List.of(
                 MemoryModuleType.NEAREST_LIVING_ENTITIES, MemoryModuleType.NEAREST_PLAYERS,
@@ -8423,7 +8500,7 @@ public final class MobAiTickFixtures {
             MemoryModuleType.PATH, MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE,
             MemoryModuleType.BREEZE_JUMP_INHALING,
             MemoryModuleType.BREEZE_JUMP_COOLDOWN, MemoryModuleType.BREEZE_SHOOT,
-                MemoryModuleType.BREEZE_SHOOT_CHARGING,
+            MemoryModuleType.BREEZE_SHOOT_CHARGING,
             MemoryModuleType.BREEZE_SHOOT_RECOVERING, MemoryModuleType.BREEZE_SHOOT_COOLDOWN,
             MemoryModuleType.BREEZE_LEAVING_WATER
         );
@@ -10412,7 +10489,6 @@ public final class MobAiTickFixtures {
         }
     }
 
-
     /** Runs the Warden and its actors through the level's native entity dispatcher. */
     private static final class WardenCapture implements GameEventListener {
         private static final ThreadLocal<WardenCapture> ACTIVE = new ThreadLocal<>();
@@ -11333,7 +11409,8 @@ public final class MobAiTickFixtures {
             row.add("position", BrainMobTicks.value(event.pos()));
             row.addProperty("distance", event.distance());
             row.addProperty("source", event.uuid() == null ? null : event.uuid().toString());
-            row.addProperty("owner",
+            row.addProperty(
+                "owner",
                 event.projectileOwnerUuid() == null ? null : event.projectileOwnerUuid().toString());
 
             return row;
