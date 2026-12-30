@@ -3,6 +3,7 @@ using Obsidian.API.Inventory;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using static Obsidian.Entities.AI.Brain.VillagerBehaviors;
+using static Obsidian.Entities.AI.Brain.VillagerPoiBehaviors;
 
 namespace Obsidian.Entities;
 
@@ -84,7 +85,7 @@ internal static class VillagerAi
         ActivityGraph[] activities =
         [
             isBaby ? Playing(schedule) : Working(schedule, villager.VillagerProfession == farmer),
-            Core(),
+            Core(villager.VillagerProfession),
             Meeting(schedule),
             Resting(schedule),
             Idle(schedule),
@@ -106,7 +107,8 @@ internal static class VillagerAi
     private static bool IsWanted(ItemStack stack) =>
         TagsRegistry.Contains("item", "minecraft:villager_picks_up", stack.Holder.Id);
 
-    private static ActivityGraph Core() => new(
+    // The profession is the one the brain is built for: a change of it builds another.
+    private static ActivityGraph Core(int profession) => new(
         BrainActivity.Core,
         [
             (0, new SwimBehavior(0.8f)),
@@ -135,7 +137,7 @@ internal static class VillagerAi
                 (VanillaMemories.LookTarget, MemoryState.Registered),
                 (VanillaMemories.NearestVisibleWantedItem, MemoryState.Present),
                 (VanillaMemories.ItemPickupCooldownTicks, MemoryState.Registered))),
-            (6, new JobSiteSearchBehavior()),
+            (6, AcquireJobSite(profession)),
             (7, NotBuilt("go_to_potential_job_site", (VanillaMemories.PotentialJobSite, MemoryState.Present))),
             (8, NotBuilt(
                 "yield_job_site",
@@ -144,8 +146,8 @@ internal static class VillagerAi
                 (VanillaMemories.Mobs, MemoryState.Present),
                 (VanillaMemories.WalkTarget, MemoryState.Registered),
                 (VanillaMemories.LookTarget, MemoryState.Registered))),
-            (10, NotBuilt("acquire_poi:home", (VanillaMemories.Home, MemoryState.Absent))),
-            (10, NotBuilt("acquire_poi:meeting_point", (VanillaMemories.MeetingPoint, MemoryState.Absent))),
+            (10, AcquireHome()),
+            (10, AcquireMeetingPoint()),
             (10, NotBuilt(
                 "assign_profession_from_job_site",
                 (VanillaMemories.PotentialJobSite, MemoryState.Present),

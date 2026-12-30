@@ -1,20 +1,60 @@
 using Obsidian.API.AI;
+using Obsidian.WorldData;
 
 namespace Obsidian.Entities.AI.Brain;
 
 /// <summary>
-/// Vanilla's <c>nearest_bed</c> sensor. The search needs the points of interest, which aren't built yet, so a scan
-/// only takes the draw vanilla's takes for a baby.
+/// Vanilla's <c>nearest_bed</c> sensor: remembers a bed a baby can walk to, claimed or not, for it to jump on. A scan
+/// tries up to four beds within 48 blocks that it hasn't tried lately, the first it finds rather than the closest.
 /// </summary>
 internal sealed class NearestBedSensor() : VanillaSensor("minecraft:nearest_bed")
 {
-    // How many ticks vanilla spreads a baby's next bed search over, at most.
+    private const int Range = 48;
+
+    // A scan that comes to this many untried beds tries only those before.
+    private const int BatchLimit = 5;
+
+    // How long a bed isn't tried again for, from a time up to the jitter's ticks ahead.
+    private const int RetryDelay = 40;
     private const int SearchJitter = 20;
+
+    // The beds tried, with the time each may be forgotten at.
+    private readonly Dictionary<Vector, long> tried = [];
 
     protected override void Scan(in BrainContext context)
     {
-        if (context.Mob is Villager { IsBaby: true })
-            context.NextLevelInt(SearchJitter);
+        if (context.Mob is not Villager { IsBaby: true } baby)
+            return;
+
+        var time = context.GameTime + context.NextLevelInt(SearchJitter);
+        var pois = context.Level.Pois;
+        var untried = 0;
+        var beds = new List<Poi>();
+        foreach (var bed in pois.InRange((Vector)baby.Position.Floor(), Range, VillagerClaims.IsHome))
+        {
+            if (this.tried.ContainsKey(bed.Position) || ++untried >= BatchLimit)
+                continue;
+
+            this.tried.Add(bed.Position, time + RetryDelay);
+            beds.Add(bed);
+        }
+
+        if (PoiPaths.Find(baby, beds) is { ReachedTarget: true, Target: Vector target })
+        {
+            if (pois.Find(target) is not null)
+                context.Memories.Set(VanillaMemories.NearestBed, target);
+
+            return;
+        }
+
+        if (untried >= BatchLimit)
+            return;
+
+        foreach (var (position, expiry) in this.tried)
+        {
+            if (expiry < time)
+                this.tried.Remove(position);
+        }
     }
 }
 

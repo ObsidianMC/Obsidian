@@ -130,17 +130,42 @@ public sealed partial class VillagerPoiReplay
             row["nextMob"] = actor.Random.Peek();
             row["gates"] = actor.Gates.Observe();
             if (input.TryGetProperty("watchJobRetry", out var watched) && watched.GetBoolean())
-                row["jobRetry"] = ObserveJobSearch(actor.Gates.Brain);
+                row["jobRetry"] = ObserveJobSearch(villager.Brain!);
 
             return row;
         }
 
-        // A search that hasn't looked for a job yet has marked no place to try again, and Obsidian's never looks yet.
-        private static JsonObject ObserveJobSearch(MobBrain brain) => new()
+        private static JsonObject ObserveJobSearch(MobBrain brain)
         {
-            ["nextScan"] = brain.Behaviors().OfType<JobSiteSearchBehavior>().Single().NextScan,
-            ["markers"] = new JsonArray()
-        };
+            var search = JobSearch(brain);
+            var markers = search.Markers.Select(entry => (JsonNode)new JsonObject
+            {
+                ["pos"] = Point((VectorD)entry.Key),
+                ["previous"] = entry.Value.Previous,
+                ["next"] = entry.Value.Next,
+                ["delay"] = entry.Value.Delay
+            });
+            return new JsonObject
+            {
+                ["nextScan"] = search.NextScan,
+                ["markers"] = new JsonArray([.. markers])
+            };
+        }
+
+        private static AcquirePoiBehavior JobSearch(MobBrain brain) => brain.Behaviors()
+            .OfType<AcquirePoiBehavior>()
+            .Single(search => search.Name == "acquire_poi:potential_job_site");
+
+        // Has the first villager's job search visit places in the order the capture's row did, if it recorded one.
+        private RecordedVisits? FollowRecordedVisits(JsonObject expected)
+        {
+            if (!input.TryGetProperty("traceJobBatch", out var traced) || !traced.GetBoolean())
+                return null;
+
+            var visits = new RecordedVisits(expected["jobBatch"] as JsonObject);
+            JobSearch(this.actors[0].Gates.Brain).VisitOrder = visits;
+            return visits;
+        }
 
         private JsonObject ObserveMob(Mob mob)
         {
@@ -266,6 +291,48 @@ public sealed partial class VillagerPoiReplay
                 ["block"] = vibration.AffectedBlock is IBlock block ? BlockName(block) : null
             });
         }
+    }
+
+    /// <summary>
+    /// The capture's orders for a job search, which vanilla took from hash tables that differ from run to run. They
+    /// only order what Obsidian's own search found: a place the capture doesn't have comes last, and differs.
+    /// </summary>
+    private sealed class RecordedVisits(JsonObject? recorded) : PoiVisitOrder
+    {
+        private JsonObject? observed;
+
+        public override IEnumerable<Poi> Checked(IEnumerable<Poi> found) => this.InOrder("checked", found);
+
+        public override void OnBatch(IReadOnlyList<Poi> closest)
+        {
+            if (this.observed is not null)
+                this.observed["batch"] = Positions(closest);
+        }
+
+        public override IEnumerable<Poi> Failed(IReadOnlyList<Poi> batch) => this.InOrder("failureOrder", batch);
+
+        /// <summary>What the row's search visited, or null if it came to no place.</summary>
+        public JsonObject? Observe() => this.observed;
+
+        private List<Poi> InOrder(string list, IEnumerable<Poi> pois)
+        {
+            var order = (recorded?[list]?.AsArray() ?? []).Select(position => PositionKey(position!)).ToList();
+            var visited = pois
+                .OrderBy(poi => order.IndexOf(PositionKey(Point((VectorD)poi.Position))) is var place and >= 0
+                    ? place
+                    : int.MaxValue)
+                .ToList();
+            if (visited.Count > 0)
+            {
+                this.observed ??= [];
+                this.observed[list] = Positions(visited);
+            }
+
+            return visited;
+        }
+
+        private static JsonArray Positions(IEnumerable<Poi> pois) =>
+            new([.. pois.Select(poi => (JsonNode)Point((VectorD)poi.Position))]);
     }
 
     private static JsonObject ObserveBrain(Mob mob)

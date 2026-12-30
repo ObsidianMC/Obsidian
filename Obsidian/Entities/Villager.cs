@@ -36,6 +36,9 @@ public sealed partial class Villager : AgeableMob
         [BlockIds.Grindstone] = 14
     };
 
+    /// <summary>The number of the nitwit in <see cref="Professions"/>, who never works.</summary>
+    internal const int Nitwit = 11;
+
     public int VillagerType { get; set; } = 2;
     public int VillagerProfession { get; set; }
     public int VillagerLevel { get; set; } = 1;

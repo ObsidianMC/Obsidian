@@ -80,24 +80,6 @@ internal static class VillagerBehaviors
 }
 
 /// <summary>
-/// The place of vanilla's <c>AcquirePoi</c> for a potential job site. The search needs the points of interest, which
-/// aren't built yet, so it never starts.
-/// </summary>
-internal sealed class JobSiteSearchBehavior() : BrainBehavior("acquire_poi:potential_job_site")
-{
-    public override IEnumerable<MemoryKey> Memories => [VanillaMemories.JobSite, VanillaMemories.PotentialJobSite];
-
-    /// <summary>The game time of the next search, or 0 before the first is set.</summary>
-    internal long NextScan => 0;
-
-    public override bool TryStart(in BrainContext context) => false;
-
-    public override void TickOrStop(in BrainContext context) => this.Stop(context);
-
-    public override void Stop(in BrainContext context) => this.IsRunning = false;
-}
-
-/// <summary>
 /// Vanilla's <c>VillagerPanicTrigger</c>: while something hurt or threatens the villager, drops what it was doing and
 /// panics. It starts, and draws its fixed run time from the level's random, on every tick it isn't running, and
 /// stops again on that tick without a threat. Calling an iron golem isn't built yet.
