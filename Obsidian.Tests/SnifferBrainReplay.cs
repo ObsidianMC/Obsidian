@@ -515,7 +515,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
             var row = new JsonObject
             {
                 ["id"] = Id(actor.Mob, this.vanillaIds),
-                ["type"] = actor.Mob is Sniffer ? "minecraft:sniffer" : "minecraft:pig",
+                ["type"] = $"minecraft:{actor.Mob.Type.ToString().ToSnakeCase()}",
                 ["position"] = Vector(actor.Mob.Position),
                 ["motion"] = Vector(actor.Mob.Motion),
                 ["health"] = actor.Mob.Health,

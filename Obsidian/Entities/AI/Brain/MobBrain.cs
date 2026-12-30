@@ -327,6 +327,12 @@ internal sealed partial class MobBrain : IMobBrain
     /// </summary>
     public bool IsActive(BrainActivity activity) => this.active.Contains(activity);
 
+    /// <summary>
+    /// Every activity the brain is running, core included, in no particular order. Parity replays compare it with
+    /// vanilla's active set.
+    /// </summary>
+    internal IReadOnlyCollection<BrainActivity> ActiveActivities => this.active;
+
     public void UseDefaultActivity() => this.SetActivity(this.defaultActivity);
 
     // Vanilla's startEachNonRunningBehavior checks whether an activity is active once for each priority it has

@@ -178,11 +178,21 @@ public sealed partial class SnifferBrainReplay
             ["ambientTime"] = mob.AmbientSoundTime,
             ["health"] = mob.Health,
             ["playerHealth"] = player.Health,
-            ["arrows"] = 0,
+            ["arrows"] = CountArrows((AbstractLevel)mob.Level),
             ["meleePathDelay"] = null,
             ["stillTimeout"] = null,
             ["brain"] = mob.Brain is MobBrain brain ? ObserveBrain(brain, ids) : null
         };
+    }
+
+    // The arrows in the box the capture counts them in.
+    private static int CountArrows(AbstractLevel level)
+    {
+        var area = new BoundingBox(new VectorD(-64, 0, -64), new VectorD(64, 128, 64));
+        return level.SnapshotEntities()
+            .OfType<Arrow>()
+            .Where(arrow => arrow is not (WitherSkull or ShulkerBullet))
+            .Count(arrow => MobTerrain.Overlaps(area, arrow.BoundingBox));
     }
 
     private static int Id(IEntity entity, Dictionary<IEntity, int> ids) =>
@@ -196,11 +206,10 @@ public sealed partial class SnifferBrainReplay
             running.Add($"{priority}:{activity.Name}:{index}");
         }
 
-        var active = new JsonArray([.. new[] { BrainActivity.Core, brain.Activity }
-            .OfType<BrainActivity>()
+        var activeNames = brain.ActiveActivities
             .Select(activity => activity.Name)
-            .Order(StringComparer.Ordinal)
-            .Select(name => (JsonNode)name)]);
+            .Order(StringComparer.Ordinal);
+        var active = new JsonArray([.. activeNames.Select(name => (JsonNode)name)]);
 
         var memories = new JsonObject();
         foreach (var key in Observed)
