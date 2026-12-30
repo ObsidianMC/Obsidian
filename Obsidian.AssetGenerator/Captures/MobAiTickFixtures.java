@@ -8780,7 +8780,7 @@ public final class MobAiTickFixtures {
             for (var actor : actors) {
                 actor.random.draws = new JsonArray();
                 for (var gate : actor.gates) {
-                    gate.draws = new JsonArray();
+                    gate.random().draws = new JsonArray();
                 }
             }
 
@@ -9216,7 +9216,7 @@ public final class MobAiTickFixtures {
             row.addProperty("nextMob", actor.random.peek());
             var gates = new JsonArray();
             for (var gate : actor.frameGates) {
-                gates.add(WorldMobTicks.observeGate(gate));
+                gates.add(gate.observe());
             }
             row.add("gates", gates);
             return row;
@@ -9350,14 +9350,30 @@ public final class MobAiTickFixtures {
             return true;
         }
 
+        private record VillagerGate(String id, TickRandom random) {
+            private JsonObject observe() {
+                var row = WorldMobTicks.observeGate(random);
+                row.addProperty("id", id);
+                var runningNames = new JsonArray();
+                for (var child : random.gateChildren) {
+                    var behavior = (net.minecraft.world.entity.ai.behavior.BehaviorControl<?>)child;
+                    if (behavior.getStatus() == Behavior.Status.RUNNING) {
+                        runningNames.add(behavior.getClass().getSimpleName());
+                    }
+                }
+                row.add("runningChildren", runningNames);
+                return row;
+            }
+        }
+
         private static final class VillagerActor {
             private final int id;
             private final TickRandom random;
             private final long gateSeed;
             private Villager mob;
             private Brain<?> seededBrain;
-            private List<TickRandom> gates;
-            private List<TickRandom> frameGates;
+            private List<VillagerGate> gates;
+            private List<VillagerGate> frameGates;
             private int actionMobDraws;
 
             private VillagerActor(int id, long seed, long gateSeed) {
@@ -9366,9 +9382,30 @@ public final class MobAiTickFixtures {
                 this.gateSeed = gateSeed;
             }
 
+            @SuppressWarnings("unchecked")
             private void seedGates() {
                 seededBrain = mob.getBrain();
-                gates = WorldMobTicks.seedGates(mob, gateSeed);
+                gates = new ArrayList<>();
+                var byPriority = (Map<Integer, Map<net.minecraft.world.entity.schedule.Activity, Set<?>>>)get(
+                    seededBrain, "availableBehaviorsByPriority");
+                // MEET, PRE_RAID and RAID have additional shuffled one-shots. This capture stays out of those packages.
+                for (var priority : byPriority.entrySet()) {
+                    for (var activity : priority.getValue().entrySet()) {
+                        int index = 0;
+                        for (var behavior : activity.getValue()) {
+                            if (behavior instanceof GateBehavior<?> gate) {
+                                var random = new TickRandom(gateSeed + gates.size());
+                                random.gateActivity = activity.getKey().getName();
+                                random.gateChildren = (ShufflingList<?>)get(gate, "behaviors");
+                                random.initialGateOrder = random.gateChildren.stream().toList();
+                                set(random.gateChildren, "random", random);
+                                var id = priority.getKey() + ":" + random.gateActivity + ":" + index;
+                                gates.add(new VillagerGate(id, random));
+                            }
+                            index++;
+                        }
+                    }
+                }
                 frameGates = gates;
             }
 
