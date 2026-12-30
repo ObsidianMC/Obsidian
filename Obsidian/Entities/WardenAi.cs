@@ -6,8 +6,9 @@ namespace Obsidian.Entities;
 /// <summary>
 /// The warden's brain, as vanilla's <c>WardenAi</c> lays it out: the nearest-player and warden sensors; a core activity
 /// that swims, looks at what it suspects and walks to its walk target; and seven more, of which it runs the first whose
-/// entry memories hold. The idle one chooses whom to roar at, sniffs, and strolls or waits. The others have no
-/// behaviours here yet, but are chosen as vanilla's are.
+/// entry memories hold. The idle one chooses whom to roar at, sniffs, and strolls or waits; it emerges, digs away,
+/// walks to what disturbed it and sniffs as vanilla's does. Roaring and fighting are chosen as vanilla's are, but have
+/// no behaviours here yet.
 /// </summary>
 internal static class WardenAi
 {

@@ -50,15 +50,8 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
     // when a scenario that isn't here differs.
     private static readonly HashSet<string> NotYetBuilt =
     [
-        "triggered_emerge",
-        "vibration_delays_dig",
         "persistent_and_peaceful",
-        "step_cooldown_and_investigation",
-        "reload_held_anger_and_inflight_vibration",
         "reload_two_suspects",
-        "snowballs_and_owner_memory",
-        "touch_and_sniff",
-        "sniff_through_wall_prefers_player",
         "hurt_near_and_melee_shield",
         "hurt_far_roar_and_target_loss",
         "reload_roaring",
@@ -69,11 +62,6 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
         "reload_sonic_charge",
         "sonic_target_moves_out_of_range",
         "ridden_warden_and_force_unmount",
-        "sniff_stop_horizontal_exact",
-        "sniff_stop_horizontal_inside",
-        "sniff_stop_vertical_exact",
-        "sniff_stop_vertical_inside",
-        "sniff_cached_target_becomes_invalid",
         "anger_decays_without_refresh",
         "fight_target_unloads_alive_and_returns",
         "fight_target_hitbox_crosses_border",
