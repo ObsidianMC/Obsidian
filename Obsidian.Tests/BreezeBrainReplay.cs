@@ -46,7 +46,6 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         "jump_obstructed_after_selection",
         "jump_rejected_by_ceiling",
         "jump_no_surface",
-        "hurt_acquisition_behind_wall",
         "hurt_and_target_replacement",
         "arrow_deflection",
         "jump_leaving_water",
@@ -56,7 +55,6 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         "reload_during_jump_inhale",
 
         // Targeting: the attack target memory, its replacement, its loss and its unreachable time.
-        "hurt_cooldown_and_sensor_expiry",
         "sight_grace_across_replacement",
         "unreachable_200_201",
 
@@ -71,7 +69,6 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         "shoot_mob_griefing_disabled",
 
         // The wind charge's flight and burst.
-        "hit_by_breeze_wind_charge",
         "hit_by_player_wind_charge",
 
         // A reload in the middle of a shot, a slide and a long jump.
@@ -84,15 +81,6 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
     private static readonly PendingObservation[] PendingObservations =
     [
         new("breeze.firingY", "an internal property on Breeze giving the height its wind charges leave from"),
-        new("projectiles[].leftOwner", "an internal flag on BreezeWindCharge and Arrow for having left the owner's box"),
-        new("projectiles[].deflectedBy", "an internal record on Arrow of the entity that last deflected it"),
-        new("born[].leftOwner", "as projectiles[].leftOwner"),
-        new("born[].deflectedBy", "as projectiles[].deflectedBy"),
-        new(
-            "actions[].wind_charge of a player",
-            "an internal BreezeWindCharge constructor or factory for a player's shot (owner, position, direction, "
-            + "speed); the replay sets the type, position and motion itself and gives the owner through the saved "
-            + "form"),
     ];
 
     // What the replay skips or can't tell apart, and why.
