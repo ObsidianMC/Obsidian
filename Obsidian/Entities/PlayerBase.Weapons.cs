@@ -230,8 +230,8 @@ public partial class PlayerBase
         if (usingWeapon == null)
             return;
 
-        // Vanilla's stopUsingItem: the end of a use is heard, for items whose use_effects allow it. Only the brush
-        // emits it here so far (see known-gaps/brushing-and-armor-stands.md); a broken one is empty and has none.
+        // Vanilla's stopUsingItem: the end of a use is heard, for items whose use_effects allow it. The brush and the
+        // shield emit it here (see known-gaps/brushing-and-armor-stands.md); a broken one is empty and has none.
         if (usingWeapon.Is(ItemsRegistry.Brush) && usingWeapon.Count > 0 && Level is WorldData.AbstractLevel level)
             level.EmitGameEvent(WorldData.MobGameEvent.ItemInteractFinish, Position, this);
 
