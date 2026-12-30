@@ -16,6 +16,12 @@ internal static class VillagerPoiBehaviors
     private const double ValidationDistance = 16;
     private const double PromotionDistance = 2;
 
+    // Vanilla's VillageBoundRandomStroll: how far it strolls, and how many sections around it looks for a village in.
+    private const int StrollHorizontal = 10;
+    private const int StrollVertical = 7;
+    private const int VillageSearchSections = 2;
+    private const int VillageDistance = 1;
+
     // Vanilla's SetWalkTargetFromBlockMemory: the steps it takes towards a far place, and its tries at one.
     private const int StepHorizontal = 15;
     private const int StepVertical = 7;
@@ -274,12 +280,68 @@ internal static class VillagerPoiBehaviors
             }
         });
 
+    /// <summary>
+    /// Vanilla's <c>VillageBoundRandomStroll</c>: strolls on land in a village, and outside one towards the nearest
+    /// section around that's closer to a village, if there is one. Its search draws from the mob's random.
+    /// </summary>
+    public static OneShotBehavior StrollNearVillage(float speed) => new(
+        "village_bound_random_stroll",
+        [(VanillaMemories.WalkTarget, MemoryState.Absent)],
+        context =>
+        {
+            if (context.Mob is not PathfinderMob mob)
+                return false;
+
+            var feet = (Vector)mob.Position.Floor();
+            var closer = FindSectionNearerVillage(context.Level.Pois, feet);
+            var position = closer is VectorD towards
+                ? RandomPosition.FindTowards(mob, StrollHorizontal, StrollVertical, towards, QuarterTurn)
+                : RandomPosition.Find(mob, StrollHorizontal, StrollVertical, land: true);
+            context.Memories.Set(
+                VanillaMemories.WalkTarget,
+                position is VectorD point ? AnimalBehaviors.WalkToBlock(point, speed, 0) : null);
+            return true;
+        });
+
     /// <summary>Has a mob look at a block and walk to within one block of it.</summary>
     public static void WalkAndLookAt(MobMemories memories, Vector position, float speed)
     {
         var target = new PositionTarget.Block(position);
         memories.Set(VanillaMemories.LookTarget, target);
         memories.Set(VanillaMemories.WalkTarget, new WalkTarget(target, speed, 1));
+    }
+
+    // The bottom centre of the section with the least distance to a village among those around that have less than the
+    // mob's own, or null in a village and where there's none. The first found wins a tie: vanilla goes along x, then
+    // y, then z.
+    private static VectorD? FindSectionNearerVillage(PoiIndex pois, Vector feet)
+    {
+        var least = pois.SectionsToVillage(feet);
+        if (least <= VillageDistance)
+            return null;
+
+        Vector? nearest = null;
+        for (var z = -VillageSearchSections; z <= VillageSearchSections; z++)
+        {
+            for (var y = -VillageSearchSections; y <= VillageSearchSections; y++)
+            {
+                for (var x = -VillageSearchSections; x <= VillageSearchSections; x++)
+                {
+                    var inSection = feet + new Vector(x, y, z) * 16;
+                    var distance = pois.SectionsToVillage(inSection);
+                    if (distance >= least)
+                        continue;
+
+                    least = distance;
+                    nearest = inSection;
+                }
+            }
+        }
+
+        if (nearest is not Vector found)
+            return null;
+
+        return new VectorD((found.X & ~15) + 8.5, (found.Y & ~15) + 8, (found.Z & ~15) + 8.5);
     }
 
     // A random position towards a far place that's near enough to walk to, or null when none turned up. Vanilla gives

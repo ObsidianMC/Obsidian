@@ -154,7 +154,7 @@ internal static class VillagerAi
                 (InteractWith(EntityType.Villager), 2),
                 (SeekPartner(), 1),
                 (InteractWith(EntityType.Cat), 1),
-                (Stroll(), 1),
+                (StrollNearVillage(WalkSpeed), 1),
                 (AnimalBehaviors.WalkToLookTarget(WalkSpeed, InteractionStopDistance), 1),
                 (JumpOnBed(), 1),
                 (new DoNothingBehavior(30, 60), 1))),
@@ -225,7 +225,7 @@ internal static class VillagerAi
                 [(VanillaMemories.VisibleVillagerBabies, MemoryState.Absent)],
                 (InteractWith(EntityType.Villager), 2),
                 (InteractWith(EntityType.Cat), 1),
-                (Stroll(), 1),
+                (StrollNearVillage(WalkSpeed), 1),
                 (AnimalBehaviors.WalkToLookTarget(WalkSpeed, InteractionStopDistance), 1),
                 (JumpOnBed(), 2),
                 (new DoNothingBehavior(20, 40), 2))),
@@ -390,10 +390,6 @@ internal static class VillagerAi
         (VanillaMemories.LookTarget, MemoryState.Registered),
         (VanillaMemories.WalkTarget, MemoryState.Absent),
         (VanillaMemories.VisibleMobs, MemoryState.Present));
-
-    // Vanilla's VillageBoundRandomStroll. A villager outside a village with a nearer section to it heads there, which
-    // needs the village distances; anywhere else it strolls on land, as here.
-    private static OneShotBehavior Stroll() => AnimalBehaviors.LandStroll(WalkSpeed);
 
     private static OneShotBehavior JumpOnBed() => NotBuilt(
         "jump_on_bed",
