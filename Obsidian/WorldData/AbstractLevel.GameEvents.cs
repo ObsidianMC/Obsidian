@@ -367,7 +367,7 @@ public abstract partial class AbstractLevel
     {
         var origin = (Vector)vibration.Position.Floor();
 
-        // The query measures to the wardens' feet, and range is measured between blocks from above their heads.
+        // The query measures to the wardens' feet, and range is measured between blocks, from their eyes.
         var wardens = GetNonPlayerEntitiesInRange(
                 vibration.Position,
                 WardenVibrations.Range + 5,

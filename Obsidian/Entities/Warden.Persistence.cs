@@ -33,6 +33,7 @@ public sealed partial class Warden
         else if (tag.TryGetTag<NbtList>(LegacyAnger, out var legacyAnger))
             Anger.LoadLegacy(legacyAnger);
 
+        UnmodeledData.Remove(LegacyAnger);
         clientAnger = ActiveAnger;
         if (tag.TryGetTag<NbtCompound>("listener", out var listener))
             Vibrations.Load(listener);
@@ -63,6 +64,9 @@ public sealed partial class Warden
     {
         if (tag.TryGetNumber<int>(name, out var ticks) && ticks > 0 && !MemoryStore.Has(key))
             MemoryStore.Set(key, MemoryFlag.Value, Math.Min(ticks, maximum));
+
+        // It's consumed, so a later save doesn't bring it back once the memory has run out.
+        UnmodeledData.Remove(name);
     }
 
     private static int ReadTimer(NbtCompound tag, string name, int maximum, int defaultValue = 0) =>
