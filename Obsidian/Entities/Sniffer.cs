@@ -226,7 +226,8 @@ public sealed partial class Sniffer : FarmAnimal
             PlaySound(sound);
 
         var changed = State != state;
-        State = state;
+        if (changed)
+            ChangeState(state);
 
         if (state == SnifferState.Scenting)
             PlaySound("minecraft:entity.sniffer.scenting", 1, IsBaby ? 1.3f : 1);
@@ -241,6 +242,28 @@ public sealed partial class Sniffer : FarmAnimal
         }
 
         SynchronizeMetadata();
+    }
+
+    // Vanilla's Entity.refreshDimensions: the box takes the new size at once. One that grew, as a dig's does when it ends,
+    // first moves to the nearest place it fits, except on the entity's first tick.
+    private void ChangeState(SnifferState state)
+    {
+        var previous = Dimension;
+        State = state;
+        if (Dimension.Height == previous.Height)
+            return;
+
+        // The fitted spot may be in another region, which the entity's entry moves to first, as any move's does.
+        if (Dimension.Height > previous.Height
+            && AiTick > 0
+            && Level is AbstractLevel level
+            && FreePositions.FitAfterGrowing(this, previous) is VectorD fitted
+            && level.TryMoveEntity(this, Position, fitted))
+        {
+            Position = fitted;
+        }
+
+        BoundingBox = Dimension.CreateBBFromPosition(Position);
     }
 
     // The sound that comes before the change to a state, if it has one.
