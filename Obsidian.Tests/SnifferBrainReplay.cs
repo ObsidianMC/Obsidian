@@ -616,6 +616,10 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
         {
             var random = new TickRandom(input.GetProperty("dropSeed").GetInt64() + this.dropsCreated++);
             this.dropRandoms[entity] = random;
+
+            // Vanilla's Entity constructor takes two longs for the UUID before the item's or orb's own draws.
+            random.NextLong();
+            random.NextLong();
             return random;
         }
 
