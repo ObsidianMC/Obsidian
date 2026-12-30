@@ -832,9 +832,7 @@ public partial class PlayerBase
             return null;
         }
 
-        var incoming = incomingFrom - Position;
-        var look = GetLookDirection();
-        if (incoming.X * look.X + incoming.Z * look.Z <= 0)
+        if (!ShieldCovers(incomingFrom))
             return null;
 
         if (amount >= 3)
@@ -849,6 +847,25 @@ public partial class PlayerBase
             await DisableShieldAsync(disabledTicks);
 
         return shield;
+    }
+
+    // Whether a raised shield covers what comes from position: up to 90 degrees to either side of where the player
+    // faces, that angle included, however far up or down they look. The mix of float and double is vanilla's
+    // (LivingEntity.applyItemBlocking), as its rounding decides a hit from exactly the side.
+    private bool ShieldCovers(VectorD position)
+    {
+        const float widestAngle = (float)(Math.PI / 180) * 90;
+
+        var toward = position - Position;
+        var distance = Math.Sqrt(toward.X * toward.X + toward.Z * toward.Z);
+        if (distance < 1e-5f)
+            return true;
+
+        var facing = ViewVector(0, Yaw);
+        var angle = Math.Acos(toward.X / distance * facing.X + toward.Z / distance * facing.Z);
+
+        // Straight ahead can round to a cosine past 1, whose angle isn't a number. That's covered too.
+        return !(angle > widestAngle);
     }
 
     // Vanilla's BlocksAttacks.disable: the shield goes down and cools down, which its holder's client is told, and is
