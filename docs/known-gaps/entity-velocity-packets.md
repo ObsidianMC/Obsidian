@@ -12,3 +12,6 @@
   that step out. The warden adds it in its override, and special attacks such as spears have their own paths.
   Capture an ordinary hit from another mob with a positive attack knockback attribute and compare the
   victim's motion and the attacker's horizontal slowdown.
+- **A snowball's knockback on a blaze.** Vanilla's `Projectile.calculateHorizontalHurtKnockbackDirection` takes
+  the snowball's own motion. Obsidian knocks the blaze away from the thrower, and not at all when the thrower
+  stands in the same column. Throw a snowball at a blaze from the side of its path and from straight below.

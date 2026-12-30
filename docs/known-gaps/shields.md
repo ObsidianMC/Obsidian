@@ -19,5 +19,12 @@
   range. Vanilla's `BlocksAttacks.hurtBlockingItem` and `LivingEntity.hurtServer` also award shield use and
   blocked-damage statistics. Obsidian omits both. Block a fresh 30-damage hit with observers inside and outside
   16 blocks, and compare their packets and the holder's statistics, including the 300 blocked-damage units.
+- **Which way the holder faces.** Vanilla's `LivingEntity.applyItemBlocking` takes the head rotation, which
+  `Player.aiStep` copies from the body's on the player's own tick. Obsidian takes the yaw of the last movement
+  packet. A player who turns around and is hit before their next tick blocks in Obsidian and not in vanilla.
+  Send a half turn and land a hit from behind in the same tick.
+- **Splash potions.** Vanilla's splash damage is indirect magic, which shields and armor don't reduce. Obsidian
+  deals it as a melee hit from where the thrower stands, so a shield facing the thrower blocks it and armor
+  reduces it. Throw a Harming potion at a player with a raised shield and compare the damage and the shield's wear.
 
 See [Wardens](wardens.md#combat-checks-requiring-a-plugin-or-a-second-thread) for a disable overlapping another use.

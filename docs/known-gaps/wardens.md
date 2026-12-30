@@ -44,14 +44,19 @@ updates go only to the affected player.
   Capture both cases, sampling health, target and anger separately from the hurt cooldown.
 - **Indirect hits from other producers.** Vanilla's `Warden.hurtServer` takes the attacker as its target at once
   only for a direct hit or an attacker closer than 5 blocks. Obsidian tells an indirect hit by the direct entity
-  its producer names, as snowballs, splash potions, rockets and explosions do. Fireballs, llama spit and evoker
-  fangs hand over their owner alone (`MobProjectile.DamageTargetAsync`, `EvokerFangs`), so a warden they hit
-  targets the owner from any distance. Capture a ghast's fireball and an evoker's fangs hitting a warden from more
-  than 5 blocks. The damage event's type for owned TNT and rockets has no comparison with vanilla's either.
+  its producer names, as snowballs, splash potions, rockets and explosions do. The impact of a fireball, llama
+  spit and evoker fangs hand over their owner alone (`MobProjectile.DamageTargetAsync`, `EvokerFangs`), so a
+  warden they hit targets the owner from any distance; a fireball's blast names the fireball. Capture a ghast's
+  fireball and an evoker's fangs hitting a warden from more than 5 blocks.
+- **Damage types of owned explosions.** Vanilla's `DamageSources.explosion` and `DamageSources.fireworks` send
+  `player_explosion` for a blast with both a direct and a causing entity, and `fireworks` for a rocket. Obsidian
+  sends `explosion` for both, and names an ownerless TNT, rocket or potion as its own cause where vanilla has
+  none. Compare the damage event of a player hit by another player's TNT and rocket, and by a dispensed one.
 - **Hits that do no damage.** Vanilla's `LivingEntity.hurtServer` goes on with a hit of no damage: a fresh one
   starts the hurt cooldown and sends the damage event and the hurt sound. In Obsidian a snowball or egg that does
-  no damage reaches the warden's anger and nothing else (`Mob.TakeHitAsync` returns before the hit commits), for
-  every mob. Capture a snowball hitting a warden and another mob, and compare the cooldown, event and sound.
+  no damage commits no hit on any mob (`Mob.TakeHitAsync` returns first). What it still does is anger the warden,
+  run the species' own step for an attempted hit, and alert a mob to the snowball's thrower. Capture a snowball
+  hitting a warden and another mob, and compare the cooldown, event and sound.
 - **Anger on a lethal hit.** Vanilla's `Warden.hurtServer` still raises anger after ordinary death processing.
   It can refresh an existing dig cooldown and install the attack target and sonic cooldown. Obsidian's
   after-hit handler exits when the warden dies. Capture a lethal direct hit from a survival player and sample
