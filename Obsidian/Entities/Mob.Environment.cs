@@ -107,10 +107,11 @@ public partial class Mob
     }
 
     // Vanilla's lava burns what is inside it once the tick's move is made (LivingEntity.aiStep's
-    // applyEffectsFromBlocks), so the mob's AI doesn't know of the hit until its next tick.
-    private async ValueTask BurnInLavaAsync()
+    // applyEffectsFromBlocks), so the mob's AI doesn't know of the hit until its next tick. A mob that was in lava
+    // before the move burns too, though the move took it out. Lava it only passes through on the way doesn't count.
+    private async ValueTask BurnInLavaAsync(bool movedFromLava)
     {
-        if (IsFireImmune || !InLava)
+        if (IsFireImmune || (!movedFromLava && !InLava))
             return;
 
         Ignite(15);

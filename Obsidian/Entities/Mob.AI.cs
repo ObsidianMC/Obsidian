@@ -1629,6 +1629,7 @@ public partial class Mob : IMob
         var clientMove = clientControlled ? clientMob!.ClientControl.AcceptedMove : null;
         // Like vanilla's LivingEntity.aiStep, a mob without AI travels only while a player steers it.
         var travels = !clientControlled && (aiEnabled || SteeringPlayer is not null);
+        var movedFromLava = !IsFireImmune && InLava;
         var position = travels ? Travel() : Position;
         LastPosition = oldPosition;
         bool movementAccepted;
@@ -1654,7 +1655,7 @@ public partial class Mob : IMob
         }
 
         if (movementAccepted && !IsRemoved)
-            await BurnInLavaAsync();
+            await BurnInLavaAsync(movedFromLava);
 
         // Vanilla refreshes frost after travel, so this tick's freeze penalty applies to the next control tick.
         if (movementAccepted && usesBaseMovementSpeed)
