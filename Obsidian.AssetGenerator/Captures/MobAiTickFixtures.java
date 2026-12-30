@@ -60,6 +60,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -8543,6 +8544,9 @@ public final class MobAiTickFixtures {
         private TickListener listener;
         private Path poiDirectory;
         private PoiManager casePoi;
+        private ServerLevel remoteLevel;
+        private PoiManager previousRemotePoi;
+        private BlockPos remoteHomePos;
 
         private VillagerPoiCapture(ServerLevel level, JsonObject root, JsonObject input) {
             this.level = level;
@@ -8578,6 +8582,7 @@ public final class MobAiTickFixtures {
             try {
                 capture.poiDirectory = Files.createTempDirectory(Path.of("."), "villager-poi-");
                 capture.installPoiManager();
+                capture.openRemoteHome();
                 capture.openArena();
                 set(level, "random", capture.levelRandom);
                 set(level, "soundSeedGenerator", capture.soundRandom);
@@ -8592,7 +8597,11 @@ public final class MobAiTickFixtures {
                 ACTIVE.remove();
                 try {
                     capture.close();
-                    capture.closePoiManager();
+                    try {
+                        capture.closeRemoteHome();
+                    } finally {
+                        capture.closePoiManager();
+                    }
                 } catch (java.io.IOException error) {
                     throw new java.io.UncheckedIOException("Could not close the villager POI store", error);
                 }
@@ -8604,14 +8613,48 @@ public final class MobAiTickFixtures {
         }
 
         private void installPoiManager() {
-            var info = new RegionStorageInfo("villager-poi", level.dimension(), "poi");
             if (input.has("traceJobBatch") && input.get("traceJobBatch").getAsBoolean()) {
+                var info = new RegionStorageInfo("villager-poi", level.dimension(), "poi");
                 casePoi = new JobBatchTrace(info, poiDirectory, level);
             } else {
-                casePoi = new PoiManager(info, poiDirectory,
-                    server.getFixerUpper(), false, level.registryAccess(), server, level);
+                casePoi = createPoiManager(level, poiDirectory);
             }
             set(level.getChunkSource().chunkMap, "poiManager", casePoi);
+        }
+
+        private static PoiManager createPoiManager(ServerLevel level, Path directory) {
+            var info = new RegionStorageInfo("villager-poi", level.dimension(), "poi");
+            return new PoiManager(info, directory, server.getFixerUpper(), false, level.registryAccess(), server, level);
+        }
+
+        private void openRemoteHome() {
+            var home = input.getAsJsonObject("remoteHome");
+            if (home == null) {
+                return;
+            }
+
+            var dimension = ResourceKey.create(Registries.DIMENSION,
+                Identifier.parse(home.get("dimension").getAsString()));
+            remoteLevel = server.getLevel(dimension);
+            if (remoteLevel == null || remoteLevel == level) {
+                throw new IllegalArgumentException("Expected a loaded remote dimension: " + dimension);
+            }
+
+            var manager = createPoiManager(remoteLevel, poiDirectory.resolve("remote"));
+            previousRemotePoi = remoteLevel.getPoiManager();
+            set(remoteLevel.getChunkSource().chunkMap, "poiManager", manager);
+            remoteHomePos = blockPosition(home.getAsJsonArray("pos"));
+            var type = BuiltInRegistries.POINT_OF_INTEREST_TYPE.getOrThrow(PoiTypes.HOME);
+            manager.add(remoteHomePos, type);
+            takeAt(manager, remoteHomePos);
+        }
+
+        private void closeRemoteHome() throws java.io.IOException {
+            if (previousRemotePoi != null) {
+                var manager = remoteLevel.getPoiManager();
+                set(remoteLevel.getChunkSource().chunkMap, "poiManager", previousRemotePoi);
+                manager.close();
+            }
         }
 
         private void closePoiManager() throws java.io.IOException {
@@ -8650,7 +8693,7 @@ public final class MobAiTickFixtures {
                 if (spec.has("taken")) {
                     var pos = blockPosition(spec.getAsJsonArray("pos"));
                     for (int index = 0; index < spec.get("taken").getAsInt(); index++) {
-                        takeAt(pos);
+                        takeAt(casePoi, pos);
                     }
                 }
             }
@@ -8803,6 +8846,7 @@ public final class MobAiTickFixtures {
                 apply(action, results);
             }
             var afterActions = actions.isEmpty() ? null : poiSnapshot();
+            var remoteAfterActions = afterActions != null && remoteLevel != null ? remoteHomeSnapshot() : null;
             var dispatch = new JsonArray();
             var levelDrawOffsets = new JsonArray();
             levelDrawOffsets.add(levelRandom.draws.size());
@@ -8837,6 +8881,9 @@ public final class MobAiTickFixtures {
             if (afterActions != null) {
                 row.add("poisAfterActions", afterActions);
             }
+            if (remoteAfterActions != null) {
+                row.add("remoteHomeAfterActions", remoteAfterActions);
+            }
             return row;
         }
 
@@ -8867,7 +8914,7 @@ public final class MobAiTickFixtures {
             if (kind.equals("poi_ticket")) {
                 var pos = blockPosition(action.getAsJsonArray("pos"));
                 if (action.get("take").getAsBoolean()) {
-                    takeAt(pos);
+                    takeAt(casePoi, pos);
                 } else {
                     casePoi.release(pos);
                 }
@@ -8938,12 +8985,17 @@ public final class MobAiTickFixtures {
                 }
                 case "job_memory", "potential_memory", "home_memory" -> {
                     var pos = blockPosition(action.getAsJsonArray("pos"));
+                    var dimension = level.dimension();
+                    if (action.has("dimension")) {
+                        dimension = ResourceKey.create(Registries.DIMENSION,
+                            Identifier.parse(action.get("dimension").getAsString()));
+                    }
                     var memory = switch (kind) {
                         case "job_memory" -> MemoryModuleType.JOB_SITE;
                         case "potential_memory" -> MemoryModuleType.POTENTIAL_JOB_SITE;
                         default -> MemoryModuleType.HOME;
                     };
-                    actor.mob.getBrain().setMemory(memory, GlobalPos.of(level.dimension(), pos));
+                    actor.mob.getBrain().setMemory(memory, GlobalPos.of(dimension, pos));
                 }
                 case "reload" -> results.add(reload(actor));
                 case "reopen_poi" -> results.add(reopenPoi(actor, action));
@@ -8957,8 +9009,8 @@ public final class MobAiTickFixtures {
             return mob.getVillagerData().withProfession(level.registryAccess(), key);
         }
 
-        private void takeAt(BlockPos pos) {
-            casePoi.take(type -> true, (type, candidate) -> candidate.equals(pos), pos, 1)
+        private static void takeAt(PoiManager manager, BlockPos pos) {
+            manager.take(type -> true, (type, candidate) -> candidate.equals(pos), pos, 1)
                 .orElseThrow(() -> new IllegalStateException("Could not reserve ticket at " + pos));
         }
 
@@ -9181,6 +9233,9 @@ public final class MobAiTickFixtures {
             }
             row.add("actors", additional);
             row.add("pois", poiSnapshot());
+            if (remoteLevel != null) {
+                row.add("remoteHome", remoteHomeSnapshot());
+            }
             if (input.has("graphSections")) {
                 var distances = new JsonArray();
                 for (var entry : input.getAsJsonArray("graphSections")) {
@@ -9224,6 +9279,17 @@ public final class MobAiTickFixtures {
                 result.add(row);
             }
             return result;
+        }
+
+        private JsonObject remoteHomeSnapshot() {
+            var row = globalPosition(GlobalPos.of(remoteLevel.dimension(), remoteHomePos));
+            var record = remoteLevel.getPoiManager().getDebugPoiInfo(remoteHomePos);
+            if (record != null) {
+                row.addProperty("type", record.poiType().getRegisteredName());
+                row.addProperty("capacity", record.poiType().value().maxTickets());
+                row.addProperty("freeTickets", record.freeTicketCount());
+            }
+            return row;
         }
 
         private JsonObject actorSnapshot(VillagerActor actor) {
