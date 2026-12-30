@@ -132,6 +132,10 @@ anger, spawn, emerge, dig, investigate, sniff, touch and Darkness. `WardenBrainR
   offers from the emitting thread while the warden ticks. An event emitted as a candidate is promoted can
   observe state or time from different ticks. Compare the selected event and arrival when an off-thread
   block or plugin action straddles a tick boundary.
+- **An offer during a transfer.** Vanilla unregisters the listener as the level stops tracking the warden. Obsidian
+  ignores an offer from a level the warden has left, by the warden's `Level`, which a transfer assigns after it
+  takes the warden out of the old level's entities. An offer from the old level in between is still accepted and
+  can arrive in the new one. Take the transfer lock for the offer's check, or clear the candidate on arrival.
 - **Particle resend recipients.** Vanilla counts the recipients it sends to. Obsidian checks whether a player
   is in range before calling the particle broadcast. If a player moves, joins or leaves in between, the
   resend flag can reflect a different set from the actual delivery. Cross the particle's range during a
@@ -176,10 +180,12 @@ anger, spawn, emerge, dig, investigate, sniff, touch and Darkness. `WardenBrainR
   set-down spots and keep the older behaviour described in [Camels](camels.md).
 - **What a boarding player is sent.** Vanilla stands the player up, sends it the seat's position with no speed and
   then the mount's active effects (`ServerPlayer.startRiding`), and takes those effects away when it gets off.
-  Obsidian sends the seat's position only to a player whose client still has an earlier position to confirm,
-  leaves a crouching, swimming or gliding pose as it is, and sends no effects. A rider with a position to confirm
-  doesn't follow its mount on the server until the client answers (`PositionFromVehicle`), which is why the position
-  isn't sent to every rider yet. Record the rider's packets on boarding a mob that has an effect.
+  Obsidian sends the rider no position, leaves a crouching, swimming or gliding pose as it is, and sends no
+  effects. A rider whose client still has a position to confirm isn't moved to the seat, and doesn't follow its mount
+  on the server until the client answers (`PositionFromVehicle`), which is also why the seat's position isn't sent:
+  it would leave every rider waiting for that answer. Sending it needs the seat worked out and committed under one
+  lock, with the rider's speed cleared on the server too. Record the rider's packets on boarding a mob that has an
+  effect.
 - **Non-forced rides.** The warden refuses to board anything unless forced, as vanilla's `Warden.canRide` has it.
   The captured ride is a forced one; an empty boat meeting a warden has no captured rows.
 - **Riding replay coverage.** `ridden_warden_and_force_unmount` compares server positions and named events.

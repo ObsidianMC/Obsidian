@@ -170,7 +170,9 @@ internal sealed class MobProjectile : Entity
         if (!level.TryMoveEntity(this, Position, next))
         {
             // It waits in place for the region ahead to load, and keeps its speed until it can move.
-            Motion = motionBefore;
+            if (IsThrowable)
+                Motion = motionBefore;
+
             return;
         }
 

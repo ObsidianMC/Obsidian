@@ -177,8 +177,8 @@ public partial class Entity
 
         // Vanilla's ServerPlayer.startRiding: a player sits down at once, before its client hears that it rides, where
         // a mob waits for its next ride tick. Travel seats the riders it carries itself.
-        if (this is PlayerBase player && PlacesPlayers(vehicle) && !EntityTransferLock.IsAnyHeldByCurrentThread)
-            vehicle.SeatPlayer(player);
+        if (this is IPlayer && PlacesPlayers(vehicle) && !EntityTransferLock.IsAnyHeldByCurrentThread)
+            vehicle.PositionPassengers(passenger => passenger == this);
 
         vehicle.SynchronizePassengers();
         vehicle.OnPassengerAdded(this);
@@ -188,32 +188,6 @@ public partial class Entity
         return true;
     }
 
-    // Moves a player that just boarded to its seat. Riding doesn't move one whose client still has a position to
-    // confirm, so there the seat takes that position's place, as vanilla's teleport to the seat does.
-    private void SeatPlayer(PlayerBase player)
-    {
-        if (!player.HasPendingTeleport)
-        {
-            this.PositionPassengers(passenger => passenger == player);
-            return;
-        }
-
-        var riders = this.Passengers;
-        var index = riders.TakeWhile(rider => rider != player).Count();
-        var seat = this.Position + this.PassengerOffset(index, player, riders.Count);
-        using (player.EnterOwningLevel(out var level))
-        {
-            if (player.Vehicle != this || level is not AbstractLevel resident)
-                return;
-
-            if (!resident.TryMoveEntity(player, player.Position, seat))
-                return;
-
-            _ = player.SendPositionAsync(VectorD.Zero, position: seat);
-        }
-
-        player.PositionPassengers();
-    }
 
     /// <summary>Whether the entity rides <paramref name="vehicle"/> when nothing forces it to.</summary>
     private protected virtual bool CanRide(Entity vehicle) => true;
