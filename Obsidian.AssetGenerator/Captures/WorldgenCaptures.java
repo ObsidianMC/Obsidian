@@ -61,8 +61,10 @@ import net.minecraft.world.level.levelgen.synth.NormalNoise;
  * biome sources, biome decoration, spawn attributes and structures are captured here. Lighting follows later.
  */
 class WorldgenCaptures {
+
     // Which world (structures on or off) each section's cases are captured in.
     static final Map<String, Boolean> SECTIONS = new LinkedHashMap<>();
+
     static {
         SECTIONS.put("noises", false);
         SECTIONS.put("router", false);
@@ -147,11 +149,14 @@ class WorldgenCaptures {
     static void preflightFeatures(List<JsonObject> entries) {
         var ops = RegistryOps.create(JsonOps.INSTANCE, server.registryAccess());
         var errors = new ArrayList<String>();
+
         for (var entry : entries) {
             try {
                 var kind = entry.has("probe") ? entry.get("probe").getAsString() : "placement";
+
                 switch (kind) {
-                    case "provider" -> net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider.CODEC
+                    case "provider" ->
+                        net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider.CODEC
                         .parse(ops, entry.get("provider")).getOrThrow();
                     case "modifier" -> net.minecraft.world.level.levelgen.placement.PlacementModifier.CODEC
                         .parse(ops, entry.get("modifier")).getOrThrow();
@@ -346,6 +351,7 @@ class WorldgenCaptures {
             "enable-rcon=false",
             "enable-query=false",
             "");
+
         Files.writeString(Path.of("server.properties"), properties);
 
         net.minecraft.server.Main.main(new String[]{"--nogui"});
@@ -521,11 +527,14 @@ class WorldgenCaptures {
         var generator = (NoiseBasedChunkGenerator) level.getChunkSource().getGenerator();
         var settings = generator.generatorSettings().value();
         var random = level.getChunkSource().randomState();
+
         int chunkX = entry.get("chunkX").getAsInt();
         int chunkZ = entry.get("chunkZ").getAsInt();
         var position = new ChunkPos(chunkX, chunkZ);
+
         // The chunk and its neighbors, whose stored biomes the surface reads.
         var chunks = new HashMap<Long, ProtoChunk>();
+
         for (int z = chunkZ - 1; z <= chunkZ + 1; z++) {
             for (int x = chunkX - 1; x <= chunkX + 1; x++) {
                 var protoChunk = new ProtoChunk(
@@ -534,6 +543,7 @@ class WorldgenCaptures {
                     level,
                     PalettedContainerFactory.create(server.registryAccess()),
                     null);
+
                 chunks.put(ChunkPos.pack(x, z), protoChunk);
             }
         }
@@ -554,6 +564,7 @@ class WorldgenCaptures {
         entry.addProperty("minY", buildMinY);
         entry.addProperty("height", buildHeight);
         entry.addProperty("settings", generator.generatorSettings().unwrapKey().orElseThrow().identifier().toString());
+
         JsonObject stagedBlocks;
         try (var noiseChunk = new NoiseChunk(
             random,
@@ -562,10 +573,12 @@ class WorldgenCaptures {
             fluidPicker,
             Blender.empty(),
             volume)) {
+
             var finalDensity = noiseChunk.cachingSamplers().get(settings.noiseRouter().finalDensity());
             try (var density = finalDensity.sampleVolume(volume)) {
                 var bytes = new ByteArrayOutputStream();
                 var output = new DataOutputStream(bytes);
+
                 for (int index = 0; index < volume.size(); index++) {
                     output.writeInt(Float.floatToIntBits(density.get(index)));
                 }
@@ -588,12 +601,14 @@ class WorldgenCaptures {
                 var aquifer = noiseChunk.aquifer();
                 int sampleX = chunkX * 16 + 7;
                 int sampleZ = chunkZ * 16 + 9;
+
                 for (int y : List.of(-48, -8, 24, 56, 96)) {
                     var fluid = computeFluid(aquifer, sampleX, y, sampleZ);
                     var sample = new JsonObject();
                     sample.addProperty("x", sampleX);
                     sample.addProperty("y", y);
                     sample.addProperty("z", sampleZ);
+
                     sample.addProperty("level", fluid.fluidLevel());
                     sample.addProperty("fluid", fluidName(fluid));
                     fluids.add(sample);
@@ -654,6 +669,7 @@ class WorldgenCaptures {
         var names = new LinkedHashMap<String, Integer>();
         var bytes = new ByteArrayOutputStream();
         var output = new DataOutputStream(bytes);
+
         for (int z = 0; z < 16; z++) {
             for (int x = 0; x < 16; x++) {
                 for (int y = minY; y <= minY + height; y++) {
@@ -855,13 +871,16 @@ class WorldgenCaptures {
             var level = level(entry.get("dimension").getAsString());
             int x = entry.get("chunkX").getAsInt();
             int z = entry.get("chunkZ").getAsInt();
+
             var centerBefore = level.getChunkSource().getChunk(x, z, ChunkStatus.SPAWN, true);
+
             // Optional inherited ticks exercise distinct source/flowing registry keys at the same position.
             if (entry.has("scheduledFluids")) {
                 for (var element : entry.getAsJsonArray("scheduledFluids")) {
                     var row = element.getAsJsonArray();
                     var position = new BlockPos(row.get(0).getAsInt(), row.get(1).getAsInt(), row.get(2).getAsInt());
                     var fluid = BuiltInRegistries.FLUID.getValue(Identifier.parse(row.get(3).getAsString()));
+
                     centerBefore.getFluidTicks().schedule(new net.minecraft.world.ticks.ScheduledTick<>(
                         fluid, position, level.getGameTime(), 0L));
                 }
@@ -869,13 +888,16 @@ class WorldgenCaptures {
 
             var inputs = new JsonArray();
             var mushroomPositions = new ArrayList<BlockPos>();
+
             for (int dz = -1; dz <= 1; dz++) {
                 for (int dx = -1; dx <= 1; dx++) {
                     var before = level.getChunkSource().getChunk(x + dx, z + dz, ChunkStatus.FEATURES, true);
+
                     var input = new JsonObject();
                     input.addProperty("chunkX", x + dx);
                     input.addProperty("chunkZ", z + dz);
                     input.add("blocks", blocks(before, level.getMinY(), level.getHeight()));
+
                     var marks = new JsonArray();
                     var sections = before.getPostProcessing();
                     for (int section = 0; section < sections.length; section++) {
@@ -884,6 +906,7 @@ class WorldgenCaptures {
                                 var position = ProtoChunk.unpackOffsetCoordinates(
                                     packed, before.getSectionYFromSectionIndex(section), before.getPos());
                                 marks.add(coordinates(position));
+
                                 if (dx == 0 && dz == 0 && before.getBlockState(position).getBlock()
                                     instanceof net.minecraft.world.level.block.MushroomBlock) {
                                     mushroomPositions.add(position.immutable());
@@ -1085,8 +1108,10 @@ class WorldgenCaptures {
         var generator = (NoiseBasedChunkGenerator) level.getChunkSource().getGenerator();
         var settings = generator.generatorSettings().value();
         var random = level.getChunkSource().randomState();
+
         int chunkX = entry.get("chunkX").getAsInt();
         int chunkZ = entry.get("chunkZ").getAsInt();
+
         var chunk = new ProtoChunk(
             new ChunkPos(chunkX, chunkZ),
             UpgradeData.EMPTY,
@@ -1094,6 +1119,7 @@ class WorldgenCaptures {
             PalettedContainerFactory.create(server.registryAccess()),
             null);
         var resolver = generator.getBiomeSource().createUncachedResolver(random);
+
         int minY = settings.noiseSettings().minY();
         int height = settings.noiseSettings().height();
         var volume = new DensityVolume(16, height, 16, chunkX * 16, minY, chunkZ * 16);
@@ -1183,6 +1209,7 @@ class WorldgenCaptures {
         var bytes = new ByteArrayOutputStream();
         var output = new DataOutputStream(bytes);
         var blockPosition = new BlockPos.MutableBlockPos();
+
         for (int z = 0; z < 16; z++) {
             for (int x = 0; x < 16; x++) {
                 for (int y = minY; y < minY + height; y++) {
@@ -1262,12 +1289,15 @@ class WorldgenCaptures {
             int x = entry.get("x").getAsInt();
             int y = entry.get("y").getAsInt();
             int z = entry.get("z").getAsInt();
+
             var volume = new DensityVolume(1, 1, 1, x, y, z);
             var chunk = new ProtoChunk(new ChunkPos(x >> 4, z >> 4), UpgradeData.EMPTY, level,
                 PalettedContainerFactory.create(server.registryAccess()), null);
+
             var biomeKey = ResourceKey.create(Registries.BIOME, Identifier.parse(entry.get("biome").getAsString()));
             var biome = server.registryAccess().lookupOrThrow(Registries.BIOME).getOrThrow(biomeKey);
             var picker = fluidPicker(settings);
+
             try (var noiseChunk = new NoiseChunk(random, Beardifier.EMPTY, settings, picker, Blender.empty(), volume)) {
                 var constructor = MaterialRuleContext.class.getDeclaredConstructors()[0];
                 constructor.setAccessible(true);
@@ -1275,18 +1305,22 @@ class WorldgenCaptures {
                 var context = (MaterialRuleContext) constructor.newInstance(random.surfaceSystem(), random, volume,
                     noiseChunk.cachingSamplers(), getBiome,
                     new WorldGenerationContext(generator, chunk.getHeightAccessorForGeneration()), Set.of(biome));
+
                 var updateXZ = MaterialRuleContext.class.getDeclaredMethod(
                     "updateXZ", int.class, int.class, int.class, int.class);
                 updateXZ.setAccessible(true);
                 updateXZ.invoke(context, x, z, entry.get("gradientX").getAsInt(), entry.get("gradientZ").getAsInt());
+
                 var updateY = MaterialRuleContext.class.getDeclaredMethod(
                     "updateY", int.class, int.class, int.class, int.class);
                 updateY.setAccessible(true);
                 updateY.invoke(context, entry.get("above").getAsInt(), entry.get("below").getAsInt(),
                     entry.get("water").getAsInt(), y);
+
                 var ops = RegistryOps.create(JsonOps.INSTANCE, server.registryAccess());
                 var rule = MaterialRule.CODEC.parse(ops, entry.get("rule")).getOrThrow();
                 var result = rule.compile(context).tryApply(x, y, z);
+
                 entry.add("block", result == null ? JsonNull.INSTANCE : new JsonPrimitive(stateName(result)));
                 entry.addProperty("surfaceDepth", context.surfaceDepth());
                 entry.addProperty("secondary", context.getSurfaceSecondary());
@@ -1313,12 +1347,14 @@ class WorldgenCaptures {
         var generator = (NoiseBasedChunkGenerator) level.getChunkSource().getGenerator();
         var source = generator.getBiomeSource();
         var randomState = level.getChunkSource().randomState();
+
         if (!entry.has("chunkX")) {
             var target = entry.get("targetBiome").getAsString();
             int searchY = entry.has("searchY") ? entry.get("searchY").getAsInt() : 70;
             var found = source.findBiomeHorizontal(0, searchY, 0, 24000, 16,
                 biome -> biome.unwrapKey().orElseThrow().identifier().toString().equals(target),
                 new LegacyRandomSource(0L), true, randomState);
+
             if (found == null) {
                 throw new IllegalStateException("No decoration target " + target);
             }
@@ -1329,9 +1365,11 @@ class WorldgenCaptures {
 
         int chunkX = entry.get("chunkX").getAsInt();
         int chunkZ = entry.get("chunkZ").getAsInt();
+
         entry.addProperty("minY", level.getMinY());
         entry.addProperty("height", level.getHeight());
         entry.addProperty("seaLevel", generator.getSeaLevel());
+
         var step = ChunkPyramid.GENERATION_PYRAMID.getStepTo(ChunkStatus.FEATURES);
         var chunks = new HashMap<Long, ProtoChunk>();
         StaticCache2D<ChunkAccess> cache = StaticCache2D.create(chunkX, chunkZ,
@@ -1341,23 +1379,28 @@ class WorldgenCaptures {
                 chunks.put(ChunkPos.pack(x, z), chunk);
                 return chunk;
             });
+
         var center = chunks.get(ChunkPos.pack(chunkX, chunkZ));
         var region = region(level, cache, step, center);
 
         // The 3 by 3 terrain chunks read the stored biomes of their neighbors too.
         fillBiomes(level, chunks, chunkX, chunkZ, 2);
         var manager = storedBiomes(level, chunks);
+
         for (int z = chunkZ - 1; z <= chunkZ + 1; z++) {
             for (int x = chunkX - 1; x <= chunkX + 1; x++) {
                 var chunk = chunks.get(ChunkPos.pack(x, z));
                 var settings = generator.generatorSettings().value();
                 var volume = new DensityVolume(16, settings.noiseSettings().height(), 16,
                     x * 16, settings.noiseSettings().minY(), z * 16);
+
                 try (var noise = new NoiseChunk(randomState, Beardifier.EMPTY, settings,
                     fluidPicker(settings), Blender.empty(), volume)) {
                     invokeStage(generator, "doFill", noise, chunk);
+
                     invokeStage(generator, "buildSurface", chunk, noise, randomState, manager,
                         storedBiomesAround(chunks, x, z), settings.materialRule().value());
+
                     invokeStage(generator, "generateCarvers", chunk, Blender.empty(), noise,
                         randomState, manager, null, settings.materialRule().value());
                 }
@@ -1371,13 +1414,16 @@ class WorldgenCaptures {
         source.possibleBiomes().forEach(biome ->
             possible.add(biome.unwrapKey().orElseThrow().identifier().toString()));
         entry.add("possibleBiomes", possible);
+
         var field = ChunkGenerator.class.getDeclaredField("featuresPerStep");
         field.setAccessible(true);
         @SuppressWarnings("unchecked")
         var steps = ((Supplier<List<net.minecraft.world.level.biome.FeatureSorter.StepFeatureData>>)
             field.get(generator)).get();
+
         var placedRegistry = server.registryAccess().lookupOrThrow(Registries.PLACED_FEATURE);
         var featureOrder = new JsonArray();
+
         for (var features : steps) {
             var ids = new JsonArray();
             features.features().forEach(feature -> ids.add(placedRegistry.getKey(feature).toString()));
@@ -1396,9 +1442,11 @@ class WorldgenCaptures {
         }
 
         entry.add("biomes", new Gson().toJsonTree(present));
+
         generator.applyBiomeDecoration(region, center, level.structureManager().forWorldGenRegion(region));
         center.setPersistedStatus(ChunkStatus.FEATURES);
         entry.addProperty("status", center.getPersistedStatus().getName());
+
         var results = new JsonArray();
         for (int z = chunkZ - 1; z <= chunkZ + 1; z++) {
             for (int x = chunkX - 1; x <= chunkX + 1; x++) {
@@ -1407,10 +1455,12 @@ class WorldgenCaptures {
                 result.addProperty("chunkX", x);
                 result.addProperty("chunkZ", z);
                 result.add("blocks", blocks(chunk, level.getMinY(), level.getHeight()));
+
                 var heightmaps = new JsonObject();
                 for (var type : Heightmap.Types.values()) {
                     var bytes = new ByteArrayOutputStream();
                     var values = new DataOutputStream(bytes);
+
                     for (int localZ = 0; localZ < 16; localZ++) {
                         for (int localX = 0; localX < 16; localX++) {
                             values.writeInt(chunk.getHeight(type, localX, localZ) + 1);
@@ -1438,13 +1488,16 @@ class WorldgenCaptures {
             var actual = level.getChunkSource().getChunk(chunkX, chunkZ, ChunkStatus.FEATURES, true);
             var actualBlocks = blocks(actual, level.getMinY(), level.getHeight());
             var isolatedBlocks = blocks(center, level.getMinY(), level.getHeight());
+
             if (!actualBlocks.get("hash").equals(isolatedBlocks.get("hash"))) {
                 int differences = 0;
                 var first = new ArrayList<String>();
+
                 for (var pos : BlockPos.betweenClosed(chunkX * 16, level.getMinY(), chunkZ * 16,
                     chunkX * 16 + 15, level.getMaxY(), chunkZ * 16 + 15)) {
                     var expected = actual.getBlockState(pos);
                     var isolated = center.getBlockState(pos);
+
                     if (expected != isolated) {
                         differences++;
                         if (first.size() < 12) {
@@ -1534,6 +1587,7 @@ class WorldgenCaptures {
 
     // Obsidian's class for each structure piece type, by registry id: both sides' piece lines start with it.
     static final Map<String, String> PIECE_CLASSES = new HashMap<>();
+
     static {
         String[][] pieces = {
             {"jigsaw", "PoolElementStructurePiece"},
@@ -1612,9 +1666,11 @@ class WorldgenCaptures {
     static void structuresChecked(JsonObject entry) throws Exception {
         System.out.println("Structure " + entry.get("name"));
         var level = level(entry.get("dimension").getAsString());
+
         var registry = server.registryAccess().lookupOrThrow(Registries.STRUCTURE);
         var key = ResourceKey.create(Registries.STRUCTURE, Identifier.parse(entry.get("structure").getAsString()));
         var holder = registry.getOrThrow(key);
+
         if (!entry.has("chunkX")) {
             var origin = new BlockPos(entry.get("searchX").getAsInt(), 64, entry.get("searchZ").getAsInt());
             var found = level.getChunkSource().getGenerator().findNearestMapStructure(
@@ -1678,12 +1734,15 @@ class WorldgenCaptures {
         var generator = (NoiseBasedChunkGenerator) level.getChunkSource().getGenerator();
         var randomState = level.getChunkSource().randomState();
         var settings = generator.generatorSettings().value();
+
         var registry = server.registryAccess().lookupOrThrow(Registries.STRUCTURE);
         var step = ChunkPyramid.GENERATION_PYRAMID.getStepTo(ChunkStatus.FEATURES);
         var writableArea = ChunkGenerator.class.getDeclaredMethod("getWritableArea", ChunkAccess.class);
         writableArea.setAccessible(true);
+
         var box = start.getBoundingBox();
         var pieceBoxes = new ArrayList<net.minecraft.world.level.levelgen.structure.BoundingBox>();
+
         for (var piece : start.getPieces()) {
             var generated = piece.getBoundingBox();
             pieceBoxes.add(new net.minecraft.world.level.levelgen.structure.BoundingBox(
@@ -1704,6 +1763,7 @@ class WorldgenCaptures {
         // "maxChunks" (9 by default), so that large structures keep a compact sample.
         var startChunk = start.getChunkPos();
         var reached = new ArrayList<ChunkPos>();
+
         for (int chunkX = box.minX() >> 4; chunkX <= box.maxX() >> 4; chunkX++) {
             for (int chunkZ = box.minZ() >> 4; chunkZ <= box.maxZ() >> 4; chunkZ++) {
                 var chunkBox = new net.minecraft.world.level.levelgen.structure.BoundingBox(
@@ -1713,6 +1773,7 @@ class WorldgenCaptures {
                     (chunkX << 4) + 15,
                     level.getMaxY(),
                     (chunkZ << 4) + 15);
+
                 if (pieceBoxes.stream().anyMatch(pieceBox -> pieceBox.intersects(chunkBox))) {
                     reached.add(new ChunkPos(chunkX, chunkZ));
                 }
@@ -1732,18 +1793,21 @@ class WorldgenCaptures {
         for (var sampledChunk : sampled) {
             int chunkX = sampledChunk.x();
             int chunkZ = sampledChunk.z();
+
             var chunks = new HashMap<Long, ProtoChunk>();
             // Each chunk keeps the world's starts and references, which placing reads through the region.
             StaticCache2D<ChunkAccess> cache = StaticCache2D.create(chunkX, chunkZ,
                 step.accumulatedDependencies().getRadius(), (x, z) -> {
                     var chunk = new ProtoChunk(new ChunkPos(x, z), UpgradeData.EMPTY, level,
                         PalettedContainerFactory.create(server.registryAccess()), null);
+
                     var world = level.getChunk(x, z, ChunkStatus.STRUCTURE_REFERENCES, true);
                     chunk.setAllStarts(world.getAllStarts());
                     chunk.setAllReferences(world.getAllReferences());
                     chunks.put(ChunkPos.pack(x, z), chunk);
                     return chunk;
                 });
+
             var center = chunks.get(ChunkPos.pack(chunkX, chunkZ));
             var region = region(level, cache, step, center);
             var structureManager = level.structureManager().forWorldGenRegion(region);
@@ -1751,17 +1815,21 @@ class WorldgenCaptures {
             // The 3 by 3 terrain chunks read the stored biomes of their neighbors too.
             fillBiomes(level, chunks, chunkX, chunkZ, 2);
             var manager = storedBiomes(level, chunks);
+
             for (int z = chunkZ - 1; z <= chunkZ + 1; z++) {
                 for (int x = chunkX - 1; x <= chunkX + 1; x++) {
                     var chunk = chunks.get(ChunkPos.pack(x, z));
                     var volume = new DensityVolume(16, settings.noiseSettings().height(), 16,
                         x * 16, settings.noiseSettings().minY(), z * 16);
                     var beardifier = Beardifier.forStructuresInChunk(level.structureManager(), new ChunkPos(x, z));
+
                     try (var noise = new NoiseChunk(randomState, beardifier, settings,
                         fluidPicker(settings), Blender.empty(), volume)) {
                         invokeStage(generator, "doFill", noise, chunk);
+
                         invokeStage(generator, "buildSurface", chunk, noise, randomState, manager,
                             storedBiomesAround(chunks, x, z), settings.materialRule().value());
+
                         invokeStage(generator, "generateCarvers", chunk, Blender.empty(), noise,
                             randomState, manager, null, settings.materialRule().value());
                     }
@@ -1773,14 +1841,17 @@ class WorldgenCaptures {
 
             var centerPos = center.getPos();
             var area = (net.minecraft.world.level.levelgen.structure.BoundingBox) writableArea.invoke(null, center);
+
             var random = new WorldgenRandom(new XoroshiroRandomSource(0L));
             long decorationSeed = random.setDecorationSeed(level.getSeed(), centerPos.getMinBlockX(),
                 centerPos.getMinBlockZ());
+
             for (var decorationStep : GenerationStep.Decoration.values()) {
                 int index = 0;
                 var stepStructures = registry.stream()
                     .filter(value -> value.step() == decorationStep)
                     .toList();
+
                 for (var structure : stepStructures) {
                     random.setFeatureSeed(decorationSeed, index, decorationStep.ordinal());
                     for (var reaching : structureManager.startsForStructure(chunkX, chunkZ, structure)) {
@@ -1797,12 +1868,14 @@ class WorldgenCaptures {
         // Each piece's generated box joined with where placing moved it, so moved pieces are sampled where they sit.
         var bounds = new ArrayList<net.minecraft.world.level.levelgen.structure.BoundingBox>();
         var boundsJson = new JsonArray();
+
         for (int index = 0; index < pieceBoxes.size(); index++) {
             var placedBox = start.getPieces().get(index).getBoundingBox();
             var joined = net.minecraft.world.level.levelgen.structure.BoundingBox.encapsulating(
                 pieceBoxes.get(index),
                 placedBox);
             bounds.add(joined);
+
             var values = new JsonArray();
             values.add(joined.minX());
             values.add(joined.minY());
@@ -1821,6 +1894,7 @@ class WorldgenCaptures {
             coordinates.add(centerPos.z());
             chunkList.add(coordinates);
             chunkCount++;
+
             for (var pieceBox : bounds) {
                 int minY = Math.max(pieceBox.minY(), level.getMinY());
                 int maxY = Math.min(pieceBox.maxY(), level.getMaxY());
@@ -1828,6 +1902,7 @@ class WorldgenCaptures {
                 int maxX = Math.min(pieceBox.maxX(), centerPos.getMaxBlockX());
                 int minZ = Math.max(pieceBox.minZ(), centerPos.getMinBlockZ());
                 int maxZ = Math.min(pieceBox.maxZ(), centerPos.getMaxBlockZ());
+
                 for (int y = minY; y <= maxY; y++) {
                     for (int z = minZ; z <= maxZ; z++) {
                         for (int x = minX; x <= maxX; x++) {
@@ -2095,6 +2170,7 @@ class WorldgenCaptures {
     static JsonArray blockEntities(WorldGenRegion region, Map<Long, ProtoChunk> chunks, int centerX, int centerZ) {
         var registries = server.registryAccess();
         var saved = new ArrayList<Map.Entry<BlockPos, net.minecraft.nbt.CompoundTag>>();
+
         for (int z = centerZ - 1; z <= centerZ + 1; z++) {
             for (int x = centerX - 1; x <= centerX + 1; x++) {
                 var chunk = chunks.get(ChunkPos.pack(x, z));
@@ -2191,6 +2267,7 @@ class WorldgenCaptures {
         net.minecraft.util.RandomSource random,
         BlockPos origin,
         RegistryOps<JsonElement> ops) {
+
         switch (entry.get("probe").getAsString()) {
             case "provider" -> {
                 var provider = net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider.CODEC
@@ -2201,6 +2278,7 @@ class WorldgenCaptures {
                     : provider.getOptionalState(region, random, origin);
                 entry.add("state", state == null ? JsonNull.INSTANCE : new JsonPrimitive(stateName(state)));
             }
+
             case "modifier" -> {
                 var modifier = net.minecraft.world.level.levelgen.placement.PlacementModifier.CODEC
                     .parse(ops, entry.get("modifier")).getOrThrow();
@@ -2210,17 +2288,20 @@ class WorldgenCaptures {
                 modifier.modify(context, random, origin, pos -> positions.add(coordinates(pos)));
                 entry.add("positions", positions);
             }
+
             case "predicate" -> {
                 var predicate = net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate.CODEC
                     .parse(ops, entry.get("predicate")).getOrThrow();
                 entry.addProperty("result", predicate.test(region, origin));
             }
+
             case "rule" -> {
                 var rule = net.minecraft.world.level.levelgen.structure.templatesystem.RuleTest.CODEC
                     .parse(ops, entry.get("rule")).getOrThrow();
                 var state = BlockState.CODEC.parse(ops, entry.get("inputState")).getOrThrow();
                 entry.addProperty("result", rule.test(state, origin, random));
             }
+
             default -> throw new IllegalArgumentException("Unknown feature probe " + entry.get("probe"));
         }
     }
@@ -2269,9 +2350,11 @@ class WorldgenCaptures {
             level,
             PalettedContainerFactory.create(server.registryAccess()),
             null);
+
         var block = new BlockPos.MutableBlockPos();
         int minY = chunk.getMinY();
         int topY = layers.getLast().getValue();
+
         for (int y = minY; y <= topY; y++) {
             var state = layerState(layers, y);
             if (state.isAir()) {
@@ -2290,9 +2373,11 @@ class WorldgenCaptures {
             for (var element : entry.getAsJsonArray("edits")) {
                 var edit = element.getAsJsonArray();
                 var pos = position(edit);
+
                 if ((pos.getX() >> 4) == position.x() && (pos.getZ() >> 4) == position.z()) {
                     var state = BlockState.CODEC.parse(ops, edit.get(3)).getOrThrow();
                     chunk.setBlockState(pos, state);
+
                     if (entry.has("recordBlockEntities")
                         && state.getBlock() instanceof net.minecraft.world.level.block.EntityBlock entityBlock) {
                         var entity = entityBlock.newBlockEntity(pos, state);
@@ -2336,16 +2421,21 @@ class WorldgenCaptures {
         setField(region, "seed", seed);
         setField(region, "levelData", level.getLevelData());
         setField(region, "random", randomFactory.at(center.getPos().getWorldPosition()));
+
         setField(region, "dimensionType", level.dimensionType());
         setField(region, "uncachedBiomeResolver", level.uncachedBiomeResolver());
+
         setField(region, "blockTicks", new WorldGenTickAccess<>(pos -> region.getChunk(pos).getBlockTicks()));
         setField(region, "fluidTicks", new WorldGenTickAccess<>(pos -> region.getChunk(pos).getFluidTicks()));
         setField(region, "subTickCount", new java.util.concurrent.atomic.AtomicLong());
+
         setField(region, "generatingStep", step);
         setField(region, "biomeManager", new BiomeManager(region, BiomeManager.obfuscateSeed(seed)));
+
         setField(region, "centerChunkX", center.getPos().x());
         setField(region, "centerChunkZ", center.getPos().z());
         setField(region, "writeRadius", step.blockStateWriteRadius());
+
         Supplier<String> generating = () -> "feature capture";
         setField(region, "currentlyGenerating", generating);
 
@@ -2368,8 +2458,10 @@ class WorldgenCaptures {
         List<Map.Entry<BlockState, Integer>> layers,
         JsonObject entry) {
         var baseline = new HashMap<BlockPos, BlockState>();
+
         if (entry.has("edits")) {
             var ops = RegistryOps.create(JsonOps.INSTANCE, server.registryAccess());
+
             for (var element : entry.getAsJsonArray("edits")) {
                 var edit = element.getAsJsonArray();
                 baseline.put(position(edit), BlockState.CODEC.parse(ops, edit.get(3)).getOrThrow());
