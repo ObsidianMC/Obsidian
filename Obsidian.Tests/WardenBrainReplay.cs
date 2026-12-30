@@ -50,7 +50,6 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
     // when a scenario that isn't here differs.
     private static readonly HashSet<string> NotYetBuilt =
     [
-        "persistent_and_peaceful",
         "reload_two_suspects",
         "hurt_near_and_melee_shield",
         "hurt_far_roar_and_target_loss",
@@ -61,7 +60,6 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
         "sonic_armour_and_darkness",
         "reload_sonic_charge",
         "sonic_target_moves_out_of_range",
-        "ridden_warden_and_force_unmount",
         "anger_decays_without_refresh",
         "fight_target_unloads_alive_and_returns",
         "fight_target_hitbox_crosses_border",
@@ -140,6 +138,12 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
             "the affected block of a scripted event",
             "EmitGameEvent fills in the block below for steps and landings, which vanilla's callers do themselves. The "
             + "replay records the script's block for these"),
+        new(
+            "mobs the warden touches",
+            "vanilla pushes a mob only where the level's chunks tick entities. The capture marks its arena's chunks "
+            + "for the entity storage alone, so no mob there counts, though each ticks. The replay's level ticks no "
+            + "mob's position either, except where a snowball flies, whose own tick asks for it. No mob is near the "
+            + "warden there"),
         new(
             "player ticks",
             "the capture's players don't tick either: both count down only the clocks the capture names"),
@@ -440,8 +444,11 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
                 if (!this.IsPresent(entity) || entity.Vehicle is not null)
                     continue;
 
-                this.dispatched.Add(entity.EntityId);
+                // A mob that Peaceful takes away goes before its tick begins, which vanilla doesn't dispatch.
+                var ticksBefore = (entity as Mob)?.AiTick;
                 await this.TickWithRidersAsync(entity);
+                if (this.IsPresent(entity) || entity is not Mob mob || mob.AiTick != ticksBefore)
+                    this.dispatched.Add(entity.EntityId);
             }
 
             await this.world.TickMobGameEventsAsync();

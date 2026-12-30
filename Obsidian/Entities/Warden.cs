@@ -36,9 +36,6 @@ public sealed partial class Warden : PathfinderMob
     private int sonicTicks;
     private int clientAnger;
 
-    // Only kept for the save: what counts is the touch memory.
-    private int touchCooldown;
-
     public Warden()
     {
         Type = EntityType.Warden;

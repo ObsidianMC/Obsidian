@@ -19,7 +19,6 @@ public sealed partial class Warden
         writer.WriteTag(Vibrations.Save());
 
         writer.WriteInt("ObsidianWardenMeleeCooldown", meleeCooldown);
-        writer.WriteInt("ObsidianWardenTouchCooldown", touchCooldown);
         writer.WriteInt("ObsidianWardenPoseTicks", poseTicks);
         writer.WriteInt("ObsidianWardenPose", (int)Pose);
         writer.WriteInt("ObsidianWardenSonicCooldown", sonicCooldown);
@@ -52,7 +51,6 @@ public sealed partial class Warden
         ReadLegacyIdle(tag);
 
         meleeCooldown = ReadTimer(tag, "ObsidianWardenMeleeCooldown", 18);
-        touchCooldown = ReadTimer(tag, "ObsidianWardenTouchCooldown", 20);
         poseTicks = ReadTimer(tag, "ObsidianWardenPoseTicks", 134);
         sonicCooldown = ReadTimer(tag, "ObsidianWardenSonicCooldown", 200, 200);
         sonicTicks = ReadTimer(tag, "ObsidianWardenSonicTicks", 60);

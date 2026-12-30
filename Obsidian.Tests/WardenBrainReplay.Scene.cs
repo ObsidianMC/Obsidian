@@ -375,11 +375,10 @@ public sealed partial class WardenBrainReplay
                 var chunk = new Chunk(x, z);
                 chunk.SetChunkStatus(ChunkGenStage.full);
                 world.LoadRegionByChunk(x, z).SetChunk(chunk);
-
-                // The capture forces the arena's chunks to tick, whoever is near.
-                world.AddChunkTicket(x, z);
             }
         }
+
+        TakeSimulatedChunks(world, input);
 
         for (var x = -24; x <= 24; x++)
         {
@@ -413,6 +412,25 @@ public sealed partial class WardenBrainReplay
         world.LevelData.Difficulty = ParseDifficulty(input.GetProperty("difficulty"));
         if (input.TryGetProperty("borderSize", out var border))
             world.LevelData.BorderSize = border.GetDouble();
+    }
+
+    // The capture's players join a level that never works out which chunks tick entities. The replay's works that out
+    // before they join, and so finds none. A snowball only flies where mobs tick, so its scenarios tick the arena.
+    private static void TakeSimulatedChunks(World world, JsonElement input)
+    {
+        world.SnapshotPlayers();
+        var flies = input.GetProperty("actions").EnumerateArray()
+            .Any(action => action.GetProperty("kind").GetString() == "snowball");
+        if (!flies)
+            return;
+
+        for (var x = -2; x <= 2; x++)
+        {
+            for (var z = -2; z <= 2; z++)
+            {
+                world.AddChunkTicket(x, z);
+            }
+        }
     }
 
     private static void FillColumn(IChunk chunk, int x, int z)
