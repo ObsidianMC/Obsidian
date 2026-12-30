@@ -25,6 +25,10 @@ public sealed partial class Villager : AgeableMob
     public int VillagerProfession { get; set; }
     public int VillagerLevel { get; set; } = 1;
     public int VillagerXp { get; set; }
+
+    /// <summary>Whether the biome no longer picks the type: it did already, or the villager was loaded with one.</summary>
+    internal bool VillagerDataFinalized { get; set; }
+
     private ImmutableArray<TradeEntry> offers = [];
     private int restocks;
     private long restockDay = -1;
@@ -59,10 +63,24 @@ public sealed partial class Villager : AgeableMob
         Brain = VillagerAi.CreateBrain(this);
     }
 
+    // Vanilla's Villager.finalizeSpawn, for a spawn as for a cure.
     internal override SpawnCompanions FinalizeBareSpawn(AbstractLevel level, IRandomSource random)
     {
+        FinalizeVillagerType();
         FinalizeMobSpawnFromLevel(random);
         return default;
+    }
+
+    protected override void FinalizeSpawn() => FinalizeVillagerType();
+
+    // Vanilla's finalizeVillagerType: takes the type from the biome, once.
+    private void FinalizeVillagerType()
+    {
+        if (VillagerDataFinalized || VillagerBiomes.TypeAt(this) is not int type)
+            return;
+
+        VillagerType = type;
+        VillagerDataFinalized = true;
     }
 
     /// <summary>
@@ -225,8 +243,7 @@ public sealed partial class Villager : AgeableMob
         writer.WriteInt("level", VillagerLevel);
         writer.EndCompound();
 
-        // Vanilla's flag that the biome no longer picks the type, which a villager here has from the start.
-        writer.WriteBool("VillagerDataFinalized", true);
+        writer.WriteBool("VillagerDataFinalized", VillagerDataFinalized);
         writer.WriteByte("FoodLevel", foodLevel);
         writer.WriteLong("LastGossipDecay", lastGossipDecay);
 
@@ -247,8 +264,10 @@ public sealed partial class Villager : AgeableMob
 
     protected override void ReadAdditionalSave(NbtCompound tag)
     {
+        VillagerDataFinalized = tag.TryGetBool("VillagerDataFinalized", out var finalized) && finalized;
         if (tag.TryGetTag<NbtCompound>("VillagerData", out var data))
         {
+            VillagerDataFinalized = true;
             if (data.TryGetTagValue<string>("type", out var type))
                 VillagerType = Math.Max(0, Array.IndexOf(BiomeTypes, type.Replace("minecraft:", "")));
             if (data.TryGetTagValue<string>("profession", out var profession))

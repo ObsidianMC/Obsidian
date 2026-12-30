@@ -15,6 +15,9 @@ public sealed partial class ZombieVillager : Zombie
     public int VillagerProfession { get; set; }
     public int VillagerLevel { get; set; } = 1;
 
+    // Vanilla's flag that the biome no longer picks the type, which the cured villager keeps.
+    private bool isVillagerDataFinalized;
+
     // Vanilla's ZombieVillager.finalizeSpawn from the level's random isn't ported: a bare zombie villager sets
     // itself up from its own.
     internal override SpawnCompanions FinalizeBareSpawn(WorldData.AbstractLevel level, IRandomSource random)
@@ -22,6 +25,19 @@ public sealed partial class ZombieVillager : Zombie
         FinalizeSpawn();
         return default;
     }
+
+    // Vanilla's finalizeVillagerType: takes the type from the biome, once.
+    protected override void FinalizeSpawn()
+    {
+        if (!isVillagerDataFinalized && VillagerBiomes.TypeAt(this) is int type)
+        {
+            VillagerType = type;
+            isVillagerDataFinalized = true;
+        }
+
+        base.FinalizeSpawn();
+    }
+
     public ZombieVillager() => Type = EntityType.ZombieVillager;
     protected override string? SoundName => "zombie_villager";
     protected override bool CanDespawn => ConversionTime < 0 && VillagerXp == 0;
@@ -88,7 +104,10 @@ public sealed partial class ZombieVillager : Zombie
         villager.VillagerProfession = VillagerProfession;
         villager.VillagerLevel = VillagerLevel;
         villager.VillagerXp = VillagerXp;
+        villager.VillagerDataFinalized = isVillagerDataFinalized;
         villager.IsBaby = IsBaby;
+        if (villager.Level is WorldData.AbstractLevel level)
+            villager.FinalizeBareSpawn(level, level.GrowthRandom);
 
         // The conversion built its brain for an adult without a profession.
         villager.RefreshBrain();
@@ -123,6 +142,7 @@ public sealed partial class ZombieVillager : Zombie
         writer.WriteString("profession", $"minecraft:{Villager.Professions[Math.Clamp(VillagerProfession, 0, Villager.Professions.Length - 1)]}");
         writer.WriteInt("level", VillagerLevel);
         writer.EndCompound();
+        writer.WriteBool("VillagerDataFinalized", isVillagerDataFinalized);
     }
 
     protected override void ReadAdditionalSave(NbtCompound tag)
@@ -131,8 +151,11 @@ public sealed partial class ZombieVillager : Zombie
         VillagerXp = tag.TryGetNumber<int>("Xp", out var xp) ? xp : 0;
         if (tag.TryGetTag<NbtArray<int>>("ConversionPlayer", out var starter) && starter.Count == 4)
             ConversionStarter = EntityNbt.UuidFromInts(starter.GetArray());
+
+        isVillagerDataFinalized = tag.TryGetBool("VillagerDataFinalized", out var finalized) && finalized;
         if (tag.TryGetTag<NbtCompound>("VillagerData", out var data))
         {
+            isVillagerDataFinalized = true;
             if (data.TryGetNumber<int>("level", out var level))
                 VillagerLevel = Math.Clamp(level, 1, 5);
             if (data.TryGetTagValue<string>("type", out var type))
