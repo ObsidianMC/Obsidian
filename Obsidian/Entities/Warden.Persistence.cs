@@ -13,14 +13,13 @@ public sealed partial class Warden
     private const string LegacyIdle = "ObsidianWardenIdle";
     private const string LegacySniffCooldown = "ObsidianWardenSniffCooldown";
     private const string LegacySonicCooldown = "ObsidianWardenSonicCooldown";
+    private const string LegacySonicTicks = "ObsidianWardenSonicTicks";
     private const string LegacyTouchCooldown = "ObsidianWardenTouchCooldown";
 
     protected override void WriteAdditionalSave(INbtWriter writer)
     {
         writer.WriteTag(Anger.Save());
         writer.WriteTag(Vibrations.Save());
-
-        writer.WriteInt("ObsidianWardenSonicTicks", sonicTicks);
     }
 
     protected override void ReadAdditionalSave(NbtCompound tag)
@@ -54,7 +53,9 @@ public sealed partial class Warden
             LegacySonicCooldown,
             VanillaMemories.SonicBoomCooldown,
             NewTargetSonicCooldownTicks);
-        sonicTicks = ReadTimer(tag, "ObsidianWardenSonicTicks", SonicBoomTicks);
+
+        // As in vanilla, a sonic boom doesn't go on after a load.
+        UnmodeledData.Remove(LegacySonicTicks);
 
         // The brain takes a pose up again from its memories, and roars anew at whom it's angry at.
         Pose = Pose.Standing;

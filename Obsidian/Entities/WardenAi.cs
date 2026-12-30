@@ -7,8 +7,8 @@ namespace Obsidian.Entities;
 /// The warden's brain, as vanilla's <c>WardenAi</c> lays it out: the nearest-player and warden sensors; a core activity
 /// that swims, looks at what it suspects and walks to its walk target; and seven more, of which it runs the first whose
 /// entry memories hold. The idle one chooses whom to roar at, sniffs, and strolls or waits; it emerges, digs away,
-/// walks to what disturbed it and sniffs as vanilla's does. It roars at whom it chose, and fights its target up close.
-/// Its sonic boom isn't a behaviour here yet: <see cref="Warden"/>'s own tick stands in for it.
+/// walks to what disturbed it and sniffs as vanilla's does. It roars at whom it chose, and fights its target up close
+/// and with its sonic boom.
 /// </summary>
 internal static class WardenAi
 {
@@ -150,8 +150,7 @@ internal static class WardenAi
         [(VanillaMemories.RoarTarget, MemoryState.Present)],
         [VanillaMemories.RoarTarget]);
 
-    // The sonic boom belongs at priority 14. Warden.TickSonicBoomAsync stands in for it. The attack target the activity
-    // would erase as it ends goes in UpdateActivity.
+    // The attack target the activity would erase as it ends goes in UpdateActivity.
     private static ActivityGraph Fighting() => new(
         Fight,
         [
@@ -159,6 +158,7 @@ internal static class WardenAi
             (11, WardenFightBehaviors.StopAttackingInvalidTarget()),
             (12, WardenFightBehaviors.LookAtTarget()),
             (13, CombatBehaviors.WalkToAttackTargetOutOfReach(FightSpeed)),
+            (14, new WardenSonicBoomBehavior()),
             (15, CombatBehaviors.MeleeAttack(MeleeCooldown)),
         ],
         [(VanillaMemories.AttackTarget, MemoryState.Present)],

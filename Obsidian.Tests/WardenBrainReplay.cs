@@ -47,21 +47,7 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
 
     // The scenarios Obsidian doesn't match yet. The test fails when one of these matches, so that it's taken out, and
     // when a scenario that isn't here differs.
-    private static readonly HashSet<string> NotYetBuilt =
-    [
-        "sonic_armour_and_darkness",
-        "reload_sonic_charge",
-        "sonic_target_moves_out_of_range",
-        "sonic_horizontal_exact_boundary",
-        "sonic_horizontal_inside_boundary",
-        "sonic_vertical_exact_boundary",
-        "sonic_vertical_inside_boundary",
-        "sonic_shield_protection_normal",
-        "sonic_shield_protection_resistance",
-        "sonic_shield_protection_easy",
-        "sonic_shield_protection_hard",
-        "sonic_charge_waits_for_sound_cooldown",
-    ];
+    private static readonly HashSet<string> NotYetBuilt = [];
 
     // What Obsidian has no member for. Remove a row once the replay reads or calls the member.
     private static readonly PendingObservation[] PendingObservations = [];

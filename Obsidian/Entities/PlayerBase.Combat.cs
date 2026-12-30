@@ -12,6 +12,9 @@ namespace Obsidian.Entities;
 
 public partial class PlayerBase
 {
+    // How far a sound at full volume is heard, in blocks.
+    private const double SoundRange = 16;
+
     private int damageCooldown;
 
     /// <summary>The ticks left in which only a stronger hit hurts the player, which each player tick counts down.</summary>
@@ -192,7 +195,10 @@ public partial class PlayerBase
             if (!ReferenceEquals(source, this))
                 Wolf.AlertOwnedWolves(this, source);
 
-            AddExhaustion(0.1f);
+            // Vanilla's sonic_boom damage type has no exhaustion.
+            if (kind != CombatDamageKind.SonicBoom)
+                AddExhaustion(0.1f);
+
             await QueuePacketAsync(new SetHealthPacket(Math.Max(0, Health), FoodLevel, FoodSaturationLevel));
         }
 
@@ -202,7 +208,8 @@ public partial class PlayerBase
         // Vanilla's hurtServer knocks back only for a hit that took full damage, not for a stronger one that adds the
         // difference inside the cooldown. A player's own projectile, turned back at them, knocks like any other.
         var selfInflicted = ReferenceEquals(directSource ?? source, this);
-        if (freshHit && kind is CombatDamageKind.Melee or CombatDamageKind.Projectile && !selfInflicted)
+        var knocksBack = kind is CombatDamageKind.Melee or CombatDamageKind.Projectile or CombatDamageKind.SonicBoom;
+        if (freshHit && knocksBack && !selfInflicted)
         {
             // Vanilla's LivingEntity.dealDefaultKnockback: a projectile knocks along its own flight
             // (Projectile.calculateHorizontalHurtKnockbackDirection), anything else away from where it is. Straight
@@ -263,9 +270,9 @@ public partial class PlayerBase
             PlayPlayerSound(level, "minecraft:enchant.thorns.hit", excludedId: null);
     }
 
-    // A sound at the player for those in range, seeded from the level's stream. The player's voice leaves the player
-    // out, like Player.playSound: their own client plays it. Player.getVoicePitch is fixed at 1, so nothing is drawn
-    // for the pitch.
+    // A sound at the player for those nearer than 16 blocks, vanilla's SoundEvent.getRange at full volume, seeded from
+    // the level's stream whoever hears it. The player's voice leaves the player out, like Player.playSound: their own
+    // client plays it. Player.getVoicePitch is fixed at 1, so nothing is drawn for the pitch.
     private void PlayPlayerSound(ILevel level, string sound, int? excludedId)
     {
         if (level is not AbstractLevel sounds)
@@ -281,10 +288,13 @@ public partial class PlayerBase
             Seed = sounds.NextSoundSeed()
         };
 
-        if (excludedId is int excluded)
-            PacketBroadcaster.QueuePacketToLevelInRange(level, Position, packet, excluded);
-        else
-            PacketBroadcaster.QueuePacketToLevelInRange(level, Position, packet);
+        var position = Position;
+        var unhearing = level.GetPlayersInRange(position, sounds.Configuration.EntityBroadcastRangePercentage)
+            .Where(player => player.EntityId == excludedId
+                || (player.Position - position).MagnitudeSquared() >= SoundRange * SoundRange)
+            .Select(player => player.EntityId)
+            .ToArray();
+        PacketBroadcaster.QueuePacketToLevelInRange(level, position, packet, unhearing);
     }
 
     // The sound of each damage type's effects, as Player.getHurtSound reads it: thorns hurts like any other hit.

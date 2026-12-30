@@ -15,3 +15,12 @@
 - **A snowball's knockback on a blaze.** Vanilla's `Projectile.calculateHorizontalHurtKnockbackDirection` takes
   the snowball's own motion. Obsidian knocks the blaze away from the thrower, and not at all when the thrower
   stands in the same column. Throw a snowball at a blaze from the side of its path and from straight below.
+- **A player's leftover motion.** Vanilla's `LivingEntity.aiStep` scales the motion of an entity the server
+  doesn't move, such as a player, by 0.98 each tick, so a push fades before the next hit halves it and adds to
+  it. Obsidian keeps a player's motion from the last push until a teleport, sleep or respawn clears it, so a
+  later knockback or sonic boom on that player starts from the whole of it. Hit a player twice, 40 ticks apart,
+  and compare the second velocity packet.
+- **Overlap knockback for live players.** Vanilla's `LivingEntity.knockback` draws from the victim's own random
+  stream when the horizontal direction is too small. Obsidian's ordinary player knockback uses `Random.Shared`
+  by default. The warden replay supplies a per-player stream. Capture a fresh sonic hit on a player directly
+  above the warden and compare the ordinary impulse and the random draws.

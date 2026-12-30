@@ -45,6 +45,7 @@ See [Wardens](wardens.md#combat-checks-requiring-a-plugin-or-a-second-thread) fo
   sends the sound to players within its 16 blocks. Obsidian sends it at the golem's position through the entity
   broadcast, which the configured entity broadcast distance also limits. Set that distance to 10, stand 12 blocks
   from a golem and take it below three quarters of its health.
+  See [Mob ambient sounds](mob-ambient-sounds.md#sound-delivery) for the shared cap on other sounds.
 
 - **Bare `/summon` for species without their own setup.** `EntitySpawner.SpawnBareSummon` calls
   `Mob.FinalizeBareSpawn` once with the level's random. Species that override it (breezes, zombies, skeletons,
