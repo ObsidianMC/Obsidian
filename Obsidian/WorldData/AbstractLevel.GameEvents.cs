@@ -13,7 +13,7 @@ internal enum MobGameEvent
     EntityDamage, EntityDie, EntityInteract, NoteBlockPlay, JukeboxPlay, JukeboxStop, SculkSensorClick,
     BlockActivate, BlockDeactivate, BlockOpen, BlockClose, ContainerOpen, ContainerClose, Eat, FluidPickup,
     FluidPlace, PrimeFuse, EntityPlace, ItemInteractFinish, ItemInteractStart, Shear, Equip, Unequip, Explode,
-    LightningStrike, Splash, Shriek
+    LightningStrike, Splash, Shriek, EntityAction
 }
 
 internal static class MobGameEvents

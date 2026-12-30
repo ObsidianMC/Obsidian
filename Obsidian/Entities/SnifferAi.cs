@@ -6,8 +6,10 @@ namespace Obsidian.Entities;
 /// <summary>The sniffer's brain: its sensors, activities and the reset that drops sniffing work.</summary>
 internal static class SnifferAi
 {
-    // Digging and sniffing go ahead of idling here once their activities exist.
-    private static readonly BrainActivity[] Activities = [BrainActivity.Idle];
+    private static readonly BrainActivity Sniff = new("sniff");
+    private static readonly BrainActivity Dig = new("dig");
+
+    private static readonly BrainActivity[] Activities = [Dig, Sniff, BrainActivity.Idle];
 
     public static MobBrain CreateBrain(Sniffer sniffer)
     {
@@ -22,7 +24,7 @@ internal static class SnifferAi
             new NearestPlayersSensor(),
             TemptingSensor.Food(sniffer.IsFood),
         ];
-        return new MobBrain(sniffer, sensors, [Core(), Idle()]);
+        return new MobBrain(sniffer, sensors, [Core(), Idle(), SniffGraph(), DigGraph()]);
     }
 
     public static void UpdateActivity(MobBrain brain) => brain.SetFirstValidActivity(Activities);
@@ -48,7 +50,6 @@ internal static class SnifferAi
 
     private static ActivityGraph Idle()
     {
-        // The gate draws a float for every child, so the sniffing slot takes part in the shuffle.
         var wander = new GateBehavior(
             "run_one",
             [],
@@ -58,7 +59,7 @@ internal static class SnifferAi
             [
                 (AnimalBehaviors.WalkToLookTarget(1, 3), 2),
                 (new SnifferScentingBehavior(), 1),
-                (SnifferBehaviors.SniffingSlot(), 1),
+                (new SnifferSniffingBehavior(), 1),
                 (SocialBehaviors.LookAt(EntityType.Player, 6), 1),
                 (AnimalBehaviors.LandStroll(1), 1),
                 (new DoNothingBehavior(5, 20), 2),
@@ -79,4 +80,28 @@ internal static class SnifferAi
             [(VanillaMemories.SnifferDigging, MemoryState.Absent)],
             []);
     }
+
+    private static ActivityGraph SniffGraph() => new(
+        Sniff,
+        [(0, new SnifferSearchingBehavior())],
+        [
+            (VanillaMemories.IsPanicking, MemoryState.Absent),
+            (VanillaMemories.SnifferSniffingTarget, MemoryState.Present),
+            (VanillaMemories.WalkTarget, MemoryState.Present),
+        ],
+        []);
+
+    // Vanilla gives digging and rising one priority, in this order.
+    private static ActivityGraph DigGraph() => new(
+        Dig,
+        [
+            (0, new SnifferDiggingBehavior()),
+            (0, new SnifferRisingBehavior()),
+        ],
+        [
+            (VanillaMemories.IsPanicking, MemoryState.Absent),
+            (VanillaMemories.WalkTarget, MemoryState.Absent),
+            (VanillaMemories.SnifferDigging, MemoryState.Present),
+        ],
+        []);
 }
