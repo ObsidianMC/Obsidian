@@ -55,12 +55,17 @@ internal sealed class PoiSection
 
         var section = new PoiSection
         {
-            IsValid = tag.TryGetTag<NbtTag<byte>>(ValidKey, out var valid) && valid.Value != 0
+            // Vanilla takes any number for a flag.
+            IsValid = tag.TryGetTagValue<double>(ValidKey, out var valid) && valid != 0
         };
 
         foreach (var record in saved)
         {
-            if (record is NbtCompound compound && ReadRecord(compound) is Poi poi)
+            if (record is not NbtCompound compound || ReadRecord(compound) is not Poi poi)
+                continue;
+
+            // The first of two records of one type at a position stays, with its tickets, as in vanilla.
+            if (!ReferenceEquals(section.Find(poi.Position)?.Type, poi.Type))
                 section.Put(poi);
         }
 

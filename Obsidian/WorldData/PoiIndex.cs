@@ -60,9 +60,8 @@ internal sealed partial class PoiIndex(int minY, int height, Func<int, int, IChu
         lock (this.sync)
         {
             var section = this.UseSection(position);
-            var present = getChunk(position.X >> 4, position.Z >> 4) is IChunk chunk
-                ? PoiType.ForState(chunk.GetBlock(position))
-                : added;
+            var chunk = getChunk(position.X >> 4, position.Z >> 4);
+            var present = chunk is null ? added : PoiType.ForState(chunk.GetBlock(position));
 
             var isLateReport = !ReferenceEquals(present, added);
             if (isLateReport && ReferenceEquals(section?.Find(position)?.Type, present))
@@ -71,7 +70,8 @@ internal sealed partial class PoiIndex(int minY, int height, Func<int, int, IChu
             section?.Remove(position);
             if (present is not null)
             {
-                section ??= this.AddSection(position);
+                // A chunk that isn't loaded has its other blocks looked through once it loads.
+                section ??= this.AddSection(position, isValid: chunk is not null && this.HasCompared(chunk));
                 section.Put(NewRecord(position, present));
             }
 
@@ -82,7 +82,8 @@ internal sealed partial class PoiIndex(int minY, int height, Func<int, int, IChu
 
     /// <summary>
     /// Adds a record without a block, with all its tickets free. One of the same type stays as it is, and one of
-    /// another type is replaced.
+    /// another type is replaced. A section it's the first record of counts as valid, as in vanilla, so the record stays
+    /// when its chunk loads without such a block.
     /// </summary>
     /// <returns>Whether a record was added.</returns>
     public bool Add(Vector position, PoiType type)
@@ -92,7 +93,7 @@ internal sealed partial class PoiIndex(int minY, int height, Func<int, int, IChu
 
         lock (this.sync)
         {
-            var section = this.UseSection(position) ?? this.AddSection(position);
+            var section = this.UseSection(position) ?? this.AddSection(position, isValid: true);
             if (ReferenceEquals(section.Find(position)?.Type, type))
                 return false;
 
@@ -125,8 +126,7 @@ internal sealed partial class PoiIndex(int minY, int height, Func<int, int, IChu
 
     /// <summary>Gives a ticket of the record at a position back.</summary>
     /// <returns>
-    /// Whether one was taken. False, with nothing changed, if all its tickets are free or there's no record, for which
-    /// vanilla throws.
+    /// Whether one was taken. False if all its tickets are free, or there's no record, for which vanilla throws.
     /// </returns>
     public bool Release(Vector position)
     {
@@ -136,15 +136,18 @@ internal sealed partial class PoiIndex(int minY, int height, Func<int, int, IChu
         lock (this.sync)
         {
             if (this.UseSection(position) is not PoiSection section
-                || section.Find(position) is not Poi poi
-                || poi.FreeTickets >= poi.Type.MaxTickets)
+                || section.Find(position) is not Poi poi)
             {
                 return false;
             }
 
-            section.SetFreeTickets(position, poi.FreeTickets + 1);
+            var isTaken = poi.FreeTickets < poi.Type.MaxTickets;
+            if (isTaken)
+                section.SetFreeTickets(position, poi.FreeTickets + 1);
+
+            // Vanilla saves the chunk again even when no ticket was taken.
             this.OnChanged(position, section);
-            return true;
+            return isTaken;
         }
     }
 
@@ -227,17 +230,13 @@ internal sealed partial class PoiIndex(int minY, int height, Func<int, int, IChu
         return column.Sections[(position.Y >> 4) - this.bottomSection];
     }
 
-    // Gives a used column the section it doesn't have. It's valid if the chunk's blocks were looked through, and
-    // otherwise they are once the chunk loads. Call under the lock.
-    private PoiSection AddSection(Vector position)
+    // Gives a used column the section it doesn't have. One that isn't valid has its blocks looked through once its chunk
+    // loads. Call under the lock.
+    private PoiSection AddSection(Vector position, bool isValid)
     {
-        var (chunkX, chunkZ) = (position.X >> 4, position.Z >> 4);
-        var section = new PoiSection
-        {
-            IsValid = getChunk(chunkX, chunkZ) is IChunk chunk && this.HasCompared(chunk)
-        };
-
-        this.columns[(chunkX, chunkZ)].Sections[(position.Y >> 4) - this.bottomSection] = section;
+        var column = this.columns[(position.X >> 4, position.Z >> 4)];
+        var section = new PoiSection { IsValid = isValid };
+        column.Sections[(position.Y >> 4) - this.bottomSection] = section;
         return section;
     }
 
@@ -279,6 +278,7 @@ internal sealed partial class PoiIndex(int minY, int height, Func<int, int, IChu
             this.OnChanged(origin, section);
         }
     }
+
     private bool Holds(Vector position) => position.Y >= minY && position.Y < minY + height;
 
     private static Poi NewRecord(Vector position, PoiType type) => new(position, type, type.MaxTickets);
