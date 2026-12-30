@@ -1917,6 +1917,10 @@ public abstract partial class AbstractLevel : ILevel
 
             var (x, z) = (NumericsHelper.Modulo(jobX, Region.CubicRegionSize), NumericsHelper.Modulo(jobZ, Region.CubicRegionSize));
 
+            // Read before the chunk can be seen, so nothing finds a stored chunk without its saved points of interest.
+            // Its blocks are compared with them below, or by whatever uses them first.
+            await this.Pois.LoadAsync(jobX, jobZ);
+
             var c = await region.GetOrAddChunkAsync(x, z,
                 () => new Chunk(jobX, jobZ, this.MinY, this.Height, ChunkGenStage.structure_starts));
             var populate = !c.IsGenerated;
