@@ -395,8 +395,12 @@ See [Status effect packets](status-effect-packets.md) for effect flags, riders a
 - **A warden moved by another thread during a hit.** Vanilla's `Warden.hurtServer` runs in one server-thread
   call. Obsidian checks the warden's level before and after it adds the hit's anger and again before it commits
   the target. A second thread that moves the warden between those checks can leave the hit's anger written in the
-  level it arrived in, and can have the target event raised there for a target that is then not taken. Move the
-  warden from another thread during the anger write and check its anger and the events in the new level.
+  level it arrived in, and can have the target event raised there for a target that is then not taken. The
+  target is still written when the move falls between that last check and the write, when the warden arrived in a
+  level without a server, or when it already took the same attacker as its target in the new level, which
+  restarts the sonic cooldown. Where a plugin gave the warden target goals, cancelling the event can restore a
+  target one of them dropped in the new level. Move the warden from another thread during the anger write and
+  during the target change, and check its anger, its target and the events in the new level.
 - **Target state during callbacks.** Vanilla's `Roar.stop` and `Warden.setAttackTarget` change the memories
   in a single server-thread call, and `Warden.getTarget` filters the result through `Mob.getTargetFromBrain`.
   Obsidian clears the roar memory before the roar-end event. On direct hurt it commits the target first, and
