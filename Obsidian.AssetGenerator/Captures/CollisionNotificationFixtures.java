@@ -28,12 +28,14 @@ public final class CollisionNotificationFixtures {
     public static void main(String[] args) throws Exception {
         var file = Path.of(args[0]);
         var root = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+
         root.add("inputs", JsonParser.parseString("""
             {"seed":0,"floorY":64,"terrainMin":[-16,63,-16],"terrainMax":[24,69,16],
              "start":[0.5,65,0.5],"target":[9.5,65,0.5],"changed":[4,65,0],
              "followRange":16,"reach":0,"updateTime":100,"tickCheckpoints":[120,121],
              "dynamicLidTicks":10,"storageFlags":560,"notificationFlags":3,"entityChunkVisibility":"TRACKED"}
             """));
+
         try {
             startServer();
             server.submit(() -> {
@@ -41,10 +43,12 @@ public final class CollisionNotificationFixtures {
                     capture(server.overworld(), entry.getAsJsonObject());
                 }
             }).join();
+
             root.addProperty("version", net.minecraft.SharedConstants.getCurrentVersion().id());
             var jar = Path.of(EntityTypes.class.getProtectionDomain().getCodeSource().getLocation().toURI());
             var hash = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(jar));
             root.addProperty("serverSha256", HexFormat.of().formatHex(hash));
+
             var temporary = Files.createTempFile(file.toAbsolutePath().getParent(), "collision-notification-", ".json");
             try {
                 Files.writeString(temporary,
@@ -99,14 +103,18 @@ public final class CollisionNotificationFixtures {
 
         var navigation = mob.getNavigation();
         navigation.moveTo(9.5, 65, 0.5, 0, 1);
+
         var observations = new JsonArray();
         observe(navigation, observations, "initial");
+
         var data = (net.minecraft.world.level.storage.ServerLevelData)level.getLevelData();
         data.setGameTime(100);
+
         if (name.equals("ordered_block_clear")) {
             level.setBlock(changed, Blocks.STONE.defaultBlockState(), 560);
             level.sendBlockUpdated(changed, Blocks.AIR.defaultBlockState(), Blocks.STONE.defaultBlockState(), 3);
             observe(navigation, observations, "blocked_100");
+
             level.setBlock(changed, Blocks.AIR.defaultBlockState(), 560);
             level.sendBlockUpdated(changed, Blocks.STONE.defaultBlockState(), Blocks.AIR.defaultBlockState(), 3);
             observe(navigation, observations, "cleared_100");
@@ -183,11 +191,14 @@ public final class CollisionNotificationFixtures {
                 + "\"biome\"\\:\"minecraft\\:plains\"}",
             "level-seed=0", "generate-structures=false", "online-mode=false", "server-port=0", "max-tick-time=-1",
             "pause-when-empty-seconds=-1", "sync-chunk-writes=false", "view-distance=2", "simulation-distance=2", ""));
+
         net.minecraft.server.Main.main(new String[]{"--nogui"});
+
         var field = Class.forName("java.lang.ApplicationShutdownHooks").getDeclaredField("hooks");
         field.setAccessible(true);
         @SuppressWarnings("unchecked")
         var hooks = (Map<Thread, Thread>)field.get(null);
+
         for (var hook : new ArrayList<>(hooks.keySet())) {
             if (hook.getClass().getName().equals("net.minecraft.server.Main$1")) {
                 var reference = hook.getClass().getDeclaredField("val$dedicatedServer");
