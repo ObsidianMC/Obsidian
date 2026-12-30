@@ -144,15 +144,18 @@ public final class AttributeConsumerFixtures {
     private static double breeze(ServerLevel level, double resistance, double explosionResistance)
         throws ReflectiveOperationException {
         var charge = EntityTypes.BREEZE_WIND_CHARGE.create(level, EntitySpawnReason.COMMAND);
+
         var target = EntityTypes.COW.create(level, EntitySpawnReason.COMMAND);
         target.setPos(ORIGIN.add(1, 0, 0));
         target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(resistance);
         target.getAttribute(Attributes.EXPLOSION_KNOCKBACK_RESISTANCE).setBaseValue(explosionResistance);
         add(level, target);
+
         try {
             var explode = BreezeWindCharge.class.getDeclaredMethod("explode", Vec3.class);
             explode.setAccessible(true);
             explode.invoke(charge, ORIGIN);
+
             return target.getDeltaMovement().x;
         } finally {
             target.discard();
@@ -172,18 +175,22 @@ public final class AttributeConsumerFixtures {
         return target.getDeltaMovement().x;
     }
 
-    private static Vec3 roar(ServerLevel level, double resistance, double distance) throws ReflectiveOperationException {
+    private static Vec3 roar(ServerLevel level, double resistance, double distance)
+        throws ReflectiveOperationException {
         var ravager = EntityTypes.RAVAGER.create(level, EntitySpawnReason.COMMAND);
         ravager.setPos(ORIGIN);
+
         // An illager takes the roar's push without the damage hit's own knockback.
         var target = EntityTypes.PILLAGER.create(level, EntitySpawnReason.COMMAND);
         target.setPos(ORIGIN.add(distance, 0, 0));
         target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(resistance);
         add(level, target);
+
         try {
             var roar = Ravager.class.getDeclaredMethod("roar");
             roar.setAccessible(true);
             roar.invoke(ravager);
+
             return target.getDeltaMovement();
         } finally {
             target.discard();
@@ -345,16 +352,20 @@ public final class AttributeConsumerFixtures {
 
                 var speed = mob.getAttribute(Attributes.MOVEMENT_SPEED);
                 configureWalkingSpeed(input, mob, speed);
+
                 mob.setBaby(true);
                 result.add("baby", observeSpeed(speed, "baby"));
+
                 mob.setBaby(false);
                 result.add("adult", observeSpeed(speed, "baby"));
             }
+
             case "zombified_piglin" -> {
                 var mob = EntityTypes.ZOMBIFIED_PIGLIN.create(level, EntitySpawnReason.COMMAND);
                 var speed = mob.getAttribute(Attributes.MOVEMENT_SPEED);
                 configureWalkingSpeed(input, mob, speed);
                 mob.setBaby(flag(input, "baby"));
+
                 if (flag(input, "angerExpires")) {
                     return captureAngerExpiry(level, mob, speed);
                 }
@@ -365,10 +376,12 @@ public final class AttributeConsumerFixtures {
                 mob.setTimeToRemainAngry(40);
                 aiStep.invoke(mob, level);
                 result.add("angry", observeSpeed(speed, "attacking"));
+
                 mob.setPersistentAngerEndTime(-1);
                 aiStep.invoke(mob, level);
                 result.add("calm", observeSpeed(speed, "attacking"));
             }
+
             case "witch" -> {
                 var mob = EntityTypes.WITCH.create(level, EntitySpawnReason.COMMAND);
                 var speed = mob.getAttribute(Attributes.MOVEMENT_SPEED);
@@ -397,9 +410,11 @@ public final class AttributeConsumerFixtures {
 
                 var below = BlockPos.containing(ORIGIN).below();
                 level.setBlock(below, Blocks.STONE.defaultBlockState(), 818);
+
                 try {
                     mob.tick();
                     result.add("cold", observeSpeed(speed, "suffocating"));
+
                     mob.setPos(ORIGIN);
                     mob.setDeltaMovement(Vec3.ZERO);
                     level.setBlock(below, Blocks.LAVA.defaultBlockState(), 818);
@@ -409,12 +424,14 @@ public final class AttributeConsumerFixtures {
                     level.setBlock(below, Blocks.AIR.defaultBlockState(), 818);
                 }
             }
+
             case "ravager" -> {
                 var mob = EntityTypes.RAVAGER.create(level, EntitySpawnReason.COMMAND);
                 var speed = mob.getAttribute(Attributes.MOVEMENT_SPEED);
                 configureWalkingSpeed(input, mob, speed);
                 mob.removeFreeWill();
                 mob.setPos(ORIGIN);
+
                 if (flag(input, "hasTarget")) {
                     var target = EntityTypes.COW.create(level, EntitySpawnReason.COMMAND);
                     target.setPos(ORIGIN.add(3, 0, 0));
@@ -738,10 +755,13 @@ public final class AttributeConsumerFixtures {
                 + "\"biome\"\\:\"minecraft\\:plains\"}",
             "generate-structures=false", "online-mode=false", "server-port=0", "max-tick-time=-1",
             "pause-when-empty-seconds=-1", "view-distance=2", "simulation-distance=2", ""));
+
         Main.main(new String[] {"--nogui"});
+
         var hooks = Class.forName("java.lang.ApplicationShutdownHooks").getDeclaredField("hooks");
         hooks.setAccessible(true);
         var threads = (java.util.Map<?, ?>)hooks.get(null);
+
         for (var hook : threads.keySet()) {
             if (hook.getClass().getName().equals("net.minecraft.server.Main$1")) {
                 var reference = hook.getClass().getDeclaredField("val$dedicatedServer");
