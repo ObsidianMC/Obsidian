@@ -5,6 +5,7 @@ using Obsidian.API.Inventory.DataComponents;
 using Obsidian.Entities.AI;
 using Obsidian.Net;
 using Obsidian.Net.Packets.Play.Clientbound;
+using Obsidian.WorldData;
 using System.Text.Json;
 
 namespace Obsidian.Entities;
@@ -18,7 +19,7 @@ public partial class PlayerBase
     // A shield blocks from this many ticks after it's raised (vanilla's block_delay_seconds of 0.25).
     private const int ShieldDelayTicks = 5;
 
-    // How long an axe's blow puts shields down for.
+    // How long an axe's blow puts shields down for, and a warden's.
     private const int ShieldDisableTicks = 100;
 
     /// <summary>Whether a shield is raised and past its delay, so that it blocks what comes from the front.</summary>
@@ -148,6 +149,16 @@ public partial class PlayerBase
             LivingBitMask &= ~LivingBitMask.ActiveHand;
 
         SyncFoodMetadata();
+        EmitShieldUse(MobGameEvent.ItemInteractStart);
+    }
+
+    // Vanilla's ItemStack.causeUseVibration, which the start and the end of using a shield are heard by. A broken one
+    // is empty and has none.
+    private void EmitShieldUse(MobGameEvent kind)
+    {
+        var usesShield = usingWeapon is { Count: > 0 } weapon && weapon.Is(ItemsRegistry.Shield);
+        if (usesShield && Level is AbstractLevel level)
+            level.EmitGameEvent(kind, Position, this);
     }
 
     /// <summary>Swaps a worn item into its armor slot, unless the piece there is cursed with binding.</summary>
@@ -220,6 +231,7 @@ public partial class PlayerBase
         if (usingWeapon.Is(ItemsRegistry.Brush) && usingWeapon.Count > 0 && Level is WorldData.AbstractLevel level)
             level.EmitGameEvent(WorldData.MobGameEvent.ItemInteractFinish, Position, this);
 
+        EmitShieldUse(MobGameEvent.ItemInteractFinish);
         usingWeapon = null;
         weaponTicks = 0;
         spearContacts.Clear();
@@ -822,37 +834,55 @@ public partial class PlayerBase
         if (amount >= 3)
             await DamageInventoryItemAsync(weaponSlot, 1 + (int)Math.Floor(amount));
 
-        var axeBlow = kind == CombatDamageKind.Melee
-            && source is Living
+        var axeBlow = source is Living
             && weapon?.Holder.UnlocalizedName.EndsWith("_axe", StringComparison.Ordinal) == true;
-        if (axeBlow)
-        {
-            shieldCooldown = ShieldDisableTicks;
-            CancelWeaponUse();
-            await this.QueuePacketAsync(new EntityEventPacket { EntityId = EntityId, Event = 30 });
-        }
-        else
-        {
-            await this.QueuePacketAsync(new EntityEventPacket { EntityId = EntityId, Event = 29 });
-        }
+        var disabledTicks = axeBlow ? ShieldDisableTicks : (source as Mob)?.ShieldDisableTicks ?? 0;
+        if (kind == CombatDamageKind.Melee && disabledTicks > 0)
+            await DisableShieldAsync(disabledTicks);
 
         return true;
     }
 
-    // Vanilla's BlocksAttacks.onBlocked plays only after a fresh hit clears the damage cooldown.
-    private void PlayShieldBlockSound(ILevel level)
+    // Vanilla's BlocksAttacks.disable: the shield goes down and cools down, which its holder's client is told, and is
+    // heard to break.
+    private async ValueTask DisableShieldAsync(int ticks)
     {
-        var blockSound = new SoundPacket
+        shieldCooldown = ticks;
+        await this.QueuePacketAsync(new CooldownPacket
         {
-            SoundLocation = "minecraft:item.shield.block",
+            CooldownGroup = ItemsRegistry.Shield.UnlocalizedName,
+            CooldownTicks = ticks
+        });
+
+        CancelWeaponUse();
+        PlayShieldSound(Level, "minecraft:item.shield.break", volume: 0.8f);
+    }
+
+    // Vanilla's BlocksAttacks.onBlocked plays only after a fresh hit clears the damage cooldown.
+    private void PlayShieldBlockSound(ILevel level) =>
+        PlayShieldSound(level, "minecraft:item.shield.block", volume: 1);
+
+    // Its pitch draws from the level's random before its seed does from the level's sounds.
+    private void PlayShieldSound(ILevel level, string sound, float volume)
+    {
+        if (level is not AbstractLevel sounds)
+            return;
+
+        float draw;
+        lock (sounds.GrowthRandom)
+            draw = sounds.GrowthRandom.NextFloat();
+
+        var packet = new SoundPacket
+        {
+            SoundLocation = sound,
             SoundPosition = new SoundPosition(Position.X, Position.Y, Position.Z),
             Category = SoundCategory.Players,
-            Volume = 1,
-            Pitch = 0.8f + Globals.Random.NextSingle() * 0.4f,
-            Seed = Globals.Random.NextInt64()
+            Volume = volume,
+            Pitch = 0.8f + draw * 0.4f,
+            Seed = sounds.NextSoundSeed()
         };
 
-        PacketBroadcaster.QueuePacketToLevelInRange(level, Position, blockSound);
+        PacketBroadcaster.QueuePacketToLevelInRange(level, Position, packet);
     }
 
     internal async ValueTask<bool> ReceiveProjectileAsync(ItemStack item, bool creativeOnly)

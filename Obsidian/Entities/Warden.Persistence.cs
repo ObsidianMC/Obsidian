@@ -12,16 +12,13 @@ public sealed partial class Warden
     private const string LegacyProjectileMemory = "ObsidianWardenProjectileMemory";
     private const string LegacyIdle = "ObsidianWardenIdle";
     private const string LegacySniffCooldown = "ObsidianWardenSniffCooldown";
+    private const string LegacySonicCooldown = "ObsidianWardenSonicCooldown";
 
     protected override void WriteAdditionalSave(INbtWriter writer)
     {
         writer.WriteTag(Anger.Save());
         writer.WriteTag(Vibrations.Save());
 
-        writer.WriteInt("ObsidianWardenMeleeCooldown", meleeCooldown);
-        writer.WriteInt("ObsidianWardenPoseTicks", poseTicks);
-        writer.WriteInt("ObsidianWardenPose", (int)Pose);
-        writer.WriteInt("ObsidianWardenSonicCooldown", sonicCooldown);
         writer.WriteInt("ObsidianWardenSonicTicks", sonicTicks);
     }
 
@@ -50,19 +47,18 @@ public sealed partial class Warden
         ReadLegacyCooldown(tag, LegacySniffCooldown, VanillaMemories.SniffCooldown, 200);
         ReadLegacyIdle(tag);
 
-        meleeCooldown = ReadTimer(tag, "ObsidianWardenMeleeCooldown", 18);
-        poseTicks = ReadTimer(tag, "ObsidianWardenPoseTicks", 134);
-        sonicCooldown = ReadTimer(tag, "ObsidianWardenSonicCooldown", 200, 200);
-        sonicTicks = ReadTimer(tag, "ObsidianWardenSonicTicks", 60);
+        ReadLegacyCooldown(
+            tag,
+            LegacySonicCooldown,
+            VanillaMemories.SonicBoomCooldown,
+            NewTargetSonicCooldownTicks);
+        sonicTicks = ReadTimer(tag, "ObsidianWardenSonicTicks", SonicBoomTicks);
 
-        // Only a roar goes on by its timer. The brain takes the other poses up again from its memories.
-        var roars = poseTicks > 0
-            && tag.TryGetNumber<int>("ObsidianWardenPose", out var pose)
-            && (Pose)pose == Pose.Roaring;
-        if (!roars)
-            poseTicks = 0;
+        // The brain takes a pose up again from its memories, and roars anew at whom it's angry at.
+        Pose = Pose.Standing;
 
-        Pose = roars ? Pose.Roaring : Pose.Standing;
+        // The attributes are loaded by now, unlike when the brain was built.
+        FightLookRange = FollowRange;
     }
 
     // Those saves counted how long the warden had been idle, where the memory counts down to its digging.
@@ -87,6 +83,6 @@ public sealed partial class Warden
         UnmodeledData.Remove(name);
     }
 
-    private static int ReadTimer(NbtCompound tag, string name, int maximum, int defaultValue = 0) =>
-        tag.TryGetNumber<int>(name, out var value) ? Math.Clamp(value, 0, maximum) : defaultValue;
+    private static int ReadTimer(NbtCompound tag, string name, int maximum) =>
+        tag.TryGetNumber<int>(name, out var value) ? Math.Clamp(value, 0, maximum) : 0;
 }

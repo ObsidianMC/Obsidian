@@ -143,6 +143,9 @@ public sealed partial class WardenBrainReplay
         // The metadata each client was sent since the last tracker pass, as it was last sent, by its player's id.
         private readonly Dictionary<int, JsonObject> heldMetadata = [];
 
+        // Whether vanilla tracks each entity for each player, by their ids.
+        private readonly Dictionary<(int Entity, int Player), bool> tracked = [];
+
         // Whether an action of the tick took a player out of the level (see Exclusions).
         private bool hasPlayerLeft;
 
@@ -321,21 +324,28 @@ public sealed partial class WardenBrainReplay
             this.heldMetadata.Clear();
         }
 
-        // Whether vanilla tracks the entity the packet is about for the player. A packet for anywhere in hearing or
-        // sight, such as a sound's, always counts.
+        // Whether vanilla tracks the entity the packet is about for the player, settled by how far apart they are at
+        // the first packet about it, and again when the warden spawns (see Exclusions). A packet for anywhere in
+        // hearing or sight, such as a sound's, always counts.
         private bool IsTracked(JsonObject row, int recipient)
         {
             var kind = row["kind"]!.GetValue<string>();
             if (kind is not ("addWarden" or "metadata" or "entityEvent" or "damage"))
                 return true;
 
-            var subject = this.Find((row["entity"] ?? row["victim"])!.GetValue<int>());
+            var id = (row["entity"] ?? row["victim"])!.GetValue<int>();
+            if (kind != "addWarden" && this.tracked.TryGetValue((id, recipient), out var isTracked))
+                return isTracked;
+
+            var subject = this.Find(id);
             var player = this.Find(recipient);
             if (subject is null || player is null)
                 return true;
 
             var apart = subject.Position - player.Position;
-            return apart.X * apart.X + apart.Z * apart.Z <= TrackingRange * TrackingRange;
+            isTracked = apart.X * apart.X + apart.Z * apart.Z <= TrackingRange * TrackingRange;
+            this.tracked[(id, recipient)] = isTracked;
+            return isTracked;
         }
 
         // The packets of the capture that are compared, or null for another.

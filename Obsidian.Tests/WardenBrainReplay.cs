@@ -24,7 +24,6 @@ namespace Obsidian.Tests;
 /// one of those only when nothing else differs. The replay goes on to the last row all the same, so that every action
 /// runs, and a second line gives the tick each field first differs on, with the pending ones on a third. Actors are
 /// named by type and id, and emissions are compared by kind, with <c>emissions.order</c> for their order.
-/// A scenario in <see cref="RowLimits"/> ends early, and a match is printed as <c>MATCH name (through row n)</c>.
 /// </remarks>
 public sealed partial class WardenBrainReplay(ITestOutputHelper output)
 {
@@ -50,19 +49,9 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
     // when a scenario that isn't here differs.
     private static readonly HashSet<string> NotYetBuilt =
     [
-        "reload_two_suspects",
-        "hurt_near_and_melee_shield",
-        "hurt_far_roar_and_target_loss",
-        "reload_roaring",
-        "mob_target_then_player_switch",
-        "mob_suspect_unloads",
-        "mob_target_and_melee",
         "sonic_armour_and_darkness",
         "reload_sonic_charge",
         "sonic_target_moves_out_of_range",
-        "anger_decays_without_refresh",
-        "fight_target_unloads_alive_and_returns",
-        "fight_target_hitbox_crosses_border",
         "sonic_horizontal_exact_boundary",
         "sonic_horizontal_inside_boundary",
         "sonic_vertical_exact_boundary",
@@ -72,6 +61,11 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
         "sonic_shield_protection_easy",
         "sonic_shield_protection_hard",
         "sonic_charge_waits_for_sound_cooldown",
+
+        // The hit that cracks the iron golem on row 44 also plays entity.iron_golem.damage, which takes two draws of
+        // the sound stream (vanilla's IronGolem.hurtServer), and Obsidian's golem has no such sound. The seeds of later
+        // sounds follow from those draws. No other field differs.
+        "mob_target_and_melee",
     ];
 
     // What Obsidian has no member for. Remove a row once the replay reads or calls the member.
@@ -131,9 +125,11 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
             + "on the ground, -0.0784, where Obsidian's has none. Its UUID, which those draws make, and its place, "
             + "other motion, health and removal are compared"),
         new(
-            "packets about entities over 32 blocks from the player",
-            "the capture's view distance of 2 chunks ends vanilla's tracking there. Obsidian broadcasts by one range "
-            + "of 100 blocks. The replay leaves such a packet out"),
+            "packets about entities over 32 blocks from the player as the client could first be given them",
+            "the capture's view distance of 2 chunks keeps vanilla from tracking an entity that far away. Its script "
+            + "moves players without the chunk map's own pass over them, so whom vanilla tracks an entity for stays as "
+            + "it was at the spawn. Obsidian broadcasts by one range of 100 blocks. The replay leaves such a packet "
+            + "out"),
         new(
             "the affected block of a scripted event",
             "EmitGameEvent fills in the block below for steps and landings, which vanilla's callers do themselves. The "
@@ -167,23 +163,6 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
             "not read: they describe the capture's file"),
     ];
 
-    // The scenarios whose later rows need the roar, target lifecycle and melee of pull request 16b, which removes these
-    // entries. Each is compared through the row named here and stops after it.
-    private static readonly Dictionary<string, int> RowLimits = new()
-    {
-        // The roar's target is chosen in row 96, after a touch, and the roar starts in 97.
-        ["step_cooldown_and_investigation"] = 96,
-
-        // The roar's target is chosen in row 124 and the roar starts in 125.
-        ["snowballs_and_owner_memory"] = 124,
-
-        // The first hurt, whose anger is 16b's, comes in row 3.
-        ["saved_anger_merge_then_clamp"] = 2,
-
-        // The anger is put in from row 21 and the roar starts in 23.
-        ["stale_anger_leader_and_valid_suspect"] = 22,
-    };
-
     [Fact]
     public async Task ReplaysCapturedVanillaWardenTicks()
     {
@@ -195,7 +174,6 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
         Assert.Equal(ScenarioCount, scenarios.Length);
         Assert.Equal(ScenarioCount, names.Distinct(StringComparer.Ordinal).Count());
         Assert.Empty(NotYetBuilt.Except(names));
-        Assert.Empty(RowLimits.Keys.Except(names));
 
         // The server counts its own entity ids up from 1. It is moved past the capture's ids first, so that nothing a scenario
         // drops takes the id of one of its mobs or players.
@@ -260,17 +238,13 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
 
     private void Print(string name, Result result)
     {
-        var limited = RowLimits.TryGetValue(name, out var lastRow);
         if (result.Differences.Count == 0 && result.Unsupported is null && result.Stopped is null)
         {
-            var through = limited ? $" (through row {lastRow})" : string.Empty;
-            output.WriteLine($"MATCH {name}{through}");
+            output.WriteLine($"MATCH {name}");
             return;
         }
 
         output.WriteLine($"DIFF {name} {Headline(result)}");
-        if (limited)
-            output.WriteLine($"    limited: rows through {lastRow}");
         if ((result.Stopped ?? result.Unsupported) is string ended)
             output.WriteLine($"    {ended}");
 
@@ -295,8 +269,7 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
 
             var ticks = scenario.GetProperty("ticks").GetInt32();
             Assert.Equal(ticks, scenario.GetProperty("observations").GetArrayLength());
-            var last = RowLimits.GetValueOrDefault(scenario.GetProperty("name").GetString()!, ticks);
-            for (var tick = 1; tick <= last; tick++)
+            for (var tick = 1; tick <= ticks; tick++)
             {
                 await run.TickAsync(tick);
             }

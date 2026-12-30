@@ -140,7 +140,12 @@ public partial class Living
             Amplifier = effect.Amplifier,
             Flags = PotionEffectFlags(effect)
         };
-        this.PacketBroadcaster.QueuePacketToLevel(this.Level, packet);
+
+        // Vanilla's ServerPlayer tells only its own client.
+        if (this is IPlayer)
+            this.PacketBroadcaster.QueuePacketTo(packet, ids: [this.EntityId]);
+        else
+            this.PacketBroadcaster.QueuePacketToLevel(this.Level, packet);
     }
 
     internal static EntityEffectFlags PotionEffectFlags(PotionEffectData effect) =>
