@@ -55,7 +55,6 @@ public sealed partial class Warden : PathfinderMob
     protected override bool UsesAi => true;
     internal override bool Hostile => true;
     protected override bool CanDespawn => false;
-    protected override bool TakesFallDamage => false;
     protected override string? SoundName => "warden";
     protected override SoundCategory MobSoundCategory => SoundCategory.Hostile;
     protected override int GetExperienceReward() => 5;
