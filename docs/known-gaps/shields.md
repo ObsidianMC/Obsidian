@@ -24,9 +24,10 @@
   packet. A player who turns around and is hit before their next tick blocks in Obsidian and not in vanilla.
   Send a half turn and land a hit from behind in the same tick.
 - **Splash potions.** Vanilla's splash damage is indirect magic, which shields and armor don't reduce. Obsidian
-  deals it as a melee hit from where the thrower stands, so a shield facing the thrower blocks it and armor
-  reduces it. The player's damage event also carries the thrower's position, where vanilla's
-  `ClientboundDamageEventPacket` has a position only for a source made with one. Throw a Harming potion at a player
-  with a raised shield and compare the damage, the shield's wear and the damage event.
+  deals it to anyone but the thrower as a melee hit from where the thrower stands, or from the bottle when a
+  dispenser fired it, so a shield facing that way blocks it and armor reduces it. A damage event sent for the hit
+  also carries that position, where vanilla's `ClientboundDamageEventPacket` has a position only for a source made
+  with one. The thrower's own share is magic damage as in vanilla. Throw a Harming potion at a player with a raised
+  shield and compare the damage, the shield's wear and the damage event.
 
 See [Wardens](wardens.md#combat-checks-requiring-a-plugin-or-a-second-thread) for a disable overlapping another use.

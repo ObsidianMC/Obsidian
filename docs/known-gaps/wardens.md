@@ -391,6 +391,11 @@ See [Status effect packets](status-effect-packets.md) for effect flags, riders a
   leaves the level no longer sets a target. A handler of the target event that accepts the change and moves the
   candidate to another level still has it installed, as the change isn't checked again after the event. Move the
   candidate from the handler and check the target and the sonic cooldown on the next tick.
+- **A warden moved by another thread during a hit.** Vanilla's `Warden.hurtServer` runs in one server-thread
+  call. Obsidian checks the warden's level before and after it adds the hit's anger and again before it commits
+  the target. A second thread that moves the warden between those checks can leave the hit's anger written in the
+  level it arrived in, and can have the target event raised there for a target that is then not taken. Move the
+  warden from another thread during the anger write and check its anger and the events in the new level.
 - **Target state during callbacks.** Vanilla's `Roar.stop` and `Warden.setAttackTarget` change the memories
   in a single server-thread call, and `Warden.getTarget` filters the result through `Mob.getTargetFromBrain`.
   Obsidian clears the roar memory before the roar-end event. On direct hurt it commits the target first, and
