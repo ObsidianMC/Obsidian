@@ -40,7 +40,7 @@ $hash = (Get-FileHash -LiteralPath $jar -Algorithm SHA256).Hash
 try {
     & javac -cp $classpath -d $scratch $source $agentSource
     if ($LASTEXITCODE -ne 0) { throw "javac exited $LASTEXITCODE" }
-    Push-Location $scratch
+    Push-Location -LiteralPath $scratch
     try {
         $runtimeClasspath = @($scratch, $classpath) -join [IO.Path]::PathSeparator
         $agentArgs = @()
