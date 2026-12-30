@@ -296,7 +296,7 @@ public sealed partial class VillagerPoiReplay
     /// <summary>
     /// The capture's order of the point of interest types in a job search, which vanilla took from hash tables that
     /// differ from run to run. Places of one type keep the order Obsidian's own search has them in, and it alone says
-    /// which places there are.
+    /// which places there are. A section holds each type's places together; a failed batch mixes the types.
     /// </summary>
     private sealed class RecordedVisits(JsonObject? recorded) : PoiVisitOrder
     {
@@ -316,7 +316,7 @@ public sealed partial class VillagerPoiReplay
         }
 
         public override IEnumerable<Poi> Failed(IReadOnlyList<Poi> batch) =>
-            this.Record("failureOrder", this.InTypeOrder("failureOrder", batch));
+            this.Record("failureOrder", this.InTypePattern("failureOrder", batch));
 
         /// <summary>What the row's search visited, or null if it came to no place.</summary>
         public JsonObject? Observe() => this.observed;
@@ -324,7 +324,7 @@ public sealed partial class VillagerPoiReplay
         // Puts the types in the order the capture first has a place of each, those it doesn't have last.
         private IEnumerable<Poi> InTypeOrder(string list, IEnumerable<Poi> pois)
         {
-            var order = (recorded?[list]?.AsArray() ?? []).Select(position => PositionKey(position!)).ToList();
+            var order = this.RecordedPlaces(list);
             return pois
                 .GroupBy(poi => poi.Type)
                 .OrderBy(type => type.Min(PlaceOf))
@@ -332,10 +332,35 @@ public sealed partial class VillagerPoiReplay
 
             int PlaceOf(Poi poi)
             {
-                var place = order.IndexOf(PositionKey(Point((VectorD)poi.Position)));
+                var place = order.IndexOf(KeyOf(poi));
                 return place < 0 ? int.MaxValue : place;
             }
         }
+
+        // Mixes the types as the capture does: each place it has stands for the next one of that place's type. Those
+        // left over come last.
+        private List<Poi> InTypePattern(string list, IReadOnlyList<Poi> pois)
+        {
+            var types = pois.ToDictionary(KeyOf, poi => poi.Type);
+            var remaining = pois.ToList();
+            var ordered = new List<Poi>();
+            foreach (var place in this.RecordedPlaces(list))
+            {
+                if (!types.TryGetValue(place, out var type))
+                    continue;
+
+                var next = remaining.First(poi => poi.Type == type);
+                remaining.Remove(next);
+                ordered.Add(next);
+            }
+
+            return [.. ordered, .. remaining];
+        }
+
+        private List<string> RecordedPlaces(string list) =>
+            [.. (recorded?[list]?.AsArray() ?? []).Select(position => PositionKey(position!))];
+
+        private static string KeyOf(Poi poi) => PositionKey(Point((VectorD)poi.Position));
 
         private List<Poi> Record(string list, IEnumerable<Poi> pois)
         {

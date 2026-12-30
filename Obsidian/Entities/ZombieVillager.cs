@@ -159,7 +159,7 @@ public sealed partial class ZombieVillager : Zombie
             if (data.TryGetNumber<int>("level", out var level))
                 VillagerLevel = Math.Clamp(level, 1, 5);
             if (data.TryGetTagValue<string>("type", out var type))
-                VillagerType = Math.Max(0, Array.IndexOf(Villager.BiomeTypes, type.Replace("minecraft:", "")));
+                VillagerType = VillagerBiomes.TypeNamed(type);
             if (data.TryGetTagValue<string>("profession", out var profession))
                 VillagerProfession = Math.Max(0, Array.IndexOf(Villager.Professions, profession.Replace("minecraft:", "")));
         }

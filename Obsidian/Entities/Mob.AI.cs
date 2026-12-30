@@ -1133,8 +1133,11 @@ public partial class Mob : IMob
             TryUpdateAttribute("minecraft:generic.follow_range", (float)(FollowRange * (1 + draws.FollowBonus)));
         }
 
+        // Set or cleared, as a converted mob may have been left-handed before.
         if (draws.LeftHanded)
             MobBitMask |= MobBitmask.LeftHanded;
+        else
+            MobBitMask &= ~MobBitmask.LeftHanded;
     }
 
     protected virtual ValueTask TickMobAsync() => default;

@@ -12,12 +12,21 @@ internal static class VillagerBiomes
     public static int? TypeAt(Mob mob)
     {
         var feet = (Vector)mob.Position.Floor();
-        var chunk = (mob.Level as AbstractLevel)?.GetLoadedChunk(feet.X >> 4, feet.Z >> 4);
-        if (chunk is null)
+        if (mob.Level is not AbstractLevel level || level.GetLoadedChunk(feet.X >> 4, feet.Z >> 4) is not IChunk chunk)
             return null;
 
-        var type = TypeOf(chunk.GetBiome(feet.X, feet.Y, feet.Z).Name);
+        var type = TypeOf(level.BiomeAt(chunk, feet.X, feet.Y, feet.Z).Name);
         return Array.IndexOf(Villager.BiomeTypes, type);
+    }
+
+    /// <summary>
+    /// The number in <see cref="Villager.BiomeTypes"/> of a saved type, or of plains for one that isn't known, as
+    /// vanilla's <c>VillagerData</c> reads it.
+    /// </summary>
+    public static int TypeNamed(string identifier)
+    {
+        var type = Array.IndexOf(Villager.BiomeTypes, identifier.Replace("minecraft:", ""));
+        return type >= 0 ? type : Array.IndexOf(Villager.BiomeTypes, "plains");
     }
 
     private static string TypeOf(string biome) => biome switch

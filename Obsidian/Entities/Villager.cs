@@ -174,6 +174,9 @@ public sealed partial class Villager : AgeableMob
         if (customer is not null)
         {
             NavigationBackend.Stop();
+
+            // The navigation's tick may have asked for a step already.
+            MoveControl.Stop();
             LookControl.LookAt(customer);
             return;
         }
@@ -355,8 +358,9 @@ public sealed partial class Villager : AgeableMob
     protected override void ReadAdditionalSave(NbtCompound tag)
     {
         // Vanilla's load builds a brain on the saved memories, between the constructor's and the last one below. Each
-        // draws its sensors' delays from the villager's random, which its later draws follow.
-        if (tag.HasTag("Brain"))
+        // draws its sensors' delays from the villager's random, which its later draws follow. A tag of that name that
+        // isn't a compound builds none.
+        if (tag.TryGetTag<NbtCompound>("Brain", out _))
             RefreshBrain();
 
         VillagerDataFinalized = tag.TryGetBool("VillagerDataFinalized", out var finalized) && finalized;
@@ -364,7 +368,7 @@ public sealed partial class Villager : AgeableMob
         {
             VillagerDataFinalized = true;
             if (data.TryGetTagValue<string>("type", out var type))
-                VillagerType = Math.Max(0, Array.IndexOf(BiomeTypes, type.Replace("minecraft:", "")));
+                VillagerType = VillagerBiomes.TypeNamed(type);
             if (data.TryGetTagValue<string>("profession", out var profession))
                 VillagerProfession = Math.Max(0, Array.IndexOf(Professions, profession.Replace("minecraft:", "")));
             if (data.TryGetNumber<int>("level", out var level))
