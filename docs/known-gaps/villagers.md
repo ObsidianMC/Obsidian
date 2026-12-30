@@ -13,15 +13,11 @@ REST projection after tick 21. See [POI storage](poi-storage.md) for the index a
   that registers a memory key, a behaviour and a sensor, then change the villager's profession and age.
 - **A refresh requested by a plugin's stop callback.** `Villager.RefreshBrain` in `Villager.cs` coalesces requests
   made during a rebuild and runs a pending refresh after it. If a plugin's stop callback starts a refresh during
-  `MobBrain.TickAsync` in `MobBrain.cs`, the tick continues through the old list of running behaviours. A later
-  behaviour can get `Stop` during the rebuild and again when the old tick reaches it. Start with two running plugin
-  behaviours and have the first one's stop callback refresh the brain.
-- **Claims from an older Obsidian save.** `Villager.TakeOldClaims` in `Villager.Claims.cs` waits until the claim's
-  chunk has been compared with its POIs. It then consumes the old `ObsidianHome` or `ObsidianJobSite` claim and
-  remembers the position only if it takes a ticket on a matching POI. Pending claims stay in the save while they
-  wait for their chunk. An unskilled villager can lose its profession on its first tick if the old job site's chunk
-  is still pending. Start with `TakeOldClaims` and `VillagerPoiBehaviors.ResetProfession` in `VillagerPoiBehaviors.cs`,
-  using a saved job site in a chunk that becomes ready after the first tick.
+  `MobBrain.TickAsync` in `MobBrain.cs`, the tick continues through the old list of running behaviours. A plugin's
+  behaviour the rebuild stopped is skipped there (`PluginBehavior.TickOrStop` in `PluginBrainParts.cs`). A stock
+  behaviour later in the list is still ticked by the old brain. A plugin behaviour whose own `CanContinue` starts
+  the refresh is stopped by it and still gets one `Tick`, or a second `Stop` if it then returns false. Start with
+  two running plugin behaviours and have the first one's `CanContinue` refresh the brain.
 - **A claim replaced during lightning conversion.** `Villager.ThunderHitAsync` in `Villager.cs` saves the index
   and position of each claim, waits for conversion to a witch, then releases by position. If another villager takes
   a ticket on a replacement POI at that position during conversion, the release gives back that ticket. This takes
