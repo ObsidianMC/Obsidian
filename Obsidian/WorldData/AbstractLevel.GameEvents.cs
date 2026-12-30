@@ -50,6 +50,12 @@ public abstract partial class AbstractLevel
 
     internal ValueTask EmitMovementGameEventsAsync(Entity entity, VectorD oldPosition, MovementFlags oldFlags)
     {
+        // Vanilla measures no movement for a passenger or a flying player (Entity.move, Player.getMovementEmission), so
+        // neither brings the next event closer.
+        var flying = entity is PlayerBase player && player.Abilities.HasFlag(PlayerAbility.Flying);
+        if (flying || entity.Vehicle is not null)
+            return default;
+
         var grounded = entity.MovementFlags.HasFlag(MovementFlags.OnGround);
 
         var delta = entity.Position - oldPosition;
