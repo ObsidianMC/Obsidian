@@ -177,15 +177,25 @@ public partial class Entity
 
         // Vanilla's ServerPlayer.startRiding: a player sits down at once, before its client hears that it rides, where
         // a mob waits for its next ride tick. Travel seats the riders it carries itself.
+        var isSeated = true;
         if (this is IPlayer && PlacesPlayers(vehicle) && !EntityTransferLock.IsAnyHeldByCurrentThread)
+        {
             vehicle.PositionPassengers(passenger => passenger == this);
 
-        vehicle.SynchronizePassengers();
-        vehicle.OnPassengerAdded(this);
+            // A player whose seat the level can't hold has got off again.
+            isSeated = this.Vehicle == vehicle;
+        }
+
+        if (isSeated)
+        {
+            vehicle.SynchronizePassengers();
+            vehicle.OnPassengerAdded(this);
+        }
+
         if (previous is not null)
             this.StepOff(previous, seat, riding: vehicle);
 
-        return true;
+        return isSeated;
     }
 
 
@@ -237,9 +247,14 @@ public partial class Entity
     }
 
     /// <summary>Takes every passenger off this entity.</summary>
-    internal void EjectPassengers()
+    /// <param name="setDownPlayers">
+    /// Whether players are set down as when they get off themselves. From a vehicle that is going away they aren't, and
+    /// stay where they sat: vanilla's <c>LivingEntity.dismountVehicle</c> doesn't put them on top of a removed vehicle
+    /// either, though it moves them out of blocks. Mobs are set down either way.
+    /// </param>
+    internal void EjectPassengers(bool setDownPlayers = true)
     {
-        if (DeferRidingChange(this.EjectPassengers))
+        if (DeferRidingChange(() => this.EjectPassengers(setDownPlayers)))
             return;
 
         IReadOnlyList<Entity> riders;
@@ -262,7 +277,13 @@ public partial class Entity
 
         this.SynchronizePassengers();
         for (var index = 0; index < riders.Count; index++)
-            riders[index].StepOff(this, seats[index]);
+        {
+            var rider = riders[index];
+            if (rider is IPlayer && !setDownPlayers)
+                rider.EmitDismount(this);
+            else
+                rider.StepOff(this, seats[index]);
+        }
     }
 
     // Vanilla's Entity.removeVehicle: a rider that gets off is heard where its vehicle is, before it steps aside. No

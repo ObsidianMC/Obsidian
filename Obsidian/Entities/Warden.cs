@@ -197,11 +197,11 @@ public sealed partial class Warden : PathfinderMob
         }
     }
 
-    /// <summary>Holds still through a roar, then stands up.</summary>
+    /// <summary>Holds still through a roar, then stands up unless it has taken another pose meanwhile.</summary>
     private void TickRoar()
     {
         NavigationBackend.Stop();
-        if (--poseTicks == 0)
+        if (--poseTicks == 0 && Pose == Pose.Roaring)
             SetPose(Pose.Standing);
     }
 

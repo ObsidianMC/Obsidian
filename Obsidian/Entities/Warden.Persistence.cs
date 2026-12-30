@@ -12,6 +12,7 @@ public sealed partial class Warden
     private const string LegacyProjectileMemory = "ObsidianWardenProjectileMemory";
     private const string LegacyIdle = "ObsidianWardenIdle";
     private const string LegacySniffCooldown = "ObsidianWardenSniffCooldown";
+    private const string LegacyTouchCooldown = "ObsidianWardenTouchCooldown";
 
     protected override void WriteAdditionalSave(INbtWriter writer)
     {
@@ -48,6 +49,7 @@ public sealed partial class Warden
         ReadLegacyCooldown(tag, LegacyVibrationCooldown, VanillaMemories.VibrationCooldown, VibrationCooldownTicks);
         ReadLegacyCooldown(tag, LegacyProjectileMemory, VanillaMemories.RecentProjectile, RecentProjectileTicks);
         ReadLegacyCooldown(tag, LegacySniffCooldown, VanillaMemories.SniffCooldown, 200);
+        ReadLegacyCooldown(tag, LegacyTouchCooldown, VanillaMemories.TouchCooldown, TouchCooldownTicks);
         ReadLegacyIdle(tag);
 
         meleeCooldown = ReadTimer(tag, "ObsidianWardenMeleeCooldown", 18);
@@ -56,9 +58,15 @@ public sealed partial class Warden
         sonicTicks = ReadTimer(tag, "ObsidianWardenSonicTicks", 60);
 
         // Only a roar goes on by its timer. The brain takes the other poses up again from its memories.
-        var roars = poseTicks > 0
-            && tag.TryGetNumber<int>("ObsidianWardenPose", out var pose)
-            && (Pose)pose == Pose.Roaring;
+        var timedPose = poseTicks > 0 && tag.TryGetNumber<int>("ObsidianWardenPose", out var pose)
+            ? (Pose)pose
+            : Pose.Standing;
+
+        // Earlier saves timed the emergence by the pose alone, without the memory.
+        if (timedPose == Pose.Emerging && !MemoryStore.Has(VanillaMemories.IsEmerging))
+            MemoryStore.Set(VanillaMemories.IsEmerging, MemoryFlag.Value, poseTicks);
+
+        var roars = timedPose == Pose.Roaring;
         if (!roars)
             poseTicks = 0;
 
