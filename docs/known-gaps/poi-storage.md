@@ -86,5 +86,5 @@ unloads. See [Villagers](villagers.md) for the brain and its use of claims.
   that untouched boundary. Start by sampling a section six away before any center reaches it.
 - **Distances after a chunk unload.** `PoiIndex.Unload` in `PoiIndex.Storage.cs` leaves village centers in the
   distance graph, as vanilla's storage does. The replay's explicit `EvictAsync` retracts the centers, whether or
-  not the column is still held. The ordinary and explicit paths exercise different cases. Start with `Unload` to check the distance
-  after ordinary chunk eviction, and `EvictAsync` for the replay's cold read.
+  not the column is still held. The ordinary and explicit paths exercise different cases. Start with `Unload` to
+  check the distance after ordinary chunk eviction, and `EvictAsync` for the replay's cold read.
