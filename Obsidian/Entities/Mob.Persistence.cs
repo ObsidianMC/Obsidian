@@ -202,10 +202,11 @@ public partial class Mob
         {
             writer.WriteInt("ObsidianVariant", pig.Variant);
 
-            // A plugin can set a variant the registry doesn't have; vanilla saves only a key that exists.
+            // A plugin can set a variant the registry doesn't have. Such a pig speaks with the classic voice
+            // (Pig.SoundName) and is saved as classic, which also replaces the key it was loaded with.
             var voice = pig.SoundVariant;
-            if ((uint)voice < (uint)Pig.SoundVariantNames.Length)
-                writer.WriteString("sound_variant", $"minecraft:{Pig.SoundVariantNames[voice]}");
+            var name = (uint)voice < (uint)Pig.SoundVariantNames.Length ? Pig.SoundVariantNames[voice] : "classic";
+            writer.WriteString("sound_variant", $"minecraft:{name}");
         }
         if (this is Chicken chicken)
             WriteChickenSave(writer, chicken);
