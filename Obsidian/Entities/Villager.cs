@@ -42,6 +42,9 @@ public sealed partial class Villager : AgeableMob
     private const int GossipDecayInterval = 24000;
     private long lastGossipDecay;
 
+    private bool isRefreshing;
+    private bool refreshRequested;
+
     public Villager() => Type = EntityType.Villager;
 
     // Vanilla's Villager.removeWhenFarAway: villagers never despawn, without being marked as persistence required, so
@@ -86,10 +89,32 @@ public sealed partial class Villager : AgeableMob
     /// <summary>
     /// Vanilla's <c>Villager.refreshBrain</c>: builds the brain again for the villager's age and profession, whenever
     /// either changes. What runs stops first, saved memories carry over and the others are forgotten, and the sensors
-    /// draw new first delays. It does nothing before the villager's AI starts.
+    /// draw new first delays. It does nothing before the villager's AI starts. Asked for while one runs, as by a
+    /// plugin's behaviour that stops, it runs once that one is done.
     /// </summary>
     /// <remarks>The memory keys plugins registered stay registered; their behaviours and sensors don't carry over.</remarks>
     internal void RefreshBrain()
+    {
+        refreshRequested = true;
+        if (isRefreshing)
+            return;
+
+        isRefreshing = true;
+        try
+        {
+            while (refreshRequested)
+            {
+                refreshRequested = false;
+                RebuildBrain();
+            }
+        }
+        finally
+        {
+            isRefreshing = false;
+        }
+    }
+
+    private void RebuildBrain()
     {
         if (Brain is not MobBrain old || Level is not AbstractLevel level)
             return;
@@ -97,7 +122,9 @@ public sealed partial class Villager : AgeableMob
         var context = new BrainContext(this, level, level.LevelData.GameTime);
         foreach (var behavior in old.Running.ToList())
         {
-            behavior.Stop(context);
+            // Another's stop may have stopped it already.
+            if (behavior.IsRunning)
+                behavior.Stop(context);
         }
 
         var forgotten = MemoryStore;
