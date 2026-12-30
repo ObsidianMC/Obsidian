@@ -24,6 +24,13 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
     private long timeoutTimer;
     private long lastTimeoutCheck;
     private double timeoutLimit;
+
+    /// <summary>
+    /// Vanilla's <c>isStuck</c>: whether the mob had barely moved at the last displacement check. Unlike
+    /// <see cref="NavigationStatus.Stuck"/>, a node timeout doesn't set it but clears it, as an accepted path does.
+    /// </summary>
+    internal bool HasBarelyMoved { get; private set; }
+
     // The cell the current route was searched for: the request moved onto the terrain surface, as vanilla's
     // targetPos. Unset until a search succeeds.
     private Vector? targetCell;
@@ -431,6 +438,7 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         timeoutNode = default;
         timeoutTimer = 0;
         timeoutLimit = 0;
+        HasBarelyMoved = false;
     }
 
     internal bool ShouldRecomputePath(Vector position)
@@ -925,7 +933,8 @@ public partial class Navigator : INavigator, IPathfinder, IMobNavigation
         {
             var factor = speed >= 1 ? speed : speed * speed;
             var required = factor * 100 * 0.25f;
-            if ((measured - stuckCheckPosition).MagnitudeSquared() < required * required)
+            HasBarelyMoved = (measured - stuckCheckPosition).MagnitudeSquared() < required * required;
+            if (HasBarelyMoved)
                 return true;
 
             stuckCheckTick = navigationTick;
