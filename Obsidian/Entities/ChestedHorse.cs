@@ -86,6 +86,7 @@ public partial class Llama : ChestedHorse
     protected override bool CanBreedHorse => true;
     protected override string? SoundName => "llama";
     internal override bool PanicsWhenHurt => false;
+    private protected override double LeashFollowSpeed => 2;
     protected override int MaximumTemper => 30;
     protected override bool SupportsSaddle => false;
     protected override bool IsBreedingFood(Item food) => food == ItemsRegistry.HayBlock;

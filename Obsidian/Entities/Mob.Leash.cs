@@ -268,6 +268,12 @@ public partial class Mob
         this.MemoryStore.Has(VanillaMemories.IsPanicking)
             || this.ActionGoals.Entries.Any(entry => entry.Running && entry.Goal is PanicGoal);
 
+    /// <summary>
+    /// The speed modifier the mob walks to its leash holder at while the lead is slack, like vanilla's
+    /// <c>followLeashSpeed</c>.
+    /// </summary>
+    private protected virtual double LeashFollowSpeed => 1;
+
     // Vanilla's PathfinderMob.closeRangeLeashBehaviour: while the lead is slack, the mob walks until it is two blocks
     // from what holds it, on a path asked for every tick. Allays and happy ghasts don't.
     private void WalkToLeashHolder(VectorD offset, double distance)
@@ -278,7 +284,7 @@ public partial class Mob
             ? VectorD.Zero
             : offset / distance * Math.Max(distance - wantedDistance, 0);
 
-        this.NavigationBackend.Speed = 1;
+        this.NavigationBackend.Speed = this.LeashFollowSpeed;
         this.NavigationBackend.MoveTo(this.Position + step);
     }
 
