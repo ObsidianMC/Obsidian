@@ -181,8 +181,7 @@ public sealed partial class Wither : BossMob
         && source?.Type != EntityType.Wither
         && (source is null || !IsIn(source, TagsRegistry.EntityType.WitherFriends))
         && (!Armored || (IncomingDirectSource ?? source)?.Type is not
-            (EntityType.Arrow or EntityType.SpectralArrow or EntityType.Trident
-                or EntityType.WindCharge or EntityType.BreezeWindCharge));
+            (EntityType.Arrow or EntityType.SpectralArrow or EntityType.Trident or EntityType.WindCharge));
 
     protected override ValueTask OnHurtAsync(IEntity source)
     {

@@ -35,10 +35,7 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
 
     // The scenarios Obsidian doesn't match yet. The test fails when one of these matches, so that it's taken out, and
     // when a scenario that isn't here differs.
-    private static readonly HashSet<string> NotYetBuilt =
-    [
-        "golem_acquisition",
-    ];
+    private static readonly HashSet<string> NotYetBuilt = [];
 
     // What isn't compared until production code has the member named. Remove a row once ObserveBreeze, ObserveBrain or
     // ObserveProjectile reads the member.
