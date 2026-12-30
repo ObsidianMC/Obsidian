@@ -21,7 +21,9 @@ is still unverified. Unknown defects and unlisted edge cases remain possible.
 - `mob_griefing` checks for sheep, foxes, Endermen, silverfish, snow golems and equipment pickup.
 - Wither spawn-charge targeting, gravity, chase acceleration and main-head firing delay. Boss bars follow tracked Withers and fight-controlled dragons, update custom names, and retain dragon death-animation health.
 - Dragon hover initialization, flying death approach, multipart orientation/history, flight graph, flight steering, takeoff route and seated scanning transitions. Remaining phase and fight gaps are listed below.
-- Typed guardian beam, dragon cloud, explosion and Warden sonic damage. Sonic knockback occurs only after accepted damage and excludes ordinary hurt knockback.
+- Typed guardian beam, dragon cloud, explosion and Warden sonic damage. An accepted sonic hit pushes the victim
+  along the beam. A fresh hit on a player applies ordinary hurt knockback first, subject to knockback resistance.
+  A mob receives the beam push alone.
 - Iron-golem ingot repair, death-drop quantities and attack launch. Wolf armor equip/removal/repair and damage absorption; wolf food healing uses twice the food nutrition.
 - Direct projectile positions for shields, armored Wither projectile rejection and guardian thorns damage context.
 - Cat owner-follow teleport thresholds and sleeping-owner relaxation; parrot imitation selection, sounds and owner-follow timing; bee nectar crop growth and saved growth counters.
@@ -107,7 +109,11 @@ Source: `Entities/Sheep.cs`, `Entities/Fox.cs`, `Entities/Enderman.cs`, `Entitie
 | Wither | Approximate flight, side-head targeting/shooting and idle-head rotation; incomplete smoke/charge particles and block-break presentation. Typed immunity and armored projectile exceptions depend on the shared damage model. Construction charge and ordinary summon initialization differ and need context-specific validation. |
 | Ender Dragon | Approximate flight graph, steering, phase decisions, multipart transforms and collision attacks. Full crystal/phase/damage exceptions, breath presentation and fight recovery need validation. |
 | End fight, exit portal and gateways | Simplified remote-island destination search; portal transport is player-oriented rather than general entity transport. The exit portal is placed with the 26.3 `end_podium` feature, which matches vanilla's capture. A new portal goes where vanilla's does: one below the centre's `MOTION_BLOCKING_NO_LEAVES` surface, down through bedrock above y 63. The first fight scan finds an existing portal like vanilla: a bedrock fountain holding an end portal block entity near the island, or else one reaching the centre column below its `MOTION_BLOCKING` surface. It takes "previously killed" from any end portal and "killed" from that plus no dragon being alive. It keeps the spikes and crystals decoration placed (only a resurrection rebuilds them) and builds an inactive portal only where no fountain stands. Unlike vanilla, it keeps a living dragon when no end portal is active instead of discarding it. It also matches the fountain only upright, in its four horizontal orientations, where vanilla's pattern search tries all 24, so a fountain of bedrock built on its side or upside down is found by vanilla and missed by Obsidian. Gateways save their `Age`, but it doesn't count up yet, and the cooldown animation and complete vanilla save interoperability are incomplete. Resurrection/death interruption still needs runtime comparison. |
-| Warden | `WardenAi` now runs the non-combat brain with saved anger, listener state and Brain memories. Roar, target lifecycle, melee and sonic boom still use the older combat code. See [Wardens](known-gaps/wardens.md) for the captured behavior and remaining gaps. |
+| Warden | `WardenAi` runs roar, targeting, melee and sonic boom as brain behaviours. See [Wardens][warden-gaps]. |
+
+[warden-gaps]: known-gaps/wardens.md
+
+The warden also saves anger, listener state and Brain memories.
 
 Source: `Entities/Wither.cs`, `Entities/EnderDragon.cs`, `Entities/Warden.cs`, `Entities/WardenAi.cs`, their projectiles/clouds, `WorldData/AbstractLevel.EndFight.cs` and `WorldData/AbstractLevel.GameEvents.cs`.
 

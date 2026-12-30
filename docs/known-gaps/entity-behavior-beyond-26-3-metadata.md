@@ -42,6 +42,11 @@
 - **A sitting wolf in fire.** In vanilla, fire damage makes a wolf that was told to sit stand up, even if Fire Resistance
   then refuses the damage. In Obsidian Fire Resistance refuses it first (`Mob.ApplyDamageAsync`), so a tamed wolf with
   the effect stays sitting in the fire.
+- **A sitting wolf when its owner is hurt.** Vanilla's `LivingEntity.resolveMobResponsibleForDamage` records
+  the attacker, and `OwnerHurtByTargetGoal.canUse` leaves a wolf ordered to sit out of the fight. Obsidian's
+  `Wolf.AlertOwnedWolves` clears the sit order and supplies the attacker as the nearby wolf's next target when
+  the owner loses health. Capture a player losing health to a warden's boom with a nearby sitting tame wolf,
+  and compare the sit order and target on the wolf's next tick.
 
 Poplar boats and chest boats use the existing boat implementation, including its item mapping and inventory.
 

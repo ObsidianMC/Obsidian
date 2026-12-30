@@ -15,3 +15,7 @@
 - **A snowball's knockback on a blaze.** Vanilla's `Projectile.calculateHorizontalHurtKnockbackDirection` takes
   the snowball's own motion. Obsidian knocks the blaze away from the thrower, and not at all when the thrower
   stands in the same column. Throw a snowball at a blaze from the side of its path and from straight below.
+- **Overlap knockback for live players.** Vanilla's `LivingEntity.knockback` draws from the victim's own random
+  stream when the horizontal direction is too small. Obsidian's ordinary player knockback uses `Random.Shared`
+  by default. The warden replay supplies a per-player stream. Capture a fresh sonic hit on a player directly
+  above the warden and compare the ordinary impulse and the random draws.
