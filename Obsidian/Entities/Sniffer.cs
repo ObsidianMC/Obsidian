@@ -104,7 +104,7 @@ public sealed partial class Sniffer : FarmAnimal
     private protected override bool KeepsExactFollowRange => true;
 
     protected override bool CanEat(ItemStack? item) =>
-        item is { Count: > 0, Holder.Id: ItemIds.TorchflowerSeeds };
+        item is { Count: > 0 } && TagsRegistry.Item.SnifferFood.Entries.Contains(item.Holder.Id);
 
     internal bool IsFood(ItemStack? stack) => CanEat(stack);
 
