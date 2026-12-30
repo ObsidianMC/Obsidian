@@ -2971,8 +2971,9 @@ public abstract partial class AbstractLevel : ILevel
     }
 
     // The level's own save as it's disposed: an override flushes other levels too, which may be disposed already. It
-    // saves what generation jobs changed since the last save, and one with travellers still unplaced, points of interest
-    // not saved yet, or unloaded chunks whose writes failed, tries again rather than discarding them. Call holding
+    // saves what generation jobs changed since the last save, and one with travellers still unplaced, or unloaded
+    // chunks whose writes failed, tries again rather than discarding them. Points of interest changed since the last
+    // save don't start one, like blocks: saved alone, they could disagree with the blocks on the disk. Call holding
     // unloadGate.
     private async Task FinalSaveAsync(List<Exception> failures)
     {
@@ -2980,7 +2981,6 @@ public abstract partial class AbstractLevel : ILevel
         {
             if (Volatile.Read(ref this.jobsSinceFlush) != 0
                 || this.HasUnplacedTravellers
-                || this.Pois.HasUnsaved
                 || this.PendingWrites.Failed().Length != 0)
             {
                 await this.FlushOwnRegionsCoreAsync();

@@ -96,23 +96,6 @@ public sealed class PoiStorageLifecycle
     }
 
     [Fact(Timeout = TestServerFactory.TestTimeout)]
-    public async Task ATicketTakenAfterTheLastSaveSurvivesDisposal()
-    {
-        await using var context = CreateServer("dispose");
-        await AddPoisAsync(context.World);
-        await context.World.FlushAsync();
-
-        // Only the points of interest changed since the save, and nothing saves the level before it goes.
-        ClaimPois(context.World);
-        await context.World.DisposeAsync();
-
-        await using var restarted = TestServerFactory.CreateServer(context.WorldName);
-        await restarted.World.GetChunkAsync(0, 0, scheduleGeneration: false);
-
-        AssertClaimed(restarted.World.Pois);
-    }
-
-    [Fact(Timeout = TestServerFactory.TestTimeout)]
     public async Task AnUnloadedChunksPointsOfInterestAreSavedWithIt()
     {
         await using var context = CreateServer("unload-save");

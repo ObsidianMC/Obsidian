@@ -31,19 +31,6 @@ internal sealed partial class PoiIndex
         }
     }
 
-    /// <summary>Whether some records changed since they were last saved, or are still being written.</summary>
-    public bool HasUnsaved
-    {
-        get
-        {
-            lock (this.sync)
-            {
-                return this.store is not null
-                    && this.columns.Values.Any(column => column.IsUnsaved || column.Writes != 0);
-            }
-        }
-    }
-
     /// <summary>
     /// Has the index keep its records in the level's folder. Before, nothing is read or saved.
     /// </summary>
