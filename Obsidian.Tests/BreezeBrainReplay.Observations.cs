@@ -91,8 +91,10 @@ public sealed partial class BreezeBrainReplay
         private JsonArray ObserveActors()
         {
             var rows = new JsonArray();
-            if (this.golem is SeededMob seeded)
-                rows.Add(ObserveBody(seeded.Mob, this.vanillaIds[seeded.Mob], seeded.Random));
+            foreach (var (mob, random) in this.bystanders)
+            {
+                rows.Add(ObserveBody(mob, this.vanillaIds[mob], random));
+            }
 
             foreach (var (player, random) in this.players)
             {
@@ -129,6 +131,7 @@ public sealed partial class BreezeBrainReplay
                 ["rotation"] = new JsonArray((double)projectile.Yaw, (double)projectile.Pitch, 0.0),
                 ["removed"] = !this.InLevel(projectile),
                 ["owner"] = this.OwnerOf(projectile) is IEntity owner ? this.vanillaIds[owner] : null,
+                ["ownerUuid"] = SavedOwner(projectile)?.ToString(),
                 ["randomDraws"] = random is null ? null : Draws(random),
                 ["nextRandom"] = random?.Peek()
             };
@@ -139,9 +142,7 @@ public sealed partial class BreezeBrainReplay
             if (projectile is Arrow arrow)
                 return arrow.Owner;
 
-            return Saved(projectile).TryGetTag<NbtArray<int>>("Owner", out var uuid)
-                ? this.world.FindEntity(EntityNbt.UuidFromInts(uuid.GetArray()))
-                : null;
+            return SavedOwner(projectile) is Guid uuid ? this.world.FindEntity(uuid) : null;
         }
 
         private JsonArray ObserveBlocks()
@@ -165,7 +166,7 @@ public sealed partial class BreezeBrainReplay
                 .OfType<EntityEventPacket>()
                 .Select(packet => (JsonNode)new JsonArray(packet.EntityId, (int)packet.Event));
 
-            actual["sounds"] = Collect(packets.Select(Sound));
+            actual["sounds"] = Collect(packets.Select(this.ObserveSound));
             actual["events"] = new JsonArray([.. entityEvents]);
             actual["gameEvents"] = Collect(this.gameEvents.Select(entry => this.ObserveGameEvent(entry.Event)));
             actual["packets"] = Collect(packets.Select(this.ObservePacket));
@@ -179,6 +180,58 @@ public sealed partial class BreezeBrainReplay
             ["source"] = vibration.Source is IEntity source ? this.vanillaIds[source] : null,
             ["block"] = vibration.AffectedBlock is IBlock block ? BlockName(block) : null
         };
+
+        // The sound a packet plays to the player, from an entity or at a position, or null for another packet. A
+        // positional packet holds eighths of a block, as the capture's positions do.
+        private JsonObject? ObserveSound(IClientboundPacket packet)
+        {
+            if (packet is SoundEntityPacket carried)
+            {
+                var sound = Sound(carried.SoundLocation, carried.Volume, carried.Pitch, carried.Seed);
+                sound["kind"] = "entity";
+                sound["entity"] = this.VanillaId(carried.EntityId);
+                return sound;
+            }
+
+            if (packet is SoundPacket at)
+            {
+                var sound = Sound(at.SoundLocation, at.Volume, at.Pitch, at.Seed);
+                sound["kind"] = "position";
+                sound["position"] = SoundVector(at.SoundPosition);
+                return sound;
+            }
+
+            return null;
+        }
+
+        // Gives a sound Obsidian sent from the breeze the position vanilla played it at, if the breeze stood there (see
+        // Exclusions).
+        private void PlaceMobSounds(JsonArray expected, JsonArray actual)
+        {
+            var breezeId = this.vanillaIds[this.Breeze];
+            var places = new[] { this.Breeze.TickStartPosition ?? this.Breeze.Position, this.Breeze.Position }
+                .Select(place => SoundVector(new SoundPosition(place.X, place.Y, place.Z)))
+                .ToArray();
+
+            foreach (var (vanilla, obsidian) in expected.Zip(actual))
+            {
+                var positional = vanilla!["kind"]!.GetValue<string>() == "position";
+                if (!positional || obsidian!["entity"]?.GetValue<int>() != breezeId)
+                    continue;
+
+                if (places.FirstOrDefault(place => SamePlace(place, vanilla["position"]!)) is not { } stood)
+                    continue;
+
+                var sound = obsidian.AsObject();
+                sound.Remove("entity");
+                sound["kind"] = "position";
+                sound["position"] = stood.DeepClone();
+            }
+
+            static bool SamePlace(JsonArray place, JsonNode heard) =>
+                place.Select(axis => axis!.GetValue<double>())
+                    .SequenceEqual(heard.AsArray().Select(axis => axis!.GetValue<double>()));
+        }
 
         // The packets the capture records whole, or null for another.
         private JsonObject? ObservePacket(IClientboundPacket packet) => packet switch
@@ -245,7 +298,7 @@ public sealed partial class BreezeBrainReplay
             if (packet is EntityEventPacket sent)
                 return $"event:{(int)sent.Event}";
 
-            if (Sound(packet) is JsonObject sound)
+            if (this.ObserveSound(packet) is JsonObject sound)
                 return $"sound:{sound["id"]}";
 
             return this.ObservePacket(packet) is JsonObject observed ? $"packet:{observed["kind"]}" : null;
@@ -457,14 +510,6 @@ public sealed partial class BreezeBrainReplay
         .Where(entry => entry.Running)
         .Select(entry => (JsonNode)JsonValue.Create($"{entry.Priority}:{entry.Goal.GetType().Name}")!)]);
 
-    // The sound a packet plays to the player, or null for another packet.
-    private static JsonObject? Sound(IClientboundPacket packet) => packet switch
-    {
-        SoundPacket at => Sound(at.SoundLocation, at.Volume, at.Pitch, at.Seed),
-        SoundEntityPacket carried => Sound(carried.SoundLocation, carried.Volume, carried.Pitch, carried.Seed),
-        _ => null
-    };
-
     private static JsonObject Sound(string id, float volume, float pitch, long seed) => new()
     {
         ["id"] = id,
@@ -494,6 +539,11 @@ public sealed partial class BreezeBrainReplay
     private static int? SavedAge(Entity projectile) =>
         Saved(projectile).TryGetNumber<int>("ObsidianLife", out var age) ? age : null;
 
+    private static Guid? SavedOwner(Entity projectile) =>
+        Saved(projectile).TryGetTag<NbtArray<int>>("Owner", out var uuid)
+            ? EntityNbt.UuidFromInts(uuid.GetArray())
+            : null;
+
     private static string TypeId(IEntity entity) => $"minecraft:{entity.Type.ToString().ToSnakeCase()}";
 
     private static string ParticleId(ParticleData particle) =>
@@ -503,6 +553,10 @@ public sealed partial class BreezeBrainReplay
         new((double)mob.Yaw, (double)mob.Pitch, (double)mob.LookControl.HeadYaw);
 
     private static JsonArray Vector(VectorD position) => new(position.X, position.Y, position.Z);
+
+    // A sound packet's position in blocks. The packet holds eighths of one.
+    private static JsonArray SoundVector(SoundPosition position) =>
+        new(position.X / 8.0, position.Y / 8.0, position.Z / 8.0);
 
     private static JsonArray Collect(IEnumerable<JsonObject?> rows) =>
         new([.. rows.Where(row => row is not null)]);

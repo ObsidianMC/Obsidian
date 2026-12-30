@@ -32,11 +32,15 @@ public sealed partial class BreezeBrainReplay
     }
 
     // Takes the pending fields out of a row or a snapshot. A snapshot holds the breeze alone, so it has no field for
-    // the paths that start elsewhere; every other path must lead to a recorded field.
+    // the paths that start elsewhere, and an action's path names no field; every other path must lead to a recorded
+    // field.
     private static void RemovePending(JsonObject expected, bool isRow)
     {
         foreach (var pending in PendingObservations)
         {
+            if (pending.Path.StartsWith("actions[]", StringComparison.Ordinal))
+                continue;
+
             var steps = pending.Path.Split('.');
             var parent = steps[0].Replace("[]", string.Empty);
             if (!isRow && !expected.ContainsKey(parent))

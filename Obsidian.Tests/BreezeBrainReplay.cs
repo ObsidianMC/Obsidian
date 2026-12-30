@@ -27,8 +27,11 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
     private sealed record Exclusion(string Name, string Reason);
 
     // A field of the capture Obsidian has nothing to compare with yet. Path is where it is in a row and in the
-    // breeze's snapshots, with [] for each element of an array.
+    // breeze's snapshots, with [] for each element of an array. A path under actions[] is an action the replay carries
+    // out by another way than vanilla's until the member exists; it takes nothing out of the comparison.
     private sealed record PendingObservation(string Path, string MemberNeeded);
+
+    private const int ScenarioCount = 38;
 
     // The scenarios Obsidian doesn't match yet. The test fails when one of these matches, so that it's taken out, and
     // when a scenario that isn't here differs.
@@ -54,6 +57,32 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         "reload_during_charge",
         "reload_during_cooldown",
         "reload_during_jump_inhale",
+
+        // Targeting: the attack target memory, its replacement, its loss and its unreachable time.
+        "hurt_cooldown_and_sensor_expiry",
+        "sight_grace_across_replacement",
+        "unreachable_200_201",
+
+        // The long jump.
+        "jump_grounded_while_wet",
+        "jump_landing_space_occupied",
+        "jump_all_angles_fail",
+
+        // Shooting. The last also needs the charge's burst on blocks.
+        "shoot_stuck_levitation",
+        "shoot_hard_difficulty",
+        "shoot_at_16_block_cutoff",
+        "shoot_mob_griefing_disabled",
+
+        // The wind charge's flight and burst.
+        "hit_by_breeze_wind_charge",
+        "hit_by_player_wind_charge",
+
+        // A reload in the middle of a shot, a slide and a long jump.
+        "reload_during_shoot_recovery",
+        "reload_during_slide",
+        "reload_during_wet_flight",
+        "reload_unknown_brain_entry",
     ];
 
     // What isn't compared until production code has the member named. Remove a row once ObserveBreeze, ObserveBrain or
@@ -66,6 +95,11 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         new("projectiles[].deflectedBy", "an internal record on Arrow of the entity that last deflected it"),
         new("born[].leftOwner", "as projectiles[].leftOwner"),
         new("born[].deflectedBy", "as projectiles[].deflectedBy"),
+        new(
+            "actions[].wind_charge of a player",
+            "an internal BreezeWindCharge constructor or factory for a player's shot (owner, position, direction, "
+            + "speed); the replay sets the type, position and motion itself and gives the owner through the saved "
+            + "form"),
     ];
 
     // What the replay skips or can't tell apart, and why.
@@ -94,6 +128,11 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
             "impacts are told from the projectile's flight and its victims after its tick, so their place among the "
             + "packets isn't known; the impacts field compares the rest"),
         new(
+            "the packet type of a sound the breeze makes at its own position",
+            "vanilla sends it at the position, Obsidian from the entity, as for every mob (Mob.QueueSound). The replay "
+            + "takes one for the other only where vanilla's position is the breeze's at the start or the end of the "
+            + "tick; a sound vanilla sends from the entity has to come from it here too"),
+        new(
             "game event delivery",
             "events are seen as they're queued, within the capture listener's range; whether a listener gets them "
             + "isn't seen"),
@@ -120,6 +159,7 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         Assert.Equal("26.3", root.GetProperty("version").GetString());
         var scenarios = root.GetProperty("worldMobScenarios").EnumerateArray().ToArray();
         var names = scenarios.Select(scenario => scenario.GetProperty("name").GetString()!).ToArray();
+        Assert.Equal(ScenarioCount, scenarios.Length);
         Assert.Empty(NotYetBuilt.Except(names));
 
         var failures = new List<string>();
@@ -215,6 +255,9 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         private readonly TickRandom levelRandom = new(input.GetProperty("levelSeed").GetInt64());
         private readonly TickRandom soundRandom = new(root.GetProperty("soundSeed").GetInt64());
 
+        // How far the advance_game_time actions have moved the clock past the tick's own time.
+        private long clockAdvance;
+
         // Each game event of the tick the capture's listener hears, with how many packets the player had been sent
         // before it.
         private readonly List<(int PacketsBefore, MobVibration Event)> gameEvents = [];
@@ -238,7 +281,7 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
                 var kind = action.GetProperty("kind").GetString()!;
                 this.Phase = $"tick {tick} action {kind}";
                 var acted = kind == "reload"
-                    ? await this.ReloadAsync(expected["actionResults"]![results.Count]!.AsObject(), tick)
+                    ? await this.ReloadAsync(action, expected["actionResults"]![results.Count]!.AsObject(), tick)
                     : await this.ActAsync(kind, action);
                 if (acted is not null)
                     results.Add(acted);
@@ -254,6 +297,7 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
             actual["actionResults"] = results;
             DropImpactOrder(expected);
             RemovePending(expected, isRow: true);
+            this.PlaceMobSounds(expected["sounds"]!.AsArray(), actual["sounds"]!.AsArray());
             this.CompareFields(expected, actual, tick, prefix: null);
         }
 
@@ -265,7 +309,11 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
                 gate.Random.Draws.Clear();
             }
 
-            this.golem?.Random.Draws.Clear();
+            foreach (var bystander in this.bystanders)
+            {
+                bystander.Random.Draws.Clear();
+            }
+
             foreach (var random in this.projectileRandoms.Values)
             {
                 random.Draws.Clear();
@@ -284,7 +332,7 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
             this.tickedIds.Clear();
             this.born.Clear();
             this.impacts.Clear();
-            this.world.LevelData.GameTime = this.start + tick;
+            this.world.LevelData.GameTime = this.start + this.clockAdvance + tick;
         }
 
         // Ticks the entities the level held as the loop began, in the order they entered it. That's vanilla's order

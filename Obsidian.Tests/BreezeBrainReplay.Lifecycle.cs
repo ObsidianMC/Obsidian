@@ -41,10 +41,13 @@ public sealed partial class BreezeBrainReplay
         private readonly Dictionary<Entity, TickRandom> projectileRandoms = new(ReferenceEqualityComparer.Instance);
         private int entityCounter = root.GetProperty("entityCounter").GetInt32();
         private int arrowsCreated;
-        private int chargesCreated;
+        private int breezeChargesCreated;
+        private int playerChargesCreated;
         private List<Gate> gates = [];
         private SeededMob lead = null!;
-        private SeededMob? golem;
+
+        // The scenario's other mobs, which run no AI: a golem or a second breeze.
+        private readonly List<SeededMob> bystanders = [];
 
         private Breeze Breeze => (Breeze)this.lead.Mob;
 
@@ -61,8 +64,18 @@ public sealed partial class BreezeBrainReplay
                 : levelSource(entity);
 
             this.SpawnBreeze();
-            if (input.TryGetProperty("golem", out var spec))
-                this.SpawnGolem(spec);
+            if (input.TryGetProperty("golem", out var golem))
+            {
+                var seed = root.GetProperty("actorSeed").GetInt64();
+                this.SpawnBystander(EntityType.IronGolem, golem, seed, "golemSpawn", "golemConstructionDraws");
+            }
+
+            if (input.TryGetProperty("secondBreeze", out var second))
+            {
+                var seed = second.GetProperty("seed").GetInt64();
+                this.SpawnBystander(EntityType.Breeze, second, seed, "secondBreezeSpawn", constructionDraws: null);
+            }
+
             CompareSpawnDraws();
 
             foreach (var player in input.GetProperty("players").EnumerateArray())
@@ -97,25 +110,35 @@ public sealed partial class BreezeBrainReplay
             this.CompareSnapshot("spawn", ReadNode(input, "spawn")!.AsObject(), tick: 0, ticked: false);
         }
 
-        private void SpawnGolem(JsonElement spec)
+        // Spawns a mob without AI and compares it with the fixture's snapshot of that name. The constructor's draws are
+        // compared on their own where the fixture has a field for them; the snapshot's draws include them.
+        private void SpawnBystander(
+            EntityType type,
+            JsonElement spec,
+            long seed,
+            string snapshot,
+            string? constructionDraws)
         {
-            var random = new TickRandom(root.GetProperty("actorSeed").GetInt64());
-            var golem = this.Construct(EntityType.IronGolem, spec.GetProperty("id").GetInt32(), random);
-            this.CompareField("golemConstructionDraws", tick: 0, differences =>
-                Compare(
-                    ReadNode(input, "golemConstructionDraws"),
-                    Draws(random),
-                    "tick 0 golemConstructionDraws",
-                    differences));
+            var random = new TickRandom(seed);
+            var mob = this.Construct(type, spec.GetProperty("id").GetInt32(), random);
+            if (constructionDraws is not null)
+            {
+                this.CompareField(constructionDraws, tick: 0, differences =>
+                    Compare(
+                        ReadNode(input, constructionDraws),
+                        Draws(random),
+                        $"tick 0 {constructionDraws}",
+                        differences));
+            }
 
-            this.Place(golem, spec, onGround: true);
-            golem.AiEnabled = false;
-            this.golem = new SeededMob(golem, random);
+            this.Place(mob, spec, onGround: true);
+            mob.AiEnabled = false;
+            this.bystanders.Add(new SeededMob(mob, random));
             this.CompareFields(
-                ReadNode(input, "golemSpawn")!.AsObject(),
-                ObserveBody(golem, golem.EntityId, random),
+                ReadNode(input, snapshot)!.AsObject(),
+                ObserveBody(mob, mob.EntityId, random),
                 tick: 0,
-                prefix: "golemSpawn");
+                prefix: snapshot);
         }
 
         // A mob as its constructor leaves it.
@@ -182,13 +205,16 @@ public sealed partial class BreezeBrainReplay
         }
 
         // Saves the breeze and loads it into a new one that takes its place at the end of the level's list, with the
-        // same id and the same random, and returns the action's result. The binary compounds are compared as parsed.
-        private async Task<JsonObject> ReloadAsync(JsonObject expected, int tick)
+        // same id and the same random, and returns the action's result. The binary compounds are compared as parsed. An
+        // action may name an entry the brain doesn't know, which goes into the save before the load.
+        private async Task<JsonObject> ReloadAsync(JsonElement action, JsonObject expected, int tick)
         {
             var old = this.Breeze;
             var random = this.lead.Random;
             this.CompareSnapshot("actionResults.before", expected["before"]!.AsObject(), tick);
             var saved = Assert.IsType<NbtCompound>(EntityNbt.Save(old));
+            if (action.TryGetProperty("unknownBrainEntry", out var unknown))
+                AddUnknownMemory(saved, unknown.GetString()!);
             this.CompareSave(expected, "saved", saved, tick);
 
             // Vanilla's constructor and its load each build a brain. The first of those takes its draws here.
@@ -228,6 +254,14 @@ public sealed partial class BreezeBrainReplay
             };
         }
 
+        // The capture's unknown entry: an integer 1 among the saved brain's memories.
+        private static void AddUnknownMemory(NbtCompound saved, string name)
+        {
+            Assert.True(saved.TryGetTag<NbtCompound>("Brain", out var brain));
+            Assert.True(brain.TryGetTag<NbtCompound>("memories", out var memories));
+            memories.Set(new NbtTag<int>(name, 1));
+        }
+
         private void CompareSave(JsonObject expected, string key, NbtCompound tag, int tick)
         {
             var native = ParseSaved(expected[key]!.GetValue<string>());
@@ -263,14 +297,23 @@ public sealed partial class BreezeBrainReplay
         // UUID before the projectile's own draws.
         private IRandomSource CreateProjectileRandom(Entity entity)
         {
-            var seed = entity is Arrow
-                ? root.GetProperty("arrowSeed").GetInt64() + this.arrowsCreated++
-                : root.GetProperty("chargeSeed").GetInt64() + this.chargesCreated++;
-            var random = new TickRandom(seed);
+            var random = new TickRandom(this.NextProjectileSeed(entity));
             this.projectileRandoms[entity] = random;
             random.NextLong();
             random.NextLong();
             return random;
+        }
+
+        // Arrows, breezes' wind charges and players' wind charges each count from their own seed.
+        private long NextProjectileSeed(Entity entity)
+        {
+            if (entity is Arrow)
+                return root.GetProperty("arrowSeed").GetInt64() + this.arrowsCreated++;
+
+            if (entity.Type == EntityType.WindCharge)
+                return root.GetProperty("playerChargeSeed").GetInt64() + this.playerChargesCreated++;
+
+            return root.GetProperty("chargeSeed").GetInt64() + this.breezeChargesCreated++;
         }
 
         // Gives the projectiles the level has taken in since the last look the capture's ids and their place in the

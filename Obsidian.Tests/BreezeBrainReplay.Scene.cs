@@ -12,6 +12,7 @@ using Obsidian.API.Blocks;
 using Obsidian.API.ChunkData;
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
+using Obsidian.Nbt;
 using Obsidian.Registries;
 using Obsidian.WorldData;
 using Xunit;
@@ -66,6 +67,32 @@ public sealed partial class BreezeBrainReplay
                         }
                     }
                     return null;
+                case "set_block":
+                    this.world.BlockUpdates.SetBlock(
+                        ReadBlock(action.GetProperty("position")),
+                        BlocksRegistry.Get(action.GetProperty("block").GetString()!),
+                        QuietChange);
+                    return null;
+                case "advance_game_time":
+                    var ticks = action.GetProperty("ticks").GetInt32();
+                    this.clockAdvance += ticks;
+                    this.world.LevelData.GameTime += ticks;
+                    return null;
+                case "levitation":
+                    this.Breeze.AddPotionEffect(
+                        (int)PotionEffect.Levitation - 1,
+                        action.GetProperty("duration").GetInt32());
+                    return null;
+                case "breeze_gravity":
+                    this.SetBreezeGravity(action.GetProperty("value").GetSingle());
+                    return null;
+                case "mob_griefing":
+                    var griefing = action.GetProperty("value").GetBoolean();
+                    this.world.LevelData.GameRules["mob_griefing"] = griefing ? "true" : "false";
+                    return null;
+                case "wind_charge":
+                    this.SpawnWindCharge(action);
+                    return null;
                 case "arrow":
                     this.SpawnArrow(action);
                     return null;
@@ -90,6 +117,50 @@ public sealed partial class BreezeBrainReplay
                 Motion = ReadVector(action.GetProperty("motion"))
             };
             Assert.True(this.world.TrySpawnEntity(arrow));
+        }
+
+        // Sets the attribute's base, which a breeze that never had it set doesn't hold yet.
+        private void SetBreezeGravity(float value)
+        {
+            const string Gravity = "minecraft:gravity";
+            Assert.True(this.Breeze.TryUpdateAttribute(Gravity, value) || this.Breeze.TryAddAttribute(Gravity, value));
+            Assert.Equal(value, this.Breeze.GetAttributeValueDouble(Gravity));
+        }
+
+        // Vanilla shoots the charge along the motion, at its length as a float.
+        private void SpawnWindCharge(JsonElement action)
+        {
+            var ownerId = action.GetProperty("owner").GetInt32();
+            var owner = this.vanillaIds.Single(entry => entry.Value == ownerId).Key;
+            var position = ReadVector(action.GetProperty("position"));
+            var motion = ReadVector(action.GetProperty("motion"));
+            var charge = owner is Breeze breeze
+                ? ShootBreezeCharge(breeze, position, motion)
+                : this.CreatePlayerCharge(owner, position, motion);
+            Assert.True(this.world.TrySpawnEntity(charge));
+        }
+
+        // A breeze's charge always leaves at vanilla's 0.7, so the constructor takes no speed.
+        private static BreezeWindCharge ShootBreezeCharge(Breeze breeze, VectorD position, VectorD motion)
+        {
+            Assert.Equal(0.7f, (float)motion.Magnitude);
+            return new BreezeWindCharge(breeze, position, motion);
+        }
+
+        // Nothing in the server shoots a player's charge yet (see PendingObservations). Its owner is private, so it's
+        // given as a load would give it.
+        private BreezeWindCharge CreatePlayerCharge(IEntity owner, VectorD position, VectorD motion)
+        {
+            var charge = new BreezeWindCharge(this.world)
+            {
+                Type = EntityType.WindCharge,
+                Position = position,
+                Motion = motion / motion.Magnitude * (float)motion.Magnitude
+            };
+            var saved = Saved(charge);
+            saved.Set(new NbtArray<int>("Owner", EntityNbt.UuidToInts(owner.Uuid)));
+            charge.ReadNbt(saved);
+            return charge;
         }
 
         private async Task<JsonObject> HurtAsync(JsonElement action)
@@ -182,6 +253,9 @@ public sealed partial class BreezeBrainReplay
                 var chunk = new Chunk(x, z);
                 chunk.SetChunkStatus(ChunkGenStage.full);
                 world.LoadRegionByChunk(x, z).SetChunk(chunk);
+
+                // The capture forces the arena's chunks to tick, whoever is near. A spectator alone wouldn't here.
+                world.AddChunkTicket(x, z);
             }
         }
 

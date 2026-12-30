@@ -2389,7 +2389,9 @@ particle. The Breeze's timers and random draws also advance for local audio and 
   selection and records the failed launch and memory cleanup.
 - `sight_grace_across_replacement` replaces a dead target with an occluded attacker and clears that attacker
   on the 101st combined negative sight check. `unreachable_200_201` advances game time after a native partial
-  path so consecutive FIGHT checks sample unreachable ages 200 and 201.
+  path so consecutive FIGHT checks sample unreachable ages 200 and 201. It is a clock-injected test of the timestamp
+  comparison only: the 194-tick jump steps no entity, sensor or memory TTL, and it also carries Shoot past its
+  deadline. The boundary under ordinary ticking is not captured.
 - A dry levitation grant, a Hard shot and the strict 16-block Shoot cutoff have separate cases. Two real charge
   impacts distinguish damage from Breeze and player owners. With mob griefing disabled the Breeze burst
   still samples rays and pushes its shooter, and the watched gate stays closed.
