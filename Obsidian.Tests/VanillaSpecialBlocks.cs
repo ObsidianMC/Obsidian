@@ -138,6 +138,9 @@ public sealed partial class VanillaSpecialBlocks(ITestOutputHelper output)
         var bystander = TestServerFactory.CreateConnectedPlayer(context.Server, world, "Bystander", bystanderPosition);
         foreach (var player in new[] { user, bystander })
         {
+            // Online, as a player who joined is: what only one player is told, such as its own effects, goes to
+            // the online players.
+            Assert.True(context.Server.AddPlayer(player));
             world.Players.TryAdd(player.Uuid, player);
             for (var x = -2; x <= 1; x++)
             {
