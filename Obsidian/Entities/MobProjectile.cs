@@ -141,6 +141,13 @@ internal sealed class MobProjectile : Entity
         Position = next;
         BoundingBox = Dimension.CreateBBFromPosition(Position);
         this.EmitShotOnce(Owner);
+        if (target is Breeze breeze)
+        {
+            breeze.TurnBack(this, level.CreateEntityRandom(this));
+            acceleration *= -0.5;
+            return;
+        }
+
         if (target != null)
         {
             await ImpactAsync(level, terrain, target);
