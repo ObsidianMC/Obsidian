@@ -34,11 +34,17 @@ REST projection after tick 21. See [POI storage](poi-storage.md) for the index a
 
 ## Loading and conversion
 
-- **The order of a loaded baby's brains.** Vanilla builds a loaded villager's brain for an adult in its constructor,
-  again from the saved memories, again when the saved age makes it a baby, and a last time when its data is read.
-  `Villager.ReadAdditionalSave` in `Villager.cs` runs after the age is read, so the build from the saved memories
-  comes third. Each build draws the same nine sensor delays in the same order, so no draw differs. Start at
-  `Mob.Persistence.cs`, where the saved memories are read, if a later row makes the order visible.
+- **The order of a loaded baby's brains.** For a baby saved with its brain, vanilla builds the brain for an adult
+  in its constructor, again from the saved memories, again when the saved age makes it a baby, and a last time when
+  its data is read. `Villager.ReadAdditionalSave` in `Villager.cs` runs after the age is read, so the build from
+  the saved memories comes third. Each build draws the same nine sensor delays in the same order, so no draw
+  differs. A save without a brain has no such build in either. Start at `Mob.Persistence.cs`, where the saved
+  memories are read, if a later row makes the order visible.
+- **The biome of a villager at a chunk's edge.** `VillagerBiomes.TypeAt` in `VillagerBiomes.cs` takes the type from
+  the biome `AbstractLevel.BiomeAt` gives, which applies vanilla's biome zoom. The zoom can pick a cell of a
+  neighbouring chunk. When that chunk isn't loaded, `BiomeAt` answers with the biome of the villager's own chunk,
+  where vanilla asks the biome source. Start by giving `BiomeAt` the generator's biome for a cell of a chunk that
+  isn't loaded.
 - **A finalized zombie villager without villager data.** Vanilla sets such a zombie villager's data up again on
   load and draws a profession. `ZombieVillager.ReadAdditionalSave` in `ZombieVillager.cs` keeps the default
   profession and draws nothing, and a cure carries it to the villager. Only an edited save has the flag without

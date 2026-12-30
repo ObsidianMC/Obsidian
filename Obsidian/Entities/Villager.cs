@@ -358,9 +358,9 @@ public sealed partial class Villager : AgeableMob
     protected override void ReadAdditionalSave(NbtCompound tag)
     {
         // Vanilla's load builds a brain on the saved memories, between the constructor's and the last one below. Each
-        // draws its sensors' delays from the villager's random, which its later draws follow. A tag of that name that
-        // isn't a compound builds none.
-        if (tag.TryGetTag<NbtCompound>("Brain", out _))
+        // draws its sensors' delays from the villager's random, which its later draws follow. A tag that doesn't hold
+        // the memories as vanilla packs them builds none.
+        if (tag.TryGetTag<NbtCompound>("Brain", out var packed) && packed.TryGetTag<NbtCompound>("memories", out _))
             RefreshBrain();
 
         VillagerDataFinalized = tag.TryGetBool("VillagerDataFinalized", out var finalized) && finalized;

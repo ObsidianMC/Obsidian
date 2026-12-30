@@ -25,7 +25,10 @@ internal static class VillagerBiomes
     /// </summary>
     public static int TypeNamed(string identifier)
     {
-        var type = Array.IndexOf(Villager.BiomeTypes, identifier.Replace("minecraft:", ""));
+        var type = ResourceLocation.TryParse(identifier, out var name)
+            && name.Value.Namespace == ResourceLocation.DefaultNamespace
+                ? Array.IndexOf(Villager.BiomeTypes, name.Value.Path)
+                : -1;
         return type >= 0 ? type : Array.IndexOf(Villager.BiomeTypes, "plains");
     }
 
