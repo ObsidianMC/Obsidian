@@ -241,7 +241,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
         // listener's range between blocks, its edge included.
         private void HearGameEvent(MobVibration vibration)
         {
-            if (vibration.Source is not Sniffer)
+            if (vibration.Source is not Obsidian.Entities.Sniffer)
                 return;
 
             var listener = ReadVector(input.GetProperty("position")).Floor();
