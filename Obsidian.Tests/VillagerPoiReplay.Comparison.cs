@@ -30,18 +30,26 @@ public sealed partial class VillagerPoiReplay
         "RestocksToday", "Gossips", "Offers"
     ];
 
-    // The scenarios that don't match vanilla yet, with the tick and path of the first field that differs. The test
-    // fails when one of these matches, so that it's taken out, and when a scenario that isn't here differs. A field
-    // that moved is only printed, for whoever moved it to update here.
+    // The scenarios that don't match vanilla yet, with the tick and path of the first field that differs, under the row
+    // of docs/mob-ai-brains-plan.md that owns it. The test fails when one of these matches, so that it's taken out, and
+    // when a scenario that isn't here differs. A field that moved is only printed, for whoever moved it to update here.
     private static readonly Dictionary<string, string> NotYetBuilt = new()
     {
+        // Row 17, the navigator: it calls a path that took too long stuck, which has the walk draw a cooldown. Vanilla
+        // only calls a mob stuck that barely moved.
         ["potential_job_timeout"] = "54 levelDraws",
+
+        // Row 17, deaths: killing a mob without a hit sends out no game events for the damage and the death.
         ["death_releases_claims"] = "41 gameEvents",
         ["death_releases_potential_job"] = "18 gameEvents",
-        ["reload_retains_claims"] = "39 results[].saved.VillagerDataFinalized",
+
+        // Row 17, storage of the points of interest.
         ["poi_region_entity_first"] = "37 actions.flush_poi",
         ["poi_region_region_first"] = "37 actions.flush_poi",
         ["poi_distance_graph"] = "2 actions.unload_poi_chunk",
+
+        // Row 17, the tag that a saved villager's data is final, and the storage. Then row 19, its food and gossip.
+        ["reload_retains_claims"] = "39 results[].saved.VillagerDataFinalized",
         ["potential_reloaded_during_pursuit"] = "18 results[].saved.VillagerDataFinalized",
     };
 
