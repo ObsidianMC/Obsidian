@@ -70,14 +70,17 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
                 continue;
             }
 
-            var isMatch = result.Differences.Count == 0;
-            if (isMatch)
+            var first = result.Differences.FirstOrDefault();
+            if (first is null)
                 matches++;
 
-            if (isMatch && NotYetBuilt.ContainsKey(name))
-                failures.Add($"{name} matches vanilla now: take it out of {nameof(NotYetBuilt)}");
-            else if (!isMatch && !NotYetBuilt.ContainsKey(name))
-                failures.Add($"{name} {result.Differences[0].Text}");
+            var listed = NotYetBuilt.GetValueOrDefault(name);
+            if (listed == first?.Place)
+                continue;
+
+            failures.Add(first is null
+                ? $"{name} matches vanilla now: take it out of {nameof(NotYetBuilt)}"
+                : $"{name} {first.Text} ({nameof(NotYetBuilt)} says {listed ?? "nothing"})");
         }
 
         output.WriteLine($"Total: {matches} of {scenarios.Length} scenarios match");
@@ -101,13 +104,6 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
             .OrderBy(difference => difference.Tick)
             .Select(difference => $"{difference.Path}@{difference.Tick}");
         output.WriteLine($"    first ticks: {string.Join(' ', ticks)}");
-
-        if (first is null || !NotYetBuilt.TryGetValue(name, out var listed))
-            return;
-
-        var found = $"{first.Tick} {first.Path}";
-        if (listed != found)
-            output.WriteLine($"    {nameof(NotYetBuilt)} says \"{listed}\": update it to \"{found}\"");
     }
 
     private async Task<Result> ReplayAsync(JsonElement root, JsonElement scenario)
