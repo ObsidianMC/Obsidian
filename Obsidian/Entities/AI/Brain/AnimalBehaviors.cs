@@ -388,17 +388,21 @@ internal sealed class LookAtTargetBehavior(int minDuration, int maxDuration) : T
 /// Vanilla's <c>MoveToTargetSink</c>: walks the mob to its walk target along a path, finding a new one when the
 /// target moves more than two blocks. A target it can't find a path to is dropped; one it got stuck on makes it wait a
 /// time drawn from the level's random before it tries again. A species' <paramref name="refuses"/> keeps it from
-/// starting, checked before anything else, as the armadillo's override does while it's scared.
+/// starting, checked before anything else, as the armadillo's override does while it's scared. It walks for
+/// <paramref name="minDuration"/> to <paramref name="maxDuration"/> ticks, vanilla's default unless a species says.
 /// </summary>
-internal sealed class MoveToTargetBehavior(Func<Mob, bool>? refuses = null) : TimedBehavior(
+internal sealed class MoveToTargetBehavior(
+    Func<Mob, bool>? refuses = null,
+    int minDuration = 150,
+    int maxDuration = 250) : TimedBehavior(
     "move_to_target",
     [
         (VanillaMemories.CantReachWalkTargetSince, MemoryState.Registered),
         (VanillaMemories.Path, MemoryState.Absent),
         (VanillaMemories.WalkTarget, MemoryState.Present),
     ],
-    150,
-    250)
+    minDuration,
+    maxDuration)
 {
     private const int MaxCooldownBeforeRetrying = 40;
 
@@ -597,13 +601,15 @@ internal sealed class CountDownCooldownBehavior(MemoryKey<int> cooldown) : Timed
 /// or the distance <paramref name="closeEnough"/> gives the mob. It runs until the player stops tempting or the mob
 /// breeds or panics, and then starts a 100-tick temptation cooldown. With <paramref name="lookInTheEyes"/>, as a flier
 /// follows, it walks to the player's eyes rather than their feet. <paramref name="speedOf"/>, if any, gives the speed
-/// instead of <paramref name="speed"/> from the mob's state, as an amphibian's.
+/// instead of <paramref name="speed"/> from the mob's state, as an amphibian's. <paramref name="started"/>, if any, runs
+/// as it starts, for a species that drops other work to follow.
 /// </summary>
 internal sealed class FollowTemptationBehavior(
     float speed,
     Func<Mob, double>? closeEnough = null,
     bool lookInTheEyes = false,
-    Func<Mob, float>? speedOf = null) : TimedBehavior(
+    Func<Mob, float>? speedOf = null,
+    Action<Mob>? started = null) : TimedBehavior(
     "follow_temptation",
     [
         (VanillaMemories.LookTarget, MemoryState.Registered),
@@ -621,6 +627,8 @@ internal sealed class FollowTemptationBehavior(
     private const double DefaultCloseEnoughDistance = 2.5;
 
     protected override bool TimesOut => false;
+
+    protected override void Start(in BrainContext context) => started?.Invoke(context.Mob);
 
     protected override bool CanContinue(in BrainContext context) =>
         context.Memories.Has(VanillaMemories.TemptingPlayer)
