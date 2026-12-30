@@ -1396,6 +1396,10 @@ public abstract partial class AbstractLevel : ILevel
             {
                 await this.EntityContacts.TouchAsync(toucher);
             }
+            else if (claimed is not null && entity.Level == this && claimed.Grid == this.EntityGrid)
+            {
+                this.EntityContacts.HeldMovementEvent(claimed);
+            }
 
             if (entity is PlayerBase moved)
                 moved.TickStartPosition = moved.Position;

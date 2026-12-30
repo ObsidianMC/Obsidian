@@ -1,4 +1,5 @@
 using Obsidian.Nbt;
+using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
 
@@ -47,6 +48,14 @@ public class AgeableMob : PathfinderMob, IAgeable, IAgeLockable
     /// </summary>
     internal int ForcedAge { get; set; }
 
+    private const int GrowthParticleTicks = 40;
+
+    private static readonly ParticleData GrowthParticle =
+        new ParticleDefinition((int)ParticleType.HappyVillager, "minecraft:happy_villager");
+
+    // Vanilla's forcedAgeTimer: how long a fed baby still shows that it grew.
+    private int growthParticleTicks;
+
     /// <summary>
     /// Whether a golden dandelion paused the mob's growing up (vanilla's <c>AgeLocked</c>), which clients are told.
     /// </summary>
@@ -94,7 +103,12 @@ public class AgeableMob : PathfinderMob, IAgeable, IAgeLockable
         var before = Age;
         Age = Math.Min(0, Age + ticks);
         if (forced)
+        {
             ForcedAge += Age - before;
+            if (this.growthParticleTicks == 0)
+                this.growthParticleTicks = GrowthParticleTicks;
+        }
+
         if (Age == 0)
             Age = ForcedAge;
     }
@@ -107,6 +121,7 @@ public class AgeableMob : PathfinderMob, IAgeable, IAgeLockable
     private protected override async ValueTask AfterTravelAsync()
     {
         await base.AfterTravelAsync();
+        this.TickGrowthParticles();
         if (Alive)
         {
             var wasBaby = IsBaby;
@@ -120,6 +135,24 @@ public class AgeableMob : PathfinderMob, IAgeable, IAgeLockable
         }
 
         AgeLocks.Tick(this, this);
+    }
+
+    // Every fourth tick a particle shows somewhere around the mob, at a spot drawn from its random as vanilla's
+    // getRandomX(1), getRandomY() and getRandomZ(1) do, so that its later draws stay in step.
+    private void TickGrowthParticles()
+    {
+        if (this.growthParticleTicks <= 0)
+            return;
+
+        if (this.growthParticleTicks % 4 == 0 && Level is AbstractLevel level)
+        {
+            var x = Position.X + (Random.NextDouble() * 2 - 1) * Dimension.Width;
+            var y = Position.Y + Dimension.Height * Random.NextDouble() + 0.5;
+            var z = Position.Z + (Random.NextDouble() * 2 - 1) * Dimension.Width;
+            level.SpawnParticles(GrowthParticle, new VectorD(x, y, z), 1, default, 0);
+        }
+
+        this.growthParticleTicks--;
     }
 
     public override void Write(INetStreamWriter writer)

@@ -477,7 +477,7 @@ public partial class Mob : IMob
             CombatDamageKind.Projectile => ProjectileDamageType(attacker, direct),
             CombatDamageKind.Fall => "fall",
             CombatDamageKind.Fire => "on_fire",
-            CombatDamageKind.FireContact when InLava => "lava",
+            CombatDamageKind.FireContact when InLava || this.lavaHit => "lava",
             CombatDamageKind.FireContact => "in_fire",
             CombatDamageKind.Explosion => "explosion",
             CombatDamageKind.Magic => "magic",
@@ -1629,6 +1629,7 @@ public partial class Mob : IMob
         var clientMove = clientControlled ? clientMob!.ClientControl.AcceptedMove : null;
         // Like vanilla's LivingEntity.aiStep, a mob without AI travels only while a player steers it.
         var travels = !clientControlled && (aiEnabled || SteeringPlayer is not null);
+        var movedFromLava = !IsFireImmune && InLava;
         var position = travels ? Travel() : Position;
         LastPosition = oldPosition;
         bool movementAccepted;
@@ -1652,6 +1653,10 @@ public partial class Mob : IMob
                 NavigationBackend.Stop();
             }
         }
+
+        // A mob whose move the level refused stays where it was, and burns there if that is in lava.
+        if (!IsRemoved)
+            await BurnInLavaAsync(movedFromLava);
 
         // Vanilla refreshes frost after travel, so this tick's freeze penalty applies to the next control tick.
         if (movementAccepted && usesBaseMovementSpeed)

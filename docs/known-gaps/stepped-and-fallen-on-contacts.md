@@ -108,6 +108,21 @@ all other fields, including checkpoint zero, are compared normally.
 
 What's still different:
 
+- **Mob landing order.** `EntityMovement.Displace` applies restitution during the move. `EntityContactPass.TouchAsync`
+  runs the fall hook after `Mob.RunTickAsync` has processed lava damage, push and post-travel work. When the contact
+  pass runs, it emits LAND and BOUNCE before the held STEP or SWIM. Vanilla's `Entity.move` finishes the fall hook,
+  ground event, restitution, bounce and movement emission before `LivingEntity.aiStep` runs inside effects. A fall onto
+  shallow lava can give lava the first damage attempt in Obsidian. In vanilla, fall damage gets the first attempt.
+  When the level skips a mob's contact pass, as for one that walked out of the ticking range, it emits the held STEP
+  or SWIM at once (`EntityContactPass.HeldMovementEvent`) and the landing waits for a later pass, so the step comes
+  first. For a mob that changed level in its tick the old level emits nothing: the held event stays until a later
+  move replaces it or a later pass or skip in the new level emits it. Vanilla emits it within the move it belongs to.
+- **Swept lava and mixed contacts.** `Mob.BurnInLavaAsync` checks lava where the mob stood before its move and where
+  it stands after, separately from `EntityContactPass.TouchAsync`.
+  Vanilla's `Entity.applyEffectsFromBlocks` checks the ordered movement segments against fluid shapes and runs
+  `stepOn` before inside effects. It can find lava crossed partway through a move and order it with water, fire
+  and powder snow along that path.
+
 - **Pose fit.** Whether a pose fits checks blocks only, not the entities (boats, shulkers) and world border vanilla's
   `noCollision` also counts, so a player against a boat stands where vanilla would crouch or crawl. Obsidian never
   gives a player who dies vanilla's dying pose (0.2 by 0.2).

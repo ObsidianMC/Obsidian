@@ -199,7 +199,15 @@ public partial class Mob
         if (this is Mooshroom mooshroom)
             WriteMooshroomSave(writer, mooshroom);
         if (this is Pig pig)
+        {
             writer.WriteInt("ObsidianVariant", pig.Variant);
+
+            // A plugin can set a variant the registry doesn't have. Such a pig speaks with the classic voice
+            // (Pig.SoundName) and is saved as classic, which also replaces the key it was loaded with.
+            var voice = pig.SoundVariant;
+            var name = (uint)voice < (uint)Pig.SoundVariantNames.Length ? Pig.SoundVariantNames[voice] : "classic";
+            writer.WriteString("sound_variant", $"minecraft:{name}");
+        }
         if (this is Chicken chicken)
             WriteChickenSave(writer, chicken);
         if (this is Sheep sheep)
@@ -500,6 +508,17 @@ public partial class Mob
                 cow.SoundVariant = 0;
             else if (soundVariant is "minecraft:moody" or "moody")
                 cow.SoundVariant = 1;
+        }
+        if (this is Pig pig
+            && tag.TryGetTagValue<string>("sound_variant", out var pigSoundVariant))
+        {
+            const string vanilla = "minecraft:";
+            var name = pigSoundVariant.StartsWith(vanilla, StringComparison.Ordinal)
+                ? pigSoundVariant[vanilla.Length..]
+                : pigSoundVariant;
+            var index = Array.IndexOf(Pig.SoundVariantNames, name);
+            if (index >= 0)
+                pig.SoundVariant = index;
         }
         if (this is Mooshroom mooshroom)
             ReadMooshroomSave(tag, mooshroom);

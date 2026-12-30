@@ -13,7 +13,7 @@ internal enum MobGameEvent
     EntityDamage, EntityDie, EntityInteract, NoteBlockPlay, JukeboxPlay, JukeboxStop, SculkSensorClick,
     BlockActivate, BlockDeactivate, BlockOpen, BlockClose, ContainerOpen, ContainerClose, Eat, FluidPickup,
     FluidPlace, PrimeFuse, EntityPlace, ItemInteractFinish, ItemInteractStart, Shear, Equip, Unequip, Explode,
-    LightningStrike, Splash, Shriek
+    LightningStrike, Splash, Shriek, EntityAction, EntityDismount
 }
 
 internal static class MobGameEvents
@@ -50,23 +50,44 @@ public abstract partial class AbstractLevel
 
     internal ValueTask EmitMovementGameEventsAsync(Entity entity, VectorD oldPosition, MovementFlags oldFlags)
     {
+        // Vanilla measures no movement for a passenger or a flying player (Entity.move, Player.getMovementEmission), so
+        // neither brings the next event closer.
+        var flying = entity is PlayerBase player && player.Abilities.HasFlag(PlayerAbility.Flying);
+        if (flying || entity.Vehicle is not null)
+            return default;
+
         var grounded = entity.MovementFlags.HasFlag(MovementFlags.OnGround);
 
         var delta = entity.Position - oldPosition;
         var distance = Math.Sqrt(delta.X * delta.X + delta.Z * delta.Z);
-        if (distance <= 0.00001 || distance > 8 || entity is Warden or Allay)
+        if (distance > 8 || entity is Warden or Allay)
             return default;
+
+        // Vanilla's Entity.applyMovementEmissionAndPlaySound: 0.6 of each horizontal move adds up, in the air too. Once
+        // the sum passes the next whole number, about every 1.67 blocks walked, an event goes out as soon as the entity
+        // is on the ground or in water. Sculk hears every one, so the spacing has to be vanilla's. The sum here is of
+        // each update's whole horizontal move, where vanilla adds every collided move and counts height while climbing.
+        // An update that moved nothing sideways adds nothing, but can still be the landing a waiting event goes out on.
+        if (distance > 0.00001)
+            entity.GameEventStepDistance += (float)(distance * 0.6f);
 
         var water = GameEventBlock((Vector)entity.Position.Floor())?.RegistryId == BlockIds.Water;
         if (!grounded && !water)
             return default;
 
-        var total = entity.GameEventStepDistance + distance;
-        entity.GameEventStepDistance = total < 0.6 ? total : total % 0.6;
-        if (total < 0.6)
+        if (entity.GameEventStepDistance <= entity.NextGameEventStep)
             return default;
 
-        EmitGameEvent(water ? MobGameEvent.Swim : MobGameEvent.Step, entity.Position, entity);
+        entity.NextGameEventStep = (int)entity.GameEventStepDistance + 1;
+        var kind = water ? MobGameEvent.Swim : MobGameEvent.Step;
+
+        // Vanilla's Entity.move lands before it steps, but the contact pass that lands runs after a mob's tick. A
+        // player may move several times before that pass, so theirs aren't held.
+        if (entity is Mob && (entity.HasLanding || entity.ContactBounced))
+            entity.HeldMovementEvent = (kind, entity.Position);
+        else
+            EmitGameEvent(kind, entity.Position, entity);
+
         return default;
     }
 
@@ -541,6 +562,8 @@ public abstract partial class AbstractLevel
         MobGameEvent.Step or MobGameEvent.Swim => 1,
         MobGameEvent.ProjectileLand or MobGameEvent.Land or MobGameEvent.Bounce or MobGameEvent.Splash => 2,
         MobGameEvent.ItemInteractFinish => 3,
+        MobGameEvent.EntityAction => 4,
+        MobGameEvent.EntityDismount => 5,
         MobGameEvent.Eat => 8,
         MobGameEvent.BlockClose or MobGameEvent.ContainerClose => 9,
         MobGameEvent.BlockOpen or MobGameEvent.ContainerOpen or MobGameEvent.PrimeFuse => 10,

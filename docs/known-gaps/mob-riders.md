@@ -82,8 +82,24 @@ and for passengers in saves [Saved passenger trees and leads](saved-passenger-tr
 - **Who hears of it.** Vanilla sends a changed list of riders to the players tracking the vehicle (`ServerEntity.java:106`).
   `Entity.SynchronizePassengers` queues it for every player in range, also one whose client doesn't know the vehicle or
   the rider yet.
-- **No game events.** Vanilla emits `entity_mount` and `entity_dismount` at the vehicle (`Entity.java:2538, 2577`), which
-  sculk sensors hear. Obsidian emits neither.
+- **Mount and dismount game events.** `Entity.StepOff` emits `entity_dismount` at the vehicle with the rider as the
+  source, before moving it aside. `Entity.TryBoard` leaves out `entity_mount`, which vanilla emits at the vehicle
+  (`Entity.startRiding`). Remaining dismount cases:
+  - **Travel.** `Entity.DetachPassengersForTravel` detaches under the transfer lock, which suppresses the event in
+    `Entity.EmitDismount`. Vanilla emits in the source level when a rider teleports on its own within or between
+    dimensions, or when a non-player vehicle moves its riders to another dimension (`Entity.teleport` and
+    `ServerPlayer.teleport`). A vehicle that teleports within its level keeps its passengers aboard in vanilla.
+  - **Death and removal.** `Mob.DropInvalidPassengers` and `VehicleEntity.DropInvalidPassengers` can take a dead rider
+    off on the next tick. `PlayerBase.CompleteDeathAsync` detaches a player on death. Vanilla keeps riders aboard until
+    removal, including the old player at respawn (`ServerLevel.tickPassenger`, `ServerPlayer.die` and
+    `PlayerList.respawn`). `Entity.EmitDismount` suppresses all already removed mob riders. Vanilla's
+    `Entity.setRemoved` and `removeVehicle` distinguish destruction from unload and other non-destroying removals.
+  - **Disconnect from a shared vehicle.** `MainEventHandler.RemoveRiddenVehicleAsync` explicitly detaches a player
+    riding alone. On a shared vehicle the event waits for invalid-passenger cleanup, which requires another vehicle
+    tick. Vanilla detaches the player on disconnect (`ServerPlayer.disconnect` and `PlayerList.remove`).
+  - **Several riders thrown off at once.** `Entity.EjectPassengers` emits from the first seat to the last, whether
+    the vehicle sank or was removed. Vanilla's `Entity.ejectPassengers` goes from the last seat to the first, and only
+    `Entity.setRemoved` goes forward. A sculk sensor in reach of both events can pick the other rider's.
 
 **Where to start:** capture a skeleton on a spider that chases a player, with its seat, its path and the way off. It covers
 the steering and the seats, which players see most.
