@@ -199,7 +199,10 @@ public partial class Mob
         if (this is Mooshroom mooshroom)
             WriteMooshroomSave(writer, mooshroom);
         if (this is Pig pig)
+        {
             writer.WriteInt("ObsidianVariant", pig.Variant);
+            writer.WriteString("sound_variant", $"minecraft:{Pig.SoundVariantNames[pig.SoundVariant]}");
+        }
         if (this is Chicken chicken)
             WriteChickenSave(writer, chicken);
         if (this is Sheep sheep)
@@ -500,6 +503,13 @@ public partial class Mob
                 cow.SoundVariant = 0;
             else if (soundVariant is "minecraft:moody" or "moody")
                 cow.SoundVariant = 1;
+        }
+        if (this is Pig pig
+            && tag.TryGetTagValue<string>("sound_variant", out var pigSoundVariant))
+        {
+            var index = Array.IndexOf(Pig.SoundVariantNames, pigSoundVariant.Replace("minecraft:", ""));
+            if (index >= 0)
+                pig.SoundVariant = index;
         }
         if (this is Mooshroom mooshroom)
             ReadMooshroomSave(tag, mooshroom);

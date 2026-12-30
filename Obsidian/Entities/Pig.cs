@@ -14,7 +14,14 @@ public sealed partial class Pig : Animal, IItemSteerable
     public Pig() => Type = EntityType.Pig;
 
     protected override bool UsesAi => true;
-    protected override string? SoundName => "pig";
+
+    // An adult's voice is its sound variant's. A baby's has its own sounds in vanilla, which aren't played yet.
+    protected override string? SoundName => SoundVariant switch
+    {
+        0 => "pig_big",
+        2 => "pig_mini",
+        _ => "pig"
+    };
 
     // Vanilla's Pig.getEquipSound: a saddle goes on with the pig's own sound.
     protected override string? GetEquipSound(EquipmentSlot slot, ItemStack item) =>
@@ -29,8 +36,8 @@ public sealed partial class Pig : Animal, IItemSteerable
     internal override float EyeHeight => (IsBaby ? 0.40625f : 0.9f * 0.85f) * this.AttributeScale;
     public int Variant { get; set; } = 1;
 
-    // The registry's big, classic and mini.
-    private const int SoundVariants = 3;
+    // By registry id: a save holds the name, and metadata the id.
+    internal static readonly string[] SoundVariantNames = ["big", "classic", "mini"];
 
     // Vanilla's Pig.finalizeSpawn draws from the level's random in this order, which later spawns continue from: its
     // coat among the best matches (always one), its sound variant, then what every mob draws.
@@ -43,7 +50,7 @@ public sealed partial class Pig : Animal, IItemSteerable
             lock (random)
             {
                 random.NextInt(1);
-                SoundVariant = random.NextInt(SoundVariants);
+                SoundVariant = random.NextInt(SoundVariantNames.Length);
                 draws = DrawMobSpawn(random);
             }
 
