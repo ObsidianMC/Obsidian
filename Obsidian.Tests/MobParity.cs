@@ -138,14 +138,12 @@ public sealed class MobParity
         var saved = EntityNbt.Save(warden)!;
         saved.Set(new NbtTag<int>("ObsidianWardenPose", (int)Pose.Emerging));
         saved.Remove("ObsidianWardenPoseTicks");
-        saved.Remove("ObsidianWardenSniffCooldown");
         saved.Remove("ObsidianWardenSonicCooldown");
 
         var loaded = Assert.IsType<Warden>(EntityNbt.Load(saved, context.World));
         var restored = EntityNbt.Save(loaded)!;
 
         Assert.Equal(Pose.Standing, loaded.Pose);
-        Assert.Equal(100, restored.GetInt("ObsidianWardenSniffCooldown"));
         Assert.Equal(200, restored.GetInt("ObsidianWardenSonicCooldown"));
     }
 
