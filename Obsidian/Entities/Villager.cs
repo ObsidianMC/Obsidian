@@ -246,6 +246,9 @@ public sealed partial class Villager : AgeableMob
             tradingLevel = VillagerLevel;
     }
 
+    // Vanilla's mob keeps its path when it's removed.
+    private protected override void EndNavigation() => NavigationBackend.EndRequest();
+
     // Vanilla's LivingEntity.remove forgets everything. Only a death gives the claims back: a villager that's removed
     // without one leaves them taken.
     public override async ValueTask RemoveAsync()

@@ -168,6 +168,7 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
             this.ResetTraces();
 
             var results = new JsonArray();
+            var places = this.actors.Select(actor => actor.Villager.Position).ToArray();
             foreach (var action in actions)
             {
                 var kind = action.GetProperty("kind").GetString()!;
@@ -176,6 +177,7 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
                     results.Add(acted);
             }
 
+            this.MoveInLevel(places);
             var poisAfterActions = actions.Length > 0 ? this.ObservePois() : null;
             foreach (var actor in this.actors)
             {
