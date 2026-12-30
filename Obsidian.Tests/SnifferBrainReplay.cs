@@ -62,7 +62,8 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
             + "so a sound made elsewhere in the tick can be clipped wrongly"),
         new(
             "game event delivery",
-            "events are seen as they're queued, within the capture listener's range; whether a listener gets them isn't"),
+            "events are seen as they're queued, within the capture listener's range; whether a listener gets them "
+            + "isn't seen"),
         new(
             "lead construction",
             "the replay draws the UUID and starting yaw itself and sets the grounded and persistent flags, as the goat "
@@ -560,35 +561,54 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
             var born = new JsonArray();
             this.ObserveNewEntities(drops, experience, born);
 
-            var packets = this.Client.SentPackets.ToArray();
+            // The mobs.
             var actual = ObserveMob(this.Sniffer, this.player, this.vanillaIds);
+            actual["tick"] = tick;
             actual["sniffer"] = ObserveSniffer(this.Sniffer, this.vanillaIds);
             actual["actors"] = new JsonArray([.. this.actors.Select(this.ObserveActor)]);
-            actual["drops"] = drops;
-            actual["experience"] = experience;
-            actual["gameEvents"] = new JsonArray([.. this.gameEvents
-                .Select(entry => this.ObserveGameEvent(entry.Event))]);
-            actual["levelEvents"] = new JsonArray([.. packets.OfType<LevelEventPacket>().Select(ObserveLevelEvent)]);
-            actual["particles"] = new JsonArray([.. packets.OfType<LevelParticlesPacket>().Select(ObserveParticles)]);
-            actual["broadcastOrder"] = this.BroadcastOrder(packets, heardFrom, listener);
-            actual["tick"] = tick;
+            actual["playerPosition"] = Vector(this.player.Position);
+
+            // The random streams.
+            var soundDraws = this.soundRandom.Draws.Select(draw => (JsonNode)new JsonArray(draw[0], draw[1]));
             actual["randomDraws"] = Draws(this.lead.Random);
             actual["nextRandom"] = this.lead.Random.Peek();
             actual["levelDraws"] = Draws(this.levelRandom);
             actual["nextLevel"] = this.levelRandom.Peek();
             actual["gates"] = ObserveGates(this.lead.Gates);
-            actual["soundRandomDraws"] = new JsonArray([.. this.soundRandom.Draws
-                .Select(draw => (JsonNode)new JsonArray(draw[0], draw[1]))]);
-            actual["sounds"] = new JsonArray([.. packets
-                .Select(packet => (JsonNode?)HeardSound(packet, heardFrom, listener))
-                .Where(sound => sound is not null)]);
+            actual["soundRandomDraws"] = new JsonArray([.. soundDraws]);
+
+            // What the tick made.
+            actual["drops"] = drops;
+            actual["experience"] = experience;
             actual["born"] = born;
-            actual["events"] = new JsonArray([.. packets.OfType<EntityEventPacket>()
-                .Select(packet => (JsonNode)new JsonArray(packet.EntityId, (int)packet.Event))]);
-            actual["playerPosition"] = Vector(this.player.Position);
             if (this.feeding.Count > 0)
                 actual["feeding"] = this.feeding.DeepClone();
+
+            this.ObserveBroadcasts(actual, heardFrom, listener);
             return actual;
+        }
+
+        // What the player was sent and the game event listener heard.
+        private void ObserveBroadcasts(JsonObject actual, Dictionary<int, Hearing> heardFrom, VectorD listener)
+        {
+            var packets = this.Client.SentPackets.ToArray();
+
+            var heardEvents = this.gameEvents.Select(entry => this.ObserveGameEvent(entry.Event));
+            var levelEvents = packets.OfType<LevelEventPacket>().Select(ObserveLevelEvent);
+            var particles = packets.OfType<LevelParticlesPacket>().Select(ObserveParticles);
+            var entityEvents = packets
+                .OfType<EntityEventPacket>()
+                .Select(packet => (JsonNode)new JsonArray(packet.EntityId, (int)packet.Event));
+            var sounds = packets
+                .Select(packet => (JsonNode?)HeardSound(packet, heardFrom, listener))
+                .Where(sound => sound is not null);
+
+            actual["gameEvents"] = new JsonArray([.. heardEvents]);
+            actual["levelEvents"] = new JsonArray([.. levelEvents]);
+            actual["particles"] = new JsonArray([.. particles]);
+            actual["events"] = new JsonArray([.. entityEvents]);
+            actual["sounds"] = new JsonArray([.. sounds]);
+            actual["broadcastOrder"] = this.BroadcastOrder(packets, heardFrom, listener);
         }
 
         private JsonNode ObserveActor(Actor actor)

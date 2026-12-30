@@ -138,11 +138,13 @@ public sealed partial class SnifferBrainReplay
         var wantedMove = mob.MoveControl.WantedPosition;
         var wantedLook = mob.LookControl.WantedPosition;
         var targetCell = mob.NavigationBackend.TargetCell;
+
         return new JsonObject
         {
             ["goals"] = Goals(mob.ActionGoals),
             ["targetGoals"] = Goals(mob.TargetGoals),
             ["target"] = mob.Target is ILiving target ? Id(target, ids) : null,
+
             ["navigation"] = new JsonObject
             {
                 ["nodes"] = path is null
@@ -167,17 +169,20 @@ public sealed partial class SnifferBrainReplay
             },
             ["jumpRequested"] = mob.JumpControl.Requested,
             ["jumping"] = mob.JumpControl.Jumping,
+
             ["position"] = Vector(mob.Position),
             ["motion"] = Vector(mob.Motion),
             ["rotation"] = new JsonArray((double)mob.Yaw, (double)mob.Pitch, (double)mob.LookControl.HeadYaw),
             ["bodyYaw"] = mob.LookControl.BodyYaw,
             ["onGround"] = mob.MovementFlags.HasFlag(MovementFlags.OnGround),
+
             ["ai"] = mob.AiEnabled,
             ["controller"] = mob.ControllingPassenger?.EntityId,
             ["passengers"] = mob.Passengers.Count,
             ["ambientTime"] = mob.AmbientSoundTime,
             ["health"] = mob.Health,
             ["playerHealth"] = player.Health,
+
             ["arrows"] = CountArrows((AbstractLevel)mob.Level),
             ["meleePathDelay"] = null,
             ["stillTimeout"] = null,
@@ -482,6 +487,7 @@ public sealed partial class SnifferBrainReplay
     {
         var stepDraws = expected["soundStepDraws"]!.AsArray().Select(index => index!.GetValue<int>()).ToList();
         expected.Remove("soundStepDraws");
+
         var draws = expected["soundRandomDraws"]!.AsArray();
         foreach (var index in stepDraws.OrderDescending())
         {
@@ -503,8 +509,10 @@ public sealed partial class SnifferBrainReplay
                 }
                 Assert.Equal($"sound:{id}", order[orderIndex]!.GetValue<string>());
             }
-            var movementStep = sound["volume"]!.GetValue<float>() == 0.15f
-                && (id.EndsWith(".step", StringComparison.Ordinal) || id.EndsWith(".step_sand", StringComparison.Ordinal));
+
+            var namedStep = id.EndsWith(".step", StringComparison.Ordinal)
+                || id.EndsWith(".step_sand", StringComparison.Ordinal);
+            var movementStep = namedStep && sound["volume"]!.GetValue<float>() == 0.15f;
             if (movementStep)
             {
                 sounds.RemoveAt(index);
