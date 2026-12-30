@@ -191,13 +191,12 @@ anger, spawn, emerge, dig, investigate, sniff, touch and Darkness. `WardenBrainR
 - **Riding replay coverage.** `ridden_warden_and_force_unmount` compares server positions and named events.
   It omits the rider's position confirmation and passenger-list packets, and drops horizontal motion checks once
   a rider overlaps the warden. Record both packets and check motion during the ride and set-down.
-- **Dismount on removal or in a portal.** A player riding a mob that `Mob.RemoveAsync` removes, or whose plugin
-  unloads, stays exactly where it sat. One whose mob a plugin takes out of the level with
-  `ILevel.DestroyEntityAsync` alone, which doesn't mark the mob removed, gets off on its next tick and is put on top
-  of where the mob stood, unless the mob is an animal. One getting off a live warden that stands in a portal is put
-  on top of it too. In all three cases vanilla keeps the rider at its seat, no lower than the mount's feet, and moves
-  a normal-sized rider up out of blocks (`LivingEntity.dismountVehicle`). Capture the dismounts with a low ceiling
-  above the seat.
+- **Dismount on removal or in a portal.** A player riding a mob that is removed stays exactly where it sat. So does
+  one whose mob a plugin takes out of the level with `ILevel.DestroyEntityAsync` alone, once its next tick finds the
+  mob gone; getting off by itself before that tick, it is put on top of where the mob stood, unless the mob is an
+  animal. One getting off a live warden that stands in a portal is put on top of it too. In each case vanilla keeps
+  the rider at its seat, no lower than the mount's feet, and moves a normal-sized rider up out of blocks
+  (`LivingEntity.dismountVehicle`). Capture the dismounts with a low ceiling above the seat.
 
 ## Movement and summoning
 
