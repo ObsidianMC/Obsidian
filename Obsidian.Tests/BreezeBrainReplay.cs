@@ -105,6 +105,7 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         var scenarios = root.GetProperty("worldMobScenarios").EnumerateArray().ToArray();
         var names = scenarios.Select(scenario => scenario.GetProperty("name").GetString()!).ToArray();
         Assert.Equal(ScenarioCount, scenarios.Length);
+        Assert.Equal(ScenarioCount, names.Distinct(StringComparer.Ordinal).Count());
         Assert.Empty(NotYetBuilt.Except(names));
 
         var failures = new List<string>();
