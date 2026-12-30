@@ -5,13 +5,37 @@ compares against the vanilla scenarios in `breeze_ticks.json`. See the [brain pl
 
 ## What the captures leave out
 
-- **Passenger and riding-target cases.** Vanilla's `ShootWhenStuck` can grant a shot while the breeze is a
-  passenger. `Shoot` aims at 80 percent of a riding target's height and 30 percent otherwise. The capture leaves
-  both riding cases out. Start at `BreezeAi.Fighting` with a mounted breeze and a separately mounted target.
+- **Passenger and riding-target cases.** `BreezeShootWhenStuckBehavior` can grant a shot while the breeze is a
+  passenger. `BreezeShootBehavior` aims at 80 percent of a riding target's height and 30 percent otherwise,
+  as vanilla does. The capture leaves both cases out. Capture a mounted breeze and a separately mounted target.
 - **Time spent trying to reach a target.** `CombatBehaviors.StopAttackingIfTargetInvalid` uses an unreachable
   age greater than 200 ticks, as vanilla does. `unreachable_200_201` takes a partial path and then advances the
   game clock by 194 ticks without stepping the entities, sensors or memory lifetimes. It samples the threshold at
   ages 200 and 201. Start with the same partial path under ordinary level ticking to cover the full interval.
+- **Impact timing.** `BreezeBrainReplay` infers impacts from accepted damage, overlap or a raycast after the
+  projectile's tick. A projectile removed by another path at the expected position can yield the same impact.
+  The `impact entries of broadcastOrder` exclusion drops these entries from packet order. Record actual hit
+  dispatch with the target or block face, exact position and order relative to packets.
+- **Packet fields.** The `projectile movement packets` exclusion covers missing teleport and motion packets.
+  `arrow_deflection` compares the arrow's and victim's state. Capture the turned arrow's movement and rotation
+  updates, their count and order, and the hit player's velocity packet. The `sound category, particle speed and
+  particle block-state payload` exclusion names other absent fields. Record them on both kinds of sound packet
+  and on the relevant particle packets.
+
+## Water and lava travel
+
+- **Water on exit.** `Breeze.InWater` reads the end position. Vanilla retains the tick-start water sample on
+  `jump_leaving_water` tick 14 and `shoot_occluded_after_acquisition` ticks 102 and 108. The replay's
+  `direct breeze.water on water exit ticks` exclusion accepts the retained depth as contact on those rows and
+  compares depth directly. Start with a shared tick water sample for the fall check and movement events.
+- **Splash strength.** `Breeze.AfterTravelAsync` passes clipped displacement to `WaterMovementSounds.UpdateContact`.
+  Vanilla uses the velocity before collision changes it. A wall at water entry can change the splash's volume
+  or sound in Obsidian. Capture that entry and take the velocity from the move before applying the collision response.
+- **Ground jumps in shallow fluid.** `Breeze.IsInDeepLava` uses `MobTerrain.FluidHeight`, which measures depth from
+  the inset used to check contact. Vanilla measures from the feet. `Breeze.FluidJump` checks water first when both
+  fluids overlap, while vanilla uses the lava depth first. The cooldown set by `Mob.TryJump` counts down after
+  a released request, where vanilla clears it. The capture leaves lava and shallow-fluid ground jumps out. Start
+  with a lava surface near eye height and a shallow-fluid jump request that is released and renewed.
 
 ## Shared gaps
 
@@ -27,3 +51,9 @@ compares against the vanilla scenarios in `breeze_ticks.json`. See the [brain pl
   [Arrows](arrows.md#breeze-deflection).
 - Wind charge owner bookkeeping and damage event packets are covered in
   [Hit attribution in plugin overrides and levels](hit-attribution-in-plugin-overrides-and-levels.md#wind-charge-hits-and-mob-damage-events).
+- Levitation and fall resets are covered in
+  [Movement and swing details](movement-and-swing-details.md#mob-travel-and-fall-distance).
+
+## Follow-ups
+
+`BreezeAttackEntitySensor` and `BreezeSlideBehavior` subclass shared brain classes unsealed for the breeze.

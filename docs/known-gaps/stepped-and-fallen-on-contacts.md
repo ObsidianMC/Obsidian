@@ -53,6 +53,10 @@ Redstone ore lighting when stepped on is supplied by the merged PR #725.
   the surface. Vanilla uses its supporting position for STEP and its recorded main supporting block for
   `hit_ground`, with a fallback to the fall-effect block. Keep the legacy lookup for the contact hook and use the
   event's own support lookup for the affected state. See [Mob step sounds](mob-step-sounds.md) for step emission.
+- **When support is sampled.** The event layer runs a new support lookup after movement. Vanilla uses the STEP
+  state sampled by the move and the fall's recorded support position after the fall hook. It falls back to the
+  earlier fall-effect state when no support was recorded. The captured sand landing gives both lookups the same
+  answer. Pass the step state and the recorded fall support and fallback to `AbstractLevel.EmitGameEvent`.
 
 ## Poses, speed factors, stuck blocks and entity-dependent collision
 

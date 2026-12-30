@@ -27,14 +27,23 @@ specific shooter. See [Projectile block hits](projectile-block-hits.md) for the 
 
 ## Breeze deflection
 
-- **Projectile types.** `Arrow.TickAsync` and `MobProjectile.TickAsync` call `Breeze.TurnBack` on contact. Eggs,
-  ender pearls and thrown experience bottles take their ordinary hit paths. Vanilla checks for breeze deflection
-  in `Projectile.hitTargetOrDeflectSelf`, including for these thrown projectiles. Start at their `TickAsync`
-  entity-hit branches and capture one contact for each.
-- **Mob projectile coverage.** The `arrow_deflection` scenario exercises an arrow. No breeze capture exercises
-  `MobProjectile.TickAsync` turning back a projectile. Add a mob projectile to compare the flight, sound and
-  ownership across the deflection.
-- **Contact with the last deflector.** `Breeze.TurnBack` checks `Entity.LastDeflectedBy` before it reverses motion
-  or plays the sound, but `MobProjectile.TickAsync` still reverses and halves acceleration on that contact.
-  Vanilla's `Projectile.hitTargetOrDeflectSelf` skips the deflection call itself for the same deflector. Start at
-  the `TurnBack` call and capture a second contact after the first deflection.
+- **Projectile types.** Arrows and `MobProjectile` kinds (large and small fireballs, snowballs, llama spit,
+  splash and lingering potions) use `Breeze.TurnBack`. Eggs, ender pearls and thrown experience bottles have
+  separate tick paths and process an ordinary hit. Vanilla checks for deflection for those projectiles too.
+  Start at their entity-hit branches and capture a contact for each.
+- **Mob projectile coverage.** `MobProjectile.TickAsync` keeps its own random and finishes the flight tick after
+  a turn. It changes acceleration only for a new deflector. Arrows, wind charges and `MobProjectile` save
+  `LeftOwner` and `HasBeenShot` through `Entity.WriteProjectileState`. The breeze replay covers an arrow turn.
+  Add a mob projectile and a second contact with the same deflector to check flight, sound and ownership.
+- **Flight through the turn.** `MobProjectile.TickAsync` clips the incoming motion before gravity and inertia.
+  Vanilla applies them first, so a turned horizontal snowball leaves rising. A vanilla fireball halves scalar
+  thrust and syncs it to clients, while Obsidian changes an acceleration vector and sends flight motion and
+  angles. Vanilla llama spit uses the original motion to finish the tick after the turn. Obsidian continues with
+  the reversed motion. Start with each kind's flight order around the clip and then capture the turn.
+
+## Leaving the owner
+
+`Entity.CheckLeftOwner` uses `VehicleItems.IsPickable` on members of the owner's riding group. That predicate
+counts the Ender Dragon body and marker armour stands, which vanilla excludes. It excludes dying mobs, which
+`CheckLeftOwner` adds back for the projectile check. Start with the individual entity pickability rules before
+using this predicate for more projectile collision checks.

@@ -30,10 +30,17 @@ narrower than it could be.
   mob before attempting damage, recording a living target or clearing the field for another kind of entity.
   Obsidian has no such update on the charge path. Start before the damage call, including a target that rejects
   damage, since vanilla updates the owner even then.
-- **Lethal hits on a breeze.** `Breeze.PlayMobSound` sends the `DamageEventPacket` on the hurt-sound path.
-  `Mob.ApplyDamageAsync` skips that path when the breeze dies. Vanilla's `LivingEntity.hurtServer` broadcasts the
-  damage event for a full, unblocked hit before it handles death. Start where the mob commits the hit so a lethal
-  hit can carry the same source as a surviving hit.
-- **Hits on other mobs.** The shared mob damage path sends no `DamageEventPacket`. The breeze supplies it through
-  its own override and players have a separate implementation. Vanilla broadcasts it from the shared living
-  damage path. Compare a full hit on another mob before changing the shared damage path.
+- **Damage packets.** `Mob.SendDamageEvent` sends on full hits, including lethal hits. `EnderDragon.DamageAsync`
+  uses its own path and sends a hurt animation without a damage event. Vanilla's `EnderDragon.reallyHurt` calls
+  the shared living damage path. The breeze replay observes damage packets, but there is no equivalent mob-hit
+  coverage for other species. Start with a damageable dragon part and a lethal hit on an ordinary mob.
+- **Damage credit after reload.** `Mob.WriteSave` and `ReadSave` do not persist the last-hurt player and mob or their
+  timers. Vanilla saves and restores them separately from brain memories. Reloading a recently hurt mob can change
+  its loot or XP credit. The breeze capture compares only the brain's saved data. Capture a reload within the
+  credit window and compare those fields and the credit awarded if the mob dies.
+- **Player damage sources.** `AbstractLevel.ExplodeAsync` and `FireworkRocket.TickAsync` omit the direct entity
+  when calling the damage path. `PlayerBase.QueueDamageEvent` then has no direct entity to send for the player's
+  own explosion or rocket. Vanilla's damage source can carry the explosive entity and its owner separately.
+  The returned-arrow case checks the separate owner and projectile fields for an ordinary arrow. The same rule
+  applies to a self-hit by a spectral arrow or trident, with neither case captured. Capture those projectile
+  packets and an owned explosion with a direct entity.
