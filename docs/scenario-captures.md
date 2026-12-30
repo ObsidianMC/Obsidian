@@ -2437,3 +2437,33 @@ compares typed anger entries with multiplicity regardless of list order. The rep
 random stream, reuses the numeric entity ID, starts a fresh gate stream from the scenario seed and resets the
 entity tick counter. The capture fixes the anger manager's initial UUID conversion phase to two updates by
 default, with paired phase 0 and phase 2 cases. Heartbeat, dig debris and emerge debris run on the client.
+
+## Villager POI ticks
+
+`villager_poi_ticks.json` records 17 scenarios and 625 native villager tick rows against the pinned 26.3 server jar.
+
+```powershell
+pwsh -NoProfile -File Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -VillagerPoi
+```
+
+`-Fixture Obsidian.Tests/Assets/villager_poi_ticks.json` selects the same instrumentation. Use `-ScratchRoot` to
+choose the parent directory of the server's working folder.
+
+The probe seeds each villager before construction and seeds its behavior gates after construction, reload or brain
+refresh. It runs each observed villager through native entity dispatch in join order. A spectator receives sound and
+entity-event packets, and an arena listener records game events. The script advances both game time and the
+overworld clock. The potential-job timeout case jumps game time to the native deadline, then ticks once past it.
+The outer level tick, background entities and POI chunk I/O are outside the trace.
+
+Each row includes whole-mob navigation and movement, brain controls, sensor clocks, memories and the random draws.
+`actors` holds the additional villagers. `levelDrawOffsets` gives the draw count after actions and after each
+villager in `dispatch`. `pois` records watched block states, POI types, capacities, free tickets and section distances.
+`poisAfterActions` gives the corresponding snapshot before entity dispatch on action rows. Arenas reuse level
+sections, so the distance field can retain vanilla's propagated out-of-village value from a preceding case.
+
+The cases cover job acquisition and promotion, ordinary and duplicate-claim competition, job loss before and after
+trade completion, bed occupancy and break, bell capacity, path retry and timeout, death, discard, actor reload, babies
+and nitwits. The trade stimulus supplies a fixed offer to the native completion hook. The occupied-bed stimulus sets
+the block state before REST validation. Reload uses native entity save and load with the same numeric ID and records
+native packed POI section tags alongside the saved Brain. The two REST cases observe POI validation through the
+schedule change. Work, social activity, actual sleep and raids have separate capture boundaries.
