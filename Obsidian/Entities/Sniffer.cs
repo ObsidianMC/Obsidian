@@ -250,8 +250,8 @@ public sealed partial class Sniffer : FarmAnimal
         SynchronizeMetadata();
     }
 
-    // Vanilla's Entity.refreshDimensions: the box takes the new size at once. One that grew, as a dig's does when it ends,
-    // first moves to the nearest place it fits, except on the entity's first tick.
+    // Vanilla's Entity.refreshDimensions: the box takes the new size at once. One that grew, as a dig's does when it
+    // ends, first moves to the nearest place it fits, except on the entity's first tick.
     private void ChangeState(SnifferState state)
     {
         var previous = Dimension;

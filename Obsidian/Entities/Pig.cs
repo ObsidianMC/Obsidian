@@ -86,8 +86,8 @@ public sealed partial class Pig : Animal, IItemSteerable
         piglin.PersistenceRequired = true;
     }
 
-    // Vanilla's Pig.getBreedOffspring takes a parent's coat and never finalizes the spawn, so a birth draws nothing from
-    // the level's random and the piglet keeps the default sound variant.
+    // Vanilla's Pig.getBreedOffspring takes a parent's coat and never finalizes the spawn, so a birth draws nothing
+    // from the level's random and the piglet keeps the default sound variant.
     protected override IEntity CreateOffspring(Animal mate)
     {
         var child = (Pig)EntitySpawner.Create(EntityType.Pig, Level);
