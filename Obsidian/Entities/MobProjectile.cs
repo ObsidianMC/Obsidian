@@ -595,9 +595,15 @@ internal sealed class MobProjectile : Entity
                 var damage = living is Witch ? amount * 0.15f : amount;
 
                 // Dealt by the potion for its thrower. It counts as a melee hit, or as magic on the thrower, where
-                // vanilla's is indirect magic.
+                // vanilla's is indirect magic. Shields and knockback take it as coming from where the thrower is, not
+                // from the bottle; a potion nobody threw counts from where it is itself.
                 var kind = ReferenceEquals(living, Owner) ? CombatDamageKind.Magic : CombatDamageKind.Melee;
-                await living.DamageCombatAsync(Owner ?? this, damage, kind, directSource: this);
+                await living.DamageCombatAsync(
+                    Owner ?? this,
+                    damage,
+                    kind,
+                    directSource: this,
+                    sourcePosition: (Owner ?? this).Position);
             }
             else
             {
