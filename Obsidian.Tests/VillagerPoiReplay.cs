@@ -205,6 +205,7 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
                 actor.SeedNewBrain();
             }
 
+            this.CheckPois(expected, actual, tick);
             this.Compare(expected, actual, tick);
         }
 

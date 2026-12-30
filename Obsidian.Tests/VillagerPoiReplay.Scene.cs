@@ -88,6 +88,9 @@ public sealed partial class VillagerPoiReplay
             {
                 this.SetBlock(ReadBlock(state.GetProperty("pos")), StateOf(state));
             }
+
+            this.TakeSetupTickets();
+            this.AddRemoteHome();
         }
 
         private void SetBlock(Vector position, IBlock block) =>
@@ -171,11 +174,14 @@ public sealed partial class VillagerPoiReplay
                 case "reload":
                     return await this.ReloadAsync(kind, this.ActorOf(action));
                 case "reopen_poi":
-                    // Only the villager is saved and loaded: there is no index to reopen yet.
-                    result.Add(tick, $"actions.{kind}", "reopens the POI storage", "has no POI index");
+                    // Only the villager is saved and loaded: the index has no storage to reopen yet.
+                    result.Add(tick, $"actions.{kind}", "reopens the POI storage", "has no POI storage");
                     return await this.ReloadAsync(kind, this.ActorOf(action));
-                case "poi_ticket" or "flush_poi" or "unload_poi_chunk" or "load_poi_chunk":
-                    result.Add(tick, $"actions.{kind}", "applies it", "has no POI index");
+                case "poi_ticket":
+                    this.ChangeTicket(ReadBlock(action.GetProperty("pos")), action.GetProperty("take").GetBoolean());
+                    return null;
+                case "flush_poi" or "unload_poi_chunk" or "load_poi_chunk":
+                    result.Add(tick, $"actions.{kind}", "applies it", "has no POI storage");
                     return null;
                 default:
                     throw new InvalidOperationException($"Unknown action {kind}");
