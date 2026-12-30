@@ -167,29 +167,21 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
             "not read: they describe the capture's file"),
     ];
 
-    // The rows a scenario is compared on: whole up to LastWholeRow, then up to LastRow by the fields in Projection.
-    private sealed record RowLimit(int LastWholeRow, int LastRow, params string[] Projection);
-
     // The scenarios whose later rows need the roar, target lifecycle and melee of pull request 16b, which removes these
-    // rows. Each stops after its last row.
-    private static readonly Dictionary<string, RowLimit> RowLimits = new()
+    // entries. Each is compared through the row named here and stops after it.
+    private static readonly Dictionary<string, int> RowLimits = new()
     {
         // The roar's target is chosen in row 96, after a touch, and the roar starts in 97.
-        ["step_cooldown_and_investigation"] = new(96, 96),
+        ["step_cooldown_and_investigation"] = 96,
 
         // The roar's target is chosen in row 124 and the roar starts in 125.
-        ["snowballs_and_owner_memory"] = new(124, 124),
+        ["snowballs_and_owner_memory"] = 124,
 
         // The first hurt, whose anger is 16b's, comes in row 3.
-        ["saved_anger_merge_then_clamp"] = new(2, 2),
+        ["saved_anger_merge_then_clamp"] = 2,
 
         // The anger is put in from row 21 and the roar starts in 23.
-        ["stale_anger_leader_and_valid_suspect"] = new(
-            20,
-            22,
-            "anger",
-            "brain.activity",
-            "brain.memories.minecraft:roar_target"),
+        ["stale_anger_leader_and_valid_suspect"] = 22,
     };
 
     [Fact]
@@ -243,17 +235,17 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
 
     private void Print(string name, Result result)
     {
-        var limit = RowLimits.GetValueOrDefault(name);
+        var limited = RowLimits.TryGetValue(name, out var lastRow);
         if (result.Differences.Count == 0 && result.Unsupported is null && result.Stopped is null)
         {
-            var through = limit is null ? string.Empty : $" (through row {limit.LastRow})";
+            var through = limited ? $" (through row {lastRow})" : string.Empty;
             output.WriteLine($"MATCH {name}{through}");
             return;
         }
 
         output.WriteLine($"DIFF {name} {Headline(result)}");
-        if (limit is not null)
-            output.WriteLine($"    limited: whole rows through {limit.LastWholeRow}, last row {limit.LastRow}");
+        if (limited)
+            output.WriteLine($"    limited: rows through {lastRow}");
         if ((result.Stopped ?? result.Unsupported) is string ended)
             output.WriteLine($"    {ended}");
 
@@ -278,10 +270,10 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
 
             var ticks = scenario.GetProperty("ticks").GetInt32();
             Assert.Equal(ticks, scenario.GetProperty("observations").GetArrayLength());
-            var limit = RowLimits.GetValueOrDefault(scenario.GetProperty("name").GetString()!);
-            for (var tick = 1; tick <= (limit?.LastRow ?? ticks); tick++)
+            var last = RowLimits.GetValueOrDefault(scenario.GetProperty("name").GetString()!, ticks);
+            for (var tick = 1; tick <= last; tick++)
             {
-                await run.TickAsync(tick, tick > limit?.LastWholeRow ? limit.Projection : null);
+                await run.TickAsync(tick);
             }
         }
         catch (NotSupportedException exception) when (exception.Message.Contains(NotSupportedYet))
@@ -315,8 +307,7 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
         /// <summary>What the replay is doing, for the message of a scenario that stops there.</summary>
         public string Phase { get; private set; } = "spawn";
 
-        // Compares the whole row, or only the fields a projection names.
-        public async Task TickAsync(int tick, string[]? projection)
+        public async Task TickAsync(int tick)
         {
             this.Phase = $"tick {tick} start";
             var row = input.GetProperty("observations")[tick - 1];
@@ -352,20 +343,8 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
             actual["results"] = results;
             this.NameParts(expected);
             this.DropPushedMotion(expected["actors"]!.AsObject(), actual["actors"]!.AsObject());
-            if (projection is null)
-            {
-                result.CompareObjects(expected, actual, tick, prefix: null);
-                return;
-            }
-
-            foreach (var path in projection)
-            {
-                result.Compare(NodeAt(expected, path), NodeAt(actual, path), tick, path);
-            }
+            result.CompareObjects(expected, actual, tick, prefix: null);
         }
-
-        private static JsonNode? NodeAt(JsonNode row, string path) =>
-            path.Split('.').Aggregate((JsonNode?)row, (node, name) => node?[name]);
 
         // A mob pushes the players its box meets once it has moved, but no spectator (see Exclusions).
         private void DropPushedMotion(JsonObject expected, JsonObject actual)

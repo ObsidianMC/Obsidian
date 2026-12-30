@@ -16,8 +16,8 @@ anger, spawn, emerge, dig, investigate, sniff, touch and Darkness. `WardenBrainR
   `step_cooldown_and_investigation` compares through row 96 and `snowballs_and_owner_memory` through row 124.
   Both select a roar target on their last compared row and start roaring on the next. The first hurt in
   `saved_anger_merge_then_clamp` comes after its last compared row, row 2.
-  `stale_anger_leader_and_valid_suspect` compares whole rows through 20, then only anger, brain activity and
-  roar target on rows 21–22. Part 16b takes over the remaining comparisons.
+  `stale_anger_leader_and_valid_suspect` compares through row 22 and starts roaring on row 23; the creative
+  suspect vanilla drops on its row 40 is among the rows left. Part 16b takes over the remaining comparisons.
 - **Damage vibrations in combat.** Obsidian's current combat timing produces an extra `entity_damage`
   vibration in `hurt_near_and_melee_shield` and `mob_target_then_player_switch` compared with vanilla.
   Compare the accepted hits and emitted events in those scenarios with the 16b attack behaviors.
