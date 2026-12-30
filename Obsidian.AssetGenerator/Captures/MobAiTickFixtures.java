@@ -3832,20 +3832,25 @@ public final class MobAiTickFixtures {
                 row.addProperty("uuid", identity == null ? entity.getUUID().toString() : identity);
                 row.addProperty("type", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
                 row.addProperty("tickCount", entity.tickCount);
+
                 row.addProperty("health", entity.getHealth());
                 row.addProperty("maxHealth", entity.getMaxHealth());
                 row.addProperty("absorption", entity.getAbsorptionAmount());
                 row.addProperty("alive", entity.isAlive());
                 row.addProperty("removed", entity.isRemoved());
+
                 row.addProperty("hurtTime", entity.hurtTime);
                 row.addProperty("damageCooldown", entity.damageCooldownTime);
                 row.addProperty("swinging", entity.isSwinging());
                 row.addProperty("swingAnimation", entity.getSwingAnimation(1));
+
                 row.addProperty("pose", entity.getPose().name());
                 row.addProperty("name", entity.hasCustomName() ? entity.getCustomName().getString() : null);
+
                 row.add("position", BrainMobTicks.value(entity.position()));
                 row.add("motion", BrainMobTicks.value(entity.getDeltaMovement()));
                 row.add("effects", observeEffects(entity));
+
                 return row;
             }
 
@@ -4011,6 +4016,7 @@ public final class MobAiTickFixtures {
                 MemoryModuleType.AVOID_TARGET, MemoryModuleType.INTERACTION_TARGET, MemoryModuleType.ANGRY_AT,
                 MemoryModuleType.UNIVERSAL_ANGER, MemoryModuleType.HUNTED_RECENTLY, MemoryModuleType.ADMIRING_ITEM,
                 MemoryModuleType.ADMIRING_DISABLED, MemoryModuleType.RIDE_TARGET, MemoryModuleType.DANCING);
+
             private static final List<MemoryModuleType<?>> STEP_MEMORIES = List.of(
                 MemoryModuleType.ATTACK_TARGET, MemoryModuleType.ATTACK_COOLING_DOWN, MemoryModuleType.AVOID_TARGET,
                 MemoryModuleType.ANGRY_AT, MemoryModuleType.UNIVERSAL_ANGER, MemoryModuleType.HUNTED_RECENTLY,
@@ -4019,26 +4025,32 @@ public final class MobAiTickFixtures {
             private final boolean universalAnger;
             private final boolean forgiveDeadPlayers;
             private final boolean mobGriefing;
+
             private final BlockPos repellent;
             private final BlockPos door;
             private final Direction doorFacing;
             private final String weaponTrace;
+
             private final Map<EntityType<?>, Long> birthSeeds = new IdentityHashMap<>();
             private final Map<AbstractArrow, TickRandom> arrows = new LinkedHashMap<>();
             private final Map<ItemEntity, TickRandom> drops = new LinkedHashMap<>();
             private final Map<Mob, Mob> conversionParents = new IdentityHashMap<>();
+
             private final Map<ChunkPos, Visibility> previousVisibility = new LinkedHashMap<>();
             private net.minecraft.world.level.gameevent.GameEventListenerRegistry doorRegistry;
             private CapturedActor lead;
             private List<ServerPlayer> players;
+
             private JsonArray steps;
             private JsonArray doorEvents;
+
             private JsonArray nativeTickOrder;
             private JsonArray arrowBirths;
             private JsonArray arrowHits;
             private JsonArray itemBirths;
             private JsonArray conversions;
             private JsonArray spearContacts;
+
             private JsonObject preReloadWeapon;
             private ItemStack stowedWeapon = ItemStack.EMPTY;
 
@@ -4205,7 +4217,8 @@ public final class MobAiTickFixtures {
             @SuppressWarnings("unchecked")
             private void enableArenaEntityTicks() {
                 var manager = (PersistentEntitySectionManager<?>)get(level, "entityManager");
-                var visibility = (it.unimi.dsi.fastutil.longs.Long2ObjectMap<Visibility>)get(manager, "chunkVisibility");
+                var visibility =
+                    (it.unimi.dsi.fastutil.longs.Long2ObjectMap<Visibility>)get(manager, "chunkVisibility");
                 // The fixed block view loads chunks for queries. Enable their native entity tick callbacks too.
                 for (var chunk : ARENA_CHUNKS) {
                     previousVisibility.put(chunk, visibility.get(chunk.pack()));
@@ -4218,7 +4231,8 @@ public final class MobAiTickFixtures {
                 super.start(players, listener);
                 this.players = players;
                 if (door != null) {
-                    doorRegistry = level.getChunkAt(door).getListenerRegistry(SectionPos.blockToSectionCoord(door.getY()));
+                    doorRegistry = level.getChunkAt(door)
+                        .getListenerRegistry(SectionPos.blockToSectionCoord(door.getY()));
                     doorRegistry.register(this);
                 }
 
@@ -4256,6 +4270,7 @@ public final class MobAiTickFixtures {
                 super.beginTick();
                 steps = new JsonArray();
                 doorEvents = new JsonArray();
+
                 if (nativeTicks) {
                     nativeTickOrder = new JsonArray();
                     arrowBirths = new JsonArray();
@@ -4263,6 +4278,7 @@ public final class MobAiTickFixtures {
                     itemBirths = new JsonArray();
                     conversions = new JsonArray();
                     spearContacts = new JsonArray();
+
                     preReloadWeapon = null;
                     arrows.values().forEach(random -> random.draws = new JsonArray());
                     drops.values().forEach(random -> random.draws = new JsonArray());
@@ -4308,6 +4324,7 @@ public final class MobAiTickFixtures {
                     case "mob_place" -> placeForTick(recipient(mob, actors, action), action);
                     case "mob_equip" -> equip(recipient(mob, actors, action), action);
                     case "mob_effect" -> addEffect(recipient(mob, actors, action), action);
+
                     case "piglin_stow_crossbow" -> {
                         stowedWeapon = mob.getMainHandItem();
                         equip(mob, action);
@@ -4316,6 +4333,7 @@ public final class MobAiTickFixtures {
                         mob.setItemInHand(InteractionHand.MAIN_HAND, stowedWeapon);
                         stowedWeapon = ItemStack.EMPTY;
                     }
+
                     case "piglin_cannot_hunt" -> set(recipient(mob, actors, action), "cannotHunt",
                         action.get("value").getAsBoolean());
                     case "piglin_exposure" -> ((AbstractPiglin)recipient(mob, actors, action))
@@ -4325,44 +4343,53 @@ public final class MobAiTickFixtures {
                     case "piglin_no_ai" -> recipient(mob, actors, action).setNoAi(action.get("value").getAsBoolean());
                     case "piglin_can_pick_up_loot" -> recipient(mob, actors, action)
                         .setCanPickUpLoot(action.get("value").getAsBoolean());
+
                     case "piglin_inventory" -> {
                         var piglin = (Piglin)recipient(mob, actors, action);
                         var item = BuiltInRegistries.ITEM.getValue(Identifier.parse(action.get("item").getAsString()));
                         var stack = new ItemStack(item, action.get("count").getAsInt());
                         piglin.getInventory().setItem(action.get("slot").getAsInt(), stack);
                     }
+
                     case "piglin_interact" -> {
                         var body = recipient(mob, actors, action);
                         var result = body.interact(player(players, action), InteractionHand.MAIN_HAND, Vec3.ZERO);
+
                         var row = new JsonObject();
                         row.addProperty("kind", "interact");
                         row.addProperty("actor", body.getId());
                         row.addProperty("consumed", result.consumesAction());
                         actionResults.add(row);
                     }
+
                     case "piglin_baby" -> ((AbstractPiglin)recipient(mob, actors, action))
                         .setBaby(action.get("value").getAsBoolean());
                     case "hoglin_baby" -> ((Hoglin)recipient(mob, actors, action))
                         .setBaby(action.get("value").getAsBoolean());
+
                     case "mob_hurt" -> {
                         var from = action.get("attacker");
                         var attacker = from == null ? null : actors.get(from.getAsInt());
                         var body = recipient(mob, actors, action);
                         hurt(body, damageSource(body, attacker, players, action), action);
                     }
+
                     case "player_max_health" -> {
                         var target = player(players, action);
                         target.getAttribute(Attributes.MAX_HEALTH).setBaseValue(action.get("value").getAsDouble());
                         target.setHealth(target.getMaxHealth());
                     }
+
                     case "player_hurt" -> {
                         var target = player(players, action);
                         hurt(target, target.damageSources().generic(), action);
                     }
+
                     case "forgive_dead_players" -> level.getGameRules().set(GameRules.FORGIVE_DEAD_PLAYERS,
                         action.get("value").getAsBoolean(), server);
                     case "mob_griefing" -> level.getGameRules().set(GameRules.MOB_GRIEFING,
                         action.get("value").getAsBoolean(), server);
+
                     case "set_block" -> setBlock(level, action);
                     case "campfire_lit" -> {
                         var lit = net.minecraft.world.level.block.CampfireBlock.LIT;
@@ -4371,6 +4398,7 @@ public final class MobAiTickFixtures {
                         level.setBlock(repellent, state, 818);
                         level.getPathTypeCache().invalidate(repellent);
                     }
+
                     case "place_door" -> placeDoor();
                     default -> {
                         return false;
@@ -4512,6 +4540,7 @@ public final class MobAiTickFixtures {
                         && !drops.containsKey(item)) {
                         var random = (TickRandom)get(item, "random");
                         drops.put(item, random);
+
                         var birth = observeDrop(item, random);
                         birth.addProperty("source", parent.getId());
                         itemBirths.add(birth);
@@ -4711,7 +4740,9 @@ public final class MobAiTickFixtures {
 
             @SuppressWarnings("unchecked")
             private static final net.minecraft.network.syncher.EntityDataAccessor<Boolean> ARROW_IN_GROUND =
-                (net.minecraft.network.syncher.EntityDataAccessor<Boolean>)staticField(AbstractArrow.class, "IN_GROUND");
+                (net.minecraft.network.syncher.EntityDataAccessor<Boolean>)staticField(
+                    AbstractArrow.class,
+                    "IN_GROUND");
 
             private static CrossbowAttack<?, ?> findCrossbow(Brain<?> brain) {
                 var priorities = (Map<?, ?>)get(brain, "availableBehaviorsByPriority");
@@ -4758,6 +4789,7 @@ public final class MobAiTickFixtures {
                 row.addProperty("id", projectile.getId());
                 row.addProperty("kind", hit.getType().name());
                 row.add("position", BrainMobTicks.value(hit.getLocation()));
+
                 if (hit instanceof EntityHitResult entityHit) {
                     var target = entityHit.getEntity();
                     row.addProperty("target", target.getId());
@@ -5051,11 +5083,13 @@ public final class MobAiTickFixtures {
                             drop(action);
                             findBirths("declared", null);
                         }
+
                         case "item_place" -> {
                             var item = looseItem(action);
                             item.setPos(AllayCapture.readVector(action.getAsJsonArray("position")));
                             item.setDeltaMovement(Vec3.ZERO);
                         }
+
                         case "item_remove" -> looseItem(action).discard();
                         default -> {
                             return false;
@@ -5117,6 +5151,7 @@ public final class MobAiTickFixtures {
 
                 private void observePacket(net.minecraft.network.protocol.Packet<?> packet) {
                     var row = new JsonObject();
+
                     switch (packet) {
                         case net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket take -> {
                             row.addProperty("kind", "takeItem");
@@ -5124,6 +5159,7 @@ public final class MobAiTickFixtures {
                             row.addProperty("item", take.getItemId());
                             row.addProperty("count", take.getAmount());
                         }
+
                         case net.minecraft.network.protocol.game.ClientboundSwingAnimationPacket swing -> {
                             row.addProperty("kind", "swing");
                             row.addProperty("entity", swing.entityId());
@@ -5131,9 +5167,11 @@ public final class MobAiTickFixtures {
                             row.addProperty("animation", swing.animation().type().name());
                             row.addProperty("duration", swing.animation().duration());
                         }
+
                         case net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket equipment -> {
                             row.addProperty("kind", "equipment");
                             row.addProperty("entity", equipment.getEntity());
+
                             var slots = new JsonObject();
                             for (var slot : equipment.getSlots()) {
                                 slots.add(slot.getFirst().getName(), observeStack(slot.getSecond()));
@@ -5543,6 +5581,7 @@ public final class MobAiTickFixtures {
                         var brain = mob.getBrain();
                         memories.addProperty("id", mob.getId());
                         memories.add("vehicle", id(mob.getVehicle()));
+
                         if (mob instanceof Piglin) {
                             memory(memories, brain, MemoryModuleType.CELEBRATE_LOCATION, AllayCapture::blockPosition);
                             memory(memories, brain, MemoryModuleType.DANCING, BrainMobTicks::value);
@@ -5568,10 +5607,12 @@ public final class MobAiTickFixtures {
                         var row = new JsonObject();
                         row.addProperty("id", mob.getId());
                         row.add("vehicle", id(mob.getVehicle()));
+
                         var passengers = new JsonArray();
                         mob.getPassengers().forEach(passenger -> passengers.add(passenger.getId()));
                         row.add("passengers", passengers);
                         row.addProperty("boardingCooldown", (Number)get(mob, "boardingCooldown"));
+
                         if (mob instanceof Piglin piglin) {
                             var rider = rider(piglin);
                             row.addProperty("dancing", piglin.isDancing());
@@ -5685,13 +5726,16 @@ public final class MobAiTickFixtures {
                     var pos = corner(spec.getAsJsonArray("position"));
                     var id = Identifier.parse(spec.get("block").getAsString());
                     var block = (DoorBlock)BuiltInRegistries.BLOCK.getValue(id);
+
                     var state = block.defaultBlockState()
                         .setValue(DoorBlock.FACING, Direction.byName(spec.get("facing").getAsString()))
                         .setValue(DoorBlock.HINGE, DoorHingeSide.valueOf(spec.get("hinge").getAsString()))
                         .setValue(DoorBlock.OPEN, spec.get("open").getAsBoolean())
                         .setValue(DoorBlock.POWERED, spec.get("powered").getAsBoolean());
+
                     level.setBlock(pos, state.setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER), 818);
                     level.setBlock(pos.above(), state.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER), 818);
+
                     level.getPathTypeCache().invalidate(pos);
                     level.getPathTypeCache().invalidate(pos.above());
                     doors.add(pos);
@@ -5723,7 +5767,8 @@ public final class MobAiTickFixtures {
                 super.start(players, listener);
                 if (!doors.isEmpty()) {
                     var pos = doors.getFirst();
-                    eventsRegistry = level.getChunkAt(pos).getListenerRegistry(SectionPos.blockToSectionCoord(pos.getY()));
+                    eventsRegistry = level.getChunkAt(pos)
+                        .getListenerRegistry(SectionPos.blockToSectionCoord(pos.getY()));
                     eventsRegistry.register(this);
                 }
             }
@@ -5757,27 +5802,33 @@ public final class MobAiTickFixtures {
                 var brute = (PiglinBrute)mob;
                 var actor = action.has("actor") ? actors.get(action.get("actor").getAsInt()) : null;
                 var body = actor == null ? mob : actor;
+
                 switch (action.get("kind").getAsString()) {
                     case "brute_place" -> placeForTick(body, action);
                     case "brute_hurt" -> hurt(brute, actor, players, action);
+
                     case "brute_exposure" -> brute.setTimeInOverworld(action.get("value").getAsInt());
                     case "brute_immunity" -> brute.setImmuneToZombification(action.get("value").getAsBoolean());
+
                     case "brute_health" -> body.setHealth(action.get("value").getAsFloat());
                     case "brute_player_health" -> player(players, action).setHealth(action.get("value").getAsFloat());
                     case "brute_name" -> brute.setCustomName(Component.literal(action.get("value").getAsString()));
                     case "brute_drop_chance" -> brute.setDropChance(EquipmentSlot.MAINHAND,
                         action.get("value").getAsFloat());
                     case "brute_effect" -> addEffect(brute, action);
+
                     case "brute_anger_ttl" -> {
                         var target = brute.getBrain().getMemory(MemoryModuleType.ANGRY_AT).orElseThrow();
                         brute.getBrain().setMemoryWithExpiry(MemoryModuleType.ANGRY_AT, target,
                             action.get("value").getAsLong());
                     }
+
                     case "brute_universal_anger" -> level.getGameRules().set(GameRules.UNIVERSAL_ANGER,
                         action.get("value").getAsBoolean(), server);
                     case "brute_forgive" -> level.getGameRules().set(GameRules.FORGIVE_DEAD_PLAYERS,
                         action.get("value").getAsBoolean(), server);
                     case "brute_hold_path" -> holdPath(body, action);
+
                     default -> {
                         return false;
                     }
@@ -6084,8 +6135,10 @@ public final class MobAiTickFixtures {
             boolean act(Mob mob, List<Mob> actors, List<ServerPlayer> players, JsonObject action) {
                 var actor = action.has("actor") ? actors.get(action.get("actor").getAsInt()) : null;
                 var body = actor == null ? mob : actor;
+
                 switch (action.get("kind").getAsString()) {
                     case "mob_place", "actor_place" -> placeForTick(body, action);
+
                     case "mob_hurt" -> hurt((Hoglin)mob, actor, players, action);
                     case "mob_health" -> body.setHealth(action.get("value").getAsFloat());
                     case "player_health" -> player(players, action).setHealth(action.get("value").getAsFloat());
@@ -6093,15 +6146,21 @@ public final class MobAiTickFixtures {
                         body.damageCooldownTime = action.get("ticks").getAsInt();
                         set(body, "lastHurt", action.get("lastHurt").getAsFloat());
                     }
+
                     case "mob_equip" -> equip(body, action);
                     case "mob_name" -> body.setCustomName(Component.literal(action.get("value").getAsString()));
-                    case "mob_drop_chance" -> body.setDropChance(EquipmentSlot.MAINHAND, action.get("value").getAsFloat());
+                    case "mob_drop_chance" -> body.setDropChance(
+                        EquipmentSlot.MAINHAND,
+                        action.get("value").getAsFloat());
                     case "mob_effect" -> addEffect(body, action);
+
                     case "hoglin_exposure" -> ((Hoglin)body).setTimeInOverworld(action.get("value").getAsInt());
-                    case "hoglin_immunity" -> ((Hoglin)body).setImmuneToZombification(action.get("value").getAsBoolean());
+                    case "hoglin_immunity" ->
+                        ((Hoglin)body).setImmuneToZombification(action.get("value").getAsBoolean());
                     case "hoglin_pacified_ttl" -> shorten(body.getBrain(), MemoryModuleType.PACIFIED, action);
                     case "hoglin_avoid_ttl" -> shorten(body.getBrain(), MemoryModuleType.AVOID_TARGET, action);
                     case "hoglin_feed" -> feed((Hoglin)body, player(players, action));
+
                     case "set_block" -> setBlock(level, action);
                     default -> {
                         return false;
@@ -6290,10 +6349,12 @@ public final class MobAiTickFixtures {
                 row.addProperty("width", mob.getBbWidth());
                 row.addProperty("height", mob.getBbHeight());
                 row.addProperty("eyeHeight", mob.getEyeHeight());
+
                 row.addProperty("attackKnockback", mob.getAttributeValue(Attributes.ATTACK_KNOCKBACK));
                 row.addProperty("knockbackResistance", mob.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE));
                 row.addProperty("syncVelocity", mob.syncVelocity);
                 row.addProperty("lastHurt", (Number)get(mob, "lastHurt"));
+
                 if (mob instanceof Hoglin hoglin) {
                     addSpeciesState(row, hoglin);
                 } else if (mob instanceof Zoglin zoglin) {
@@ -6322,7 +6383,11 @@ public final class MobAiTickFixtures {
                 var row = BrainMobTicks.observeBrain(brain, mob instanceof Zoglin ? ZOGLIN_OBSERVED : MEMORIES);
                 var memories = row.getAsJsonObject("memories");
                 if (mob instanceof Hoglin) {
-                    AllayCapture.memory(memories, brain, MemoryModuleType.NEAREST_REPELLENT, AllayCapture::blockPosition);
+                    AllayCapture.memory(
+                        memories,
+                        brain,
+                        MemoryModuleType.NEAREST_REPELLENT,
+                        AllayCapture::blockPosition);
                 }
 
                 observeTrackers(memories, brain);
@@ -6357,16 +6422,20 @@ public final class MobAiTickFixtures {
             private final com.mojang.serialization.DynamicOps<com.google.gson.JsonElement> itemOps;
             private final long itemSeed;
             private final JsonObject input;
+
             private final java.util.Set<Entity> ordered = new java.util.LinkedHashSet<>();
             private final java.util.List<ChunkPos> forcedChunks = new ArrayList<>();
             private final Map<Allay, Child> children = new java.util.LinkedHashMap<>();
+
             private net.minecraft.world.level.block.entity.JukeboxBlockEntity jukebox;
+
             private JsonArray packets = new JsonArray();
             private JsonArray allayBirths;
             private JsonArray itemBirths;
             private JsonArray interactions;
             private JsonArray pickups;
             private JsonObject reload;
+
             private int actionLevelDraws;
             private int beforeEntityLevelDraws;
             private int afterEntityLevelDraws;
@@ -6472,10 +6541,13 @@ public final class MobAiTickFixtures {
                 var player = players.get(action.has("player") ? action.get("player").getAsInt() : 0);
                 var hand = action.has("hand") && action.get("hand").getAsString().equals("off")
                     ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+
                 switch (action.get("kind").getAsString()) {
                     case "allay_player_hold" -> player.setItemInHand(hand, readStack(action));
+
                     case "allay_interact" -> {
                         var result = allay.interact(player, hand, allay.position());
+
                         var interaction = new JsonObject();
                         interaction.addProperty("player", player.getId());
                         interaction.addProperty("hand", hand.name());
@@ -6484,8 +6556,10 @@ public final class MobAiTickFixtures {
                         interactions.add(interaction);
                         findBirths("action");
                     }
+
                     case "allay_drop" -> drop(action);
                     case "allay_set_block" -> setBlock(level, action);
+
                     case "allay_play_note" -> {
                         var position = corner(action.getAsJsonArray("position"));
                         var state = level.getBlockState(position);
@@ -6495,12 +6569,14 @@ public final class MobAiTickFixtures {
 
                         state.attack(level, position, player);
                     }
+
                     case "allay_note_cooldown" -> allay.getBrain().setMemory(
                         MemoryModuleType.LIKED_NOTEBLOCK_COOLDOWN_TICKS, action.get("value").getAsInt());
                     case "allay_place" -> {
                         allay.setPos(readVector(action.getAsJsonArray("position")));
                         allay.setDeltaMovement(Vec3.ZERO);
                     }
+
                     case "allay_jukebox_start" -> {
                         var position = corner(action.getAsJsonArray("position"));
                         if (!(level.getBlockEntity(position)
@@ -6619,6 +6695,7 @@ public final class MobAiTickFixtures {
                 }
 
                 level.tickNonPassenger(allay);
+
                 // Measure the carrier's transfers before any later item ticks can merge or discard stacks.
                 for (var entry : counts.entrySet()) {
                     var item = entry.getKey();
@@ -6639,13 +6716,17 @@ public final class MobAiTickFixtures {
                 row.addProperty("actionLevelDraws", actionLevelDraws);
                 row.addProperty("beforeEntityLevelDraws", beforeEntityLevelDraws);
                 row.addProperty("afterEntityLevelDraws", afterEntityLevelDraws);
+
                 row.add("allay", observeAllay(allay));
                 row.add("brain", observeBrain(allay));
+
                 row.add("interactions", interactions);
                 row.add("itemBirths", itemBirths);
                 row.add("pickups", pickups);
+
                 row.add("allayPackets", packets);
                 row.add("broadcastOrder", listener.order);
+
                 if (!children.isEmpty()) {
                     row.add("allayBirths", allayBirths);
                     row.add("allayChildren", observeChildren(players.get(0)));
@@ -6725,6 +6806,7 @@ public final class MobAiTickFixtures {
 
             private void observePacket(net.minecraft.network.protocol.Packet<?> packet, JsonArray order) {
                 var row = new JsonObject();
+
                 switch (packet) {
                     case net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket take -> {
                         row.addProperty("kind", "takeItem");
@@ -6733,6 +6815,7 @@ public final class MobAiTickFixtures {
                         row.addProperty("count", take.getAmount());
                         order.add("takeItem:" + take.getItemId());
                     }
+
                     case net.minecraft.network.protocol.game.ClientboundLevelEventPacket event -> {
                         row.addProperty("kind", "levelEvent");
                         row.addProperty("event", event.getType());
@@ -6740,6 +6823,7 @@ public final class MobAiTickFixtures {
                         row.add("position", blockPosition(event.getPos()));
                         order.add("levelEvent:" + event.getType());
                     }
+
                     case net.minecraft.network.protocol.game.ClientboundBlockEventPacket event -> {
                         row.addProperty("kind", "blockEvent");
                         row.addProperty("block", BuiltInRegistries.BLOCK.getKey(event.getBlock()).toString());
@@ -6748,6 +6832,7 @@ public final class MobAiTickFixtures {
                         row.addProperty("b", event.getB1());
                         order.add("blockEvent:" + row.get("block").getAsString());
                     }
+
                     case net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket particle -> {
                         var id = BuiltInRegistries.PARTICLE_TYPE.getKey(particle.particle().getType()).toString();
                         row.addProperty("kind", "particle");
@@ -6757,6 +6842,7 @@ public final class MobAiTickFixtures {
                         row.addProperty("count", particle.count());
                         order.add("particle:" + id);
                     }
+
                     default -> {
                         return;
                     }
@@ -6809,22 +6895,27 @@ public final class MobAiTickFixtures {
                 row.addProperty("uuid", allay.getUUID().toString());
                 row.addProperty("tickCount", allay.tickCount);
                 row.addProperty("noGravity", allay.isNoGravity());
+
                 row.addProperty("dancing", allay.isDancing());
                 row.addProperty("duplicationCooldown", (Number)get(allay, "duplicationCooldown"));
                 row.addProperty("canDuplicate", allay.getEntityData().get(allayDuplicationAccessor()));
                 row.add("jukebox", blockPosition((BlockPos)get(allay, "jukeboxPos")));
+
                 var vibration = net.minecraft.world.level.gameevent.vibrations.VibrationSystem.Data.CODEC
                     .encodeStart(itemOps, allay.getVibrationData()).getOrThrow();
                 row.add("vibration", vibration);
                 row.addProperty("reloadVibrationParticle", allay.getVibrationData().shouldReloadVibrationParticle());
+
                 row.add("mainHand", observeStack(allay.getMainHandItem()));
                 row.add("offHand", observeStack(allay.getOffhandItem()));
                 row.add("inventory", observeStack(allay.getInventory().getItem(0)));
+
                 row.add("flightInput", vector(allay.xxa, allay.yya, allay.zza));
                 var move = allay.getMoveControl();
                 // The flying control consumes MOVE_TO in its own tick but retains the waypoint coordinates.
                 row.add("lastFlightWaypoint", vector(move.getWantedX(), move.getWantedY(), move.getWantedZ()));
                 row.addProperty("navigationSpeed", (Number)get(allay.getNavigation(), "speedModifier"));
+
                 return row;
             }
 
@@ -6933,16 +7024,20 @@ public final class MobAiTickFixtures {
                 var row = new JsonObject();
                 row.addProperty("id", item.getId());
                 row.add("stack", observeStack(item.getItem()));
+
                 row.add("position", coordinates(item.position()));
                 row.add("motion", coordinates(item.getDeltaMovement()));
+
                 row.addProperty("pickupDelay", (Number)get(item, "pickupDelay"));
                 row.addProperty("age", item.getAge());
                 row.addProperty("tickCount", item.tickCount);
                 row.addProperty("removed", item.isRemoved());
+
                 var thrower = (net.minecraft.world.entity.EntityReference<?>)get(item, "thrower");
                 row.addProperty("thrower", thrower == null ? null : thrower.getUUID().toString());
                 var pickupTarget = (UUID)get(item, "target");
                 row.addProperty("pickupTarget", pickupTarget == null ? null : pickupTarget.toString());
+
                 return row;
             }
 
