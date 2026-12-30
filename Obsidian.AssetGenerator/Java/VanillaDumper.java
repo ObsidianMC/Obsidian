@@ -177,6 +177,7 @@ public final class VanillaDumper {
         dumper.dumpCreativeTabs();
         dumper.dumpStatistics();
         dumper.dumpBrainRegistries();
+        PoiTypesDumper.dump(output.resolve("poi_types.json"));
         dumper.dumpPacketFields(work);
         System.out.printf("Dumped vanilla data in %.1fs%n", (System.nanoTime() - started) / 1e9);
     }

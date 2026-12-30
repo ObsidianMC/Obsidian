@@ -143,6 +143,9 @@ public sealed class VillagerTrades
             villager.VillagerProfession = 1;
             villager.VillagerXp = row.GetProperty("xpBefore").GetInt32();
             villager.RestoreVillagerOffers(saved);
+            // The captured merchant has no brain, so the trade makes its random's first draw. This one's brain has
+            // drawn by now.
+            random.Reseed();
             await villager.InteractAsync(player, InteractionHand.MainHand);
             return villager;
         }
@@ -161,7 +164,9 @@ public sealed class VillagerTrades
 
     private sealed class CapturedMerchantRandom(long seed) : Random
     {
-        internal Obsidian.API.World.Generator.RandomSources.LegacyRandomSource Source { get; } = new(seed);
+        internal Obsidian.API.World.Generator.RandomSources.LegacyRandomSource Source { get; private set; } = new(seed);
+
+        internal void Reseed() => Source = new(seed);
 
         public override int Next(int maxValue) => Source.NextInt(maxValue);
     }

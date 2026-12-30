@@ -29,6 +29,10 @@ public abstract partial class AbstractLevel
     // The eager saves still writing, which an autosave waits for before it takes the simulation gate.
     private readonly HashSet<Task> eagerSaves = [];
 
+    // When the points of interest are next saved eagerly. Vanilla writes them on every tick that has time left, but
+    // doesn't wait for the disk, which a region file here does.
+    private long nextEagerPoiSave;
+
     // Autosaves waiting for eager saves to end; no eager save starts meanwhile, so the wait ends.
     private int autosavesWaiting;
 
@@ -47,6 +51,8 @@ public abstract partial class AbstractLevel
         var capacity = MaxEagerWrites - Volatile.Read(ref this.eagerWrites);
         if (capacity <= 0)
             return;
+
+        this.SavePoisEagerly();
 
         var due = this.TakeEagerSaves(Math.Min(EagerSavesPerTick, capacity));
         if (due.Count == 0)
@@ -81,6 +87,31 @@ public abstract partial class AbstractLevel
             foreach (var chunk in snapshotted.OfType<Chunk>())
                 chunk.NextEagerSave = next;
         }
+    }
+
+    // Starts saving the points of interest that changed, whether or not their chunks did. Writing them goes on while
+    // the level ticks.
+    private void SavePoisEagerly()
+    {
+        var now = Environment.TickCount64;
+        if (now < this.nextEagerPoiSave)
+            return;
+
+        this.nextEagerPoiSave = now + EagerSaveCooldownMilliseconds;
+        this.TrackPoiSave(this.Pois.SaveAsync());
+    }
+
+    // Counts a save of points of interest that its caller doesn't wait for among the eager saves until it's written.
+    private void TrackPoiSave(Task written)
+    {
+        if (written.IsCompletedSuccessfully)
+            return;
+
+        Interlocked.Increment(ref this.eagerWrites);
+        lock (this.eagerSaves)
+            this.eagerSaves.Add(written);
+
+        _ = this.EndEagerSaveAsync(written, count: 1);
     }
 
     // Up to `limit` changed chunks whose cooldown is over, by region, from the scan's window.
@@ -123,7 +154,8 @@ public abstract partial class AbstractLevel
     {
         try
         {
-            await written;
+            // Off the caller's thread, which may hold the level's tick lock as a chunk unloads.
+            await written.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         }
         catch (Exception exception)
         {

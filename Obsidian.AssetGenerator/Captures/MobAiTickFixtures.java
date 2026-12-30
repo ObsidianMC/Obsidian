@@ -21,6 +21,10 @@ import net.minecraft.world.entity.ai.behavior.TransportItemsBetweenContainers;
 import net.minecraft.world.entity.ai.behavior.declarative.BehaviorBuilder;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.MemoryStatus;
+import net.minecraft.world.entity.ai.village.poi.PoiManager;
+import net.minecraft.world.entity.ai.village.poi.PoiSection;
+import net.minecraft.world.entity.ai.village.poi.PoiType;
+import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
@@ -36,12 +40,16 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
@@ -52,12 +60,14 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
@@ -86,6 +96,7 @@ import net.minecraft.world.entity.monster.hoglin.Hoglin;
 import net.minecraft.world.entity.monster.Zoglin;
 import net.minecraft.world.entity.monster.breeze.Breeze;
 import net.minecraft.world.entity.monster.warden.Warden;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.enchantment.Enchantments;
@@ -99,7 +110,10 @@ import net.minecraft.world.item.component.AttackRange;
 import net.minecraft.world.item.component.KineticWeapon;
 import net.minecraft.world.level.BlockEventData;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.storage.RegionStorageInfo;
+import net.minecraft.world.level.chunk.storage.SimpleRegionStorage;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.DoorBlock;
@@ -139,6 +153,10 @@ public final class MobAiTickFixtures {
     private static MinecraftServer server;
 
     public static RandomSource captureEntityRandom(EntityType<?> type) {
+        var villager = VillagerPoiCapture.ACTIVE.get();
+        if (villager != null) {
+            return villager.entityRandom(type);
+        }
         var warden = WardenCapture.ACTIVE.get();
         if (warden != null) {
             return warden.entityRandom(type);
@@ -223,6 +241,8 @@ public final class MobAiTickFixtures {
                                 BreezeCapture.capture(level, root, input);
                             } else if (input.get("mob").getAsString().equals("warden")) {
                                 WardenCapture.capture(level, root, input);
+                            } else if (input.get("mob").getAsString().equals("villager")) {
+                                VillagerPoiCapture.capture(level, root, input);
                             } else {
                                 WorldMobTicks.capture(level, root, input);
                             }
@@ -8485,6 +8505,1078 @@ public final class MobAiTickFixtures {
             listener.order.add("packet:" + row.get("kind").getAsString());
         }
     }
+
+    /** Native villager ticks with block edits and the resulting reservations in the same trace. */
+    private static final class VillagerPoiCapture implements GameEventListener {
+        private static final ThreadLocal<VillagerPoiCapture> ACTIVE = new ThreadLocal<>();
+        private static final PositionSource LISTENER_POSITION = new BlockPositionSource(new BlockPos(0, 64, 0));
+        private static final List<MemoryModuleType<?>> MEMORIES = List.of(
+            MemoryModuleType.NEAREST_LIVING_ENTITIES, MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES,
+            MemoryModuleType.NEAREST_PLAYERS, MemoryModuleType.NEAREST_VISIBLE_PLAYER,
+            MemoryModuleType.NEAREST_VISIBLE_ATTACKABLE_PLAYER, MemoryModuleType.NEAREST_VISIBLE_ATTACKABLE_PLAYERS,
+            MemoryModuleType.NEAREST_VISIBLE_WANTED_ITEM, MemoryModuleType.HURT_BY, MemoryModuleType.HURT_BY_ENTITY,
+            MemoryModuleType.NEAREST_HOSTILE, MemoryModuleType.VISIBLE_VILLAGER_BABIES,
+            MemoryModuleType.GOLEM_DETECTED_RECENTLY,
+            MemoryModuleType.WALK_TARGET, MemoryModuleType.LOOK_TARGET, MemoryModuleType.PATH,
+            MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE, MemoryModuleType.LAST_SLEPT,
+            MemoryModuleType.LAST_WOKEN, MemoryModuleType.LAST_WORKED_AT_POI, MemoryModuleType.HEARD_BELL_TIME,
+            MemoryModuleType.INTERACTION_TARGET, MemoryModuleType.BREED_TARGET
+        );
+        private static final List<MemoryModuleType<GlobalPos>> POSITIONS = List.of(
+            MemoryModuleType.HOME, MemoryModuleType.JOB_SITE, MemoryModuleType.POTENTIAL_JOB_SITE,
+            MemoryModuleType.MEETING_POINT, MemoryModuleType.HIDING_PLACE
+        );
+        private static final List<String> SAVED_KEYS = List.of("Brain", "VillagerData", "VillagerDataFinalized",
+            "Xp", "Age", "FoodLevel", "LastRestock", "LastGossipDecay", "RestocksToday", "Gossips", "Offers");
+
+        private final ServerLevel level;
+        private final JsonObject input;
+        private final TickRandom levelRandom;
+        private final WorldMobTicks.SoundSeedRandom soundRandom;
+        private final List<VillagerActor> actors = new ArrayList<>();
+        private final List<BlockPos> watched = new ArrayList<>();
+        private final Set<Entity> previousEntities = Collections.newSetFromMap(new IdentityHashMap<>());
+        private final Map<ChunkPos, Visibility> previousVisibility = new LinkedHashMap<>();
+        private TickRandom constructingRandom;
+        private long nextDropSeed;
+        private JsonArray gameEvents;
+        private ServerPlayer player;
+        private TickListener listener;
+        private Path poiDirectory;
+        private PoiManager casePoi;
+        private ServerLevel remoteLevel;
+        private PoiManager previousRemotePoi;
+        private BlockPos remoteHomePos;
+
+        private VillagerPoiCapture(ServerLevel level, JsonObject root, JsonObject input) {
+            this.level = level;
+            this.input = input;
+            levelRandom = new TickRandom(input.get("levelSeed").getAsLong());
+            soundRandom = new WorldMobTicks.SoundSeedRandom(root.get("soundSeed").getAsLong());
+            nextDropSeed = root.get("dropSeed").getAsLong();
+        }
+
+        static void capture(ServerLevel level, JsonObject root, JsonObject input) {
+            if (!PiglinCaptureAgent.installed()) {
+                throw new IllegalStateException("Run CaptureMobAiTicks.ps1 with -VillagerPoi");
+            }
+
+            System.out.println("Capturing villager POI ticks: " + input.get("name").getAsString());
+            var capture = new VillagerPoiCapture(level, root, input);
+            var originalRandom = get(level, "random");
+            var originalSound = get(level, "soundSeedGenerator");
+            var clock = level.registryAccess().lookupOrThrow(Registries.WORLD_CLOCK).getOrThrow(WorldClocks.OVERWORLD);
+            long originalDayTime = server.clockManager().getInstance(clock).totalTicks();
+            long originalGameTime = level.getGameTime();
+            var counter = (java.util.concurrent.atomic.AtomicInteger)WorldMobTicks.staticField(
+                ServerLevel.class, "ENTITY_COUNTER");
+            int originalId = counter.get();
+
+            // Clear the reused blocks before installing the case's fresh POI records and distance graph.
+            WorldMobTicks.buildArena(level, false);
+            finishPoiUpdates();
+            var chunkMap = level.getChunkSource().chunkMap;
+            var originalPoi = level.getPoiManager();
+            level.getAllEntities().forEach(capture.previousEntities::add);
+            ACTIVE.set(capture);
+            try {
+                capture.poiDirectory = Files.createTempDirectory(Path.of("."), "villager-poi-");
+                capture.installPoiManager();
+                capture.openRemoteHome();
+                capture.openArena();
+                set(level, "random", capture.levelRandom);
+                set(level, "soundSeedGenerator", capture.soundRandom);
+                long dayTime = input.get("dayTime").getAsLong();
+                long gameTime = root.get("startGameTime").getAsLong();
+                capture.setTime(clock, dayTime, gameTime);
+                capture.run(root, clock, dayTime, gameTime);
+            } catch (java.io.IOException error) {
+                throw new java.io.UncheckedIOException("Could not isolate the villager POI store", error);
+            } finally {
+                set(chunkMap, "poiManager", originalPoi);
+                ACTIVE.remove();
+                try {
+                    capture.close();
+                    try {
+                        capture.closeRemoteHome();
+                    } finally {
+                        capture.closePoiManager();
+                    }
+                } catch (java.io.IOException error) {
+                    throw new java.io.UncheckedIOException("Could not close the villager POI store", error);
+                }
+                counter.set(originalId);
+                capture.setTime(clock, originalDayTime, originalGameTime);
+                set(level, "random", originalRandom);
+                set(level, "soundSeedGenerator", originalSound);
+            }
+        }
+
+        private void installPoiManager() {
+            if (input.has("traceJobBatch") && input.get("traceJobBatch").getAsBoolean()) {
+                var info = new RegionStorageInfo("villager-poi", level.dimension(), "poi");
+                casePoi = new JobBatchTrace(info, poiDirectory, level);
+            } else {
+                casePoi = createPoiManager(level, poiDirectory);
+            }
+            set(level.getChunkSource().chunkMap, "poiManager", casePoi);
+        }
+
+        private static PoiManager createPoiManager(ServerLevel level, Path directory) {
+            var info = new RegionStorageInfo("villager-poi", level.dimension(), "poi");
+            return new PoiManager(info, directory, server.getFixerUpper(), false, level.registryAccess(), server, level);
+        }
+
+        private void openRemoteHome() {
+            var home = input.getAsJsonObject("remoteHome");
+            if (home == null) {
+                return;
+            }
+
+            var dimension = ResourceKey.create(Registries.DIMENSION,
+                Identifier.parse(home.get("dimension").getAsString()));
+            remoteLevel = server.getLevel(dimension);
+            if (remoteLevel == null || remoteLevel == level) {
+                throw new IllegalArgumentException("Expected a loaded remote dimension: " + dimension);
+            }
+
+            var manager = createPoiManager(remoteLevel, poiDirectory.resolve("remote"));
+            previousRemotePoi = remoteLevel.getPoiManager();
+            set(remoteLevel.getChunkSource().chunkMap, "poiManager", manager);
+            remoteHomePos = blockPosition(home.getAsJsonArray("pos"));
+            var type = BuiltInRegistries.POINT_OF_INTEREST_TYPE.getOrThrow(PoiTypes.HOME);
+            manager.add(remoteHomePos, type);
+            takeAt(manager, remoteHomePos);
+        }
+
+        private void closeRemoteHome() throws java.io.IOException {
+            if (previousRemotePoi != null) {
+                var manager = remoteLevel.getPoiManager();
+                set(remoteLevel.getChunkSource().chunkMap, "poiManager", previousRemotePoi);
+                manager.close();
+            }
+        }
+
+        private void closePoiManager() throws java.io.IOException {
+            if (casePoi != null) {
+                var manager = casePoi;
+                casePoi = null;
+                manager.close();
+            }
+        }
+
+        private RandomSource entityRandom(EntityType<?> type) {
+            if (constructingRandom != null) {
+                return constructingRandom;
+            }
+            if (type == EntityTypes.ITEM || type == EntityTypes.EXPERIENCE_ORB) {
+                return new TickRandom(nextDropSeed++);
+            }
+            throw new IllegalStateException("Unseeded villager scenario entity " + type);
+        }
+
+        @SuppressWarnings("unchecked")
+        private void openArena() {
+            WorldMobTicks.buildBlocks(level, input);
+            WorldMobTicks.buildFills(level, input);
+            for (var entry : input.getAsJsonArray("states")) {
+                var spec = entry.getAsJsonObject();
+                var pos = blockPosition(spec.getAsJsonArray("pos"));
+                putBlock(pos, spec.get("state").getAsString());
+                if (spec.has("watch") && spec.get("watch").getAsBoolean()) {
+                    watched.add(pos);
+                }
+            }
+            finishPoiUpdates();
+            for (var entry : input.getAsJsonArray("states")) {
+                var spec = entry.getAsJsonObject();
+                if (spec.has("taken")) {
+                    var pos = blockPosition(spec.getAsJsonArray("pos"));
+                    for (int index = 0; index < spec.get("taken").getAsInt(); index++) {
+                        takeAt(casePoi, pos);
+                    }
+                }
+            }
+            WorldMobTicks.settleLight(level);
+
+            var manager = (PersistentEntitySectionManager<?>)get(level, "entityManager");
+            var visibility = (it.unimi.dsi.fastutil.longs.Long2ObjectMap<Visibility>)get(manager, "chunkVisibility");
+            for (var chunk : ARENA_CHUNKS) {
+                previousVisibility.put(chunk, visibility.get(chunk.pack()));
+                manager.updateChunkStatus(chunk, Visibility.TICKING);
+            }
+        }
+
+        private void close() {
+            if (player != null) {
+                level.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+                server.getPlayerList().getPlayers().remove(player);
+            }
+            var added = new ArrayList<Entity>();
+            for (var entity : level.getAllEntities()) {
+                if (!previousEntities.contains(entity)) {
+                    added.add(entity);
+                }
+            }
+            added.forEach(Entity::discard);
+            var manager = (PersistentEntitySectionManager<?>)get(level, "entityManager");
+            previousVisibility.forEach(manager::updateChunkStatus);
+        }
+
+        private void setTime(Holder<net.minecraft.world.clock.WorldClock> clock, long dayTime, long gameTime) {
+            server.clockManager().setTotalTicks(clock, dayTime);
+            level.environmentAttributes().invalidateTickCache();
+            level.updateSkyBrightness();
+            MobAiTickFixtures.setTime(level, gameTime);
+        }
+
+        private void run(JsonObject root, Holder<net.minecraft.world.clock.WorldClock> clock,
+            long dayTime, long gameTime) {
+            var profile = new com.mojang.authlib.GameProfile(new UUID(0, 2100), "villager-poi-observer");
+            constructingRandom = new TickRandom(root.get("playerSeed").getAsLong());
+            player = new WardenCapture.ArenaPlayer(level, profile);
+            constructingRandom = null;
+            var direction = net.minecraft.network.protocol.PacketFlow.SERVERBOUND;
+            var connection = new net.minecraft.network.Connection(direction);
+            listener = new TickListener(connection, player, profile);
+            player.connection = listener;
+            set(player.connection, "clientLoadedTimeoutTimer", 0);
+            player.setId(2100);
+            player.snapTo(new Vec3(0.5, 61, 18.5), 0, 0);
+            level.addNewPlayer(player);
+            server.getPlayerList().getPlayers().add(player);
+            player.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
+
+            var registry = level.getChunkAt(new BlockPos(0, 64, 0)).getListenerRegistry(4);
+            registry.register(this);
+            try {
+                beginTrace();
+                for (var entry : input.getAsJsonArray("actors")) {
+                    var spec = entry.getAsJsonObject();
+                    var actor = new VillagerActor(spec.get("id").getAsInt(), spec.get("seed").getAsLong(),
+                        spec.get("gateSeed").getAsLong());
+                    actor.mob = construct(actor, EntitySpawnReason.COMMAND);
+                    actor.mob.snapTo(BreezeCapture.point(spec.getAsJsonArray("position")), 0, 0);
+                    actor.mob.setYHeadRot(0);
+                    actor.mob.yBodyRot = 0;
+                    actor.mob.setOnGround(true);
+                    WorldMobTicks.finalizeSpawn(level, actor.mob, spec);
+                    if (spec.has("profession") || spec.has("villagerLevel")) {
+                        var data = actor.mob.getVillagerData();
+                        if (spec.has("profession")) {
+                            data = withProfession(actor.mob, spec.get("profession").getAsString());
+                        }
+                        if (spec.has("villagerLevel")) {
+                            data = data.withLevel(spec.get("villagerLevel").getAsInt());
+                        }
+                        actor.mob.setVillagerData(data);
+                        actor.mob.refreshBrain(level);
+                    }
+                    if (spec.has("xp")) {
+                        actor.mob.setVillagerXp(spec.get("xp").getAsInt());
+                    }
+                    actor.seedGates();
+                    join(actor.mob);
+                    actors.add(actor);
+                }
+                input.add("spawn", snapshot());
+                var observations = new JsonArray();
+                long timeOffset = 0;
+                for (int tick = 1; tick <= input.get("ticks").getAsInt(); tick++) {
+                    var actions = actionsAt(tick);
+                    for (var action : actions) {
+                        if (action.has("skipGameTicks")) {
+                            timeOffset += action.get("skipGameTicks").getAsLong();
+                        }
+                        if (action.has("dayTime")) {
+                            dayTime = action.get("dayTime").getAsLong() - tick;
+                        }
+                    }
+                    setTime(clock, dayTime + tick, gameTime + tick + timeOffset);
+                    observations.add(tick(tick, dayTime + tick, actions));
+                }
+                input.add("observations", observations);
+            } finally {
+                registry.unregister(this);
+            }
+        }
+
+        private Villager construct(VillagerActor actor, EntitySpawnReason reason) {
+            constructingRandom = actor.random;
+            try {
+                var mob = EntityTypes.VILLAGER.create(level, reason);
+                mob.setId(actor.id);
+                return mob;
+            } finally {
+                constructingRandom = null;
+            }
+        }
+
+        private void join(Villager mob) {
+            if (!level.addFreshEntity(mob) || !((EntityTickList)get(level, "entityTickList")).contains(mob)) {
+                throw new IllegalStateException("Villager did not join the ticking arena: " + mob.getId());
+            }
+        }
+
+        private List<JsonObject> actionsAt(int tick) {
+            var actions = new ArrayList<JsonObject>();
+            for (var entry : input.getAsJsonArray("actions")) {
+                var action = entry.getAsJsonObject();
+                if (action.get("tick").getAsInt() == tick) {
+                    actions.add(action);
+                }
+            }
+            return actions;
+        }
+
+        private JsonObject tick(int tick, long dayTime, List<JsonObject> actions) {
+            beginTrace();
+            if (casePoi instanceof JobBatchTrace trace) {
+                trace.clear();
+            }
+            for (var actor : actors) {
+                actor.random.draws = new JsonArray();
+                for (var gate : actor.gates) {
+                    gate.random().draws = new JsonArray();
+                }
+            }
+
+            var results = new JsonArray();
+            for (var action : actions) {
+                apply(action, results);
+            }
+            var afterActions = actions.isEmpty() ? null : poiSnapshot();
+            var remoteAfterActions = afterActions != null && remoteLevel != null ? remoteHomeSnapshot() : null;
+            var dispatch = new JsonArray();
+            var levelDrawOffsets = new JsonArray();
+            levelDrawOffsets.add(levelRandom.draws.size());
+            for (var actor : actors) {
+                actor.actionMobDraws = actor.random.draws.size();
+            }
+            var tickList = (EntityTickList)get(level, "entityTickList");
+            tickList.forEach(entity -> {
+                for (var actor : actors) {
+                    if (entity == actor.mob && !entity.isRemoved()) {
+                        entity.checkDespawn();
+                        if (!entity.isRemoved() && !entity.isPassenger()) {
+                            dispatch.add(entity.getId());
+                            level.tickNonPassenger(entity);
+                            levelDrawOffsets.add(levelRandom.draws.size());
+                        }
+                        actor.finishTick();
+                        break;
+                    }
+                }
+            });
+            var row = snapshot();
+            row.addProperty("tick", tick);
+            row.addProperty("gameTime", level.getGameTime());
+            row.addProperty("dayTime", dayTime);
+            row.add("dispatch", dispatch);
+            row.add("levelDrawOffsets", levelDrawOffsets);
+            row.add("results", results);
+            if (casePoi instanceof JobBatchTrace trace && !trace.checked.isEmpty()) {
+                row.add("jobBatch", trace.observe());
+            }
+            if (afterActions != null) {
+                row.add("poisAfterActions", afterActions);
+            }
+            if (remoteAfterActions != null) {
+                row.add("remoteHomeAfterActions", remoteAfterActions);
+            }
+            return row;
+        }
+
+        private void apply(JsonObject action, JsonArray results) {
+            var kind = action.get("kind").getAsString();
+            if (kind.equals("block")) {
+                putBlock(blockPosition(action.getAsJsonArray("pos")), action.get("state").getAsString());
+                finishPoiUpdates();
+                return;
+            }
+            if (kind.equals("fill")) {
+                var from = blockPosition(action.getAsJsonArray("from"));
+                var to = blockPosition(action.getAsJsonArray("to"));
+                var state = action.get("state").getAsString();
+                for (var pos : BlockPos.betweenClosed(from, to)) {
+                    putBlock(pos, state);
+                }
+                finishPoiUpdates();
+                return;
+            }
+            if (kind.equals("clock")) {
+                return;
+            }
+            if (kind.equals("flush_poi")) {
+                flushPoi();
+                return;
+            }
+            if (kind.equals("poi_ticket")) {
+                var pos = blockPosition(action.getAsJsonArray("pos"));
+                if (action.get("take").getAsBoolean()) {
+                    takeAt(casePoi, pos);
+                } else {
+                    casePoi.release(pos);
+                }
+                return;
+            }
+            if (kind.equals("sleep_player")) {
+                player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                if (!player.startSleeping(blockPosition(action.getAsJsonArray("pos")))) {
+                    throw new IllegalStateException("Could not start sleeping the arena player");
+                }
+                var result = new JsonObject();
+                result.addProperty("kind", kind);
+                result.addProperty("actor", player.getId());
+                result.addProperty("pose", player.getPose().name());
+                results.add(result);
+                return;
+            }
+            if (kind.equals("unload_poi_chunk") || kind.equals("load_poi_chunk")) {
+                var pos = blockPosition(action.getAsJsonArray("pos"));
+                var chunk = ChunkPos.containing(pos);
+                if (kind.equals("unload_poi_chunk")) {
+                    unloadPoiChunk(chunk);
+                } else {
+                    casePoi.getType(pos);
+                }
+                return;
+            }
+
+            int id = action.get("actor").getAsInt();
+            var actor = actors.stream().filter(candidate -> candidate.id == id).findFirst().orElseThrow();
+            switch (kind) {
+                case "kill" -> actor.mob.kill(level);
+                case "discard" -> actor.mob.discard();
+                case "sleep_villager" -> actor.mob.startSleeping(blockPosition(action.getAsJsonArray("pos")));
+                case "snap" -> {
+                    var position = BreezeCapture.point(action.getAsJsonArray("position"));
+                    actor.mob.snapTo(position, actor.mob.getYRot(), actor.mob.getXRot());
+                    actor.mob.setDeltaMovement(Vec3.ZERO);
+                }
+                case "age" -> {
+                    actor.mob.setAge(action.get("age").getAsInt());
+                    if (actor.seededBrain != actor.mob.getBrain()) {
+                        actor.seedGates();
+                    }
+                }
+                case "refresh_profession" -> {
+                    actor.mob.setVillagerData(withProfession(actor.mob, action.get("profession").getAsString()));
+                    actor.mob.refreshBrain(level);
+                    actor.seedGates();
+                }
+                case "blocked_since" -> {
+                    var brain = actor.mob.getBrain();
+                    brain.eraseMemory(MemoryModuleType.WALK_TARGET);
+                    long failedAt = level.getGameTime() - action.get("elapsed").getAsLong();
+                    brain.setMemory(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE, failedAt);
+                }
+                case "completed_trade" -> {
+                    var cost = new net.minecraft.world.item.trading.ItemCost(Items.WHEAT, 20);
+                    var offer = new net.minecraft.world.item.trading.MerchantOffer(
+                        cost, new ItemStack(Items.EMERALD), 16, 2, 0.05f);
+                    actor.mob.notifyTrade(offer);
+                    var result = new JsonObject();
+                    result.addProperty("kind", kind);
+                    result.addProperty("actor", id);
+                    result.addProperty("uses", offer.getUses());
+                    result.addProperty("xp", actor.mob.getVillagerXp());
+                    results.add(result);
+                }
+                case "job_memory", "potential_memory", "home_memory" -> {
+                    var pos = blockPosition(action.getAsJsonArray("pos"));
+                    var dimension = level.dimension();
+                    if (action.has("dimension")) {
+                        dimension = ResourceKey.create(Registries.DIMENSION,
+                            Identifier.parse(action.get("dimension").getAsString()));
+                    }
+                    var memory = switch (kind) {
+                        case "job_memory" -> MemoryModuleType.JOB_SITE;
+                        case "potential_memory" -> MemoryModuleType.POTENTIAL_JOB_SITE;
+                        default -> MemoryModuleType.HOME;
+                    };
+                    actor.mob.getBrain().setMemory(memory, GlobalPos.of(dimension, pos));
+                }
+                case "reload" -> results.add(reload(actor));
+                case "reopen_poi" -> results.add(reopenPoi(actor, action));
+                default -> throw new IllegalArgumentException("Unknown villager POI action " + kind);
+            }
+        }
+
+        private net.minecraft.world.entity.npc.villager.VillagerData withProfession(Villager mob, String profession) {
+            var key = net.minecraft.resources.ResourceKey.create(Registries.VILLAGER_PROFESSION,
+                Identifier.parse(profession));
+            return mob.getVillagerData().withProfession(level.registryAccess(), key);
+        }
+
+        private static void takeAt(PoiManager manager, BlockPos pos) {
+            manager.take(type -> true, (type, candidate) -> candidate.equals(pos), pos, 1)
+                .orElseThrow(() -> new IllegalStateException("Could not reserve ticket at " + pos));
+        }
+
+        private void unloadPoiChunk(ChunkPos chunk) {
+            casePoi.flush(chunk);
+            poiRegion().synchronize(true).join();
+            var loaded = (it.unimi.dsi.fastutil.longs.LongSet)getStorageField("loadedChunks");
+            loaded.remove(chunk.pack());
+            // SectionStorage keeps its POI cache for the level's lifetime. Evict and notify the real graph here.
+            try {
+                var notify = PoiManager.class.getDeclaredMethod("onSectionLoad", long.class);
+                notify.setAccessible(true);
+                for (int y = level.getMinSectionY(); y <= level.getMaxSectionY(); y++) {
+                    long key = SectionPos.asLong(chunk.x(), y, chunk.z());
+                    if (poiCache().remove(key) != null) {
+                        notify.invoke(casePoi, key);
+                    }
+                }
+            } catch (ReflectiveOperationException error) {
+                throw new IllegalStateException("Could not evict the native POI chunk", error);
+            }
+        }
+
+        private Object getStorageField(String name) {
+            try {
+                var field = PoiManager.class.getSuperclass().getDeclaredField(name);
+                field.setAccessible(true);
+                return field.get(casePoi);
+            } catch (ReflectiveOperationException error) {
+                throw new IllegalStateException("Cannot inspect the POI section store", error);
+            }
+        }
+
+        private SimpleRegionStorage poiRegion() {
+            return (SimpleRegionStorage)getStorageField("simpleRegionStorage");
+        }
+
+        private void flushPoi() {
+            casePoi.flushAll();
+            // Flush enqueues native chunk writes. Wait for the region worker before closing it or editing again.
+            poiRegion().synchronize(true).join();
+        }
+
+        private void putBlock(BlockPos pos, String state) {
+            try {
+                var parsed = net.minecraft.commands.arguments.blocks.BlockStateParser.parseForBlock(
+                    BuiltInRegistries.BLOCK, state, false);
+                // Bed halves and sealed pathing cells are placed literally, while the level updates its POI index.
+                level.setBlock(pos, parsed.blockState(), Block.UPDATE_SKIP_ALL_SIDEEFFECTS | Block.UPDATE_CLIENTS);
+                level.getPathTypeCache().invalidate(pos);
+            } catch (com.mojang.brigadier.exceptions.CommandSyntaxException error) {
+                throw new IllegalArgumentException("Bad arena block " + state, error);
+            }
+        }
+
+        private static void finishPoiUpdates() {
+            // The normal block setter schedules POI adds/removes on the level thread.
+            var complete = new java.util.concurrent.atomic.AtomicBoolean();
+            server.execute(() -> complete.set(true));
+            server.managedBlock(complete::get);
+        }
+
+        private JsonObject reload(VillagerActor actor) {
+            var saved = save(actor.mob);
+            var savedPois = packedPoiSections();
+            unload(actor);
+            load(actor, saved);
+
+            var reloaded = save(actor.mob);
+            if (!java.util.Objects.equals(saved.get("Brain"), reloaded.get("Brain"))) {
+                throw new IllegalStateException("Villager reload changed its saved Brain");
+            }
+            if (!savedPois.equals(packedPoiSections())) {
+                throw new IllegalStateException("Villager reload changed its POI records");
+            }
+            var result = new JsonObject();
+            result.addProperty("kind", "reload");
+            result.addProperty("actor", actor.id);
+            result.add("saved", savedState(saved));
+            result.add("loaded", savedState(reloaded));
+            result.add("poiSections", savedPois);
+            return result;
+        }
+
+        private void unload(VillagerActor actor) {
+            actor.mob.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        }
+
+        private void load(VillagerActor actor, CompoundTag saved) {
+            actor.mob = construct(actor, EntitySpawnReason.LOAD);
+            actor.mob.load(TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING,
+                level.registryAccess(), saved));
+            actor.seedGates();
+            join(actor.mob);
+        }
+
+        private JsonObject reopenPoi(VillagerActor actor, JsonObject action) {
+            var saved = save(actor.mob);
+            unload(actor);
+            var invalidate = action.getAsJsonArray("invalidate");
+            SectionPos invalidSection = null;
+            if (invalidate != null) {
+                var pos = blockPosition(invalidate);
+                var type = casePoi.getType(pos).orElseThrow();
+                invalidSection = SectionPos.of(pos);
+                // Insert a record with no backing block to make reconciliation observable on disk reload.
+                casePoi.add(pos.above(), type);
+                var section = (PoiSection)poiCache().get(invalidSection.asLong()).orElseThrow();
+                set(section, "isValid", false);
+            }
+            var result = new JsonObject();
+            result.addProperty("kind", "reopen_poi");
+            result.addProperty("actor", actor.id);
+            result.add("saved", savedState(saved));
+            var writtenSections = packedPoiSections();
+            result.add("writtenSections", writtenSections);
+            flushPoi();
+            try {
+                closePoiManager();
+            } catch (java.io.IOException error) {
+                throw new java.io.UncheckedIOException("Could not flush and reopen the villager POI store", error);
+            }
+            installPoiManager();
+            result.addProperty("coldSections", poiCache().size());
+            result.addProperty("coldDistance", casePoi.sectionsToVillage(SectionPos.of(watched.getFirst())));
+
+            boolean entityFirst = action.get("entityFirst").getAsBoolean();
+            if (entityFirst) {
+                load(actor, saved);
+                result.addProperty("sectionsAfterEntity", poiCache().size());
+            }
+            var rawChunks = new JsonArray();
+            var region = poiRegion();
+            for (var chunk : watched.stream().map(ChunkPos::containing).distinct().toList()) {
+                var disk = region.read(chunk).join();
+                if (disk.isPresent()) {
+                    var raw = new JsonObject();
+                    var coords = new JsonArray();
+                    coords.add(chunk.x());
+                    coords.add(chunk.z());
+                    raw.add("chunk", coords);
+                    raw.add("nbt", WardenCapture.typedNbt(disk.orElseThrow()));
+                    rawChunks.add(raw);
+                }
+            }
+            result.add("diskChunks", rawChunks);
+            result.add("regionPois", poiSnapshot());
+            var readSections = packedPoiSections();
+            if (!writtenSections.equals(readSections)) {
+                throw new IllegalStateException("Reopened POI region differs from the flushed sections");
+            }
+            result.add("readSections", readSections);
+            if (!entityFirst) {
+                load(actor, saved);
+                result.addProperty("sectionsAfterEntity", poiCache().size());
+            }
+            if (invalidSection != null) {
+                var chunk = level.getChunk(invalidSection.x(), invalidSection.z());
+                var blocks = chunk.getSection(level.getSectionIndexFromSectionY(invalidSection.y()));
+                casePoi.checkConsistencyWithBlocks(invalidSection, blocks);
+                result.add("reconciledSections", packedPoiSections());
+            }
+            result.add("loaded", savedState(save(actor.mob)));
+            return result;
+        }
+
+        @SuppressWarnings("unchecked")
+        private it.unimi.dsi.fastutil.longs.Long2ObjectMap<Optional<?>> poiCache() {
+            return (it.unimi.dsi.fastutil.longs.Long2ObjectMap<Optional<?>>)get(casePoi, "storage");
+        }
+
+        private JsonArray packedPoiSections() {
+            var sections = new JsonArray();
+            for (var section : watched.stream().map(SectionPos::of).distinct().toList()) {
+                var saved = poiCache().get(section.asLong());
+                if (saved == null || saved.isEmpty()) {
+                    continue;
+                }
+                var output = TagValueOutput.createWithContext(
+                    net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess());
+                output.store("section", PoiSection.Packed.CODEC, ((PoiSection)saved.get()).pack());
+                var row = new JsonObject();
+                row.add("section", vector(section.x(), section.y(), section.z()));
+                row.add("nbt", WardenCapture.typedNbt(output.buildResult().get("section")));
+                sections.add(row);
+            }
+            return sections;
+        }
+
+        private CompoundTag save(Villager mob) {
+            var output = TagValueOutput.createWithContext(
+                net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess());
+            mob.saveWithoutId(output);
+            return output.buildResult();
+        }
+
+        private static JsonObject savedState(CompoundTag tag) {
+            var row = new JsonObject();
+            for (var key : SAVED_KEYS) {
+                row.add(key, WardenCapture.typedNbt(tag.get(key)));
+            }
+            return row;
+        }
+
+        private void beginTrace() {
+            levelRandom.draws = new JsonArray();
+            soundRandom.draws = new JsonArray();
+            soundRandom.stepDraws = new JsonArray();
+            listener.sounds = new JsonArray();
+            listener.events = new JsonArray();
+            listener.order = new JsonArray();
+            gameEvents = new JsonArray();
+        }
+
+        private JsonObject snapshot() {
+            var row = actorSnapshot(actors.getFirst());
+            var additional = new JsonArray();
+            for (int index = 1; index < actors.size(); index++) {
+                additional.add(actorSnapshot(actors.get(index)));
+            }
+            row.add("actors", additional);
+            row.add("pois", poiSnapshot());
+            if (remoteLevel != null) {
+                row.add("remoteHome", remoteHomeSnapshot());
+            }
+            if (input.has("graphSections")) {
+                var distances = new JsonArray();
+                for (var entry : input.getAsJsonArray("graphSections")) {
+                    var section = blockPosition(entry.getAsJsonArray());
+                    var location = SectionPos.of(section.getX(), section.getY(), section.getZ());
+                    distances.add(casePoi.sectionsToVillage(location));
+                }
+                row.add("graphDistances", distances);
+            }
+            row.add("levelDraws", levelRandom.draws);
+            row.addProperty("nextLevel", levelRandom.peek());
+            row.add("soundDraws", soundRandom.draws);
+            row.add("sounds", listener.sounds);
+            row.add("events", listener.events);
+            row.add("gameEvents", gameEvents);
+            row.add("emissionOrder", listener.order);
+            return row;
+        }
+
+        private JsonArray poiSnapshot() {
+            var result = new JsonArray();
+            var manager = level.getPoiManager();
+            for (var pos : watched) {
+                var row = new JsonObject();
+                row.add("pos", blockVector(pos));
+                var state = level.getBlockState(pos);
+                row.addProperty("block", state.toString());
+                if (state.hasProperty(BedBlock.OCCUPIED)) {
+                    row.addProperty("bedOccupied", state.getValue(BedBlock.OCCUPIED));
+                }
+                var record = manager.getDebugPoiInfo(pos);
+                if (record != null) {
+                    row.addProperty("type", record.poiType().getRegisteredName());
+                    row.addProperty("capacity", record.poiType().value().maxTickets());
+                    row.addProperty("freeTickets", record.freeTicketCount());
+                }
+                var section = SectionPos.of(pos);
+                row.addProperty("sectionsToVillage", manager.sectionsToVillage(section));
+                row.addProperty("adjacentSectionsToVillage", manager.sectionsToVillage(SectionPos.of(
+                    section.x(), section.y(), section.z() + 1)));
+                result.add(row);
+            }
+            return result;
+        }
+
+        private JsonObject remoteHomeSnapshot() {
+            var row = globalPosition(GlobalPos.of(remoteLevel.dimension(), remoteHomePos));
+            var record = remoteLevel.getPoiManager().getDebugPoiInfo(remoteHomePos);
+            if (record != null) {
+                row.addProperty("type", record.poiType().getRegisteredName());
+                row.addProperty("capacity", record.poiType().value().maxTickets());
+                row.addProperty("freeTickets", record.freeTicketCount());
+            }
+            return row;
+        }
+
+        private JsonObject actorSnapshot(VillagerActor actor) {
+            var mob = actor.mob;
+            var row = observe(mob, player);
+            row.addProperty("id", mob.getId());
+            row.addProperty("tickCount", mob.tickCount);
+            row.addProperty("age", mob.getAge());
+            row.addProperty("xp", mob.getVillagerXp());
+            row.addProperty("villagerType", mob.getVillagerData().type().getRegisteredName());
+            row.addProperty("profession", mob.getVillagerData().profession().getRegisteredName());
+            row.addProperty("villagerLevel", mob.getVillagerData().level());
+            row.addProperty("pose", mob.getPose().name());
+            row.addProperty("removalReason", mob.isRemoved() ? mob.getRemovalReason().name() : null);
+            row.add("brain", brainSnapshot(mob));
+            if (input.has("watchJobRetry") && input.get("watchJobRetry").getAsBoolean()) {
+                row.add("jobRetry", jobRetrySnapshot(mob));
+            }
+            row.add("mobDraws", actor.random.draws);
+            row.addProperty("actionMobDraws", actor.actionMobDraws);
+            row.addProperty("nextMob", actor.random.peek());
+            var gates = new JsonArray();
+            for (var gate : actor.frameGates) {
+                gates.add(gate.observe());
+            }
+            row.add("gates", gates);
+            return row;
+        }
+
+        private static JsonObject jobRetrySnapshot(Villager mob) {
+            var priorities = (Map<?, ?>)get(mob.getBrain(), "availableBehaviorsByPriority");
+            var packages = (Map<?, ?>)priorities.get(6);
+            var core = (Set<?>)packages.get(net.minecraft.world.entity.schedule.Activity.CORE);
+            var pending = new java.util.ArrayDeque<Object>();
+            pending.add(core.iterator().next());
+            var visited = Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>());
+            org.apache.commons.lang3.mutable.MutableLong nextScan = null;
+            it.unimi.dsi.fastutil.longs.Long2ObjectMap<?> retries = null;
+            while (!pending.isEmpty() && (nextScan == null || retries == null)) {
+                var object = pending.remove();
+                if (object instanceof org.apache.commons.lang3.mutable.MutableLong time) {
+                    nextScan = time;
+                } else if (object instanceof it.unimi.dsi.fastutil.longs.Long2ObjectMap<?> markers) {
+                    retries = markers;
+                } else if (visited.add(object)
+                    && object.getClass().getName().startsWith("net.minecraft.world.entity.ai.behavior.")) {
+                    enqueueBehaviorFields(object, pending);
+                }
+            }
+            if (nextScan == null || retries == null) {
+                throw new IllegalStateException("Could not find the villager job acquisition clock and retry markers");
+            }
+
+            var row = new JsonObject();
+            row.addProperty("nextScan", nextScan.longValue());
+            var markers = new JsonArray();
+            for (var entry : retries.long2ObjectEntrySet()) {
+                var marker = entry.getValue();
+                var state = new JsonObject();
+                state.add("pos", blockVector(BlockPos.of(entry.getLongKey())));
+                state.addProperty("previous", (Number)get(marker, "previousAttemptTimestamp"));
+                state.addProperty("next", (Number)get(marker, "nextScheduledAttemptTimestamp"));
+                state.addProperty("delay", (Number)get(marker, "currentDelay"));
+                markers.add(state);
+            }
+            row.add("markers", markers);
+            return row;
+        }
+
+        private static void enqueueBehaviorFields(Object object, java.util.ArrayDeque<Object> pending) {
+            for (var field : object.getClass().getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive()) {
+                    continue;
+                }
+                try {
+                    field.setAccessible(true);
+                    var value = field.get(object);
+                    if (value != null) {
+                        pending.add(value);
+                    }
+                } catch (IllegalAccessException error) {
+                    throw new IllegalStateException("Could not read native behavior capture " + field, error);
+                }
+            }
+        }
+
+        private static JsonObject brainSnapshot(Villager mob) {
+            var brain = mob.getBrain();
+            var row = BrainMobTicks.observeBrain(brain, MEMORIES);
+            var memories = row.getAsJsonObject("memories");
+            for (var key : POSITIONS) {
+                WorldMobTicks.AllayCapture.memory(memories, brain, key, VillagerPoiCapture::globalPosition);
+            }
+            WorldMobTicks.AllayCapture.memory(memories, brain, MemoryModuleType.NEAREST_BED,
+                VillagerPoiCapture::blockVector);
+            WorldMobTicks.AllayCapture.memory(memories, brain, MemoryModuleType.SECONDARY_JOB_SITE, positions -> {
+                var values = new JsonArray();
+                positions.forEach(position -> values.add(globalPosition(position)));
+                return values;
+            });
+            WorldMobTicks.AllayCapture.memory(memories, brain, MemoryModuleType.DOORS_TO_CLOSE, doors -> {
+                var values = new JsonArray();
+                doors.stream().map(VillagerPoiCapture::globalPosition)
+                    .sorted(java.util.Comparator.comparing(JsonObject::toString)).forEach(values::add);
+                return values;
+            });
+            var sensors = new JsonObject();
+            var instances = (Map<?, ?>)get(brain, "sensors");
+            for (var entry : instances.entrySet()) {
+                var type = (net.minecraft.world.entity.ai.sensing.SensorType<?>)entry.getKey();
+                sensors.addProperty(BuiltInRegistries.SENSOR_TYPE.getKey(type).toString(),
+                    (Number)get(entry.getValue(), "timeToTick"));
+            }
+            row.add("sensors", sensors);
+            return row;
+        }
+
+        private static JsonObject globalPosition(GlobalPos position) {
+            var result = new JsonObject();
+            result.addProperty("dimension", position.dimension().identifier().toString());
+            result.add("pos", blockVector(position.pos()));
+            return result;
+        }
+
+        private static BlockPos blockPosition(JsonArray position) {
+            return new BlockPos(position.get(0).getAsInt(), position.get(1).getAsInt(), position.get(2).getAsInt());
+        }
+
+        private static JsonArray blockVector(BlockPos position) {
+            return vector(position.getX(), position.getY(), position.getZ());
+        }
+
+        private static final class JobBatchTrace extends PoiManager {
+            private final Holder<PoiType> farmer = PoiTypes.forState(Blocks.COMPOSTER.defaultBlockState()).orElseThrow();
+            private final List<BlockPos> checked = new ArrayList<>();
+            private final List<Pair<Holder<PoiType>, BlockPos>> batch = new ArrayList<>();
+
+            private JobBatchTrace(RegionStorageInfo info, Path directory, ServerLevel level) {
+                super(info, directory, server.getFixerUpper(), false, level.registryAccess(), server, level);
+            }
+
+            @Override
+            public Stream<Pair<Holder<PoiType>, BlockPos>> findAllClosestFirstWithType(
+                Predicate<Holder<PoiType>> type, Predicate<BlockPos> filter, BlockPos origin, int radius,
+                Occupancy occupancy) {
+                if (!type.test(farmer)) {
+                    return super.findAllClosestFirstWithType(type, filter, origin, radius, occupancy);
+                }
+
+                return super.findAllClosestFirstWithType(type, pos -> {
+                    checked.add(pos);
+                    return filter.test(pos);
+                }, origin, radius, occupancy).peek(batch::add);
+            }
+
+            private void clear() {
+                checked.clear();
+                batch.clear();
+            }
+
+            private JsonObject observe() {
+                var row = new JsonObject();
+                row.add("checked", positions(checked.stream()));
+                row.add("batch", positions(batch.stream().map(Pair::getSecond)));
+                // The job predicate accepts every limited pair. Iterate the same collector over the observed pairs.
+                var pairs = batch.stream().collect(Collectors.toSet());
+                row.add("failureOrder", positions(pairs.stream().map(Pair::getSecond)));
+                return row;
+            }
+
+            private static JsonArray positions(Stream<BlockPos> positions) {
+                var result = new JsonArray();
+                positions.forEach(pos -> result.add(blockVector(pos)));
+                return result;
+            }
+        }
+
+        @Override
+        public PositionSource getListenerSource() {
+            return LISTENER_POSITION;
+        }
+
+        @Override
+        public int getListenerRadius() {
+            return 48;
+        }
+
+        @Override
+        public boolean handleGameEvent(ServerLevel level, Holder<GameEvent> event, GameEvent.Context context,
+            Vec3 position) {
+            var row = new JsonObject();
+            row.addProperty("id", event.getRegisteredName());
+            row.add("position", BrainMobTicks.value(position));
+            var source = context.sourceEntity();
+            row.addProperty("source", source == null ? null : source.getId());
+            var state = context.affectedState();
+            row.addProperty("block", state == null ? null : state.toString());
+            listener.order.add("gameEvent:" + gameEvents.size());
+            gameEvents.add(row);
+            return true;
+        }
+
+        private record VillagerGate(String id, TickRandom random) {
+            private JsonObject observe() {
+                var row = WorldMobTicks.observeGate(random);
+                row.addProperty("id", id);
+                boolean shuffled = !random.draws.isEmpty();
+                var order = new JsonArray();
+                var running = new JsonArray();
+                var runningNames = new JsonArray();
+                for (var child : random.gateChildren) {
+                    var behavior = (net.minecraft.world.entity.ai.behavior.BehaviorControl<?>)child;
+                    int index = random.initialGateOrder.indexOf(child);
+                    if (shuffled) {
+                        order.add(index);
+                    }
+                    if (behavior.getStatus() == Behavior.Status.RUNNING) {
+                        running.add(index);
+                        runningNames.add(behavior.getClass().getSimpleName());
+                    }
+                }
+                if (shuffled) {
+                    row.add("order", order);
+                }
+                if (!running.isEmpty()) {
+                    row.add("running", running);
+                    row.add("runningChildren", runningNames);
+                }
+                return row;
+            }
+        }
+
+        private static final class VillagerActor {
+            private final int id;
+            private final TickRandom random;
+            private final long gateSeed;
+            private Villager mob;
+            private Brain<?> seededBrain;
+            private List<VillagerGate> gates;
+            private List<VillagerGate> frameGates;
+            private int actionMobDraws;
+
+            private VillagerActor(int id, long seed, long gateSeed) {
+                this.id = id;
+                this.random = new TickRandom(seed);
+                this.gateSeed = gateSeed;
+            }
+
+            @SuppressWarnings("unchecked")
+            private void seedGates() {
+                seededBrain = mob.getBrain();
+                gates = new ArrayList<>();
+                var byPriority = (Map<Integer, Map<net.minecraft.world.entity.schedule.Activity, Set<?>>>)get(
+                    seededBrain, "availableBehaviorsByPriority");
+                // MEET, PRE_RAID and RAID have additional shuffled one-shots. This capture stays out of those packages.
+                for (var priority : byPriority.entrySet()) {
+                    for (var activity : priority.getValue().entrySet()) {
+                        int index = 0;
+                        for (var behavior : activity.getValue()) {
+                            if (behavior instanceof GateBehavior<?> gate) {
+                                var random = new TickRandom(gateSeed + gates.size());
+                                random.gateChildren = (ShufflingList<?>)get(gate, "behaviors");
+                                random.initialGateOrder = random.gateChildren.stream().toList();
+                                set(random.gateChildren, "random", random);
+                                var id = priority.getKey() + ":" + activity.getKey().getName() + ":" + index;
+                                gates.add(new VillagerGate(id, random));
+                            }
+                            index++;
+                        }
+                    }
+                }
+                frameGates = gates;
+            }
+
+            private void finishTick() {
+                if (seededBrain != mob.getBrain()) {
+                    // The old brain finishes this dispatch. Seed the replacement before its first tick.
+                    var oldGates = gates;
+                    seedGates();
+                    frameGates = oldGates;
+                } else {
+                    frameGates = gates;
+                }
+            }
+        }
+    }
+
 
     /** Runs the Warden and its actors through the level's native entity dispatcher. */
     private static final class WardenCapture implements GameEventListener {

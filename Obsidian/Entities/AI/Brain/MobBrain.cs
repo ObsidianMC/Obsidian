@@ -520,6 +520,23 @@ internal sealed partial class MobBrain : IMobBrain
     internal IEnumerable<BrainBehavior> Behaviors() => this.Entries().Select(entry => entry.Behavior);
 
     /// <summary>
+    /// Every behaviour the brain holds with where it sits, as <see cref="RunningSlots"/> gives the running ones.
+    /// </summary>
+    internal IEnumerable<(int Priority, BrainActivity Activity, int Index, BrainBehavior Behavior)> Slots()
+    {
+        foreach (var (priority, activities) in this.byPriority)
+        {
+            foreach (var (activity, behaviors, _) in activities.Entries)
+            {
+                for (var index = 0; index < behaviors.Count; index++)
+                {
+                    yield return (priority, activity, index, behaviors[index]);
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// The activity the brain holds <paramref name="behavior"/> under, or null for one that isn't the brain's own.
     /// </summary>
     internal BrainActivity? ActivityOf(BrainBehavior behavior) =>

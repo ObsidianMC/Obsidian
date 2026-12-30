@@ -1,5 +1,7 @@
 using Obsidian.API.AI;
+using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
+using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
 using Obsidian.WorldData;
@@ -16,35 +18,32 @@ public sealed partial class Villager : AgeableMob
     internal static readonly string[] Professions = ["none", "armorer", "butcher", "cartographer", "cleric", "farmer", "fisherman", "fletcher", "leatherworker", "librarian", "mason", "nitwit", "shepherd", "toolsmith", "weaponsmith"];
     internal static readonly string[] BiomeTypes = ["desert", "jungle", "plains", "savanna", "snow", "swamp", "taiga"];
 
-    // Workstation block id to the profession it grants.
-    internal static readonly Dictionary<int, int> Workstations = new()
-    {
-        [BlockIds.BlastFurnace] = 1,
-        [BlockIds.Smoker] = 2,
-        [BlockIds.CartographyTable] = 3,
-        [BlockIds.BrewingStand] = 4,
-        [BlockIds.Composter] = 5,
-        [BlockIds.Barrel] = 6,
-        [BlockIds.FletchingTable] = 7,
-        [BlockIds.Cauldron] = 8,
-        [BlockIds.Lectern] = 9,
-        [BlockIds.Stonecutter] = 10,
-        [BlockIds.Loom] = 12,
-        [BlockIds.SmithingTable] = 13,
-        [BlockIds.Grindstone] = 14
-    };
+    /// <summary>The number of the nitwit in <see cref="Professions"/>, who never works.</summary>
+    internal const int Nitwit = 11;
 
     public int VillagerType { get; set; } = 2;
     public int VillagerProfession { get; set; }
     public int VillagerLevel { get; set; } = 1;
     public int VillagerXp { get; set; }
-    internal Vector? Home { get; private set; }
-    internal Vector? JobSite { get; private set; }
+
+    /// <summary>Whether the biome no longer picks the type: it did already, or the villager was loaded with one.</summary>
+    internal bool VillagerDataFinalized { get; set; }
+
     private ImmutableArray<TradeEntry> offers = [];
     private int restocks;
     private long restockDay = -1;
     private long lastRestock;
     private int tradingLevel;
+
+    // Kept as saved: villagers don't eat yet.
+    private byte foodLevel;
+
+    // When the villager's gossip last faded, which it does once in this many ticks, counted from its first one.
+    private const int GossipDecayInterval = 24000;
+    private long lastGossipDecay;
+
+    private bool isRefreshing;
+    private bool refreshRequested;
 
     public Villager() => Type = EntityType.Villager;
 
@@ -55,50 +54,176 @@ public sealed partial class Villager : AgeableMob
     protected override bool UsesAi => true;
     protected override string? SoundName => "villager";
 
+    private protected override bool KeepsExactFollowRange => true;
+
+    // Vanilla's villager has no goals: its brain (VillagerAi) runs it. Its navigation floats and opens doors, and looks
+    // for paths of up to 48 blocks.
     protected override void ConfigureAi(IAiBuilder ai)
     {
-        ((Navigator)Navigator!).CanOpenDoors = true;
-        ai.Goals.Add(0, "minecraft:float", new FloatGoal(this));
-        ai.Goals.Add(1, "minecraft:panic", new PanicGoal(this, 1.2));
-        ai.Goals.Add(2, "minecraft:villager_avoid_threat", new VillagerAvoidThreatGoal(this));
-        ai.Goals.Add(3, "minecraft:villager_shelter", new VillagerShelterGoal(this));
-        ai.Goals.Add(6, "minecraft:random_stroll", new RandomStrollGoal(this, 0.6));
-        ai.Goals.Add(7, "minecraft:look_at_player", new LookAtPlayerGoal(this, 8));
-        ai.Goals.Add(8, "minecraft:random_look_around", new RandomLookAroundGoal(this));
+        NavigationBackend.CanOpenDoors = true;
+        NavigationBackend.CanFloat = true;
+        NavigationBackend.RequiredPathLength = 48;
+        Brain = VillagerAi.CreateBrain(this);
     }
 
-    protected override async ValueTask TickMobAsync()
+    // Vanilla's Villager.finalizeSpawn, for a spawn as for a cure.
+    internal override SpawnCompanions FinalizeBareSpawn(AbstractLevel level, IRandomSource random)
     {
-        await base.TickMobAsync();
-        if (!MobBitMask.HasFlag(MobBitmask.NoAi) && Level is AbstractLevel village && village.Generator is not Obsidian.WorldData.Generators.MobTestGenerator)
-            await TickVillageAsync(village);
-        if (MobBitMask.HasFlag(MobBitmask.NoAi) || AiTick % 10 != 0 ||
-            !MovementFlags.HasFlag(MovementFlags.HorizontalCollision) || Navigator is not Navigator { IsNavigating: true })
+        FinalizeVillagerType();
+        FinalizeMobSpawnFromLevel(random);
+        return default;
+    }
+
+    protected override void FinalizeSpawn() => FinalizeVillagerType();
+
+    // Vanilla's finalizeVillagerType: takes the type from the biome, once.
+    private void FinalizeVillagerType()
+    {
+        if (VillagerDataFinalized || VillagerBiomes.TypeAt(this) is not int type)
+            return;
+
+        VillagerType = type;
+        VillagerDataFinalized = true;
+    }
+
+    /// <summary>
+    /// Vanilla's <c>Villager.refreshBrain</c>: builds the brain again for the villager's age and profession, whenever
+    /// either changes. What runs stops first, saved memories carry over and the others are forgotten, and the sensors
+    /// draw new first delays. It does nothing before the villager's AI starts. Asked for while one runs, as by a
+    /// plugin's behaviour that stops, it runs once that one is done.
+    /// </summary>
+    /// <remarks>The memory keys plugins registered stay registered; their behaviours and sensors don't carry over.</remarks>
+    internal void RefreshBrain()
+    {
+        refreshRequested = true;
+        if (isRefreshing)
+            return;
+
+        isRefreshing = true;
+        try
+        {
+            while (refreshRequested)
+            {
+                refreshRequested = false;
+                RebuildBrain();
+            }
+        }
+        finally
+        {
+            isRefreshing = false;
+        }
+    }
+
+    private void RebuildBrain()
+    {
+        if (Brain is not MobBrain old || Level is not AbstractLevel level)
+            return;
+
+        var context = new BrainContext(this, level, level.LevelData.GameTime);
+        foreach (var behavior in old.Running.ToList())
+        {
+            // Another's stop may have stopped it already.
+            if (behavior.IsRunning)
+                behavior.Stop(context);
+        }
+
+        var forgotten = MemoryStore;
+        MemoryStore = new MobMemories(this);
+        foreach (var key in forgotten.Keys.Where(key => key.Owner is not null))
+        {
+            MemoryStore.Register(key);
+        }
+
+        Brain = VillagerAi.CreateBrain(this, forgotten.Save());
+    }
+
+    private protected override void AgeBoundaryReached()
+    {
+        base.AgeBoundaryReached();
+        BoundingBox = Dimension.CreateBBFromPosition(Position);
+        RefreshBrain();
+    }
+
+    // Right after its brain, vanilla's villager rolls to splash while a raid it's in is on. Raids aren't built yet, but
+    // the roll comes from the villager's random on every tick.
+    private protected override void TickSpeciesAi()
+    {
+        base.TickSpeciesAi();
+        _ = Random.Next(100);
+        TickTradingUntilBuilt();
+    }
+
+    /// <summary>
+    /// INTERIM, not vanilla's: keeps the villager still and facing its customer, and restocks its used offers at its
+    /// workstation, as it did before it had a brain. It draws nothing.
+    /// </summary>
+    /// <remarks>
+    /// In docs/mob-ai-brains-plan.md, row 18's restocking replaces the second half, and the following of a trading
+    /// player, left over from row 17 (<c>look_and_follow_trading_player_sink</c> in <see cref="VillagerAi"/>), the
+    /// first. Delete each half with its control's arrival.
+    /// </remarks>
+    private void TickTradingUntilBuilt()
+    {
+        // The brain walks a villager to within 9 blocks of its workstation. Nothing takes it closer before row 18.
+        const int restockRange = 10;
+        const int restocksPerDay = 2;
+        const int ticksBetweenRestocks = 2000;
+
+        var customer = Level.GetPlayersInRange(Position, 16).FirstOrDefault(player =>
+            player.OpenedContainer is MerchantContainer menu && ReferenceEquals(menu.Merchant, this));
+        if (customer is not null)
+        {
+            NavigationBackend.Stop();
+
+            // The navigation's tick may have asked for a step already.
+            MoveControl.Stop();
+            LookControl.LookAt(customer);
+            return;
+        }
+
+        var day = Level.Time / 24000;
+        if (day != restockDay)
+        {
+            restockDay = day;
+            restocks = 0;
+        }
+
+        var isWorkTime = Level.DayTime is >= 2000 and < 9000;
+        var isRestockDue = restocks < restocksPerDay && Level.Time - lastRestock >= ticksBetweenRestocks;
+        if (!isWorkTime || !isRestockDue || !offers.Any(offer => offer.UsedCount > 0))
+            return;
+
+        if (ClaimHere(VanillaMemories.JobSite) is not Vector work
+            || ((VectorD)work - Position).MagnitudeSquared() > restockRange * restockRange)
         {
             return;
         }
 
-        var origin = (Vector)Position.Floor();
-        for (var x = origin.X - 1; x <= origin.X + 1; x++)
+        foreach (var offer in offers)
         {
-            for (var z = origin.Z - 1; z <= origin.Z + 1; z++)
-            {
-                var point = new Vector(x, origin.Y, z);
-                var block = Terrain.GetBlock(point);
-                if (block == null || !TagsRegistry.Block.WoodenDoors.Entries.Contains(block.RegistryId) || block.GetProperty("open") != "false")
-                    continue;
-                if (block.GetProperty("half") == "upper")
-                {
-                    point -= new Vector(0, 1, 0);
-                    block = Terrain.GetBlock(point);
-                }
-                var upper = Terrain.GetBlock(point + new Vector(0, 1, 0));
-                if (block == null || upper == null || upper.RegistryId != block.RegistryId)
-                    continue;
-                await Level.SetBlockAsync(point, block.WithProperty("open", true), true);
-                await Level.SetBlockAsync(point + new Vector(0, 1, 0), upper.WithProperty("open", true), true);
-            }
+            offer.Demand += offer.UsedCount - (offer.MaxCount - offer.UsedCount);
+            offer.UsedCount = 0;
+            offer.IsDisabled = false;
         }
+
+        restocks++;
+        lastRestock = Level.Time;
+    }
+
+    public override async ValueTask TickAsync()
+    {
+        TakeOldClaims();
+        await base.TickAsync();
+        TickGossipClock();
+    }
+
+    // Vanilla's Villager.maybeDecayGossip, which runs last in every tick, with or without gossip. Villagers don't
+    // gossip yet, so only its clock goes on, which is saved.
+    private void TickGossipClock()
+    {
+        var now = Level.LevelData.GameTime;
+        if (lastGossipDecay == 0 || now >= lastGossipDecay + GossipDecayInterval)
+            lastGossipDecay = now;
     }
 
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
@@ -138,8 +263,9 @@ public sealed partial class Villager : AgeableMob
         return new MerchantTradeUpdate(offers, VillagerLevel, VillagerXp);
     }
 
-    // Vanilla's Villager.thunderHit: unless the difficulty is peaceful, the villager lets go of its bed and job site
-    // and becomes a witch that never despawns; on peaceful it's struck like anything living.
+    // Vanilla's Villager.thunderHit: unless the difficulty is peaceful, the villager becomes a witch, finalized as a
+    // spawned one is, that never despawns, and lets go of its claims. On peaceful, or if no witch takes its place, it's
+    // struck like anything living.
     internal override async ValueTask ThunderHitAsync(LightningBolt bolt)
     {
         if (Level.LevelData.Difficulty == Difficulty.Peaceful || Level is not AbstractLevel level)
@@ -148,140 +274,23 @@ public sealed partial class Villager : AgeableMob
             return;
         }
 
-        if (Home is { } home)
-            level.ReleaseVillagePoi(home, Uuid);
-        if (JobSite is { } job)
-            level.ReleaseVillagePoi(job, Uuid);
-
+        // Found first, as the conversion leaves the villager without its memories.
+        var held = claims.Select(FindClaim).ToList();
         if (await ConvertToAsync(EntityType.Witch, keepHealth: false) is not Mob witch)
+        {
+            if (!IsRemoved)
+                await base.ThunderHitAsync(bolt);
             return;
+        }
+
+        witch.FinalizeMobSpawnFromLevel(level.GrowthRandom);
+        foreach (var claim in held)
+        {
+            if (claim is var (pois, position))
+                pois.Release(position);
+        }
+
         witch.PersistenceRequired = true;
-    }
-
-    private async ValueTask TickVillageAsync(AbstractLevel level)
-    {
-        if (AiTick % 200 == 0)
-        {
-            if (Home is { } home && (Terrain.GetBlock(home) is not { } bed || !TagsRegistry.Block.Beds.Entries.Contains(bed.RegistryId)))
-            {
-                level.ReleaseVillagePoi(home, Uuid);
-                Home = null;
-            }
-            if (JobSite is { } job
-                && (!Workstations.TryGetValue(Terrain.GetBlock(job)?.RegistryId ?? BlockIds.Air, out var profession)
-                    || profession != VillagerProfession))
-            {
-                level.ReleaseVillagePoi(job, Uuid);
-                JobSite = null;
-                if (VillagerXp == 0)
-                {
-                    VillagerProfession = 0;
-                    offers = [];
-                    tradingLevel = 0;
-                    SynchronizeMetadata();
-                }
-            }
-            // The scan only looks for a bed while homeless and for a workstation while the villager can take a job
-            // site (an adult other than a nitwit without one), so one missing neither skips its 33x33x9 blocks.
-            var wantsJobSite = !IsBaby && JobSite == null && VillagerProfession != 11;
-            if (Home == null || wantsJobSite)
-                ClaimVillagePois(level, wantsJobSite);
-        }
-        var customer = Level.GetPlayersInRange(Position, 16).FirstOrDefault(player => player.OpenedContainer is MerchantContainer menu && ReferenceEquals(menu.Merchant, this));
-        if (customer != null)
-        {
-            (Navigator as Navigator)?.Stop();
-            LookControl.LookAt(customer);
-            return;
-        }
-        var nighttime = Level.DayTime is >= 12000 and < 23000;
-        var target = nighttime ? Home : Level.DayTime is >= 2000 and < 9000 ? JobSite : null;
-        if (AiTick % 40 == 0 && target is { } destination)
-            Navigator?.NavigateTo((VectorD)destination + new VectorD(0.5, 0, 0.5));
-        if (nighttime && Home is { } sleeping && ((VectorD)sleeping - Position).MagnitudeSquared() < 4)
-        {
-            (Navigator as Navigator)?.Stop();
-            Motion = VectorD.Zero;
-            BedBlockPosition = sleeping;
-            if (Pose != Pose.Sleeping)
-            {
-                Pose = Pose.Sleeping;
-                SynchronizeMetadata();
-        }
-        }
-        else if (Pose == Pose.Sleeping)
-        {
-            Pose = Pose.Standing;
-            BedBlockPosition = null;
-            SynchronizeMetadata();
-        }
-        var day = Level.Time / 24000;
-        if (day != restockDay)
-        {
-            restockDay = day;
-            restocks = 0;
-        }
-        if (!nighttime && Level.DayTime is >= 2000 and < 9000 && JobSite is { } work &&
-            ((VectorD)work - Position).MagnitudeSquared() < 4 && restocks < 2 && Level.Time - lastRestock >= 2000 && offers.Any(offer => offer.UsedCount > 0))
-        {
-            foreach (var offer in offers)
-            {
-                offer.Demand += offer.UsedCount - (offer.MaxCount - offer.UsedCount);
-                offer.UsedCount = 0;
-                offer.IsDisabled = false;
-            }
-            restocks++;
-            lastRestock = Level.Time;
-        }
-        await ValueTask.CompletedTask;
-    }
-
-    // Claims the nearest free bed (while homeless) and workstation (while wantsJobSite) within 16 blocks across and 4
-    // up or down.
-    private void ClaimVillagePois(AbstractLevel level, bool wantsJobSite)
-    {
-        var origin = (Vector)Position.Floor();
-        var points = new List<(Vector Position, int Profession, bool Bed)>();
-        for (var x = -16; x <= 16; x++)
-        {
-            for (var z = -16; z <= 16; z++)
-            {
-                for (var y = -4; y <= 4; y++)
-                {
-                    var point = origin + new Vector(x, y, z);
-                    if (Terrain.GetBlock(point) is not { } block)
-                        continue;
-                    if (Home == null && TagsRegistry.Block.Beds.Entries.Contains(block.RegistryId) && block.GetProperty("part") == "head")
-                    {
-                        points.Add((point, 0, true));
-                    }
-                    else if (wantsJobSite
-                        && Workstations.TryGetValue(block.RegistryId, out var candidateProfession)
-                        && (VillagerProfession == 0 || VillagerProfession == candidateProfession))
-                    {
-                        points.Add((point, candidateProfession, false));
-                    }
-                }
-            }
-        }
-        foreach (var point in points.OrderBy(point => ((VectorD)point.Position - Position).MagnitudeSquared()))
-        {
-            if (point.Bed ? Home != null : JobSite != null)
-                continue;
-            if (!level.TryClaimVillagePoi(point.Position, Uuid))
-                continue;
-            if (point.Bed)
-            {
-                Home = point.Position;
-            }
-            else
-            {
-                JobSite = point.Position;
-                VillagerProfession = point.Profession;
-                EnsureTrades();
-                SynchronizeMetadata();
-            }
-        }
     }
 
     // Draws the offers of each level reached since the last draw, from the profession's trade set for that level.
@@ -325,30 +334,49 @@ public sealed partial class Villager : AgeableMob
         writer.WriteString("profession", "minecraft:" + Professions[Math.Clamp(VillagerProfession, 0, 14)]);
         writer.WriteInt("level", VillagerLevel);
         writer.EndCompound();
+
+        writer.WriteBool("VillagerDataFinalized", VillagerDataFinalized);
+        writer.WriteByte("FoodLevel", foodLevel);
+        writer.WriteLong("LastGossipDecay", lastGossipDecay);
+
+        // Gossip the villager was loaded or cured with stays among the unmodeled tags.
+        if (!UnmodeledData.HasTag("Gossips"))
+        {
+            writer.WriteListStart("Gossips", NbtTagType.End, 0);
+            writer.EndList();
+        }
+
         writer.WriteInt("Xp", VillagerXp);
         writer.WriteInt("ObsidianTradingLevel", tradingLevel);
         writer.WriteInt("RestocksToday", restocks);
         writer.WriteLong("LastRestock", lastRestock);
         writer.WriteLong("ObsidianRestockDay", restockDay);
-        if (Home is { } home)
-            writer.WriteArray("ObsidianHome", [home.X, home.Y, home.Z]);
-        if (JobSite is { } job)
-            writer.WriteArray("ObsidianJobSite", [job.X, job.Y, job.Z]);
+        WriteOldClaims(writer);
         MerchantOffers.Write(writer, offers);
     }
 
     protected override void ReadAdditionalSave(NbtCompound tag)
     {
+        // Vanilla's load builds a brain on the saved memories, between the constructor's and the last one below. Each
+        // draws its sensors' delays from the villager's random, which its later draws follow. A tag that doesn't hold
+        // the memories as vanilla packs them builds none.
+        if (tag.TryGetTag<NbtCompound>("Brain", out var packed) && packed.TryGetTag<NbtCompound>("memories", out _))
+            RefreshBrain();
+
+        VillagerDataFinalized = tag.TryGetBool("VillagerDataFinalized", out var finalized) && finalized;
         if (tag.TryGetTag<NbtCompound>("VillagerData", out var data))
         {
+            VillagerDataFinalized = true;
             if (data.TryGetTagValue<string>("type", out var type))
-                VillagerType = Math.Max(0, Array.IndexOf(BiomeTypes, type.Replace("minecraft:", "")));
+                VillagerType = VillagerBiomes.TypeNamed(type);
             if (data.TryGetTagValue<string>("profession", out var profession))
                 VillagerProfession = Math.Max(0, Array.IndexOf(Professions, profession.Replace("minecraft:", "")));
             if (data.TryGetNumber<int>("level", out var level))
                 VillagerLevel = Math.Clamp(level, 1, 5);
         }
         VillagerXp = tag.TryGetNumber<int>("Xp", out var xp) ? Math.Max(0, xp) : 0;
+        foodLevel = tag.TryGetNumber<byte>("FoodLevel", out var food) ? food : (byte)0;
+        lastGossipDecay = tag.TryGetNumber<long>("LastGossipDecay", out var decayed) ? decayed : 0;
         offers = MerchantOffers.Read(tag);
         if (tag.TryGetNumber<int>("ObsidianTradingLevel", out var unlocked))
             tradingLevel = Math.Clamp(unlocked, 0, 5);
@@ -359,23 +387,10 @@ public sealed partial class Villager : AgeableMob
             lastRestock = last;
         if (tag.TryGetNumber<long>("ObsidianRestockDay", out var day))
             restockDay = day;
-        if (tag.TryGetTag<NbtArray<int>>("ObsidianHome", out var home) && home.Count == 3)
-        {
-            var values = home.GetArray();
-            Home = new Vector(values[0], values[1], values[2]);
-    }
-        if (tag.TryGetTag<NbtArray<int>>("ObsidianJobSite", out var job) && job.Count == 3)
-        {
-            var values = job.GetArray();
-            JobSite = new Vector(values[0], values[1], values[2]);
-        }
-        if (Level is AbstractLevel village)
-        {
-            if (Home is { } h)
-                village.TryClaimVillagePoi(h, Uuid);
-            if (JobSite is { } j)
-                village.TryClaimVillagePoi(j, Uuid);
-        }
+        ReadOldClaims(tag);
+
+        // The brain was built before the profession was read.
+        RefreshBrain();
     }
 
     internal void RestoreVillagerOffers(NbtCompound tag)
@@ -385,15 +400,13 @@ public sealed partial class Villager : AgeableMob
             tradingLevel = VillagerLevel;
     }
 
+    // Vanilla's mob keeps its path when it's removed.
+    private protected override void EndNavigation() => NavigationBackend.EndRequest();
+
+    // Vanilla's LivingEntity.remove forgets everything. Only a death gives the claims back: a villager that's removed
+    // without one leaves them taken.
     public override async ValueTask RemoveAsync()
     {
-        if (Level is AbstractLevel village)
-        {
-            if (Home is { } h)
-                village.ReleaseVillagePoi(h, Uuid);
-            if (JobSite is { } j)
-                village.ReleaseVillagePoi(j, Uuid);
-        }
         foreach (var player in Level.GetPlayersInRange(Position, 16))
         {
             if (player.OpenedContainer is MerchantContainer merchant && ReferenceEquals(merchant.Merchant, this))
@@ -401,6 +414,10 @@ public sealed partial class Villager : AgeableMob
         }
 
         await base.RemoveAsync();
+        foreach (var key in MemoryStore.Keys.Where(key => key != VanillaMemories.AttackTarget))
+        {
+            MemoryStore.Erase(key);
+        }
     }
 }
 

@@ -487,7 +487,7 @@ internal class MoveToTargetBehavior(
     {
         var memories = context.Memories;
         var navigator = context.Mob.NavigationBackend;
-        var stuck = navigator.Status == NavigationStatus.Stuck;
+        var stuck = navigator.HasBarelyMoved;
         if (memories.TryGet(VanillaMemories.WalkTarget, out var walkTarget) && !Reached(context.Mob, walkTarget) && stuck)
             this.remainingCooldown = context.NextLevelInt(MaxCooldownBeforeRetrying);
 

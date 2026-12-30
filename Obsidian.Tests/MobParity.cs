@@ -1,5 +1,6 @@
 using Obsidian.API;
 using Obsidian.API.AI;
+using Obsidian.API.ChunkData;
 using Obsidian.API.Inventory;
 using Obsidian.API.Effects;
 using Obsidian.API.Registries;
@@ -161,6 +162,44 @@ public sealed class MobParity
         // Nor the pose it was emerging in, or it would emerge again on every later load.
         Assert.False(resaved.HasTag("ObsidianWardenPose"));
         Assert.False(resaved.HasTag("ObsidianWardenPoseTicks"));
+    }
+
+    [Fact]
+    public async Task VillagerLegacyClaimsMoveToItsBrain()
+    {
+        await using var context = TestServerFactory.CreateServer($"villager-legacy-{Guid.NewGuid():N}");
+        var world = context.World;
+        var chunk = new Chunk(0, 0);
+        chunk.SetChunkStatus(ChunkGenStage.full);
+        world.LoadRegionByChunk(0, 0).SetChunk(chunk);
+        world.Pois.CompareWithBlocks(chunk);
+
+        var bed = new Vector(4, 64, 4);
+        Assert.True(world.Pois.Add(bed, PoiType.Get("minecraft:home")!));
+
+        // There's nothing where the old job site was.
+        var villager = new Villager { Level = world, Position = new VectorD(6, 64, 6) };
+        villager.InitializeAi(false);
+        var saved = EntityNbt.Save(villager)!;
+        saved.Set(new NbtArray<int>("ObsidianHome", [bed.X, bed.Y, bed.Z]));
+        saved.Set(new NbtArray<int>("ObsidianJobSite", [8, 64, 8]));
+
+        // A save before the first tick keeps the claims, as their tickets aren't taken yet.
+        var loaded = Assert.IsType<Villager>(EntityNbt.Load(saved, world));
+        Assert.True(EntityNbt.Save(loaded)!.HasTag("ObsidianHome"));
+
+        await loaded.TickAsync();
+
+        var converted = EntityNbt.Save(loaded)!;
+        Assert.Equal(bed, loaded.Home);
+        Assert.False(converted.HasTag("ObsidianHome"));
+        Assert.False(converted.HasTag("ObsidianJobSite"));
+
+        // The old keys next to a claim the brain has are dropped.
+        converted.Set(new NbtArray<int>("ObsidianHome", [8, 64, 8]));
+        var reloaded = Assert.IsType<Villager>(EntityNbt.Load(converted, world));
+        Assert.Equal(bed, reloaded.Home);
+        Assert.False(EntityNbt.Save(reloaded)!.HasTag("ObsidianHome"));
     }
 
     [Fact]
