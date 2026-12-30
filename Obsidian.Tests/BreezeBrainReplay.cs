@@ -122,6 +122,10 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         Assert.Equal(ScenarioCount, names.Distinct(StringComparer.Ordinal).Count());
         Assert.Empty(NotYetBuilt.Except(names));
 
+        // The server counts its own entity ids up from 1. It counts past the capture's first, so that nothing a scenario
+        // spawns takes the id of one of its mobs or players.
+        Obsidian.Server.ReserveEntityIds(HighestCapturedId(root, scenarios));
+
         var failures = new List<string>();
         for (var index = 0; index < scenarios.Length; index++)
         {
@@ -148,6 +152,27 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         }
 
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+    }
+
+    // The highest id the scenarios give a mob or a player.
+    private static int HighestCapturedId(JsonElement root, JsonElement[] scenarios)
+    {
+        var highest = root.GetProperty("entityId").GetInt32();
+        foreach (var scenario in scenarios)
+        {
+            foreach (var player in scenario.GetProperty("players").EnumerateArray())
+            {
+                highest = Math.Max(highest, player.GetProperty("id").GetInt32());
+            }
+
+            foreach (var name in new[] { "golem", "secondBreeze" })
+            {
+                if (scenario.TryGetProperty(name, out var mob))
+                    highest = Math.Max(highest, mob.GetProperty("id").GetInt32());
+            }
+        }
+
+        return highest;
     }
 
     // What a scenario's replay found: its differences in order, the tick each field first differs on, and what
