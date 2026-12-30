@@ -3,6 +3,7 @@ using Obsidian.API.Inventory;
 using Obsidian.API.Loot;
 using Obsidian.Commands.Framework;
 using Obsidian.Entities;
+using Obsidian.Entities.Factories;
 using Obsidian.Utilities;
 using static Obsidian.Commands.CommandFeedback;
 
@@ -79,10 +80,10 @@ public sealed class EntityCommandModule : CommandModuleBase
         }
 
         var level = LevelOf(this.CommandContext);
-        var spawned = level.GetNewEntitySpawner()
+        var spawner = level.GetNewEntitySpawner()
             .WithEntityType(entity)
-            .AtPosition(pos)
-            .Spawn();
+            .AtPosition(pos);
+        var spawned = spawner is EntitySpawner concrete ? concrete.Spawn(bareSummon: true) : spawner.Spawn();
 
         await this.CommandContext.SuccessAsync($"Summoned new {NameOf(spawned)}");
     }
