@@ -1,6 +1,7 @@
 using Obsidian.API.Blocks;
 using Obsidian.API.Inventory;
 using Obsidian.API.Inventory.DataComponents;
+using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData;
@@ -28,6 +29,9 @@ internal sealed class MobProjectile : Entity
     private VectorD acceleration;
     private int age;
     private bool resolveOwner = true;
+
+    // The projectile's own random, made by its level when it first draws and kept for its later draws.
+    private IRandomSource? random;
 
     [System.Diagnostics.CodeAnalysis.SetsRequiredMembers]
     internal MobProjectile(ILevel level, EntityType type)
@@ -143,18 +147,19 @@ internal sealed class MobProjectile : Entity
         this.EmitShotOnce(Owner);
         if (target is Breeze breeze)
         {
-            breeze.TurnBack(this, level.CreateEntityRandom(this));
-            acceleration *= -0.5;
-            return;
+            // A breeze doesn't turn the projectile it turned last: that one flies on as it was. A turned fireball
+            // speeds up half as fast, the way it now goes.
+            var turns = !ReferenceEquals(LastDeflectedBy, breeze);
+            breeze.TurnBack(this, random ??= level.CreateEntityRandom(this));
+            if (turns)
+                acceleration *= -0.5;
         }
-
-        if (target != null)
+        else if (target != null)
         {
             await ImpactAsync(level, terrain, target);
             return;
         }
-
-        if (blockHit is { } hit)
+        else if (blockHit is { } hit)
         {
             await HitBlockAsync(level, terrain, hit);
             return;

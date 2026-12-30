@@ -234,7 +234,11 @@ public partial class Arrow : Entity
             Pitch = TurnAngle(Pitch, pitch);
         }
 
-        BroadcastFlight();
+        // A breeze's turn is sent once it's made, at the end of the tick, as vanilla's tracker sends it.
+        var turner = target as Breeze;
+        if (turner is null)
+            BroadcastFlight();
+
         if (shotBeforeHit)
         {
             this.EmitShotOnce(Owner);
@@ -243,8 +247,8 @@ public partial class Arrow : Entity
 
         if (target != null)
         {
-            if (target is Breeze breeze)
-                breeze.TurnBack(this, this.ReleaseRandom);
+            if (turner is not null)
+                turner.TurnBack(this, this.ReleaseRandom);
             else
                 await HitEntityAsync(level, target);
 
@@ -253,6 +257,9 @@ public partial class Arrow : Entity
             // Vanilla's AbstractArrow slows and falls on after a hit, even one that ends it.
             if (!shotBeforeHit)
                 this.SlowAndFall(terrain);
+
+            if (turner is not null)
+                BroadcastFlight();
 
             return;
         }
@@ -734,6 +741,7 @@ public partial class Arrow : Entity
         var uuid = Owner?.Uuid ?? ownerUuid;
         var ownerTag = uuid == Guid.Empty ? null : new NbtArray<int>("Owner", EntityNbt.UuidToInts(uuid));
         tag.SetOrRemove("Owner", ownerTag);
+        this.WriteProjectileState(tag);
         tag.Set(new NbtTag<int>("ObsidianLife", age));
         tag.Set(new NbtTag<short>("life", (short)this.inGroundLife));
         tag.Set(new NbtTag<bool>("inGround", embedded));
@@ -759,6 +767,7 @@ public partial class Arrow : Entity
         if (tag.TryGetTag<NbtArray<int>>("Owner", out var owner) && owner.Count == 4)
             ownerUuid = EntityNbt.UuidFromInts(owner.GetArray());
 
+        this.ReadProjectileState(tag);
         if (tag.TryGetNumber<int>("ObsidianLife", out var life))
             age = Math.Clamp(life, 0, 1200);
 

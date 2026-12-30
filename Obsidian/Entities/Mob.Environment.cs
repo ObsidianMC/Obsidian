@@ -262,7 +262,8 @@ public partial class Mob
         // Vanilla's SoundEvent.getRange, measured in 3D: 16 blocks, and further for a sound louder than 1. The players
         // past it are left out of the level's own broadcast, which still drops whoever leaves the level before it's sent.
         var position = Position;
-        var range = 16 * Math.Max(volume, 1);
+        // Vanilla's range is a float, and its square a double.
+        double range = 16 * Math.Max(volume, 1);
         var tooFar = level.GetPlayersInRange(position, level.Configuration.EntityBroadcastRangePercentage)
             .Where(player => (player.Position - position).MagnitudeSquared() >= range * range)
             .Select(player => player.EntityId)

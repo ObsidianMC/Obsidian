@@ -168,26 +168,12 @@ internal sealed class BreezeLongJumpBehavior() : TimedBehavior(
                 destination,
                 degrees,
                 speedLimit,
-                checkArc: false,
-                atan2: Atan2);
+                checkArc: false);
             if (velocity is VectorD launch)
                 return Boost(breeze, launch);
         }
 
         return null;
-    }
-
-    // Java's Math.atan2 takes the arctangent of the rounded quotient, so its last bit often isn't Math.Atan2's, and the
-    // launch velocity shows it.
-    private static double Atan2(double y, double x)
-    {
-        const double PiRemainder = 1.2246467991473532e-16;
-
-        var angle = Math.Atan(Math.Abs(y / x));
-        if (x < 0)
-            angle = Math.PI - (angle - PiRemainder);
-
-        return Math.CopySign(angle, y);
     }
 
     private static VectorD Boost(Breeze breeze, VectorD launch)
@@ -196,7 +182,7 @@ internal sealed class BreezeLongJumpBehavior() : TimedBehavior(
             return launch;
 
         var power = 0.1f * (effect.EffectData.Amplifier + 1f);
-        return launch + new VectorD(0, launch.Normalize().Y * power, 0);
+        return launch + new VectorD(0, LongJumpFlight.Direction(launch).Y * power, 0);
     }
 
     private static bool HasRoomToJump(Breeze breeze)
