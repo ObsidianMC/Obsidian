@@ -105,15 +105,18 @@ internal sealed partial class PoiIndex
         var saved = await this.ReadColumnAsync(source, chunkX, chunkZ);
         lock (this.sync)
         {
-            // Otherwise it's read again when it's first used.
-            if (version != this.evictions)
+            if (version == this.evictions)
+            {
+                if (!this.columns.ContainsKey((chunkX, chunkZ)))
+                    this.AddColumn(chunkX, chunkZ, saved);
+
+                this.UseColumn(chunkX, chunkZ);
                 return;
-
-            if (!this.columns.ContainsKey((chunkX, chunkZ)))
-                this.AddColumn(chunkX, chunkZ, saved);
-
-            this.UseColumn(chunkX, chunkZ);
+            }
         }
+
+        // Records were let go of meanwhile, maybe newer ones of this chunk.
+        await this.LoadAsync(chunkX, chunkZ);
     }
 
     /// <summary>
@@ -139,16 +142,26 @@ internal sealed partial class PoiIndex
     /// </summary>
     public async Task EvictAsync(int chunkX, int chunkZ)
     {
-        await this.SaveAsync();
-        lock (this.sync)
+        while (true)
         {
-            if (!this.columns.Remove((chunkX, chunkZ)))
-                return;
-
-            this.evictions++;
-            for (var index = 0; index < this.sectionCount; index++)
+            await this.SaveAsync();
+            lock (this.sync)
             {
-                this.distances.SetCenter(new Vector(chunkX, this.bottomSection + index, chunkZ), isCenter: false);
+                if (!this.columns.TryGetValue((chunkX, chunkZ), out var column))
+                    return;
+
+                // Changed while it was written.
+                if (this.store is not null && (column.IsUnsaved || column.Writes != 0))
+                    continue;
+
+                this.columns.Remove((chunkX, chunkZ));
+                this.evictions++;
+                for (var index = 0; index < this.sectionCount; index++)
+                {
+                    this.distances.SetCenter(new Vector(chunkX, this.bottomSection + index, chunkZ), isCenter: false);
+                }
+
+                return;
             }
         }
     }
