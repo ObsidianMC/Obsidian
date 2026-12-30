@@ -39,7 +39,7 @@ namespace Obsidian.Tests;
 /// <summary>Replays the native sniffer captures through the server's spawn, tick and persistence paths.</summary>
 public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
 {
-    private sealed record Exclusion(string Name, string Gap);
+    private sealed record Exclusion(string Name, string Reason);
 
     private const string DigLoot = "minecraft:gameplay/sniffer_digging";
 
@@ -49,11 +49,39 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
     // How far a tick's loot draws are followed; a dig draws one.
     private const int MaxLootDraws = 16;
 
-    // What the replay skips, and why.
+    // What the replay skips or can't tell apart, and why.
     private static readonly Exclusion[] Exclusions =
     [
-        new("movement step sounds", "docs/known-gaps/mob-step-sounds.md"),
-        new("mob sound range", "docs/known-gaps/camels.md"),
+        new(
+            "movement step sounds",
+            "docs/known-gaps/mob-step-sounds.md; heard steps are dropped by volume and id, not matched to the draws "
+            + "soundStepDraws skips, so another sound of that shape would be dropped too"),
+        new(
+            "mob sound range",
+            "docs/known-gaps/camels.md; measured from where the mob stood before its tick, or after it for a swim, "
+            + "so a sound made elsewhere in the tick can be clipped wrongly"),
+        new(
+            "game event delivery",
+            "events are seen as they're queued, within the capture listener's range; whether a listener gets them isn't"),
+        new(
+            "lead construction",
+            "the replay draws the UUID and starting yaw itself and sets the grounded and persistent flags, as the goat "
+            + "replay does, so constructedSniffer and constructedBrain don't check that work"),
+        new(
+            "drop UUID draws",
+            "the replay takes the two UUID draws of an item's or orb's constructor itself"),
+        new(
+            "entity ids",
+            "normalised to the fixture's counter, so a gap in the server's own ids doesn't show"),
+        new(
+            "entities gone within their tick",
+            "drops, experience and born are read after the tick, as the capture reads them"),
+        new(
+            "meleePathDelay, stillTimeout",
+            "always null: they belong to melee goals and happy ghasts, and a sniffer has neither"),
+        new(
+            "playerSeed, spawn, indentedLevels, inlineShortValues",
+            "not read: the player never ticks, and the rest describe the capture and its file"),
     ];
 
     private static readonly Guid PlayerUuid = new("00000000-0000-0000-0000-000000000001");
@@ -117,7 +145,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
 
         foreach (var exclusion in Exclusions)
         {
-            output.WriteLine($"Excluded: {exclusion.Name} ({exclusion.Gap})");
+            output.WriteLine($"Excluded: {exclusion.Name} ({exclusion.Reason})");
         }
         Assert.True(differing.Count == 0, $"Scenarios differing from vanilla: {string.Join("; ", differing)}");
     }
