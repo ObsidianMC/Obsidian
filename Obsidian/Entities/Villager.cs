@@ -177,11 +177,12 @@ public sealed partial class Villager : AgeableMob
         return new MerchantTradeUpdate(offers, VillagerLevel, VillagerXp);
     }
 
-    // Vanilla's Villager.thunderHit: unless the difficulty is peaceful, the villager becomes a witch that never
-    // despawns and lets go of its claims; on peaceful it's struck like anything living.
+    // Vanilla's Villager.thunderHit: unless the difficulty is peaceful, the villager becomes a witch, finalized as a
+    // spawned one is, that never despawns, and lets go of its claims. On peaceful, or if no witch takes its place, it's
+    // struck like anything living.
     internal override async ValueTask ThunderHitAsync(LightningBolt bolt)
     {
-        if (Level.LevelData.Difficulty == Difficulty.Peaceful || Level is not AbstractLevel)
+        if (Level.LevelData.Difficulty == Difficulty.Peaceful || Level is not AbstractLevel level)
         {
             await base.ThunderHitAsync(bolt);
             return;
@@ -190,8 +191,13 @@ public sealed partial class Villager : AgeableMob
         // Found first, as the conversion leaves the villager without its memories.
         var held = claims.Select(FindClaim).ToList();
         if (await ConvertToAsync(EntityType.Witch, keepHealth: false) is not Mob witch)
+        {
+            if (!IsRemoved)
+                await base.ThunderHitAsync(bolt);
             return;
+        }
 
+        witch.FinalizeMobSpawnFromLevel(level.GrowthRandom);
         foreach (var claim in held)
         {
             if (claim is var (pois, position))
