@@ -102,8 +102,12 @@ public abstract partial class AbstractLevel
             // ExplodePacket carries only the sound holder; there is no sound seed on this wire format.
             Seed = 0
         };
+        // Vanilla tells the players nearer than 64 blocks in 3D; the level's own range is measured across only.
         foreach (var player in this.GetPlayersInRange(center, 64))
         {
+            if ((player.Position - center).MagnitudeSquared() >= 64 * 64)
+                continue;
+
             Velocity? knockback = pushed.TryGetValue(player.EntityId, out var motion)
                 ? new Velocity(motion.X, motion.Y, motion.Z)
                 : null;
@@ -115,7 +119,8 @@ public abstract partial class AbstractLevel
                 PlayerKnockback = knockback,
                 ExplosionParticle = new WindChargeParticle(particle),
                 ExplosionSound = sound,
-                ExplosionParticleInfo = []
+                ExplosionParticleInfo = [],
+                PlaySound = !source.Silent
             });
         }
     }
@@ -207,6 +212,7 @@ public abstract partial class AbstractLevel
         var kind = block.BlockClass();
         var door = kind is "DoorBlock" or "WeatheringCopperDoorBlock";
         var trapdoor = kind is "TrapDoorBlock" or "WeatheringCopperTrapDoorBlock";
+        var candle = kind is "CandleBlock" or "CandleCakeBlock";
         if (door || trapdoor || kind == "FenceGateBlock")
         {
             // Native explosion callbacks leave powered openables alone and only address a door's lower half.
@@ -250,9 +256,15 @@ public abstract partial class AbstractLevel
         }
         else if (block.GetProperty("lit") == "true"
             && (block.RegistryId is BlockIds.Campfire or BlockIds.SoulCampfire
-                || TagsRegistry.Block.Candles.Entries.Contains(block.RegistryId)))
+                || candle))
         {
             await this.SetBlockAsync(position, block.WithProperty("lit", false), true);
+            if (!candle)
+                return;
+
+            // Vanilla's server adds the smoke too, but sends clients nothing for it.
+            ((IRedstoneLevel)this).PlaySound(position, "minecraft:block.candle.extinguish");
+            this.EmitGameEvent(MobGameEvent.BlockChange, (VectorD)position + 0.5);
         }
     }
 }
