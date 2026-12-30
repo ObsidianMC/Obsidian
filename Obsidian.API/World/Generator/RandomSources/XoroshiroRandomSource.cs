@@ -24,6 +24,11 @@ public sealed class XoroshiroRandomSource : IRandomSource
     public XoroshiroRandomSource(long seedLo, long seedHi) => this.state = new Xoroshiro128PlusPlus(seedLo, seedHi);
 
     /// <summary>
+    /// The state the next draw comes from; reading it draws nothing. Parity replays compare it with vanilla's.
+    /// </summary>
+    internal Seed128Bit State => this.state.State;
+
+    /// <summary>
     /// Creates a random source seeded by drawing from this source.
     /// </summary>
     public IRandomSource Fork()

@@ -43,6 +43,9 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
 
     private const string DigLoot = "minecraft:gameplay/sniffer_digging";
 
+    // How far a tick's loot draws are followed; a dig draws one.
+    private const int MaxLootDraws = 16;
+
     // What the replay skips, and why.
     private static readonly Exclusion[] Exclusions =
     [
@@ -172,7 +175,9 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
         private readonly JsonArray feeding = [];
         private int entityCounter = root.GetProperty("entityCounter").GetInt32();
         private int dropsCreated;
-        private int lootRolls;
+
+        // Where the dig loot sequence was at the end of the last row.
+        private Seed128Bit lootState;
         private Actor lead = null!;
         private Obsidian.Entities.Player player = null!;
 
@@ -180,7 +185,8 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
 
         private Sniffer Sniffer => (Sniffer)this.lead.Mob;
 
-        private long LootSeed => input.GetProperty("lootWorldSeed").GetInt64();
+        private XoroshiroRandomSource LootSequence =>
+            Assert.IsType<XoroshiroRandomSource>(BlockLoot.SequencesFor(this.world).Get(DigLoot));
 
         // The lead ticks first, then the actors.
         private IEnumerable<Actor> TickOrder => this.actors.Prepend(this.lead);
@@ -191,7 +197,9 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
             this.world.LevelData.GameTime = this.start;
             this.world.GrowthRandom = this.levelRandom;
             this.world.CreateEntityRandom = this.CreateDropRandom;
-            this.UseLootSequences();
+            BlockLoot.UseSequences(
+                this.world,
+                new RandomSequences(input.GetProperty("lootWorldSeed").GetInt64()));
 
             this.lead = this.SpawnMob(input, root.GetProperty("entityId").GetInt32(), compareConstruction: true);
             this.CompareLead();
@@ -251,7 +259,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
             this.soundRandom.FinishTick();
             var actual = this.Observe(tick, heardFrom, listener);
             actual["actionDraws"] = actionDraws;
-            this.ObserveLoot(expected, actual);
+            this.ObserveLoot(actual);
             CompareNode(JsonSerializer.SerializeToElement(expected), actual, $"tick {tick}", differences);
         }
 
@@ -302,11 +310,8 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
             this.CompareSpawn("nextSpawnRandom", this.lead.Random.Peek());
             this.CompareSpawn("nextSpawnLevel", this.levelRandom.Peek());
 
-            // A sequence doesn't show its state, so a source in the captured state has to draw the same next value.
-            var next = BlockLoot.SequencesFor(this.world).Get(DigLoot).NextLong();
-            this.UseLootSequences();
-            if (SourceAt(input.GetProperty("initialLootState")).NextLong() != next)
-                differences.Add("spawn initialLootState: the loot sequence's next draw differs");
+            this.lootState = this.LootSequence.State;
+            this.CompareSpawn("initialLootState", StateWords(this.lootState));
         }
 
         private void CompareSpawn(string field, JsonNode actual) =>
@@ -629,49 +634,29 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
             return random;
         }
 
-        private void UseLootSequences()
+        // The capture writes the loot fields only on the rows that draw, so a sequence that moved on any other row
+        // shows as a field the capture doesn't record. The draws are those that lead from the last row's state to
+        // this one's.
+        private void ObserveLoot(JsonObject actual)
         {
-            var sequences = new RandomSequences(this.LootSeed);
-            var digging = sequences.Get(DigLoot);
-            for (var roll = 0; roll < this.lootRolls; roll++)
-            {
-                digging.NextLong();
-            }
-            BlockLoot.UseSequences(this.world, sequences);
-        }
-
-        // A sequence shows neither its draws nor its state. On a row with a roll, this draws its next value, finds how
-        // far along the declared stream that is, and puts the sequence back there.
-        private void ObserveLoot(JsonObject expected, JsonObject actual)
-        {
-            if (!expected.ContainsKey("lootState") && actual["drops"]!.AsArray().Count == 0)
+            var state = this.LootSequence.State;
+            if (state == this.lootState)
                 return;
 
-            var probe = BlockLoot.SequencesFor(this.world).Get(DigLoot).NextLong();
-            this.UseLootSequences();
-            var stream = BlockLoot.SequencesFor(this.world).Get(DigLoot);
+            var stream = new XoroshiroRandomSource(this.lootState);
             var draws = new JsonArray();
-            for (var value = stream.NextLong(); value != probe; value = stream.NextLong())
+            while (stream.State != state && draws.Count < MaxLootDraws)
             {
-                Assert.True(draws.Count < 16, "The dig loot sequence left its declared stream");
-                draws.Add(value);
+                draws.Add(stream.NextLong());
             }
-
-            this.lootRolls += draws.Count;
-            this.UseLootSequences();
-            if (draws.Count == 0)
-                return;
 
             actual["lootDraws"] = draws;
-            var state = expected["lootState"];
-            var agrees = state is not null
-                && SourceAt(JsonSerializer.SerializeToElement(state)).NextLong() == probe;
-            actual["lootState"] = agrees ? state!.DeepClone() : null;
+            actual["lootState"] = StateWords(state);
+            this.lootState = state;
         }
     }
 
-    private static XoroshiroRandomSource SourceAt(JsonElement state) =>
-        new(state[0].GetInt64(), state[1].GetInt64());
+    private static JsonArray StateWords(Seed128Bit state) => new(state.SeedLo, state.SeedHi);
 
     private static JsonObject ObserveSniffer(Sniffer sniffer, Dictionary<IEntity, int> ids) => new()
     {

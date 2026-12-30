@@ -26,6 +26,9 @@ internal struct Xoroshiro128PlusPlus
         }
     }
 
+    /// <summary>The two state words, low half first, as vanilla's loot sequences save them.</summary>
+    public readonly Seed128Bit State => new(unchecked((long)this.seedLo), unchecked((long)this.seedHi));
+
     public long NextLong()
     {
         var lo = this.seedLo;
