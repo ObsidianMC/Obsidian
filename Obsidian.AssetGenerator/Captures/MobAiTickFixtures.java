@@ -49,6 +49,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
@@ -85,6 +86,9 @@ import net.minecraft.world.entity.monster.hoglin.Hoglin;
 import net.minecraft.world.entity.monster.Zoglin;
 import net.minecraft.world.entity.monster.breeze.Breeze;
 import net.minecraft.world.entity.monster.warden.Warden;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
@@ -8507,6 +8511,8 @@ public final class MobAiTickFixtures {
             wardenMethod(LivingEntity.class, "detectEquipmentUpdates");
         private static final java.lang.reflect.Method PASSENGER_TICK =
             wardenMethod(ServerLevel.class, "tickPassenger", Entity.class, Entity.class);
+        private static final java.lang.reflect.Method UNSET_REMOVED =
+            wardenMethod(Entity.class, "unsetRemoved");
 
         private final ServerLevel level;
         private final JsonObject input;
@@ -8536,7 +8542,8 @@ public final class MobAiTickFixtures {
             soundRandom = new WorldMobTicks.SoundSeedRandom(root.get("soundSeed").getAsLong());
             gateSeed = input.get("gateSeed").getAsLong();
             id = root.get("entityId").getAsInt();
-            conversionDelay = root.get("angerConversionDelay").getAsInt();
+            var phase = input.has("angerConversionDelay") ? input : root;
+            conversionDelay = phase.get("angerConversionDelay").getAsInt();
             projectileSeed = root.get("projectileSeed").getAsLong();
             dropSeed = root.get("actorSeed").getAsLong() + 100_000;
         }
@@ -8550,6 +8557,8 @@ public final class MobAiTickFixtures {
             var capture = new WardenCapture(level, root, input);
             var originalRandom = get(level, "random");
             var originalSound = get(level, "soundSeedGenerator");
+            var border = level.getWorldBorder();
+            var originalBorderSize = border.getSize();
             var gameTime = level.getGameTime();
             var counter = (java.util.concurrent.atomic.AtomicInteger)WorldMobTicks.staticField(
                 ServerLevel.class, "ENTITY_COUNTER");
@@ -8560,6 +8569,9 @@ public final class MobAiTickFixtures {
             } finally {
                 ACTIVE.remove();
                 capture.close();
+                if (input.has("borderSize")) {
+                    border.setSize(originalBorderSize);
+                }
                 counter.set(originalId);
                 setTime(level, gameTime);
                 set(level, "random", originalRandom);
@@ -8608,6 +8620,9 @@ public final class MobAiTickFixtures {
 
         private void run(JsonObject root, java.util.concurrent.atomic.AtomicInteger counter) {
             openArena();
+            if (input.has("borderSize")) {
+                level.getWorldBorder().setSize(input.get("borderSize").getAsDouble());
+            }
             var start = root.get("startGameTime").getAsLong();
             setTime(level, start);
             set(level, "random", levelRandom);
@@ -8701,11 +8716,11 @@ public final class MobAiTickFixtures {
                 int actorId = spec.get("id").getAsInt();
                 var profile = new com.mojang.authlib.GameProfile(new UUID(0, actorId), "warden-player-" + index);
                 constructingRandom = new TickRandom(root.get("playerSeed").getAsLong() + index);
-                var player = new ServerPlayer(server, level, profile,
-                    net.minecraft.server.level.ClientInformation.createDefault());
+                var player = new ArenaPlayer(level, profile);
                 constructingRandom = null;
 
-                var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+                var connection = new net.minecraft.network.Connection(
+                    net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
                 player.connection = new Observer(connection, player, profile);
                 set(player.connection, "clientLoadedTimeoutTimer", 0);
                 player.setId(actorId);
@@ -8821,7 +8836,10 @@ public final class MobAiTickFixtures {
                 ((TickRandom)get(actor, "random")).draws = new JsonArray();
             }
             for (var player : players) {
-                // The arena does not tick mock players. Advance their damage and item-use clocks explicitly.
+                if (player.isRemoved()) {
+                    continue;
+                }
+                // Player clocks run before actions, including for players dispatched below as passengers.
                 player.damageCooldownTime = Math.max(0, player.damageCooldownTime - 1);
                 player.getCooldowns().tick();
                 invoke(ITEM_USE_TICK, player);
@@ -8906,7 +8924,7 @@ public final class MobAiTickFixtures {
         private void act(JsonObject action, JsonArray results) {
             var kind = action.get("kind").getAsString();
             switch (kind) {
-                case "reload" -> results.add(reload());
+                case "reload" -> results.add(reload(action));
                 case "event" -> results.add(emitEvent(action));
                 case "snowball" -> launchSnowball(action);
                 case "hurt" -> results.add(hurt(action));
@@ -8919,8 +8937,12 @@ public final class MobAiTickFixtures {
                     warden.getNavigation().stop();
                 }
                 case "sneak" -> actor(action).setShiftKeyDown(action.get("value").getAsBoolean());
+                case "invulnerable" -> actor(action).setPermanentlyInvulnerable(action.get("value").getAsBoolean());
+                case "no_ai" -> warden.setNoAi(action.get("value").getAsBoolean());
+                case "anger" -> warden.increaseAngerAt(actor(action), action.get("amount").getAsInt(), false);
                 case "kill" -> ((LivingEntity)actor(action)).setHealth(0);
-                case "unload" -> actor(action).setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+                case "unload" -> unload(actor(action));
+                case "return_mob" -> returnMob((Mob)actor(action));
                 case "difficulty" -> server.setDifficulty(
                     Difficulty.byName(action.get("difficulty").getAsString()), true);
                 case "block_with_shield" -> {
@@ -8928,15 +8950,12 @@ public final class MobAiTickFixtures {
                     player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SHIELD));
                     player.startUsingItem(InteractionHand.MAIN_HAND);
                 }
-                case "armour" -> {
-                    var living = (LivingEntity)actor(action);
-                    living.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.NETHERITE_HELMET));
-                    living.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.NETHERITE_CHESTPLATE));
-                    living.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.NETHERITE_LEGGINGS));
-                    living.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.NETHERITE_BOOTS));
-                    // Mock players skip LivingEntity.tick, which normally applies the equipment modifiers.
-                    invoke(EQUIPMENT_TICK, living);
-                }
+                case "armour" -> equipArmour((LivingEntity)actor(action), action);
+                case "resistance" -> ((LivingEntity)actor(action)).addEffect(new MobEffectInstance(
+                    MobEffects.RESISTANCE, action.get("duration").getAsInt(), action.get("amplifier").getAsInt()));
+                case "sonic_sound_cooldown" -> warden.getBrain().setMemoryWithExpiry(
+                    MemoryModuleType.SONIC_BOOM_SOUND_COOLDOWN, net.minecraft.util.Unit.INSTANCE,
+                    action.get("ttl").getAsLong());
                 case "ride" -> {
                     var rider = action.get("wardenRides").getAsBoolean() ? warden : actor(action);
                     var mount = rider == warden ? actor(action) : warden;
@@ -8953,6 +8972,48 @@ public final class MobAiTickFixtures {
                     }
                 }
             }
+        }
+
+        private void unload(Entity entity) {
+            if (entity instanceof ServerPlayer player) {
+                level.removePlayerImmediately(player, Entity.RemovalReason.UNLOADED_WITH_PLAYER);
+                server.getPlayerList().getPlayers().remove(player);
+            } else {
+                entity.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+            }
+        }
+
+        private void returnMob(Mob mob) {
+            if (mob.getRemovalReason() != Entity.RemovalReason.UNLOADED_TO_CHUNK) {
+                throw new IllegalStateException("Scripted return requires an unloaded actor");
+            }
+            invoke(UNSET_REMOVED, mob);
+            if (!level.addFreshEntity(mob)) {
+                throw new IllegalStateException("Could not return actor " + mob.getId());
+            }
+        }
+
+        private void equipArmour(LivingEntity living, JsonObject action) {
+            var pieces = Map.of(
+                EquipmentSlot.HEAD, Items.NETHERITE_HELMET, EquipmentSlot.CHEST, Items.NETHERITE_CHESTPLATE,
+                EquipmentSlot.LEGS, Items.NETHERITE_LEGGINGS, EquipmentSlot.FEET, Items.NETHERITE_BOOTS
+            );
+            var protection = action.get("protection");
+            var enchantments = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+            for (var slot : EquipmentSlot.values()) {
+                var item = pieces.get(slot);
+                if (item == null) {
+                    continue;
+                }
+                var stack = new ItemStack(item);
+                if (protection != null) {
+                    var enchantment = enchantments.getOrThrow(Enchantments.PROTECTION);
+                    stack.enchant(enchantment, protection.getAsInt());
+                }
+                living.setItemSlot(slot, stack);
+            }
+            // Mock players skip LivingEntity.tick, which normally applies the equipment modifiers.
+            invoke(EQUIPMENT_TICK, living);
         }
 
         private Entity actor(JsonObject action) {
@@ -9040,11 +9101,20 @@ public final class MobAiTickFixtures {
             return output.buildResult();
         }
 
-        private JsonObject reload() {
+        private JsonObject reload(JsonObject action) {
             var row = new JsonObject();
             row.addProperty("kind", "reload");
             row.add("before", snapshot());
             var saved = save(warden);
+            if (action.has("savedSuspects")) {
+                setSavedSuspects(saved, action.getAsJsonArray("savedSuspects"));
+            }
+            var expectedBrain = saved.get("Brain");
+            if (action.has("unknownBrainEntry")) {
+                var brain = saved.getCompoundOrEmpty("Brain");
+                expectedBrain = brain.copy();
+                brain.getCompoundOrEmpty("memories").putInt(action.get("unknownBrainEntry").getAsString(), 1);
+            }
             row.add("saved", savedState(saved));
             row.addProperty("constructorDrawStart", mobRandom.draws.size());
             constructingRandom = mobRandom;
@@ -9056,11 +9126,13 @@ public final class MobAiTickFixtures {
                 level.registryAccess(), saved));
             row.addProperty("loadDrawEnd", mobRandom.draws.size());
             var loaded = save(replacement);
-            for (var key : List.of("Brain", "listener")) {
-                if (!saved.getCompoundOrEmpty(key).equals(loaded.getCompoundOrEmpty(key))) {
-                    throw new IllegalStateException("Warden reload changed " + key + ": "
-                        + saved.getCompoundOrEmpty(key) + " -> " + loaded.getCompoundOrEmpty(key));
-                }
+            if (!java.util.Objects.equals(expectedBrain, loaded.get("Brain"))) {
+                throw new IllegalStateException("Warden reload changed Brain: " + expectedBrain
+                    + " -> " + loaded.get("Brain"));
+            }
+            if (!java.util.Objects.equals(saved.get("listener"), loaded.get("listener"))) {
+                throw new IllegalStateException("Warden reload changed listener: " + saved.get("listener")
+                    + " -> " + loaded.get("listener"));
             }
             if (!savedAnger(saved).equals(savedAnger(loaded))) {
                 throw new IllegalStateException("Warden reload changed the saved suspect amounts");
@@ -9082,12 +9154,25 @@ public final class MobAiTickFixtures {
             return row;
         }
 
-        private static Map<String, Integer> savedAnger(CompoundTag saved) {
+        private void setSavedSuspects(CompoundTag saved, JsonArray entries) {
+            var suspects = new net.minecraft.nbt.ListTag();
+            for (var entry : entries) {
+                var spec = entry.getAsJsonObject();
+                var suspect = new CompoundTag();
+                suspect.putIntArray("uuid", net.minecraft.core.UUIDUtil.uuidToIntArray(actor(spec).getUUID()));
+                suspect.putInt("anger", spec.get("amount").getAsInt());
+                suspects.add(suspect);
+            }
+            var anger = new CompoundTag();
+            anger.put("suspects", suspects);
+            saved.put("anger", anger);
+        }
+
+        private static Map<JsonElement, Integer> savedAnger(CompoundTag saved) {
             var suspects = saved.getCompoundOrEmpty("anger").getListOrEmpty("suspects");
-            var result = new LinkedHashMap<String, Integer>();
-            for (int index = 0; index < suspects.size(); index++) {
-                var suspect = suspects.getCompoundOrEmpty(index);
-                result.put(suspect.get("uuid").toString(), suspect.getIntOr("anger", 0));
+            var result = new LinkedHashMap<JsonElement, Integer>();
+            for (var suspect : suspects) {
+                result.merge(typedNbt(suspect), 1, Integer::sum);
             }
             return result;
         }
@@ -9246,8 +9331,12 @@ public final class MobAiTickFixtures {
                 row.addProperty("knockbackResistance", living.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE));
                 row.addProperty("damageCooldown", living.damageCooldownTime);
                 row.addProperty("blocking", living.isBlocking());
-                var darkness = living.getEffect(net.minecraft.world.effect.MobEffects.DARKNESS);
+                var darkness = living.getEffect(MobEffects.DARKNESS);
                 row.addProperty("darkness", darkness == null ? null : darkness.getDuration());
+                var resistance = living.getEffect(MobEffects.RESISTANCE);
+                if (resistance != null) {
+                    row.addProperty("resistanceAmplifier", resistance.getAmplifier());
+                }
             }
             if (entity instanceof ServerPlayer player) {
                 row.addProperty("mode", player.gameMode().getName());
@@ -9256,7 +9345,8 @@ public final class MobAiTickFixtures {
                     .getCooldownPercent(new ItemStack(Items.SHIELD), 0));
             }
             if (entity instanceof Projectile projectile) {
-                row.addProperty("owner", projectile.getOwner() == null ? null : projectile.getOwner().getId());
+                var owner = projectile.getOwner();
+                row.addProperty("owner", owner == null ? null : owner.getId());
             }
             if (entity instanceof ItemEntity item) {
                 row.addProperty("item", BuiltInRegistries.ITEM.getKey(item.getItem().getItem()).toString());
@@ -9291,6 +9381,21 @@ public final class MobAiTickFixtures {
             row.addProperty("block", state == null ? null : state.toString());
             emissionOrder.add(row);
             return true;
+        }
+
+        private static final class ArenaPlayer extends ServerPlayer {
+            ArenaPlayer(ServerLevel level, com.mojang.authlib.GameProfile profile) {
+                super(server, level, profile, net.minecraft.server.level.ClientInformation.createDefault());
+            }
+
+            @Override
+            public void tick() {
+                // Native passenger dispatch still calls this tick. Its damage clock already ran before the actions.
+                if (damageCooldownTime > 0) {
+                    damageCooldownTime++;
+                }
+                super.tick();
+            }
         }
 
         private final class Observer extends net.minecraft.server.network.ServerGamePacketListenerImpl {

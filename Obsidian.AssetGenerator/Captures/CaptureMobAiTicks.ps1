@@ -6,7 +6,8 @@ param(
     [switch] $PiglinHunt,
     [switch] $Sniffer,
     [switch] $Breeze,
-    [switch] $Warden
+    [switch] $Warden,
+    [string] $ScratchRoot = [IO.Path]::GetTempPath()
 )
 $ErrorActionPreference = 'Stop'
 if ($PiglinItems -and !$PSBoundParameters.ContainsKey('Fixture')) {
@@ -28,11 +29,8 @@ $Breeze = $Breeze -or [IO.Path]::GetFileName($fixturePath) -eq 'breeze_ticks.jso
 $Warden = $Warden -or [IO.Path]::GetFileName($fixturePath) -eq 'warden_ticks.json'
 $source = Join-Path $PSScriptRoot 'MobAiTickFixtures.java'
 $agentSource = Join-Path $PSScriptRoot 'PiglinCaptureAgent.java'
-$tempRoot = [IO.Path]::GetTempPath()
-if ($Warden) {
-    $tempRoot = Join-Path $tempRoot 'obsidian-agents/warden'
-    New-Item -ItemType Directory -Force -Path $tempRoot | Out-Null
-}
+$tempRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ScratchRoot)
+$tempRoot = [IO.Path]::TrimEndingDirectorySeparator([IO.Directory]::CreateDirectory($tempRoot).FullName)
 $scratch = Join-Path $tempRoot ("obsidian-mob-ticks-" + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $scratch | Out-Null
 $classpath = (@($jar) + @(Get-ChildItem -LiteralPath (Join-Path $Cache 'libraries') -Recurse -Filter '*.jar' |
@@ -46,9 +44,6 @@ try {
     try {
         $runtimeClasspath = @($scratch, $classpath) -join [IO.Path]::PathSeparator
         $agentArgs = @()
-        if ($Warden) {
-            $agentArgs += "-Djava.io.tmpdir=$scratch"
-        }
         if ($PiglinWeapons -or $PiglinItems -or $PiglinHunt -or $Sniffer -or $Breeze -or $Warden) {
             $manifest = Join-Path $scratch 'agent.mf'
             $agentJar = Join-Path $scratch 'piglin-agent.jar'
@@ -69,13 +64,13 @@ try {
 }
 finally {
     if ($completed) {
-        $resolvedScratch = [IO.Path]::GetFullPath($scratch)
-        $resolvedTempRoot = [IO.Path]::GetFullPath($tempRoot)
-        if ([IO.Path]::GetDirectoryName($resolvedScratch) -ne $resolvedTempRoot.TrimEnd('/', '\') -or
-            [IO.Path]::GetFileName($resolvedScratch) -notlike 'obsidian-mob-ticks-*') {
-            throw "Unexpected capture cleanup path: $resolvedScratch"
+        $resolvedScratch = Get-Item -LiteralPath $scratch
+        if ($resolvedScratch.Parent.FullName -ne $tempRoot -or
+            $resolvedScratch.Name -notlike 'obsidian-mob-ticks-*' -or
+            $resolvedScratch.LinkType) {
+            throw "Unexpected capture cleanup path: $($resolvedScratch.FullName)"
         }
-        Remove-Item -LiteralPath $resolvedScratch -Recurse -Force
+        Remove-Item -LiteralPath $resolvedScratch.FullName -Recurse -Force
     }
     else {
         Write-Host "Failed capture scratch: $scratch"

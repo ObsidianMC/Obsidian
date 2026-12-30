@@ -2402,34 +2402,38 @@ particle. The Breeze's timers and random draws also advance for local audio and 
   in base64 and the constructor and load draw ranges. The capture checks compound equality for ordinary reloads.
   Cases reload at rest, while charging or recovering, during shot cooldown, during a slide, while inhaling and
   during wet flight. `reload_unknown_brain_entry` injects one unknown key before load and records the re-save.
+
 ## Warden brain ticks
 
-`warden_ticks.json` records 29 scenarios and 4,380 native Warden tick rows against the pinned 26.3 server jar.
+`warden_ticks.json` records 58 scenarios and 9,479 native Warden tick rows against the pinned 26.3 server jar.
 
 ```powershell
-pwsh Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -Warden
+pwsh -NoProfile -File Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -Warden
 ```
 
 `-Fixture Obsidian.Tests/Assets/warden_ticks.json` also selects Warden instrumentation. The probe compiles with
 the other mob tick probes, seeds the Warden before construction, and records its level, mob, sound and shuffled
-idle-gate draws. The “Captures reproduce” job runs this capture and compares parsed JSON.
+idle-gate draws. Use `-ScratchRoot` to place the run directory under a chosen parent. The default is the OS temp folder.
 
-COMMAND scenarios finalize a bare Warden. TRIGGERED scenarios use the shrieker's native spawn search and
-arguments. The Warden, actors and projectiles join vanilla's entity storage and use its native entity dispatcher.
-The probe advances game time and checks despawn before mob ticks. Scripted players stay in the level and advance
-their hurt, cooldown, shield-use and darkness clocks. The probe leaves scheduled block ticks and the outer world
-tick out of the arena. A few dig scenarios shorten the initial dig memory through `digTtl`; the COMMAND idle case
-waits the full native interval.
+COMMAND scenarios finalize a bare Warden. TRIGGERED scenarios call the native spawn search with shrieker
+arguments. The arena advances game time, runs synthetic damage, item-use, item-cooldown and Darkness clocks
+for script-controlled players, applies actions in input order, samples Warden tracking and dispatches native
+entity ticks. Player positions are pinned to the script except for passenger placement. Hit motion records the
+immediate impulse. The outer level and player connection ticks, block and fluid ticks, and chunk IO are outside
+this trace. The COMMAND idle case waits the full dig interval. A few other cases shorten it with `digTtl`.
 
 Rows include brain activities, sensors, running controls, memory TTLs, navigation, position, rotation, pose,
-combat state, per-suspect anger and listener selection and travel state. `emissions` combines the first player's
-native packet observations with the arena's game events in observed order. `otherEmissions` records the same view
-for each additional player, preserving their individual packet order. `event` actions dispatch a named event into
-the level and record the selector after each offer. Snowballs use native flight and impact. An `alreadyShot`
-snowball begins in flight so its shoot event leaves the listener free to receive the landing.
+combat state, per-suspect anger and listener selection and travel state. `emissions` merges selected native
+packet sends to the first player with scripted launch records and the events heard by one immediate-delivery arena
+listener with radius 48. `otherEmissions` provides that view for each additional player. Packet order is per
+recipient. Traffic outside those packet classes or the arena listener's reach is outside this trace, as are
+wire encoding and tracking updates for player movement. Named events, moves, health-zero deaths, unloads,
+forced rides, equipment and launch setup are scripted. Snowball flight and impact run natively. `alreadyShot`
+suppresses the earlier shoot event for landing cases.
 
-Reloads pass the whole Warden through native entity save and load. The trace records `Brain`, `anger`, and
-`listener` before and after, with typed SNBT leaves. Native comparisons check Brain and listener compounds and
-anger amounts by UUID, since the suspect list can change order on load. The harness fixes the anger manager's
-initial UUID conversion phase to two updates. Server metadata is captured, while heartbeat, dig debris and
-emerge debris are client-local.
+Reloads pass the whole Warden through native in-memory save and load. The trace projects `Brain`, `anger`,
+`listener`, `Pose` and `PersistenceRequired` with typed SNBT leaves. It checks Brain and listener tags and
+compares typed anger entries with multiplicity regardless of list order. The replacement continues the mob
+random stream, reuses the numeric entity ID, starts a fresh gate stream from the scenario seed and resets the
+entity tick counter. The capture fixes the anger manager's initial UUID conversion phase to two updates by
+default, with paired phase 0 and phase 2 cases. Heartbeat, dig debris and emerge debris run on the client.
