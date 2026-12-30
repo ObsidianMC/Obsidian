@@ -405,7 +405,9 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
                 ? this.actors[actor.GetInt32()].Mob
                 : this.Sniffer;
             var before = this.player.GetHeldItem()?.Count ?? 0;
-            var consumed = await target.InteractAsync(this.player, InteractionHand.MainHand);
+
+            // The capture calls the mob's interaction itself, without the click's reach check.
+            var consumed = await ((Animal)target).FeedInReachAsync(this.player, InteractionHand.MainHand);
             this.feeding.Add(new JsonObject
             {
                 ["target"] = Id(target, this.vanillaIds),
@@ -616,6 +618,10 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
         {
             var random = new TickRandom(input.GetProperty("dropSeed").GetInt64() + this.dropsCreated++);
             this.dropRandoms[entity] = random;
+
+            // A vanilla entity draws its UUID before anything its own constructor draws.
+            random.NextLong();
+            random.NextLong();
             return random;
         }
 

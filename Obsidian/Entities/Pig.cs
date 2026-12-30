@@ -1,5 +1,6 @@
 using Obsidian.API.AI;
 using Obsidian.API.Inventory;
+using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
 
@@ -27,8 +28,27 @@ public sealed partial class Pig : Animal, IItemSteerable
     internal override float EyeHeight => (IsBaby ? 0.40625f : 0.9f * 0.85f) * this.AttributeScale;
     public int Variant { get; set; } = 1;
 
+    // The registry's big, classic and mini.
+    private const int SoundVariants = 3;
+
+    // Vanilla's Pig.finalizeSpawn draws from the level's random in this order, which later spawns continue from: its
+    // coat among the best matches (always one), its sound variant, then what every mob draws.
     protected override void FinalizeSpawn()
     {
+        if (Level is AbstractLevel spawnLevel)
+        {
+            var random = spawnLevel.GrowthRandom;
+            (double FollowBonus, bool LeftHanded) draws;
+            lock (random)
+            {
+                random.NextInt(1);
+                SoundVariant = random.NextInt(SoundVariants);
+                draws = DrawMobSpawn(random);
+            }
+
+            ApplyMobSpawnDraws(draws);
+        }
+
         var (x, z) = Position.ToChunkCoord();
         if (Level is Obsidian.WorldData.AbstractLevel level && level.GetLoadedChunk(x, z) is { } chunk)
         {
