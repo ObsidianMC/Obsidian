@@ -146,15 +146,17 @@ internal sealed partial class PoiIndex
             await this.SaveAsync();
             lock (this.sync)
             {
-                if (!this.columns.TryGetValue((chunkX, chunkZ), out var column))
-                    return;
+                if (this.columns.TryGetValue((chunkX, chunkZ), out var column))
+                {
+                    // Changed while it was written.
+                    if (this.store is not null && (column.IsUnsaved || column.Writes != 0))
+                        continue;
 
-                // Changed while it was written.
-                if (this.store is not null && (column.IsUnsaved || column.Writes != 0))
-                    continue;
+                    this.columns.Remove((chunkX, chunkZ));
+                    this.evictions++;
+                }
 
-                this.columns.Remove((chunkX, chunkZ));
-                this.evictions++;
+                // The sections of an unloaded chunk still count after its records went (see Unload).
                 for (var index = 0; index < this.sectionCount; index++)
                 {
                     this.distances.SetCenter(new Vector(chunkX, this.bottomSection + index, chunkZ), isCenter: false);

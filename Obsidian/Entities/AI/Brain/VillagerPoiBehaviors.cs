@@ -198,7 +198,8 @@ internal static class VillagerPoiBehaviors
 
     /// <summary>
     /// Vanilla's <c>ResetProfession</c>: a villager that lost its workstation before it ever traded loses its
-    /// profession too, which has its brain built again.
+    /// profession too, which has its brain built again. One whose job site from an older save still waits for its chunk
+    /// keeps it meanwhile.
     /// </summary>
     public static OneShotBehavior ResetProfession() => new(
         "reset_profession",
@@ -210,6 +211,7 @@ internal static class VillagerPoiBehaviors
                 VillagerProfession: not (0 or Villager.Nitwit),
                 VillagerXp: 0,
                 VillagerLevel: <= 1,
+                AwaitsOldJobClaim: false,
             };
             if (!isBeginner)
                 return false;

@@ -100,6 +100,10 @@ internal sealed partial class PluginBehavior : BrainBehavior
 
     public override void TickOrStop(in BrainContext context)
     {
+        // A brain refresh earlier in this tick stopped it already.
+        if (!this.IsRunning)
+            return;
+
         using var call = this.Owner.Enter(out var allowed);
         if (!allowed)
         {

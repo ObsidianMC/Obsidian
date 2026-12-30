@@ -45,7 +45,8 @@ internal sealed partial class PoiIndex(int minY, int height, Func<int, int, IChu
 
     /// <summary>
     /// Follows a block that was just stored: a record whose type no longer fits goes, tickets included, and a block of
-    /// another type gets a new one. A change between two states of one type, like a bed's occupancy, keeps the record.
+    /// another type gets a new one. A change between two states of one type, like a bed's occupancy, keeps the record,
+    /// and so does a block of the record's type that replaces one without a type.
     /// </summary>
     /// <remarks>
     /// A change can be reported after the changes it caused at the same position. The block that's there by then
@@ -53,8 +54,9 @@ internal sealed partial class PoiIndex(int minY, int height, Func<int, int, IChu
     /// </remarks>
     public void ChangeBlock(Vector position, IBlock old, IBlock block)
     {
+        var removed = PoiType.ForState(old);
         var added = PoiType.ForState(block);
-        if (ReferenceEquals(PoiType.ForState(old), added) || !this.Holds(position))
+        if (ReferenceEquals(removed, added) || !this.Holds(position))
             return;
 
         lock (this.sync)
@@ -63,8 +65,10 @@ internal sealed partial class PoiIndex(int minY, int height, Func<int, int, IChu
             var chunk = getChunk(position.X >> 4, position.Z >> 4);
             var present = chunk is null ? added : PoiType.ForState(chunk.GetBlock(position));
 
+            // Vanilla removes a record only for an old block with a type, and its add keeps one of the same type.
             var isLateReport = !ReferenceEquals(present, added);
-            if (isLateReport && ReferenceEquals(section?.Find(position)?.Type, present))
+            var keepsSameType = isLateReport || removed is null;
+            if (keepsSameType && ReferenceEquals(section?.Find(position)?.Type, present))
                 return;
 
             section?.Remove(position);

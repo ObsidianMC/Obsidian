@@ -116,7 +116,8 @@ public sealed partial class VillagerPoiReplay
             this.ObserveClient();
         }
 
-        // The capture's order: construct, place, finalize, then the baby flag, the profession, the XP and the join.
+        // The capture's order: construct, place, finalize, then the baby flag, the age, the profession and level, the
+        // XP and the join.
         private void AddVillager(JsonElement spec)
         {
             var random = new TickRandom(spec.GetProperty("seed").GetInt64());
@@ -131,11 +132,19 @@ public sealed partial class VillagerPoiReplay
             if (spec.TryGetProperty("baby", out var baby) && baby.GetBoolean())
                 villager.IsBaby = true;
 
-            if (spec.TryGetProperty("profession", out var profession))
-            {
-                villager.VillagerLevel = spec.TryGetProperty("villagerLevel", out var level) ? level.GetInt32() : 1;
-                SetProfession(villager, profession.GetString()!);
-            }
+            if (spec.TryGetProperty("age", out var age))
+                villager.Age = age.GetInt32();
+
+            var hasProfession = spec.TryGetProperty("profession", out var profession);
+            var hasLevel = spec.TryGetProperty("villagerLevel", out var level);
+            if (hasProfession)
+                villager.VillagerProfession = ProfessionNumber(profession.GetString()!);
+
+            if (hasLevel)
+                villager.VillagerLevel = level.GetInt32();
+
+            if (hasProfession || hasLevel)
+                villager.RefreshBrain();
 
             if (spec.TryGetProperty("xp", out var xp))
                 villager.VillagerXp = xp.GetInt32();
@@ -179,10 +188,15 @@ public sealed partial class VillagerPoiReplay
         // Sets the profession and has the brain built again for it, as the capture does.
         private static void SetProfession(Villager villager, string profession)
         {
+            villager.VillagerProfession = ProfessionNumber(profession);
+            villager.RefreshBrain();
+        }
+
+        private static int ProfessionNumber(string profession)
+        {
             var index = Array.IndexOf(Villager.Professions, profession.Replace("minecraft:", string.Empty));
             Assert.True(index >= 0, $"Unknown profession {profession}");
-            villager.VillagerProfession = index;
-            villager.RefreshBrain();
+            return index;
         }
 
         // Saves the villager and loads it into a new one that takes its place at the end of the level's list, with

@@ -28,6 +28,12 @@ public sealed partial class Villager
     // The claims read from those keys that no ticket was taken for yet (see TakeOldClaims).
     private readonly Dictionary<MemoryKey<GlobalPos>, GlobalPos> oldClaims = [];
 
+    /// <summary>
+    /// Whether a job site from an older save still waits for its chunk, so the villager may have one it doesn't
+    /// remember yet.
+    /// </summary>
+    internal bool AwaitsOldJobClaim => oldClaims.ContainsKey(VanillaMemories.JobSite);
+
     /// <summary>The bed the villager claimed in the level it's in, or null without one there.</summary>
     internal Vector? Home => ClaimHere(VanillaMemories.Home);
 
