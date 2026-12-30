@@ -83,6 +83,9 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
             + "takes one for the other only where vanilla's position is the breeze's at the start or the end of the "
             + "tick; a sound vanilla sends from the entity has to come from it here too"),
         new(
+            "sound category, particle speed and particle block-state payload",
+            "the capture omits both sound packet types' category and the particle packet's speed and block state"),
+        new(
             "game event delivery",
             "events are seen as they're queued, within the capture listener's range; whether a listener gets them "
             + "isn't seen"),
