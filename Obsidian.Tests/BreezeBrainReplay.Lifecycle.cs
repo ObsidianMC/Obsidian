@@ -168,8 +168,7 @@ public sealed partial class BreezeBrainReplay
                 mob.MovementFlags |= MovementFlags.OnGround;
             mob.PersistenceRequired = true;
 
-            mob.FinalizeBareSpawn(this.world, this.levelRandom);
-            Assert.True(this.world.TrySpawnEntity(mob));
+            EntitySpawner.SpawnBareSummon(this.world, mob);
             this.tickOrder.Add(mob);
         }
 

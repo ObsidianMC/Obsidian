@@ -61,22 +61,34 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         new(
             "breeze.water and breeze.waterHeight of the constructed, spawn and reload's after snapshots",
             "vanilla keeps both from the entity's last tick, so they're false and 0 before its first, even in water. "
-            + "Obsidian reads them from the terrain when asked; the rows, taken after a tick, compare them"),
+            + "Obsidian reads them from the terrain when asked"),
+        new(
+            "direct breeze.water on water exit ticks",
+            "in jump_leaving_water tick 14 and shoot_occluded_after_acquisition ticks 102 and 108, vanilla retains "
+            + "the tick-start sample while Obsidian's InWater reads the dry end position. Allow the retained depth "
+            + "to count as water contact on those three rows; compare waterHeight directly"),
         new(
             "projectile UUID draws",
             "the replay takes the UUID draws of a projectile's constructor itself, as it hands out the random"),
+        new(
+            "projectile movement packets",
+            "the capture omits teleport and motion packets, including arrow_deflection tick 1"),
         new(
             "entity ids",
             "normalised to the fixture's counter, so a gap in the server's own ids doesn't show"),
         new(
             "impact entries of broadcastOrder",
-            "impacts are told from the projectile's flight and its victims after its tick, so their place among the "
-            + "packets isn't known; the impacts field compares the rest"),
+            "impacts are inferred from the state after the projectile's tick, so their place among the packets "
+            + "isn't known. A projectile removed by another path at the same place can produce the same impact "
+            + "entry in the impacts field"),
         new(
             "the packet type of a sound the breeze makes at its own position",
             "vanilla sends it at the position, Obsidian from the entity, as for every mob (Mob.QueueSound). The replay "
             + "takes one for the other only where vanilla's position is the breeze's at the start or the end of the "
             + "tick; a sound vanilla sends from the entity has to come from it here too"),
+        new(
+            "sound category, particle speed and particle block-state payload",
+            "the capture omits both sound packet types' category and the particle packet's speed and block state"),
         new(
             "game event delivery",
             "events are seen as they're queued, within the capture listener's range; whether a listener gets them "
@@ -105,6 +117,7 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
         var scenarios = root.GetProperty("worldMobScenarios").EnumerateArray().ToArray();
         var names = scenarios.Select(scenario => scenario.GetProperty("name").GetString()!).ToArray();
         Assert.Equal(ScenarioCount, scenarios.Length);
+        Assert.Equal(ScenarioCount, names.Distinct(StringComparer.Ordinal).Count());
         Assert.Empty(NotYetBuilt.Except(names));
 
         var failures = new List<string>();
