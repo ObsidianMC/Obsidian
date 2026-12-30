@@ -85,6 +85,12 @@ public partial class Entity
     /// <summary>A fifth of the way from one angle to another, the short way round: how fast projectiles turn.</summary>
     internal static float TurnAngle(float from, float to)
     {
+        // Past this a float holds no fraction of a degree and, further on, a whole turn no longer changes it: the
+        // loops below would spin on a saved or plugin-set rotation that large. Such an angle faces the new way at once.
+        const float WholeDegreesOnly = 1 << 24;
+        if (!(MathF.Abs(to - from) < WholeDegreesOnly))
+            return to;
+
         while (to - from < -180)
             from -= 360;
 

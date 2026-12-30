@@ -40,6 +40,10 @@ specific shooter. See [Projectile block hits](projectile-block-hits.md) for the 
   thrust and syncs it to clients, while Obsidian changes an acceleration vector and sends flight motion and
   angles. Vanilla llama spit uses the original motion to finish the tick after the turn. Obsidian continues with
   the reversed motion. Start with each kind's flight order around the clip and then capture the turn.
+- **A turned wither skull.** `WitherSkull.TickAsync` reverses and halves its acceleration vector when a breeze
+  turns it, as the fireball's is; vanilla halves one scalar thrust that follows the skull's motion. No capture
+  has a breeze turn a skull, so its flight after the turn is unchecked. Capture that contact and the ticks
+  after it.
 
 ## Leaving the owner
 

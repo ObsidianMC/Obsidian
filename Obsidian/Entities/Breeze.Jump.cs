@@ -7,7 +7,8 @@ public sealed partial class Breeze
 {
     /// <summary>
     /// Vanilla's <c>LivingEntity.discardFriction</c>: neither the air nor the ground slows the breeze, from the launch
-    /// of its long jump until it lands. It isn't saved.
+    /// of its long jump until that jump lands. A jump that ends any other way (it ran out of time in the air) leaves
+    /// this set until a later jump lands, as vanilla's does. It isn't saved.
     /// </summary>
     internal bool DiscardFriction { get; set; }
 
