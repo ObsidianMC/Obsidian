@@ -124,7 +124,7 @@ internal sealed class SnifferSearchingBehavior() : TimedBehavior(
 
         return context.Memories.TryGet(VanillaMemories.WalkTarget, out var walk)
             && context.Memories.TryGet(VanillaMemories.SnifferSniffingTarget, out var soil)
-            && (Vector)AnimalBehaviors.PositionOf(walk.Target).Floor() == soil;
+            && AnimalBehaviors.CellOf(walk.Target) == soil;
     }
 
     protected override void Start(in BrainContext context) =>
@@ -161,10 +161,13 @@ internal sealed class SnifferDiggingBehavior() : TimedBehavior(
 
     protected override bool CanStart(in BrainContext context) => ((Sniffer)context.Mob).CanSniff;
 
+    // Vanilla asks whether it can dig before it checks for love, so a fed sniffer still probes a path, which can move
+    // the navigation's destination.
     protected override bool CanContinue(in BrainContext context) =>
         context.Memories.Has(VanillaMemories.SnifferDigging)
-        && context.Mob is Sniffer { LoveTicks: <= 0 } sniffer
-        && sniffer.CanDig();
+        && context.Mob is Sniffer sniffer
+        && sniffer.CanDig()
+        && sniffer.LoveTicks <= 0;
 
     protected override void Start(in BrainContext context) =>
         ((Sniffer)context.Mob).TransitionTo(SnifferState.Digging);
