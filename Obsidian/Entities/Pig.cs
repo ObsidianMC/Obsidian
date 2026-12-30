@@ -15,6 +15,8 @@ public sealed partial class Pig : Animal, IItemSteerable
 
     protected override bool UsesAi => true;
 
+    private protected override bool KeepsExactFollowRange => true;
+
     // An adult's voice is its sound variant's. A baby's has its own sounds in vanilla, which aren't played yet.
     protected override string? SoundName => SoundVariant switch
     {
