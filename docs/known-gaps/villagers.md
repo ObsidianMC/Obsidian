@@ -29,10 +29,11 @@ work at its composter and the stroll to secondary job sites, and matches all 50 
 - **Amethyst step chime.** `Villager.OnStep` in `Villager.Body.cs` plays the ordinary block step. Vanilla
   can also play the crystal chime and take its random draws when the step qualifies and the chime cooldown has
   elapsed. The replay leaves that branch out. Start with a recorded step on amethyst after the cooldown.
-- **The surface a step sounds of.** `Villager.OnStep` in `Villager.Body.cs` plays the step of the block just below the
-  feet. Vanilla picks the surface apart from the block that holds the villager up, and can combine two. The sound
-  differs under an overhang and on layered blocks, such as thin snow. Start by passing the surface to `OnStep` from
-  `AbstractLevel.EmitMovementGameEventsAsync` in `AbstractLevel.GameEvents.cs`, with a recorded step on snow layers.
+- **The surface a step sounds of.** `Villager.OnStep` in `Villager.Body.cs` plays the step of the block that holds the
+  villager up. Vanilla plays the block 0.2 below the feet in that block's column, and the one above that can replace
+  its sound or join it, as thin snow does. The sound differs on layered blocks. "Thin surfaces" below has the event's
+  side of it. Start by passing the surface to `OnStep` from `AbstractLevel.EmitMovementGameEvent` in
+  `AbstractLevel.GameEvents.cs`, with a recorded step on snow layers.
 - **Unused villager goals.** `VillagerAvoidThreatGoal` and `VillagerShelterGoal` in `Villager.cs` have no callers.
   The old classes stay until the 26.3 port ships. Start with those two class definitions when removing them.
 
@@ -127,10 +128,13 @@ The arenas of rows 18 and 19a can't show these. Each reuses code that captured s
   through the same block write and scheduled tick as a player's (`AbstractLevel.PutInComposterAs` in
   `AbstractLevel.Composters.cs` and `ComposterBlockBehavior`). Start with a farmer holding many spare seeds at a
   composter of level 6, and record 21 more ticks.
-- **Offers first made at work.** A villager that starts to work without offers makes them as it asks whether to
-  restock (`Villager.ShouldRestock` in `Villager.Restock.cs`), as vanilla does when the offers are first read. The
-  captured farmers have an empty list of offers already. Start with a new villager at its job site, and record the
-  draws of its first offers.
+- **The sound of a composter getting ready.** `ComposterBlockBehavior.Tick` in `ComposterBlockBehavior.cs` plays it
+  without a seed, so `Composters.PlaySound` takes one from `Random.Shared`. Vanilla takes it from the level's sound
+  random, which later sounds follow. Start by passing `AbstractLevel.NextSoundSeed`, with the capture above.
+- **Offers first made at work.** A villager without offers makes them when it starts to work with no customer and its
+  restocks aren't used up (`Villager.ShouldRestock` in `Villager.Restock.cs`), as vanilla does when the offers are
+  first read. The farm capture sets its workers up with an empty list of offers, except the one with surplus seeds,
+  which has a used offer. Start with a new villager at its job site, and record the draws of its first offers.
 - **The rest after a harvest.** `HarvestFarmlandBehavior.Finish` in `VillagerFarmBehaviors.cs` keeps the next run
   waiting for 40 ticks. The replay matches without that wait too, as no captured farmer finds work again so soon.
   Start with a farmer whose run ends beside a ripe crop.
@@ -192,7 +196,7 @@ The arenas of rows 18 and 19a can't show these. Each reuses code that captured s
   ([sleeping and spawn points](sleeping-and-spawn-points.md)). Start with a bed walled in at a height between the two
   sizes.
 
-- **A landing at an edge.** A step names the block an entity just walked off when nothing is under where it ends
+- **A landing at an edge.** A step looks for the block an entity just walked off when nothing is under where it ends
   (`EntityContactPass.SupportUnder` in `EntityContacts.cs`), as in vanilla. A landing looks only under where it ends
   (`AbstractLevel.EmitGameEvent` in `AbstractLevel.GameEvents.cs`), so one that also slides off its block names the
   block below. Start by keeping the move in `BlockLanding`.
@@ -201,19 +205,23 @@ The arenas of rows 18 and 19a can't show these. Each reuses code that captured s
 
 Each group goes with the gameplay and capture of its row in the [brain plan](../mob-ai-brains-plan.md).
 
-- **Row 19b: trading and breeding.** Following the trading player, showing trades, trading with another villager, the
-  make-love lifecycle with its search for a partner, tag between babies, and strolling or socializing at the bell.
-  `VillagerAi.Core`, `Playing`, `Meeting`, `TradeWithVillager`, `ShowTrades`, `MakeLove` and `SeekPartner` in
-  `VillagerAi.cs` register inactive controls. Start by recording the starts, stops and target memories with the
-  corresponding interactions, inventories and breeding in place.
-- **Row 20.** The bell reaction, the raid reset's quiet roll, hiding, celebration and the hero gift. `VillagerAi.Core`,
-  `BeforeRaid`, `InRaid`, `Hiding` and `GiveGiftToHero` in `VillagerAi.cs` register inactive controls. Start by
-  recording a heard bell, the reset when a raid is quiet and a villager with an eligible hero nearby.
+- **Row 19b: trading, gossip and the meeting.** Following the trading player, showing trades, trading with another
+  villager, gossip and reputation, and strolling or socializing at the bell. `VillagerAi.Core`, `Meeting`,
+  `TradeWithVillager` and `ShowTrades` in `VillagerAi.cs` register inactive controls. Start by recording the starts,
+  stops and target memories with the corresponding interactions and inventories in place.
+- **Row 19c: breeding and food.** The search for a partner, the make-love lifecycle, eating and the food level, and tag
+  between babies. `VillagerAi.SeekPartner`, `MakeLove` and `Playing` in `VillagerAi.cs` register inactive controls.
+  Start by recording their starts, stops and target memories with fed adults and free beds, and with several babies.
+- **Row 20.** The bell reaction, the raid reset's quiet roll, hiding, celebration, the hero gift and the iron golem that
+  gossiping villagers summon. `VillagerAi.Core`, `BeforeRaid`, `InRaid`, `Hiding` and `GiveGiftToHero` in
+  `VillagerAi.cs` register inactive controls. Start by recording a heard bell, the reset when a raid is quiet and a
+  villager with an eligible hero nearby.
 - **Fleeing.** A villager's brain can enter PANIC, whose walks away from the threat are inactive controls in
   `VillagerAi.Panicking` in `VillagerAi.cs`. Start with the panic walk targets in row 20.
 - **Interim customer facing.** `Villager.TickTradingUntilBuilt` in `Villager.cs` keeps the villager still and facing a
   nearby player who has its trade menu open. It carries over the pre-brain gameplay and takes no random draws. Start
   with this method when building the trading-player follow control in row 19b.
-- **Gossip decay and food level.** `Villager.TickGossipClock` in `Villager.cs` advances the saved decay timestamp
-  without changing gossip. `ReadAdditionalSave` and `WriteAdditionalSave` carry `FoodLevel` through the save,
-  and gameplay leaves it alone. Start with decay, eating and breeding captures in row 19b.
+- **Gossip decay.** `Villager.TickGossipClock` in `Villager.cs` advances the saved decay timestamp without changing
+  gossip. Start with a decay capture in row 19b.
+- **Food level.** `ReadAdditionalSave` and `WriteAdditionalSave` in `Villager.cs` carry `FoodLevel` through the save,
+  and gameplay leaves it alone. Start with eating and breeding captures in row 19c.
