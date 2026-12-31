@@ -35,6 +35,15 @@ public sealed partial class Villager : AgeableMob
     private long lastRestock;
     private int tradingLevel;
 
+    /// <summary>What the villager trades, or null until something first asks it for its offers.</summary>
+    internal ImmutableArray<TradeEntry>? Offers => tradingLevel > 0 ? offers : null;
+
+    /// <summary>The game time of the last restock, or 0 before the first.</summary>
+    internal long LastRestock => lastRestock;
+
+    /// <summary>How often the villager has restocked since its count last started over.</summary>
+    internal int RestocksToday => restocks;
+
     // Kept as saved: villagers don't eat yet.
     private byte foodLevel;
 

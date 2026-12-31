@@ -16,16 +16,19 @@ using Xunit;
 
 namespace Obsidian.Tests;
 
-/// <summary>Replays the native villager captures of points of interest and claims.</summary>
+/// <summary>
+/// Replays the native villager captures: points of interest and claims, then rest, work and restocking.
+/// </summary>
 /// <remarks>
-/// The contract is docs/scenario-captures.md, "Villager POI ticks". Each scenario prints one line: <c>MATCH name</c>, or
+/// The contract is docs/scenario-captures.md, "Villager POI ticks" and "Villager rest ticks". Each scenario prints one line: <c>MATCH name</c>, or
 /// <c>DIFF name tick n field: vanilla x, obsidian y</c> for the first field that differs, where tick 0 is the spawn
 /// snapshot. The lines under a DIFF give the tick each field first differs on. The replay goes on after a difference,
 /// so that every action and row runs.
 /// </remarks>
 public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
 {
-    private const int ScenarioCount = 46;
+    private const int PoiScenarioCount = 46;
+    private const int RestScenarioCount = 36;
 
     // The scenarios whose villagers enter REST, with the last row that is compared whole. Their later rows are
     // compared on the doc's projection (see Project). Every other scenario is compared whole to its end.
@@ -43,15 +46,28 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
     [Fact]
     public async Task ReplaysCapturedVanillaVillagerPoiTicks()
     {
-        using var fixture = ReadFixture();
+        var names = await this.ReplayFixtureAsync("villager_poi_ticks.json", PoiScenarioCount, NotYetBuilt);
+        Assert.Empty(lastWholeRows.Keys.Except(names));
+    }
+
+    [Fact]
+    public async Task ReplaysCapturedVanillaVillagerRestTicks() =>
+        await this.ReplayFixtureAsync("villager_rest_ticks.json", RestScenarioCount, RestNotYetBuilt);
+
+    // Replays every scenario of a fixture, fails naming those that differ, and returns the names of them all.
+    private async Task<string[]> ReplayFixtureAsync(
+        string file,
+        int scenarioCount,
+        Dictionary<string, string> notYetBuilt)
+    {
+        using var fixture = ReadFixture(file);
         var root = fixture.RootElement;
         Assert.Equal("26.3", root.GetProperty("version").GetString());
         var scenarios = root.GetProperty("worldMobScenarios").EnumerateArray().ToArray();
         var names = scenarios.Select(scenario => scenario.GetProperty("name").GetString()!).ToArray();
-        Assert.Equal(ScenarioCount, scenarios.Length);
-        Assert.Equal(ScenarioCount, names.Distinct(StringComparer.Ordinal).Count());
-        Assert.Empty(NotYetBuilt.Keys.Except(names));
-        Assert.Empty(lastWholeRows.Keys.Except(names));
+        Assert.Equal(scenarioCount, scenarios.Length);
+        Assert.Equal(scenarioCount, names.Distinct(StringComparer.Ordinal).Count());
+        Assert.Empty(notYetBuilt.Keys.Except(names));
 
         // Keeps the ids the server gives out by itself apart from the capture's.
         Obsidian.Server.ReserveEntityIds(ObserverId);
@@ -74,17 +90,18 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
             if (first is null)
                 matches++;
 
-            var listed = NotYetBuilt.GetValueOrDefault(name);
+            var listed = notYetBuilt.GetValueOrDefault(name);
             if (listed == first?.Place)
                 continue;
 
             failures.Add(first is null
-                ? $"{name} matches vanilla now: take it out of {nameof(NotYetBuilt)}"
-                : $"{name} {first.Text} ({nameof(NotYetBuilt)} says {listed ?? "nothing"})");
+                ? $"{name} matches vanilla now: take it out of the ones not built yet"
+                : $"{name} {first.Text} (the ones not built yet say {listed ?? "nothing"})");
         }
 
         output.WriteLine($"Total: {matches} of {scenarios.Length} scenarios match");
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+        return names;
     }
 
     private void Print(string name, Result result)
@@ -140,6 +157,7 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
     {
         private readonly World world = context.World;
         private readonly string name = input.GetProperty("name").GetString()!;
+        private readonly bool isRest = root.TryGetProperty("villagerRest", out var rest) && rest.GetBoolean();
         private readonly long start = root.GetProperty("startGameTime").GetInt64();
         private readonly TickRandom levelRandom = new(input.GetProperty("levelSeed").GetInt64());
         private readonly TickRandom soundRandom = new(root.GetProperty("soundSeed").GetInt64());
@@ -175,6 +193,7 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
 
             this.MoveInLevel(places);
             var poisAfterActions = actions.Length > 0 ? this.ObservePois() : null;
+            var bedsAfterActions = actions.Length > 0 ? this.ObserveBeds() : null;
             foreach (var actor in this.actors)
             {
                 actor.ActionDraws = actor.Random.Draws.Count;
@@ -191,7 +210,7 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
             var actual = this.Observe();
             actual["tick"] = tick;
             actual["gameTime"] = this.world.LevelData.GameTime;
-            actual["dayTime"] = this.world.LevelData.DayTime;
+            actual["dayTime"] = this.world.LevelData.Time;
             actual["dispatch"] = new JsonArray([.. this.dispatched.Select(id => (JsonNode)id)]);
             actual["levelDrawOffsets"] = new JsonArray([.. this.levelDrawOffsets.Select(count => (JsonNode)count)]);
 
@@ -201,6 +220,8 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
                 actual["jobBatch"] = visited;
             if (poisAfterActions is not null)
                 actual["poisAfterActions"] = poisAfterActions;
+            if (bedsAfterActions is not null)
+                actual["bedsAfterActions"] = bedsAfterActions;
 
             // A brain built while the villagers ticked is seeded after the row, which has the old one's gates.
             foreach (var actor in this.actors)
@@ -228,7 +249,7 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
         // A row's clock edits all apply before its first action.
         private void SetClocks(int tick, JsonElement[] actions)
         {
-            var dayTime = this.world.LevelData.DayTime + 1;
+            var dayTime = this.world.LevelData.Time + 1;
             foreach (var action in actions)
             {
                 if (action.GetProperty("kind").GetString() != "clock")
@@ -240,7 +261,7 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
                     this.skippedGameTicks += skipped.GetInt64();
             }
 
-            this.world.LevelData.DayTime = dayTime;
+            this.world.LevelData.Time = dayTime;
             this.world.LevelData.GameTime = this.start + tick + this.skippedGameTicks;
         }
 
@@ -255,6 +276,7 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
             }
 
             this.emissions.Clear();
+            this.ResetRestTraces();
             this.dispatched.Clear();
             this.levelDrawOffsets.Clear();
         }
@@ -270,7 +292,9 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
 
                 villager.TickStartPosition = villager.Position;
                 villager.TickBoardingCooldown();
+                this.dispatching = villager;
                 await villager.TickAsync();
+                this.dispatching = null;
 
                 // The level runs the contact pass straight after each entity's tick.
                 if (this.IsPresent(villager))

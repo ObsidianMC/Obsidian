@@ -80,7 +80,7 @@ public sealed partial class VillagerPoiReplay
             {
                 foreach (var fill in fills.EnumerateArray())
                 {
-                    this.Fill(fill, BlockProbes.ParseState(fill.GetProperty("block").GetString()!));
+                    this.Fill(fill, ParseBlock(fill.GetProperty("block").GetString()!));
                 }
             }
 
@@ -168,6 +168,21 @@ public sealed partial class VillagerPoiReplay
                         ["kind"] = kind,
                         ["pose"] = PoseName(this.observer.Pose)
                     };
+
+                case "hurt":
+                    await this.ActorOf(action).Villager.DamageCombatAsync(
+                        null,
+                        action.GetProperty("amount").GetSingle(),
+                        CombatDamageKind.Generic);
+                    return null;
+                case "last_woken":
+                    this.ActorOf(action).Villager.MemoryStore.Set(
+                        VanillaMemories.LastWoken,
+                        this.world.LevelData.GameTime - action.GetProperty("elapsed").GetInt64());
+                    return null;
+                case "use_offer":
+                    UseOffer(this.ActorOf(action).Villager, action);
+                    return null;
 
                 case "completed_trade":
                     return this.CompleteTrade(kind, this.ActorOf(action));
@@ -293,8 +308,11 @@ public sealed partial class VillagerPoiReplay
         }
     }
 
-    private static IBlock StateOf(JsonElement source) =>
-        BlockProbes.ParseState(source.GetProperty("state").GetString()!);
+    private static IBlock StateOf(JsonElement source) => ParseBlock(source.GetProperty("state").GetString()!);
+
+    // Vanilla's own block names come with their namespace or without it.
+    private static IBlock ParseBlock(string state) =>
+        BlockProbes.ParseState(state.Contains(':') ? state : $"minecraft:{state}");
 
     private static Vector ReadBlock(JsonElement values) =>
         new(values[0].GetInt32(), values[1].GetInt32(), values[2].GetInt32());

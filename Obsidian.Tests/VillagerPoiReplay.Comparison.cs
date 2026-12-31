@@ -34,6 +34,7 @@ public sealed partial class VillagerPoiReplay
     // of docs/mob-ai-brains-plan.md that owns it, as "39 results[].saved". The test fails when one of these matches, so
     // that it's taken out, when its first difference is another, and when a scenario that isn't here differs.
     private static readonly Dictionary<string, string> NotYetBuilt = [];
+    private static readonly Dictionary<string, string> RestNotYetBuilt = [];
 
     /// <summary>The first difference of one field, with the array places left out of its path.</summary>
     private sealed record Difference(int Tick, string Path, string Text)
@@ -150,6 +151,18 @@ public sealed partial class VillagerPoiReplay
             return projected;
         }
 
+        private JsonObject SavedState(NbtCompound tag)
+        {
+            var row = new JsonObject();
+            string[] keys = this.isRest ? [.. savedKeys, "sleeping_pos"] : savedKeys;
+            foreach (var key in keys)
+            {
+                row[key] = tag.TryGetTag(key, out var value) ? TypedNbt(value) : null;
+            }
+
+            return row;
+        }
+
         private bool IsPutToSleep(int id) => input.GetProperty("actions").EnumerateArray().Any(action =>
             action.GetProperty("kind").GetString() == "sleep_villager"
             && action.GetProperty("actor").GetInt32() == id);
@@ -219,17 +232,6 @@ public sealed partial class VillagerPoiReplay
             == double.Parse(obsidian, CultureInfo.InvariantCulture);
     }
 
-    private static JsonObject SavedState(NbtCompound tag)
-    {
-        var row = new JsonObject();
-        foreach (var key in savedKeys)
-        {
-            row[key] = tag.TryGetTag(key, out var value) ? TypedNbt(value) : null;
-        }
-
-        return row;
-    }
-
     // NBT as the capture writes it: compounds and lists as JSON's, every other tag as its SNBT text.
     private static JsonNode TypedNbt(INbtTag tag)
     {
@@ -264,8 +266,8 @@ public sealed partial class VillagerPoiReplay
         static string Decimal(string number) => number.Contains('.') ? number : $"{number}.0";
     }
 
-    private static JsonDocument ReadFixture([CallerFilePath] string source = "") => JsonDocument.Parse(
-        File.ReadAllText(Path.Join(Path.GetDirectoryName(source), "Assets", "villager_poi_ticks.json")));
+    private static JsonDocument ReadFixture(string file, [CallerFilePath] string source = "") => JsonDocument.Parse(
+        File.ReadAllText(Path.Join(Path.GetDirectoryName(source), "Assets", file)));
 
     [GeneratedRegex(@"\[\d+\]")]
     private static partial Regex ArrayPlaces();

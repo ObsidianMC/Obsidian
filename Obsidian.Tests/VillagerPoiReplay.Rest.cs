@@ -1,0 +1,198 @@
+#nullable enable
+
+using System;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Obsidian.API;
+using Obsidian.API.Loot;
+using Obsidian.API.World.Generator.RandomSources;
+using Obsidian.Entities;
+using Obsidian.Nbt;
+using Obsidian.Net.Packets.Play.Clientbound;
+using Obsidian.Registries;
+using Xunit;
+
+namespace Obsidian.Tests;
+
+// What only the rest fixture has: sleepers' boxes, offers and restocking, level events and the trade sequence.
+public sealed partial class VillagerPoiReplay
+{
+    private const int ComposterEvent = 1500;
+
+    // More than any scenario's offers take, so a sequence that left its stream ends the search for its draws.
+    private const int MaxTradeDraws = 64;
+
+    // The capture's offers: 20 wheat for an emerald, worth 2 XP.
+    private const int OfferWheat = 20;
+    private const int OfferXp = 2;
+    private const float OfferPriceMultiplier = 0.05f;
+
+    private sealed partial class ScenarioRun
+    {
+        private JsonArray levelEvents = [];
+        private JsonObject? restockAtComposterEvent;
+
+        // The villager whose tick is running, if one is.
+        private Villager? dispatching;
+
+        // Where the trade sequence was at the end of the last row.
+        private Seed128Bit tradeState;
+
+        private string? TradeSequence =>
+            input.TryGetProperty("tradeSequence", out var sequence) ? sequence.GetString() : null;
+
+        private void ResetRestTraces()
+        {
+            this.levelEvents = [];
+            this.restockAtComposterEvent = null;
+        }
+
+        private void UseTradeSequence()
+        {
+            if (this.TradeSequence is not string sequence)
+                return;
+
+            var worldSeed = input.GetProperty("tradeWorldSeed").GetInt64();
+            BlockLoot.UseSequences(this.world, new RandomSequences(worldSeed));
+            this.tradeState = this.TradeSequenceState(sequence);
+        }
+
+        private Seed128Bit TradeSequenceState(string sequence) =>
+            Assert.IsType<XoroshiroRandomSource>(BlockLoot.SequencesFor(this.world).Get(sequence)).State;
+
+        // The fields the rest fixture adds to the spawn snapshot and to every row.
+        private void ObserveRestFields(JsonObject row)
+        {
+            if (!this.isRest)
+                return;
+
+            row["levelEvents"] = this.levelEvents.DeepClone();
+            if (this.restockAtComposterEvent is JsonObject restock)
+                row["restockAtComposterEvent"] = restock.DeepClone();
+            if (this.TradeSequence is string sequence)
+                row["tradeSequenceDraws"] = this.TakeTradeDraws(sequence);
+        }
+
+        // The draws that lead from the sequence's last observed state to where it is now.
+        private JsonArray TakeTradeDraws(string sequence)
+        {
+            var state = this.TradeSequenceState(sequence);
+            var stream = new XoroshiroRandomSource(this.tradeState);
+            var draws = new JsonArray();
+            while (stream.State != state)
+            {
+                Assert.True(draws.Count < MaxTradeDraws, $"The sequence {sequence} left its stream");
+                draws.Add(stream.NextLong());
+            }
+
+            this.tradeState = state;
+            return draws;
+        }
+
+        // The fields the rest fixture adds to each villager.
+        private void ObserveRestActor(JsonObject row, Actor actor)
+        {
+            if (!this.isRest)
+                return;
+
+            var villager = actor.Villager;
+            AddSleepFields(row, villager);
+            if (villager.Offers is not { } offers)
+                return;
+
+            row["offers"] = new JsonArray([.. offers.Select(offer => (JsonNode)new JsonObject
+            {
+                ["uses"] = offer.UsedCount,
+                ["maxUses"] = offer.MaxCount,
+                ["demand"] = offer.Demand
+            })]);
+            row["lastRestock"] = villager.LastRestock;
+            row["restocksToday"] = villager.RestocksToday;
+        }
+
+        // Where everyone sleeps between a row's actions and its ticks, in the scenarios that watch it: the first tick
+        // moves a sleeper to the middle of its bed.
+        private JsonArray? ObserveBeds()
+        {
+            if (!input.TryGetProperty("watchBedValidation", out var watched) || !watched.GetBoolean())
+                return null;
+
+            var beds = new JsonArray();
+            foreach (var actor in this.actors)
+            {
+                var row = new JsonObject { ["id"] = actor.Villager.EntityId };
+                AddSleepFields(row, actor.Villager);
+                beds.Add(row);
+            }
+
+            return beds;
+        }
+
+        private void AddLevelEvent(LevelEventPacket sent)
+        {
+            this.levelEvents.Add(new JsonObject
+            {
+                ["type"] = sent.Type,
+                ["data"] = sent.Data,
+                ["position"] = Point((VectorD)sent.Position)
+            });
+            this.emissions.Order.Add($"levelEvent:{sent.Type}");
+
+            if (sent.Type != ComposterEvent || this.dispatching is not Villager worker)
+                return;
+
+            this.restockAtComposterEvent = new JsonObject
+            {
+                ["actor"] = worker.EntityId,
+                ["restocksToday"] = worker.RestocksToday
+            };
+            if (worker.Offers is { } offers)
+            {
+                var uses = offers.Select(offer => (JsonNode)offer.UsedCount);
+                this.restockAtComposterEvent["uses"] = new JsonArray([.. uses]);
+            }
+        }
+    }
+
+    private static void AddSleepFields(JsonObject row, Villager villager)
+    {
+        var box = villager.BoundingBox;
+        row["sleepingPos"] = villager.BedBlockPosition is Vector bed ? Point((VectorD)bed) : null;
+        row["boundingBox"] = new JsonArray(Point(box.Min), Point(box.Max));
+    }
+
+    // Gives the villager offers without drawing any, as a save in vanilla's form would.
+    private static void InstallOffers(Villager villager, JsonElement specs)
+    {
+        var recipes = new NbtList(NbtTagType.Compound, "Recipes");
+        foreach (var spec in specs.EnumerateArray())
+        {
+            recipes.Add(new NbtCompound
+            {
+                Item("buy", "minecraft:wheat", OfferWheat),
+                Item("sell", "minecraft:emerald", 1),
+                new NbtTag<int>("uses", spec.GetProperty("uses").GetInt32()),
+                new NbtTag<int>("maxUses", spec.GetProperty("maxUses").GetInt32()),
+                new NbtTag<int>("demand", spec.GetProperty("demand").GetInt32()),
+                new NbtTag<int>("xp", OfferXp),
+                new NbtTag<float>("priceMultiplier", OfferPriceMultiplier)
+            });
+        }
+
+        villager.RestoreVillagerOffers(new NbtCompound { new NbtCompound("Offers") { recipes } });
+
+        static NbtCompound Item(string name, string id, int count) => new(name)
+        {
+            new NbtTag<string>("id", id),
+            new NbtTag<int>("count", count)
+        };
+    }
+
+    private static void UseOffer(Villager villager, JsonElement action)
+    {
+        var offer = villager.Offers!.Value[action.GetProperty("offer").GetInt32()];
+        offer.UsedCount += action.GetProperty("count").GetInt32();
+        offer.IsDisabled = offer.UsedCount >= offer.MaxCount;
+    }
+}
