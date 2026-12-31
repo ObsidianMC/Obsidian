@@ -98,6 +98,10 @@ The row 18 arena can't show these. Each reuses code that captured scenarios cove
   by another villager. It uses the rule the villager's walk uses. The capture has only a door that closes. Start
   with one of each kind in the memory.
 
+- **What a sleeper is spared.** A sleeping mob doesn't suffocate (`Mob.TickSuffocationAsync` in `Mob.Hazards.cs`), and
+  a sleeping villager is silent and takes no interaction (`Villager.cs`). Start with a bed whose head has a block
+  above it, low enough to reach the sleeper's eyes.
+
 ## Work, sleep and restocking
 
 - **An open trade menu during a restock.** `Villager.Restock` in `Villager.Restock.cs` fills the offers up while a
