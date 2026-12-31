@@ -200,10 +200,11 @@ public abstract partial class AbstractLevel
                 return null;
 
             // Only the head is written; its foot follows through its shape update.
-            this.BlockUpdates.SetBlock(head, bed.WithProperty("occupied", "false"), BlockUpdateFlags.All);
+            var vacated = bed.WithProperty("occupied", "false");
+            this.BlockUpdates.SetBlock(head, vacated, BlockUpdateFlags.All);
 
             if (bed.Is(BlockIds.StrawBed) && this.BedRuleAt(head, bed).DestroyOnLeave)
-                this.BreakStrawBed(head, bed);
+                this.BreakStrawBed(head, vacated);
 
             return bed;
         }
@@ -211,18 +212,14 @@ public abstract partial class AbstractLevel
 
     /// <summary>
     /// Vanilla's <c>StrawBedBlock.destroyBed</c>: the straw bed's break sound, and its head set to air with every
-    /// update, so that its foot, losing its other half, breaks too. Nothing happens once another block has taken the
-    /// place of <paramref name="bed"/>.
+    /// update, so that its foot, losing its other half, breaks too. Nothing happens once the block there is no longer
+    /// in the exact state of <paramref name="bed"/>.
     /// </summary>
     private void BreakStrawBed(Vector head, IBlock bed)
     {
         lock (this.Fluids.TickLock)
         {
-            var isStillThere = this.GetLoadedBlock(head) is IBlock current
-                && current.Is(BlockIds.StrawBed)
-                && current.GetProperty("part") == "head"
-                && BedBlocks.Facing(current) == BedBlocks.Facing(bed);
-            if (!isStillThere)
+            if (this.GetLoadedBlock(head) is not IBlock current || !current.IsSameState(bed))
                 return;
 
             this.BlockUpdates.PlaySound(head, "minecraft:block.straw_bed.break_leave");
