@@ -310,18 +310,21 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
                 case "die":
                     this.player.Health = 0;
                     break;
+
                 case "invisible":
                     this.player.Invisible = true;
                     break;
                 case "absorb_player":
                     this.player.Absorption = 40;
                     break;
+
                 case "ally_actor":
                     this.AllyFirstActor();
                     break;
                 case "invulnerable_actor":
                     this.actors[0].UnmodeledData.Add(new NbtTag<bool>("Invulnerable", true));
                     break;
+
                 case "hit":
                     await this.zoglin.DamageCombatAsync(this.player, 1, CombatDamageKind.Melee);
                     break;
@@ -432,6 +435,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
             actual["zoglin"] = ObserveZoglin(this.zoglin, this.actors, this.player);
             actual["actors"] = ObserveActors(this.actors, this.actorRandoms, this.vanillaIds);
             actual["tick"] = tick;
+
             actual["randomDraws"] = Draws(this.random);
             actual["nextRandom"] = this.random.Peek();
             actual["levelDraws"] = Draws(this.levelRandom);
@@ -441,12 +445,15 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
                 ["draws"] = Draws(gate),
                 ["next"] = gate.Peek()
             })]);
+
             actual["soundRandomDraws"] = new JsonArray([.. this.soundRandom.Draws
                 .Select(draw => (JsonNode)new JsonArray(draw[0], draw[1]))]);
             actual["sounds"] = Sounds(this.Client, heardFrom, listener);
+
             actual["born"] = this.Born();
             actual["events"] = this.Events();
             actual["playerPosition"] = Vector(this.player.Position);
+
             return actual;
         }
 
@@ -541,6 +548,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
             for (var z = -24; z <= 24; z++)
             {
                 var chunk = world.GetLoadedChunk(x >> 4, z >> 4)!;
+
                 for (var y = 56; y <= 90; y++)
                 {
                     var block = BlocksRegistry.Air;
@@ -548,6 +556,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
                         block = BlocksRegistry.Sandstone;
                     else if (y == 60)
                         block = BlocksRegistry.Sand;
+
                     chunk.SetBlock(x, y, z, block);
                     chunk.SetLightLevel(x, y, z, LightType.Sky, 15);
                 }
@@ -595,6 +604,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
         var wantedMove = mob.MoveControl.WantedPosition;
         var wantedLook = mob.LookControl.WantedPosition;
         var targetCell = mob.NavigationBackend.TargetCell;
+
         return new JsonObject
         {
             ["goals"] = Goals(mob.ActionGoals),
@@ -661,6 +671,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
         Dictionary<IEntity, int> ids)
     {
         var rows = new JsonArray();
+
         for (var index = 0; index < actors.Count; index++)
         {
             var actor = actors[index];
@@ -769,6 +780,7 @@ public sealed class ZoglinBrainReplay(ITestOutputHelper output)
     private static JsonArray Sounds(TestClient client, Dictionary<int, VectorD> heardFrom, VectorD listener)
     {
         var sounds = new JsonArray();
+
         foreach (var packet in client.SentPackets)
         {
             if (packet is Obsidian.Net.Packets.Play.Clientbound.SoundEntityPacket entity)
