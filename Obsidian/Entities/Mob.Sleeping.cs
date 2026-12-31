@@ -26,7 +26,7 @@ public partial class Mob
             return false;
 
         LeaveVehicle();
-        if (!MoveInstantly(level, place) || !SetBedOccupied(level, head, occupied: true, out _))
+        if (!MoveInstantly(level, place) || !OccupyBed(level, head))
             return false;
 
         Motion = VectorD.Zero;
@@ -77,12 +77,8 @@ public partial class Mob
 
     private void LeaveBed(AbstractLevel level, Vector head)
     {
-        if (!SetBedOccupied(level, head, occupied: false, out var bed))
+        if (level.VacateBed(head) is not IBlock bed)
             return;
-
-        // Vanilla's onStopSleeping.
-        if (bed.Is(BlockIds.StrawBed) && level.BedRuleAt(head, bed).DestroyOnLeave)
-            level.BreakStrawBed(head);
 
         var beside = BedBlocks.StandUpPosition(level, head, BedBlocks.Facing(bed), Yaw, StandUpDimension);
         var position = beside ?? (VectorD)(head + Vector.Up) + new VectorD(0.5, 0.1, 0.5);
@@ -106,16 +102,14 @@ public partial class Mob
 
     // Read and written under the lock other block changes hold, so that it never brings back a bed that's gone. Only
     // the one half is written; the other follows through its shape update.
-    private static bool SetBedOccupied(AbstractLevel level, Vector head, bool occupied, out IBlock bed)
+    private static bool OccupyBed(AbstractLevel level, Vector head)
     {
         lock (level.Fluids.TickLock)
         {
-            bed = level.GetLoadedBlock(head) ?? BlocksRegistry.Air;
-            if (!BedBlocks.IsBed(bed))
+            if (level.GetLoadedBlock(head) is not IBlock bed || !BedBlocks.IsBed(bed))
                 return false;
 
-            var state = bed.WithProperty("occupied", occupied ? "true" : "false");
-            level.BlockUpdates.SetBlock(head, state, BlockUpdateFlags.All);
+            level.BlockUpdates.SetBlock(head, bed.WithProperty("occupied", "true"), BlockUpdateFlags.All);
             return true;
         }
     }
