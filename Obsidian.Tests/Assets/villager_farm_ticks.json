@@ -1681,10 +1681,10 @@
         {"pos":[3,61,1],"state":"composter","watch":true,"taken":1},
         {"pos":[4,60,0],"state":"farmland[moisture\u003d7]","watch":true},
         {"pos":[4,61,0],"state":"wheat[age\u003d7]","watch":true},
-        {"pos":[3,60,"-1"],"state":"farmland[moisture\u003d7]","watch":true},
-        {"pos":[3,61,"-1"],"state":"air","watch":true},
-        {"pos":[4,60,"-1"],"state":"farmland[moisture\u003d7]","watch":true},
-        {"pos":[4,61,"-1"],"state":"beetroots[age\u003d3]","watch":true}
+        {"pos":[3,60,-1],"state":"farmland[moisture\u003d7]","watch":true},
+        {"pos":[3,61,-1],"state":"air","watch":true},
+        {"pos":[4,60,-1],"state":"farmland[moisture\u003d7]","watch":true},
+        {"pos":[4,61,-1],"state":"beetroots[age\u003d3]","watch":true}
       ],
       "actions": [
         {"tick":1,"kind":"job_memory","actor":2201,"pos":[3,61,1]},
@@ -4214,7 +4214,7 @@
       ],
       "blocks": [],
       "fills": [],
-      "states": [{"pos":[4,61,"-7"],"state":"composter","watch":true,"taken":1}],
+      "states": [{"pos":[4,61,-7],"state":"composter","watch":true,"taken":1}],
       "actions": [
         {"tick":1,"kind":"job_memory","actor":2201,"pos":[4,61,-7]},
         {"tick":21,"kind":"secondary_memory","actor":2201,"sites":[{"dimension":"minecraft:overworld","pos":[7,60,1]}]}
