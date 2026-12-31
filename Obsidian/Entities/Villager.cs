@@ -45,10 +45,11 @@ public sealed partial class Villager : AgeableMob
     private bool isRefreshing;
     private bool refreshRequested;
 
-    /// <summary>What the villager carries, apart from the item it shows in its hand.</summary>
-    internal VillagerInventory Inventory { get; } = new();
-
-    public Villager() => Type = EntityType.Villager;
+    public Villager()
+    {
+        Type = EntityType.Villager;
+        CanPickUpLoot = PicksUpLootByDefault;
+    }
 
     // Vanilla's Villager.removeWhenFarAway: villagers never despawn, without being marked as persistence required, so
     // what they turn into (a witch, a zombie villager) despawns or not by its own rules.
@@ -69,9 +70,11 @@ public sealed partial class Villager : AgeableMob
         Brain = VillagerAi.CreateBrain(this);
     }
 
-    // Vanilla's Villager.finalizeSpawn, for a spawn as for a cure.
+    // Vanilla's Villager.finalizeSpawn, for a spawn as for a cure, which leaves a villager picking items up whatever
+    // the zombie villager did.
     internal override SpawnCompanions FinalizeBareSpawn(AbstractLevel level, IRandomSource random)
     {
+        CanPickUpLoot = PicksUpLootByDefault;
         FinalizeVillagerType();
         FinalizeMobSpawnFromLevel(random);
         return default;
@@ -256,6 +259,8 @@ public sealed partial class Villager : AgeableMob
             return;
         }
 
+        // Unlike the villager, a witch picks nothing up.
+        witch.CanPickUpLoot = false;
         witch.FinalizeMobSpawnFromLevel(level.GrowthRandom);
         foreach (var claim in held)
         {
@@ -327,6 +332,7 @@ public sealed partial class Villager : AgeableMob
         writer.WriteInt("ObsidianTradingLevel", tradingLevel);
         writer.WriteInt("RestocksToday", restocks);
         writer.WriteLong("LastRestock", lastRestock);
+        writer.WriteTag(Inventory.Save());
         WriteOldClaims(writer);
 
         // Vanilla saves none until something first asks for them.
@@ -365,6 +371,7 @@ public sealed partial class Villager : AgeableMob
         else
             tradingLevel = tag.HasTag("ObsidianOffers") || tag.HasTag("Offers") ? VillagerLevel : 0;
         ReadRestocks(tag);
+        ReadInventory(tag);
         ReadOldClaims(tag);
 
         // The brain was built before the profession was read.

@@ -79,22 +79,20 @@ internal sealed class VillagerBabiesSensor() : VanillaSensor("minecraft:villager
 
 /// <summary>
 /// Vanilla's <c>secondary_pois</c> sensor: the blocks a villager's profession also works on, a farmer's farmland,
-/// within 4 blocks across and 2 up or down.
+/// within 4 blocks across and 2 up or down. Finding none forgets those of the last scan.
 /// </summary>
 internal sealed class SecondaryPoisSensor() : VanillaSensor("minecraft:secondary_pois")
 {
     private const int Across = 4;
     private const int UpOrDown = 2;
 
-    private static readonly int farmer = Array.IndexOf(Villager.Professions, "farmer");
-
     protected override void Scan(in BrainContext context)
     {
-        IReadOnlyList<GlobalPos> sites = [];
-        if (context.Mob is Villager villager && villager.VillagerProfession == farmer)
+        List<GlobalPos> sites = [];
+        if (context.Mob is Villager villager && villager.VillagerProfession == Villager.Farmer)
             sites = FindFarmland(villager, context.Level.DimensionName);
 
-        context.Memories.Set(VanillaMemories.SecondaryJobSite, sites);
+        context.Memories.Set(VanillaMemories.SecondaryJobSite, sites.Count > 0 ? sites : null);
     }
 
     // By x, then y, then z, the order the memory keeps.

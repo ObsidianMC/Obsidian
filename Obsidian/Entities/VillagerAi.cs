@@ -1,5 +1,4 @@
 using Obsidian.API.AI;
-using Obsidian.API.Inventory;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using static Obsidian.Entities.AI.Brain.VillagerBehaviors;
@@ -30,8 +29,7 @@ internal static class VillagerAi
     private const int InteractionRange = 8;
     private const int InteractionStopDistance = 2;
     private const float LookDistance = 8;
-
-    private static readonly int farmer = Array.IndexOf(Villager.Professions, "farmer");
+    private const double ItemWalkDistance = 4;
 
     /// <summary>
     /// Builds the brain of the villager's age and profession on its memory store, drawing the nine sensors' first
@@ -46,7 +44,7 @@ internal static class VillagerAi
         [
             new NearestLivingEntitiesSensor(),
             new NearestPlayersSensor(),
-            new NearestWantedItemSensor(IsWanted),
+            new NearestWantedItemSensor(villager.IsWanted),
             new NearestBedSensor(),
             new HurtBySensor(),
             new VillagerHostilesSensor(),
@@ -56,7 +54,7 @@ internal static class VillagerAi
         ];
         ActivityGraph[] activities =
         [
-            isBaby ? Playing(schedule) : Working(schedule, villager.VillagerProfession == farmer),
+            isBaby ? Playing(schedule) : Working(schedule, villager.VillagerProfession == Villager.Farmer),
             Core(villager.VillagerProfession),
             Meeting(schedule),
             Resting(schedule),
@@ -74,10 +72,6 @@ internal static class VillagerAi
         schedule.Update(brain);
         return brain;
     }
-
-    // Vanilla also wants what the profession asks for, if the villager's inventory has room. It has no inventory yet.
-    private static bool IsWanted(ItemStack stack) =>
-        TagsRegistry.Contains("item", "minecraft:villager_picks_up", stack.Holder.Id);
 
     // The profession is the one the brain is built for: a change of it builds another.
     private static ActivityGraph Core(int profession) => new(
@@ -101,12 +95,11 @@ internal static class VillagerAi
                 "look_and_follow_trading_player_sink",
                 (VanillaMemories.WalkTarget, MemoryState.Registered),
                 (VanillaMemories.LookTarget, MemoryState.Registered))),
-            (5, NotBuilt(
-                "go_to_wanted_item",
-                (VanillaMemories.WalkTarget, MemoryState.Absent),
-                (VanillaMemories.LookTarget, MemoryState.Registered),
-                (VanillaMemories.NearestVisibleWantedItem, MemoryState.Present),
-                (VanillaMemories.ItemPickupCooldownTicks, MemoryState.Registered))),
+            (5, ItemCarrierBehaviors.GoToWantedItem(
+                WalkSpeed,
+                ItemWalkDistance,
+                mob => mob.CanPickUpLoot,
+                overridesWalk: false)),
             (6, AcquireJobSite(profession)),
             (7, new GoToPotentialJobSiteBehavior(WalkSpeed)),
             (8, YieldJobSite(WalkSpeed)),

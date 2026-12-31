@@ -941,7 +941,7 @@ public partial class Mob : IMob
     private protected ValueTask<bool> TakeUncheckedTargetAsync(ILiving target, TargetReason reason, ILevel level) =>
         ChangeTargetAsync(target, reason, targetChanges, level, isChecked: false);
 
-    private bool IsResidentIn(ILevel level) => Alive && IsPresentIn(level);
+    private protected bool IsResidentIn(ILevel level) => Alive && IsPresentIn(level);
 
     // Whether the mob is in the level, dying or not.
     private bool IsPresentIn(ILevel level) => !IsRemoved && ReferenceEquals(Level, level)
