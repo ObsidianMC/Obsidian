@@ -252,7 +252,7 @@ public sealed partial class Villager : AgeableMob
 
         // Found first, as the conversion leaves the villager without its memories.
         var held = claims.Select(FindClaim).ToList();
-        if (await ConvertToAsync(EntityType.Witch, keepHealth: false) is not Mob witch)
+        if (await ConvertToAsync(EntityType.Witch, keepHealth: false, keepEquipment: false) is not Mob witch)
         {
             if (!IsRemoved)
                 await base.ThunderHitAsync(bolt);
