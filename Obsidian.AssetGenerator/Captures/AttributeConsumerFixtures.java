@@ -205,6 +205,7 @@ public final class AttributeConsumerFixtures {
         var target = EntityTypes.PILLAGER.create(level, EntitySpawnReason.COMMAND);
         target.setPos(ORIGIN.add(1, 0, 0));
         target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(number(input, "resistance"));
+
         if (!ravager.doHurtTarget(level, target)) {
             throw new IllegalStateException("The ravager failed to land its melee attack");
         }

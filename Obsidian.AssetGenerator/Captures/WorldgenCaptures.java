@@ -61,7 +61,6 @@ import net.minecraft.world.level.levelgen.synth.NormalNoise;
  * biome sources, biome decoration, spawn attributes and structures are captured here. Lighting follows later.
  */
 class WorldgenCaptures {
-
     // Which world (structures on or off) each section's cases are captured in.
     static final Map<String, Boolean> SECTIONS = new LinkedHashMap<>();
 
@@ -157,7 +156,7 @@ class WorldgenCaptures {
                 switch (kind) {
                     case "provider" ->
                         net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider.CODEC
-                        .parse(ops, entry.get("provider")).getOrThrow();
+                            .parse(ops, entry.get("provider")).getOrThrow();
                     case "modifier" -> net.minecraft.world.level.levelgen.placement.PlacementModifier.CODEC
                         .parse(ops, entry.get("modifier")).getOrThrow();
                     case "predicate" -> net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate.CODEC
@@ -573,7 +572,6 @@ class WorldgenCaptures {
             fluidPicker,
             Blender.empty(),
             volume)) {
-
             var finalDensity = noiseChunk.cachingSamplers().get(settings.noiseRouter().finalDensity());
             try (var density = finalDensity.sampleVolume(volume)) {
                 var bytes = new ByteArrayOutputStream();
@@ -2267,7 +2265,6 @@ class WorldgenCaptures {
         net.minecraft.util.RandomSource random,
         BlockPos origin,
         RegistryOps<JsonElement> ops) {
-
         switch (entry.get("probe").getAsString()) {
             case "provider" -> {
                 var provider = net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider.CODEC

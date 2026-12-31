@@ -194,7 +194,9 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
             actual["dayTime"] = this.world.LevelData.DayTime;
             actual["dispatch"] = new JsonArray([.. this.dispatched.Select(id => (JsonNode)id)]);
             actual["levelDrawOffsets"] = new JsonArray([.. this.levelDrawOffsets.Select(count => (JsonNode)count)]);
+
             actual["results"] = results;
+
             if (visits?.Observe() is JsonObject visited)
                 actual["jobBatch"] = visited;
             if (poisAfterActions is not null)

@@ -604,7 +604,6 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             row["gates"] = new JsonArray([.. this.gates
                 .Select(gate => (JsonNode)ObserveGate(this.brute.Brain!, gate))]);
         }
-
     }
 
     // Builds each mob as the capture does before it spawns: the seeded random, the constructor's UUID and yaw draws,

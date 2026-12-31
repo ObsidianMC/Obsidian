@@ -168,6 +168,7 @@ public sealed partial class HoglinBrainReplay(ITestOutputHelper output)
         await using var context = TestServerFactory.CreateServer($"hoglin-ticks-{Guid.NewGuid():N}");
         var run = new ScenarioRun(context, root, input);
         run.Spawn();
+
         for (var tick = 1; tick <= ticks; tick++)
         {
             try

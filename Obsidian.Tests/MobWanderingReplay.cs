@@ -427,6 +427,7 @@ public sealed class MobWanderingReplay
             {
                 var observation = call.value;
                 var eligible = goal.CanStart();
+
                 Assert.Equal(observation.GetProperty("canUse").GetBoolean(), eligible);
                 if (eligible)
                 {
@@ -434,6 +435,7 @@ public sealed class MobWanderingReplay
                         (Vector)goal.Destination.Floor());
                 }
             });
+
         Assert.Equal(input.GetProperty("nextRandom").GetInt32(), random.Next());
     }
 

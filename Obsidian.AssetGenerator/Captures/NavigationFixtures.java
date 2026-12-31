@@ -407,7 +407,6 @@ public final class NavigationFixtures {
             target.setPos(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble());
             navigation.moveTo(target, reach, 1);
         } else {
-
             var at = input.getAsJsonArray("request");
             var x = at.get(0).getAsDouble();
             var z = at.get(2).getAsDouble();

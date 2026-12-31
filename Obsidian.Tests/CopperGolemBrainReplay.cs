@@ -515,7 +515,9 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                     break;
                 case "golem_hurt":
                     var before = this.golem.Health;
+
                     await this.golem.DamageAsync(this.player, action.GetProperty("amount").GetSingle());
+
                     interactions.Add(new JsonObject
                     {
                         ["kind"] = kind,

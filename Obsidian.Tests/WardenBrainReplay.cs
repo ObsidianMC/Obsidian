@@ -161,10 +161,12 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
         Obsidian.Server.ReserveEntityIds(HighestCapturedId(root, scenarios));
 
         var failures = new List<string>();
+
         for (var index = 0; index < scenarios.Length; index++)
         {
             var name = names[index];
             var result = await this.ReplayAsync(root, scenarios[index]);
+
             this.Print(name, result);
 
             var differs = result.Differences.Count > 0 || result.Unsupported is not null;

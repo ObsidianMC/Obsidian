@@ -223,6 +223,7 @@ public final class MountInteractionFixtures {
         var distance = input.has("distance") ? input.get("distance").getAsDouble() : 2;
         user.setPos(TARGET.add(-distance, 0, 0));
         user.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+
         try {
             var entityRandom = (RandomSource) field(Entity.class, "random").get(target);
             var soundRandom = (RandomSource) field(Level.class, "soundSeedGenerator").get(level);

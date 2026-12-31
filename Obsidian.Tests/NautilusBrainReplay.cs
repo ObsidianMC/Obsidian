@@ -729,6 +729,7 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
             actual["born"] = born;
             actual["events"] = events;
             actual["playerPosition"] = Vector(player.Position);
+
             return actual;
         }
 

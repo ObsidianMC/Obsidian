@@ -397,6 +397,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
             var index = action.TryGetProperty("player", out var chosen) ? chosen.GetInt32() : 0;
             var player = this.players[index].Player;
             var kind = action.GetProperty("kind").GetString();
+
             switch (kind)
             {
                 case "place":
