@@ -2780,3 +2780,88 @@ packet delivery. A villager's `block_close` game event includes its `sourcePose`
 | `work_restock_half_day_catchup` | Row 24 is exactly 12,000 game ticks after the previous restock and leaves the count intact. Row 26 catches up on the same timeline day. |
 | `work_reload_restock_state` | Save and load on row 23 preserve offer state, the count and the last restock timestamp. The transient clocks start at zero and the row-24 work still honors the restock gap. |
 | `work_farmer_at_empty_composter` | Row 22 plays the farmer sound and sends level event 1500 with data 0 at (4, 61, 0). At delivery the first offer still has three uses and the restock count is zero. By the end of the row the offer is reset and the count is one. |
+
+## Villager farm ticks
+
+`villager_farm_ticks.json` records 43 scenarios and 3,147 native villager tick rows. It uses the Villager POI
+arena, brain and clock setup, and the Villager rest observer position and level-event capture. In addition to the
+villagers, dispatch each case's loose items through the level's native entity tick list. Outer level ticks,
+including random crop growth and the composter-ready scheduled tick, remain outside the capture.
+
+```powershell
+pwsh -NoProfile -File Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -VillagerFarm
+```
+
+The fixture basename also selects the instrumentation. The root `villagerFarm` flag enables the fields below.
+
+| Input | Replay stimulus |
+| --- | --- |
+| Actor `inventory` | Ordered `{slot, item, count}` entries set native slots after spawn finalization. Entries use plain item stacks with default components. |
+| Scenario `items` | Ordered `{id, item, count, position, pickupDelay}` entries create loose item entities after actor joins, before the spawn snapshot. Initial velocity is zero and pickup delay defaults to zero. Native drops get their normal velocity and delay. |
+| Scenario `mobGriefing` | Override the native game rule for the case. The default is true. |
+| Scenario `lootTables`, root `lootSeed` | Fresh native named sequences for the crop loot tables used by each case. Each sequence is restored after the case. |
+| Actor `offers` | Uses the rest fixture's offers stimulus. Work cases supply an offer array to isolate their item operations from lazy trade generation. |
+| Action `secondary_memory` | Set indefinite SECONDARY_JOB_SITE from the ordered `sites` array of `{dimension, pos}` objects. |
+| Action `item_cooldown` | Set ITEM_PICKUP_COOLDOWN_TICKS with both its value and its memory expiry set to `ttl`. |
+| Action `clear_targets` | Erase the actor's walk and look memories before dispatch. |
+
+The existing `pois` and `poisAfterActions` include watched crop, farmland and composter block states. For
+intermediate composter changes, use the affected state in the ordered `gameEvents` entries. Each actor adds
+`inventory` in slot order, `mainHand` and the item pickup cooldown in `brain.memories`. Slots and held stacks
+are `{item, count}` or null. Reload results add the typed native `Inventory` list. Actors with nonempty offers
+also include the rest fixture's offer and work-clock observations.
+
+Each row adds `items`, sorted by ID, with stack, position, motion, pickup delay and age. `itemDispatch` gives
+the order of item ticks and `itemTakes` gives packet triples `[item ID, collector ID, count]`.
+`farmTimeline` interleaves the two entity dispatch kinds, the traced control starts and stops, seeded draws,
+and references to the sound, game event, level event and pickup observations. LCG draws are `[bits, value]`;
+crop loot sequence draws are signed 64-bit values. The optional Java call site aids diagnosis of level draws.
+The existing `levelDraws`, `mobDraws`, `gates`, `soundDraws` and `emissionOrder` keep their earlier schema.
+
+### Scenarios
+
+| Scenario | Evidence |
+| --- | --- |
+| `harvest_ripe_with_seeds` | Row 42 breaks wheat and drops the loot. Row 43 plants from inventory, row 53 collects the drops, and row 103 ends the run. |
+| `harvest_ripe_without_seeds` | Row 42 breaks the crop. The plot stays bare until pickup on row 53 provides a seed for row 54. The run stops on row 103. |
+| `plant_wheat_seeds` | Row 42 spends one seed and plants age-zero wheat. Row 103 stops. |
+| `plant_beetroot_seeds` | Row 42 spends one seed and plants age-zero beetroots. Row 103 stops. |
+| `plant_carrot` | Row 42 spends a carrot and plants age-zero carrots. Row 103 stops. |
+| `plant_potato` | Row 42 spends a potato and plants age-zero potatoes. Row 103 stops. |
+| `plant_torchflower_seeds` | Row 42 spends one seed and plants age-zero torchflower crop. Row 103 stops. |
+| `plant_pitcher_pod` | Row 42 spends a pod and plants the age-zero lower pitcher crop. Row 103 stops. |
+| `harvest_unripe_only` | The sensor finds farmland on row 37. With only unripe wheat, the harvest control stays stopped and seeds stay in inventory. |
+| `harvest_multiple_positions` | Row 47 chooses the bare plot and row 53 plants it. Rows 54 and 77 retarget, with beetroot broken and replanted on 75–76. An authored snap puts the farmer within reach of the third target on row 98. It breaks and is replanted on 98–99. The run stops on 108. |
+| `harvest_mob_griefing_off` | The farmer remembers farmland on row 37 with harvesting disabled by the rule. Ripe wheat and seed count stay fixed. |
+| `harvest_wrong_profession` | Row 22 supplies a secondary memory and puts the librarian within crop reach. The WORK gate passes over harvest, and the native scan erases the synthetic memory on row 37. |
+| `harvest_full_inventory` | Row 42 breaks the wheat and the drops stay loose while the full inventory prevents pickup. Row 103 ends the run. |
+| `bonemeal_growth_and_cooldown` | Row 70 starts the control and grows wheat to age four. A second use on row 110 makes it ripe, and row 111 clears the display hand. Row 270 restores the plot during the restart cooldown. Use resumes on row 290. |
+| `bonemeal_without_item` | The adjacent unripe crop remains at age zero through row 111 with an empty inventory. |
+| `composter_seed_surplus` | Row 22 consumes 13 wheat seeds and seven beetroot seeds, adds three layers and emits 1500 with data 1 before restocking. The work run stops on row 83. |
+| `composter_too_few_seeds` | Row 22 keeps both seed stacks and emits 1500 with data 0. |
+| `composter_wheat_to_bread` | Row 22 consumes nine wheat and adds three bread to the existing 36. |
+| `composter_ready_with_room` | Row 22 resets the composter and drops one bone meal. Pickup on row 33 adds it to inventory. |
+| `composter_ready_full_inventory` | Row 22 resets the composter and drops one bone meal, which stays in the arena while the inventory is full. |
+| `secondary_farmer_native_scan` | Row 37 remembers three sites in scan order, including the edge site at X 8. Row 84 selects that site. Row 85 rolls again during the walk-write cooldown. |
+| `secondary_farmer_none_in_range` | The native scan on row 37 leaves the memory absent with farmland beyond range. |
+| `secondary_armorer_has_no_secondary_blocks` | The native scan on row 37 leaves the memory absent beside farmland and an iron block. |
+| `secondary_draw_before_wrong_dimension` | Row 22 draws an index for the synthetic Nether site, then rejects the stroll. |
+| `secondary_draw_before_job_distance` | Rows 22–24 and 29 draw before rejecting the far primary job site. |
+| `wanted_farmer_bone_meal` | Row 1 remembers the item and starts the walk. Row 17 takes five bone meal and row 21 clears the sensor memory. |
+| `wanted_jobless_bread` | Row 1 remembers bread and starts the walk. Row 17 takes five bread and row 21 clears the sensor memory. |
+| `unwanted_jobless_bone_meal` | The jobless villager leaves nearby bone meal alone through row 45. |
+| `unwanted_diamond` | The farmer leaves the nearby diamond alone through row 45. |
+| `wanted_outside_walk_range` | Row 1 remembers wheat at exactly four blocks with no wanted-item walk start. |
+| `wanted_outside_sensor_range` | Row 1 leaves the item memory absent at the exact 32-block boundary. |
+| `wanted_occluded` | The wall keeps the nearby wheat out of the visible-item memory. |
+| `wanted_visible_unreachable` | Row 1 remembers the wheat across the trench. Row 3 supplies a partial path. Later attempts leave the stack in place. |
+| `wanted_partial_stack` | Row 1 takes three wheat from the stack of eight. The same entity retains five. |
+| `wanted_baby` | Row 13 remembers the carrot and starts the walk. Row 26 takes four carrots. |
+| `wanted_mob_griefing_off` | Row 1 remembers the wheat and starts the walk. Physical pickup stays disabled. |
+| `wanted_pickup_cooldown` | The wanted item is remembered on row 1. The cooldown reaches zero on row 7, expires on row 8 and the walk starts on that row. Row 21 picks up the wheat. |
+| `reload_inventory` | Row 3 saves three stacks in list order. Loading compacts the occupied slots to 0–2. |
+| `reload_during_harvest` | Rows 42–43 break and replant. Row 54 reloads while the original harvest control is still running and preserves the stacks and secondary-site memory. |
+| `composter_stops_at_seven` | Row 22 reaches level 7 after five beetroot-seed attempts, leaving the wheat-seed stack alone. |
+| `composter_bread_above_threshold` | Row 22 leaves the wheat and all 37 bread in inventory. |
+| `composter_drops_bread_overflow` | Row 22 spends nine wheat without clearing a slot and drops three bread. |
+| `wanted_nearest_acceptable_stack` | Row 1 skips the closer diamond for wheat. Row 13 takes that wheat, row 21 remembers the bone meal, and row 25 takes it. |

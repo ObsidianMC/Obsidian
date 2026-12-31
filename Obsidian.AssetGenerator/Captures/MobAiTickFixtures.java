@@ -91,6 +91,7 @@ import net.minecraft.world.entity.animal.sniffer.Sniffer;
 import net.minecraft.world.entity.animal.golem.CopperGolem;
 import net.minecraft.world.entity.animal.happyghast.HappyGhast;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.world.entity.monster.cubemob.AbstractCubeMob;
 import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
 import net.minecraft.world.entity.monster.piglin.Piglin;
@@ -276,7 +277,8 @@ public final class MobAiTickFixtures {
             try {
                 var json = renderFixture(root) + "\n";
                 var name = fixture.getFileName().toString();
-                boolean villagerFixture = name.equals("villager_poi_ticks.json") || isVillagerRest(root);
+                boolean villagerFixture = name.equals("villager_poi_ticks.json")
+                    || isVillagerRest(root) || isVillagerFarm(root);
                 if (villagerFixture && fixtureInput.contains("\r\n")) {
                     json = json.replace("\n", "\r\n");
                 }
@@ -296,6 +298,10 @@ public final class MobAiTickFixtures {
 
     private static boolean isVillagerRest(JsonObject root) {
         return root.has("villagerRest") && root.get("villagerRest").getAsBoolean();
+    }
+
+    private static boolean isVillagerFarm(JsonObject root) {
+        return root.has("villagerFarm") && root.get("villagerFarm").getAsBoolean();
     }
 
     private static String renderFixture(JsonObject root) throws java.io.IOException {
@@ -640,6 +646,7 @@ public final class MobAiTickFixtures {
     /** Records every underlying LCG draw, including rejection/gaussian/compound calls, without adding draws. */
     private static final class TickRandom extends LegacyRandomSource {
         JsonArray draws = new JsonArray();
+        String farmStream;
         String gateActivity;
         net.minecraft.world.entity.ai.behavior.ShufflingList<?> gateChildren;
         java.util.List<?> initialGateOrder;
@@ -655,6 +662,9 @@ public final class MobAiTickFixtures {
             draw.add(bits);
             draw.add(value);
             draws.add(draw);
+            if (farmStream != null) {
+                VillagerPoiCapture.ACTIVE.get().farm.draw(farmStream, draw);
+            }
             return value;
         }
 
@@ -699,11 +709,18 @@ public final class MobAiTickFixtures {
             }
 
             var villager = VillagerPoiCapture.ACTIVE.get();
-            if (villager != null && villager.rest && villager.listener == this
-                && packet instanceof net.minecraft.network.protocol.game.ClientboundLevelEventPacket event) {
-                villager.observeLevelEvent(event);
+            if (villager != null && villager.listener == this) {
+                if ((villager.rest || villager.farm != null)
+                    && packet instanceof net.minecraft.network.protocol.game.ClientboundLevelEventPacket event) {
+                    villager.observeLevelEvent(event);
+                }
+                if (villager.farm != null
+                    && packet instanceof net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket take) {
+                    villager.farm.observeTake(take);
+                }
             }
 
+            int nextEmission = order.size();
             if (packet instanceof net.minecraft.network.protocol.game.ClientboundSoundPacket sound) {
                 sound(sound.getSound().value(), sound.getVolume(), sound.getPitch(), sound.getSeed());
             } else if (packet instanceof net.minecraft.network.protocol.game.ClientboundSoundEntityPacket sound) {
@@ -714,6 +731,10 @@ public final class MobAiTickFixtures {
                 row.add(event.getEventId());
                 events.add(row);
                 order.add("event:" + event.getEventId());
+            }
+            if (villager != null && villager.farm != null && villager.listener == this
+                && order.size() > nextEmission) {
+                villager.farm.emit(order.get(nextEmission).getAsString());
             }
         }
 
@@ -8469,6 +8490,7 @@ public final class MobAiTickFixtures {
         private static final class SoundSeedRandom extends LegacyRandomSource {
             JsonArray draws = new JsonArray();
             JsonArray stepDraws = new JsonArray();
+            boolean farmTrace;
 
             SoundSeedRandom(long seed) {
                 super(seed);
@@ -8485,6 +8507,9 @@ public final class MobAiTickFixtures {
                 draw.add(bits);
                 draw.add(value);
                 draws.add(draw);
+                if (farmTrace) {
+                    VillagerPoiCapture.ACTIVE.get().farm.draw("sound", draw);
+                }
                 return value;
             }
 
@@ -9355,6 +9380,7 @@ public final class MobAiTickFixtures {
         private final ServerLevel level;
         private final JsonObject input;
         private final boolean rest;
+        private final FarmTrace farm;
         private final JdkShuffle brownianShuffle;
 
         private final TickRandom levelRandom;
@@ -9390,11 +9416,21 @@ public final class MobAiTickFixtures {
             levelRandom = new TickRandom(input.get("levelSeed").getAsLong());
             soundRandom = new WorldMobTicks.SoundSeedRandom(root.get("soundSeed").getAsLong());
             nextDropSeed = root.get("dropSeed").getAsLong();
+            farm = isVillagerFarm(root) ? new FarmTrace(this) : null;
+            if (farm != null) {
+                levelRandom.farmStream = "level";
+                soundRandom.farmTrace = true;
+            }
         }
 
         static void capture(ServerLevel level, JsonObject root, JsonObject input) {
             if (!PiglinCaptureAgent.installed()) {
-                var mode = isVillagerRest(root) ? "-VillagerRest" : "-VillagerPoi";
+                var mode = "-VillagerPoi";
+                if (isVillagerRest(root)) {
+                    mode = "-VillagerRest";
+                } else if (isVillagerFarm(root)) {
+                    mode = "-VillagerFarm";
+                }
                 throw new IllegalStateException("Run CaptureMobAiTicks.ps1 with " + mode);
             }
 
@@ -9425,7 +9461,12 @@ public final class MobAiTickFixtures {
 
         private static void capture(ServerLevel level, JsonObject root, JsonObject input, JdkShuffle brownianShuffle) {
             var capture = new VillagerPoiCapture(level, root, input, brownianShuffle);
-            var group = capture.rest ? "rest" : "POI";
+            var group = "POI";
+            if (capture.rest) {
+                group = "rest";
+            } else if (capture.farm != null) {
+                group = "farm";
+            }
             System.out.println("Capturing villager " + group + " ticks: " + input.get("name").getAsString());
             var originalRandom = get(level, "random");
             var originalSound = get(level, "soundSeedGenerator");
@@ -9458,7 +9499,10 @@ public final class MobAiTickFixtures {
                 long dayTime = input.get("dayTime").getAsLong();
                 long gameTime = root.get("startGameTime").getAsLong();
                 capture.setTime(clock, dayTime, gameTime);
-                try (var tradeSequence = capture.openTradeSequence()) {
+                try (var farm = capture.farm; var tradeSequence = capture.openTradeSequence()) {
+                    if (farm != null) {
+                        farm.open(root);
+                    }
                     capture.tradeSequence = tradeSequence;
                     capture.run(root, clock, dayTime, gameTime);
                 }
@@ -9525,6 +9569,10 @@ public final class MobAiTickFixtures {
             public long nextLong() {
                 long value = super.nextLong();
                 draws.add(value);
+                var capture = ACTIVE.get();
+                if (capture != null && capture.farm != null) {
+                    capture.farm.draw(key.toString(), new com.google.gson.JsonPrimitive(value));
+                }
                 return value;
             }
 
@@ -9604,7 +9652,12 @@ public final class MobAiTickFixtures {
             }
 
             if (type == EntityTypes.ITEM || type == EntityTypes.EXPERIENCE_ORB) {
-                return new TickRandom(nextDropSeed++);
+                long seed = nextDropSeed++;
+                var random = new TickRandom(seed);
+                if (farm != null) {
+                    random.farmStream = "drop:" + seed;
+                }
+                return random;
             }
 
             throw new IllegalStateException("Unseeded villager scenario entity " + type);
@@ -9673,6 +9726,9 @@ public final class MobAiTickFixtures {
             long dayTime, long gameTime) {
             var profile = new com.mojang.authlib.GameProfile(new UUID(0, 2100), "villager-poi-observer");
             constructingRandom = new TickRandom(root.get("playerSeed").getAsLong());
+            if (farm != null) {
+                constructingRandom.farmStream = "player";
+            }
             player = new WardenCapture.ArenaPlayer(level, profile);
             constructingRandom = null;
 
@@ -9684,7 +9740,7 @@ public final class MobAiTickFixtures {
 
             player.setId(2100);
             // Keep the observer within 16 blocks of the work-site sound in the rest arena.
-            double observerZ = rest ? 12.5 : 18.5;
+            double observerZ = rest || farm != null ? 12.5 : 18.5;
             player.snapTo(new Vec3(0.5, 61, observerZ), 0, 0);
 
             level.addNewPlayer(player);
@@ -9700,6 +9756,9 @@ public final class MobAiTickFixtures {
                     var spec = entry.getAsJsonObject();
                     var actor = new VillagerActor(spec.get("id").getAsInt(), spec.get("seed").getAsLong(),
                         spec.get("gateSeed").getAsLong());
+                    if (farm != null) {
+                        actor.random.farmStream = "mob:" + actor.id;
+                    }
                     actor.mob = construct(actor, EntitySpawnReason.COMMAND);
 
                     actor.mob.snapTo(BreezeCapture.point(spec.getAsJsonArray("position")), 0, 0);
@@ -9708,7 +9767,7 @@ public final class MobAiTickFixtures {
                     actor.mob.setOnGround(true);
 
                     WorldMobTicks.finalizeSpawn(level, actor.mob, spec);
-                    if (rest && spec.has("motion")) {
+                    if ((rest || farm != null) && spec.has("motion")) {
                         actor.mob.setDeltaMovement(BreezeCapture.point(spec.getAsJsonArray("motion")));
                     }
                     if (spec.has("profession") || spec.has("villagerLevel")) {
@@ -9732,12 +9791,18 @@ public final class MobAiTickFixtures {
                     if (rest && spec.has("offers")) {
                         installOffers(actor.mob, spec.getAsJsonArray("offers"));
                     }
+                    if (farm != null) {
+                        farm.setupActor(actor.mob, spec);
+                    }
 
                     actor.seedGates();
                     join(actor.mob);
                     actors.add(actor);
                 }
 
+                if (farm != null) {
+                    farm.dropInitialItems();
+                }
                 input.add("spawn", snapshot());
                 var observations = new JsonArray();
                 long timeOffset = 0;
@@ -9808,6 +9873,9 @@ public final class MobAiTickFixtures {
 
         private JsonObject tick(int tick, long dayTime, List<JsonObject> actions) {
             beginTrace();
+            if (farm != null) {
+                farm.beginRow();
+            }
             if (casePoi instanceof JobBatchTrace trace) {
                 trace.clear();
             }
@@ -9838,12 +9906,19 @@ public final class MobAiTickFixtures {
 
             var tickList = (EntityTickList)get(level, "entityTickList");
             tickList.forEach(entity -> {
+                if (farm != null && entity instanceof ItemEntity item) {
+                    farm.tickItem(item);
+                    return;
+                }
                 for (var actor : actors) {
                     if (entity == actor.mob && !entity.isRemoved()) {
                         entity.checkDespawn();
                         if (!entity.isRemoved() && !entity.isPassenger()) {
                             dispatch.add(entity.getId());
                             dispatchingVillager = actor.mob;
+                            if (farm != null) {
+                                farm.recordDispatch("villager", entity);
+                            }
                             level.tickNonPassenger(entity);
                             dispatchingVillager = null;
                             levelDrawOffsets.add(levelRandom.draws.size());
@@ -9887,6 +9962,9 @@ public final class MobAiTickFixtures {
 
         private void apply(JsonObject action, JsonArray results) {
             var kind = action.get("kind").getAsString();
+            if (farm != null && farm.apply(kind, action)) {
+                return;
+            }
             if (kind.equals("block")) {
                 putBlock(blockPosition(action.getAsJsonArray("pos")), action.get("state").getAsString());
                 finishPoiUpdates();
@@ -10269,6 +10347,9 @@ public final class MobAiTickFixtures {
             if (rest) {
                 row.add("sleeping_pos", WardenCapture.typedNbt(tag.get("sleeping_pos")));
             }
+            if (farm != null) {
+                row.add("Inventory", WardenCapture.typedNbt(tag.get("Inventory")));
+            }
 
             return row;
         }
@@ -10282,7 +10363,7 @@ public final class MobAiTickFixtures {
             listener.order = new JsonArray();
             gameEvents = new JsonArray();
 
-            if (rest) {
+            if (rest || farm != null) {
                 levelEvents = new JsonArray();
                 restockAtComposterEvent = null;
             }
@@ -10301,6 +10382,9 @@ public final class MobAiTickFixtures {
             row.add("position", blockVector(event.getPos()));
             levelEvents.add(row);
             listener.order.add("levelEvent:" + event.getType());
+            if (farm != null) {
+                farm.emit("levelEvent:" + (levelEvents.size() - 1));
+            }
 
             if (event.getType() == 1500 && dispatchingVillager != null) {
                 var worker = dispatchingVillager;
@@ -10362,7 +10446,7 @@ public final class MobAiTickFixtures {
             row.add("soundDraws", soundRandom.draws);
             row.add("sounds", listener.sounds);
             row.add("events", listener.events);
-            if (rest) {
+            if (rest || farm != null) {
                 row.add("levelEvents", levelEvents);
                 if (restockAtComposterEvent != null) {
                     row.add("restockAtComposterEvent", restockAtComposterEvent);
@@ -10376,6 +10460,9 @@ public final class MobAiTickFixtures {
             }
             row.add("gameEvents", gameEvents);
             row.add("emissionOrder", listener.order);
+            if (farm != null) {
+                farm.snapshot(row);
+            }
             return row;
         }
 
@@ -10436,8 +10523,11 @@ public final class MobAiTickFixtures {
             row.addProperty("removalReason", mob.isRemoved() ? mob.getRemovalReason().name() : null);
 
             row.add("brain", brainSnapshot(mob));
-            if (rest) {
+            if (rest || farm != null && get(mob, "offers") instanceof MerchantOffers offers && !offers.isEmpty()) {
                 addRestSnapshot(row, actor);
+            }
+            if (farm != null) {
+                farm.actorSnapshot(row, mob);
             }
             if (input.has("watchJobRetry") && input.get("watchJobRetry").getAsBoolean()) {
                 row.add("jobRetry", jobRetrySnapshot(mob));
@@ -10504,7 +10594,8 @@ public final class MobAiTickFixtures {
                 row.addProperty("lastRestockCheckDay", (Number)get(mob, "lastRestockCheckDay"));
                 for (var gate : actor.gates) {
                     for (var child : gate.random().initialGateOrder) {
-                        if (child instanceof WorkAtPoi work) {
+                        var nativeChild = child instanceof FarmControl<?> trace ? trace.delegate() : child;
+                        if (nativeChild instanceof WorkAtPoi work) {
                             row.addProperty("lastWorkCheck", (Number)get(work, "lastCheck"));
                         }
                     }
@@ -10713,6 +10804,9 @@ public final class MobAiTickFixtures {
             }
 
             listener.order.add("gameEvent:" + gameEvents.size());
+            if (farm != null) {
+                farm.emit("gameEvent:" + gameEvents.size());
+            }
             gameEvents.add(row);
             return true;
         }
@@ -10734,7 +10828,9 @@ public final class MobAiTickFixtures {
 
                     if (behavior.getStatus() == Behavior.Status.RUNNING) {
                         running.add(index);
-                        runningNames.add(behavior.getClass().getSimpleName());
+                        runningNames.add(behavior instanceof FarmControl<?> trace
+                            ? trace.delegate().getClass().getSimpleName()
+                            : behavior.getClass().getSimpleName());
                     }
                 }
 
@@ -10748,6 +10844,358 @@ public final class MobAiTickFixtures {
                 }
 
                 return row;
+            }
+        }
+
+        /** The farm cases add loose item ticks and trace the native WORK and wanted-item controls in place. */
+        private static final class FarmTrace implements AutoCloseable {
+            private static final StackWalker STACK = StackWalker.getInstance();
+            private static final Set<String> DRAW_SITES = Set.of(
+                "HarvestFarmland", "UseBonemeal", "WorkAtPoi", "StrollToPoiList", "ComposterBlock", "CropBlock",
+                "Block", "BoneMealItem");
+
+            private final VillagerPoiCapture capture;
+            private final ServerLevel level;
+            private final boolean originalMobGriefing;
+            private final Set<?> originalSequences;
+            private final List<TradeSequenceTrace> loot = new ArrayList<>();
+
+            private List<JsonArray> timeline = new ArrayList<>();
+            private JsonArray takes = new JsonArray();
+            private JsonArray itemDispatch = new JsonArray();
+
+            FarmTrace(VillagerPoiCapture capture) {
+                this.capture = capture;
+                level = capture.level;
+                originalMobGriefing = level.getGameRules().get(GameRules.MOB_GRIEFING);
+                originalSequences = Set.copyOf(sequenceKeys());
+            }
+
+            private static Set<?> sequenceKeys() {
+                var sequences = (Map<?, ?>)get(server.getRandomSequences(), "sequences");
+                return sequences.keySet();
+            }
+
+            void open(JsonObject root) {
+                boolean mobGriefing = !capture.input.has("mobGriefing")
+                    || capture.input.get("mobGriefing").getAsBoolean();
+                level.getGameRules().set(GameRules.MOB_GRIEFING, mobGriefing, server);
+
+                var tables = capture.input.getAsJsonArray("lootTables");
+                if (tables != null) {
+                    long seed = root.get("lootSeed").getAsLong();
+                    for (var entry : tables) {
+                        loot.add(new TradeSequenceTrace(Identifier.parse(entry.getAsString()), seed));
+                    }
+                }
+            }
+
+            @Override
+            public void close() {
+                loot.forEach(TradeSequenceTrace::close);
+                level.getGameRules().set(GameRules.MOB_GRIEFING, originalMobGriefing, server);
+
+                var unseeded = new java.util.HashSet<>(sequenceKeys());
+                unseeded.removeAll(originalSequences);
+                if (!unseeded.isEmpty()) {
+                    throw new IllegalStateException("Farm case used undeclared random sequences: " + unseeded);
+                }
+            }
+
+            void beginRow() {
+                timeline = new ArrayList<>();
+                takes = new JsonArray();
+                itemDispatch = new JsonArray();
+                for (var sequence : loot) {
+                    sequence.draws = new JsonArray();
+                }
+            }
+
+            void draw(String stream, JsonElement draw) {
+                var entry = new JsonArray();
+                entry.add("draw");
+                entry.add(stream);
+                entry.add(draw);
+                if (stream.equals("level")) {
+                    var site = STACK.walk(frames -> frames
+                        .filter(frame -> DRAW_SITES.contains(simpleName(frame.getClassName())))
+                        .findFirst());
+                    site.ifPresent(frame -> entry.add(simpleName(frame.getClassName()) + "." + frame.getMethodName()));
+                }
+                timeline.add(entry);
+            }
+
+            private static String simpleName(String className) {
+                return className.substring(className.lastIndexOf('.') + 1);
+            }
+
+            void emit(String emission) {
+                var entry = new JsonArray();
+                entry.add("emit");
+                entry.add(emission);
+                timeline.add(entry);
+            }
+
+            void observeTake(net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket packet) {
+                var take = new JsonArray();
+                take.add(packet.getItemId());
+                take.add(packet.getPlayerId());
+                take.add(packet.getAmount());
+                emit("takeItem:" + takes.size());
+                takes.add(take);
+            }
+
+            void recordDispatch(String kind, Entity entity) {
+                var entry = new JsonArray();
+                entry.add("dispatch");
+                entry.add(kind);
+                entry.add(entity.getId());
+                timeline.add(entry);
+            }
+
+            void setupActor(Villager mob, JsonObject spec) {
+                if (spec.has("inventory")) {
+                    for (var entry : spec.getAsJsonArray("inventory")) {
+                        var slot = entry.getAsJsonObject();
+                        mob.getInventory().setItem(slot.get("slot").getAsInt(), readStack(slot));
+                    }
+                }
+
+                // Supply offers so the work-site cases isolate the inventory from lazy trade generation.
+                var offers = spec.getAsJsonArray("offers");
+                if (offers != null) {
+                    installOffers(mob, offers);
+                }
+            }
+
+            void dropInitialItems() {
+                var items = capture.input.getAsJsonArray("items");
+                if (items != null) {
+                    for (var entry : items) {
+                        drop(entry.getAsJsonObject());
+                    }
+                }
+            }
+
+            private static ItemStack readStack(JsonObject spec) {
+                var key = Identifier.parse(spec.get("item").getAsString());
+                var item = BuiltInRegistries.ITEM.getValue(key);
+                if (item == null || item == Items.AIR) {
+                    throw new IllegalArgumentException("Unknown farm item " + key);
+                }
+                return new ItemStack(item, spec.get("count").getAsInt());
+            }
+
+            private void drop(JsonObject spec) {
+                var position = BreezeCapture.point(spec.getAsJsonArray("position"));
+                var stack = readStack(spec);
+                var item = new ItemEntity(level, position.x, position.y, position.z, stack, 0.0, 0.0, 0.0);
+                item.setId(spec.get("id").getAsInt());
+                if (spec.has("pickupDelay")) {
+                    item.setPickUpDelay(spec.get("pickupDelay").getAsInt());
+                }
+                if (!level.addFreshEntity(item)) {
+                    throw new IllegalStateException("Could not add farm item " + item.getId());
+                }
+            }
+
+            boolean apply(String kind, JsonObject action) {
+                switch (kind) {
+                    case "secondary_memory" -> {
+                        var actor = actor(action);
+                        var sites = new ArrayList<GlobalPos>();
+                        for (var entry : action.getAsJsonArray("sites")) {
+                            var site = entry.getAsJsonObject();
+                            var key = Identifier.parse(site.get("dimension").getAsString());
+                            var dimension = ResourceKey.create(Registries.DIMENSION, key);
+                            var pos = blockPosition(site.getAsJsonArray("pos"));
+                            sites.add(GlobalPos.of(dimension, pos));
+                        }
+                        actor.getBrain().setMemory(MemoryModuleType.SECONDARY_JOB_SITE, sites);
+                    }
+                    case "item_cooldown" -> {
+                        var brain = actor(action).getBrain();
+                        int ttl = action.get("ttl").getAsInt();
+                        brain.setMemoryWithExpiry(MemoryModuleType.ITEM_PICKUP_COOLDOWN_TICKS, ttl, ttl);
+                    }
+                    case "clear_targets" -> {
+                        var brain = actor(action).getBrain();
+                        brain.eraseMemory(MemoryModuleType.LOOK_TARGET);
+                        brain.eraseMemory(MemoryModuleType.WALK_TARGET);
+                    }
+                    default -> {
+                        return false;
+                    }
+                }
+                return true;
+            }
+
+            private Villager actor(JsonObject action) {
+                int id = action.get("actor").getAsInt();
+                return capture.actors.stream().filter(actor -> actor.id == id).findFirst().orElseThrow().mob;
+            }
+
+            void tickItem(ItemEntity item) {
+                if (capture.previousEntities.contains(item) || item.isRemoved() || item.isPassenger()) {
+                    return;
+                }
+
+                item.checkDespawn();
+                itemDispatch.add(item.getId());
+                recordDispatch("item", item);
+                level.tickNonPassenger(item);
+            }
+
+            void snapshot(JsonObject row) {
+                var items = new ArrayList<ItemEntity>();
+                for (var entity : level.getAllEntities()) {
+                    if (entity instanceof ItemEntity item && !capture.previousEntities.contains(item)) {
+                        items.add(item);
+                    }
+                }
+                items.sort(java.util.Comparator.comparingInt(Entity::getId));
+
+                var ground = new JsonArray();
+                for (var item : items) {
+                    var entry = new JsonObject();
+                    entry.addProperty("id", item.getId());
+                    entry.add("stack", stack(item.getItem()));
+                    entry.add("position", BrainMobTicks.value(item.position()));
+                    entry.add("motion", BrainMobTicks.value(item.getDeltaMovement()));
+                    entry.addProperty("pickupDelay", (Number)get(item, "pickupDelay"));
+                    entry.addProperty("age", item.getAge());
+                    ground.add(entry);
+                }
+
+                var ordered = new JsonArray();
+                timeline.forEach(ordered::add);
+                row.add("farmTimeline", ordered);
+                row.add("items", ground);
+                row.add("itemTakes", takes);
+                row.add("itemDispatch", itemDispatch);
+            }
+
+            void actorSnapshot(JsonObject row, Villager mob) {
+                var inventory = new JsonArray();
+                mob.getInventory().getItems().forEach(item -> inventory.add(stack(item)));
+                row.add("inventory", inventory);
+                row.add("mainHand", stack(mob.getMainHandItem()));
+                var memories = row.getAsJsonObject("brain").getAsJsonObject("memories");
+                var cooldown = MemoryModuleType.ITEM_PICKUP_COOLDOWN_TICKS;
+                memories.add("minecraft:item_pickup_cooldown_ticks", BrainMobTicks.memory(mob.getBrain(), cooldown));
+            }
+
+            private static JsonElement stack(ItemStack item) {
+                if (item.isEmpty()) {
+                    return JsonNull.INSTANCE;
+                }
+                var result = new JsonObject();
+                result.addProperty("item", BuiltInRegistries.ITEM.getKey(item.getItem()).toString());
+                result.addProperty("count", item.getCount());
+                return result;
+            }
+
+            @SuppressWarnings("unchecked")
+            void installControls(Villager mob) {
+                var brain = mob.getBrain();
+                var packages = (Map<Integer, Map<Activity,
+                    Set<BehaviorControl<? super Villager>>>>)get(brain, "availableBehaviorsByPriority");
+                var core = packages.get(5).get(Activity.CORE);
+                var coreControls = new ArrayList<>(core);
+                coreControls.replaceAll(control -> {
+                    if (control.getRequiredMemories().contains(MemoryModuleType.NEAREST_VISIBLE_WANTED_ITEM)) {
+                        return new FarmControl<>(this, "go_to_wanted_item", control);
+                    }
+                    return control;
+                });
+                core.clear();
+                core.addAll(coreControls);
+
+                var work = packages.get(5).get(Activity.WORK);
+                if (work == null) {
+                    return;
+                }
+                for (var control : work) {
+                    if (control instanceof GateBehavior<?> gate) {
+                        instrumentWorkGate(gate);
+                    }
+                }
+            }
+
+            @SuppressWarnings("unchecked")
+            private void instrumentWorkGate(GateBehavior<?> gate) {
+                var children = (ShufflingList<?>)get(gate, "behaviors");
+                var entries = (List<ShufflingList.WeightedEntry<BehaviorControl<? super Villager>>>)
+                    get(children, "entries");
+                for (var entry : entries) {
+                    var control = entry.getData();
+                    String name = switch (control.getClass().getSimpleName()) {
+                        case "HarvestFarmland" -> "harvest_farmland";
+                        case "UseBonemeal" -> "use_bonemeal";
+                        case "WorkAtComposter" -> "work_at_composter";
+                        default -> null;
+                    };
+                    if (control.getRequiredMemories().contains(MemoryModuleType.SECONDARY_JOB_SITE)
+                        && control.getRequiredMemories().contains(MemoryModuleType.JOB_SITE)) {
+                        name = "stroll_to_secondary_job_site";
+                    }
+                    if (name != null) {
+                        set(entry, "data", new FarmControl<>(this, name, control));
+                    }
+                }
+            }
+
+            void transition(int index, LivingEntity mob, String name, String phase) {
+                var entry = new JsonArray();
+                entry.add(phase);
+                entry.add(name);
+                entry.add(mob.getId());
+                timeline.add(index, entry);
+            }
+        }
+
+        private record FarmControl<E extends LivingEntity>(
+            FarmTrace trace, String name, BehaviorControl<? super E> delegate) implements BehaviorControl<E> {
+            @Override
+            public Behavior.Status getStatus() {
+                return delegate.getStatus();
+            }
+
+            @Override
+            public Set<MemoryModuleType<?>> getRequiredMemories() {
+                return delegate.getRequiredMemories();
+            }
+
+            @Override
+            public boolean tryStart(ServerLevel level, E mob, long timestamp) {
+                int index = trace.timeline.size();
+                if (!delegate.tryStart(level, mob, timestamp)) {
+                    return false;
+                }
+
+                trace.transition(index, mob, name, "start");
+                return true;
+            }
+
+            @Override
+            public void tickOrStop(ServerLevel level, E mob, long timestamp) {
+                int index = trace.timeline.size();
+                delegate.tickOrStop(level, mob, timestamp);
+                if (getStatus() == Behavior.Status.STOPPED) {
+                    trace.transition(index, mob, name, "stop");
+                }
+            }
+
+            @Override
+            public void doStop(ServerLevel level, E mob, long timestamp) {
+                int index = trace.timeline.size();
+                delegate.doStop(level, mob, timestamp);
+                trace.transition(index, mob, name, "stop");
+            }
+
+            @Override
+            public String debugString() {
+                return delegate.debugString();
             }
         }
 
@@ -10770,6 +11218,10 @@ public final class MobAiTickFixtures {
             @SuppressWarnings("unchecked")
             private void seedGates() {
                 seededBrain = mob.getBrain();
+                var farm = ACTIVE.get().farm;
+                if (farm != null) {
+                    farm.installControls(mob);
+                }
                 gates = new ArrayList<>();
                 var byPriority = (Map<Integer, Map<net.minecraft.world.entity.schedule.Activity, Set<?>>>)get(
                     seededBrain, "availableBehaviorsByPriority");
@@ -10786,6 +11238,9 @@ public final class MobAiTickFixtures {
                                 set(random.gateChildren, "random", random);
 
                                 var id = priority.getKey() + ":" + activity.getKey().getName() + ":" + index;
+                                if (farm != null) {
+                                    random.farmStream = "gate:" + this.id + ":" + id;
+                                }
                                 gates.add(new VillagerGate(id, random));
                             }
 
