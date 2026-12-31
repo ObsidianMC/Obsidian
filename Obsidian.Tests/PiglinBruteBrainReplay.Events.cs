@@ -84,6 +84,7 @@ public sealed partial class PiglinBruteBrainReplay
         private void ObservePackets()
         {
             var packets = Assert.IsType<TestClient>(this.Player.Client).SentPackets;
+
             for (; this.seenPackets < packets.Count; this.seenPackets++)
             {
                 switch (packets[this.seenPackets])
@@ -91,6 +92,7 @@ public sealed partial class PiglinBruteBrainReplay
                     case SoundEntityPacket sound when !IsHeard(sound, this.heardFrom, this.listenerPosition):
                         this.Report.SoundsOutOfRange++;
                         break;
+
                     case SoundEntityPacket sound:
                         this.sounds.Add(Sound(sound.SoundLocation, sound.Volume, sound.Pitch, sound.Seed));
                         this.soundOrigins.Add(new JsonObject
