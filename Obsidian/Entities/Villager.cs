@@ -352,12 +352,27 @@ public sealed partial class Villager : AgeableMob
             tradingLevel = Math.Clamp(unlocked, 0, 5);
         else
             tradingLevel = tag.HasTag("ObsidianOffers") || tag.HasTag("Offers") ? VillagerLevel : 0;
-        restocks = tag.TryGetNumber<int>("RestocksToday", out var stock) ? stock : 0;
-        lastRestock = tag.TryGetNumber<long>("LastRestock", out var last) ? last : 0;
+        ReadRestocks(tag);
         ReadOldClaims(tag);
 
         // The brain was built before the profession was read.
         RefreshBrain();
+    }
+
+    // Obsidian's older saves, which have a restock day, timed the last restock by the overworld's clock. That isn't the
+    // game time it's compared with now, so their count starts over.
+    private void ReadRestocks(NbtCompound tag)
+    {
+        restocks = 0;
+        lastRestock = 0;
+        if (tag.HasTag("ObsidianRestockDay"))
+            return;
+
+        if (tag.TryGetNumber<int>("RestocksToday", out var count))
+            restocks = count;
+
+        if (tag.TryGetNumber<long>("LastRestock", out var last))
+            lastRestock = last;
     }
 
     internal void RestoreVillagerOffers(NbtCompound tag)
