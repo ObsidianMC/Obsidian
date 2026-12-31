@@ -150,6 +150,73 @@ public sealed class MerchantSaves
         Assert.False(reloaded.IsAsleep);
     }
 
+    [Fact]
+    public async Task GossipIsSavedOnceAndForgottenGossipStaysForgotten()
+    {
+        await using var context = CreateServer();
+        var target = Guid.NewGuid();
+        var old = OldSave("villager");
+        old.Set(SavedGossips(target, ("minor_negative", 25), ("trading", 10)));
+
+        var villager = Load<Villager>(old, context.World);
+        Assert.Equal(-15, villager.Gossips.ReputationOf(target));
+
+        villager.Gossips.Add(target, GossipType.Trading, 2);
+        villager.Gossips.Add(target, GossipType.MinorNegative, -25);
+        var saved = EntityNbt.Save(villager)!;
+        var reloaded = Load<Villager>(saved, context.World);
+
+        var only = Assert.Single(reloaded.Gossips.Entries);
+        Assert.Equal(new Gossip(target, GossipType.Trading, 12), only);
+
+        reloaded.Gossips.Add(target, GossipType.Trading, -12);
+        var savedAgain = EntityNbt.Save(reloaded)!;
+
+        Assert.True(savedAgain.TryGetTag<NbtList>("Gossips", out var none));
+        Assert.Empty(none);
+    }
+
+    [Fact]
+    public async Task ACureHandsOverTheGossip()
+    {
+        await using var context = CreateServer();
+        var target = Guid.NewGuid();
+        var infected = OldSave("zombie_villager");
+        infected.Set(SavedGossips(target, ("major_positive", 20)));
+
+        // The zombie villager keeps the gossip among the tags it doesn't read, which a cure hands to the villager.
+        var zombie = Load<ZombieVillager>(infected, context.World);
+        var plain = OldSave("villager");
+        var villager = Load<Villager>(plain, context.World);
+        villager.UnmodeledData = zombie.UnmodeledData;
+        villager.ReadGossips(villager.UnmodeledData);
+
+        Assert.Equal(100, villager.Gossips.ReputationOf(target));
+
+        var saved = EntityNbt.Save(villager)!;
+        var reloaded = Load<Villager>(saved, context.World);
+
+        Assert.False(villager.UnmodeledData.HasTag("Gossips"));
+        var only = Assert.Single(reloaded.Gossips.Entries);
+        Assert.Equal(new Gossip(target, GossipType.MajorPositive, 20), only);
+    }
+
+    private static NbtList SavedGossips(Guid target, params (string Type, int Value)[] gossips)
+    {
+        var saved = new NbtList(NbtTagType.Compound, "Gossips");
+        foreach (var (type, value) in gossips)
+        {
+            saved.Add(new NbtCompound
+            {
+                new NbtArray<int>("Target", EntityNbt.UuidToInts(target)),
+                new NbtTag<string>("Type", type),
+                new NbtTag<int>("Value", value)
+            });
+        }
+
+        return saved;
+    }
+
     private static RealServerContext CreateServer()
     {
         var context = TestServerFactory.CreateServer($"merchant-saves-{Guid.NewGuid():N}");

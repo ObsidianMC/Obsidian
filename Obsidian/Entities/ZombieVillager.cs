@@ -115,6 +115,7 @@ public sealed partial class ZombieVillager : Zombie
         villager.UnmodeledData = UnmodeledData;
         villager.UnmodeledData.Remove("ConversionTime");
         villager.UnmodeledData.Remove("ConversionPlayer");
+        villager.ReadGossips(UnmodeledData);
         villager.AddPotionEffect((int)PotionEffect.Nausea - 1, 200);
         villager.Health = villager.GetAttributeValue("minecraft:generic.max_health");
         villager.SynchronizeMetadata();

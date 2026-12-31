@@ -136,6 +136,23 @@ public sealed partial class VillagerPoiReplay
             }
         }
 
+        // What the villager starts with of gossip, about targets given by the low half of their UUIDs.
+        private static void InstallGossips(Villager villager, JsonElement spec)
+        {
+            if (spec.TryGetProperty("lastGossipDecay", out var decayed))
+                villager.LastGossipDecay = decayed.GetInt64();
+
+            if (!spec.TryGetProperty("gossips", out var gossips))
+                return;
+
+            foreach (var gossip in gossips.EnumerateArray())
+            {
+                var target = UuidWithLowHalf(gossip.GetProperty("target").GetInt64());
+                var type = GossipType.Named(gossip.GetProperty("type").GetString()!);
+                villager.Gossips.Add(target, type!, gossip.GetProperty("value").GetInt32());
+            }
+        }
+
         private Guid UuidOf(int id) => id == ObserverId
             ? this.observer.Uuid
             : this.actors.Single(actor => actor.Villager.EntityId == id).Villager.Uuid;
@@ -233,6 +250,12 @@ public sealed partial class VillagerPoiReplay
             if (!this.isTrade)
                 return;
 
+            row["gossips"] = new JsonArray([.. villager.Gossips.Entries
+                .OrderBy(gossip => LowHalf(gossip.Target))
+                .ThenBy(gossip => gossip.Type.Name, StringComparer.Ordinal)
+                .Select(gossip => (JsonNode)new JsonArray(LowHalf(gossip.Target), gossip.Type.Name, gossip.Value))]);
+            row["reputation"] = villager.Gossips.ReputationOf(this.observer.Uuid);
+            row["lastGossip"] = villager.LastGossip;
             row["lastGossipDecay"] = villager.LastGossipDecay;
             row["tradingPlayer"] = villager.FindCustomer()?.EntityId;
             if (villager.Offers is { } offers)
@@ -247,6 +270,13 @@ public sealed partial class VillagerPoiReplay
             return tick >= rows[0].GetInt32() && tick <= rows[1].GetInt32();
         }
     }
+
+    // The capture names the targets of gossip by the low half of their UUIDs, whose high half is zero.
+    private static Guid UuidWithLowHalf(long half) =>
+        Guid.ParseExact(half.ToString("x32", CultureInfo.InvariantCulture), "N");
+
+    private static long LowHalf(Guid uuid) =>
+        long.Parse(uuid.ToString("N").AsSpan(16), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
 
     private static JsonArray Prices(ImmutableArray<TradeEntry> offers) => new([.. offers
         .Select(offer => (JsonNode)new JsonArray(offer.Discount, MerchantContainer.Cost(offer)))]);

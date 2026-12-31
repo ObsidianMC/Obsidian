@@ -184,6 +184,8 @@ public sealed partial class VillagerPoiReplay
             if (spec.TryGetProperty("offers", out var offers))
                 InstallOffers(villager, offers);
 
+            InstallGossips(villager, spec);
+
             Assert.True(this.world.TrySpawnEntity(villager));
             var gateSeed = spec.GetProperty("gateSeed").GetInt64();
             var actor = new Actor(villager, random, gateSeed, this.isTrade, this.timeline);

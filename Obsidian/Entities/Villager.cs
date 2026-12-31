@@ -38,12 +38,6 @@ public sealed partial class Villager : AgeableMob
     // Kept as saved: villagers don't eat yet.
     private byte foodLevel;
 
-    // When the villager's gossip last faded, which it does once in this many ticks, counted from its first one.
-    private const int GossipDecayInterval = 24000;
-    private long lastGossipDecay;
-
-    /// <summary>The game time the villager's gossip last faded, or 0 before its first tick.</summary>
-    internal long LastGossipDecay => lastGossipDecay;
 
     private bool isRefreshing;
     private bool refreshRequested;
@@ -193,14 +187,6 @@ public sealed partial class Villager : AgeableMob
         TickGossipClock();
     }
 
-    // Vanilla's Villager.maybeDecayGossip, which runs last in every tick, with or without gossip. Villagers don't
-    // gossip yet, so only its clock goes on, which is saved.
-    private void TickGossipClock()
-    {
-        var now = Level.LevelData.GameTime;
-        if (lastGossipDecay == 0 || now >= lastGossipDecay + GossipDecayInterval)
-            lastGossipDecay = now;
-    }
 
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
     {
@@ -322,14 +308,8 @@ public sealed partial class Villager : AgeableMob
 
         writer.WriteBool("VillagerDataFinalized", VillagerDataFinalized);
         writer.WriteByte("FoodLevel", foodLevel);
-        writer.WriteLong("LastGossipDecay", lastGossipDecay);
-
-        // Gossip the villager was loaded or cured with stays among the unmodeled tags.
-        if (!UnmodeledData.HasTag("Gossips"))
-        {
-            writer.WriteListStart("Gossips", NbtTagType.End, 0);
-            writer.EndList();
-        }
+        writer.WriteLong("LastGossipDecay", LastGossipDecay);
+        Gossips.Write(writer);
 
         writer.WriteInt("Xp", VillagerXp);
         writer.WriteInt("ObsidianTradingLevel", tradingLevel);
@@ -364,7 +344,8 @@ public sealed partial class Villager : AgeableMob
         }
         VillagerXp = tag.TryGetNumber<int>("Xp", out var xp) ? Math.Max(0, xp) : 0;
         foodLevel = tag.TryGetNumber<byte>("FoodLevel", out var food) ? food : (byte)0;
-        lastGossipDecay = tag.TryGetNumber<long>("LastGossipDecay", out var decayed) ? decayed : 0;
+        LastGossipDecay = tag.TryGetNumber<long>("LastGossipDecay", out var decayed) ? decayed : 0;
+        ReadGossips(tag);
         offers = MerchantOffers.Read(tag);
 
         // The next save has them in vanilla's form alone, or these would be read again in its place. It has none if
