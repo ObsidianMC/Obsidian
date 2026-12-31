@@ -44,12 +44,15 @@ public sealed partial class Villager
 
     /// <summary>
     /// Shows an item in the villager's hand, or nothing for air, as vanilla's <c>setItemSlot</c> does: a change is an
-    /// unequip game event whether the hand gets an item or loses it, as neither can be worn.
+    /// equip game event for an item that can be worn, and an unequip one for any other or none.
     /// </summary>
     internal void ShowInHand(ItemStack item)
     {
-        if (SetEquipmentAndReportChange(EquipmentSlot.MainHand, item) && Level is AbstractLevel level)
-            level.EmitGameEvent(MobGameEvent.Unequip, Position, this);
+        if (!SetEquipmentAndReportChange(EquipmentSlot.MainHand, item) || Level is not AbstractLevel level)
+            return;
+
+        var gameEvent = EquippableSlot(item) is null ? MobGameEvent.Unequip : MobGameEvent.Equip;
+        level.EmitGameEvent(gameEvent, Position, this);
     }
 
     /// <summary>Drops a stack at the villager's waist, as vanilla's farmer drops the bread it has no room for.</summary>

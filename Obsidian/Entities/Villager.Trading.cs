@@ -13,6 +13,9 @@ public sealed partial class Villager
     // How far past their usual reach the customer may go before the menu closes.
     private const double TradingReachBuffer = 4;
 
+    // Vanilla's usual chance that a mob drops what it holds.
+    private const float HandDropChance = 0.085f;
+
     // What part of its cost an offer is cheaper by for a hero of the village, and for each level of the effect.
     private const float HeroShare = 0.3f;
     private const float HeroSharePerLevel = 0.0625f;
@@ -49,8 +52,7 @@ public sealed partial class Villager
             return true;
         }
 
-        EnsureTrades();
-        if (offers.IsEmpty)
+        if (GetOffers().IsEmpty)
         {
             if (hand == InteractionHand.MainHand)
                 ShakeHead();
@@ -61,6 +63,27 @@ public sealed partial class Villager
         UpdatePrices(player);
         await MerchantTrading.OpenAsync(this, player, offers, VillagerLevel, VillagerXp, true, CompleteTrade);
         return true;
+    }
+
+    /// <summary>What the villager trades, drawn now if nothing asked for its offers yet.</summary>
+    internal ImmutableArray<TradeEntry> GetOffers()
+    {
+        EnsureTrades();
+        return offers;
+    }
+
+    /// <summary>Holds up what a trade gives. It never drops.</summary>
+    internal void ShowTrade(ItemStack result)
+    {
+        ShowInHand(result);
+        SetEquipmentDropChance(EquipmentSlot.MainHand, 0);
+    }
+
+    /// <summary>Empties the hand that holds up trades.</summary>
+    internal void ClearShownTrade()
+    {
+        ShowInHand(ItemStack.Air);
+        SetEquipmentDropChance(EquipmentSlot.MainHand, HandDropChance);
     }
 
     /// <summary>

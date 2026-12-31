@@ -123,7 +123,7 @@ internal static class VillagerAi
                 (new DoNothingBehavior(30, 60), 1))),
             (3, GiveGiftToHero()),
             (3, LookAtCustomer()),
-            (3, ShowTrades()),
+            (3, new ShowTradesBehavior()),
             (3, TradeWithVillager()),
             (3, MakeLove()),
             (5, FullLook()),
@@ -144,7 +144,7 @@ internal static class VillagerAi
                 (StrollToSecondaryJobSite(WalkSpeed), 5),
                 (new HarvestFarmlandBehavior(isFarmer), isFarmer ? 2 : 5),
                 (new UseBoneMealBehavior(), isFarmer ? 4 : 7))),
-            (10, ShowTrades()),
+            (10, new ShowTradesBehavior()),
             (10, LookAtCustomer()),
             (2, WalkTo("job_site", VanillaMemories.JobSite, WalkSpeed, 9, 100, 1200)),
             (3, GiveGiftToHero()),
@@ -199,7 +199,7 @@ internal static class VillagerAi
         Meet,
         [
             (2, RunOne([], (StrollAroundBell(), 2), (SocializeAtBell(), 2))),
-            (10, ShowTrades()),
+            (10, new ShowTradesBehavior()),
             (10, LookAtCustomer()),
             (2, WalkTo("meeting_point", VanillaMemories.MeetingPoint, WalkSpeed, 6, 100, 200)),
             (3, GiveGiftToHero()),
@@ -334,9 +334,6 @@ internal static class VillagerAi
 
     private static OneShotBehavior LookAtCustomer() => SocialBehaviors.LookAndInteract(EntityType.Player, 4);
 
-    private static OneShotBehavior ShowTrades() => NotBuilt(
-        "show_trades_to_player",
-        (VanillaMemories.InteractionTarget, MemoryState.Present));
 
     private static OneShotBehavior GiveGiftToHero() => NotBuilt(
         "give_gift_to_hero",
