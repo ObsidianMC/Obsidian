@@ -9,8 +9,9 @@ their bed or charged respawn anchor, saved in vanilla's `respawn` field (see `Pl
   `AbstractBedBlock.findStandUpPosition` (`BedBlocks.StandUpPosition`); a respawn anchor still uses Obsidian's own
   first free spot around it, not vanilla's `RespawnAnchorBlock.findStandUpPosition` order.
 - `/spawnpoint` doesn't set a forced respawn point yet.
-- A player using a bed a villager sleeps in wakes the villager, as in vanilla, and can sleep there on a later use. No
-  capture covers it ([villagers](villagers.md)).
+- A player using an ordinary occupied bed wakes the villager asleep in it, as in vanilla. A bed its dimension destroys
+  on use is destroyed first. The player can sleep there on a later use if the bed is still there and usable: a straw
+  bed can break as its sleeper leaves. No capture covers it ([villagers](villagers.md)).
 - **Standing up across the world border.** `BedBlocks.StandUpPosition` in `BedBlocks.cs` takes a spot whose standing
   box crosses the world border, for players who wake or respawn and for villagers who wake. Vanilla's
   `DismountHelper.findSafeDismountLocation` passes over it. Start at `SafeDismountSpot` there, with a bed one block

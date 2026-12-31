@@ -99,11 +99,14 @@ The row 18 arena can't show these. Each reuses code that captured scenarios cove
   that is dead, as it does one whose bed is gone. One that is removed gets no such tick: `Mob.GiveUpBed` frees its bed
   as it goes, and it doesn't stand up. Vanilla wakes a sleeper removed during its own tick, and leaves the bed of one
   removed between ticks occupied. Start with a sleeper killed without damage, and one discarded by a command.
-- **A bed used by a player, first offers and conversions.** A player's use of an occupied bed wakes the villager in it
-  (`AbstractLevel.UseBedAsync` in `AbstractLevel.Beds.cs`). A villager's first offers are those of its current level
-  alone (`Villager.EnsureTrades` in `Villager.cs`). A sleeper's replacement lies in the same bed
+- **A bed used by a player, first offers and conversions.** A player's use of an ordinary occupied bed wakes the
+  villager in it (`AbstractLevel.UseBedAsync` in `AbstractLevel.Beds.cs`). A bed its dimension destroys on use is
+  destroyed first. The player can sleep there on a later use if the bed is still there and usable: a straw bed can
+  break as its sleeper leaves. With more than one sleeping villager meeting the head's block, Obsidian wakes the one
+  with the lowest entity id, vanilla the first in its entity-section order. A villager's first offers are those of its
+  current level alone (`Villager.EnsureTrades` in `Villager.cs`). A sleeper's replacement lies in the same bed
   (`Mob.ConvertToAsync` in `Mob.AI.cs`), as when lightning strikes; a zombie's hit wakes the villager first. Start
-  with one case of each, the second at level three.
+  with one case of each, the offers at level three.
 - **Doors remembered at sleep that aren't closed.** `InteractWithDoorBehavior.CloseRemembered` forgets every door as
   the villager lies down. It leaves open those that are gone, 3 blocks away or more, in another dimension, or held
   by another villager. It uses the rule the villager's walk uses. The capture has only a door that closes. Start
@@ -118,8 +121,15 @@ The row 18 arena can't show these. Each reuses code that captured scenarios cove
 - **An open trade menu during a restock.** Vanilla's villager restocks, and catches up on missed restocks, while a
   customer has its menu open. It then works out the customer's prices again and sends the offers. In Obsidian,
   `WorkAtJobSiteBehavior` in `VillagerWorkBehaviors.cs` skips both until a later turn at work without a customer, as
-  the menu's clicks change the same offers from another thread and nothing refreshes the menu. Start with the trading
-  player of row 19 and `MerchantContainer.SyncAsync` in `MerchantTrading.cs`, ordered with the menu's clicks.
+  the menu's clicks change the same offers from another thread and nothing refreshes the menu. The check for a customer
+  (`Villager.FindCustomer` in `Villager.cs`) is a snapshot: a menu opened between it and the restock can still click
+  while the offers change. Start with one gate for each merchant around opening its menu and the restock, then the
+  trading player of row 19 and `MerchantContainer.SyncAsync` in `MerchantTrading.cs`, ordered with the menu's clicks.
+- **A bed used while its sleeper converts.** A player's use of a bed (`AbstractLevel.UseBedAsync` in
+  `AbstractLevel.Beds.cs`) and a sleeper's conversion (`Mob.ConvertToAsync` in `Mob.AI.cs`) aren't ordered with each
+  other. A click during a lightning conversion can free the bed the replacement lies in, or wake nobody. Start by
+  running the lookup of the occupied bed's sleeper and its wake on the level's entity-action path
+  (`AbstractLevel.EnqueueEntityAction` in `AbstractLevel.cs`).
 - **Indoor steps past entities and the world border.** `InsideBrownianWalkBehavior` in `VillagerHomelessBehaviors.cs`
   asks only whether blocks leave room for the villager's body where it is. Vanilla also takes no step while the body
   overlaps an entity it collides with, such as a shulker, or the world border. Start with `HasRoom` there and a
@@ -136,10 +146,12 @@ The row 18 arena can't show these. Each reuses code that captured scenarios cove
   occupied, and doesn't check again that the bed is free. If another thread removes the bed in between, the mob has
   moved without falling asleep. If a player takes it, both sleep there. Start by checking the bed, moving the mob and
   marking the bed under the one lock `Mob.OccupyBed` takes.
-- **Sleepers of species with their own body.** Any mob loaded asleep has vanilla's sleeping size and looks from its
-  eye height. A camel keeps its own size (`Camel.Dimension` in `Camel.cs`). In fluids, most species but the villager
-  still count their standing eye height (`Mob.EyeHeight` in `Mob.AI.cs`). A sulfur cube runs no AI,
-  so `Mob.TickAsync` returns before it could wake one that lost its bed. Start with those two properties and that return.
+- **Sleepers of species with their own body.** Camels and camel husks keep their own size asleep (`Camel.Dimension` in
+  `Camel.cs`). Any other mob loaded asleep has vanilla's sleeping size. All of them look and breathe from the sleeping
+  eye height, through `Mob.EyePosition` in `Mob.AI.cs`. Code that reads `Mob.EyeHeight` directly, such as the swim
+  behaviour's depth threshold in `AnimalBehaviors.cs`, still uses the standing height of a species that sets its own,
+  other than the villager. A sulfur cube runs no AI, so `Mob.TickAsync` returns before it could wake one that lost its
+  bed. Start with `Camel.Dimension`, `Mob.EyeHeight` and that return.
 - **Crowded wake-ups.** The capture's sleepers wake with free floor around. `BedBlocks.StandUpPosition` picks the same
   spots for villagers as for players, whose choice has captures of its own, but with a villager's size and without the
   blocks only players avoid. Like a player, a villager can stand up across the world border
