@@ -10,6 +10,7 @@ param(
     [switch] $VillagerPoi,
     [switch] $VillagerRest,
     [switch] $VillagerFarm,
+    [switch] $VillagerTrade,
     [string] $ScratchRoot = [IO.Path]::GetTempPath()
 )
 $ErrorActionPreference = 'Stop'
@@ -34,6 +35,9 @@ if ($VillagerRest -and !$PSBoundParameters.ContainsKey('Fixture')) {
 if ($VillagerFarm -and !$PSBoundParameters.ContainsKey('Fixture')) {
     $Fixture = "$PSScriptRoot/../../Obsidian.Tests/Assets/villager_farm_ticks.json"
 }
+if ($VillagerTrade -and !$PSBoundParameters.ContainsKey('Fixture')) {
+    $Fixture = "$PSScriptRoot/../../Obsidian.Tests/Assets/villager_trade_ticks.json"
+}
 $jar = (Resolve-Path -LiteralPath (Join-Path $Cache 'versions/26.3/server-26.3.jar')).Path
 $fixturePath = (Resolve-Path -LiteralPath $Fixture).Path
 $Sniffer = $Sniffer -or [IO.Path]::GetFileName($fixturePath) -eq 'sniffer_ticks.json'
@@ -42,6 +46,7 @@ $Warden = $Warden -or [IO.Path]::GetFileName($fixturePath) -eq 'warden_ticks.jso
 $VillagerPoi = $VillagerPoi -or [IO.Path]::GetFileName($fixturePath) -eq 'villager_poi_ticks.json'
 $VillagerRest = $VillagerRest -or [IO.Path]::GetFileName($fixturePath) -eq 'villager_rest_ticks.json'
 $VillagerFarm = $VillagerFarm -or [IO.Path]::GetFileName($fixturePath) -eq 'villager_farm_ticks.json'
+$VillagerTrade = $VillagerTrade -or [IO.Path]::GetFileName($fixturePath) -eq 'villager_trade_ticks.json'
 $source = Join-Path $PSScriptRoot 'MobAiTickFixtures.java'
 $agentSource = Join-Path $PSScriptRoot 'PiglinCaptureAgent.java'
 $tempRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ScratchRoot)
@@ -60,7 +65,7 @@ try {
         $runtimeClasspath = @($scratch, $classpath) -join [IO.Path]::PathSeparator
         $agentArgs = @()
         if ($PiglinWeapons -or $PiglinItems -or $PiglinHunt -or $Sniffer -or $Breeze -or $Warden -or
-            $VillagerPoi -or $VillagerRest -or $VillagerFarm) {
+            $VillagerPoi -or $VillagerRest -or $VillagerFarm -or $VillagerTrade) {
             $manifest = Join-Path $scratch 'agent.mf'
             $agentJar = Join-Path $scratch 'piglin-agent.jar'
             Set-Content -LiteralPath $manifest -Value 'Premain-Class: PiglinCaptureAgent' -Encoding ascii
