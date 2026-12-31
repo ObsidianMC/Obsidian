@@ -2865,7 +2865,7 @@ The existing `levelDraws`, `mobDraws`, `gates`, `soundDraws` and `emissionOrder`
 | `composter_bread_above_threshold` | Row 22 leaves the wheat and all 37 bread in inventory. |
 | `composter_drops_bread_overflow` | Row 22 spends nine wheat without clearing a slot and drops three bread. |
 | `wanted_nearest_acceptable_stack` | Row 1 skips the closer diamond for wheat. Row 13 takes that wheat, row 21 remembers the bone meal, and row 25 takes it. |
-| `plant_pitcher_pod_second_plot` | Row 42 plants the pitcher pod at X 4. The look target stays there and the second plot remains bare through the stop on row 103. |
+| `plant_pitcher_pod_second_plot` | Row 42 plants the pitcher pod at X 4. The look target stays there through row 102 and is cleared by the stop on row 103. The second plot stays bare throughout. |
 | `bonemeal_beetroots` | Row 70 advances beetroots to age one. Row 110 spends another bone meal and emits 1505 with the age still one. The run stops on row 131. |
 | `bonemeal_torchflower` | Row 70 advances the crop to age one. Row 110 changes it into the flower. Both uses spend one bone meal without an age draw. The run stops on row 111. |
 | `bonemeal_several_crops` | Row 70 rolls across three unripe crops and selects wheat. Row 74 grows the wheat and rerolls to carrots. Row 114 grows carrots and rerolls across the three crops again. |
