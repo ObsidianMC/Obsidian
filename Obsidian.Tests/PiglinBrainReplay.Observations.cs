@@ -94,6 +94,7 @@ public sealed partial class PiglinBrainReplay
     private static JsonObject ObserveLiving(Living entity)
     {
         var (swinging, swingAnimation) = Swing(entity);
+
         var row = new JsonObject
         {
             ["id"] = entity.EntityId,
@@ -363,6 +364,7 @@ public sealed partial class PiglinBrainReplay
     private static JsonObject PathMemory(MemoryPath path)
     {
         var next = path.NextNodeIndex;
+
         return new JsonObject
         {
             ["nodes"] = new JsonArray([.. path.Nodes.Select(node => (JsonNode)Vector((VectorD)node))]),
@@ -390,6 +392,7 @@ public sealed partial class PiglinBrainReplay
     private static JsonObject Tracker(PositionTarget target)
     {
         var position = Vector(AnimalBehaviors.PositionOf(target));
+
         return target switch
         {
             PositionTarget.Entity entity => new JsonObject
@@ -521,6 +524,7 @@ public sealed partial class PiglinBrainReplay
         row["eyeHeight"] = mob.EyeHeight;
         row["movementSpeed"] = mob.GetAttributeValueDouble("minecraft:movement_speed");
         row["syncVelocity"] = mob.VelocityMarked;
+
         if (mob is Piglin piglin)
         {
             row["armPose"] = PoseText(piglin.ArmPose);
@@ -607,9 +611,11 @@ public sealed partial class PiglinBrainReplay
             row["removed"] = !this.world.Players.ContainsKey(player.Uuid);
             row["hurtTime"] = (int)player.HurtTime;
             row["damageCooldown"] = player.DamageCooldown;
+
             row["mode"] = player.GameMode.ToString().ToLowerInvariant();
             row["equipment"] = PlayerEquipment(player);
             AddRandom(row, participant.Random);
+
             return row;
         }
 
