@@ -14,18 +14,20 @@ public abstract partial class AbstractLevel
     private static readonly Vector[] witherAxes = [new(1, 0, 0), new(0, 0, 1)];
 
     /// <summary>
-    /// Plants a crop for a mob in the level's tick, with vanilla's place event and planting sound, unless a player has
-    /// just put something in the cell.
+    /// Plants a crop for a mob in the level's tick, with vanilla's place event and planting sound. Does nothing if the
+    /// cell is no longer empty or no longer has farmland below, or if the level refuses the block.
     /// </summary>
     /// <returns>Whether it was planted, so that the seed is used up.</returns>
     internal bool PlantForMob(Vector position, IBlock crop, Entity planter)
     {
         lock (this.Fluids.TickLock)
         {
-            if (this.GetLoadedBlock(position) is not { IsAir: true })
+            if (this.GetLoadedBlock(position) is not { IsAir: true }
+                || this.GetLoadedBlock(position + Vector.Down)?.RegistryId != BlockIds.Farmland
+                || !this.BlockUpdates.SetBlock(position, crop))
+            {
                 return false;
-
-            this.BlockUpdates.SetBlock(position, crop);
+            }
         }
 
         this.EmitGameEvent(MobGameEvent.BlockPlace, (VectorD)position + 0.5, planter, affectedBlock: crop);
