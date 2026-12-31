@@ -147,11 +147,15 @@ The row 18 arena can't show these. Each reuses code that captured scenarios cove
   moved without falling asleep. If a player takes it, both sleep there. Start by checking the bed, moving the mob and
   marking the bed under the one lock `Mob.OccupyBed` takes.
 - **Sleepers of species with their own body.** Camels and camel husks keep their own size asleep (`Camel.Dimension` in
-  `Camel.cs`). Any other mob loaded asleep has vanilla's sleeping size. All of them look and breathe from the sleeping
-  eye height, through `Mob.EyePosition` in `Mob.AI.cs`. Code that reads `Mob.EyeHeight` directly, such as the swim
-  behaviour's depth threshold in `AnimalBehaviors.cs`, still uses the standing height of a species that sets its own,
-  other than the villager. A sulfur cube runs no AI, so `Mob.TickAsync` returns before it could wake one that lost its
-  bed. Start with `Camel.Dimension`, `Mob.EyeHeight` and that return.
+  `Camel.cs`). Any other mob loaded asleep has vanilla's sleeping size. Shared sight and the default breathing check
+  use the sleeping eye height, through `Mob.EyePosition` in `Mob.AI.cs`; fish check their body instead. Code that
+  reads `Mob.EyeHeight` directly, such as the swim behaviour's depth threshold in `AnimalBehaviors.cs`, can still use
+  the species' own eye height. A sulfur cube runs no AI, so `Mob.TickAsync` returns before it could wake one that lost
+  its bed. Start with `Camel.Dimension`, `Mob.EyeHeight` and that return.
+- **A sleeper loaded off the middle of its bed.** `Mob.SettleInBed` in `Mob.Sleeping.cs` moves a loaded sleeper to the
+  middle of its bed on its first tick, before the tick takes the position its movement is measured from. A client
+  shown the mob where it was saved isn't sent that shift until the mob moves again. `Mob.StartSleeping` takes the
+  position first. Start by doing the same in `SettleInBed`.
 - **Crowded wake-ups.** The capture's sleepers wake with free floor around. `BedBlocks.StandUpPosition` picks the same
   spots for villagers as for players, whose choice has captures of its own, but with a villager's size and without the
   blocks only players avoid. Like a player, a villager can stand up across the world border
