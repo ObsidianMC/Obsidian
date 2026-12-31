@@ -77,8 +77,16 @@ internal static class MerchantOffers
         if (savedCosts.TryGetValue(cost, out var saved) && saved.IsFor(cost))
             return saved.Stack;
 
-        var stack = new ItemStack(ItemsRegistry.Get(cost.ID), cost.Count, cost.Components);
-        savedCosts.AddOrUpdate(cost, new SavedCost(cost.ID, cost.Count, cost.Components, stack));
+        // Read only once, so that a change meanwhile can't have the stack kept for values it wasn't made from.
+        var id = cost.ID;
+        var count = cost.Count;
+        var components = cost.Components;
+
+        var item = ItemsRegistry.Get(id);
+        var stack = new ItemStack(item, count, components);
+        var entry = new SavedCost(id, count, components, stack);
+        savedCosts.AddOrUpdate(cost, entry);
+
         return stack;
     }
 
