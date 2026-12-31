@@ -35,6 +35,7 @@ public sealed partial class VillagerPoiReplay
     // that it's taken out, when its first difference is another, and when a scenario that isn't here differs.
     private static readonly Dictionary<string, string> NotYetBuilt = [];
     private static readonly Dictionary<string, string> RestNotYetBuilt = [];
+    private static readonly Dictionary<string, string> FarmNotYetBuilt = [];
 
     /// <summary>The first difference of one field, with the array places left out of its path.</summary>
     private sealed record Difference(int Tick, string Path, string Text)
@@ -154,7 +155,12 @@ public sealed partial class VillagerPoiReplay
         private JsonObject SavedState(NbtCompound tag)
         {
             var row = new JsonObject();
-            string[] keys = this.isRest ? [.. savedKeys, "sleeping_pos"] : savedKeys;
+            var keys = savedKeys.ToList();
+            if (this.isRest)
+                keys.Add("sleeping_pos");
+            if (this.isFarm)
+                keys.Add("Inventory");
+
             foreach (var key in keys)
             {
                 row[key] = tag.TryGetTag(key, out var value) ? TypedNbt(value) : null;
@@ -277,10 +283,14 @@ public sealed partial class VillagerPoiReplay
     {
         public List<(int Bits, int Value)> Draws { get; } = [];
 
+        /// <summary>Told of each draw as it's made.</summary>
+        public Action<int, int>? Drawn { get; set; }
+
         public override int Next(int bits)
         {
             var value = base.Next(bits);
             this.Draws.Add((bits, value));
+            this.Drawn?.Invoke(bits, value);
             return value;
         }
 

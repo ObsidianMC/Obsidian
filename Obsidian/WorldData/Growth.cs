@@ -620,6 +620,14 @@ internal static partial class Growth
             ? BlocksRegistry.VoidAir
             : level.GetLoadedChunk(position.X >> 4, position.Z >> 4)?.GetBlock(position) ?? BlocksRegistry.Air;
 
+    /// <summary>Whether the block is one of vanilla's <c>CropBlock</c>s, which a pitcher crop isn't.</summary>
+    internal static bool IsCrop(IBlock block) => KindOf(block, out _) == Kind.Crop;
+
+    /// <summary>
+    /// Whether the block is a crop at its last age. A torchflower crop never is: it grows into another block.
+    /// </summary>
+    internal static bool IsRipeCrop(IBlock block) => IsCrop(block) && Age(block) >= MaxAge(block);
+
     private static bool IsHanging(IBlock block) => block.GetProperty("hanging") == "true";
 
     internal static int Age(IBlock block) => PropertyHandles.Age.TryGet(block, out var age) ? age : 0;

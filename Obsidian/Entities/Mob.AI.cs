@@ -941,7 +941,7 @@ public partial class Mob : IMob
     private protected ValueTask<bool> TakeUncheckedTargetAsync(ILiving target, TargetReason reason, ILevel level) =>
         ChangeTargetAsync(target, reason, targetChanges, level, isChecked: false);
 
-    private bool IsResidentIn(ILevel level) => Alive && IsPresentIn(level);
+    private protected bool IsResidentIn(ILevel level) => Alive && IsPresentIn(level);
 
     // Whether the mob is in the level, dying or not.
     private bool IsPresentIn(ILevel level) => !IsRemoved && ReferenceEquals(Level, level)
@@ -1194,7 +1194,7 @@ public partial class Mob : IMob
 
     /// <summary>
     /// Replaces the mob with a new one of <paramref name="type"/> where it stands, keeping its name, persistence, flags
-    /// and equipment.
+    /// and, unless told otherwise, equipment.
     /// </summary>
     /// <returns>The resident replacement, or null if the original left the level before conversion committed.</returns>
     /// <param name="keepHealth">
@@ -1205,10 +1205,14 @@ public partial class Mob : IMob
     /// one's hurt time, effects and more (see <see cref="StageHandover"/>), and the old one is left with no equipment,
     /// effects or memories. It turns only while it's alive, has its AI and is still due.
     /// </param>
+    /// <param name="keepEquipment">
+    /// Whether the new mob gets the old one's equipment, which is gone with the old one otherwise.
+    /// </param>
     internal async ValueTask<Mob?> ConvertToAsync(
         EntityType type,
         bool keepHealth = true,
-        Zombification? zombification = null)
+        Zombification? zombification = null,
+        bool keepEquipment = true)
     {
         if (Level is not AbstractLevel level)
             return null;
@@ -1267,6 +1271,9 @@ public partial class Mob : IMob
 
             foreach (var (slot, item) in equipment)
             {
+                if (!keepEquipment)
+                    break;
+
                 if (slot == EquipmentSlot.OffHand && zombification is not null && this is Piglin { Admiring: true }
                     && !item.IsAir && item.Count > 0)
                 {

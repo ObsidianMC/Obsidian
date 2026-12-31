@@ -45,7 +45,11 @@ public sealed partial class Villager : AgeableMob
     private bool isRefreshing;
     private bool refreshRequested;
 
-    public Villager() => Type = EntityType.Villager;
+    public Villager()
+    {
+        Type = EntityType.Villager;
+        CanPickUpLoot = PicksUpLootByDefault;
+    }
 
     // Vanilla's Villager.removeWhenFarAway: villagers never despawn, without being marked as persistence required, so
     // what they turn into (a witch, a zombie villager) despawns or not by its own rules.
@@ -66,9 +70,11 @@ public sealed partial class Villager : AgeableMob
         Brain = VillagerAi.CreateBrain(this);
     }
 
-    // Vanilla's Villager.finalizeSpawn, for a spawn as for a cure.
+    // Vanilla's Villager.finalizeSpawn, for a spawn as for a cure, which leaves a villager picking items up whatever
+    // the zombie villager did.
     internal override SpawnCompanions FinalizeBareSpawn(AbstractLevel level, IRandomSource random)
     {
+        CanPickUpLoot = PicksUpLootByDefault;
         FinalizeVillagerType();
         FinalizeMobSpawnFromLevel(random);
         return default;
@@ -158,7 +164,7 @@ public sealed partial class Villager : AgeableMob
     /// draws nothing.
     /// </summary>
     /// <remarks>
-    /// In docs/mob-ai-brains-plan.md, row 19's following of a trading player
+    /// In docs/mob-ai-brains-plan.md, row 19b's following of a trading player
     /// (<c>look_and_follow_trading_player_sink</c> in <see cref="VillagerAi"/>) replaces it. Delete it then.
     /// </remarks>
     private void TickTradingUntilBuilt()
@@ -246,13 +252,15 @@ public sealed partial class Villager : AgeableMob
 
         // Found first, as the conversion leaves the villager without its memories.
         var held = claims.Select(FindClaim).ToList();
-        if (await ConvertToAsync(EntityType.Witch, keepHealth: false) is not Mob witch)
+        if (await ConvertToAsync(EntityType.Witch, keepHealth: false, keepEquipment: false) is not Mob witch)
         {
             if (!IsRemoved)
                 await base.ThunderHitAsync(bolt);
             return;
         }
 
+        // Unlike the villager, a witch picks nothing up.
+        witch.CanPickUpLoot = false;
         witch.FinalizeMobSpawnFromLevel(level.GrowthRandom);
         foreach (var claim in held)
         {
@@ -324,6 +332,7 @@ public sealed partial class Villager : AgeableMob
         writer.WriteInt("ObsidianTradingLevel", tradingLevel);
         writer.WriteInt("RestocksToday", restocks);
         writer.WriteLong("LastRestock", lastRestock);
+        writer.WriteTag(Inventory.Save());
         WriteOldClaims(writer);
 
         // Vanilla saves none until something first asks for them.
@@ -371,6 +380,7 @@ public sealed partial class Villager : AgeableMob
             tradingLevel = tag.HasTag("ObsidianOffers") || tag.HasTag("Offers") ? VillagerLevel : 0;
 
         ReadRestocks(tag);
+        ReadInventory(tag);
         ReadOldClaims(tag);
 
         // The brain was built before the profession was read.

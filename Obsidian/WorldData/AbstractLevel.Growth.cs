@@ -116,8 +116,13 @@ public abstract partial class AbstractLevel
         await player.SendInventorySlotAsync(slot);
     }
 
-    // Under the lock players' block writes take, like random ticks.
-    private bool TryGrowWithBoneMeal(Vector position)
+    /// <summary>
+    /// Vanilla's <c>BoneMealItem.growCrop</c> done now, for a caller in the level's tick such as a villager: grows the
+    /// block at <paramref name="position"/> if it takes bone meal. The caller uses the bone meal up and shows it.
+    /// </summary>
+    /// <remarks>It runs under the lock players' block writes take, like random ticks.</remarks>
+    /// <returns>Whether the block took the bone meal, which it may without growing.</returns>
+    internal bool TryGrowWithBoneMeal(Vector position)
     {
         lock (this.Fluids.TickLock)
         {

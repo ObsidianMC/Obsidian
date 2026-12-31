@@ -5,7 +5,9 @@ claims on beds, job sites and meeting points. `VillagerPoiReplay` matches all 46
 `villager_poi_ticks.json` with the comparisons defined for row 17. Seven scenarios compare only the recorded
 REST projection after tick 21. See [POI storage](poi-storage.md) for the index and region files. Row 18 adds sleep,
 nights without a home, the baby's bed jump, work and restocking, and matches all 36 scenarios in
-`villager_rest_ticks.json`.
+`villager_rest_ticks.json`. Row 19a adds the inventory, wanted items, harvesting and planting, bone meal, the farmer's
+work at its composter and the stroll to secondary job sites, and matches all 50 scenarios in
+`villager_farm_ticks.json`.
 
 ## Brain refresh, claims and movement
 
@@ -27,10 +29,12 @@ nights without a home, the baby's bed jump, work and restocking, and matches all
 - **Amethyst step chime.** `Villager.OnStep` in `Villager.Body.cs` plays the ordinary block step. Vanilla
   can also play the crystal chime and take its random draws when the step qualifies and the chime cooldown has
   elapsed. The replay leaves that branch out. Start with a recorded step on amethyst after the cooldown.
-- **The surface a step sounds of.** `Villager.OnStep` in `Villager.Body.cs` plays the step of the block just below the
-  feet. Vanilla picks the surface apart from the block that holds the villager up, and can combine two. The sound
-  differs under an overhang and on layered blocks, such as thin snow. Start by passing the surface to `OnStep` from
-  `AbstractLevel.EmitMovementGameEventsAsync` in `AbstractLevel.GameEvents.cs`, with a recorded step on snow layers.
+- **The surface a step sounds of.** `Villager.OnStep` in `Villager.Body.cs` plays the step of the block that holds the
+  villager up. Vanilla plays the block 0.2 below the feet in that block's column, which under a carpet or a single
+  layer of snow is the block below it. Only a player's step lets the block above replace that sound or join it. The
+  sound differs on such thin blocks. "Thin surfaces" below has the event's side of it. Start by passing the surface
+  to `OnStep` from `AbstractLevel.EmitMovementGameEvent` in `AbstractLevel.GameEvents.cs`, with a recorded step on
+  a carpet.
 - **Unused villager goals.** `VillagerAvoidThreatGoal` and `VillagerShelterGoal` in `Villager.cs` have no callers.
   The old classes stay until the 26.3 port ships. Start with those two class definitions when removing them.
 
@@ -61,8 +65,9 @@ nights without a home, the baby's bed jump, work and restocking, and matches all
   level's thread. Start by changing both flags under one short lock, with the stops outside it.
 - **A converted mob before its finalization.** The witch of a strike and the villager of a cure are in the level
   before `Villager.ThunderHitAsync` and `ZombieVillager.TickMobAsync` finalize them. A save snapshot between the two
-  steps can hold one without its spawn draws or its biome type. Vanilla finalizes the replacement before it adds
-  it. Start in `Mob.ConvertToAsync`, with a setup callback that runs before the replacement is added.
+  steps can hold one without its spawn draws or its biome type, and with the old mob's pickup flag
+  (`Mob.CanPickUpLoot`). Vanilla finalizes the replacement before it adds it. Start in
+  `Mob.ConvertToAsync`, with a setup callback that runs before the replacement is added.
 
 ## Behaviour outside the capture
 
@@ -90,7 +95,7 @@ nights without a home, the baby's bed jump, work and restocking, and matches all
 
 ## Built from vanilla's rules without a capture
 
-The row 18 arena can't show these. Each reuses code that captured scenarios cover on another path.
+The arenas of rows 18 and 19a can't show these. Each reuses code that captured scenarios cover on another path.
 
 - **The 48-block limit of a bed search.** `ReachableBeds` in `VillagerHomelessBehaviors.cs`, which
   `NearestBedSensor` and the walk to the closest home share, looks for beds up to 48 blocks away. The arena ends
@@ -121,6 +126,25 @@ The row 18 arena can't show these. Each reuses code that captured scenarios cove
   a sleeping villager makes no ambient sound and takes no interaction (`Villager.cs`). Start with a bed whose head has
   a block above it, low enough to reach the sleeper's eyes.
 
+- **A composter a farmer fills up.** A farmer's seed that brings a composter to level 7 readies it 20 ticks later,
+  through the same block write and scheduled tick as a player's (`AbstractLevel.PutInComposterAs` in
+  `AbstractLevel.Composters.cs` and `ComposterBlockBehavior`). Start with a farmer holding many spare seeds at a
+  composter of level 6, and record 21 more ticks.
+- **The sound of a composter getting ready.** `ComposterBlockBehavior.Tick` in `ComposterBlockBehavior.cs` plays it
+  without a seed, so `Composters.PlaySound` takes one from `Random.Shared`. Vanilla takes it from the level's sound
+  random, which later sounds follow. Start by passing `AbstractLevel.NextSoundSeed`, with the capture above.
+- **Offers first made at work.** A villager whose trades were never made makes them at work with no customer, when a
+  restock is allowed: none yet that day, or one and more than 2,400 ticks since it (`Villager.ShouldRestock` in
+  `Villager.Restock.cs`). Vanilla makes them when the offers are first read. A list that was set or loaded empty
+  stays empty. The farm capture sets its workers up with an empty list of offers, except the one with surplus seeds,
+  which has a used offer. Start with a new villager at its job site, and record the draws of its first offers.
+- **The rest after a harvest.** `HarvestFarmlandBehavior.Finish` in `VillagerFarmBehaviors.cs` keeps the next run
+  waiting for 40 ticks. The replay matches without that wait too, as no captured farmer finds work again so soon.
+  Start with a farmer whose run ends beside a ripe crop.
+- **An item wanted only as food.** `Villager.IsWanted` in `Villager.Inventory.cs` takes any item with vanilla's
+  `villager_food` component, also one that is in no tag and that no profession asks for. Every captured food is in
+  the tag too. Start with an item given that component by a command.
+
 ## Work, sleep and restocking
 
 - **An open trade menu during a restock.** Vanilla's villager restocks, and catches up on missed restocks, while a
@@ -129,7 +153,7 @@ The row 18 arena can't show these. Each reuses code that captured scenarios cove
   the menu's clicks change the same offers from another thread and nothing refreshes the menu. The check for a customer
   (`Villager.FindCustomer` in `Villager.cs`) is a snapshot: a menu opened between it and the restock can still click
   while the offers change. Start with one gate for each merchant around opening its menu and the restock, then the
-  trading player of row 19 and `MerchantContainer.SyncAsync` in `MerchantTrading.cs`, ordered with the menu's clicks.
+  trading player of row 19b and `MerchantContainer.SyncAsync` in `MerchantTrading.cs`, ordered with the menu's clicks.
 - **A bed used while its sleeper converts.** A player's use of a bed (`AbstractLevel.UseBedAsync` in
   `AbstractLevel.Beds.cs`) and a sleeper's conversion (`Mob.ConvertToAsync` in `Mob.AI.cs`) aren't ordered with each
   other. A click during a lightning conversion can free the bed the replacement lies in, or wake nobody. Start by
@@ -143,8 +167,8 @@ The row 18 arena can't show these. Each reuses code that captured scenarios cove
   and when one gives back the ticket of a bed someone else lies in. `VillagerHomelessBehaviors` and
   `VillagerPoiBehaviors.Validate` send none, as Obsidian has no such stream. Start with a debug notification in the POI
   index that both call.
-- **Who hears a farmer at the composter.** `AbstractLevel.StirComposter` in `AbstractLevel.Composters.cs` sends level
-  event 1500 to the players who have the chunk. Vanilla sends it to those within 64 blocks. A player farther off with
+- **Who hears a farmer at the composter.** `AbstractLevel.ShowComposterFilled` in `AbstractLevel.Composters.cs` sends
+  level event 1500 to the players who have the chunk. Vanilla sends it to those within 64 blocks. A player farther off with
   a long view distance gets it too. Start at `AbstractLevel.BroadcastLevelEvent` in `AbstractLevel.cs`, which other
   level events share.
 - **A bed taken while a mob lies down.** `Mob.StartSleeping` in `Mob.Sleeping.cs` moves the mob before `Mob.OccupyBed`
@@ -175,28 +199,81 @@ The row 18 arena can't show these. Each reuses code that captured scenarios cove
   ([sleeping and spawn points](sleeping-and-spawn-points.md)). Start with a bed walled in at a height between the two
   sizes.
 
-## Not built in rows 17 and 18
+- **A landing at an edge.** A step looks for the block an entity just walked off when nothing is under where it ends
+  (`EntityContactPass.SupportUnder` in `EntityContacts.cs`). Vanilla does too, but not once its last look on the
+  ground found nothing; `SupportUnder` has no such memory and looks again each time. A landing looks only under
+  where it ends (`AbstractLevel.EmitGameEvent` in `AbstractLevel.GameEvents.cs`), so one that also slides off its
+  block names what is 0.2 below the feet there. Vanilla names the block the move found. Start by keeping that
+  block's position in `BlockLanding`.
+- **Thin surfaces.** On something thinner than 0.2 blocks, such as a carpet, the block that holds an entity up isn't the
+  one 0.2 below its feet. Vanilla's step event names the first, as Obsidian's does (`EntityContactPass.SteppedBlock`
+  in `EntityContacts.cs`), and its step sound is the second's, where a villager's is the first's too
+  (`Villager.OnStep` in `Villager.Body.cs`). Over a carpet with air below it, vanilla's villager makes no step sound
+  at all, and Obsidian's plays the carpet's. No capture has a step on a thin block. A landing names what holds the
+  entity up, but where it finds nothing it reads the block below again after the landing's hook, where vanilla keeps
+  the one it read before. Sculk sensors look at the block at the entity's position and the one below it
+  (`AbstractLevel.ValidVibration` in `AbstractLevel.GameEvents.cs`), not at the event's block as vanilla does, so they
+  and a warden can disagree about an entity standing off the middle of wool. Start with captured steps and landings on
+  a carpet over stone and at the edge of wool, with a sensor and a warden near.
+- **A seed that can't be composted.** `VillagerComposting.PutSeedsIn` in `VillagerComposting.cs` stops the batch when
+  `AbstractLevel.PutInComposterAs` in `AbstractLevel.Composters.cs` refuses a seed. A stack of wheat or beetroot seeds
+  whose compostable component a command removed is refused as a full composter's is. Vanilla counts the tries, keeps
+  that stack and goes on with the lower slots. Start with such a stack above a slot of ordinary seeds.
+- **Items picked up in the tick of a landing.** `Villager.PickUpItemsAsync` in `Villager.Inventory.cs` runs from
+  `AfterTravelAsync`, before the move's step event and before the contact pass that lands the villager. Vanilla has
+  done both by then. A villager that falls to its death beside an item takes it first, and one that tramples a crop
+  can't take the drops in the same tick. Start with a capture of each.
+- **A stack above its limit.** A ground stack above its item's stack size can come from a plugin or a loaded save.
+  `Villager.PickUpItemsAsync` takes as many as `VillagerInventory.RoomFor` counts, a full stack for each empty slot.
+  With one empty slot the excess stays on the ground. With more, `VillagerInventory.Add` puts all it took into one
+  empty slot whole. Vanilla moves the whole stack into the first empty slot and cuts it to the stack size, so the
+  rest is gone. Start with whether a villager should lose the rest too.
+- **An item scaled up.** `Villager.PickUpItemsAsync` finds items by their position within its search radius. An item
+  a plugin scaled up can overlap the pickup box from farther off and be missed. Start with a search by box.
+- **Who sees a villager pick something up.** `Villager.PickUpItemsAsync` sends the take animation to the players in
+  range of the villager. Vanilla sends it to those who track the item, so near the edge of tracking a player can miss
+  it, or get it for an item it never saw. Start with a broadcast to an item's trackers.
+- **The pickup advancement.** Vanilla fires `thrown_item_picked_up_by_entity` when a villager takes an item a player
+  threw. `Villager.PickUpItemsAsync` fires nothing, as with [allays](allays.md). Start with one trigger for both.
+- **Drops after the replaced block's reactions.** `AbstractLevel.DestroyCapturedBlockAsync` in
+  `AbstractLevel.BlockDestruction.cs` rolls the loot, replaces the block and only then drops the items, for every break
+  that goes through it. Vanilla drops them before it replaces the block. A neighbour's reaction that draws from the
+  level's random at once takes the draws that place the drops. Start with a captured break beside such a neighbour.
+- **Blocks a piston breaks.** `AbstractLevel.DestroyBlockNowAsync` in `AbstractLevel.BlockNotifications.cs` sends the
+  break effect: level event 2001, a straw bed's 2014, and none for fire, which still gets the `block_destroy` game
+  event. For redstone wire and rails it sends neither the effect nor the event.
+  Vanilla's server leaves the effect to the client, which moves the piston too, and emits the event for every block.
+  Start by giving the effect and the event a switch each, with a captured piston breaking a torch and a wire.
+- **A two-block crop on trampled farmland.** `FarmlandBlockBehavior.TrampleAsync` in `FarmlandBlockBehavior.cs` breaks
+  the block on the farmland before the farmland's event and the landing. The upper half of a grown pitcher crop breaks
+  because the lower one did, which is queued and comes after both. Vanilla breaks both halves first. Start with a
+  captured landing under a grown pitcher crop, and collect the breaks each break causes.
+- **A break refused after its effect was sent.** `AbstractLevel.DestroyCapturedBlockAsync` sends the break effect, then
+  rolls the loot, then replaces the block if it's still the same. If a plugin's loot code changes the block, or another
+  thread does while it waits, players see a break that doesn't happen. Start with a loot function that replaces the
+  block.
+
+## Not built in rows 17 to 19a
 
 Each group goes with the gameplay and capture of its row in the [brain plan](../mob-ai-brains-plan.md).
 
-- **Row 19: trading and breeding.** Following the trading player, showing trades, trading with another villager, the
-  make-love lifecycle with its search for a partner, tag between babies, and strolling or socializing at the bell.
-  `VillagerAi.Core`, `Playing`, `Meeting`, `TradeWithVillager`, `ShowTrades`, `MakeLove` and `SeekPartner` in
-  `VillagerAi.cs` register inactive controls. Start by recording the starts, stops and target memories with the
-  corresponding interactions, inventories and breeding in place.
-- **Row 19: farming and items.** Walking to a wanted item, the stroll to secondary job sites, harvesting, bone meal,
-  and the farmer's bread, composting and taking of bone meal. `VillagerAi.Core` and `Working` in `VillagerAi.cs`
-  register inactive controls, and `WorkAtJobSiteBehavior` in `VillagerWorkBehaviors.cs` works as a farmer with an
-  empty inventory. The stroll draws a site before it checks the dimension and the distance. Start with a farmer that
-  holds seeds beside farmland and a composter.
-- **Row 20.** The bell reaction, the raid reset's quiet roll, hiding, celebration and the hero gift. `VillagerAi.Core`,
-  `BeforeRaid`, `InRaid`, `Hiding` and `GiveGiftToHero` in `VillagerAi.cs` register inactive controls. Start by
-  recording a heard bell, the reset when a raid is quiet and a villager with an eligible hero nearby.
+- **Row 19b: trading, gossip and the meeting.** Following the trading player, showing trades, trading with another
+  villager, gossip and reputation, and strolling or socializing at the bell. `VillagerAi.Core`, `Meeting`,
+  `TradeWithVillager` and `ShowTrades` in `VillagerAi.cs` register inactive controls. Start by recording the starts,
+  stops and target memories with the corresponding interactions and inventories in place.
+- **Row 19c: breeding and food.** The search for a partner, the make-love lifecycle, eating and the food level, and tag
+  between babies. `VillagerAi.SeekPartner`, `MakeLove` and `Playing` in `VillagerAi.cs` register inactive controls.
+  Start by recording their starts, stops and target memories with fed adults and free beds, and with several babies.
+- **Row 20.** The bell reaction, the raid reset's quiet roll, hiding, celebration, the hero gift and the iron golem that
+  gossiping villagers summon. `VillagerAi.Core`, `BeforeRaid`, `InRaid`, `Hiding` and `GiveGiftToHero` in
+  `VillagerAi.cs` register inactive controls. Start by recording a heard bell, the reset when a raid is quiet and a
+  villager with an eligible hero nearby.
 - **Fleeing.** A villager's brain can enter PANIC, whose walks away from the threat are inactive controls in
   `VillagerAi.Panicking` in `VillagerAi.cs`. Start with the panic walk targets in row 20.
 - **Interim customer facing.** `Villager.TickTradingUntilBuilt` in `Villager.cs` keeps the villager still and facing a
   nearby player who has its trade menu open. It carries over the pre-brain gameplay and takes no random draws. Start
-  with this method when building the trading-player follow control in row 19.
-- **Gossip decay and food level.** `Villager.TickGossipClock` in `Villager.cs` advances the saved decay timestamp
-  without changing gossip. `ReadAdditionalSave` and `WriteAdditionalSave` carry `FoodLevel` through the save,
-  and gameplay leaves it alone. Start with decay, eating and breeding captures in row 19.
+  with this method when building the trading-player follow control in row 19b.
+- **Gossip decay.** `Villager.TickGossipClock` in `Villager.cs` advances the saved decay timestamp without changing
+  gossip. Start with a decay capture in row 19b.
+- **Food level.** `ReadAdditionalSave` and `WriteAdditionalSave` in `Villager.cs` carry `FoodLevel` through the save,
+  and gameplay leaves it alone. Start with eating and breeding captures in row 19c.

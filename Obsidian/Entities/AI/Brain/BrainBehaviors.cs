@@ -3,6 +3,19 @@ using Obsidian.API.World.Generator.RandomSources;
 
 namespace Obsidian.Entities.AI.Brain;
 
+/// <summary>What a <see cref="BrainBehavior.Watcher"/> is told of.</summary>
+internal enum BehaviorStep
+{
+    /// <summary>An attempt to start begins, before its checks and draws.</summary>
+    Trying,
+
+    /// <summary>The attempt succeeded, and everything the start does is done.</summary>
+    Started,
+
+    /// <summary>It stops, before anything the stop does.</summary>
+    Stopping,
+}
+
 /// <summary>
 /// A brain behaviour, stopped or running, with vanilla's lifecycle: a brain tries to start it while it's stopped and
 /// ticks it (or stops it) while it runs, including on the tick it started.
@@ -12,6 +25,12 @@ internal abstract class BrainBehavior(string name)
     public string Name { get; } = name;
 
     public bool IsRunning { get; protected set; }
+
+    /// <summary>
+    /// Observes a timed or one-shot behaviour's starts and stops as they happen: for parity replays, which record them
+    /// between the draws they cause.
+    /// </summary>
+    internal Action<BrainBehavior, BehaviorStep>? Watcher { get; set; }
 
     /// <summary>
     /// The memories a brain registers for the behaviour: those its start conditions name.
@@ -61,6 +80,7 @@ internal abstract class TimedBehavior(
 
     public sealed override bool TryStart(in BrainContext context)
     {
+        this.Watcher?.Invoke(this, BehaviorStep.Trying);
         if (!Satisfies(context.Memories, conditions) || !this.CanStart(context))
             return false;
 
@@ -68,6 +88,7 @@ internal abstract class TimedBehavior(
         var duration = minDuration + context.NextLevelInt(maxDuration + 1 - minDuration);
         this.EndTime = context.GameTime + duration;
         this.Start(context);
+        this.Watcher?.Invoke(this, BehaviorStep.Started);
         return true;
     }
 
@@ -82,6 +103,7 @@ internal abstract class TimedBehavior(
 
     public sealed override void Stop(in BrainContext context)
     {
+        this.Watcher?.Invoke(this, BehaviorStep.Stopping);
         this.IsRunning = false;
         this.Finish(context);
     }
@@ -119,16 +141,22 @@ internal sealed class OneShotBehavior(
 
     public override bool TryStart(in BrainContext context)
     {
+        this.Watcher?.Invoke(this, BehaviorStep.Trying);
         if (!Satisfies(context.Memories, conditions) || !trigger(context))
             return false;
 
         this.IsRunning = true;
+        this.Watcher?.Invoke(this, BehaviorStep.Started);
         return true;
     }
 
     public override void TickOrStop(in BrainContext context) => this.Stop(context);
 
-    public override void Stop(in BrainContext context) => this.IsRunning = false;
+    public override void Stop(in BrainContext context)
+    {
+        this.Watcher?.Invoke(this, BehaviorStep.Stopping);
+        this.IsRunning = false;
+    }
 }
 
 /// <summary>

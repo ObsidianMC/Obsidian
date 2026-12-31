@@ -470,6 +470,33 @@ public sealed class VillagerTrades
     }
 
     [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task ARegionWithAVillagerSavesWhatItCarries()
+    {
+        await using var context = TestServerFactory.CreateServer($"villager-region-{Guid.NewGuid():N}");
+        var world = context.World;
+        WorldBlockEntities.AddEmptyChunk(world);
+        var region = (Region)world.LoadRegionByChunk(0, 0);
+
+        var villager = NewVillager(world, new VectorD(8.5, 70, 8.5));
+        villager.Inventory.Add(new ItemStack(ItemsRegistry.Book, 7));
+        Assert.True(world.TrySpawnEntity(villager, hostOwned: true));
+
+        await region.FlushAsync();
+
+        // The villager loaded from what the region file holds.
+        var loaded = await SnapshotInventoryLocking.ReloadDiskAsync(region);
+        var pending = Assert.Single(loaded.PendingEntities);
+        var saved = EntityNbt.ToNbt(pending);
+        var entity = EntityNbt.Load(saved, world);
+        var restored = Assert.IsType<Villager>(entity);
+
+        var slots = Enumerable.Range(0, VillagerInventory.SlotCount).Select(slot => restored.Inventory[slot]);
+        var carried = Assert.Single(slots, stack => !stack.IsAir);
+        Assert.Equal(ItemsRegistry.Book.Id, carried.Holder.Id);
+        Assert.Equal(7, carried.Count);
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
     public async Task TradingTakesTheCostsOnceAndGivesTheDrawnItem()
     {
         await using var context = TestServerFactory.CreateServer($"trades-{Guid.NewGuid():N}");

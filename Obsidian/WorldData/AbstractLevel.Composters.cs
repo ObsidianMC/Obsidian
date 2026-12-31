@@ -1,5 +1,6 @@
 using Obsidian.API.Inventory;
 using Obsidian.API.Inventory.DataComponents;
+using Obsidian.Entities;
 using Obsidian.Net.Packets.Play.Clientbound;
 
 namespace Obsidian.WorldData;
@@ -67,14 +68,70 @@ public abstract partial class AbstractLevel
         return true;
     }
 
+    /// <summary>The level of the composter at the position, or -1 where there's none loaded.</summary>
+    internal int ComposterLevel(Vector position) =>
+        this.GetLoadedBlock(position) is IBlock block ? Composters.LevelOf(block) : -1;
+
+    /// <summary>Shows players the composter being filled, and whether its level rose.</summary>
+    internal void ShowComposterFilled(Vector position, bool rose) =>
+        this.BroadcastLevelEvent(ComposterFillEvent, position, rose ? 1 : 0);
+
     /// <summary>
-    /// Shows players the composter being filled without its level rising, as when vanilla's farmer works at one with
-    /// nothing to put in. Does nothing where there's no composter.
+    /// Vanilla's <c>ComposterBlock.insertItem</c>, for a mob in the level's tick: one of the stack goes in a composter
+    /// below full, whose level may rise by a roll of the level's random. The mob uses the item up either way, and shows
+    /// its filling once it's done (see <see cref="ShowComposterFilled"/>).
     /// </summary>
-    internal void StirComposter(Vector position)
+    /// <returns>Whether the composter took the item.</returns>
+    internal bool PutInComposterAs(Entity worker, Vector position, ItemStack stack)
     {
-        if (this.GetLoadedBlock(position) is IBlock block && block.Is(BlockIds.Composter))
-            this.BroadcastLevelEvent(ComposterFillEvent, position, 0);
+        if (Composters.LayersOf(stack) is not ComponentIntValue layers)
+            return false;
+
+        lock (this.Fluids.TickLock)
+        {
+            var updates = this.BlockUpdates;
+            var block = updates.GetBlock(position);
+            if (!block.Is(BlockIds.Composter) || Composters.LevelOf(block) >= Composters.Full)
+                return false;
+
+            var next = Composters.Filled(block, layers, this.GrowthRandom, out var rose);
+            if (!rose)
+                return true;
+
+            updates.SetBlock(position, next);
+            updates.UpdateAnalogOutput(position);
+            this.EmitGameEvent(MobGameEvent.BlockChange, (VectorD)position + 0.5, worker, affectedBlock: next);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Vanilla's <c>ComposterBlock.extractProduce</c>, for a mob in the level's tick: a ready composter drops its bone
+    /// meal above, offset across by two draws of the level's random, and is empty. Does nothing to any other.
+    /// </summary>
+    internal void TakeBoneMealAs(Entity worker, Vector position)
+    {
+        ItemEntity drop;
+        lock (this.Fluids.TickLock)
+        {
+            if (this.ComposterLevel(position) != Composters.Ready)
+                return;
+
+            var random = this.GrowthRandom;
+            var x = position.X + 0.5 + (random.NextFloat() - 0.5f) * 0.7f;
+            var z = position.Z + 0.5 + (random.NextFloat() - 0.5f) * 0.7f;
+            var boneMeal = ItemsRegistry.GetSingleItem(ItemsRegistry.BoneMeal);
+            drop = ItemEntity.CreateDropAt(this, new VectorD(x, position.Y + 1.01, z), boneMeal);
+            if (!this.TryAddEntity(drop, hostOwned: true))
+                return;
+
+            this.EmptyReadyComposter(position);
+            var emptied = this.BlockUpdates.GetBlock(position);
+            this.EmitGameEvent(MobGameEvent.BlockChange, (VectorD)position + 0.5, worker, affectedBlock: emptied);
+        }
+
+        drop.BroadcastDrop();
+        Composters.PlaySound(this, position, Obsidian.API.SoundId.Block.ComposterEmpty, this.NextSoundSeed());
     }
 
     /// <summary>

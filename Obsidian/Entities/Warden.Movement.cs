@@ -110,8 +110,8 @@ public sealed partial class Warden
 
         // It lands before it steps, and the contact pass that lands it runs after its tick.
         if (HasLanding || ContactBounced)
-            HeldMovementEvent = (kind, Position);
+            HeldMovementEvent = (kind, Position, moved);
         else
-            level.EmitGameEvent(kind, Position, this);
+            level.EmitMovementGameEvent(this, kind, Position, moved);
     }
 }

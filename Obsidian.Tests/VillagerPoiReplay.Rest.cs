@@ -100,16 +100,16 @@ public sealed partial class VillagerPoiReplay
 
             var worldSeed = input.GetProperty("tradeWorldSeed").GetInt64();
             BlockLoot.UseSequences(this.world, new RandomSequences(worldSeed));
-            this.tradeState = this.TradeSequenceState(sequence);
+            this.tradeState = this.SequenceState(sequence);
         }
 
-        private Seed128Bit TradeSequenceState(string sequence) =>
+        private Seed128Bit SequenceState(string sequence) =>
             Assert.IsType<XoroshiroRandomSource>(BlockLoot.SequencesFor(this.world).Get(sequence)).State;
 
-        // The fields the rest fixture adds to the spawn snapshot and to every row.
+        // The fields the rest and farm fixtures add to the spawn snapshot and to every row.
         private void ObserveRestFields(JsonObject row)
         {
-            if (!this.isRest)
+            if (!this.isRest && !this.isFarm)
                 return;
 
             row["levelEvents"] = this.levelEvents.DeepClone();
@@ -125,26 +125,33 @@ public sealed partial class VillagerPoiReplay
                 row["tradeSequenceDraws"] = this.TakeTradeDraws(sequence);
         }
 
-        // The draws that lead from the sequence's last observed state to where it is now.
+        // The trade sequence's draws since the last row.
         private JsonArray TakeTradeDraws(string sequence)
         {
-            var state = this.TradeSequenceState(sequence);
-            var stream = new XoroshiroRandomSource(this.tradeState);
-            var draws = new JsonArray();
+            var draws = this.DrawsSince(sequence, this.tradeState, MaxTradeDraws);
+            this.tradeState = this.SequenceState(sequence);
+            return new JsonArray([.. draws.Select(draw => (JsonNode)draw)]);
+        }
+
+        // The draws that lead from a state of the sequence to where it is now.
+        private List<long> DrawsSince(string sequence, Seed128Bit before, int limit)
+        {
+            var state = this.SequenceState(sequence);
+            var stream = new XoroshiroRandomSource(before);
+            var draws = new List<long>();
             while (stream.State != state)
             {
-                Assert.True(draws.Count < MaxTradeDraws, $"The sequence {sequence} left its stream");
+                Assert.True(draws.Count < limit, $"The sequence {sequence} left its stream");
                 draws.Add(stream.NextLong());
             }
 
-            this.tradeState = state;
             return draws;
         }
 
-        // The fields the rest fixture adds to each villager.
+        // The fields the rest fixture adds to each villager, and the farm fixture to those with offers.
         private void ObserveRestActor(JsonObject row, Actor actor)
         {
-            if (!this.isRest)
+            if (!this.isRest && !(this.isFarm && actor.Villager.Offers is { IsEmpty: false }))
                 return;
 
             var villager = actor.Villager;
@@ -217,6 +224,7 @@ public sealed partial class VillagerPoiReplay
 
         private void AddLevelEvent(LevelEventPacket sent)
         {
+            this.timeline.Add("emit", $"levelEvent:{this.levelEvents.Count}");
             this.levelEvents.Add(new JsonObject
             {
                 ["type"] = sent.Type,

@@ -1,5 +1,6 @@
 using Obsidian.Entities;
 using Obsidian.Entities.AI;
+using Obsidian.Net.Packets.Play.Clientbound;
 
 namespace Obsidian.WorldData;
 
@@ -11,6 +12,38 @@ public abstract partial class AbstractLevel
     // The axes a wither's T stands along, the way vanilla's pattern search finds it first: its columns are cleared
     // from the positive end of the axis to the negative.
     private static readonly Vector[] witherAxes = [new(1, 0, 0), new(0, 0, 1)];
+
+    /// <summary>
+    /// Plants a crop for a mob in the level's tick, with vanilla's place event and planting sound. Does nothing if the
+    /// cell is no longer empty or no longer has farmland below, or if the level refuses the block.
+    /// </summary>
+    /// <returns>Whether it was planted, so that the seed is used up.</returns>
+    internal bool PlantForMob(Vector position, IBlock crop, Entity planter)
+    {
+        lock (this.Fluids.TickLock)
+        {
+            if (this.GetLoadedBlock(position) is not { IsAir: true }
+                || this.GetLoadedBlock(position + Vector.Down)?.RegistryId != BlockIds.Farmland
+                || !this.BlockUpdates.SetBlock(position, crop))
+            {
+                return false;
+            }
+        }
+
+        this.EmitGameEvent(MobGameEvent.BlockPlace, (VectorD)position + 0.5, planter, affectedBlock: crop);
+
+        // Vanilla plays it at the block's corner.
+        this.PacketBroadcaster.BroadcastToLevelInRange(this, position, new SoundPacket
+        {
+            SoundLocation = "minecraft:item.crop.plant",
+            SoundPosition = new SoundPosition(position.X, position.Y, position.Z),
+            Category = SoundCategory.Blocks,
+            Volume = 1,
+            Pitch = 1,
+            Seed = this.NextSoundSeed()
+        });
+        return true;
+    }
 
     private void CheckWither(Vector position, IBlock block)
     {

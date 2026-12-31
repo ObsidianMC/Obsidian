@@ -212,17 +212,14 @@ internal sealed class EntityContactPass(IContactLevel level)
     /// </summary>
     internal void HeldMovementEvent(Entity entity)
     {
-        if (entity.HeldMovementEvent is not var (kind, position))
+        if (entity.HeldMovementEvent is not var (kind, position, movement))
             return;
 
         entity.HeldMovementEvent = null;
         if (level.Level is not AbstractLevel world || IsRemoved(entity))
             return;
 
-        if (kind == MobGameEvent.Step)
-            entity.OnStep();
-
-        world.EmitGameEvent(kind, position, entity);
+        world.EmitMovementGameEvent(entity, kind, position, movement);
     }
 
     private ValueTask StepAndInsideAsync(Entity entity)
@@ -403,6 +400,43 @@ internal sealed class EntityContactPass(IContactLevel level)
         var keepsSupport = state is not null
             && (TagsRegistry.Block.Walls.Entries.Contains(state.RegistryId) || state.BlockClass() == "FenceGateBlock");
         return keepsSupport ? support : new Vector(support.X, belowY, support.Z);
+    }
+
+    /// <summary>
+    /// The block that holds up an entity on the ground, vanilla's <c>mainSupportingBlockPos</c>, or null when none
+    /// does. It needn't be in the column under the entity's middle: beside farmland, that's the full block next to it.
+    /// </summary>
+    /// <param name="level">The level it stands in.</param>
+    /// <param name="entity">The entity on the ground.</param>
+    /// <param name="position">Where it is now.</param>
+    /// <param name="movement">
+    /// The move that brought it there. When it walked off its block, that still counts: vanilla then looks under where
+    /// it came from, measuring from where it is.
+    /// </param>
+    internal static (Vector Cell, IBlock Block)? SupportUnder(
+        IContactLevel level, Entity entity, VectorD position, VectorD movement = default)
+    {
+        var blocks = new ChunkCursor(level);
+        var support = SupportOf(ref blocks, entity, entity.Dimension.CreateBBFromPosition(position), position);
+        if (support is null && (movement.X != 0 || movement.Z != 0))
+        {
+            var from = new VectorD(position.X - movement.X, position.Y, position.Z - movement.Z);
+            support = SupportOf(ref blocks, entity, entity.Dimension.CreateBBFromPosition(from), position);
+        }
+
+        return support is Vector cell && blocks.Read(cell) is IBlock block ? (cell, block) : null;
+    }
+
+    /// <summary>
+    /// The block an entity's step event names: the one that holds it up, however thin, as vanilla's does. Under a
+    /// carpet that is the carpet, not the block 0.2 below the feet.
+    /// </summary>
+    internal static IBlock? SteppedBlock(IContactLevel level, Entity entity, VectorD position, VectorD movement)
+    {
+        if (SupportUnder(level, entity, position, movement) is var (_, support))
+            return support;
+
+        return SupportAt(level, entity, position)?.Item2;
     }
 
     private static Vector SupportCellOf(

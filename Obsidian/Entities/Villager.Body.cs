@@ -49,15 +49,16 @@ public sealed partial class Villager
             PlayMobSound($"work_{Professions[VillagerProfession]}");
     }
 
-    // Vanilla's playStepSound: the step of the block below. Its seed comes from the level's sound random, whether or
-    // not anyone is near enough to hear it.
-    internal override void OnStep()
+    // Vanilla's playStepSound: the step of the block that holds it up. Its seed comes from the level's sound random,
+    // whether or not anyone is near enough to hear it.
+    internal override void OnStep(VectorD movement)
     {
         if (Silent || Level is not AbstractLevel level)
             return;
 
-        var below = (Vector)(Position - new VectorD(0, 1.0E-5F, 0)).Floor();
-        if (Terrain.GetBlock(below) is not { IsAir: false } block)
+        var block = EntityContactPass.SupportUnder(level, this, Position, movement)?.Block
+            ?? Terrain.GetBlock((Vector)(Position - new VectorD(0, 1.0E-5F, 0)).Floor());
+        if (block is not { IsAir: false })
             return;
 
         var sounds = BlockSoundsRegistry.Get(block.GetHashCode());

@@ -7,17 +7,30 @@ namespace Obsidian.Entities.AI.Brain;
 /// <summary>The behaviours of a mob that fetches items and carries them to a target.</summary>
 internal static class ItemCarrierBehaviors
 {
+    private static readonly (MemoryKey Key, MemoryState State)[] wantedItem =
+        [(VanillaMemories.NearestVisibleWantedItem, MemoryState.Present)];
+
+    private static readonly (MemoryKey Key, MemoryState State)[] wantedItemWithoutWalk =
+    [
+        (VanillaMemories.WalkTarget, MemoryState.Absent),
+        (VanillaMemories.LookTarget, MemoryState.Registered),
+        (VanillaMemories.NearestVisibleWantedItem, MemoryState.Present),
+        (VanillaMemories.ItemPickupCooldownTicks, MemoryState.Registered),
+    ];
+
     /// <summary>
-    /// Walks to the nearest wanted item and looks at it, over any walk under way, unless it threw one lately or the
-    /// item lies outside the world border.
+    /// Walks to the nearest wanted item and looks at it, unless it threw one lately or the item lies outside the world
+    /// border.
     /// </summary>
     /// <param name="fetches">Whether the mob would pick an item up now; an allay's own rule if null.</param>
+    /// <param name="overridesWalk">Whether it goes even with a walk under way.</param>
     public static OneShotBehavior GoToWantedItem(
         float speed,
         double maxDistance,
-        Func<Mob, bool>? fetches = null) => new(
+        Func<Mob, bool>? fetches = null,
+        bool overridesWalk = true) => new(
         "go_to_wanted_item",
-        [(VanillaMemories.NearestVisibleWantedItem, MemoryState.Present)],
+        overridesWalk ? wantedItem : wantedItemWithoutWalk,
         context =>
         {
             var mob = context.Mob;

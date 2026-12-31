@@ -13,6 +13,9 @@ public abstract partial class AbstractLevel
     // Protected by the block tick lock. Repeated shape updates must not enqueue duplicate drops.
     private readonly HashSet<Vector> pendingDestruction = [];
 
+    // Set only while CollectDestructions runs, under the block tick lock.
+    private List<Func<ValueTask>>? collectedDestructions;
+
     /// <summary>Observes a completed environmental destruction, before its drops are spawned.</summary>
     internal Action<Vector, IBlock, bool>? BlockDestroyed { get; set; }
 
@@ -28,13 +31,17 @@ public abstract partial class AbstractLevel
     /// </summary>
     /// <param name="position">The block to destroy.</param>
     /// <param name="breaker">The entity the <c>block_destroy</c> game event and the loot credit, if any.</param>
-    internal async ValueTask DestroyBlockInTickAsync(Vector position, IEntity? breaker)
+    /// <param name="expected">The only state to destroy, for a caller that chose it earlier; null for any.</param>
+    internal async ValueTask DestroyBlockInTickAsync(Vector position, IEntity? breaker, IBlock? expected = null)
     {
         IBlock block;
         IBlockEntity? entity;
         lock (this.Fluids.TickLock)
         {
             if (((IBlockChangeWorld)this).GetLoadedBlock(position) is not IBlock loaded || loaded.IsAir)
+                return;
+
+            if (expected is not null && !loaded.IsSameState(expected))
                 return;
 
             if (!this.pendingDestruction.Add(position))
@@ -60,6 +67,31 @@ public abstract partial class AbstractLevel
         }
     }
 
+    /// <summary>
+    /// Runs a block change and returns the destructions it causes, such as of a crop that lost its soil, rather than
+    /// queueing them: for a caller in the level's tick that needs them done before it goes on, as vanilla does them
+    /// within the change. The caller runs each, outside the block tick lock.
+    /// </summary>
+    internal List<Func<ValueTask>> CollectDestructions(Action change)
+    {
+        lock (this.Fluids.TickLock)
+        {
+            var outer = this.collectedDestructions;
+            var collected = new List<Func<ValueTask>>();
+            this.collectedDestructions = collected;
+            try
+            {
+                change();
+            }
+            finally
+            {
+                this.collectedDestructions = outer;
+            }
+
+            return collected;
+        }
+    }
+
     // Environmental removal evaluates the selected state's loot. Its partner reacts through shape updates,
     // rather than redirecting an upper half's empty loot table to the lower half as a player's break does.
     // Support loss supplies a current-state survival check; explicit destroys and washout keep exact-state guards.
@@ -79,7 +111,14 @@ public abstract partial class AbstractLevel
                 return false;
 
             var entity = this.GetResidentBlockEntity(position);
-            this.EnqueueEntityAction(async () =>
+            if (this.collectedDestructions is { } collected)
+                collected.Add(DestroyAsync);
+            else
+                this.EnqueueEntityAction(DestroyAsync);
+
+            return true;
+
+            async ValueTask DestroyAsync()
             {
                 try
                 {
@@ -103,9 +142,7 @@ public abstract partial class AbstractLevel
                     lock (this.Fluids.TickLock)
                         this.pendingDestruction.Remove(position);
                 }
-            });
-
-            return true;
+            }
         }
     }
 
@@ -218,7 +255,18 @@ public abstract partial class AbstractLevel
         if (!captured.CanBreak)
             return;
 
-        // Vanilla Level.destroyBlock evaluates an empty tool, bypasses harvesting checks, and keeps the fluid.
+        // Vanilla Level.destroyBlock sends 2001 (sound and particles), except for fire, and a straw bed's own 2014
+        // (its spawnDestroyParticles), before it rolls the loot. Water washout and dropResources/removeBlock callers
+        // deliberately omit it; sending a separate sound would play it twice.
+        if (playEffect)
+        {
+            if (block.Is(BlockIds.StrawBed))
+                this.BroadcastLevelEvent(StrawBedBreakEvent, position, block.GetHashCode());
+            else if (block.BlockClass() is not ("FireBlock" or "SoulFireBlock"))
+                this.BroadcastLevelEvent(2001, position, block.GetHashCode());
+        }
+
+        // It evaluates an empty tool, bypasses harvesting checks, and keeps the fluid.
         var drops = dropItems && this.LevelData.GetBooleanRule("block_drops", true)
             ? await BlockLoot.GetDropsAsync(this, parts.DropPosition, parts.DropState, null,
                 breaker: breaker, checkTool: false, blockEntityComponents: captured.Components,
@@ -237,21 +285,13 @@ public abstract partial class AbstractLevel
         this.BlockDestroyed?.Invoke(position, block, dropItems);
 
         await parts.RemovePartnerAsync(this);
-        // Vanilla Level.destroyBlock sends 2001 (sound and particles), except for fire, and a straw bed's own 2014
-        // (its spawnDestroyParticles). Water washout and dropResources/removeBlock callers deliberately omit it;
-        // sending a separate sound would play it twice.
-        if (playEffect)
-        {
-            if (block.Is(BlockIds.StrawBed))
-                this.BroadcastLevelEvent(StrawBedBreakEvent, position, block.GetHashCode());
-            else if (block.BlockClass() is not ("FireBlock" or "SoulFireBlock"))
-                this.BroadcastLevelEvent(2001, position, block.GetHashCode());
-
-            this.EmitGameEvent(MobGameEvent.BlockDestroy, (VectorD)position + 0.5, breaker, affectedBlock: block);
-        }
 
         foreach (var stack in drops)
             this.PopBlockResource(parts.DropPosition, stack);
+
+        // The game event comes last, after the drops.
+        if (playEffect)
+            this.EmitGameEvent(MobGameEvent.BlockDestroy, (VectorD)position + 0.5, breaker, affectedBlock: block);
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Could not destroy {Block} at {Position}")]

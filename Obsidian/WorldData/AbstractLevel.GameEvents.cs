@@ -105,15 +105,29 @@ public abstract partial class AbstractLevel
         // player may move several times before that pass, so theirs aren't held.
         if (entity is Mob && (entity.HasLanding || entity.ContactBounced))
         {
-            entity.HeldMovementEvent = (kind, entity.Position);
+            entity.HeldMovementEvent = (kind, entity.Position, delta);
             return default;
         }
 
-        if (step)
-            entity.OnStep();
-
-        EmitGameEvent(kind, entity.Position, entity);
+        this.EmitMovementGameEvent(entity, kind, entity.Position, delta);
         return default;
+    }
+
+    /// <summary>Emits an entity's step or swim, with the step's sound first.</summary>
+    /// <param name="entity">The entity that moved.</param>
+    /// <param name="kind">The step or the swim.</param>
+    /// <param name="position">Where the move ended.</param>
+    /// <param name="movement">The move, which may have taken it off the block it stepped on.</param>
+    internal void EmitMovementGameEvent(Entity entity, MobGameEvent kind, VectorD position, VectorD movement)
+    {
+        IBlock? stepped = null;
+        if (kind == MobGameEvent.Step)
+        {
+            entity.OnStep(movement);
+            stepped = EntityContactPass.SteppedBlock(this, entity, position, movement);
+        }
+
+        this.EmitGameEvent(kind, position, entity, affectedBlock: stepped);
     }
 
     private sealed record PendingMobVibration(MobVibration Event, long SelectedAt, long ArrivalAt, double Distance);
@@ -155,7 +169,11 @@ public abstract partial class AbstractLevel
             return;
         }
 
-        // Vanilla's step and landing carry the block under the entity, as it is once the landing's hooks ran.
+        // Vanilla's step and landing carry the block under the entity, as it is once the landing's hooks ran. A landing
+        // names the very block that holds it up, such as a composter's floor.
+        if (kind == MobGameEvent.Land && source is Entity lander)
+            affectedBlock ??= EntityContactPass.SupportUnder(this, lander, position)?.Block;
+
         if (kind is MobGameEvent.Step or MobGameEvent.Land && source is Entity mover)
             affectedBlock ??= EntityContactPass.SupportAt(this, mover, position)?.Item2;
 

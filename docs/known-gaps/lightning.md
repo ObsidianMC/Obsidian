@@ -38,9 +38,9 @@ All of it is replayed from vanilla by `lightning_bolts.json`, and a Channeling t
   it: boats and minecarts take the damage, and a cushion is destroyed and drops itself. Obsidian strikes living things
   and items; other entities (vehicles, cushions, projectiles) are untouched. Players start with their fire count at 0,
   where vanilla's start at -20 (`getFireImmuneTicks`), so a struck player shows a tick of fire vanilla's doesn't.
-- **What conversions keep.** Vanilla's lightning conversions don't keep the old mob's equipment, and the witch a
-  villager becomes runs its `finalizeSpawn` (handedness and other draws from its own random). Obsidian's conversion keeps
-  the equipment (a pig's saddle, say) and doesn't finalize the witch.
+- **What conversions keep.** Vanilla's lightning conversions don't keep the old mob's equipment. Obsidian's keep it
+  (a pig's saddle, say), except the witch a villager becomes, which gets none. That witch takes the draws every mob
+  takes when it spawns, without a raider's (see [villagers](villagers.md), "The witch lightning makes").
 - **Mobs without AI fall.** A mob with `NoAI` falls under gravity in Obsidian; vanilla's stays where it is. The
   capture's mobs stand on floors so that this doesn't show.
 - **Mob hurt sounds.** Obsidian plays a mob's hurt and death sounds following it, where vanilla plays them at its

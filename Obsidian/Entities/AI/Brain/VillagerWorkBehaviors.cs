@@ -14,9 +14,20 @@ internal static class VillagerWorkBehaviors
     private const double StrollAroundDistance = 4;
     private const int StrollAroundInterval = 180;
 
+    // The same of vanilla's StrollToPoiList.
+    private const double SecondaryStrollDistance = 6;
+    private const int SecondaryStrollInterval = 100;
+
     // How far a stroll around the workstation looks for a place.
     private const int StrollHorizontal = 8;
     private const int StrollVertical = 6;
+
+    private static readonly (MemoryKey Key, MemoryState State)[] secondaryConditions =
+    [
+        (VanillaMemories.WalkTarget, MemoryState.Registered),
+        (VanillaMemories.SecondaryJobSite, MemoryState.Present),
+        (VanillaMemories.JobSite, MemoryState.Present),
+    ];
 
     private static readonly (MemoryKey Key, MemoryState State)[] conditions =
     [
@@ -78,6 +89,44 @@ internal static class VillagerWorkBehaviors
     }
 
     /// <summary>
+    /// Vanilla's <c>StrollToPoiList</c>: near the workstation, walks to one of the other blocks its profession works
+    /// on. The level's random picks it on every try, before anything else is asked. Between two walks it only takes the
+    /// turn.
+    /// </summary>
+    public static OneShotBehavior StrollToSecondaryJobSite(float speed)
+    {
+        var waitsUntil = 0L;
+        return new OneShotBehavior(
+            "stroll_to_poi_list:secondary_job_site",
+            secondaryConditions,
+            context =>
+            {
+                if (!context.Memories.TryGet(VanillaMemories.SecondaryJobSite, out var sites)
+                    || !context.Memories.TryGet(VanillaMemories.JobSite, out var workstation)
+                    || sites.Count == 0)
+                {
+                    return false;
+                }
+
+                // As in vanilla, only the picked block's dimension counts, not the workstation's.
+                var site = sites[context.NextLevelInt(sites.Count)];
+                if (site.Dimension != context.Level.DimensionName
+                    || !VillagerPoiBehaviors.IsNear(context.Mob, workstation.Pos, SecondaryStrollDistance))
+                {
+                    return false;
+                }
+
+                if (context.GameTime <= waitsUntil)
+                    return true;
+
+                var target = new WalkTarget(new PositionTarget.Block(site.Pos), speed, 1);
+                context.Memories.Set(VanillaMemories.WalkTarget, target);
+                waitsUntil = context.GameTime + SecondaryStrollInterval;
+                return true;
+            });
+    }
+
+    /// <summary>
     /// Whether the mob is within the distance of the middle of its workstation, in the same dimension.
     /// </summary>
     internal static bool IsNearJobSite(in BrainContext context, double distance, out Vector position)
@@ -97,11 +146,11 @@ internal static class VillagerWorkBehaviors
 /// <summary>
 /// Vanilla's <c>WorkAtPoi</c>, and for a farmer its <c>WorkAtComposter</c>: every 300 ticks or later, at an even
 /// chance each try, a villager at its workstation works there for 60 ticks, which restocks its offers if that's due.
-/// The chance and its fixed run time draw from the level's random.
+/// The chance and its fixed run time draw from the level's random. A farmer first bakes and composts (see
+/// <see cref="VillagerComposting"/>).
 /// </summary>
 /// <remarks>
-/// Vanilla also writes the time to a memory its villager's brain doesn't have, which leaves nothing. A farmer doesn't
-/// bake or compost yet, as it has no inventory: it works as vanilla's does with an empty one.
+/// Vanilla also writes the time to a memory its villager's brain doesn't have, which leaves nothing.
 /// </remarks>
 internal sealed class WorkAtJobSiteBehavior(bool isFarmer) : TimedBehavior(
     isFarmer ? "work_at_composter" : "work_at_poi",
@@ -141,7 +190,7 @@ internal sealed class WorkAtJobSiteBehavior(bool isFarmer) : TimedBehavior(
         context.Memories.Set(VanillaMemories.LookTarget, new PositionTarget.Block(site.Pos));
         villager.PlayWorkSound();
         if (isFarmer)
-            context.Level.StirComposter(site.Pos);
+            VillagerComposting.WorkAt(context.Level, villager, site.Pos);
 
         // Unlike vanilla's, the villager doesn't restock while a customer has its trade menu open: the menu's clicks
         // change the same offers, and nothing refreshes it (see docs/known-gaps/villagers.md).
