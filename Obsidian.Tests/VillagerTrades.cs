@@ -17,6 +17,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Obsidian.Tests.Utilities;
+using Obsidian.WorldData;
 using Xunit;
 using Trades = Obsidian.Entities.VillagerTrades;
 
@@ -430,6 +431,34 @@ public sealed class VillagerTrades
                 world.LoadRegionByChunk(x, z).SetChunk(chunk);
             }
         }
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task ARegionWithAMerchantSavesItsOffers()
+    {
+        await using var context = TestServerFactory.CreateServer($"merchant-region-{Guid.NewGuid():N}");
+        var world = context.World;
+        WorldBlockEntities.AddEmptyChunk(world);
+        var region = (Region)world.LoadRegionByChunk(0, 0);
+
+        // One offer whose cost has a component, and one with two costs.
+        TradeEntry[] offers =
+        [
+            WaterBottleOffer(),
+            LibrarianOffers(seed: 12345).First(offer => offer.SecondInput.Count > 0)
+        ];
+        var villager = NewVillager(world, new VectorD(8.5, 70, 8.5));
+        villager.RestoreVillagerOffers(new NbtCompound { MerchantOffers.ToNbt([.. offers]) });
+        Assert.True(world.TrySpawnEntity(villager, hostOwned: true));
+
+        await region.FlushAsync();
+
+        var loaded = await SnapshotInventoryLocking.ReloadDiskAsync(region);
+        var saved = EntityNbt.ToNbt(Assert.Single(loaded.PendingEntities));
+        var restored = Assert.IsType<Villager>(EntityNbt.Load(saved, world));
+        var restoredOffers = MerchantOffers.Read(EntityNbt.Save(restored)!);
+        Assert.Equal(offers.Select(Describe), restoredOffers.Select(Describe));
+        Assert.Equal(offers.Select(Progress), restoredOffers.Select(Progress));
     }
 
     [Fact(Timeout = TestServerFactory.TestTimeout)]
