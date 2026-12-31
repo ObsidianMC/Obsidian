@@ -83,7 +83,7 @@ internal static class VillagerPoiBehaviors
             var isTaken = level.BlockUpdates.GetBlock(position) is IBlock block
                 && IsBed(block)
                 && IsOccupied(block)
-                && context.Mob.Pose != Pose.Sleeping;
+                && !context.Mob.IsAsleep;
             if (isTaken)
             {
                 context.Memories.Erase(claim);
@@ -401,7 +401,7 @@ internal static class VillagerPoiBehaviors
 
     private static bool IsVillagerAsleepAt(AbstractLevel level, Vector position) => level
         .EntitiesIn((VectorD)position, (VectorD)position + 1)
-        .Any(entity => entity is Villager { Pose: Pose.Sleeping });
+        .Any(entity => entity is Villager { IsAsleep: true });
 }
 
 /// <summary>
