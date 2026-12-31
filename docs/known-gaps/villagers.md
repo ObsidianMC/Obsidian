@@ -5,7 +5,9 @@ claims on beds, job sites and meeting points. `VillagerPoiReplay` matches all 46
 `villager_poi_ticks.json` with the comparisons defined for row 17. Seven scenarios compare only the recorded
 REST projection after tick 21. See [POI storage](poi-storage.md) for the index and region files. Row 18 adds sleep,
 nights without a home, the baby's bed jump, work and restocking, and matches all 36 scenarios in
-`villager_rest_ticks.json`.
+`villager_rest_ticks.json`. Row 19a adds the inventory, wanted items, harvesting and planting, bone meal, the farmer's
+work at its composter and the stroll to secondary job sites, and matches all 50 scenarios in
+`villager_farm_ticks.json`.
 
 ## Brain refresh, claims and movement
 
@@ -90,7 +92,7 @@ nights without a home, the baby's bed jump, work and restocking, and matches all
 
 ## Built from vanilla's rules without a capture
 
-The row 18 arena can't show these. Each reuses code that captured scenarios cover on another path.
+The arenas of rows 18 and 19a can't show these. Each reuses code that captured scenarios cover on another path.
 
 - **The 48-block limit of a bed search.** `ReachableBeds` in `VillagerHomelessBehaviors.cs`, which
   `NearestBedSensor` and the walk to the closest home share, looks for beds up to 48 blocks away. The arena ends
@@ -119,6 +121,18 @@ The row 18 arena can't show these. Each reuses code that captured scenarios cove
   a sleeping villager makes no ambient sound and takes no interaction (`Villager.cs`). Start with a bed whose head has
   a block above it, low enough to reach the sleeper's eyes.
 
+- **A composter a farmer fills up.** A farmer's seed that brings a composter to level 7 readies it 20 ticks later,
+  through the same block write and scheduled tick as a player's (`AbstractLevel.PutInComposterAs` in
+  `AbstractLevel.Composters.cs` and `ComposterBlockBehavior`). Start with a farmer holding many spare seeds at a
+  composter of level 6, and record 21 more ticks.
+- **Offers first made at work.** A villager that starts to work without offers makes them as it asks whether to
+  restock (`Villager.ShouldRestock` in `Villager.Restock.cs`), as vanilla does when the offers are first read. The
+  captured farmers have an empty list of offers already. Start with a new villager at its job site, and record the
+  draws of its first offers.
+- **An item wanted only as food.** `Villager.IsWanted` in `Villager.Inventory.cs` takes any item with vanilla's
+  `villager_food` component, also one that is in no tag and that no profession asks for. Every captured food is in
+  the tag too. Start with an item given that component by a command.
+
 ## Work, sleep and restocking
 
 - **An open trade menu during a restock.** Vanilla's villager restocks, and catches up on missed restocks, while a
@@ -127,7 +141,7 @@ The row 18 arena can't show these. Each reuses code that captured scenarios cove
   the menu's clicks change the same offers from another thread and nothing refreshes the menu. The check for a customer
   (`Villager.FindCustomer` in `Villager.cs`) is a snapshot: a menu opened between it and the restock can still click
   while the offers change. Start with one gate for each merchant around opening its menu and the restock, then the
-  trading player of row 19 and `MerchantContainer.SyncAsync` in `MerchantTrading.cs`, ordered with the menu's clicks.
+  trading player of row 19b and `MerchantContainer.SyncAsync` in `MerchantTrading.cs`, ordered with the menu's clicks.
 - **A bed used while its sleeper converts.** A player's use of a bed (`AbstractLevel.UseBedAsync` in
   `AbstractLevel.Beds.cs`) and a sleeper's conversion (`Mob.ConvertToAsync` in `Mob.AI.cs`) aren't ordered with each
   other. A click during a lightning conversion can free the bed the replacement lies in, or wake nobody. Start by
@@ -141,8 +155,8 @@ The row 18 arena can't show these. Each reuses code that captured scenarios cove
   and when one gives back the ticket of a bed someone else lies in. `VillagerHomelessBehaviors` and
   `VillagerPoiBehaviors.Validate` send none, as Obsidian has no such stream. Start with a debug notification in the POI
   index that both call.
-- **Who hears a farmer at the composter.** `AbstractLevel.StirComposter` in `AbstractLevel.Composters.cs` sends level
-  event 1500 to the players who have the chunk. Vanilla sends it to those within 64 blocks. A player farther off with
+- **Who hears a farmer at the composter.** `AbstractLevel.ShowComposterFilled` in `AbstractLevel.Composters.cs` sends
+  level event 1500 to the players who have the chunk. Vanilla sends it to those within 64 blocks. A player farther off with
   a long view distance gets it too. Start at `AbstractLevel.BroadcastLevelEvent` in `AbstractLevel.cs`, which other
   level events share.
 - **A bed taken while a mob lies down.** `Mob.StartSleeping` in `Mob.Sleeping.cs` moves the mob before `Mob.OccupyBed`
@@ -165,20 +179,20 @@ The row 18 arena can't show these. Each reuses code that captured scenarios cove
   ([sleeping and spawn points](sleeping-and-spawn-points.md)). Start with a bed walled in at a height between the two
   sizes.
 
-## Not built in rows 17 and 18
+- **A landing at an edge.** A step names the block an entity just walked off when nothing is under where it ends
+  (`EntityContactPass.SupportUnder` in `EntityContacts.cs`), as in vanilla. A landing looks only under where it ends
+  (`AbstractLevel.EmitGameEvent` in `AbstractLevel.GameEvents.cs`), so one that also slides off its block names the
+  block below. Start by keeping the move in `BlockLanding`.
+
+## Not built in rows 17 to 19a
 
 Each group goes with the gameplay and capture of its row in the [brain plan](../mob-ai-brains-plan.md).
 
-- **Row 19: trading and breeding.** Following the trading player, showing trades, trading with another villager, the
+- **Row 19b: trading and breeding.** Following the trading player, showing trades, trading with another villager, the
   make-love lifecycle with its search for a partner, tag between babies, and strolling or socializing at the bell.
   `VillagerAi.Core`, `Playing`, `Meeting`, `TradeWithVillager`, `ShowTrades`, `MakeLove` and `SeekPartner` in
   `VillagerAi.cs` register inactive controls. Start by recording the starts, stops and target memories with the
   corresponding interactions, inventories and breeding in place.
-- **Row 19: farming and items.** Walking to a wanted item, the stroll to secondary job sites, harvesting, bone meal,
-  and the farmer's bread, composting and taking of bone meal. `VillagerAi.Core` and `Working` in `VillagerAi.cs`
-  register inactive controls, and `WorkAtJobSiteBehavior` in `VillagerWorkBehaviors.cs` works as a farmer with an
-  empty inventory. The stroll draws a site before it checks the dimension and the distance. Start with a farmer that
-  holds seeds beside farmland and a composter.
 - **Row 20.** The bell reaction, the raid reset's quiet roll, hiding, celebration and the hero gift. `VillagerAi.Core`,
   `BeforeRaid`, `InRaid`, `Hiding` and `GiveGiftToHero` in `VillagerAi.cs` register inactive controls. Start by
   recording a heard bell, the reset when a raid is quiet and a villager with an eligible hero nearby.
@@ -186,7 +200,7 @@ Each group goes with the gameplay and capture of its row in the [brain plan](../
   `VillagerAi.Panicking` in `VillagerAi.cs`. Start with the panic walk targets in row 20.
 - **Interim customer facing.** `Villager.TickTradingUntilBuilt` in `Villager.cs` keeps the villager still and facing a
   nearby player who has its trade menu open. It carries over the pre-brain gameplay and takes no random draws. Start
-  with this method when building the trading-player follow control in row 19.
+  with this method when building the trading-player follow control in row 19b.
 - **Gossip decay and food level.** `Villager.TickGossipClock` in `Villager.cs` advances the saved decay timestamp
   without changing gossip. `ReadAdditionalSave` and `WriteAdditionalSave` carry `FoodLevel` through the save,
-  and gameplay leaves it alone. Start with decay, eating and breeding captures in row 19.
+  and gameplay leaves it alone. Start with decay, eating and breeding captures in row 19b.
