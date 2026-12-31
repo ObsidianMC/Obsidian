@@ -256,12 +256,14 @@ public sealed partial class PiglinBrainReplay
                     var hoglin = Assert.IsType<Hoglin>(this.Recipient(action));
                     hoglin.CannotBeHunted = action.GetProperty("value").GetBoolean();
                     break;
+
                 case "block_break":
                     results.Add(await this.BreakBlockAsync(action));
                     break;
                 case "block_use":
                     results.Add(await this.UseBlockAsync(action));
                     break;
+
                 case "container_close":
                     await this.CloseContainerAsync(this.RecipientPlayer(action));
                     break;
@@ -288,9 +290,11 @@ public sealed partial class PiglinBrainReplay
             var player = this.RecipientPlayer(action);
             var position = ReadBlock(action.GetProperty("position"));
             var result = this.BlockResult("blockBreak", player, position);
+
             var status = player.GameMode == GameMode.Creative
                 ? PlayerActionStatus.StartedDigging
                 : PlayerActionStatus.FinishedDigging;
+
             var packet = FromBytes(new PlayerActionPacket(), writer =>
             {
                 writer.WriteVarInt((int)status);
@@ -318,6 +322,7 @@ public sealed partial class PiglinBrainReplay
             var player = this.RecipientPlayer(action);
             var position = ReadBlock(action.GetProperty("position"));
             var result = this.BlockResult("blockUse", player, position);
+
             var packet = FromBytes(new UseItemOnPacket(), writer =>
             {
                 writer.WriteVarInt((int)InteractionHand.MainHand);
