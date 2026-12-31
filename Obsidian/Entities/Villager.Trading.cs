@@ -13,6 +13,10 @@ public sealed partial class Villager
     // How far past their usual reach the customer may go before the menu closes.
     private const double TradingReachBuffer = 4;
 
+    // What part of its cost an offer is cheaper by for a hero of the village, and for each level of the effect.
+    private const float HeroShare = 0.3f;
+    private const float HeroSharePerLevel = 0.0625f;
+
     // The menu opened last, closed or not. The level's thread sets it; a customer's clicks read it on another.
     private volatile MerchantContainer? lastMenu;
 
@@ -54,6 +58,7 @@ public sealed partial class Villager
             return true;
         }
 
+        UpdatePrices(player);
         await MerchantTrading.OpenAsync(this, player, offers, VillagerLevel, VillagerXp, true, CompleteTrade);
         return true;
     }
@@ -65,6 +70,33 @@ public sealed partial class Villager
         ReferenceEquals(TradeMenu, menu)
             && IsResidentIn(menu.Customer.Level)
             && (menu.Customer is not PlayerBase customer || customer.CanReach(this, TradingReachBuffer));
+
+    /// <summary>
+    /// Vanilla's <c>Villager.updateSpecialPrices</c>: sets what each offer costs the player more or less for what the
+    /// villager thinks of them, and for a hero of the village. The offers keep it after the trade.
+    /// </summary>
+    /// <remarks>
+    /// With a menu open, call it in turn with the customer's clicks (<see cref="MerchantContainer.ChangeOffersAsync"/>).
+    /// </remarks>
+    internal void UpdatePrices(IPlayer player)
+    {
+        var reputation = Gossips.ReputationOf(player.Uuid);
+        var isHero = player.ActivePotionEffects.TryGetValue((int)PotionEffect.HeroOfTheVillage - 1, out var hero);
+
+        // Vanilla works the reductions out in single precision, which decides which way some of them round.
+        var heroShare = isHero ? HeroShare + HeroSharePerLevel * hero!.EffectData.Amplifier : 0;
+        foreach (var offer in offers)
+        {
+            var price = 0;
+            if (reputation != 0)
+                price -= (int)MathF.Floor(reputation * offer.Multiplier);
+
+            if (isHero)
+                price -= Math.Max((int)Math.Floor((double)heroShare * offer.FirstInput.Count), 1);
+
+            offer.Discount = price;
+        }
+    }
 
     // Vanilla's Villager.setUnhappy. The clients count down by themselves.
     private void ShakeHead()

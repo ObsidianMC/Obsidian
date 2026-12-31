@@ -71,7 +71,13 @@ public sealed partial class Villager
         if (ShouldRestock())
             Restock();
 
-        return lastRestock == before ? null : offers;
+        if (lastRestock == before)
+            return null;
+
+        if (TradingPlayer is IPlayer customer)
+            UpdatePrices(customer);
+
+        return offers;
     }
 
     // For each restock missed, the demand falls as if nothing had been bought: the offers are filled up first.

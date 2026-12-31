@@ -190,6 +190,9 @@ public sealed partial class Villager : AgeableMob
             // Vanilla increases the career once per trade, then draws that level before updating the open menu.
             VillagerLevel++;
             EnsureTrades();
+            if (TradingPlayer is IPlayer customer)
+                UpdatePrices(customer);
+
             Health = GetAttributeValue("minecraft:generic.max_health");
             SynchronizeMetadata();
         }
