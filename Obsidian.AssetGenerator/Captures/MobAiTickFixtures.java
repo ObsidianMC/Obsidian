@@ -278,7 +278,7 @@ public final class MobAiTickFixtures {
                 var json = renderFixture(root) + "\n";
                 var name = fixture.getFileName().toString();
                 boolean villagerFixture = name.equals("villager_poi_ticks.json")
-                    || isVillagerRest(root) || isVillagerFarm(root);
+                    || isVillagerRest(root) || isVillagerFarm(root) || isVillagerTrade(root);
                 if (villagerFixture && fixtureInput.contains("\r\n")) {
                     json = json.replace("\n", "\r\n");
                 }
@@ -302,6 +302,10 @@ public final class MobAiTickFixtures {
 
     private static boolean isVillagerFarm(JsonObject root) {
         return root.has("villagerFarm") && root.get("villagerFarm").getAsBoolean();
+    }
+
+    private static boolean isVillagerTrade(JsonObject root) {
+        return root.has("villagerTrade") && root.get("villagerTrade").getAsBoolean();
     }
 
     private static String renderFixture(JsonObject root) throws java.io.IOException {
@@ -717,6 +721,9 @@ public final class MobAiTickFixtures {
                 if (villager.farm != null
                     && packet instanceof net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket take) {
                     villager.farm.observeTake(take);
+                }
+                if (villager.trade != null) {
+                    villager.trade.observePacket(packet);
                 }
             }
 
@@ -9381,6 +9388,7 @@ public final class MobAiTickFixtures {
         private final JsonObject input;
         private final boolean rest;
         private final FarmTrace farm;
+        private final TradeTrace trade;
         private final JdkShuffle brownianShuffle;
 
         private final TickRandom levelRandom;
@@ -9416,7 +9424,8 @@ public final class MobAiTickFixtures {
             levelRandom = new TickRandom(input.get("levelSeed").getAsLong());
             soundRandom = new WorldMobTicks.SoundSeedRandom(root.get("soundSeed").getAsLong());
             nextDropSeed = root.get("dropSeed").getAsLong();
-            farm = isVillagerFarm(root) ? new FarmTrace(this) : null;
+            trade = isVillagerTrade(root) ? new TradeTrace(this) : null;
+            farm = isVillagerFarm(root) || trade != null ? new FarmTrace(this) : null;
             if (farm != null) {
                 levelRandom.farmStream = "level";
                 soundRandom.farmTrace = true;
@@ -9430,6 +9439,8 @@ public final class MobAiTickFixtures {
                     mode = "-VillagerRest";
                 } else if (isVillagerFarm(root)) {
                     mode = "-VillagerFarm";
+                } else if (isVillagerTrade(root)) {
+                    mode = "-VillagerTrade";
                 }
                 throw new IllegalStateException("Run CaptureMobAiTicks.ps1 with " + mode);
             }
@@ -9464,6 +9475,8 @@ public final class MobAiTickFixtures {
             var group = "POI";
             if (capture.rest) {
                 group = "rest";
+            } else if (capture.trade != null) {
+                group = "trade";
             } else if (capture.farm != null) {
                 group = "farm";
             }
@@ -9746,6 +9759,9 @@ public final class MobAiTickFixtures {
             level.addNewPlayer(player);
             server.getPlayerList().getPlayers().add(player);
             player.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
+            if (trade != null) {
+                trade.setupCustomer();
+            }
 
             var registry = level.getChunkAt(new BlockPos(0, 64, 0)).getListenerRegistry(4);
             registry.register(this);
@@ -9794,6 +9810,9 @@ public final class MobAiTickFixtures {
                     if (farm != null) {
                         farm.setupActor(actor.mob, spec);
                     }
+                    if (trade != null) {
+                        trade.setupActor(actor.mob, spec);
+                    }
 
                     actor.seedGates();
                     join(actor.mob);
@@ -9832,14 +9851,29 @@ public final class MobAiTickFixtures {
             var offers = new MerchantOffers();
             for (var entry : specs) {
                 var spec = entry.getAsJsonObject();
-                var cost = new ItemCost(Items.WHEAT, 20);
+                var cost = spec.has("cost") ? readCost(spec.getAsJsonObject("cost")) : new ItemCost(Items.WHEAT, 20);
+                var second = Optional.<ItemCost>empty();
+                if (spec.has("secondCost")) {
+                    second = Optional.of(readCost(spec.getAsJsonObject("secondCost")));
+                }
+
                 var result = new ItemStack(Items.EMERALD);
+                if (spec.has("result")) {
+                    result = FarmTrace.readStack(spec.getAsJsonObject("result"));
+                }
+
+                float multiplier = spec.has("multiplier") ? spec.get("multiplier").getAsFloat() : 0.05f;
                 int uses = spec.get("uses").getAsInt();
                 int maxUses = spec.get("maxUses").getAsInt();
                 int demand = spec.get("demand").getAsInt();
-                offers.add(new MerchantOffer(cost, Optional.empty(), result, uses, maxUses, 2, 0.05f, demand));
+                offers.add(new MerchantOffer(cost, second, result, uses, maxUses, 2, multiplier, demand));
             }
             set(mob, "offers", offers);
+        }
+
+        private static ItemCost readCost(JsonObject spec) {
+            var stack = FarmTrace.readStack(spec);
+            return new ItemCost(stack.getItem(), stack.getCount());
         }
 
         private Villager construct(VillagerActor actor, EntitySpawnReason reason) {
@@ -9876,6 +9910,9 @@ public final class MobAiTickFixtures {
             if (farm != null) {
                 farm.beginRow();
             }
+            if (trade != null) {
+                trade.beginRow();
+            }
             if (casePoi instanceof JobBatchTrace trace) {
                 trace.clear();
             }
@@ -9908,6 +9945,10 @@ public final class MobAiTickFixtures {
             tickList.forEach(entity -> {
                 if (farm != null && entity instanceof ItemEntity item) {
                     farm.tickItem(item);
+                    return;
+                }
+                if (trade != null && entity == player) {
+                    trade.tickPlayer();
                     return;
                 }
                 for (var actor : actors) {
@@ -9957,12 +9998,18 @@ public final class MobAiTickFixtures {
                 row.add("brownianBeforeDispatch", brownianBeforeDispatch);
             }
 
+            if (trade != null && trade.isQuiet(tick)) {
+                return TradeTrace.quietRow(row);
+            }
             return row;
         }
 
         private void apply(JsonObject action, JsonArray results) {
             var kind = action.get("kind").getAsString();
             if (farm != null && farm.apply(kind, action)) {
+                return;
+            }
+            if (trade != null && trade.apply(kind, action, results)) {
                 return;
             }
             if (kind.equals("block")) {
@@ -10350,6 +10397,9 @@ public final class MobAiTickFixtures {
             if (farm != null) {
                 row.add("Inventory", WardenCapture.typedNbt(tag.get("Inventory")));
             }
+            if (trade != null && row.get("Gossips") instanceof JsonArray saved) {
+                row.add("Gossips", TradeTrace.sortSavedGossips(saved));
+            }
 
             return row;
         }
@@ -10463,6 +10513,9 @@ public final class MobAiTickFixtures {
             if (farm != null) {
                 farm.snapshot(row);
             }
+            if (trade != null) {
+                trade.snapshot(row);
+            }
             return row;
         }
 
@@ -10528,6 +10581,9 @@ public final class MobAiTickFixtures {
             }
             if (farm != null) {
                 farm.actorSnapshot(row, mob);
+            }
+            if (trade != null) {
+                trade.actorSnapshot(row, mob);
             }
             if (input.has("watchJobRetry") && input.get("watchJobRetry").getAsBoolean()) {
                 row.add("jobRetry", jobRetrySnapshot(mob));
@@ -10863,6 +10919,7 @@ public final class MobAiTickFixtures {
             private List<JsonArray> timeline = new ArrayList<>();
             private JsonArray takes = new JsonArray();
             private JsonArray itemDispatch = new JsonArray();
+            private String starting;
 
             FarmTrace(VillagerPoiCapture capture) {
                 this.capture = capture;
@@ -10919,12 +10976,21 @@ public final class MobAiTickFixtures {
 
                 if (stream.equals("level")) {
                     var site = STACK.walk(frames -> frames
-                        .filter(frame -> DRAW_SITES.contains(simpleName(frame.getClassName())))
+                        .filter(frame -> isDrawSite(simpleName(frame.getClassName())))
                         .findFirst());
                     site.ifPresent(frame -> entry.add(simpleName(frame.getClassName()) + "." + frame.getMethodName()));
+
+                    if (capture.trade != null && site.isEmpty() && starting != null) {
+                        entry.add(starting + ".start");
+                    }
                 }
 
                 timeline.add(entry);
+            }
+
+            private boolean isDrawSite(String className) {
+                return DRAW_SITES.contains(className)
+                    || capture.trade != null && TradeTrace.DRAW_SITES.contains(className);
             }
 
             private static String simpleName(String className) {
@@ -11167,6 +11233,331 @@ public final class MobAiTickFixtures {
             }
         }
 
+        /** The trade cases add a customer, the villagers' gossip and the trade controls to the farm trace. */
+        private static final class TradeTrace {
+            private static final Set<String> DRAW_SITES = Set.of(
+                "SocializeAtBell", "StrollAroundPoi", "SetWalkTargetFromBlockMemory");
+            private static final Map<String, String> CONTROLS = Map.of(
+                "LookAndFollowTradingPlayerSink", "look_and_follow_trading_player_sink",
+                "ShowTradesToPlayer", "show_trades_to_player",
+                "TradeWithVillager", "trade_with_villager");
+
+            private final VillagerPoiCapture capture;
+            private JsonArray offerPackets = new JsonArray();
+
+            TradeTrace(VillagerPoiCapture capture) {
+                this.capture = capture;
+            }
+
+            void beginRow() {
+                offerPackets = new JsonArray();
+            }
+
+            /** A case's quietRows [first, last] keep only what a long unchanged stretch needs to be compared. */
+            boolean isQuiet(int tick) {
+                var range = capture.input.getAsJsonArray("quietRows");
+                return range != null && tick >= range.get(0).getAsInt() && tick <= range.get(1).getAsInt();
+            }
+
+            static JsonObject quietRow(JsonObject row) {
+                var quiet = new JsonObject();
+                for (var key : List.of("tick", "position", "mainHand", "nextMob", "nextLevel", "farmTimeline")) {
+                    quiet.add(key, row.get(key));
+                }
+                return quiet;
+            }
+
+            void setupCustomer() {
+                var spec = capture.input.getAsJsonObject("customer");
+                if (spec == null) {
+                    return;
+                }
+
+                var customer = capture.player;
+                customer.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                customer.snapTo(BreezeCapture.point(spec.getAsJsonArray("position")), 0, 0);
+
+                hold(spec);
+                if (spec.has("heroAmplifier")) {
+                    int amplifier = spec.get("heroAmplifier").getAsInt();
+                    customer.addEffect(new MobEffectInstance(MobEffects.HERO_OF_THE_VILLAGE, 6000, amplifier));
+                }
+            }
+
+            private void hold(JsonObject spec) {
+                var stack = spec.has("item") ? FarmTrace.readStack(spec) : ItemStack.EMPTY;
+                capture.player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+            }
+
+            void setupActor(Villager mob, JsonObject spec) {
+                var gossips = spec.getAsJsonArray("gossips");
+                if (gossips != null) {
+                    for (var entry : gossips) {
+                        var gossip = entry.getAsJsonObject();
+                        var target = new UUID(0, gossip.get("target").getAsLong());
+                        var type = gossipType(gossip.get("type").getAsString());
+                        mob.getGossips().add(target, type, gossip.get("value").getAsInt());
+                    }
+                }
+
+                if (spec.has("lastGossipDecay")) {
+                    set(mob, "lastGossipDecayTime", spec.get("lastGossipDecay").getAsLong());
+                }
+            }
+
+            private static net.minecraft.world.entity.ai.gossip.GossipType gossipType(String name) {
+                for (var type : net.minecraft.world.entity.ai.gossip.GossipType.values()) {
+                    if (type.getSerializedName().equals(name)) {
+                        return type;
+                    }
+                }
+                throw new IllegalArgumentException("Unknown gossip type " + name);
+            }
+
+            void installControls(Villager mob) {
+                var packages = (Map<?, ?>)get(mob.getBrain(), "availableBehaviorsByPriority");
+                for (var priority : packages.values()) {
+                    for (var controls : ((Map<?, ?>)priority).values()) {
+                        wrapControls((Set<?>)controls);
+                    }
+                }
+            }
+
+            @SuppressWarnings("unchecked")
+            private void wrapControls(Set<?> packageControls) {
+                var controls = (Set<BehaviorControl<? super Villager>>)packageControls;
+                var ordered = new ArrayList<>(controls);
+                ordered.replaceAll(this::wrap);
+
+                for (var control : ordered) {
+                    if (control instanceof GateBehavior<?> gate) {
+                        wrapChildren(gate);
+                    }
+                }
+
+                controls.clear();
+                controls.addAll(ordered);
+            }
+
+            @SuppressWarnings("unchecked")
+            private void wrapChildren(GateBehavior<?> gate) {
+                var children = (ShufflingList<?>)get(gate, "behaviors");
+                var entries = (List<ShufflingList.WeightedEntry<BehaviorControl<? super Villager>>>)
+                    get(children, "entries");
+
+                for (var entry : entries) {
+                    set(entry, "data", wrap(entry.getData()));
+                }
+            }
+
+            private BehaviorControl<? super Villager> wrap(BehaviorControl<? super Villager> control) {
+                var name = CONTROLS.get(control.getClass().getSimpleName());
+                return name == null ? control : new FarmControl<>(capture.farm, name, control);
+            }
+
+            /** MEET's shuffled one-shots sit in captured lambdas, below the behavior the brain holds. */
+            private static ShufflingList<?> findTriggerList(Object behavior) {
+                var pending = new java.util.ArrayDeque<Object>();
+                var visited = Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>());
+                pending.add(behavior);
+
+                while (!pending.isEmpty()) {
+                    var value = pending.remove();
+                    if (value instanceof ShufflingList<?> list) {
+                        return list;
+                    }
+
+                    for (var child : behaviorFields(value)) {
+                        if (visited.add(child)) {
+                            pending.add(child);
+                        }
+                    }
+                }
+                return null;
+            }
+
+            private static List<Object> behaviorFields(Object value) {
+                var children = new ArrayList<Object>();
+                for (var field : value.getClass().getDeclaredFields()) {
+                    if (field.getType().isPrimitive() || java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+                        continue;
+                    }
+
+                    try {
+                        field.setAccessible(true);
+                        var child = field.get(value);
+                        if (child != null && !(child instanceof Enum<?>)
+                            && child.getClass().getName().startsWith("net.minecraft.world.entity.ai.behavior.")) {
+                            children.add(child);
+                        }
+                    } catch (IllegalAccessException error) {
+                        throw new IllegalStateException("Cannot read behavior field " + field, error);
+                    }
+                }
+                return children;
+            }
+
+            boolean apply(String kind, JsonObject action, JsonArray results) {
+                var customer = capture.player;
+                switch (kind) {
+                    case "open_trade" -> results.add(openTrade(action));
+                    case "close_menu" -> customer.closeContainer();
+                    case "player_hold" -> hold(action);
+                    case "player_move" -> {
+                        customer.snapTo(BreezeCapture.point(action.getAsJsonArray("position")), 0, 0);
+                    }
+                    case "player_trade" -> results.add(completeTrade(action));
+                    case "player_hurt" -> {
+                        var source = capture.level.damageSources().playerAttack(customer);
+                        capture.farm.actor(action).hurtServer(capture.level, source, action.get("amount").getAsFloat());
+                    }
+                    case "cure_reputation" -> {
+                        var event = net.minecraft.world.entity.ai.village.ReputationEventType.ZOMBIE_VILLAGER_CURED;
+                        capture.level.onReputationEvent(event, customer, capture.farm.actor(action));
+                    }
+                    case "interaction_target" -> {
+                        var brain = capture.farm.actor(action).getBrain();
+                        brain.setMemory(MemoryModuleType.INTERACTION_TARGET, target(action));
+                    }
+                    case "meeting_memory" -> {
+                        var position = GlobalPos.of(capture.level.dimension(),
+                            blockPosition(action.getAsJsonArray("pos")));
+                        capture.farm.actor(action).getBrain().setMemory(MemoryModuleType.MEETING_POINT, position);
+                    }
+                    default -> {
+                        return false;
+                    }
+                }
+                return true;
+            }
+
+            private LivingEntity target(JsonObject action) {
+                int id = action.get("target").getAsInt();
+                if (id == capture.player.getId()) {
+                    return capture.player;
+                }
+                return capture.actors.stream().filter(actor -> actor.id == id).findFirst().orElseThrow().mob;
+            }
+
+            private JsonObject openTrade(JsonObject action) {
+                var mob = capture.farm.actor(action);
+                var outcome = capture.player.interactOn(mob, InteractionHand.MAIN_HAND, Vec3.ZERO);
+
+                var result = new JsonObject();
+                result.addProperty("kind", "open_trade");
+                result.addProperty("actor", mob.getId());
+                result.addProperty("outcome", outcome.getClass().getSimpleName());
+                result.addProperty("consumesAction", outcome.consumesAction());
+                result.addProperty("menu", menuName());
+                return result;
+            }
+
+            private JsonObject completeTrade(JsonObject action) {
+                var menu = capture.player.containerMenu;
+                menu.getSlot(0).set(FarmTrace.readStack(action));
+                menu.clicked(2, 0, net.minecraft.world.inventory.ContainerInput.PICKUP, capture.player);
+
+                var result = new JsonObject();
+                result.addProperty("kind", "player_trade");
+                result.add("carried", FarmTrace.stack(menu.getCarried()));
+                result.add("payment", FarmTrace.stack(menu.getSlot(0).getItem()));
+                return result;
+            }
+
+            private String menuName() {
+                var menu = capture.player.containerMenu;
+                return menu == capture.player.inventoryMenu ? null : menu.getClass().getSimpleName();
+            }
+
+            void tickPlayer() {
+                var spec = capture.input.getAsJsonObject("customer");
+                if (spec == null || !spec.has("ticks") || !spec.get("ticks").getAsBoolean()) {
+                    return;
+                }
+
+                capture.farm.recordDispatch("player", capture.player);
+                capture.level.tickNonPassenger(capture.player);
+            }
+
+            void observePacket(net.minecraft.network.protocol.Packet<?> packet) {
+                if (packet instanceof net.minecraft.network.protocol.game.ClientboundMerchantOffersPacket offers) {
+                    capture.farm.emit("merchantOffers:" + offerPackets.size());
+                    offerPackets.add(prices(offers.getOffers()));
+                } else if (packet instanceof net.minecraft.network.protocol.game.ClientboundOpenScreenPacket) {
+                    capture.farm.emit("openScreen");
+                } else if (packet instanceof net.minecraft.network.protocol.game.ClientboundContainerClosePacket) {
+                    capture.farm.emit("closeScreen");
+                }
+            }
+
+            /** Each offer's special price and the first cost's count after it. */
+            private static JsonArray prices(MerchantOffers offers) {
+                var values = new JsonArray();
+                for (var offer : offers) {
+                    var price = new JsonArray();
+                    price.add(offer.getSpecialPriceDiff());
+                    price.add(offer.getCostA().getCount());
+                    values.add(price);
+                }
+                return values;
+            }
+
+            void snapshot(JsonObject row) {
+                row.addProperty("menu", menuName());
+                row.add("customerMainHand", FarmTrace.stack(capture.player.getMainHandItem()));
+                row.add("customerPosition", BrainMobTicks.value(capture.player.position()));
+                row.add("offerPackets", offerPackets);
+            }
+
+            void actorSnapshot(JsonObject row, Villager mob) {
+                row.add("gossips", gossips(mob));
+                row.addProperty("reputation", mob.getPlayerReputation(capture.player));
+                row.addProperty("lastGossip", (Number)get(mob, "lastGossipTime"));
+                row.addProperty("lastGossipDecay", (Number)get(mob, "lastGossipDecayTime"));
+                row.addProperty("unhappy", mob.getUnhappyCounter());
+
+                var customer = mob.getTradingPlayer();
+                row.addProperty("tradingPlayer", customer == null ? null : customer.getId());
+                if (get(mob, "offers") instanceof MerchantOffers offers) {
+                    row.add("prices", prices(offers));
+                }
+            }
+
+            /** The saved list has the same unfixed order as the live one below. */
+            private static JsonArray sortSavedGossips(JsonArray saved) {
+                var entries = new ArrayList<>(saved.asList());
+                entries.sort(java.util.Comparator
+                    .comparing((JsonElement entry) -> entry.getAsJsonObject().get("Target").toString())
+                    .thenComparing(entry -> entry.getAsJsonObject().get("Type").toString()));
+
+                var sorted = new JsonArray();
+                entries.forEach(sorted::add);
+                return sorted;
+            }
+
+            /** Vanilla keeps no fixed order between the types, so the rows are sorted by target, then type. */
+            private static JsonArray gossips(Villager mob) {
+                var rows = new ArrayList<JsonArray>();
+                mob.getGossips().getGossipEntries().forEach((target, values) -> {
+                    values.forEach((type, value) -> {
+                        var row = new JsonArray();
+                        row.add(target.getLeastSignificantBits());
+                        row.add(type.getSerializedName());
+                        row.add(value);
+                        rows.add(row);
+                    });
+                });
+
+                rows.sort(java.util.Comparator
+                    .comparingLong((JsonArray row) -> row.get(0).getAsLong())
+                    .thenComparing(row -> row.get(1).getAsString()));
+
+                var sorted = new JsonArray();
+                rows.forEach(sorted::add);
+                return sorted;
+            }
+        }
+
         private record FarmControl<E extends LivingEntity>(
             FarmTrace trace, String name, BehaviorControl<? super E> delegate) implements BehaviorControl<E> {
             @Override
@@ -11182,7 +11573,10 @@ public final class MobAiTickFixtures {
             @Override
             public boolean tryStart(ServerLevel level, E mob, long timestamp) {
                 int index = trace.timeline.size();
-                if (!delegate.tryStart(level, mob, timestamp)) {
+                trace.starting = name;
+                boolean started = delegate.tryStart(level, mob, timestamp);
+                trace.starting = null;
+                if (!started) {
                     return false;
                 }
 
@@ -11235,11 +11629,17 @@ public final class MobAiTickFixtures {
                 if (farm != null) {
                     farm.installControls(mob);
                 }
+
+                var trade = ACTIVE.get().trade;
+                if (trade != null) {
+                    trade.installControls(mob);
+                }
                 gates = new ArrayList<>();
                 var byPriority = (Map<Integer, Map<net.minecraft.world.entity.schedule.Activity, Set<?>>>)get(
                     seededBrain, "availableBehaviorsByPriority");
 
-                // MEET, PRE_RAID and RAID have additional shuffled one-shots. This capture stays out of those packages.
+                // PRE_RAID and RAID have shuffled one-shots too. This capture stays out of those packages.
+                // Only the trade cases enter MEET, whose one-shots are seeded after the gates.
                 for (var priority : byPriority.entrySet()) {
                     for (var activity : priority.getValue().entrySet()) {
                         int index = 0;
@@ -11262,7 +11662,27 @@ public final class MobAiTickFixtures {
                     }
                 }
 
+                if (trade != null && byPriority.get(2).containsKey(Activity.MEET)) {
+                    seedMeetTrigger(byPriority.get(2).get(Activity.MEET));
+                }
+
                 frameGates = gates;
+            }
+
+            private void seedMeetTrigger(Set<?> controls) {
+                var children = controls.stream()
+                    .map(TradeTrace::findTriggerList)
+                    .filter(java.util.Objects::nonNull)
+                    .findFirst()
+                    .orElseThrow();
+                var id = "2:meet:trigger";
+                var random = new TickRandom(gateSeed + gates.size());
+
+                random.farmStream = "gate:" + this.id + ":" + id;
+                random.gateChildren = children;
+                random.initialGateOrder = children.stream().toList();
+                set(children, "random", random);
+                gates.add(new VillagerGate(id, random));
             }
 
             private void finishTick() {
