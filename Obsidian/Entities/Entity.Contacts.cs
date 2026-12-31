@@ -198,15 +198,16 @@ public partial class Entity
 
     /// <summary>
     /// The step or swim event of a mob's move that also landed, held until the entity contact pass has emitted the
-    /// landing: sculk hears them in vanilla's order.
+    /// landing: sculk hears them in vanilla's order. It keeps the move too, which tells what was stepped on.
     /// </summary>
-    internal (WorldData.MobGameEvent Kind, VectorD Position)? HeldMovementEvent { get; set; }
+    internal (WorldData.MobGameEvent Kind, VectorD Position, VectorD Movement)? HeldMovementEvent { get; set; }
 
     /// <summary>
     /// Runs right before the entity's step event goes out, which is where vanilla's <c>Entity.move</c> plays the
     /// step's sound.
     /// </summary>
-    internal virtual void OnStep() { }
+    /// <param name="movement">The move that made the step.</param>
+    internal virtual void OnStep(VectorD movement) { }
 
     /// <summary>Whether a landing waits for the entity contact pass.</summary>
     internal bool HasLanding => Volatile.Read(ref this.landedFall) is not null;

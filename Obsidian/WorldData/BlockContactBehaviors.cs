@@ -26,7 +26,7 @@ internal sealed class MagmaContactBehavior : IStepOnBehavior
 
 internal sealed class FarmlandContactBehavior : IFallOnBehavior
 {
-    public ValueTask FallenOnAsync(
+    public async ValueTask FallenOnAsync(
         IContactLevel level, Vector position, IBlock block, Entity entity,
         double fallDistance, VectorD impactPosition)
     {
@@ -37,10 +37,10 @@ internal sealed class FarmlandContactBehavior : IFallOnBehavior
         if (chance < fallDistance - 0.5 && entity is Living && mayTrample
             && size.Width * size.Width * size.Height > 0.512f)
         {
-            FarmlandBlockBehavior.TurnToDirt(level.Blocks, position, block, entity);
+            await FarmlandBlockBehavior.TrampleAsync(level.Blocks, position, block, entity);
         }
 
-        return entity.CauseContactFallAsync(fallDistance, impact: impactPosition);
+        await entity.CauseContactFallAsync(fallDistance, impact: impactPosition);
     }
 }
 

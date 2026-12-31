@@ -96,25 +96,54 @@ internal sealed partial class FarmlandBlockBehavior : IRandomTickBehavior, ISche
         return false;
     }
 
-    // Only the added top sixteenth pushes entities; lift them before publishing the full dirt collision.
-    internal static void TurnToDirt(IBlockLevel level, Vector position, IBlock block, Entity? source = null)
+    private static void TurnToDirt(IBlockLevel level, Vector position, IBlock block)
     {
         if (level.Level is not AbstractLevel world)
             return;
 
-        // A contact can be delayed or run outside the tick. Check, lift and store as one short mutation.
         lock (world.Fluids.TickLock)
         {
-            if (!level.GetBlock(position).IsSameState(block))
-                return;
-
-            world.LiftEntitiesForSurfaceRise(position, 0.9375, 1);
-            level.SetBlock(position, BlocksRegistry.Dirt, BlockUpdateFlags.All);
-            world.EmitGameEvent(MobGameEvent.BlockChange, (VectorD)position + 0.5, source,
-                affectedBlock: BlocksRegistry.Dirt);
-            Log.ToDirt(world.Logger, position, Moisture(block));
+            if (StoreDirt(world, level, position, block))
+                EmitChange(world, position, source: null);
         }
     }
+
+    /// <summary>
+    /// Turns farmland to dirt under an entity that fell on it. As in vanilla, the crop breaks before the farmland's own
+    /// event and the landing's.
+    /// </summary>
+    internal static async ValueTask TrampleAsync(IBlockLevel level, Vector position, IBlock block, Entity source)
+    {
+        if (level.Level is not AbstractLevel world)
+            return;
+
+        var trampled = false;
+        var broken = world.CollectDestructions(() => trampled = StoreDirt(world, level, position, block));
+        if (!trampled)
+            return;
+
+        foreach (var destroy in broken)
+            await destroy();
+
+        EmitChange(world, position, source);
+    }
+
+    // Under the block tick lock: a contact can be delayed or run outside the tick, so this checks, lifts and stores as
+    // one short mutation. Only the added top sixteenth pushes entities, before the full dirt collision is published.
+    private static bool StoreDirt(AbstractLevel world, IBlockLevel level, Vector position, IBlock block)
+    {
+        if (!level.GetBlock(position).IsSameState(block))
+            return false;
+
+        world.LiftEntitiesForSurfaceRise(position, 0.9375, 1);
+        level.SetBlock(position, BlocksRegistry.Dirt, BlockUpdateFlags.All);
+        Log.ToDirt(world.Logger, position, Moisture(block));
+        return true;
+    }
+
+    private static void EmitChange(AbstractLevel world, Vector position, Entity? source) =>
+        world.EmitGameEvent(
+            MobGameEvent.BlockChange, (VectorD)position + 0.5, source, affectedBlock: BlocksRegistry.Dirt);
 
     private static partial class Log
     {
