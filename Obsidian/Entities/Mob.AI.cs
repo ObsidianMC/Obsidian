@@ -426,6 +426,10 @@ public partial class Mob : IMob
     private VectorD lastSentPosition;
     private bool hasSentPosition;
     private int movementSyncTicks;
+
+    // Set when the mob's movement has to go out this tick, whatever its interval, as vanilla's needsSync.
+    private bool needsMovementSync;
+
     internal int NoActionTime { get; set; }
     private CombatDamageKind? recentDamageKind;
     private string? recentDamageType;
@@ -2025,8 +2029,11 @@ public partial class Mob : IMob
             hasSentPosition = true;
         }
 
-        if (++movementSyncTicks % MovementUpdateInterval != 0)
+        var isDue = ++movementSyncTicks % MovementUpdateInterval == 0;
+        if (!isDue && !needsMovementSync)
             return;
+
+        needsMovementSync = false;
 
         var delta = MoveDelta(lastSentPosition, Position);
         var moved = delta.X != 0 || delta.Y != 0 || delta.Z != 0;

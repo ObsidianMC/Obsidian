@@ -34,6 +34,9 @@ public partial class Mob
         Pose = Pose.Sleeping;
         BoundingBox = Dimension.CreateBBFromPosition(Position);
         SynchronizeMetadata();
+
+        // The clients get its place in the bed this tick, not only at the next interval.
+        needsMovementSync = true;
         return true;
     }
 
