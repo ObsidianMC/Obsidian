@@ -101,7 +101,7 @@ The row 18 arena can't show these. Each reuses code that captured scenarios cove
   removed between ticks occupied. Start with a sleeper killed without damage, and one discarded by a command. A sleeper
   sent to another level leaves its bed there marked occupied, as in vanilla. In the new level
   `Mob.WakeIfUnableToSleep` wakes it on its first tick unless a bed it can lie in stands at the same coordinates
-  there; a villager far from those coordinates wakes on that tick anyway, because `SleepInBedBehavior` stops. Waking
+  there; a villager far from those coordinates wakes anyway once its running `SleepInBedBehavior` ticks. Waking
   beside such a bed marks it free, whoever lies in it, and breaks a straw bed whose rule says so, which vanilla's
   waking does too. Start with freeing the bed after the travel is admitted, outside the transfer locks.
 - **A bed used by a player, first offers and conversions.** A player's use of an ordinary occupied bed wakes the
@@ -148,16 +148,17 @@ The row 18 arena can't show these. Each reuses code that captured scenarios cove
   a long view distance gets it too. Start at `AbstractLevel.BroadcastLevelEvent` in `AbstractLevel.cs`, which other
   level events share.
 - **A bed taken while a mob lies down.** `Mob.StartSleeping` in `Mob.Sleeping.cs` moves the mob before `Mob.OccupyBed`
-  claims the bed. If another thread removes the bed or a player takes it in between, the claim fails, and the mob goes
-  back to where it was, but has got off what it rode. The way back isn't guarded either: a teleport from another
-  thread that lands between the claim and the way back is overwritten, and one to another level can leave the mob's
-  position and the region that holds it apart. Start by checking the bed, moving the mob and marking the bed under
-  the one lock `Mob.OccupyBed` takes, with the mob held against travel.
+  claims the bed. If another thread removes the bed or a player takes it in between, the claim fails, and the mob
+  tries to go back to where it was, having got off what it rode. The way back isn't guarded either. It fails where
+  the place it left is no longer loaded. Where it succeeds, it overwrites a teleport from another thread that landed
+  since the claim, and after one to another level it can leave the mob's position and the region that holds it
+  apart. Start by checking the bed, moving the mob and marking the bed under the one lock `Mob.OccupyBed` takes, with
+  the mob held against travel.
 - **A cured villager's trades.** `ZombieVillager.TickMobAsync` in `ZombieVillager.cs` hands the cured villager the
   zombie villager's saved tags, its `Offers` among them, without reading them. The villager has those trades once it
-  is saved and loaded. Asked for its trades before that, it draws new ones, and the saved ones are lost. Vanilla
-  gives the villager the zombie villager's offers at the cure. Start with `Villager.RestoreVillagerOffers` in
-  `Villager.cs`, which nothing calls.
+  is saved and loaded, unless it changed profession first. Asked for its trades before that, it draws new ones, and
+  the saved ones are lost. Vanilla gives the villager the zombie villager's offers at the cure. Start with
+  `Villager.RestoreVillagerOffers` in `Villager.cs`, which nothing calls.
 - **Sleepers of species with their own body.** Camels and camel husks keep their own size asleep (`Camel.Dimension` in
   `Camel.cs`). Any other mob loaded asleep has vanilla's sleeping size. Shared sight and the default breathing check
   use the sleeping eye height, through `Mob.EyePosition` in `Mob.AI.cs`; fish check their body instead. Code that
