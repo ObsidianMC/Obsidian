@@ -51,10 +51,12 @@ public sealed partial class WardenBrainReplay
                 case "snowball":
                     this.LaunchSnowball(action);
                     return null;
+
                 case "hurt":
                     return await this.HurtAsync(action);
                 case "ride":
                     return this.Ride(action);
+
                 case "move_actor":
                     this.ActorOf(action).Position = ReadVector(action.GetProperty("position"));
                     return null;
@@ -64,6 +66,7 @@ public sealed partial class WardenBrainReplay
                 case "place":
                     Place(this.PlayerOf(action), action);
                     return null;
+
                 case "game_mode":
                     this.PlayerOf(action).GameMode = ParseGameMode(action.GetProperty("mode"));
                     return null;
@@ -73,6 +76,7 @@ public sealed partial class WardenBrainReplay
                         BlockOf(action, "block"),
                         QuietChange);
                     return null;
+
                 case "sneak":
                     this.ActorOf(action).Sneaking = action.GetProperty("value").GetBoolean();
                     return null;
@@ -82,6 +86,7 @@ public sealed partial class WardenBrainReplay
                 case "no_ai":
                     this.Warden.AiEnabled = !action.GetProperty("value").GetBoolean();
                     return null;
+
                 case "kill":
                     // The capture empties the entity's health without the death's own effects.
                     this.ActorOf(action).Health = 0;
@@ -92,9 +97,11 @@ public sealed partial class WardenBrainReplay
                 case "return_mob":
                     this.Return(this.ActorOf(action));
                     return null;
+
                 case "difficulty":
                     this.world.LevelData.Difficulty = ParseDifficulty(action.GetProperty("difficulty"));
                     return null;
+
                 case "block_with_shield":
                     await this.RaiseShieldAsync(action);
                     return null;
@@ -107,6 +114,7 @@ public sealed partial class WardenBrainReplay
                         action.GetProperty("duration").GetInt32(),
                         action.GetProperty("amplifier").GetInt32());
                     return null;
+
                 case "anger":
                     await this.Warden.IncreaseAngerAsync(
                         this.ActorOf(action),
@@ -116,9 +124,11 @@ public sealed partial class WardenBrainReplay
                 case "sonic_sound_cooldown":
                     this.SetFlagMemory(VanillaMemories.SonicBoomSoundCooldown, action.GetProperty("ttl").GetInt64());
                     return null;
+
                 case "equip":
                     this.Equip(action);
                     return null;
+
                 default:
                     throw new NotSupportedException($"Action {kind} is {NotSupportedYet}");
             }
@@ -162,6 +172,7 @@ public sealed partial class WardenBrainReplay
             var motion = ReadVector(action.GetProperty("motion"));
             var (random, uuid) = this.NextProjectileRandom();
             var constructionDraws = Draws(random);
+
             this.launching = random;
             var snowball = new MobProjectile(
                 this.ActorOf(action),
@@ -208,12 +219,14 @@ public sealed partial class WardenBrainReplay
             var healthBefore = this.Warden.Health;
             var hit = new Living.HitResult();
             var indirect = action.TryGetProperty("indirect", out _);
+
             await this.Warden.DamageCombatAsync(
                 source,
                 action.GetProperty("damage").GetSingle(),
                 indirect ? CombatDamageKind.Projectile : CombatDamageKind.Melee,
                 directSource: indirect ? this.CreateArrow(source) : null,
                 result: hit);
+
             return new JsonObject
             {
                 ["kind"] = "hurt",
@@ -313,6 +326,7 @@ public sealed partial class WardenBrainReplay
                 ItemsRegistry.NetheriteLeggings,
                 ItemsRegistry.NetheriteBoots
             ];
+
             for (var index = 0; index < pieces.Length; index++)
             {
                 var piece = action.TryGetProperty("protection", out var level)
@@ -330,6 +344,7 @@ public sealed partial class WardenBrainReplay
             var count = action.TryGetProperty("count", out var given) ? given.GetInt32() : 1;
             var name = action.GetProperty("item").GetString()!;
             var item = ItemsRegistry.Get(name.Contains(':') ? name : $"minecraft:{name}");
+
             var slot = action.GetProperty("slot").GetString()!.ToLowerInvariant() switch
             {
                 "mainhand" => player.CurrentHeldItemSlot,
@@ -460,6 +475,7 @@ public sealed partial class WardenBrainReplay
     {
         var from = ReadBlock(fill.GetProperty("from"));
         var to = ReadBlock(fill.GetProperty("to"));
+
         for (var x = from.X; x <= to.X; x++)
         {
             for (var y = from.Y; y <= to.Y; y++)
