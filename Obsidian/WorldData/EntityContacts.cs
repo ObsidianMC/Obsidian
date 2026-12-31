@@ -428,16 +428,15 @@ internal sealed class EntityContactPass(IContactLevel level)
     }
 
     /// <summary>
-    /// The block an entity's step event names: the one in its support's column 0.2 below the feet, or the support
-    /// itself for a fence, wall or fence gate.
+    /// The block an entity's step event names: the one that holds it up, however thin, as vanilla's does. Under a
+    /// carpet that is the carpet, not the block 0.2 below the feet.
     /// </summary>
     internal static IBlock? SteppedBlock(IContactLevel level, Entity entity, VectorD position, VectorD movement)
     {
-        if (SupportUnder(level, entity, position, movement) is not var (support, _))
-            return SupportAt(level, entity, position)?.Item2;
+        if (SupportUnder(level, entity, position, movement) is var (_, support))
+            return support;
 
-        var blocks = new ChunkCursor(level);
-        return blocks.Read(SteppedCell(ref blocks, support, (int)Math.Floor(position.Y - StepDepth)));
+        return SupportAt(level, entity, position)?.Item2;
     }
 
     private static Vector SupportCellOf(

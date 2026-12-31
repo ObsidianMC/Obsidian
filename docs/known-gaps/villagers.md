@@ -206,11 +206,11 @@ The arenas of rows 18 and 19a can't show these. Each reuses code that captured s
   block names what is 0.2 below the feet there. Vanilla names the block the move found. Start by keeping that
   block's position in `BlockLanding`.
 - **Thin surfaces.** On something thinner than 0.2 blocks, such as a carpet, the block that holds an entity up isn't the
-  one 0.2 below its feet. Vanilla's step event names the first and its step sound is the second's; for a villager
-  Obsidian has them the other way round (`EntityContactPass.SteppedBlock` in `EntityContacts.cs` and `Villager.OnStep`
-  in `Villager.Body.cs`), so a warden can hear a step the carpet should dampen. A landing names what holds the entity
-  up, but where it finds nothing it reads the block below again after the landing's hook, where vanilla keeps the one
-  it read before. Sculk sensors look at the block at the entity's position and the one below it
+  one 0.2 below its feet. Vanilla's step event names the first, as Obsidian's does (`EntityContactPass.SteppedBlock`
+  in `EntityContacts.cs`), and its step sound is the second's, where a villager's is the first's too
+  (`Villager.OnStep` in `Villager.Body.cs`). No capture has a step on a thin block. A landing names what holds the
+  entity up, but where it finds nothing it reads the block below again after the landing's hook, where vanilla keeps
+  the one it read before. Sculk sensors look at the block at the entity's position and the one below it
   (`AbstractLevel.ValidVibration` in `AbstractLevel.GameEvents.cs`), not at the event's block as vanilla does, so they
   and a warden can disagree about an entity standing off the middle of wool. Start with captured steps and landings on
   a carpet over stone and at the edge of wool, with a sensor and a warden near.
@@ -222,6 +222,9 @@ The arenas of rows 18 and 19a can't show these. Each reuses code that captured s
   `AfterTravelAsync`, before the move's step event and before the contact pass that lands the villager. Vanilla has
   done both by then. A villager that falls to its death beside an item takes it first, and one that tramples a crop
   can't take the drops in the same tick. Start with a capture of each.
+- **A stack above its limit.** `VillagerInventory.Add` in `VillagerInventory.cs` puts a picked-up stack into an empty
+  slot whole. Vanilla's container cuts a stack to the item's stack size as it goes in, and the rest is gone. Only a
+  plugin can put such a stack on the ground. Start with whether a villager should lose the rest too.
 - **Who sees a villager pick something up.** `Villager.PickUpItemsAsync` sends the take animation to the players in
   range of the villager. Vanilla sends it to those who track the item, so near the edge of tracking a player can miss
   it, or get it for an item it never saw. Start with a broadcast to an item's trackers.
