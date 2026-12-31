@@ -20,8 +20,8 @@ internal static class VillagerHomelessBehaviors
     private const int InVillageDistance = 1;
 
     /// <summary>
-    /// Vanilla's <c>SetClosestHomeAsWalkTarget</c>: walks to a bed it can reach, claimed or not, without claiming it. A
-    /// search keeps the other controls from the turn even if it finds none. Its time draws from the level's random.
+    /// Vanilla's <c>SetClosestHomeAsWalkTarget</c>: walks to a bed it can reach, claimed or not, without claiming it.
+    /// A search takes the turn even if it finds none. Its time draws from the level's random.
     /// </summary>
     public static OneShotBehavior WalkToClosestHome(float speed)
     {
@@ -38,7 +38,9 @@ internal static class VillagerHomelessBehaviors
                 var feet = (Vector)context.Mob.Position.Floor();
                 var pois = context.Level.Pois;
                 var closest = pois.Closest(feet, ReachableBeds.Range, VillagerClaims.IsHome, _ => true);
-                if (closest is not Poi bed || (bed.Position - feet).MagnitudeSquared() <= AtHomeDistance * AtHomeDistance)
+                var isAway = closest is Poi bed
+                    && (bed.Position - feet).MagnitudeSquared() > AtHomeDistance * AtHomeDistance;
+                if (!isAway)
                     return false;
 
                 lastSearch = context.GameTime + context.NextLevelInt(SearchJitter);
@@ -53,8 +55,8 @@ internal static class VillagerHomelessBehaviors
     }
 
     /// <summary>
-    /// Vanilla's <c>GoToClosestVillage</c>: outside a village, walks to a random place on land in a section nearer one,
-    /// or else in one just as near. Its search draws from the mob's random.
+    /// Vanilla's <c>GoToClosestVillage</c>: outside a village, walks to a random place on land in a section nearer
+    /// one, or else in one just as near. Its search draws from the mob's random.
     /// </summary>
     public static OneShotBehavior WalkToClosestVillage(float speed, int closeEnough) => new(
         "go_to_closest_village",
@@ -178,8 +180,8 @@ internal sealed class InsideBrownianWalkBehavior(float speed) : BrainBehavior("i
 }
 
 /// <summary>
-/// A search for a bed within 48 blocks that a mob can walk to, claimed or not. It tries up to four beds at once that it
-/// hasn't tried lately, the first it finds rather than the closest.
+/// A search for a bed within 48 blocks that a mob can walk to, claimed or not. It tries up to four beds at once that
+/// it hasn't tried lately, the first it finds rather than the closest.
 /// </summary>
 internal sealed class ReachableBeds
 {

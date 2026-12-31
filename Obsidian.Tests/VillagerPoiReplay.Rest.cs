@@ -147,6 +147,9 @@ public sealed partial class VillagerPoiReplay
 
             var villager = actor.Villager;
             AddSleepFields(row, villager);
+            if (input.TryGetProperty("watchBedJump", out var watched) && watched.GetBoolean())
+                row["bedJump"] = ObserveBedJumps(actor.Gates);
+
             if (villager.Offers is not { } offers)
                 return;
 
@@ -158,6 +161,27 @@ public sealed partial class VillagerPoiReplay
             })]);
             row["lastRestock"] = villager.LastRestock;
             row["restocksToday"] = villager.RestocksToday;
+        }
+
+        // The jumps running now, by their gate.
+        private static JsonObject ObserveBedJumps(GateTraces gates)
+        {
+            var jumps = new JsonObject();
+            foreach (var (gate, jump) in gates.Children<JumpOnBedBehavior>())
+            {
+                if (jump is not { IsRunning: true, Bed: Vector bed })
+                    continue;
+
+                jumps[gate] = new JsonObject
+                {
+                    ["bed"] = Point((VectorD)bed),
+                    ["reachTicks"] = jump.ReachTicks,
+                    ["jumps"] = jump.Jumps,
+                    ["cooldown"] = jump.Cooldown
+                };
+            }
+
+            return jumps;
         }
 
         // Where everyone sleeps between a row's actions and its ticks, in the scenarios that watch it: the first tick

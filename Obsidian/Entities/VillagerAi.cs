@@ -127,7 +127,7 @@ internal static class VillagerAi
                 (InteractWith(EntityType.Cat), 1),
                 (StrollNearVillage(WalkSpeed), 1),
                 (AnimalBehaviors.WalkToLookTarget(WalkSpeed, InteractionStopDistance), 1),
-                (JumpOnBed(), 1),
+                (new JumpOnBedBehavior(WalkSpeed), 1),
                 (new DoNothingBehavior(30, 60), 1))),
             (3, GiveGiftToHero()),
             (3, LookAtCustomer()),
@@ -198,7 +198,7 @@ internal static class VillagerAi
                 (InteractWith(EntityType.Cat), 1),
                 (StrollNearVillage(WalkSpeed), 1),
                 (AnimalBehaviors.WalkToLookTarget(WalkSpeed, InteractionStopDistance), 1),
-                (JumpOnBed(), 2),
+                (new JumpOnBedBehavior(WalkSpeed), 2),
                 (new DoNothingBehavior(20, 40), 2))),
             (99, FollowSchedule(schedule)),
         ],
@@ -365,11 +365,6 @@ internal static class VillagerAi
         (VanillaMemories.LookTarget, MemoryState.Registered),
         (VanillaMemories.WalkTarget, MemoryState.Absent),
         (VanillaMemories.VisibleMobs, MemoryState.Present));
-
-    private static OneShotBehavior JumpOnBed() => NotBuilt(
-        "jump_on_bed",
-        (VanillaMemories.NearestBed, MemoryState.Present),
-        (VanillaMemories.WalkTarget, MemoryState.Absent));
 
     private static OneShotBehavior LookAtCustomer() => SocialBehaviors.LookAndInteract(EntityType.Player, 4);
 
