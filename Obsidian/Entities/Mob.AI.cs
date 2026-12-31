@@ -2447,6 +2447,7 @@ public partial class Mob : IMob
     {
         EjectPassengers(setDownPlayers: false);
         LeaveVehicle();
+        GiveUpBed();
         IsRemoved = true;
         CancelGoalsDroppingTarget(goals);
         CancelGoalsDroppingTarget(TargetGoals);
