@@ -52,8 +52,16 @@ public partial class Mob
         }
 
         LeaveVehicle();
-        if (!MoveInstantly(level, place) || !OccupyBed(level, head))
+        var from = Position;
+        if (!MoveInstantly(level, place))
             return false;
+
+        // The bed was taken or removed meanwhile, so the mob goes back to where it was.
+        if (!OccupyBed(level, head))
+        {
+            MoveInstantly(level, from);
+            return false;
+        }
 
         Motion = VectorD.Zero;
         BedBlockPosition = head;

@@ -146,9 +146,9 @@ The row 18 arena can't show these. Each reuses code that captured scenarios cove
   a long view distance gets it too. Start at `AbstractLevel.BroadcastLevelEvent` in `AbstractLevel.cs`, which other
   level events share.
 - **A bed taken while a mob lies down.** `Mob.StartSleeping` in `Mob.Sleeping.cs` moves the mob before `Mob.OccupyBed`
-  claims the bed. If another thread removes the bed or a player takes it in between, the claim fails, and the mob has
-  moved to the bed without falling asleep. Start by checking the bed, moving the mob and marking the bed under the one
-  lock `Mob.OccupyBed` takes.
+  claims the bed. If another thread removes the bed or a player takes it in between, the claim fails, and the mob goes
+  back to where it was, but has got off what it rode. Start by checking the bed, moving the mob and marking the bed
+  under the one lock `Mob.OccupyBed` takes.
 - **Sleepers of species with their own body.** Camels and camel husks keep their own size asleep (`Camel.Dimension` in
   `Camel.cs`). Any other mob loaded asleep has vanilla's sleeping size. Shared sight and the default breathing check
   use the sleeping eye height, through `Mob.EyePosition` in `Mob.AI.cs`; fish check their body instead. Code that
