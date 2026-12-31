@@ -48,11 +48,12 @@ Redstone ore lighting when stepped on is supplied by the merged PR #725.
 - **Landing at an edge.** `Living.RaiseLandingDust` sends the dust at the entity's landing position. When a
   neighbouring block supports the entity over air, vanilla's `LivingEntity.checkFallDamage` moves the dust to
   that block's horizontal edge. Start with the support cell `EntityMovement.Move` already has at the landing.
-- **Thin blocks in game events.** `AbstractLevel.EmitGameEvent` gets the affected block for STEP and LAND from
-  `EntityContactPass.SupportAt`. For carpet and similar thin surfaces that legacy lookup can name the block below
-  the surface. Vanilla uses its supporting position for STEP and its recorded main supporting block for
-  `hit_ground`, with a fallback to the fall-effect block. Keep the legacy lookup for the contact hook and use the
-  event's own support lookup for the affected state. See [Mob step sounds](mob-step-sounds.md) for step emission.
+- **Thin blocks in game events.** A STEP names the block that holds the entity up
+  (`EntityContactPass.SteppedBlock`) and a LAND the same (`EntityContactPass.SupportUnder`), as vanilla's supporting
+  position and recorded main supporting block do. Where neither finds one, `AbstractLevel.EmitGameEvent` falls back
+  to `EntityContactPass.SupportAt`, the legacy lookup, which for carpet and similar thin surfaces can name the block
+  below the surface; vanilla falls back to the fall-effect block for `hit_ground`. No capture has a step or a landing
+  on a thin block. See [Mob step sounds](mob-step-sounds.md) for step emission.
 - **When support is sampled.** The event layer runs a new support lookup after movement. Vanilla uses the STEP
   state sampled by the move and the fall's recorded support position after the fall hook. It falls back to the
   earlier fall-effect state when no support was recorded. The captured sand landing gives both lookups the same

@@ -486,7 +486,9 @@ public sealed class VillagerTrades
         // The villager loaded from what the region file holds.
         var loaded = await SnapshotInventoryLocking.ReloadDiskAsync(region);
         var pending = Assert.Single(loaded.PendingEntities);
-        var restored = Assert.IsType<Villager>(EntityNbt.Load(EntityNbt.ToNbt(pending), world));
+        var saved = EntityNbt.ToNbt(pending);
+        var entity = EntityNbt.Load(saved, world);
+        var restored = Assert.IsType<Villager>(entity);
 
         var slots = Enumerable.Range(0, VillagerInventory.SlotCount).Select(slot => restored.Inventory[slot]);
         var carried = Assert.Single(slots, stack => !stack.IsAir);

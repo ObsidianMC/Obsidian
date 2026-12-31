@@ -32,10 +32,11 @@ scenarios of the 68 in `villager_trade_ticks.json`, and 7 of the others.
   can also play the crystal chime and take its random draws when the step qualifies and the chime cooldown has
   elapsed. The replay leaves that branch out. Start with a recorded step on amethyst after the cooldown.
 - **The surface a step sounds of.** `Villager.OnStep` in `Villager.Body.cs` plays the step of the block that holds the
-  villager up. Vanilla plays the block 0.2 below the feet in that block's column, and the one above that can replace
-  its sound or join it, as thin snow does. The sound differs on layered blocks. "Thin surfaces" below has the event's
-  side of it. Start by passing the surface to `OnStep` from `AbstractLevel.EmitMovementGameEvent` in
-  `AbstractLevel.GameEvents.cs`, with a recorded step on snow layers.
+  villager up. Vanilla plays the block 0.2 below the feet in that block's column, which under a carpet or a single
+  layer of snow is the block below it. Only a player's step lets the block above replace that sound or join it. The
+  sound differs on such thin blocks. "Thin surfaces" below has the event's side of it. Start by passing the surface
+  to `OnStep` from `AbstractLevel.EmitMovementGameEvent` in `AbstractLevel.GameEvents.cs`, with a recorded step on
+  a carpet.
 - **Unused villager goals.** `VillagerAvoidThreatGoal` and `VillagerShelterGoal` in `Villager.cs` have no callers.
   The old classes stay until the 26.3 port ships. Start with those two class definitions when removing them.
 
@@ -134,9 +135,10 @@ The arenas of rows 18 to 19b can't show these. Each reuses code that captured sc
 - **The sound of a composter getting ready.** `ComposterBlockBehavior.Tick` in `ComposterBlockBehavior.cs` plays it
   without a seed, so `Composters.PlaySound` takes one from `Random.Shared`. Vanilla takes it from the level's sound
   random, which later sounds follow. Start by passing `AbstractLevel.NextSoundSeed`, with the capture above.
-- **Offers first made at work.** A villager without offers makes them when it starts to work and its
-  restocks aren't used up (`Villager.ShouldRestock` in `Villager.Restock.cs`), as vanilla does when the offers are
-  first read. The farm capture sets its workers up with an empty list of offers, except the one with surplus seeds,
+- **Offers first made at work.** A villager whose trades were never made makes them at work when a restock is
+  allowed: none yet that day, or one and more than 2,400 ticks since it (`Villager.ShouldRestock` in
+  `Villager.Restock.cs`). Vanilla makes them when the offers are first read. A list that was set or loaded empty
+  stays empty. The farm capture sets its workers up with an empty list of offers, except the one with surplus seeds,
   which has a used offer. Start with a new villager at its job site, and record the draws of its first offers.
 - **The rest after a harvest.** `HarvestFarmlandBehavior.Finish` in `VillagerFarmBehaviors.cs` keeps the next run
   waiting for 40 ticks. The replay matches without that wait too, as no captured farmer finds work again so soon.
@@ -228,16 +230,17 @@ The arenas of rows 18 to 19b can't show these. Each reuses code that captured sc
   sizes.
 
 - **A landing at an edge.** A step looks for the block an entity just walked off when nothing is under where it ends
-  (`EntityContactPass.SupportUnder` in `EntityContacts.cs`), as in vanilla. A landing looks only under where it ends
-  (`AbstractLevel.EmitGameEvent` in `AbstractLevel.GameEvents.cs`), so one that also slides off its block names what
-  is 0.2 below the feet there. Vanilla names the block the move found. Start by keeping that block's position in
-  `BlockLanding`.
+  (`EntityContactPass.SupportUnder` in `EntityContacts.cs`). Vanilla does too, but not once its last look on the
+  ground found nothing; `SupportUnder` has no such memory and looks again each time. A landing looks only under
+  where it ends (`AbstractLevel.EmitGameEvent` in `AbstractLevel.GameEvents.cs`), so one that also slides off its
+  block names what is 0.2 below the feet there. Vanilla names the block the move found. Start by keeping that
+  block's position in `BlockLanding`.
 - **Thin surfaces.** On something thinner than 0.2 blocks, such as a carpet, the block that holds an entity up isn't the
-  one 0.2 below its feet. Vanilla's step event names the first and its step sound is the second's; for a villager
-  Obsidian has them the other way round (`EntityContactPass.SteppedBlock` in `EntityContacts.cs` and `Villager.OnStep`
-  in `Villager.Body.cs`), so a warden can hear a step the carpet should dampen. A landing names what holds the entity
-  up, but where it finds nothing it reads the block below again after the landing's hook, where vanilla keeps the one
-  it read before. Sculk sensors look at the block at the entity's position and the one below it
+  one 0.2 below its feet. Vanilla's step event names the first, as Obsidian's does (`EntityContactPass.SteppedBlock`
+  in `EntityContacts.cs`), and its step sound is the second's, where a villager's is the first's too
+  (`Villager.OnStep` in `Villager.Body.cs`). No capture has a step on a thin block. A landing names what holds the
+  entity up, but where it finds nothing it reads the block below again after the landing's hook, where vanilla keeps
+  the one it read before. Sculk sensors look at the block at the entity's position and the one below it
   (`AbstractLevel.ValidVibration` in `AbstractLevel.GameEvents.cs`), not at the event's block as vanilla does, so they
   and a warden can disagree about an entity standing off the middle of wool. Start with captured steps and landings on
   a carpet over stone and at the edge of wool, with a sensor and a warden near.
@@ -249,6 +252,9 @@ The arenas of rows 18 to 19b can't show these. Each reuses code that captured sc
   `AfterTravelAsync`, before the move's step event and before the contact pass that lands the villager. Vanilla has
   done both by then. A villager that falls to its death beside an item takes it first, and one that tramples a crop
   can't take the drops in the same tick. Start with a capture of each.
+- **A stack above its limit.** `VillagerInventory.Add` in `VillagerInventory.cs` puts a picked-up stack into an empty
+  slot whole. Vanilla's container cuts a stack to the item's stack size as it goes in, and the rest is gone. Only a
+  plugin can put such a stack on the ground. Start with whether a villager should lose the rest too.
 - **Who sees a villager pick something up.** `Villager.PickUpItemsAsync` sends the take animation to the players in
   range of the villager. Vanilla sends it to those who track the item, so near the edge of tracking a player can miss
   it, or get it for an item it never saw. Start with a broadcast to an item's trackers.
@@ -259,7 +265,8 @@ The arenas of rows 18 to 19b can't show these. Each reuses code that captured sc
   that goes through it. Vanilla drops them before it replaces the block. A neighbour's reaction that draws from the
   level's random at once takes the draws that place the drops. Start with a captured break beside such a neighbour.
 - **Blocks a piston breaks.** `AbstractLevel.DestroyBlockNowAsync` in `AbstractLevel.BlockNotifications.cs` sends the
-  break effect, level event 2001, and for redstone wire and rails neither that nor the `block_destroy` game event.
+  break effect: level event 2001, a straw bed's 2014, and none for fire, which still gets the `block_destroy` game
+  event. For redstone wire and rails it sends neither the effect nor the event.
   Vanilla's server leaves the effect to the client, which moves the piston too, and emits the event for every block.
   Start by giving the effect and the event a switch each, with a captured piston breaking a torch and a wire.
 - **A two-block crop on trampled farmland.** `FarmlandBlockBehavior.TrampleAsync` in `FarmlandBlockBehavior.cs` breaks
