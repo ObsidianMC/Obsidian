@@ -7,7 +7,9 @@ REST projection after tick 21. See [POI storage](poi-storage.md) for the index a
 nights without a home, the baby's bed jump, work and restocking, and matches all 36 scenarios in
 `villager_rest_ticks.json`. Row 19a adds the inventory, wanted items, harvesting and planting, bone meal, the farmer's
 work at its composter and the stroll to secondary job sites, and matches all 50 scenarios in
-`villager_farm_ticks.json`.
+`villager_farm_ticks.json`. The first part of row 19b adds the trading player, prices, showing trades, the store of
+what villagers hear about others, and the stroll and the socializing around the bell. It matches the 27 player-side
+scenarios of the 68 in `villager_trade_ticks.json`, and 7 of the others.
 
 ## Brain refresh, claims and movement
 
@@ -94,7 +96,7 @@ work at its composter and the stroll to secondary job sites, and matches all 50 
 
 ## Built from vanilla's rules without a capture
 
-The arenas of rows 18 and 19a can't show these. Each reuses code that captured scenarios cover on another path.
+The arenas of rows 18 to 19b can't show these. Each reuses code that captured scenarios cover on another path.
 
 - **The 48-block limit of a bed search.** `ReachableBeds` in `VillagerHomelessBehaviors.cs`, which
   `NearestBedSensor` and the walk to the closest home share, looks for beds up to 48 blocks away. The arena ends
@@ -122,8 +124,8 @@ The arenas of rows 18 and 19a can't show these. Each reuses code that captured s
   with one of each kind in the memory.
 
 - **What a sleeper is spared.** A sleeping mob doesn't suffocate (`Mob.TickSuffocationAsync` in `Mob.Hazards.cs`), and
-  a sleeping villager makes no ambient sound and takes no interaction (`Villager.cs`). Start with a bed whose head has
-  a block above it, low enough to reach the sleeper's eyes.
+  a sleeping villager makes no ambient sound (`Villager.cs`). Start with a bed whose head has a block above it, low
+  enough to reach the sleeper's eyes.
 
 - **A composter a farmer fills up.** A farmer's seed that brings a composter to level 7 readies it 20 ticks later,
   through the same block write and scheduled tick as a player's (`AbstractLevel.PutInComposterAs` in
@@ -132,26 +134,54 @@ The arenas of rows 18 and 19a can't show these. Each reuses code that captured s
 - **The sound of a composter getting ready.** `ComposterBlockBehavior.Tick` in `ComposterBlockBehavior.cs` plays it
   without a seed, so `Composters.PlaySound` takes one from `Random.Shared`. Vanilla takes it from the level's sound
   random, which later sounds follow. Start by passing `AbstractLevel.NextSoundSeed`, with the capture above.
-- **Offers first made at work.** A villager without offers makes them when it starts to work with no customer and its
+- **Offers first made at work.** A villager without offers makes them when it starts to work and its
   restocks aren't used up (`Villager.ShouldRestock` in `Villager.Restock.cs`), as vanilla does when the offers are
   first read. The farm capture sets its workers up with an empty list of offers, except the one with surplus seeds,
   which has a used offer. Start with a new villager at its job site, and record the draws of its first offers.
 - **The rest after a harvest.** `HarvestFarmlandBehavior.Finish` in `VillagerFarmBehaviors.cs` keeps the next run
   waiting for 40 ticks. The replay matches without that wait too, as no captured farmer finds work again so soon.
   Start with a farmer whose run ends beside a ripe crop.
+- **Clicks a villager refuses.** A villager without offers shakes its head for the main hand alone, and one clicked with
+  its own spawn egg leaves the click to the egg (`Villager.InteractAsync` in `Villager.Trading.cs`). The capture has
+  the asleep and the baby refusals. Start with a nitwit, and with a baby from the egg.
+- **Offers that change during a trade.** A villager restocks at work while a customer has its menu open, works their
+  prices out again and sends the offers (`WorkAtJobSiteBehavior` in `VillagerWorkBehaviors.cs`,
+  `Villager.RestockForCustomer` in `Villager.Restock.cs` and `MerchantContainer.ChangeOffersAsync` in
+  `MerchantTrading.cs`). The offers of a new level get the customer's prices too (`Villager.CompleteTrade`). A villager
+  left without offers closes the menu (`Villager.TickTradeMenuAsync` in `Villager.Trading.cs`). Vanilla sends the
+  offers after each step of a restock, Obsidian once at its end. Start with a used offer and a customer at a
+  villager's job site, then break the job site.
+- **How far a customer may go.** The menu closes once the villager is the player's reach and 4 blocks away
+  (`Villager.IsStillTradingIn` in `Villager.Trading.cs`). A show ends past a squared distance of 17
+  (`ShowTradesBehavior`). The captured customers go much farther at once. Start with one on each side of both limits.
+- **A customer followed in water or after a hit.** `FollowCustomerBehavior` stops while the villager is in water and in
+  the tick it was hurt. Vanilla asks for a mark on its velocity, which some hits leave out, such as drowning. Start with
+  a hit and with water during a trade.
+- **A shown item that can be worn.** Showing it is an `equip` game event, and any other change of the hand is `unequip`
+  (`Villager.ShowInHand` in `Villager.Inventory.cs`). The capture shows none that can be worn. Start with an offer
+  that gives a shield or a helmet.
+- **Gossip a cured villager keeps.** `ZombieVillager.TickMobAsync` in `ZombieVillager.cs` has the villager read the
+  gossip the zombie villager was saved with. `MerchantSaves` checks the save alone. Start with a captured cure.
+- **What counts as a turn at the bell.** `SocializeAtBell` in `VillagerMeetBehaviors.cs` takes the turn when the
+  villagers it sees are all too far away, and leaves it to the stroll when the bell is. The captured rows match either
+  way. Start with a stroll that is due on the row of such a roll.
 - **An item wanted only as food.** `Villager.IsWanted` in `Villager.Inventory.cs` takes any item with vanilla's
   `villager_food` component, also one that is in no tag and that no profession asks for. Every captured food is in
   the tag too. Start with an item given that component by a command.
 
 ## Work, sleep and restocking
 
-- **An open trade menu during a restock.** Vanilla's villager restocks, and catches up on missed restocks, while a
-  customer has its menu open. It then works out the customer's prices again and sends the offers. In Obsidian,
-  `WorkAtJobSiteBehavior` in `VillagerWorkBehaviors.cs` skips both until a later turn at work without a customer, as
-  the menu's clicks change the same offers from another thread and nothing refreshes the menu. The check for a customer
-  (`Villager.FindCustomer` in `Villager.cs`) is a snapshot: a menu opened between it and the restock can still click
-  while the offers change. Start with one gate for each merchant around opening its menu and the restock, then the
-  trading player of row 19b and `MerchantContainer.SyncAsync` in `MerchantTrading.cs`, ordered with the menu's clicks.
+- **Where a trade can start.** `MerchantTrading.OpenAsync` in `MerchantTrading.cs` opens no menu for a player more than
+  4 blocks from the merchant. Vanilla has only the reach of every use of an entity, the player's own and 3 blocks. A
+  villager clicked from between the two sets its prices and does nothing more. Start by leaving the distance to
+  `PlayerBase.InteractAsync`.
+- **A wandering trader's menu.** The player's tick closes a villager's menu that is no longer valid
+  (`MerchantContainer.IsStillValid` in `MerchantTrading.cs`). A wandering trader's closes only on the next click out of
+  range, or as the trader goes. Start by keeping the trading player on the trader as `Villager.TradeMenu` does.
+- **Teleports, edits and statistics of a trade.** Vanilla ends the trade of a villager that is teleported, also within
+  the level, works its prices out again when a command edits its data, and counts the player's `talked_to_villager` and
+  `traded_with_villager`. Obsidian ends it only once the villager is out of reach or in another level, and does neither
+  of the others. Start in `Villager.Trading.cs`.
 - **A bed used while its sleeper converts.** A player's use of a bed (`AbstractLevel.UseBedAsync` in
   `AbstractLevel.Beds.cs`) and a sleeper's conversion (`Mob.ConvertToAsync` in `Mob.AI.cs`) aren't ordered with each
   other. A click during a lightning conversion can free the bed the replacement lies in, or wake nobody. Start by
@@ -245,10 +275,11 @@ The arenas of rows 18 and 19a can't show these. Each reuses code that captured s
 
 Each group goes with the gameplay and capture of its row in the [brain plan](../mob-ai-brains-plan.md).
 
-- **Row 19b: trading, gossip and the meeting.** Following the trading player, showing trades, trading with another
-  villager, gossip and reputation, and strolling or socializing at the bell. `VillagerAi.Core`, `Meeting`,
-  `TradeWithVillager` and `ShowTrades` in `VillagerAi.cs` register inactive controls. Start by recording the starts,
-  stops and target memories with the corresponding interactions and inventories in place.
+- **Row 19b, second part: villagers among themselves.** Trading with another villager, passing gossip on, its fading,
+  and the trades, hits, deaths and cures that raise it. `VillagerAi.TradeWithVillager` in `VillagerAi.cs` registers an
+  inactive control. `Villager.TickGossipClock` in `Villager.Gossip.cs` advances the saved time without changing the
+  gossip, and `Villager.LastGossip` there stays 0. A villager also doesn't answer a payment with its `yes` sound.
+  `VillagerPoiReplay` prints the first difference of each scenario that waits for this. Start with those.
 - **Row 19c: breeding and food.** The search for a partner, the make-love lifecycle, eating and the food level, and tag
   between babies. `VillagerAi.SeekPartner`, `MakeLove` and `Playing` in `VillagerAi.cs` register inactive controls.
   Start by recording their starts, stops and target memories with fed adults and free beds, and with several babies.
@@ -258,10 +289,5 @@ Each group goes with the gameplay and capture of its row in the [brain plan](../
   villager with an eligible hero nearby.
 - **Fleeing.** A villager's brain can enter PANIC, whose walks away from the threat are inactive controls in
   `VillagerAi.Panicking` in `VillagerAi.cs`. Start with the panic walk targets in row 20.
-- **Interim customer facing.** `Villager.TickTradingUntilBuilt` in `Villager.cs` keeps the villager still and facing a
-  nearby player who has its trade menu open. It carries over the pre-brain gameplay and takes no random draws. Start
-  with this method when building the trading-player follow control in row 19b.
-- **Gossip decay.** `Villager.TickGossipClock` in `Villager.cs` advances the saved decay timestamp without changing
-  gossip. Start with a decay capture in row 19b.
 - **Food level.** `ReadAdditionalSave` and `WriteAdditionalSave` in `Villager.cs` carry `FoodLevel` through the save,
   and gameplay leaves it alone. Start with eating and breeding captures in row 19c.
