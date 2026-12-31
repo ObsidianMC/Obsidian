@@ -292,9 +292,11 @@ public sealed class MobWanderingReplay
             // Distinct clocks also check that damage admission records game time.
             context.World.Time = 6000;
             context.World.LevelData.GameTime = 1000;
+
             var mob = CreateMob(context, input);
             mob.EntityId = Server.GetNextEntityId();
             Assert.True(context.World.TryAddEntity(mob));
+
             // The world is shared by every case, so the mob and its rider go even when an assertion fails.
             try
             {
@@ -333,10 +335,12 @@ public sealed class MobWanderingReplay
         // Reversing and stopping the overworld clock must preserve the captured game-time damage window.
         context.World.Time = 0;
         context.World.LevelData.WorldClocks.States[WorldClocks.Overworld].Rate = 0;
+
         mob.FireTicks = Bool(input, "fire") ? 100 : 0;
         mob.Burning = Bool(input, "fire");
         var random = Assert.IsType<MobRandom>(mob.Random);
         random.SetSeed(input.GetProperty("mobSeed").GetInt64());
+
         PanicGoal goal;
         if (Bool(input, "registered"))
         {
@@ -416,8 +420,10 @@ public sealed class MobWanderingReplay
         var random = Assert.IsType<MobRandom>(mob.Random);
         random.SetSeed(input.GetProperty("mobSeed").GetInt64());
 
-        FixtureCases.AssertAll(input.GetProperty("observations").EnumerateArray().Select((value, index) => (value, index)),
-            call => $"call={call.index}", call =>
+        FixtureCases.AssertAll(
+            input.GetProperty("observations").EnumerateArray().Select((value, index) => (value, index)),
+            call => $"call={call.index}",
+            call =>
             {
                 var observation = call.value;
                 var eligible = goal.CanStart();
@@ -449,8 +455,10 @@ public sealed class MobWanderingReplay
             var vertical = input.GetProperty("vertical").GetInt32();
             var away = input.GetProperty("method").GetString() == "away";
 
-            FixtureCases.AssertAll(input.GetProperty("observations").EnumerateArray().Select((value, index) => (value, index)),
-                call => $"call={call.index}", call =>
+            FixtureCases.AssertAll(
+                input.GetProperty("observations").EnumerateArray().Select((value, index) => (value, index)),
+                call => $"call={call.index}",
+                call =>
                 {
                     var observation = call.value;
                     var result = away
@@ -494,8 +502,10 @@ public sealed class MobWanderingReplay
             random.SetSeed(input.GetProperty("mobSeed").GetInt64());
 
             var started = false;
-            FixtureCases.AssertAll(input.GetProperty("observations").EnumerateArray().Select((value, index) => (value, index)),
-                call => $"call={call.index}", call =>
+            FixtureCases.AssertAll(
+                input.GetProperty("observations").EnumerateArray().Select((value, index) => (value, index)),
+                call => $"call={call.index}",
+                call =>
                 {
                     var observation = call.value;
                     started = goal.CanStart();
@@ -565,8 +575,10 @@ public sealed class MobWanderingReplay
             var random = Assert.IsType<MobRandom>(ghast.Random);
             random.SetSeed(input.GetProperty("mobSeed").GetInt64());
 
-            await FixtureCases.AssertAllAsync(input.GetProperty("observations").EnumerateArray().Select((value, index) => (value, index)),
-                call => $"call={call.index}", async call =>
+            await FixtureCases.AssertAllAsync(
+                input.GetProperty("observations").EnumerateArray().Select((value, index) => (value, index)),
+                call => $"call={call.index}",
+                async call =>
                 {
                     var observation = call.value;
                     var eligible = goal.CanStart();
@@ -741,6 +753,7 @@ public sealed class MobWanderingReplay
     {
         const int workers = 4;
         const int perWorker = 1024;
+
         var expected = Enumerable.Range(0, workers * perWorker).Select(_ => sequential()).ToArray();
         var actual = new T[expected.Length];
         Parallel.For(0, workers, worker =>
@@ -783,6 +796,7 @@ public sealed class MobWanderingReplay
     private static void Prepare(World world, JsonElement input)
     {
         var floorY = input.TryGetProperty("floorY", out var floor) ? floor.GetInt32() : 63;
+
         for (var x = -16; x <= 24; x++)
         {
             for (var z = -16; z <= 24; z++)

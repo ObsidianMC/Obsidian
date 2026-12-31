@@ -153,6 +153,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
             input.TryGetProperty("observeAttackablePlayers", out var attackable) && attackable.GetBoolean()
                 ? PlayerSensorObserved
                 : Observed;
+
         private readonly List<AgeableMob> actors = [];
         private readonly List<TickRandom> actorRandoms = [];
         private HappyGhast ghast = null!;
@@ -386,10 +387,12 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
             actual["ghast"] = ObserveGhast(this.ghast);
             actual["actors"] = ObserveActors(this.actors, this.actorRandoms);
             actual["tick"] = tick;
+
             actual["randomDraws"] = Draws(this.random);
             actual["nextRandom"] = this.random.Peek();
             actual["levelDraws"] = Draws(this.levelRandom);
             actual["nextLevel"] = this.levelRandom.Peek();
+
             actual["gates"] = new JsonArray([.. this.gates.Select(gate => (JsonNode)new JsonObject
             {
                 ["draws"] = Draws(gate),
@@ -398,6 +401,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
             actual["soundRandomDraws"] = new JsonArray([.. this.soundRandom.Draws
                 .Select(draw => (JsonNode)new JsonArray(draw[0], draw[1]))]);
             actual["sounds"] = Sounds(this.Client, heardFrom, listener);
+
             actual["born"] = this.Born();
             actual["events"] = new JsonArray([.. this.Client.SentPackets
                 .OfType<EntityEventPacket>()
@@ -541,11 +545,13 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
         var wantedMove = move.WantedPosition;
         var wantedLook = ghast.LookControl.WantedPosition;
         var targetCell = ghast.NavigationBackend.TargetCell;
+
         return new JsonObject
         {
             ["goals"] = Goals(ghast.ActionGoals),
             ["targetGoals"] = Goals(ghast.TargetGoals),
             ["target"] = ghast.Target?.EntityId,
+
             ["navigation"] = new JsonObject
             {
                 ["nodes"] = path is null
@@ -556,18 +562,21 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
                 ["done"] = !ghast.NavigationBackend.IsNavigating,
                 ["target"] = targetCell is Vector cell ? Vector((VectorD)cell) : null
             },
+
             ["move"] = new JsonObject
             {
                 ["operation"] = OperationName(operation),
                 ["wanted"] = wantedMove is VectorD wanted ? Vector(wanted) : null,
                 ["speed"] = move.SpeedModifier
             },
+
             ["look"] = new JsonObject
             {
                 ["wanted"] = wantedLook is VectorD look ? Vector(look) : null,
                 ["yawSpeed"] = Get<float>(ghast.LookControl, "yawSpeed"),
                 ["pitchSpeed"] = Get<float>(ghast.LookControl, "pitchSpeed")
             },
+
             ["jumpRequested"] = Get<bool>(ghast.JumpControl, "requested"),
             ["jumping"] = ghast.JumpControl.Jumping,
             ["position"] = Vector(ghast.Position),
@@ -579,6 +588,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
             ["controller"] = ghast.ControllingPassenger?.EntityId,
             ["passengers"] = ghast.Passengers.Count,
             ["ambientTime"] = Get<int>(ghast, "ambientSoundTime"),
+
             ["health"] = ghast.Health,
             ["playerHealth"] = player.Health,
             ["arrows"] = 0,
@@ -719,6 +729,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
     private static JsonArray Sounds(TestClient client, Dictionary<int, VectorD> heardFrom, VectorD listener)
     {
         var sounds = new JsonArray();
+
         foreach (var packet in client.SentPackets)
         {
             if (packet is Obsidian.Net.Packets.Play.Clientbound.SoundEntityPacket entity)

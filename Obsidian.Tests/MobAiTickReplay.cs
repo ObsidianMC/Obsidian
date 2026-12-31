@@ -82,7 +82,8 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
             differing.Add($"{name} ({differences.Count}, first {differences[0]})");
         }
 
-        output.WriteLine($"Excluded: {string.Join("; ", Exclusions.Select(exclusion => $"{exclusion.Name} ({exclusion.Gap})"))}");
+        output.WriteLine(
+            $"Excluded: {string.Join("; ", Exclusions.Select(exclusion => $"{exclusion.Name} ({exclusion.Gap})"))}");
         Assert.True(differing.Count == 0, $"Scenarios differing from vanilla: {string.Join("; ", differing)}");
     }
 
@@ -143,6 +144,7 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
             soundTrace.StartTick(DropStepSounds(expected, tick));
             Assert.IsType<TestClient>(player.Client).ClearPackets();
             context.World.LevelData.GameTime = root.GetProperty("startGameTime").GetInt64() + tick;
+
             foreach (var action in input.GetProperty("actions").EnumerateArray())
             {
                 if (action.GetProperty("tick").GetInt32() == tick)
@@ -387,11 +389,13 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
         var wantedMove = mob.MoveControl.WantedPosition;
         var wantedLook = mob.LookControl.WantedPosition;
         var melee = mob.ActionGoals.Entries.Select(entry => entry.Goal).OfType<MeleeAttackGoal>().FirstOrDefault();
+
         return new JsonObject
         {
             ["goals"] = Goals(mob.ActionGoals),
             ["targetGoals"] = Goals(mob.TargetGoals),
             ["target"] = mob.Target?.EntityId,
+
             ["navigation"] = new JsonObject
             {
                 ["nodes"] = path is null ? null : new JsonArray(path.Nodes.Select(node =>
@@ -403,18 +407,21 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
                 ["target"] = Get<Vector?>(mob.NavigationBackend, "targetCell") is Vector cell
                     ? Vector((VectorD)cell) : null
             },
+
             ["move"] = new JsonObject
             {
                 ["operation"] = OperationName(operation!),
                 ["wanted"] = wantedMove is VectorD move ? Vector(move) : null,
                 ["speed"] = mob.MoveControl.SpeedModifier
             },
+
             ["look"] = new JsonObject
             {
                 ["wanted"] = wantedLook is VectorD look ? Vector(look) : null,
                 ["yawSpeed"] = Get<float>(mob.LookControl, "yawSpeed"),
                 ["pitchSpeed"] = Get<float>(mob.LookControl, "pitchSpeed")
             },
+
             ["jumpRequested"] = Get<bool>(mob.JumpControl, "requested"),
             ["jumping"] = mob.JumpControl.Jumping,
             ["position"] = Vector(mob.Position),
@@ -427,12 +434,14 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
             ["controller"] = mob.ControllingPassenger?.EntityId,
             ["passengers"] = mob.Passengers.Count,
             ["ambientTime"] = Get<int>(mob, "ambientSoundTime"),
+
             ["health"] = mob.Health,
             ["playerHealth"] = player.Health,
             ["arrows"] = mob.Level.GetEntitiesInRange(new VectorD(0, 64, 0), 64)
                 .Count(entity => entity.Type == EntityType.Arrow),
             ["meleePathDelay"] = melee is null ? null : Math.Max(0, Get<long>(melee, "nextPathTick") - mob.AiTick),
             ["stillTimeout"] = mob is HappyGhast ? Get<int>(mob, "stillTimeout") : null,
+
             ["tick"] = tick,
             ["randomDraws"] = JsonSerializer.SerializeToNode(random.Draws),
             ["soundRandomDraws"] = JsonSerializer.SerializeToNode(soundRandom.Draws),
@@ -493,7 +502,9 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
     {
         for (Type? current = type; current is not null; current = current.BaseType)
         {
-            var field = current.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+            var field = current.GetField(
+                name,
+                BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
             if (field is not null)
                 return field;
         }
@@ -524,7 +535,8 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
         {
             if (expected.GetArrayLength() != actual.GetArrayLength())
             {
-                differences.Add($"{field}.length: vanilla={expected.GetArrayLength()}, Obsidian={actual.GetArrayLength()}");
+                differences.Add(
+                    $"{field}.length: vanilla={expected.GetArrayLength()}, Obsidian={actual.GetArrayLength()}");
             }
 
             var common = Math.Min(expected.GetArrayLength(), actual.GetArrayLength());
