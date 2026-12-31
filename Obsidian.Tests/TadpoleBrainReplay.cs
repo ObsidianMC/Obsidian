@@ -337,7 +337,9 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
             ["target"] = tadpole.Target?.EntityId,
             ["navigation"] = new JsonObject
             {
-                ["nodes"] = path is null ? null : new JsonArray([.. path.Nodes.Select(node => (JsonNode)Vector(node.Floor()))]),
+                ["nodes"] = path is null
+                    ? null
+                    : new JsonArray([.. path.Nodes.Select(node => (JsonNode)Vector(node.Floor()))]),
                 ["next"] = path is null ? null : tadpole.NavigationBackend.NextNodeIndex,
                 ["reached"] = path?.ReachedTarget,
                 ["done"] = !tadpole.NavigationBackend.IsNavigating,
@@ -359,7 +361,10 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
             ["jumping"] = tadpole.JumpControl.Jumping,
             ["position"] = Vector(tadpole.Position),
             ["motion"] = Vector(tadpole.Motion),
-            ["rotation"] = new JsonArray((double)tadpole.Yaw, (double)tadpole.Pitch, (double)tadpole.LookControl.HeadYaw),
+            ["rotation"] = new JsonArray(
+                (double)tadpole.Yaw,
+                (double)tadpole.Pitch,
+                (double)tadpole.LookControl.HeadYaw),
             ["bodyYaw"] = tadpole.LookControl.BodyYaw,
             ["onGround"] = tadpole.MovementFlags.HasFlag(MovementFlags.OnGround),
             ["ai"] = tadpole.AiEnabled,

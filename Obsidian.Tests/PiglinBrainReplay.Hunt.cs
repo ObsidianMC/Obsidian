@@ -81,7 +81,8 @@ public sealed partial class PiglinBrainReplay
     private static readonly MemoryKey[] PiglinHuntMemories =
         [VanillaMemories.CelebrateLocation, VanillaMemories.Dancing, VanillaMemories.RideTarget];
 
-    private static readonly MemoryKey[] HoglinHuntMemories = [VanillaMemories.AttackTarget, VanillaMemories.AvoidTarget];
+    private static readonly MemoryKey[] HoglinHuntMemories =
+        [VanillaMemories.AttackTarget, VanillaMemories.AvoidTarget];
 
     /// <summary>
     /// The parts of a hunt Obsidian has nothing to read for. Whoever adds one makes its member here read (or set) the

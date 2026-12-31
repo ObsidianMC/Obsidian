@@ -37,7 +37,8 @@ public sealed partial class PiglinBrainReplay
 
             this.Report.Compare(0, $"{field}.spawnMobDraws", ReadNode(spec, "spawnMobDraws"), Draws(random));
             this.Report.Compare(0, $"{field}.nextSpawnRandom", ReadNode(spec, "nextSpawnRandom"), random.Peek());
-            this.Report.Compare(0, $"{field}.nextSpawnLevel", ReadNode(spec, "nextSpawnLevel"), this.levelRandom.Peek());
+            this.Report.Compare(0, $"{field}.nextSpawnLevel", ReadNode(spec, "nextSpawnLevel"),
+                this.levelRandom.Peek());
             this.Report.Compare(0, $"{field}.spawnLevelDrawsEnd", ReadNode(spec, "spawnLevelDrawsEnd"),
                 this.levelRandom.Draws.Count);
 

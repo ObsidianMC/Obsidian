@@ -39,7 +39,8 @@ public sealed partial class PiglinBrainReplay
         "name", "ticks", "actions", "actors", "playerPosition", "playerSeed", "secondPlayer", "playerCooldowns",
         "difficulty", "levelSeed", "universalAnger", "forgiveDeadPlayers", "mobGriefing", "fills",
         "repellentSite", "doorSite", "beforeFirstTick", "spawnDraws", "observations",
-        "weaponTrace", "projectileSeed", "childSeed", "childGateSeed", "itemSeed", "kineticWeapon", "kineticAttackRange",
+        "weaponTrace", "projectileSeed", "childSeed", "childGateSeed", "itemSeed", "kineticWeapon",
+        "kineticAttackRange",
         "itemTrace", "barterSeed", "barterSequence",
         "huntTrace", "lootSeed", "lootTables", "lootSequences", "startGameTime",
     };
