@@ -282,6 +282,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
                 case JsonValueKind.Array:
                     this.CompareArrays(when, expected, actual, field);
                     break;
+
                 case JsonValueKind.Number:
                     if (!NumbersEqual(expected, actual))
                         this.Add(when, expected, actual, field);
@@ -384,10 +385,12 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             this.gates = SeedGates(this.brute, input.GetProperty("gateSeed").GetInt64());
             this.known.Add(this.brute);
             this.order.Add(this.brute);
+
             this.CompareSpawn(input, this.brute, this.random, string.Empty);
             this.SpawnActors();
             this.Report.Compare("spawn", input.GetProperty("spawnDraws"),
                 JsonSerializer.SerializeToElement(Draws(this.levelRandom)), "spawnDraws");
+
             if (this.doorPositions.Count > 0)
             {
                 this.Report.Compare("spawn", JsonNode.Parse(input.GetProperty("spawnDoors").GetRawText()),
@@ -559,9 +562,11 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             row["removed"] = !this.world.Players.ContainsKey(player.Uuid);
             row["hurtTime"] = (int)player.HurtTime;
             row["damageCooldown"] = player.DamageCooldown;
+
             row["mode"] = player.GameMode.ToString().ToLowerInvariant();
             row["equipment"] = PlayerEquipment(player);
             AddMobRandom(row, participant.Random, actionDraws);
+
             return row;
         }
 
@@ -691,13 +696,16 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
             name,
             position,
             uuid);
+
         player.EntityId = id;
         player.GameMode = GameMode.Survival;
         player.Health = 20;
         player.Yaw = 0;
         player.Pitch = 0;
+
         Assert.True(context.Server.AddPlayer(player));
         Assert.True(context.World.TryAddPlayer(player));
+
         return player;
     }
 
@@ -782,6 +790,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
     private static JsonObject ObserveLiving(Living entity)
     {
         var (swinging, swingAnimation) = Swing(entity);
+
         var row = new JsonObject
         {
             ["id"] = entity.EntityId,
@@ -1022,6 +1031,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
     private static JsonObject PathMemory(MemoryPath path)
     {
         var next = path.NextNodeIndex;
+
         return new JsonObject
         {
             ["nodes"] = new JsonArray([.. path.Nodes.Select(node => (JsonNode)Vector((VectorD)node))]),
@@ -1049,6 +1059,7 @@ public sealed partial class PiglinBruteBrainReplay(ITestOutputHelper output)
     private static JsonObject Tracker(PositionTarget target)
     {
         var position = Vector(AnimalBehaviors.PositionOf(target));
+
         return target switch
         {
             PositionTarget.Entity entity => new JsonObject
