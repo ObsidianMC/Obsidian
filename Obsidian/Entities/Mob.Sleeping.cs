@@ -2,6 +2,7 @@ using Obsidian.API.Blocks;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
 using Obsidian.WorldData;
+using Obsidian.WorldData.Generators.Biomes;
 
 namespace Obsidian.Entities;
 
@@ -15,11 +16,13 @@ public partial class Mob
     internal bool IsAsleep => BedBlockPosition is not null;
 
     /// <summary>
-    /// The size the mob needs room for beside its bed: vanilla's size of the type, whatever the mob's age and scale. A
-    /// new mob of the type has it.
+    /// The size the mob needs room for beside its bed: the registered size of its type, whatever the mob's age, scale
+    /// and pose, or its present size if the type has none.
     /// </summary>
     private protected virtual EntityDimension StandUpDimension =>
-        Factories.EntitySpawner.CreateMob(Level, Type)?.Dimension ?? Dimension;
+        GenerationPopulation.TryTypeSize(EntityNbt.TypeId(this), out var width, out var height)
+            ? new EntityDimension { Width = width, Height = height }
+            : Dimension;
 
     /// <summary>How high the mob's eyes are in its present pose. Anyone asleep has them at the same height.</summary>
     private float CurrentEyeHeight => Pose == Pose.Sleeping ? SleepingSize : EyeHeight;
