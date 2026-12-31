@@ -1615,6 +1615,10 @@ public partial class Mob : IMob
             return;
         }
         OnTickStarted();
+        await TickSuffocationAsync();
+        if (!Alive || IsRemoved)
+            return;
+
         TickAmbientSound();
         UpdateWanderIdleness();
         await TickMobAsync();
