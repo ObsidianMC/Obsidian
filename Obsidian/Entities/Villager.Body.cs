@@ -14,9 +14,6 @@ public sealed partial class Villager
     private const float BabyHeight = 0.98f;
     private const float BabyEyeHeight = 0.63f;
 
-    // Vanilla's LivingEntity.SLEEPING_DIMENSIONS: how wide, high and high-eyed anyone asleep is, whatever their scale.
-    private const float SleepingSize = 0.2f;
-
     // Of a step as loud as this, players within the distance hear it.
     private const float StepVolume = 0.15f;
     private const float StepHearingDistance = 16;
@@ -24,13 +21,7 @@ public sealed partial class Villager
     // Vanilla's Villager.getDefaultDimensions: a baby has its own size, which the scale attribute scales.
     public override EntityDimension Dimension
     {
-        get
-        {
-            if (Pose == Pose.Sleeping)
-                return new EntityDimension { Width = SleepingSize, Height = SleepingSize };
-
-            return IsBaby ? ScaleDimensions(BabyWidth, BabyHeight) : ScaleDimensions(AdultWidth, AdultHeight);
-        }
+        get => IsBaby ? ScaleDimensions(BabyWidth, BabyHeight) : ScaleDimensions(AdultWidth, AdultHeight);
         protected set { }
     }
 

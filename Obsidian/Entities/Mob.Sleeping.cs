@@ -8,11 +8,26 @@ namespace Obsidian.Entities;
 // Sleeping in a bed, as vanilla's LivingEntity does it. PlayerBase.Sleeping.cs has the players' own way in and out.
 public partial class Mob
 {
+    // Vanilla's LivingEntity.SLEEPING_DIMENSIONS: how wide, high and high-eyed anyone asleep is, whatever their scale.
+    private protected const float SleepingSize = 0.2f;
+
     /// <summary>Whether the mob lies in a bed, or did as it was saved, whatever its pose.</summary>
     internal bool IsAsleep => BedBlockPosition is not null;
 
-    /// <summary>The size the mob needs room for beside its bed, vanilla's size of the type whatever its age.</summary>
-    private protected virtual EntityDimension StandUpDimension => Dimension;
+    /// <summary>
+    /// The size the mob needs room for beside its bed: vanilla's size of the type, whatever the mob's age and scale. A
+    /// new mob of the type has it.
+    /// </summary>
+    private protected virtual EntityDimension StandUpDimension =>
+        Factories.EntitySpawner.CreateMob(Level, Type)?.Dimension ?? Dimension;
+
+    /// <summary>How high the mob's eyes are in its present pose. Anyone asleep has them at the same height.</summary>
+    private float CurrentEyeHeight => Pose == Pose.Sleeping ? SleepingSize : EyeHeight;
+
+    // Species give their size through this, so a sleeper of any has vanilla's fixed one.
+    protected override EntityDimension ScaleDimensions(float width, float height) => Pose == Pose.Sleeping
+        ? new EntityDimension { Width = SleepingSize, Height = SleepingSize }
+        : base.ScaleDimensions(width, height);
 
     /// <summary>
     /// Puts the mob to sleep in the bed whose head is at <paramref name="head"/>, like vanilla's

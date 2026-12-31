@@ -160,7 +160,7 @@ public partial class Mob : IMob
         [EntityType.ZombieVillager] = 1.74f,
         [EntityType.ZombifiedPiglin] = 1.79f,
     }.ToFrozenDictionary();
-    internal VectorD EyePosition => Position + new VectorD(0, EyeHeight, 0);
+    internal VectorD EyePosition => Position + new VectorD(0, CurrentEyeHeight, 0);
 
     /// <summary>How far the head turns a tick toward a position looked at, as vanilla's <c>getHeadRotSpeed</c>.</summary>
     internal virtual int HeadRotationSpeed => 10;
@@ -2089,7 +2089,7 @@ public partial class Mob : IMob
         if (!visibility.TryGetValue(entity.EntityId, out var visible))
         {
             visible = Terrain.HasLineOfSight(EyePosition, entity.Position + new VectorD(0,
-                entity is Mob other ? other.EyeHeight : entity.Dimension.Height * 0.85f, 0));
+                entity is Mob other ? other.CurrentEyeHeight : entity.Dimension.Height * 0.85f, 0));
             visibility[entity.EntityId] = visible;
         }
         return visible;
