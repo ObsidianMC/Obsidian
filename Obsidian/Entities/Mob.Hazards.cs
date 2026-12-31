@@ -8,7 +8,8 @@ public partial class Mob
 
     private async ValueTask TickBlockHazardsAsync(IBlock? feet)
     {
-        if (this is not EnderDragon)
+        // Vanilla's sleepers are never in a wall.
+        if (this is not EnderDragon && !IsAsleep)
         {
             var width = Dimension.Width * 0.8 / 2;
             var eye = new BoundingBox(EyePosition - new VectorD(width, 0.0000005, width),

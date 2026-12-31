@@ -386,7 +386,7 @@ internal static class VillagerPoiBehaviors
             .Where(other => !ReferenceEquals(other, context.Mob) && other.Alive && !other.IsRemoved);
     }
 
-    private static bool IsNear(Mob mob, Vector position, double distance) =>
+    internal static bool IsNear(Mob mob, Vector position, double distance) =>
         ((VectorD)position + 0.5 - mob.Position).MagnitudeSquared() < distance * distance;
 
     private static int BlocksBetween(Mob mob, Vector position)
@@ -395,9 +395,9 @@ internal static class VillagerPoiBehaviors
         return Math.Abs(offset.X) + Math.Abs(offset.Y) + Math.Abs(offset.Z);
     }
 
-    private static bool IsBed(IBlock block) => TagsRegistry.Contains("block", SleepableBeds, block.RegistryId);
+    internal static bool IsBed(IBlock block) => TagsRegistry.Contains("block", SleepableBeds, block.RegistryId);
 
-    private static bool IsOccupied(IBlock block) => block.GetProperty("occupied") == "true";
+    internal static bool IsOccupied(IBlock block) => block.GetProperty("occupied") == "true";
 
     private static bool IsVillagerAsleepAt(AbstractLevel level, Vector position) => level
         .EntitiesIn((VectorD)position, (VectorD)position + 1)

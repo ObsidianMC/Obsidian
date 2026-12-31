@@ -153,7 +153,7 @@ public abstract partial class AbstractLevel
                 await player.QueuePacketAsync(new SystemChatPacket(reason, overlay: true));
 
             if (headBlock.Is(BlockIds.StrawBed))
-                await this.BreakStrawBedAsync(head);
+                this.BreakStrawBed(head);
             else
                 await this.ExplodeBedAsync(head, headBlock);
 
@@ -180,10 +180,10 @@ public abstract partial class AbstractLevel
     /// Vanilla's <c>StrawBedBlock.destroyBed</c>: the straw bed's break sound, and its head set to air with every
     /// update, so that its foot, losing its other half, breaks too.
     /// </summary>
-    internal async ValueTask BreakStrawBedAsync(Vector head)
+    internal void BreakStrawBed(Vector head)
     {
         this.BlockUpdates.PlaySound(head, "minecraft:block.straw_bed.break_leave");
-        await this.SetBlockAsync(head, BlocksRegistry.Air, BlockUpdateFlags.All);
+        this.BlockUpdates.SetBlock(head, BlocksRegistry.Air, BlockUpdateFlags.All);
     }
 
     // Vanilla's BedBlock.destroyOnUse: both halves removed, then an explosion that sets fires at the head.

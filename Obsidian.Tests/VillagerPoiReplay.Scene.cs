@@ -141,7 +141,7 @@ public sealed partial class VillagerPoiReplay
 
                 case "snap":
                     var snapped = this.ActorOf(action).Villager;
-                    snapped.Position = ReadPoint(action.GetProperty("position"));
+                    Assert.True(snapped.MoveInstantly(this.world, ReadPoint(action.GetProperty("position"))));
                     snapped.Motion = VectorD.Zero;
                     return null;
                 case "age":
@@ -156,11 +156,12 @@ public sealed partial class VillagerPoiReplay
                     return null;
 
                 case "sleep_villager":
-                    this.Sleep(this.ActorOf(action).Villager, ReadBlock(action.GetProperty("pos")));
+                    var sleeper = this.ActorOf(action).Villager;
+                    Assert.True(sleeper.StartSleeping(ReadBlock(action.GetProperty("pos"))));
                     return null;
                 case "sleep_player":
                     this.observer.GameMode = GameMode.Survival;
-                    this.Sleep(this.observer, ReadBlock(action.GetProperty("pos")));
+                    this.SleepObserver(ReadBlock(action.GetProperty("pos")));
 
                     return new JsonObject
                     {
@@ -255,8 +256,8 @@ public sealed partial class VillagerPoiReplay
             memories.Set(VanillaMemories.CantReachWalkTargetSince, since);
         }
 
-        // Puts someone in the bed without asking whether they may sleep. The foot follows the head's occupancy.
-        private void Sleep(Living sleeper, Vector head)
+        // Puts the observer in the bed without asking whether they may sleep. The foot follows the head's occupancy.
+        private void SleepObserver(Vector head)
         {
             var bed = this.world.BlockUpdates.GetBlock(head)!;
             Assert.True(this.world.BlockUpdates.SetBlock(
@@ -264,10 +265,10 @@ public sealed partial class VillagerPoiReplay
                 bed.WithProperty("occupied", "true"),
                 BlockUpdateFlags.All));
 
-            sleeper.Position = new VectorD(head.X + 0.5, head.Y + SleeperHeight, head.Z + 0.5);
-            sleeper.Motion = VectorD.Zero;
-            sleeper.BedBlockPosition = head;
-            sleeper.Pose = Pose.Sleeping;
+            this.observer.Position = new VectorD(head.X + 0.5, head.Y + SleeperHeight, head.Z + 0.5);
+            this.observer.Motion = VectorD.Zero;
+            this.observer.BedBlockPosition = head;
+            this.observer.Pose = Pose.Sleeping;
         }
 
         // The capture's trade has no customer, so it can't go through a menu. This gives the villager what a finished

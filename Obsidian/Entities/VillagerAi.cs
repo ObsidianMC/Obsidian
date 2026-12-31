@@ -85,7 +85,7 @@ internal static class VillagerAi
             (0, new InteractWithDoorBehavior()),
             (0, new LookAtTargetBehavior(45, 90)),
             (0, new VillagerPanicTriggerBehavior()),
-            (0, NotBuilt("wake_up")),
+            (0, WakeUp()),
             (0, NotBuilt("react_to_bell", (VanillaMemories.HeardBellTime, MemoryState.Present))),
             (0, SetRaidStatus()),
             (0, Validate("job_site", VanillaMemories.JobSite, type => VillagerClaims.IsHeldJob(profession, type))),
@@ -209,13 +209,7 @@ internal static class VillagerAi
         [
             (2, WalkTo("home", VanillaMemories.Home, WalkSpeed, 1, 150, 1200)),
             (3, Validate("home", VanillaMemories.Home, VillagerClaims.IsHome)),
-            (3, NotBuilt(
-                "sleep_in_bed",
-                (VanillaMemories.Home, MemoryState.Present),
-                (VanillaMemories.LastWoken, MemoryState.Registered),
-                (VanillaMemories.LastSlept, MemoryState.Registered),
-                (VanillaMemories.WalkTarget, MemoryState.Registered),
-                (VanillaMemories.CantReachWalkTargetSince, MemoryState.Registered))),
+            (3, new SleepInBedBehavior()),
             (5, RunOne(
                 [(VanillaMemories.Home, MemoryState.Absent)],
                 (NotBuilt(
@@ -349,6 +343,19 @@ internal static class VillagerAi
             (VanillaMemories.BreedTarget, MemoryState.Present),
             (VanillaMemories.VisibleMobs, MemoryState.Present)),
         VanillaMemories.BreedTarget);
+
+    // Vanilla's WakeUp: outside its time to rest, a villager doesn't sleep.
+    private static OneShotBehavior WakeUp() => new(
+        "wake_up",
+        [],
+        context =>
+        {
+            if (context.Mob.Brain!.Activity == Rest || !context.Mob.IsAsleep)
+                return false;
+
+            context.Mob.StopSleeping();
+            return true;
+        });
 
     private static OneShotBehavior InteractWith(EntityType type) =>
         SocialBehaviors.InteractWith(type, InteractionRange, WalkSpeed, InteractionStopDistance);

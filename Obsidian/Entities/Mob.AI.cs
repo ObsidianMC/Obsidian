@@ -1553,6 +1553,9 @@ public partial class Mob : IMob
         }
 
         AiTick++;
+        if (AiTick == 1)
+            SettleInBed();
+
         PreviousHeadYaw = LookControl.HeadYaw;
         PreviousPitch = Pitch;
         visibility.Clear();
@@ -1594,6 +1597,7 @@ public partial class Mob : IMob
             if (!IsRemoved)
             {
                 SendEquipmentChanges();
+                WakeIfUnableToSleep();
                 if (MovesWhenDead)
                     MoveCorpse();
 
@@ -1625,6 +1629,7 @@ public partial class Mob : IMob
             return;
 
         SendEquipmentChanges();
+        WakeIfUnableToSleep();
         await PickupEquipmentAsync();
         SettleSlowMotion();
 
@@ -1756,6 +1761,9 @@ public partial class Mob : IMob
             PositionPlayers();
 
         TickBodyRotation();
+        if (IsAsleep)
+            Pitch = 0;
+
         if (takesSeat)
         {
             ReturnToSeat();
@@ -2247,6 +2255,10 @@ public partial class Mob : IMob
         if (!IsStillHitIn(level, source))
             return;
 
+        // Vanilla's hurtServer wakes a sleeper once nothing refuses the hit, even one the cooldown takes all of.
+        if (IsAsleep)
+            StopSleeping();
+
         // A first look at the hurt cooldown, which skips a hit it takes all of before anything wears; the commit
         // decides (see Settle).
         // LivingEntity.hurtServer resets idleness before the invulnerability-window test.
@@ -2477,6 +2489,8 @@ public partial class Mob : IMob
         // order of vanilla's LivingEntity.hurtServer and die.
         if (!followUp || !ShowsFullHitsOnly)
             PlayMobSound("death");
+        if (IsAsleep)
+            StopSleeping();
         if (source is IPlayer killingPlayer)
             await killingPlayer.RecordProgressKillAsync(this);
 

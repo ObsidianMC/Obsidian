@@ -13,7 +13,7 @@ namespace Obsidian.Entities;
 public sealed partial class Villager : AgeableMob
 {
     // Vanilla's Villager.getAmbientSound: none while asleep.
-    protected internal override string? AmbientSound => Pose == Pose.Sleeping ? null : base.AmbientSound;
+    protected internal override string? AmbientSound => IsAsleep ? null : base.AmbientSound;
 
     internal static readonly string[] Professions = ["none", "armorer", "butcher", "cartographer", "cleric", "farmer", "fisherman", "fletcher", "leatherworker", "librarian", "mason", "nitwit", "shepherd", "toolsmith", "weaponsmith"];
     internal static readonly string[] BiomeTypes = ["desert", "jungle", "plains", "savanna", "snow", "swamp", "taiga"];
@@ -238,6 +238,9 @@ public sealed partial class Villager : AgeableMob
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
     {
         if (!CanSee(player))
+            return false;
+
+        if (IsAsleep)
             return false;
 
         // Like vanilla, a baby or a villager without trades (no profession or a nitwit) still takes the interaction.

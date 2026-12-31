@@ -50,8 +50,7 @@ internal sealed class InteractWithDoorBehavior() : BrainBehavior("interact_with_
 
         this.lastNode = next;
         this.IsRunning = true;
-        var tick = context;
-        context.Mob.Brain!.Defer(() => this.UseDoorsAsync(tick, previous, next));
+        this.UseDoors(context, previous, next);
         return true;
     }
 
@@ -59,8 +58,29 @@ internal sealed class InteractWithDoorBehavior() : BrainBehavior("interact_with_
 
     public override void Stop(in BrainContext context) => this.IsRunning = false;
 
+    /// <summary>
+    /// Vanilla's <c>closeDoorsThatIHaveOpenedOrPassedThrough</c> for a mob that isn't on a path: closes the doors it
+    /// remembers, except those too far or that another mob is coming through, and remembers none of them.
+    /// </summary>
+    public static void CloseRemembered(in BrainContext context)
+    {
+        if (!context.Memories.TryGet(VanillaMemories.DoorsToClose, out var stored) || stored.Count == 0)
+            return;
+
+        // The memory stays, as an empty set: vanilla takes the doors out of its own set. Setting an empty one would
+        // erase it, so the set is emptied after.
+        HashSet<GlobalPos> remembered = [.. stored];
+        context.Memories.Set(VanillaMemories.DoorsToClose, remembered);
+        remembered.Clear();
+
+        foreach (var door in stored)
+        {
+            CloseBehind(context, door);
+        }
+    }
+
     // Opens the doors the mob is between, then closes the ones it left behind.
-    private async ValueTask UseDoorsAsync(BrainContext context, Vector previous, Vector next)
+    private void UseDoors(in BrainContext context, Vector previous, Vector next)
     {
         var level = context.Level;
         context.Memories.TryGet(VanillaMemories.DoorsToClose, out var stored);
@@ -76,14 +96,14 @@ internal sealed class InteractWithDoorBehavior() : BrainBehavior("interact_with_
 
         // The door it's passing is its to close even if it found it open; the one ahead only if it opens it.
         if (DoorAt(level, previous) is IBlock passing
-            && (IsOpen(passing) || await TrySetOpenAsync(context, previous, passing, true)))
+            && (IsOpen(passing) || TrySetOpen(context, previous, passing, true)))
         {
             remembered.Add(new GlobalPos { Dimension = level.DimensionName, Pos = previous });
         }
 
         if (DoorAt(level, next) is IBlock ahead
             && !IsOpen(ahead)
-            && await TrySetOpenAsync(context, next, ahead, true))
+            && TrySetOpen(context, next, ahead, true))
         {
             remembered.Add(new GlobalPos { Dimension = level.DimensionName, Pos = next });
         }
@@ -103,13 +123,13 @@ internal sealed class InteractWithDoorBehavior() : BrainBehavior("interact_with_
 
         foreach (var door in behind)
         {
-            await CloseBehindAsync(context, door);
+            CloseBehind(context, door);
         }
     }
 
     // Closes a door the mob left behind. It leaves one that's too far, no longer an open door, or that another mob is
     // coming through, and doesn't come back to it.
-    private static async ValueTask CloseBehindAsync(BrainContext context, GlobalPos door)
+    private static void CloseBehind(in BrainContext context, GlobalPos door)
     {
         var isNear = door.Dimension == context.Level.DimensionName
             && IsWithin(context.Mob, door.Pos, MaxClosingDistance);
@@ -117,7 +137,7 @@ internal sealed class InteractWithDoorBehavior() : BrainBehavior("interact_with_
             return;
 
         if (!IsHeldForAnother(context, door.Pos))
-            await TrySetOpenAsync(context, door.Pos, block, false);
+            TrySetOpen(context, door.Pos, block, false);
     }
 
     // Whether another mob of the same type, seen or not, is near the door with a path through it.
@@ -168,21 +188,20 @@ internal sealed class InteractWithDoorBehavior() : BrainBehavior("interact_with_
     // Vanilla's DoorBlock.setOpen: the write, whose shape update moves the other half, then the sound, whose pitch is
     // a draw of the level's random, then the game event. If the door is no longer in the state it was read in, or its
     // chunk isn't loaded, it does none of this and returns false.
-    private static async ValueTask<bool> TrySetOpenAsync(BrainContext context, Vector position, IBlock door, bool open)
+    private static bool TrySetOpen(in BrainContext context, Vector position, IBlock door, bool open)
     {
-        var level = context.Level;
-        if (level.GetLoadedBlock(position) is null)
-            return false;
+        const BlockUpdateFlags flags = BlockUpdateFlags.Clients | BlockUpdateFlags.Immediate;
 
-        var changed = await level.TrySetBlockUntrackedAsync(
-            position.X,
-            position.Y,
-            position.Z,
-            door.WithProperty("open", open),
-            BlockUpdateFlags.Clients | BlockUpdateFlags.Immediate,
-            canReplace: current => current.IsSameState(door));
-        if (!changed)
-            return false;
+        // Read and written under the lock other block changes hold, so that none comes between.
+        var level = context.Level;
+        lock (level.Fluids.TickLock)
+        {
+            if (level.GetLoadedBlock(position) is not IBlock current || !current.IsSameState(door))
+                return false;
+
+            if (!level.BlockUpdates.SetBlock(position, door.WithProperty("open", open), flags))
+                return false;
+        }
 
         float draw;
         var random = level.GrowthRandom;

@@ -182,18 +182,6 @@ public sealed partial class VillagerPoiReplay
             return villager;
         }
 
-        // Tells the level where the actions put the villagers, from where they were. It keeps entities by region, and
-        // refuses a later move into a region that still has the villager from before.
-        private void MoveInLevel(VectorD[] places)
-        {
-            for (var index = 0; index < places.Length; index++)
-            {
-                var villager = this.actors[index].Villager;
-                if (this.IsPresent(villager))
-                    Assert.True(this.world.TryMoveEntity(villager, places[index], villager.Position));
-            }
-        }
-
         // Sets the profession and has the brain built again for it, as the capture does.
         private static void SetProfession(Villager villager, string profession)
         {

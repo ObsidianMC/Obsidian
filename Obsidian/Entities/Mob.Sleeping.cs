@@ -1,0 +1,147 @@
+using Obsidian.API.Blocks;
+using Obsidian.Nbt;
+using Obsidian.Nbt.Interfaces;
+using Obsidian.WorldData;
+
+namespace Obsidian.Entities;
+
+// Sleeping in a bed, as vanilla's LivingEntity does it. PlayerBase.Sleeping.cs has the players' own way in and out.
+public partial class Mob
+{
+    /// <summary>Whether the mob lies in a bed, or did as it was saved, whatever its pose.</summary>
+    internal bool IsAsleep => BedBlockPosition is not null;
+
+    /// <summary>The size the mob needs room for beside its bed, vanilla's size of the type whatever its age.</summary>
+    private protected virtual EntityDimension StandUpDimension => Dimension;
+
+    /// <summary>
+    /// Puts the mob to sleep in the bed whose head is at <paramref name="head"/>, like vanilla's
+    /// <c>LivingEntity.startSleeping</c>: it gets off what it rides, lies in the middle of the bed and has it
+    /// occupied. It doesn't ask whether the mob may sleep there.
+    /// </summary>
+    /// <returns>Whether the mob lies in the bed; not without a bed to lie in.</returns>
+    internal bool StartSleeping(Vector head)
+    {
+        if (Level is not AbstractLevel level || RestingPlace(level, head) is not VectorD place)
+            return false;
+
+        LeaveVehicle();
+        if (!MoveInstantly(level, place) || !SetBedOccupied(level, head, occupied: true, out _))
+            return false;
+
+        Motion = VectorD.Zero;
+        BedBlockPosition = head;
+        Pose = Pose.Sleeping;
+        BoundingBox = Dimension.CreateBBFromPosition(Position);
+        SynchronizeMetadata();
+        return true;
+    }
+
+    /// <summary>
+    /// Wakes the mob, like vanilla's <c>LivingEntity.stopSleeping</c>: its bed is free again and it stands beside it,
+    /// facing it, or on top where there's no room around. Without its bed it stands up where it is.
+    /// </summary>
+    internal virtual void StopSleeping()
+    {
+        if (BedBlockPosition is Vector head && Level is AbstractLevel level)
+            LeaveBed(level, head);
+
+        Pose = Pose.Standing;
+        BedBlockPosition = null;
+        BoundingBox = Dimension.CreateBBFromPosition(Position);
+        SynchronizeMetadata();
+    }
+
+    // On its first tick, vanilla's sleeper goes back to the middle of its bed, where a save may not have had it.
+    private void SettleInBed()
+    {
+        if (BedBlockPosition is not Vector head || Level is not AbstractLevel level)
+            return;
+
+        if (RestingPlace(level, head) is not VectorD place || !MoveInstantly(level, place))
+            StopSleeping();
+    }
+
+    // Vanilla's LivingEntity.tick: a sleeper wakes once it's dead or its bed is gone.
+    private void WakeIfUnableToSleep()
+    {
+        if (BedBlockPosition is not Vector head || Level is not AbstractLevel level)
+            return;
+
+        if (!Alive || IsRemoved || RestingPlace(level, head) is null)
+            StopSleeping();
+    }
+
+    private void LeaveBed(AbstractLevel level, Vector head)
+    {
+        if (!SetBedOccupied(level, head, occupied: false, out var bed))
+            return;
+
+        // Vanilla's onStopSleeping.
+        if (bed.Is(BlockIds.StrawBed) && level.BedRuleAt(head, bed).DestroyOnLeave)
+            level.BreakStrawBed(head);
+
+        var beside = BedBlocks.StandUpPosition(level, head, BedBlocks.Facing(bed), Yaw, StandUpDimension);
+        var position = beside ?? (VectorD)(head + Vector.Up) + new VectorD(0.5, 0.1, 0.5);
+        if (!MoveInstantly(level, position))
+            return;
+
+        Yaw = BedBlocks.YawTowards(head, position);
+        Pitch = 0;
+    }
+
+    // Where someone lies in the bed at the position, or null if no one can.
+    private static VectorD? RestingPlace(AbstractLevel level, Vector head)
+    {
+        var isBed = level.GetLoadedBlock(head) is IBlock block && BedBlocks.IsBed(block);
+        if (!isBed)
+            return null;
+
+        var height = BedBlocks.SleepHeight(level.BlockUpdates.GetBlock, head, level.BlockUpdates.GetBlock(head));
+        return height is double lift ? (VectorD)head + new VectorD(0.5, lift, 0.5) : null;
+    }
+
+    // Read and written under the lock other block changes hold, so that it never brings back a bed that's gone. Only
+    // the one half is written; the other follows through its shape update.
+    private static bool SetBedOccupied(AbstractLevel level, Vector head, bool occupied, out IBlock bed)
+    {
+        lock (level.Fluids.TickLock)
+        {
+            bed = level.GetLoadedBlock(head) ?? BlocksRegistry.Air;
+            if (!BedBlocks.IsBed(bed))
+                return false;
+
+            var state = bed.WithProperty("occupied", occupied ? "true" : "false");
+            level.BlockUpdates.SetBlock(head, state, BlockUpdateFlags.All);
+            return true;
+        }
+    }
+
+    /// <summary>Puts the mob, box and all, somewhere else in the level; not where nothing is loaded.</summary>
+    internal bool MoveInstantly(AbstractLevel level, VectorD position)
+    {
+        if (!level.TryMoveEntity(this, Position, position))
+            return false;
+
+        Position = position;
+        BoundingBox = Dimension.CreateBBFromPosition(position);
+        return true;
+    }
+
+    private void WriteSleepSave(INbtWriter writer)
+    {
+        if (BedBlockPosition is Vector head)
+            writer.WriteArray("sleeping_pos", new[] { head.X, head.Y, head.Z });
+    }
+
+    private void ReadSleepSave(NbtCompound tag)
+    {
+        BedBlockPosition = null;
+        if (!tag.TryGetTag<NbtArray<int>>("sleeping_pos", out var saved) || saved.Count != 3)
+            return;
+
+        var head = saved.GetArray();
+        BedBlockPosition = new Vector(head[0], head[1], head[2]);
+        Pose = Pose.Sleeping;
+    }
+}

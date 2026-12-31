@@ -163,7 +163,7 @@ public partial class PlayerBase
 
                 // Vanilla's onStopSleeping: a bed destroyed on leaving, as straw beds are.
                 if (level.BedRuleAt(bed, block).DestroyOnLeave && block.Is(BlockIds.StrawBed))
-                    await level.BreakStrawBedAsync(bed);
+                    level.BreakStrawBed(bed);
 
                 var standUp = BedBlocks.StandUpPosition(level, bed, facing, this.Yaw);
                 position = standUp ?? (VectorD)bed + new VectorD(0.5, 1.1, 0.5);
