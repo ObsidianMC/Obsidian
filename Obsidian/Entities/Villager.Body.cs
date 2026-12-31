@@ -51,6 +51,13 @@ public sealed partial class Villager
         MemoryStore.Set(VanillaMemories.LastWoken, Level.LevelData.GameTime);
     }
 
+    /// <summary>Vanilla's <c>Villager.playWorkSound</c>: the sound of its profession's work.</summary>
+    internal void PlayWorkSound()
+    {
+        if (VillagerProfession is not (0 or Nitwit))
+            PlayMobSound($"work_{Professions[VillagerProfession]}");
+    }
+
     // Vanilla's playStepSound: the step of the block below. Its seed comes from the level's sound random, whether or
     // not anyone is near enough to hear it.
     internal override void OnStep()

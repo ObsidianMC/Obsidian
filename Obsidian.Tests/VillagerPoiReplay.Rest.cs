@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -11,6 +12,7 @@ using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
+using Obsidian.Nbt.Interfaces;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.Registries;
 using Xunit;
@@ -150,6 +152,10 @@ public sealed partial class VillagerPoiReplay
             if (input.TryGetProperty("watchBedJump", out var watched) && watched.GetBoolean())
                 row["bedJump"] = ObserveBedJumps(actor.Gates);
 
+            var saved = villager.Offers is { } traded ? MerchantOffers.ToNbt(traded) : null;
+            if (this.TradeSequence is not null)
+                row["generatedOffers"] = saved is null ? null : PlainNbt(saved);
+
             if (villager.Offers is not { } offers)
                 return;
 
@@ -161,6 +167,13 @@ public sealed partial class VillagerPoiReplay
             })]);
             row["lastRestock"] = villager.LastRestock;
             row["restocksToday"] = villager.RestocksToday;
+            row["lastRestockCheckDay"] = villager.LastRestockCheckDay;
+
+            // Only an adult's brain has the control.
+            foreach (var (_, work) in actor.Gates.Children<WorkAtJobSiteBehavior>())
+            {
+                row["lastWorkCheck"] = work.LastCheck;
+            }
         }
 
         // The jumps running now, by their gate.
@@ -240,6 +253,19 @@ public sealed partial class VillagerPoiReplay
             return value;
         }
     }
+
+    // A saved tag as plain JSON, its numbers without their NBT types.
+    private static JsonNode PlainNbt(INbtTag tag) => tag switch
+    {
+        NbtCompound compound => new JsonObject(compound.Select(entry =>
+            KeyValuePair.Create(entry.Key, (JsonNode?)PlainNbt(entry.Value)))),
+        NbtList list => new JsonArray([.. list.Select(PlainNbt)]),
+        NbtTag<bool> value => JsonValue.Create(value.Value),
+        NbtTag<int> value => JsonValue.Create(value.Value),
+        NbtTag<float> value => JsonValue.Create(value.Value),
+        NbtTag<string> value => JsonValue.Create(value.Value)!,
+        _ => throw new InvalidDataException($"Unexpected tag {tag}")
+    };
 
     private static void AddSleepFields(JsonObject row, Villager villager)
     {

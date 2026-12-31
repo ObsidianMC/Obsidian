@@ -5,6 +5,7 @@ using Obsidian.Nbt;
 using static Obsidian.Entities.AI.Brain.VillagerBehaviors;
 using static Obsidian.Entities.AI.Brain.VillagerHomelessBehaviors;
 using static Obsidian.Entities.AI.Brain.VillagerPoiBehaviors;
+using static Obsidian.Entities.AI.Brain.VillagerWorkBehaviors;
 
 namespace Obsidian.Entities;
 
@@ -146,18 +147,9 @@ internal static class VillagerAi
             (5, MinimalLook()),
             (5, RunOne(
                 [],
-                (NotBuilt(
-                    isFarmer ? "work_at_composter" : "work_at_poi",
-                    (VanillaMemories.JobSite, MemoryState.Present),
-                    (VanillaMemories.LookTarget, MemoryState.Registered)), 7),
-                (NotBuilt(
-                    "stroll_around_poi:job_site",
-                    (VanillaMemories.WalkTarget, MemoryState.Registered),
-                    (VanillaMemories.JobSite, MemoryState.Present)), 2),
-                (NotBuilt(
-                    "stroll_to_poi:job_site",
-                    (VanillaMemories.WalkTarget, MemoryState.Registered),
-                    (VanillaMemories.JobSite, MemoryState.Present)), 5),
+                (new WorkAtJobSiteBehavior(isFarmer), 7),
+                (StrollAroundJobSite(), 2),
+                (StrollToJobSite(), 5),
                 (NotBuilt(
                     "stroll_to_poi_list:secondary_job_site",
                     (VanillaMemories.WalkTarget, MemoryState.Registered),
