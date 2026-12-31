@@ -30,15 +30,20 @@ public sealed class MerchantSaves
         var saved = Reload(old, context.World);
 
         Assert.False(saved.HasTag("ObsidianOffers"));
-        var offer = Assert.Single(MerchantOffers.Read(saved));
+        var offers = MerchantOffers.Read(saved);
+        var offer = Assert.Single(offers);
         Assert.Equal(3, offer.UsedCount);
 
         // A use after the first save counts from then on.
         offer.UsedCount++;
-        saved.Set(MerchantOffers.ToNbt([offer]));
+        var usedOffers = MerchantOffers.ToNbt([offer]);
+        saved.Set(usedOffers);
 
         var savedAgain = Reload(saved, context.World);
-        Assert.Equal(4, Assert.Single(MerchantOffers.Read(savedAgain)).UsedCount);
+        var offersAgain = MerchantOffers.Read(savedAgain);
+
+        var offerAgain = Assert.Single(offersAgain);
+        Assert.Equal(4, offerAgain.UsedCount);
     }
 
     [Fact]
@@ -88,14 +93,16 @@ public sealed class MerchantSaves
         asleep.Set(new NbtArray<int>("sleeping_pos", [8, 70, 8]));
 
         var villager = Load<Villager>(asleep, context.World);
+        var savedAsleep = EntityNbt.Save(villager)!;
         Assert.True(villager.IsAsleep);
-        Assert.True(EntityNbt.Save(villager)!.HasTag("sleeping_pos"));
+        Assert.True(savedAsleep.HasTag("sleeping_pos"));
 
         villager.StopSleeping();
         var saved = EntityNbt.Save(villager)!;
+        var reloaded = Load<Villager>(saved, context.World);
 
         Assert.False(saved.HasTag("sleeping_pos"));
-        Assert.False(Load<Villager>(saved, context.World).IsAsleep);
+        Assert.False(reloaded.IsAsleep);
     }
 
     private static RealServerContext CreateServer()
@@ -136,9 +143,15 @@ public sealed class MerchantSaves
         };
     }
 
-    private static T Load<T>(NbtCompound saved, World world) where T : Entity =>
-        Assert.IsType<T>(EntityNbt.Load(saved, world));
+    private static T Load<T>(NbtCompound saved, World world) where T : Entity
+    {
+        var entity = EntityNbt.Load(saved, world);
+        return Assert.IsType<T>(entity);
+    }
 
-    private static NbtCompound Reload(NbtCompound saved, World world) =>
-        EntityNbt.Save(EntityNbt.Load(saved, world)!)!;
+    private static NbtCompound Reload(NbtCompound saved, World world)
+    {
+        var entity = EntityNbt.Load(saved, world)!;
+        return EntityNbt.Save(entity)!;
+    }
 }

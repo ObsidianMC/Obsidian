@@ -448,15 +448,23 @@ public sealed class VillagerTrades
             LibrarianOffers(seed: 12345).First(offer => offer.SecondInput.Count > 0)
         ];
         var villager = NewVillager(world, new VectorD(8.5, 70, 8.5));
-        villager.RestoreVillagerOffers(new NbtCompound { MerchantOffers.ToNbt([.. offers]) });
+        var offersTag = MerchantOffers.ToNbt([.. offers]);
+        villager.RestoreVillagerOffers(new NbtCompound { offersTag });
         Assert.True(world.TrySpawnEntity(villager, hostOwned: true));
 
         await region.FlushAsync();
 
+        // What the region file holds.
         var loaded = await SnapshotInventoryLocking.ReloadDiskAsync(region);
-        var saved = EntityNbt.ToNbt(Assert.Single(loaded.PendingEntities));
-        var restored = Assert.IsType<Villager>(EntityNbt.Load(saved, world));
-        var restoredOffers = MerchantOffers.Read(EntityNbt.Save(restored)!);
+        var pending = Assert.Single(loaded.PendingEntities);
+        var saved = EntityNbt.ToNbt(pending);
+
+        // The villager loaded from it, and saved again.
+        var entity = EntityNbt.Load(saved, world);
+        var restored = Assert.IsType<Villager>(entity);
+        var savedAgain = EntityNbt.Save(restored)!;
+        var restoredOffers = MerchantOffers.Read(savedAgain);
+
         Assert.Equal(offers.Select(Describe), restoredOffers.Select(Describe));
         Assert.Equal(offers.Select(Progress), restoredOffers.Select(Progress));
     }

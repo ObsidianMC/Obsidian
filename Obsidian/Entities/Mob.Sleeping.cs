@@ -176,6 +176,7 @@ public partial class Mob
     {
         BedBlockPosition = null;
         UnmodeledData.Remove("sleeping_pos");
+
         if (!tag.TryGetTag<NbtArray<int>>("sleeping_pos", out var saved) || saved.Count != 3)
             return;
 

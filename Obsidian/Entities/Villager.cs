@@ -359,6 +359,7 @@ public sealed partial class Villager : AgeableMob
         // they were cleared since.
         UnmodeledData.Remove("ObsidianOffers");
         UnmodeledData.Remove("Offers");
+
         if (tag.TryGetNumber<int>("ObsidianTradingLevel", out var unlocked))
             tradingLevel = Math.Clamp(unlocked, 0, 5);
         else
