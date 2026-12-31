@@ -2877,7 +2877,8 @@ The existing `levelDraws`, `mobDraws`, `gates`, `soundDraws` and `emissionOrder`
 
 `villager_trade_ticks.json` records 68 scenarios and 4,132 native villager tick rows. It keeps the farm fixture's
 arena, inputs, item dispatch, `farmTimeline` and clock setup, and adds a customer, gossip, and the trade and
-meeting controls. The start game time is 2000, because no gossip is passed on below game time 1200.
+meeting controls. The start game time is 2000, because villagers that have not gossiped yet pass nothing on below
+game time 1200.
 
 ```powershell
 pwsh -NoProfile -File Obsidian.AssetGenerator/Captures/CaptureMobAiTicks.ps1 -VillagerTrade
@@ -2895,7 +2896,7 @@ The fixture basename also selects the instrumentation. The root `villagerTrade` 
 | Action `open_trade` | The customer interacts with the actor. The result gives the outcome and the open menu. |
 | Action `close_menu` | The customer closes the open menu. |
 | Action `player_hold`, `player_move` | Replace the customer's main hand, or move the customer to `position`. |
-| Action `player_trade` | Put `item` and `count` in the first payment slot, which plays the trade sound, and click the result. The result gives the carried and payment stacks. |
+| Action `player_trade` | Put `item` and `count` in the first payment slot and take the result with a pickup click. A payment that makes a valid result plays the trade sound, unless the villager's sound throttle holds it back. The result gives the carried and payment stacks. |
 | Action `player_hurt` | Hurt the actor by `amount` with a player attack by the customer. |
 | Action `cure_reputation` | Raise the native zombie-villager-cured reputation event for the customer. No zombie villager is converted. |
 | Action `interaction_target` | Set INTERACTION_TARGET to the actor or customer with ID `target`. |

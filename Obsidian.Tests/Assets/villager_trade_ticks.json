@@ -8231,7 +8231,7 @@
       "actors": [
         {"id":2201,"seed":123,"gateSeed":713,"position":[0.5,61,0.5],"offers":[{"uses":0,"maxUses":16,"demand":0,"cost":{"item":"wheat","count":20}}],"profession":"farmer","xp":1},
         {"id":2202,"seed":124,"gateSeed":714,"position":[2.5,61,0.5],"offers":[{"uses":0,"maxUses":16,"demand":0,"cost":{"item":"wheat","count":20}}],"profession":"librarian","xp":1},
-        {"id":2203,"seed":125,"gateSeed":715,"position":["-1.5",61,0.5],"offers":[{"uses":0,"maxUses":16,"demand":0,"cost":{"item":"wheat","count":20}}],"profession":"librarian","xp":1}
+        {"id":2203,"seed":125,"gateSeed":715,"position":[-1.5,61,0.5],"offers":[{"uses":0,"maxUses":16,"demand":0,"cost":{"item":"wheat","count":20}}],"profession":"librarian","xp":1}
       ],
       "blocks": [],
       "fills": [],
@@ -10188,7 +10188,7 @@
       "actors": [
         {"id":2201,"seed":123,"gateSeed":713,"position":[0.5,61,0.5],"offers":[{"uses":0,"maxUses":16,"demand":0,"cost":{"item":"wheat","count":20}}],"profession":"farmer","xp":1},
         {"id":2202,"seed":124,"gateSeed":714,"position":[2.5,61,0.5],"offers":[{"uses":0,"maxUses":16,"demand":0,"cost":{"item":"wheat","count":20}}],"profession":"librarian","xp":1},
-        {"id":2203,"seed":125,"gateSeed":715,"position":["-1.5",61,0.5],"offers":[{"uses":0,"maxUses":16,"demand":0,"cost":{"item":"wheat","count":20}}],"profession":"librarian","xp":1},
+        {"id":2203,"seed":125,"gateSeed":715,"position":[-1.5,61,0.5],"offers":[{"uses":0,"maxUses":16,"demand":0,"cost":{"item":"wheat","count":20}}],"profession":"librarian","xp":1},
         {"id":2204,"seed":126,"gateSeed":716,"position":[2.5,61,4.5],"offers":[{"uses":0,"maxUses":16,"demand":0,"cost":{"item":"wheat","count":20}}],"profession":"librarian","xp":1}
       ],
       "blocks": [],
