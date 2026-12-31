@@ -158,6 +158,7 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
             context.World.LevelData.GameTime = root.GetProperty("startGameTime").GetInt64() + tick;
 
             NbtCompound? saved = null;
+
             foreach (var action in Actions(input, tick))
             {
                 var kind = action.GetProperty("kind").GetString()!;
@@ -259,7 +260,11 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
         return player;
     }
 
-    private static void JoinTeam(RealServerContext context, Tadpole mob, Obsidian.Entities.Player player, JsonElement spec)
+    private static void JoinTeam(
+        RealServerContext context,
+        Tadpole mob,
+        Obsidian.Entities.Player player,
+        JsonElement spec)
     {
         var players = new[] { player };
         var members = spec.GetProperty("players").EnumerateArray()
@@ -283,11 +288,14 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
         switch (kind)
         {
             case "slime_ball":
-                player.Inventory.SetItem(player.CurrentHeldItemSlot, ItemsRegistry.GetSingleItem(ItemsRegistry.SlimeBall));
+                player.Inventory.SetItem(
+                    player.CurrentHeldItemSlot,
+                    ItemsRegistry.GetSingleItem(ItemsRegistry.SlimeBall));
                 break;
             case "empty_hand":
                 player.Inventory.SetItem(player.CurrentHeldItemSlot, null);
                 break;
+
             case "hit":
                 await tadpole.DamageCombatAsync(player, 1, CombatDamageKind.Melee);
                 break;
@@ -321,6 +329,7 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
         var wantedMove = tadpole.MoveControl.WantedPosition;
         var wantedLook = tadpole.LookControl.WantedPosition;
         var targetCell = tadpole.NavigationBackend.TargetCell;
+
         return new JsonObject
         {
             ["goals"] = Goals(tadpole.ActionGoals),
@@ -540,7 +549,8 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
             {
                 if (!expectedKeys.Contains(key) || !actualKeys.Contains(key))
                 {
-                    differences.Add($"{field}.{key}: only {(expectedKeys.Contains(key) ? "vanilla" : "Obsidian")} has it");
+                    differences.Add(
+                        $"{field}.{key}: only {(expectedKeys.Contains(key) ? "vanilla" : "Obsidian")} has it");
                     continue;
                 }
 
@@ -628,7 +638,9 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
     {
         for (Type? current = type; current is not null; current = current.BaseType)
         {
-            var field = current.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+            var field = current.GetField(
+                name,
+                BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
             if (field is not null)
                 return field;
         }
