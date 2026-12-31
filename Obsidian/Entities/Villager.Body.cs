@@ -1,9 +1,10 @@
+using Obsidian.API.AI;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
 
-// The villager's size, and the sound of its steps.
+// The villager's size, its sleep and the sound of its steps.
 public sealed partial class Villager
 {
     private const float AdultWidth = 0.6f;
@@ -24,34 +25,33 @@ public sealed partial class Villager
         protected set { }
     }
 
+    private protected override EntityDimension StandUpDimension { get; } =
+        new() { Width = AdultWidth, Height = AdultHeight };
+
     // The sizes above are the baby's own already.
     protected override float DimensionScale => 1;
 
-    internal override float EyeHeight => (IsBaby ? BabyEyeHeight : AdultEyeHeight) * AttributeScale;
+    internal override float EyeHeight => Pose == Pose.Sleeping
+        ? SleepingSize
+        : (IsBaby ? BabyEyeHeight : AdultEyeHeight) * AttributeScale;
 
-    // A step sounds just before its game event goes out, which the level emits right after this.
-    private protected override async ValueTask AfterPushAsync()
+    // Vanilla's Villager.stopSleeping remembers when, which keeps the villager from its bed for a while.
+    internal override void StopSleeping()
     {
-        await base.AfterPushAsync();
-        if (!IsRemoved && Vehicle is null && StepsNow())
-            PlayStepSound();
+        base.StopSleeping();
+        MemoryStore.Set(VanillaMemories.LastWoken, Level.LevelData.GameTime);
     }
 
-    // Whether this tick's move takes the villager past its next step on the ground, counted as
-    // AbstractLevel.EmitMovementGameEventsAsync counts it.
-    private bool StepsNow()
+    /// <summary>Vanilla's <c>Villager.playWorkSound</c>: the sound of its profession's work.</summary>
+    internal void PlayWorkSound()
     {
-        if (!MovementFlags.HasFlag(MovementFlags.OnGround) || Swimming)
-            return false;
-
-        var move = Position - LastPosition;
-        var distance = Math.Sqrt(move.X * move.X + move.Z * move.Z);
-        return GameEventStepDistance + (float)(distance * 0.6f) > NextGameEventStep;
+        if (VillagerProfession is not (0 or Nitwit))
+            PlayMobSound($"work_{Professions[VillagerProfession]}");
     }
 
     // Vanilla's playStepSound: the step of the block below. Its seed comes from the level's sound random, whether or
     // not anyone is near enough to hear it.
-    private void PlayStepSound()
+    internal override void OnStep()
     {
         if (Silent || Level is not AbstractLevel level)
             return;

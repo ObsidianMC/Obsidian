@@ -217,6 +217,19 @@ internal static class GenerationPopulation
         return true;
     }
 
+    /// <summary>
+    /// The width and height registered for an entity type, vanilla's or a plugin's, whatever one entity's age, scale or
+    /// pose.
+    /// </summary>
+    /// <returns>Whether the type has a size.</returns>
+    internal static bool TryTypeSize(string id, out float width, out float height)
+    {
+        var hasSize = TrySize(id, out var size, out _);
+        width = hasSize ? size.Width : 0;
+        height = hasSize ? size.Height : 0;
+        return hasSize;
+    }
+
     private static bool TrySize(string id, out Size size, out EntityDefinition? definition)
     {
         definition = null;

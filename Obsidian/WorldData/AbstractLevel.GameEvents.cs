@@ -104,10 +104,15 @@ public abstract partial class AbstractLevel
         // Vanilla's Entity.move lands before it steps, but the contact pass that lands runs after a mob's tick. A
         // player may move several times before that pass, so theirs aren't held.
         if (entity is Mob && (entity.HasLanding || entity.ContactBounced))
+        {
             entity.HeldMovementEvent = (kind, entity.Position);
-        else
-            EmitGameEvent(kind, entity.Position, entity);
+            return default;
+        }
 
+        if (step)
+            entity.OnStep();
+
+        EmitGameEvent(kind, entity.Position, entity);
         return default;
     }
 

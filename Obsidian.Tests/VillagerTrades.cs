@@ -17,6 +17,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Obsidian.Tests.Utilities;
+using Obsidian.WorldData;
 using Xunit;
 using Trades = Obsidian.Entities.VillagerTrades;
 
@@ -430,6 +431,42 @@ public sealed class VillagerTrades
                 world.LoadRegionByChunk(x, z).SetChunk(chunk);
             }
         }
+    }
+
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task ARegionWithAMerchantSavesItsOffers()
+    {
+        await using var context = TestServerFactory.CreateServer($"merchant-region-{Guid.NewGuid():N}");
+        var world = context.World;
+        WorldBlockEntities.AddEmptyChunk(world);
+        var region = (Region)world.LoadRegionByChunk(0, 0);
+
+        // One offer whose cost has a component, and one with two costs.
+        TradeEntry[] offers =
+        [
+            WaterBottleOffer(),
+            LibrarianOffers(seed: 12345).First(offer => offer.SecondInput.Count > 0)
+        ];
+        var villager = NewVillager(world, new VectorD(8.5, 70, 8.5));
+        var offersTag = MerchantOffers.ToNbt([.. offers]);
+        villager.RestoreVillagerOffers(new NbtCompound { offersTag });
+        Assert.True(world.TrySpawnEntity(villager, hostOwned: true));
+
+        await region.FlushAsync();
+
+        // What the region file holds.
+        var loaded = await SnapshotInventoryLocking.ReloadDiskAsync(region);
+        var pending = Assert.Single(loaded.PendingEntities);
+        var saved = EntityNbt.ToNbt(pending);
+
+        // The villager loaded from it, and saved again.
+        var entity = EntityNbt.Load(saved, world);
+        var restored = Assert.IsType<Villager>(entity);
+        var savedAgain = EntityNbt.Save(restored)!;
+        var restoredOffers = MerchantOffers.Read(savedAgain);
+
+        Assert.Equal(offers.Select(Describe), restoredOffers.Select(Describe));
+        Assert.Equal(offers.Select(Progress), restoredOffers.Select(Progress));
     }
 
     [Fact(Timeout = TestServerFactory.TestTimeout)]

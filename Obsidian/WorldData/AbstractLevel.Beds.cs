@@ -125,8 +125,9 @@ public abstract partial class AbstractLevel
     /// <summary>
     /// A player using a bed or straw bed, like vanilla's <c>AbstractBedBlock.useWithoutItem</c>: a half without its
     /// other half does nothing. Where the bed's rule destroys it on use (the nether's and the end's), it's removed, a
-    /// bed exploding and a straw bed breaking, with the rule's message if it has one; otherwise a player is told the
-    /// bed is occupied, or tries to sleep in it (see <see cref="PlayerBase.StartSleepInBedAsync"/>).
+    /// bed exploding and a straw bed breaking, with the rule's message if it has one. Otherwise a villager asleep in it
+    /// wakes, a player is told that someone else occupies it, or they try to sleep in it (see
+    /// <see cref="PlayerBase.StartSleepInBedAsync"/>).
     /// </summary>
     /// <returns>Pass when <paramref name="block"/> isn't a bed; how the use went otherwise.</returns>
     internal async ValueTask<UseResult> UseBedAsync(IPlayer player, Vector position, IBlock block)
@@ -153,7 +154,7 @@ public abstract partial class AbstractLevel
                 await player.QueuePacketAsync(new SystemChatPacket(reason, overlay: true));
 
             if (headBlock.Is(BlockIds.StrawBed))
-                await this.BreakStrawBedAsync(head);
+                this.BreakStrawBed(head, headBlock);
             else
                 await this.ExplodeBedAsync(head, headBlock);
 
@@ -162,6 +163,16 @@ public abstract partial class AbstractLevel
 
         if (headBlock.GetProperty("occupied") == "true")
         {
+            // Vanilla's kickVillagerOutOfBed: the villager wakes, and the player can sleep there on their next use.
+            var villager = this.EntitiesIn((VectorD)head, (VectorD)head + 1)
+                .OfType<Villager>()
+                .FirstOrDefault(candidate => candidate.IsAsleep);
+            if (villager is not null)
+            {
+                villager.StopSleeping();
+                return UseResult.SuccessServer;
+            }
+
             var occupied = new ChatMessage { Translate = "block.minecraft.bed.occupied" };
             await player.QueuePacketAsync(new SystemChatPacket(occupied, overlay: true));
             return UseResult.SuccessServer;
@@ -177,13 +188,43 @@ public abstract partial class AbstractLevel
     }
 
     /// <summary>
-    /// Vanilla's <c>StrawBedBlock.destroyBed</c>: the straw bed's break sound, and its head set to air with every
-    /// update, so that its foot, losing its other half, breaks too.
+    /// Frees the bed as its sleeper leaves it, and breaks one whose rule says so (vanilla's <c>onStopSleeping</c>), as
+    /// a straw bed's does. Both are one step, so that nothing takes the bed's place in between.
     /// </summary>
-    internal async ValueTask BreakStrawBedAsync(Vector head)
+    /// <returns>The bed as it was, or null if there's none at <paramref name="head"/>.</returns>
+    internal IBlock? VacateBed(Vector head)
     {
-        this.BlockUpdates.PlaySound(head, "minecraft:block.straw_bed.break_leave");
-        await this.SetBlockAsync(head, BlocksRegistry.Air, BlockUpdateFlags.All);
+        lock (this.Fluids.TickLock)
+        {
+            if (this.GetLoadedBlock(head) is not IBlock bed || !BedBlocks.IsBed(bed))
+                return null;
+
+            // Only the head is written; its foot follows through its shape update.
+            var vacated = bed.WithProperty("occupied", "false");
+            this.BlockUpdates.SetBlock(head, vacated, BlockUpdateFlags.All);
+
+            if (bed.Is(BlockIds.StrawBed) && this.BedRuleAt(head, bed).DestroyOnLeave)
+                this.BreakStrawBed(head, vacated);
+
+            return bed;
+        }
+    }
+
+    /// <summary>
+    /// Vanilla's <c>StrawBedBlock.destroyBed</c>: the straw bed's break sound, and its head set to air with every
+    /// update, so that its foot, losing its other half, breaks too. Nothing happens once the block there is no longer
+    /// in the exact state of <paramref name="bed"/>.
+    /// </summary>
+    private void BreakStrawBed(Vector head, IBlock bed)
+    {
+        lock (this.Fluids.TickLock)
+        {
+            if (this.GetLoadedBlock(head) is not IBlock current || !current.IsSameState(bed))
+                return;
+
+            this.BlockUpdates.PlaySound(head, "minecraft:block.straw_bed.break_leave");
+            this.BlockUpdates.SetBlock(head, BlocksRegistry.Air, BlockUpdateFlags.All);
+        }
     }
 
     // Vanilla's BedBlock.destroyOnUse: both halves removed, then an explosion that sets fires at the head.

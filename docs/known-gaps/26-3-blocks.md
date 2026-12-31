@@ -70,9 +70,8 @@ from their own captures (`VanillaShelves`, `VanillaStrawBeds`, `VanillaGoldenDan
   own player physics; Obsidian leaves players' movement to their clients, and pins the bounce's game events in one
   case. A forced respawn point counts a block with a collision shape as solid, where vanilla reads its legacy solid
   flag. Respawn anchors still stand players up with Obsidian's own search rather than vanilla's
-  `RespawnAnchorBlock.findStandUpPosition`. Villagers asleep in a bed aren't woken by a player using it. The players
-  are told how many sleep as a player falls asleep or wakes; a player joining or leaving is announced on the next
-  tick rather than at once.
+  `RespawnAnchorBlock.findStandUpPosition`. The players are told how many sleep as a player falls asleep or wakes; a
+  player joining or leaving is announced on the next tick rather than at once.
 - **Golden dandelions.** A dandelion is checked after the mob's own interaction, as vanilla's `AgeableMob` comes after
   its subclasses' food and buckets; a mob of another kind whose interaction takes a golden dandelion first would
   differ. Bees in a hive don't keep or honour their age lock while inside (vanilla's `BeehiveBlockEntity.Occupant`).

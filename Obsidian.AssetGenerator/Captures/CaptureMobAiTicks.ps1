@@ -8,6 +8,7 @@ param(
     [switch] $Breeze,
     [switch] $Warden,
     [switch] $VillagerPoi,
+    [switch] $VillagerRest,
     [string] $ScratchRoot = [IO.Path]::GetTempPath()
 )
 $ErrorActionPreference = 'Stop'
@@ -26,12 +27,16 @@ if ($Warden -and !$PSBoundParameters.ContainsKey('Fixture')) {
 if ($VillagerPoi -and !$PSBoundParameters.ContainsKey('Fixture')) {
     $Fixture = "$PSScriptRoot/../../Obsidian.Tests/Assets/villager_poi_ticks.json"
 }
+if ($VillagerRest -and !$PSBoundParameters.ContainsKey('Fixture')) {
+    $Fixture = "$PSScriptRoot/../../Obsidian.Tests/Assets/villager_rest_ticks.json"
+}
 $jar = (Resolve-Path -LiteralPath (Join-Path $Cache 'versions/26.3/server-26.3.jar')).Path
 $fixturePath = (Resolve-Path -LiteralPath $Fixture).Path
 $Sniffer = $Sniffer -or [IO.Path]::GetFileName($fixturePath) -eq 'sniffer_ticks.json'
 $Breeze = $Breeze -or [IO.Path]::GetFileName($fixturePath) -eq 'breeze_ticks.json'
 $Warden = $Warden -or [IO.Path]::GetFileName($fixturePath) -eq 'warden_ticks.json'
 $VillagerPoi = $VillagerPoi -or [IO.Path]::GetFileName($fixturePath) -eq 'villager_poi_ticks.json'
+$VillagerRest = $VillagerRest -or [IO.Path]::GetFileName($fixturePath) -eq 'villager_rest_ticks.json'
 $source = Join-Path $PSScriptRoot 'MobAiTickFixtures.java'
 $agentSource = Join-Path $PSScriptRoot 'PiglinCaptureAgent.java'
 $tempRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ScratchRoot)
@@ -49,7 +54,8 @@ try {
     try {
         $runtimeClasspath = @($scratch, $classpath) -join [IO.Path]::PathSeparator
         $agentArgs = @()
-        if ($PiglinWeapons -or $PiglinItems -or $PiglinHunt -or $Sniffer -or $Breeze -or $Warden -or $VillagerPoi) {
+        if ($PiglinWeapons -or $PiglinItems -or $PiglinHunt -or $Sniffer -or $Breeze -or $Warden -or
+            $VillagerPoi -or $VillagerRest) {
             $manifest = Join-Path $scratch 'agent.mf'
             $agentJar = Join-Path $scratch 'piglin-agent.jar'
             Set-Content -LiteralPath $manifest -Value 'Premain-Class: PiglinCaptureAgent' -Encoding ascii

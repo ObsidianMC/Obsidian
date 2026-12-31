@@ -202,6 +202,12 @@ public partial class Entity
     /// </summary>
     internal (WorldData.MobGameEvent Kind, VectorD Position)? HeldMovementEvent { get; set; }
 
+    /// <summary>
+    /// Runs right before the entity's step event goes out, which is where vanilla's <c>Entity.move</c> plays the
+    /// step's sound.
+    /// </summary>
+    internal virtual void OnStep() { }
+
     /// <summary>Whether a landing waits for the entity contact pass.</summary>
     internal bool HasLanding => Volatile.Read(ref this.landedFall) is not null;
 

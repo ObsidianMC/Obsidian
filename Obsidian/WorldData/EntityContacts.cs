@@ -216,8 +216,13 @@ internal sealed class EntityContactPass(IContactLevel level)
             return;
 
         entity.HeldMovementEvent = null;
-        if (level.Level is AbstractLevel world && !IsRemoved(entity))
-            world.EmitGameEvent(kind, position, entity);
+        if (level.Level is not AbstractLevel world || IsRemoved(entity))
+            return;
+
+        if (kind == MobGameEvent.Step)
+            entity.OnStep();
+
+        world.EmitGameEvent(kind, position, entity);
     }
 
     private ValueTask StepAndInsideAsync(Entity entity)

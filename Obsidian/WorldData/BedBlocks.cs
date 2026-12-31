@@ -19,10 +19,7 @@ internal static class BedBlocks
     // Vanilla's setPosToBed: a sleeper lies an eighth of a block above the top.
     private const double AboveTop = 0.125;
 
-    // A player's box, which a stand-up spot must fit.
-    private const double PlayerHalfWidth = 0.3;
-
-    private const double PlayerHeight = 1.8;
+    private static readonly EntityDimension playerSize = new() { Width = 0.6f, Height = 1.8f };
 
     /// <summary>Whether <paramref name="block"/> is one of vanilla's beds: a coloured bed or a straw bed.</summary>
     public static bool IsBed(IBlock? block) =>
@@ -53,27 +50,33 @@ internal static class BedBlocks
     }
 
     /// <summary>
-    /// Vanilla's <c>AbstractBedBlock.findStandUpPosition</c> for a player: the first spot around the bed whose head is
-    /// at <paramref name="head"/> where a player fits on a floor, first avoiding dangerous blocks, then not; around a
+    /// Vanilla's <c>AbstractBedBlock.findStandUpPosition</c>: the first spot around the bed whose head is at
+    /// <paramref name="head"/> where the sleeper fits on a floor, first avoiding dangerous blocks, then not; around a
     /// bunk bed, also the bed below and above it. Which side is tried first depends on <paramref name="yaw"/>.
     /// </summary>
-    /// <returns>Where the player's feet go, or null when no spot fits.</returns>
-    public static VectorD? StandUpPosition(ILevel level, Vector head, BlockFace forward, float yaw)
+    /// <param name="mobSize">How large a mob is that sleeps there, or null for a player.</param>
+    /// <returns>Where the sleeper's feet go, or null when no spot fits.</returns>
+    public static VectorD? StandUpPosition(
+        ILevel level,
+        Vector head,
+        BlockFace forward,
+        float yaw,
+        EntityDimension? mobSize = null)
     {
         var terrain = new MobTerrain(level);
         var right = forward.ClockWise();
         var side = FacesAngle(right, yaw) ? right.Opposite() : right;
 
         if (IsBed(terrain.GetBlock(head + Vector.Down)))
-            return BunkStandUpPosition(level, terrain, head, forward, side);
+            return BunkStandUpPosition(level, terrain, head, forward, side, mobSize);
 
         var offsets = SurroundOffsets(forward, side).Concat(AboveOffsets(forward)).ToArray();
-        return FirstSpot(level, terrain, head, offsets, avoidDanger: true)
-            ?? FirstSpot(level, terrain, head, offsets, avoidDanger: false);
+        return FirstSpot(level, terrain, head, offsets, avoidDanger: true, mobSize)
+            ?? FirstSpot(level, terrain, head, offsets, avoidDanger: false, mobSize);
     }
 
     /// <summary>
-    /// The yaw a player standing at <paramref name="spot"/> faces to look at the bed's block at <paramref name="bed"/>,
+    /// The yaw someone standing at <paramref name="spot"/> faces to look at the bed's block at <paramref name="bed"/>,
     /// like vanilla's <c>LivingEntity.stopSleeping</c>.
     /// </summary>
     public static float YawTowards(Vector bed, VectorD spot)
@@ -83,7 +86,10 @@ internal static class BedBlocks
         if (length < 1e-4)
             return 0;
 
-        var degrees = Math.Atan2(look.Z / length, look.X / length) * 180 / Math.PI - 90;
+        // Vanilla's table arctangent and its float constant, which leave a yaw slightly off the axis.
+        const float degreesPerRadian = 180 / MathF.PI;
+        var angle = Entities.AI.JavaMath.Atan2(look.Z / length, look.X / length);
+        var degrees = angle * degreesPerRadian - 90;
         return (float)WrapDegrees(degrees);
     }
 
@@ -109,19 +115,24 @@ internal static class BedBlocks
         return normal.X * dx + normal.Z * dz > 0f;
     }
 
-    private static VectorD? BunkStandUpPosition(ILevel level, MobTerrain terrain, Vector head, BlockFace forward,
-        BlockFace side)
+    private static VectorD? BunkStandUpPosition(
+        ILevel level,
+        MobTerrain terrain,
+        Vector head,
+        BlockFace forward,
+        BlockFace side,
+        EntityDimension? mobSize)
     {
         var around = SurroundOffsets(forward, side);
         var above = AboveOffsets(forward);
         var below = head + Vector.Down;
 
-        return FirstSpot(level, terrain, head, around, avoidDanger: true)
-            ?? FirstSpot(level, terrain, below, around, avoidDanger: true)
-            ?? FirstSpot(level, terrain, head, above, avoidDanger: true)
-            ?? FirstSpot(level, terrain, head, around, avoidDanger: false)
-            ?? FirstSpot(level, terrain, below, around, avoidDanger: false)
-            ?? FirstSpot(level, terrain, head, above, avoidDanger: false);
+        return FirstSpot(level, terrain, head, around, avoidDanger: true, mobSize)
+            ?? FirstSpot(level, terrain, below, around, avoidDanger: true, mobSize)
+            ?? FirstSpot(level, terrain, head, above, avoidDanger: true, mobSize)
+            ?? FirstSpot(level, terrain, head, around, avoidDanger: false, mobSize)
+            ?? FirstSpot(level, terrain, below, around, avoidDanger: false, mobSize)
+            ?? FirstSpot(level, terrain, head, above, avoidDanger: false, mobSize);
     }
 
     // Vanilla's bedSurroundStandUpOffsets: around the bed from the chosen side's head end, along it and back.
@@ -151,12 +162,17 @@ internal static class BedBlocks
         return [(0, 0), (-f.X, -f.Z)];
     }
 
-    private static VectorD? FirstSpot(ILevel level, MobTerrain terrain, Vector origin, (int X, int Z)[] offsets,
-        bool avoidDanger)
+    private static VectorD? FirstSpot(
+        ILevel level,
+        MobTerrain terrain,
+        Vector origin,
+        (int X, int Z)[] offsets,
+        bool avoidDanger,
+        EntityDimension? mobSize)
     {
         foreach (var (x, z) in offsets)
         {
-            var spot = SafeDismountSpot(level, terrain, origin + new Vector(x, 0, z), avoidDanger);
+            var spot = SafeDismountSpot(level, terrain, origin + new Vector(x, 0, z), avoidDanger, mobSize);
             if (spot is VectorD found)
                 return found;
         }
@@ -164,9 +180,15 @@ internal static class BedBlocks
         return null;
     }
 
-    // Vanilla's DismountHelper.findSafeDismountLocation for a player: on the floor of the cell (its own shape's top,
-    // or a full block below it), where a player's box hits nothing and the cells aren't ones nobody spawns inside.
-    private static VectorD? SafeDismountSpot(ILevel level, MobTerrain terrain, Vector cell, bool avoidDanger)
+    // Vanilla's DismountHelper.findSafeDismountLocation: on the floor of the cell (its own shape's top, or a full
+    // block below it), where the sleeper's box hits nothing and, for a player, the cells aren't ones nobody spawns
+    // inside.
+    private static VectorD? SafeDismountSpot(
+        ILevel level,
+        MobTerrain terrain,
+        Vector cell,
+        bool avoidDanger,
+        EntityDimension? mobSize)
     {
         var block = terrain.GetBlock(cell);
         if (block is null || avoidDanger && IsDangerous(block))
@@ -184,11 +206,11 @@ internal static class BedBlocks
             return null;
 
         var spot = DismountSpots.OnFloor(cell, floor);
-        var box = new BoundingBox(
-            spot + new VectorD(-PlayerHalfWidth, 0, -PlayerHalfWidth),
-            spot + new VectorD(PlayerHalfWidth, PlayerHeight, PlayerHalfWidth));
-        if (!terrain.IsFree(box))
+        if (!terrain.IsFree((mobSize ?? playerSize).CreateBBFromPosition(spot)))
             return null;
+
+        if (mobSize is not null)
+            return spot;
 
         var invalid = TagsRegistry.Block.InvalidSpawnInside.Entries;
         var above = terrain.GetBlock(cell + Vector.Up);
@@ -210,7 +232,8 @@ internal static class BedBlocks
         return DismountSpots.ShapeTop(level, position, block);
     }
 
-    // Vanilla's EntityType.isBlockDangerous for a player: burning blocks, and those that hurt or trap on contact.
+    // Vanilla's EntityType.isBlockDangerous for a player or a villager: burning blocks, and those that hurt or
+    // trap on contact.
     private static bool IsDangerous(IBlock block)
     {
         if (TagsRegistry.Block.Fire.Entries.Contains(block.RegistryId))

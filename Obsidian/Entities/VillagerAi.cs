@@ -3,7 +3,9 @@ using Obsidian.API.Inventory;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using static Obsidian.Entities.AI.Brain.VillagerBehaviors;
+using static Obsidian.Entities.AI.Brain.VillagerHomelessBehaviors;
 using static Obsidian.Entities.AI.Brain.VillagerPoiBehaviors;
+using static Obsidian.Entities.AI.Brain.VillagerWorkBehaviors;
 
 namespace Obsidian.Entities;
 
@@ -85,7 +87,7 @@ internal static class VillagerAi
             (0, new InteractWithDoorBehavior()),
             (0, new LookAtTargetBehavior(45, 90)),
             (0, new VillagerPanicTriggerBehavior()),
-            (0, NotBuilt("wake_up")),
+            (0, WakeUp()),
             (0, NotBuilt("react_to_bell", (VanillaMemories.HeardBellTime, MemoryState.Present))),
             (0, SetRaidStatus()),
             (0, Validate("job_site", VanillaMemories.JobSite, type => VillagerClaims.IsHeldJob(profession, type))),
@@ -126,7 +128,7 @@ internal static class VillagerAi
                 (InteractWith(EntityType.Cat), 1),
                 (StrollNearVillage(WalkSpeed), 1),
                 (AnimalBehaviors.WalkToLookTarget(WalkSpeed, InteractionStopDistance), 1),
-                (JumpOnBed(), 1),
+                (new JumpOnBedBehavior(WalkSpeed), 1),
                 (new DoNothingBehavior(30, 60), 1))),
             (3, GiveGiftToHero()),
             (3, LookAtCustomer()),
@@ -145,18 +147,9 @@ internal static class VillagerAi
             (5, MinimalLook()),
             (5, RunOne(
                 [],
-                (NotBuilt(
-                    isFarmer ? "work_at_composter" : "work_at_poi",
-                    (VanillaMemories.JobSite, MemoryState.Present),
-                    (VanillaMemories.LookTarget, MemoryState.Registered)), 7),
-                (NotBuilt(
-                    "stroll_around_poi:job_site",
-                    (VanillaMemories.WalkTarget, MemoryState.Registered),
-                    (VanillaMemories.JobSite, MemoryState.Present)), 2),
-                (NotBuilt(
-                    "stroll_to_poi:job_site",
-                    (VanillaMemories.WalkTarget, MemoryState.Registered),
-                    (VanillaMemories.JobSite, MemoryState.Present)), 5),
+                (new WorkAtJobSiteBehavior(isFarmer), 7),
+                (StrollAroundJobSite(), 2),
+                (StrollToJobSite(), 5),
                 (NotBuilt(
                     "stroll_to_poi_list:secondary_job_site",
                     (VanillaMemories.WalkTarget, MemoryState.Registered),
@@ -197,7 +190,7 @@ internal static class VillagerAi
                 (InteractWith(EntityType.Cat), 1),
                 (StrollNearVillage(WalkSpeed), 1),
                 (AnimalBehaviors.WalkToLookTarget(WalkSpeed, InteractionStopDistance), 1),
-                (JumpOnBed(), 2),
+                (new JumpOnBedBehavior(WalkSpeed), 2),
                 (new DoNothingBehavior(20, 40), 2))),
             (99, FollowSchedule(schedule)),
         ],
@@ -209,21 +202,12 @@ internal static class VillagerAi
         [
             (2, WalkTo("home", VanillaMemories.Home, WalkSpeed, 1, 150, 1200)),
             (3, Validate("home", VanillaMemories.Home, VillagerClaims.IsHome)),
-            (3, NotBuilt(
-                "sleep_in_bed",
-                (VanillaMemories.Home, MemoryState.Present),
-                (VanillaMemories.LastWoken, MemoryState.Registered),
-                (VanillaMemories.LastSlept, MemoryState.Registered),
-                (VanillaMemories.WalkTarget, MemoryState.Registered),
-                (VanillaMemories.CantReachWalkTargetSince, MemoryState.Registered))),
+            (3, new SleepInBedBehavior()),
             (5, RunOne(
                 [(VanillaMemories.Home, MemoryState.Absent)],
-                (NotBuilt(
-                    "set_closest_home_as_walk_target",
-                    (VanillaMemories.WalkTarget, MemoryState.Absent),
-                    (VanillaMemories.Home, MemoryState.Absent)), 1),
-                (NotBuilt("inside_brownian_walk", (VanillaMemories.WalkTarget, MemoryState.Absent)), 4),
-                (NotBuilt("go_to_closest_village", (VanillaMemories.WalkTarget, MemoryState.Absent)), 2),
+                (WalkToClosestHome(WalkSpeed), 1),
+                (new InsideBrownianWalkBehavior(WalkSpeed), 4),
+                (WalkToClosestVillage(WalkSpeed, 4), 2),
                 (new DoNothingBehavior(20, 40), 2))),
             (5, MinimalLook()),
             (99, FollowSchedule(schedule)),
@@ -350,6 +334,19 @@ internal static class VillagerAi
             (VanillaMemories.VisibleMobs, MemoryState.Present)),
         VanillaMemories.BreedTarget);
 
+    // Vanilla's WakeUp: outside its time to rest, a villager doesn't sleep.
+    private static OneShotBehavior WakeUp() => new(
+        "wake_up",
+        [],
+        context =>
+        {
+            if (context.Mob.Brain!.Activity == Rest || !context.Mob.IsAsleep)
+                return false;
+
+            context.Mob.StopSleeping();
+            return true;
+        });
+
     private static OneShotBehavior InteractWith(EntityType type) =>
         SocialBehaviors.InteractWith(type, InteractionRange, WalkSpeed, InteractionStopDistance);
 
@@ -360,11 +357,6 @@ internal static class VillagerAi
         (VanillaMemories.LookTarget, MemoryState.Registered),
         (VanillaMemories.WalkTarget, MemoryState.Absent),
         (VanillaMemories.VisibleMobs, MemoryState.Present));
-
-    private static OneShotBehavior JumpOnBed() => NotBuilt(
-        "jump_on_bed",
-        (VanillaMemories.NearestBed, MemoryState.Present),
-        (VanillaMemories.WalkTarget, MemoryState.Absent));
 
     private static OneShotBehavior LookAtCustomer() => SocialBehaviors.LookAndInteract(EntityType.Player, 4);
 

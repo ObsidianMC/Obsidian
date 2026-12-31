@@ -108,6 +108,7 @@ public sealed partial class VillagerPoiReplay
             row["events"] = this.emissions.Events.DeepClone();
             row["gameEvents"] = this.emissions.GameEvents.DeepClone();
             row["emissionOrder"] = this.emissions.Order.DeepClone();
+            this.ObserveRestFields(row);
 
             return row;
         }
@@ -136,6 +137,7 @@ public sealed partial class VillagerPoiReplay
             row["gates"] = actor.Gates.Observe();
             if (input.TryGetProperty("watchJobRetry", out var watched) && watched.GetBoolean())
                 row["jobRetry"] = ObserveJobSearch(villager.Brain!);
+            this.ObserveRestActor(row, actor);
 
             return row;
         }
@@ -267,6 +269,9 @@ public sealed partial class VillagerPoiReplay
                     this.emissions.Events.Add(new JsonArray(sent.EntityId, (int)sent.Event));
                     this.emissions.Order.Add($"event:{(int)sent.Event}");
                     break;
+                case LevelEventPacket sent when this.isRest:
+                    this.AddLevelEvent(sent);
+                    break;
             }
         }
 
@@ -291,13 +296,17 @@ public sealed partial class VillagerPoiReplay
                 return;
 
             this.emissions.Order.Add($"gameEvent:{this.emissions.GameEvents.Count}");
-            this.emissions.GameEvents.Add(new JsonObject
+            var heard = new JsonObject
             {
                 ["id"] = vibration.Kind.Identifier(),
                 ["position"] = Point(vibration.Position),
                 ["source"] = vibration.Source?.EntityId,
                 ["block"] = vibration.AffectedBlock is IBlock block ? BlockName(block) : null
-            });
+            };
+            if (this.isRest && vibration is { Kind: MobGameEvent.BlockClose, Source: Villager closing })
+                heard["sourcePose"] = PoseName(closing.Pose);
+
+            this.emissions.GameEvents.Add(heard);
         }
     }
 
@@ -467,6 +476,7 @@ public sealed partial class VillagerPoiReplay
         IEntity entity => JsonValue.Create(entity.EntityId),
         DamageSource source => JsonValue.Create(source.Type),
         MemoryPath path => new JsonArray([.. path.Nodes.Select(node => (JsonNode)Point((VectorD)node))]),
+        IReadOnlySet<GlobalPos> doors => new JsonArray([.. doors.Select(door => MemoryValue(door))]),
         ICollection collection => new JsonArray([.. collection.Cast<object>().Select(MemoryValue)]),
         WalkTarget walk => WalkTargetValue(walk),
         PositionTarget target => Point(AnimalBehaviors.PositionOf(target)),
@@ -534,6 +544,9 @@ public sealed partial class VillagerPoiReplay
     private static readonly Dictionary<string, string> gateChildClasses = new()
     {
         ["do_nothing"] = "DoNothing",
+        ["jump_on_bed"] = "JumpOnBed",
+        ["work_at_poi"] = "WorkAtPoi",
+        ["work_at_composter"] = "WorkAtComposter",
     };
 
     /// <summary>One brain's gates, seeded as the capture seeds them, with their draws since the last clear.</summary>
@@ -569,6 +582,11 @@ public sealed partial class VillagerPoiReplay
                 gate.Random.Draws.Clear();
             }
         }
+
+        /// <summary>The gates' children of a type, each with its gate's id.</summary>
+        public IEnumerable<(string Gate, T Child)> Children<T>()
+            where T : BrainBehavior =>
+            this.gates.SelectMany(gate => gate.Original.OfType<T>().Select(child => (gate.Id, child)));
 
         public JsonArray Observe() => new([.. this.gates.Select(gate => (JsonNode)gate.Observe())]);
     }

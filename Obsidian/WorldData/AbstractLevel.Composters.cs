@@ -68,6 +68,16 @@ public abstract partial class AbstractLevel
     }
 
     /// <summary>
+    /// Shows players the composter being filled without its level rising, as when vanilla's farmer works at one with
+    /// nothing to put in. Does nothing where there's no composter.
+    /// </summary>
+    internal void StirComposter(Vector position)
+    {
+        if (this.GetLoadedBlock(position) is IBlock block && block.Is(BlockIds.Composter))
+            this.BroadcastLevelEvent(ComposterFillEvent, position, 0);
+    }
+
+    /// <summary>
     /// Puts one item in a composter below full: the level rises by the layers it adds, which may be none. The item is
     /// used up either way. Runs under the tick lock; returns whether the level rose.
     /// </summary>

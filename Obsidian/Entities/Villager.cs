@@ -13,7 +13,7 @@ namespace Obsidian.Entities;
 public sealed partial class Villager : AgeableMob
 {
     // Vanilla's Villager.getAmbientSound: none while asleep.
-    protected internal override string? AmbientSound => Pose == Pose.Sleeping ? null : base.AmbientSound;
+    protected internal override string? AmbientSound => IsAsleep ? null : base.AmbientSound;
 
     internal static readonly string[] Professions = ["none", "armorer", "butcher", "cartographer", "cleric", "farmer", "fisherman", "fletcher", "leatherworker", "librarian", "mason", "nitwit", "shepherd", "toolsmith", "weaponsmith"];
     internal static readonly string[] BiomeTypes = ["desert", "jungle", "plains", "savanna", "snow", "swamp", "taiga"];
@@ -30,10 +30,10 @@ public sealed partial class Villager : AgeableMob
     internal bool VillagerDataFinalized { get; set; }
 
     private ImmutableArray<TradeEntry> offers = [];
-    private int restocks;
-    private long restockDay = -1;
-    private long lastRestock;
     private int tradingLevel;
+
+    /// <summary>What the villager trades, or null until something first asks it for its offers.</summary>
+    internal ImmutableArray<TradeEntry>? Offers => tradingLevel > 0 ? offers : null;
 
     // Kept as saved: villagers don't eat yet.
     private byte foodLevel;
@@ -154,61 +154,28 @@ public sealed partial class Villager : AgeableMob
     }
 
     /// <summary>
-    /// INTERIM, not vanilla's: keeps the villager still and facing its customer, and restocks its used offers at its
-    /// workstation, as it did before it had a brain. It draws nothing.
+    /// INTERIM, not vanilla's: keeps the villager still and facing its customer, as it did before it had a brain. It
+    /// draws nothing.
     /// </summary>
     /// <remarks>
-    /// In docs/mob-ai-brains-plan.md, row 18's restocking replaces the second half, and the following of a trading
-    /// player, left over from row 17 (<c>look_and_follow_trading_player_sink</c> in <see cref="VillagerAi"/>), the
-    /// first. Delete each half with its control's arrival.
+    /// In docs/mob-ai-brains-plan.md, row 19's following of a trading player
+    /// (<c>look_and_follow_trading_player_sink</c> in <see cref="VillagerAi"/>) replaces it. Delete it then.
     /// </remarks>
     private void TickTradingUntilBuilt()
     {
-        // The brain walks a villager to within 9 blocks of its workstation. Nothing takes it closer before row 18.
-        const int restockRange = 10;
-        const int restocksPerDay = 2;
-        const int ticksBetweenRestocks = 2000;
-
-        var customer = Level.GetPlayersInRange(Position, 16).FirstOrDefault(player =>
-            player.OpenedContainer is MerchantContainer menu && ReferenceEquals(menu.Merchant, this));
-        if (customer is not null)
-        {
-            NavigationBackend.Stop();
-
-            // The navigation's tick may have asked for a step already.
-            MoveControl.Stop();
-            LookControl.LookAt(customer);
-            return;
-        }
-
-        var day = Level.Time / 24000;
-        if (day != restockDay)
-        {
-            restockDay = day;
-            restocks = 0;
-        }
-
-        var isWorkTime = Level.DayTime is >= 2000 and < 9000;
-        var isRestockDue = restocks < restocksPerDay && Level.Time - lastRestock >= ticksBetweenRestocks;
-        if (!isWorkTime || !isRestockDue || !offers.Any(offer => offer.UsedCount > 0))
+        if (FindCustomer() is not IPlayer customer)
             return;
 
-        if (ClaimHere(VanillaMemories.JobSite) is not Vector work
-            || ((VectorD)work - Position).MagnitudeSquared() > restockRange * restockRange)
-        {
-            return;
-        }
+        NavigationBackend.Stop();
 
-        foreach (var offer in offers)
-        {
-            offer.Demand += offer.UsedCount - (offer.MaxCount - offer.UsedCount);
-            offer.UsedCount = 0;
-            offer.IsDisabled = false;
-        }
-
-        restocks++;
-        lastRestock = Level.Time;
+        // The navigation's tick may have asked for a step already.
+        MoveControl.Stop();
+        LookControl.LookAt(customer);
     }
+
+    /// <summary>The player who has the villager's trade menu open, or null.</summary>
+    internal IPlayer? FindCustomer() => Level.GetPlayersInRange(Position, 16).FirstOrDefault(player =>
+        player.OpenedContainer is MerchantContainer menu && ReferenceEquals(menu.Merchant, this));
 
     public override async ValueTask TickAsync()
     {
@@ -229,6 +196,9 @@ public sealed partial class Villager : AgeableMob
     internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
     {
         if (!CanSee(player))
+            return false;
+
+        if (IsAsleep)
             return false;
 
         // Like vanilla, a baby or a villager without trades (no profession or a nitwit) still takes the interaction.
@@ -293,7 +263,8 @@ public sealed partial class Villager : AgeableMob
         witch.PersistenceRequired = true;
     }
 
-    // Draws the offers of each level reached since the last draw, from the profession's trade set for that level.
+    // Draws the offers of each level reached since the last draw, from the profession's trade set for that level. The
+    // first draw is of the current level's alone, as vanilla's updateTrades, which draws nothing for the levels below.
     private void EnsureTrades()
     {
         if (VillagerProfession is <= 0 or 11 or > 14)
@@ -302,6 +273,9 @@ public sealed partial class Villager : AgeableMob
         var profession = Professions[VillagerProfession];
         var sequences = BlockLoot.SequencesFor(Level);
         var explorationMaps = ExplorationMaps.For(Level);
+
+        if (tradingLevel == 0)
+            tradingLevel = VillagerLevel - 1;
 
         var drawn = new List<TradeEntry>();
         while (tradingLevel < VillagerLevel)
@@ -350,9 +324,11 @@ public sealed partial class Villager : AgeableMob
         writer.WriteInt("ObsidianTradingLevel", tradingLevel);
         writer.WriteInt("RestocksToday", restocks);
         writer.WriteLong("LastRestock", lastRestock);
-        writer.WriteLong("ObsidianRestockDay", restockDay);
         WriteOldClaims(writer);
-        MerchantOffers.Write(writer, offers);
+
+        // Vanilla saves none until something first asks for them.
+        if (tradingLevel > 0)
+            MerchantOffers.Write(writer, offers);
     }
 
     protected override void ReadAdditionalSave(NbtCompound tag)
@@ -378,19 +354,46 @@ public sealed partial class Villager : AgeableMob
         foodLevel = tag.TryGetNumber<byte>("FoodLevel", out var food) ? food : (byte)0;
         lastGossipDecay = tag.TryGetNumber<long>("LastGossipDecay", out var decayed) ? decayed : 0;
         offers = MerchantOffers.Read(tag);
-        if (tag.TryGetNumber<int>("ObsidianTradingLevel", out var unlocked))
+
+        // The next save has them in vanilla's form alone, or these would be read again in its place. It has none if
+        // they were cleared since.
+        UnmodeledData.Remove("ObsidianOffers");
+        UnmodeledData.Remove("Offers");
+
+        // A cured villager saved before anything asked for its trades has them with no level of them unlocked. It
+        // keeps them, as a villager from a vanilla save does.
+        var isUnlockedLevelSaved = tag.TryGetNumber<int>("ObsidianTradingLevel", out var unlocked)
+            && (unlocked > 0 || offers.IsEmpty);
+
+        if (isUnlockedLevelSaved)
             tradingLevel = Math.Clamp(unlocked, 0, 5);
         else
             tradingLevel = tag.HasTag("ObsidianOffers") || tag.HasTag("Offers") ? VillagerLevel : 0;
-        restocks = tag.TryGetNumber<int>("RestocksToday", out var stock) ? Math.Clamp(stock, 0, 2) : 0;
-        if (tag.TryGetNumber<long>("LastRestock", out var last))
-            lastRestock = last;
-        if (tag.TryGetNumber<long>("ObsidianRestockDay", out var day))
-            restockDay = day;
+
+        ReadRestocks(tag);
         ReadOldClaims(tag);
 
         // The brain was built before the profession was read.
         RefreshBrain();
+    }
+
+    // Obsidian's older saves, which have a restock day, timed the last restock by the overworld's clock. That isn't the
+    // game time it's compared with now, so their count starts over. That's once: the day isn't saved again.
+    private void ReadRestocks(NbtCompound tag)
+    {
+        restocks = 0;
+        lastRestock = 0;
+        if (tag.HasTag("ObsidianRestockDay"))
+        {
+            UnmodeledData.Remove("ObsidianRestockDay");
+            return;
+        }
+
+        if (tag.TryGetNumber<int>("RestocksToday", out var count))
+            restocks = count;
+
+        if (tag.TryGetNumber<long>("LastRestock", out var last))
+            lastRestock = last;
     }
 
     internal void RestoreVillagerOffers(NbtCompound tag)

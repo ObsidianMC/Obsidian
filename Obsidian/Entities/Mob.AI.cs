@@ -160,7 +160,7 @@ public partial class Mob : IMob
         [EntityType.ZombieVillager] = 1.74f,
         [EntityType.ZombifiedPiglin] = 1.79f,
     }.ToFrozenDictionary();
-    internal VectorD EyePosition => Position + new VectorD(0, EyeHeight, 0);
+    internal VectorD EyePosition => Position + new VectorD(0, CurrentEyeHeight, 0);
 
     /// <summary>How far the head turns a tick toward a position looked at, as vanilla's <c>getHeadRotSpeed</c>.</summary>
     internal virtual int HeadRotationSpeed => 10;
@@ -426,6 +426,10 @@ public partial class Mob : IMob
     private VectorD lastSentPosition;
     private bool hasSentPosition;
     private int movementSyncTicks;
+
+    // Set when the mob's movement has to go out this tick, whatever its interval, as vanilla's needsSync.
+    private bool needsMovementSync;
+
     internal int NoActionTime { get; set; }
     private CombatDamageKind? recentDamageKind;
     private string? recentDamageType;
@@ -1274,9 +1278,13 @@ public partial class Mob : IMob
                 replacement.equipmentDropChances[slot] = GetEquipmentDropChance(slot);
             }
 
+            // Vanilla's single conversion: a sleeper's replacement lies in the same bed, which stays occupied. It
+            // didn't fall asleep itself, so it keeps the pose it was made with.
+            replacement.BedBlockPosition = BedBlockPosition;
             if (!level.TryAddEntity(replacement, hostOwned: true))
                 return null;
 
+            BedBlockPosition = null;
             level.RemoveEntity(this, transferring: false);
             IsRemoved = true;
         }
@@ -1553,6 +1561,9 @@ public partial class Mob : IMob
         }
 
         AiTick++;
+        if (AiTick == 1)
+            SettleInBed();
+
         PreviousHeadYaw = LookControl.HeadYaw;
         PreviousPitch = Pitch;
         visibility.Clear();
@@ -1594,6 +1605,7 @@ public partial class Mob : IMob
             if (!IsRemoved)
             {
                 SendEquipmentChanges();
+                WakeIfUnableToSleep();
                 if (MovesWhenDead)
                     MoveCorpse();
 
@@ -1611,6 +1623,10 @@ public partial class Mob : IMob
             return;
         }
         OnTickStarted();
+        await TickSuffocationAsync();
+        if (!Alive || IsRemoved)
+            return;
+
         TickAmbientSound();
         UpdateWanderIdleness();
         await TickMobAsync();
@@ -1625,6 +1641,7 @@ public partial class Mob : IMob
             return;
 
         SendEquipmentChanges();
+        WakeIfUnableToSleep();
         await PickupEquipmentAsync();
         SettleSlowMotion();
 
@@ -1756,6 +1773,9 @@ public partial class Mob : IMob
             PositionPlayers();
 
         TickBodyRotation();
+        if (IsAsleep)
+            Pitch = 0;
+
         if (takesSeat)
         {
             ReturnToSeat();
@@ -2013,8 +2033,11 @@ public partial class Mob : IMob
             hasSentPosition = true;
         }
 
-        if (++movementSyncTicks % MovementUpdateInterval != 0)
+        var isDue = ++movementSyncTicks % MovementUpdateInterval == 0;
+        if (!isDue && !needsMovementSync)
             return;
+
+        needsMovementSync = false;
 
         var delta = MoveDelta(lastSentPosition, Position);
         var moved = delta.X != 0 || delta.Y != 0 || delta.Z != 0;
@@ -2066,7 +2089,7 @@ public partial class Mob : IMob
         if (!visibility.TryGetValue(entity.EntityId, out var visible))
         {
             visible = Terrain.HasLineOfSight(EyePosition, entity.Position + new VectorD(0,
-                entity is Mob other ? other.EyeHeight : entity.Dimension.Height * 0.85f, 0));
+                entity is Mob other ? other.CurrentEyeHeight : entity.Dimension.Height * 0.85f, 0));
             visibility[entity.EntityId] = visible;
         }
         return visible;
@@ -2247,6 +2270,10 @@ public partial class Mob : IMob
         if (!IsStillHitIn(level, source))
             return;
 
+        // Vanilla's hurtServer wakes a sleeper once nothing refuses the hit, even one the cooldown takes all of.
+        if (IsAsleep)
+            StopSleeping();
+
         // A first look at the hurt cooldown, which skips a hit it takes all of before anything wears; the commit
         // decides (see Settle).
         // LivingEntity.hurtServer resets idleness before the invulnerability-window test.
@@ -2424,6 +2451,7 @@ public partial class Mob : IMob
     {
         EjectPassengers(setDownPlayers: false);
         LeaveVehicle();
+        GiveUpBed();
         IsRemoved = true;
         CancelGoalsDroppingTarget(goals);
         CancelGoalsDroppingTarget(TargetGoals);
@@ -2477,6 +2505,8 @@ public partial class Mob : IMob
         // order of vanilla's LivingEntity.hurtServer and die.
         if (!followUp || !ShowsFullHitsOnly)
             PlayMobSound("death");
+        if (IsAsleep)
+            StopSleeping();
         if (source is IPlayer killingPlayer)
             await killingPlayer.RecordProgressKillAsync(this);
 

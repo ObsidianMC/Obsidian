@@ -3,7 +3,9 @@
 **Status:** open. Row 17 of the [brain plan](../mob-ai-brains-plan.md) gives villagers a schedule, sensors and
 claims on beds, job sites and meeting points. `VillagerPoiReplay` matches all 46 scenarios in
 `villager_poi_ticks.json` with the comparisons defined for row 17. Seven scenarios compare only the recorded
-REST projection after tick 21. See [POI storage](poi-storage.md) for the index and region files.
+REST projection after tick 21. See [POI storage](poi-storage.md) for the index and region files. Row 18 adds sleep,
+nights without a home, the baby's bed jump, work and restocking, and matches all 36 scenarios in
+`villager_rest_ticks.json`.
 
 ## Brain refresh, claims and movement
 
@@ -22,9 +24,13 @@ REST projection after tick 21. See [POI storage](poi-storage.md) for the index a
   and position of each claim, waits for conversion to a witch, then releases by position. If another villager takes
   a ticket on a replacement POI at that position during conversion, the release gives back that ticket. This takes
   a change during the conversion. Start with a test that replaces the POI and claims it while conversion is pending.
-- **Amethyst step chime.** `Villager.PlayStepSound` in `Villager.Body.cs` plays the ordinary block step. Vanilla
+- **Amethyst step chime.** `Villager.OnStep` in `Villager.Body.cs` plays the ordinary block step. Vanilla
   can also play the crystal chime and take its random draws when the step qualifies and the chime cooldown has
   elapsed. The replay leaves that branch out. Start with a recorded step on amethyst after the cooldown.
+- **The surface a step sounds of.** `Villager.OnStep` in `Villager.Body.cs` plays the step of the block just below the
+  feet. Vanilla picks the surface apart from the block that holds the villager up, and can combine two. The sound
+  differs under an overhang and on layered blocks, such as thin snow. Start by passing the surface to `OnStep` from
+  `AbstractLevel.EmitMovementGameEventsAsync` in `AbstractLevel.GameEvents.cs`, with a recorded step on snow layers.
 - **Unused villager goals.** `VillagerAvoidThreatGoal` and `VillagerShelterGoal` in `Villager.cs` have no callers.
   The old classes stay until the 26.3 port ships. Start with those two class definitions when removing them.
 
@@ -82,32 +88,115 @@ REST projection after tick 21. See [POI storage](poi-storage.md) for the index a
   `RefreshBrain` in `Villager.cs`. Record a spawn in a biome with its own type, a cure, and strikes with and without
   a replacement witch. Exercise the nested refresh with a plugin stop callback.
 
-## Not built in row 17
+## Built from vanilla's rules without a capture
+
+The row 18 arena can't show these. Each reuses code that captured scenarios cover on another path.
+
+- **The 48-block limit of a bed search.** `ReachableBeds` in `VillagerHomelessBehaviors.cs`, which
+  `NearestBedSensor` and the walk to the closest home share, looks for beds up to 48 blocks away. The arena ends
+  before that distance. Start with a baby 48 and 49 blocks from a bed.
+- **Waking when the sleeper can't act on the level.** `Mob.WakeIfUnableToSleep` in `Mob.Sleeping.cs` wakes a sleeper
+  that is dead, as it does one whose bed is gone. One that is removed gets no such tick: `Mob.GiveUpBed` frees its bed
+  as it goes, and it doesn't stand up. Vanilla wakes a sleeper removed during its own tick, and leaves the bed of one
+  removed between ticks occupied. Start with a sleeper killed without damage, and one discarded by a command. A sleeper
+  sent to another level leaves its bed there marked occupied, as in vanilla. In the new level
+  `Mob.WakeIfUnableToSleep` wakes it on its first tick unless a bed it can lie in stands at the same coordinates
+  there; a villager far from those coordinates wakes anyway once its running `SleepInBedBehavior` ticks. Waking
+  beside such a bed marks it free, whoever lies in it, and breaks a straw bed whose rule says so, which vanilla's
+  waking does too. Start with freeing the bed after the travel is admitted, outside the transfer locks.
+- **A bed used by a player, first offers and conversions.** A player's use of an ordinary occupied bed wakes the
+  villager in it (`AbstractLevel.UseBedAsync` in `AbstractLevel.Beds.cs`). A bed its dimension destroys on use is
+  destroyed first. The player can sleep there on a later use if the bed is still there and usable: a straw bed can
+  break as its sleeper leaves. With more than one sleeping villager meeting the head's block, Obsidian wakes the one
+  with the lowest entity id, vanilla the first in its entity-section order. A villager's first offers are those of its
+  current level alone (`Villager.EnsureTrades` in `Villager.cs`). A sleeper's replacement lies in the same bed
+  (`Mob.ConvertToAsync` in `Mob.AI.cs`), as when lightning strikes; a zombie's hit wakes the villager first. Start
+  with one case of each, the offers at level three.
+- **Doors remembered at sleep that aren't closed.** `InteractWithDoorBehavior.CloseRemembered` forgets every door as
+  the villager lies down. It leaves open those that are gone, 3 blocks away or more, in another dimension, or held
+  by another villager. It uses the rule the villager's walk uses. The capture has only a door that closes. Start
+  with one of each kind in the memory.
+
+- **What a sleeper is spared.** A sleeping mob doesn't suffocate (`Mob.TickSuffocationAsync` in `Mob.Hazards.cs`), and
+  a sleeping villager makes no ambient sound and takes no interaction (`Villager.cs`). Start with a bed whose head has
+  a block above it, low enough to reach the sleeper's eyes.
+
+## Work, sleep and restocking
+
+- **An open trade menu during a restock.** Vanilla's villager restocks, and catches up on missed restocks, while a
+  customer has its menu open. It then works out the customer's prices again and sends the offers. In Obsidian,
+  `WorkAtJobSiteBehavior` in `VillagerWorkBehaviors.cs` skips both until a later turn at work without a customer, as
+  the menu's clicks change the same offers from another thread and nothing refreshes the menu. The check for a customer
+  (`Villager.FindCustomer` in `Villager.cs`) is a snapshot: a menu opened between it and the restock can still click
+  while the offers change. Start with one gate for each merchant around opening its menu and the restock, then the
+  trading player of row 19 and `MerchantContainer.SyncAsync` in `MerchantTrading.cs`, ordered with the menu's clicks.
+- **A bed used while its sleeper converts.** A player's use of a bed (`AbstractLevel.UseBedAsync` in
+  `AbstractLevel.Beds.cs`) and a sleeper's conversion (`Mob.ConvertToAsync` in `Mob.AI.cs`) aren't ordered with each
+  other. A click during a lightning conversion can free the bed the replacement lies in, or wake nobody. Start by
+  running the lookup of the occupied bed's sleeper and its wake on the level's entity-action path
+  (`AbstractLevel.EnqueueEntityAction` in `AbstractLevel.cs`).
+- **Indoor steps past entities and the world border.** `InsideBrownianWalkBehavior` in `VillagerHomelessBehaviors.cs`
+  asks only whether blocks leave room for the villager's body where it is. Vanilla also takes no step while the body
+  overlaps an entity it collides with, such as a shulker, or the world border. Start with `HasRoom` there and a
+  homeless villager under a roof that overlaps a shulker.
+- **POI debug updates.** Vanilla sends its POI debug stream an update when a homeless villager picks a bed to walk to,
+  and when one gives back the ticket of a bed someone else lies in. `VillagerHomelessBehaviors` and
+  `VillagerPoiBehaviors.Validate` send none, as Obsidian has no such stream. Start with a debug notification in the POI
+  index that both call.
+- **Who hears a farmer at the composter.** `AbstractLevel.StirComposter` in `AbstractLevel.Composters.cs` sends level
+  event 1500 to the players who have the chunk. Vanilla sends it to those within 64 blocks. A player farther off with
+  a long view distance gets it too. Start at `AbstractLevel.BroadcastLevelEvent` in `AbstractLevel.cs`, which other
+  level events share.
+- **A bed taken while a mob lies down.** `Mob.StartSleeping` in `Mob.Sleeping.cs` moves the mob before `Mob.OccupyBed`
+  claims the bed. If another thread removes the bed or a player takes it in between, the claim fails, and the mob
+  tries to go back to where it was, having got off what it rode. The way back isn't guarded either. It fails where
+  the place it left is no longer loaded. Where it succeeds, it overwrites a teleport from another thread that landed
+  since the claim, and after one to another level it can leave the mob's position and the region that holds it
+  apart. Start by checking the bed, moving the mob and marking the bed under the one lock `Mob.OccupyBed` takes, with
+  the mob held against travel.
+- **A cured villager's trades.** `ZombieVillager.TickMobAsync` in `ZombieVillager.cs` hands the cured villager the
+  zombie villager's saved tags, its `Offers` among them, without reading them. The villager has those trades once it
+  is saved and loaded, unless it changed profession first. Asked for its trades before that, it draws new ones, and
+  the saved ones are lost. Vanilla gives the villager the zombie villager's offers at the cure. Start with
+  `Villager.RestoreVillagerOffers` in `Villager.cs`, which nothing calls.
+- **Sleepers of species with their own body.** Camels and camel husks keep their own size asleep (`Camel.Dimension` in
+  `Camel.cs`). Any other mob loaded asleep has vanilla's sleeping size. Shared sight and the default breathing check
+  use the sleeping eye height, through `Mob.EyePosition` in `Mob.AI.cs`; fish check their body instead. Code that
+  reads `Mob.EyeHeight` directly, such as the swim behaviour's depth threshold in `AnimalBehaviors.cs`, can still use
+  the species' own eye height. A sulfur cube runs no AI, so `Mob.TickAsync` returns before it could wake one that lost
+  its bed. Start with `Camel.Dimension`, `Mob.EyeHeight` and that return.
+- **A sleeper loaded off the middle of its bed.** `Mob.SettleInBed` in `Mob.Sleeping.cs` moves a loaded sleeper to the
+  middle of its bed on its first tick, before the tick takes the position its movement is measured from. A client
+  shown the mob where it was saved isn't sent that shift until the mob moves again. `Mob.StartSleeping` takes the
+  position first. Start by doing the same in `SettleInBed`.
+- **Crowded wake-ups.** The capture's sleepers wake with free floor around. `BedBlocks.StandUpPosition` picks the same
+  spots for villagers as for players, whose choice has captures of its own, but with a villager's size and without the
+  blocks only players avoid. Like a player, a villager can stand up across the world border
+  ([sleeping and spawn points](sleeping-and-spawn-points.md)). Start with a bed walled in at a height between the two
+  sizes.
+
+## Not built in rows 17 and 18
 
 Each group goes with the gameplay and capture of its row in the [brain plan](../mob-ai-brains-plan.md).
 
-- **Row 18.** Wake-up, the sleeping box in bed validation and the baby's bed jump. `VillagerAi.Core` and
-  `VillagerAi.JumpOnBed` in `VillagerAi.cs` register inactive controls. `Villager.Dimension` in `Villager.Body.cs`
-  uses the standing dimensions even in the sleeping pose, so `VillagerPoiBehaviors.Validate` in
-  `VillagerPoiBehaviors.cs` can count a sleeper whose sleeping box would miss the bed block. Start with a sleeper
-  leaving REST, bed validation at the edge of the sleeping box and a baby near a bed.
-- **Row 19.** Following the trading player, trading with another villager, showing trades, the make-love
-  lifecycle and walking to a wanted item. `VillagerAi.Core`, `TradeWithVillager`, `ShowTrades` and `MakeLove`
-  in `VillagerAi.cs` register inactive controls. Start by recording the starts, stops and target memories with
-  the corresponding interactions, inventories and breeding in place.
-- **Row 20.** The bell reaction, the raid reset's quiet roll and the hero gift. `VillagerAi.Core`, `BeforeRaid`,
-  `InRaid` and `GiveGiftToHero` in `VillagerAi.cs` register inactive controls. Start by recording a heard bell,
-  the reset when a raid is quiet and a villager with an eligible hero nearby.
-- **Sleeping and fleeing.** A villager can claim a bed and its brain can enter PANIC. Sleeping in the bed and
-  fleeing in panic are inactive controls in `VillagerAi.Resting` and `VillagerAi.Panicking` in `VillagerAi.cs`.
-  Start with the sleep transition in row 18 and the panic walk targets in row 20. Restocking and facing the
-  trading player run through the interim method below.
-- **Interim restocking and customer facing.** `Villager.TickTradingUntilBuilt` in `Villager.cs` keeps the
-  villager still and facing a nearby player who has its trade menu open. Outside that interaction, it replenishes
-  used offers during work hours within 10 blocks of the claimed job site, up to twice a day with at least 2,000
-  ticks between restocks. The method carries over the pre-brain gameplay and takes no random draws. Start with
-  this method when replacing its restocking in row 18 and its customer facing with the trading-player follow
-  control in row 19.
+- **Row 19: trading and breeding.** Following the trading player, showing trades, trading with another villager, the
+  make-love lifecycle with its search for a partner, tag between babies, and strolling or socializing at the bell.
+  `VillagerAi.Core`, `Playing`, `Meeting`, `TradeWithVillager`, `ShowTrades`, `MakeLove` and `SeekPartner` in
+  `VillagerAi.cs` register inactive controls. Start by recording the starts, stops and target memories with the
+  corresponding interactions, inventories and breeding in place.
+- **Row 19: farming and items.** Walking to a wanted item, the stroll to secondary job sites, harvesting, bone meal,
+  and the farmer's bread, composting and taking of bone meal. `VillagerAi.Core` and `Working` in `VillagerAi.cs`
+  register inactive controls, and `WorkAtJobSiteBehavior` in `VillagerWorkBehaviors.cs` works as a farmer with an
+  empty inventory. The stroll draws a site before it checks the dimension and the distance. Start with a farmer that
+  holds seeds beside farmland and a composter.
+- **Row 20.** The bell reaction, the raid reset's quiet roll, hiding, celebration and the hero gift. `VillagerAi.Core`,
+  `BeforeRaid`, `InRaid`, `Hiding` and `GiveGiftToHero` in `VillagerAi.cs` register inactive controls. Start by
+  recording a heard bell, the reset when a raid is quiet and a villager with an eligible hero nearby.
+- **Fleeing.** A villager's brain can enter PANIC, whose walks away from the threat are inactive controls in
+  `VillagerAi.Panicking` in `VillagerAi.cs`. Start with the panic walk targets in row 20.
+- **Interim customer facing.** `Villager.TickTradingUntilBuilt` in `Villager.cs` keeps the villager still and facing a
+  nearby player who has its trade menu open. It carries over the pre-brain gameplay and takes no random draws. Start
+  with this method when building the trading-player follow control in row 19.
 - **Gossip decay and food level.** `Villager.TickGossipClock` in `Villager.cs` advances the saved decay timestamp
   without changing gossip. `ReadAdditionalSave` and `WriteAdditionalSave` carry `FoodLevel` through the save,
   and gameplay leaves it alone. Start with decay, eating and breeding captures in row 19.

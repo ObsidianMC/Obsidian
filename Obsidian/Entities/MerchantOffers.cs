@@ -2,40 +2,92 @@ using Obsidian.API.Inventory;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
 using Obsidian.Net;
+using System.Runtime.CompilerServices;
 
 namespace Obsidian.Entities;
 
-/// <summary>Saves a merchant's offers and loads both Obsidian and vanilla saves.</summary>
+/// <summary>Saves a merchant's offers as vanilla does, and loads those and Obsidian's older saves.</summary>
 /// <remarks>
-/// Costs and results are saved in their network form, so their components (like the potion of a water bottle the
-/// wandering trader buys) survive a reload. Offers saved before costs kept components
-/// (<c>FirstId</c>/<c>FirstCount</c>) still load, without cost components.
+/// Older saves have the costs and results in their network form (<c>ObsidianOffers</c>). Those saved before costs kept
+/// components (<c>FirstId</c>/<c>FirstCount</c>) still load too, without cost components.
 /// </remarks>
 internal static class MerchantOffers
 {
-    internal static void Write(INbtWriter writer, ImmutableArray<TradeEntry> offers)
+    // MerchantOffer.CODEC's defaults, which a save leaves out.
+    private const int DefaultMaxUses = 4;
+    private const int DefaultXp = 1;
+
+    // A region save writes each entity twice, and the second time takes only the NBT recorded for the very same stacks
+    // (see InventorySnapshot). So a cost is saved as one stack for as long as it stays the same.
+    private static readonly ConditionalWeakTable<TradeItem, SavedCost> savedCosts = new();
+
+    internal static void Write(INbtWriter writer, ImmutableArray<TradeEntry> offers) =>
+        writer.WriteTag(ToNbt(offers));
+
+    /// <summary>
+    /// The offers as vanilla's <c>MerchantOffers</c> codec saves them, which leaves out the recipes of an empty list.
+    /// </summary>
+    internal static NbtCompound ToNbt(ImmutableArray<TradeEntry> offers)
     {
-        writer.WriteListStart("ObsidianOffers", NbtTagType.Compound, offers.Length);
+        if (offers.IsEmpty)
+            return new NbtCompound("Offers");
+
+        var recipes = new NbtList(NbtTagType.Compound, "Recipes");
         foreach (var offer in offers)
         {
-            writer.WriteCompoundStart();
-            writer.WriteArray("FirstCost", CostBytes(offer.FirstInput));
-            writer.WriteArray("SecondCost", CostBytes(offer.SecondInput));
-
-            var output = new NetworkBuffer();
-            output.WriteItemStack(offer.Output);
-            writer.WriteArray("Output", output.AsSpan(0, output.Size));
-
-            writer.WriteInt("Uses", offer.UsedCount);
-            writer.WriteInt("MaxUses", offer.MaxCount);
-            writer.WriteInt("Xp", offer.XP);
-            writer.WriteByte("RewardExp", offer.RewardExp ? (byte)1 : (byte)0);
-            writer.WriteInt("Demand", offer.Demand);
-            writer.WriteInt("Discount", offer.Discount);
-            writer.WriteFloat("Multiplier", offer.Multiplier);
-            writer.EndCompound();
+            recipes.Add(ToRecipe(offer));
         }
-        writer.EndList();
+
+        return new NbtCompound("Offers") { recipes };
+    }
+
+    private static NbtCompound ToRecipe(TradeEntry offer)
+    {
+        var recipe = new NbtCompound { CostToNbt("buy", offer.FirstInput) };
+        if (offer.SecondInput.Count > 0)
+            recipe.Add(CostToNbt("buyB", offer.SecondInput));
+
+        recipe.Add(offer.Output.ToNbt("sell"));
+
+        AddUnlessDefault("uses", offer.UsedCount, 0);
+        AddUnlessDefault("maxUses", offer.MaxCount, DefaultMaxUses);
+        if (!offer.RewardExp)
+            recipe.Add(new NbtTag<bool>("rewardExp", false));
+
+        AddUnlessDefault("specialPrice", offer.Discount, 0);
+        AddUnlessDefault("demand", offer.Demand, 0);
+        if (offer.Multiplier != 0)
+            recipe.Add(new NbtTag<float>("priceMultiplier", offer.Multiplier));
+
+        AddUnlessDefault("xp", offer.XP, DefaultXp);
+        return recipe;
+
+        void AddUnlessDefault(string name, int value, int byDefault)
+        {
+            if (value != byDefault)
+                recipe.Add(new NbtTag<int>(name, value));
+        }
+    }
+
+    private static NbtCompound CostToNbt(string name, TradeItem cost) => StackOf(cost).ToNbt(name);
+
+    // A cost can be changed in place, and then gets a new stack.
+    private static ItemStack StackOf(TradeItem cost)
+    {
+        if (savedCosts.TryGetValue(cost, out var saved) && saved.IsFor(cost))
+            return saved.Stack;
+
+        // Read only once, so that a change meanwhile can't have the stack kept for values it wasn't made from.
+        var id = cost.ID;
+        var count = cost.Count;
+        var components = cost.Components;
+
+        var item = ItemsRegistry.Get(id);
+        var stack = new ItemStack(item, count, components);
+        var entry = new SavedCost(id, count, components, stack);
+        savedCosts.AddOrUpdate(cost, entry);
+
+        return stack;
     }
 
     internal static ImmutableArray<TradeEntry> Read(NbtCompound tag)
@@ -107,7 +159,6 @@ internal static class MerchantOffers
             }
 
             var second = recipe.TryGetTag<NbtCompound>("buyB", out var buyB) ? buyB.ItemFromNbt() : null;
-            // MerchantOffer.CODEC defaults: four uses, one villager XP, rewardExp true and no price adjustments.
             var offer = new TradeEntry
             {
                 FirstInput = new TradeItem(first.Holder.Id, first.Count, [.. first.Patch]),
@@ -116,8 +167,8 @@ internal static class MerchantOffers
                     : new TradeItem(second.Holder.Id, second.Count, [.. second.Patch]),
                 Output = output,
                 UsedCount = recipe.TryGetNumber<int>("uses", out var uses) ? uses : 0,
-                MaxCount = recipe.TryGetNumber<int>("maxUses", out var maximum) ? maximum : 4,
-                XP = recipe.TryGetNumber<int>("xp", out var xp) ? xp : 1,
+                MaxCount = recipe.TryGetNumber<int>("maxUses", out var maximum) ? maximum : DefaultMaxUses,
+                XP = recipe.TryGetNumber<int>("xp", out var xp) ? xp : DefaultXp,
                 RewardExp = !recipe.TryGetBool("rewardExp", out var reward) || reward,
                 Demand = recipe.TryGetNumber<int>("demand", out var demand) ? demand : 0,
                 Discount = recipe.TryGetNumber<int>("specialPrice", out var specialPrice) ? specialPrice : 0,
@@ -128,13 +179,6 @@ internal static class MerchantOffers
         }
 
         return offers.ToImmutable();
-    }
-
-    private static byte[] CostBytes(TradeItem cost)
-    {
-        var buffer = new NetworkBuffer();
-        buffer.WriteItemCost(cost);
-        return buffer.AsSpan(0, buffer.Size).ToArray();
     }
 
     // A saved cost (prefix "First" or "Second"), within its item's stack size; null for an unknown item.
@@ -152,5 +196,13 @@ internal static class MerchantOffers
         var maximum = Math.Max(minimum, ItemsRegistry.Get(cost.ID).MaxStackSize);
         cost.Count = Math.Clamp(cost.Count, minimum, maximum);
         return cost;
+    }
+
+    /// <summary>The stack a cost is saved as, with what the cost was when the stack was made.</summary>
+    private sealed record SavedCost(int Id, int Count, ImmutableArray<DataComponent> Components, ItemStack Stack)
+    {
+        /// <summary>Whether <paramref name="cost"/> is still what the stack was made from.</summary>
+        internal bool IsFor(TradeItem cost) =>
+            cost.ID == Id && cost.Count == Count && cost.Components == Components;
     }
 }

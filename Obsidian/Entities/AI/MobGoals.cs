@@ -7,8 +7,14 @@ internal static class RandomPosition
     /// <summary>
     /// DefaultRandomPos/LandRandomPos's ten sampled blocks. Draws and strict score comparison are seed-visible:
     /// X, Y, Z, then the two home-bias doubles. Land candidates rise out of solids only after the stability test.
+    /// The best is what <paramref name="value"/> gives the most, or the mob's own walk target value without it.
     /// </summary>
-    internal static VectorD? Find(PathfinderMob mob, int horizontal, int vertical, bool land)
+    internal static VectorD? Find(
+        PathfinderMob mob,
+        int horizontal,
+        int vertical,
+        bool land,
+        Func<Vector, double>? value = null)
     {
         VectorD? best = null;
         var score = double.NegativeInfinity;
@@ -33,7 +39,7 @@ internal static class RandomPosition
             if (HasMalus(mob, candidate))
                 continue;
 
-            var weight = mob.GetWalkTargetValue(candidate);
+            var weight = value?.Invoke(candidate) ?? mob.GetWalkTargetValue(candidate);
             if (!(weight > score))
                 continue;
             score = weight;

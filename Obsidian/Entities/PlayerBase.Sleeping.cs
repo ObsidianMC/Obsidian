@@ -155,17 +155,11 @@ public partial class PlayerBase
         var position = this.Position;
         if (head is Vector bed && this.Level is AbstractLevel level)
         {
-            var block = await level.GetBlockAsync(bed);
-            if (BedBlocks.IsBed(block))
+            // Loads the bed's chunk.
+            await level.GetBlockAsync(bed);
+            if (level.VacateBed(bed) is IBlock block)
             {
-                var facing = BedBlocks.Facing(block!);
-                await level.SetBlockAsync(bed, block!.WithProperty("occupied", "false"), BlockUpdateFlags.All);
-
-                // Vanilla's onStopSleeping: a bed destroyed on leaving, as straw beds are.
-                if (level.BedRuleAt(bed, block).DestroyOnLeave && block.Is(BlockIds.StrawBed))
-                    await level.BreakStrawBedAsync(bed);
-
-                var standUp = BedBlocks.StandUpPosition(level, bed, facing, this.Yaw);
+                var standUp = BedBlocks.StandUpPosition(level, bed, BedBlocks.Facing(block), this.Yaw);
                 position = standUp ?? (VectorD)bed + new VectorD(0.5, 1.1, 0.5);
                 this.Yaw = BedBlocks.YawTowards(bed, position);
                 this.Pitch = 0;

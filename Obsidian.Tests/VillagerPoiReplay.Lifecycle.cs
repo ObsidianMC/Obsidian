@@ -26,6 +26,9 @@ public sealed partial class VillagerPoiReplay
     private const int ObserverId = 2100;
     private static readonly VectorD observerPosition = new(0.5, 61, 18.5);
 
+    // Within hearing of the workstation's sounds.
+    private static readonly VectorD restObserverPosition = new(0.5, 61, 12.5);
+
     /// <summary>One of the scenario's villagers, whose mob a reload replaces, with its random stream.</summary>
     private sealed class Actor(Villager villager, TickRandom random, long gateSeed)
     {
@@ -63,8 +66,9 @@ public sealed partial class VillagerPoiReplay
             Assert.Equal("villager", input.GetProperty("mob").GetString());
             this.PrepareArena();
             this.world.LevelData.GameTime = this.start;
-            this.world.LevelData.DayTime = input.GetProperty("dayTime").GetInt32();
+            this.world.LevelData.Time = input.GetProperty("dayTime").GetInt32();
             this.UseSeededRandoms();
+            this.UseTradeSequence();
             this.AddObserver();
             this.world.GameEventQueued = this.HearGameEvent;
 
@@ -96,7 +100,7 @@ public sealed partial class VillagerPoiReplay
                 context.Server,
                 this.world,
                 "poi-observer",
-                observerPosition,
+                this.isRest ? restObserverPosition : observerPosition,
                 Guid.ParseExact(ObserverId.ToString("x32", CultureInfo.InvariantCulture), "N"));
             this.observer.EntityId = ObserverId;
             this.observer.GameMode = GameMode.Spectator;
@@ -116,8 +120,8 @@ public sealed partial class VillagerPoiReplay
             this.ObserveClient();
         }
 
-        // The capture's order: construct, place, finalize, then the baby flag, the age, the profession and level, the
-        // XP and the join.
+        // The capture's order: construct, place, finalize, then the motion, the baby flag, the age, the profession and
+        // level, the XP, the offers and the join.
         private void AddVillager(JsonElement spec)
         {
             var random = new TickRandom(spec.GetProperty("seed").GetInt64());
@@ -128,6 +132,8 @@ public sealed partial class VillagerPoiReplay
             villager.LookControl.SnapHeadYaw(0);
             villager.MovementFlags |= MovementFlags.OnGround;
             villager.FinalizeBareSpawn(this.world, this.levelRandom);
+            if (spec.TryGetProperty("motion", out var motion))
+                villager.Motion = ReadPoint(motion);
 
             if (spec.TryGetProperty("baby", out var baby) && baby.GetBoolean())
                 villager.IsBaby = true;
@@ -148,6 +154,9 @@ public sealed partial class VillagerPoiReplay
 
             if (spec.TryGetProperty("xp", out var xp))
                 villager.VillagerXp = xp.GetInt32();
+
+            if (spec.TryGetProperty("offers", out var offers))
+                InstallOffers(villager, offers);
 
             Assert.True(this.world.TrySpawnEntity(villager));
             var actor = new Actor(villager, random, spec.GetProperty("gateSeed").GetInt64());
@@ -173,18 +182,6 @@ public sealed partial class VillagerPoiReplay
             return villager;
         }
 
-        // Tells the level where the actions put the villagers, from where they were. It keeps entities by region, and
-        // refuses a later move into a region that still has the villager from before.
-        private void MoveInLevel(VectorD[] places)
-        {
-            for (var index = 0; index < places.Length; index++)
-            {
-                var villager = this.actors[index].Villager;
-                if (this.IsPresent(villager))
-                    Assert.True(this.world.TryMoveEntity(villager, places[index], villager.Position));
-            }
-        }
-
         // Sets the profession and has the brain built again for it, as the capture does.
         private static void SetProfession(Villager villager, string profession)
         {
@@ -205,7 +202,7 @@ public sealed partial class VillagerPoiReplay
         {
             var old = actor.Villager;
             var saved = Assert.IsType<NbtCompound>(EntityNbt.Save(old));
-            var savedState = SavedState(saved);
+            var savedState = this.SavedState(saved);
 
             // Obsidian's constructor draws neither, and the load replaces both.
             TakeUuidAndYawDraws(actor.Random);
@@ -226,7 +223,7 @@ public sealed partial class VillagerPoiReplay
                 ["kind"] = kind,
                 ["actor"] = fresh.EntityId,
                 ["saved"] = savedState,
-                ["loaded"] = SavedState(Assert.IsType<NbtCompound>(EntityNbt.Save(fresh)))
+                ["loaded"] = this.SavedState(Assert.IsType<NbtCompound>(EntityNbt.Save(fresh)))
             };
         }
     }

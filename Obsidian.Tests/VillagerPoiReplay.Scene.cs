@@ -43,7 +43,9 @@ public sealed partial class VillagerPoiReplay
             {
                 for (var z = -ChunkRadius; z <= ChunkRadius; z++)
                 {
+                    // Filled before it's in the level, so that only the scenario's own blocks have light to work out.
                     var chunk = new Chunk(x, z);
+                    FillArena(chunk);
                     chunk.SetChunkStatus(ChunkGenStage.full);
                     this.world.LoadRegionByChunk(x, z).SetChunk(chunk);
                 }
@@ -54,14 +56,6 @@ public sealed partial class VillagerPoiReplay
             this.world.NavigationChunksOnlyLoaded = true;
             this.world.SnapshotPlayers();
             this.world.LevelData.Difficulty = Difficulty.Easy;
-
-            for (var x = -ArenaRadius; x <= ArenaRadius; x++)
-            {
-                for (var z = -ArenaRadius; z <= ArenaRadius; z++)
-                {
-                    FillColumn(this.world.GetLoadedChunk(x >> 4, z >> 4)!, x, z);
-                }
-            }
 
             this.ApplySetup();
         }
@@ -80,7 +74,7 @@ public sealed partial class VillagerPoiReplay
             {
                 foreach (var fill in fills.EnumerateArray())
                 {
-                    this.Fill(fill, BlockProbes.ParseState(fill.GetProperty("block").GetString()!));
+                    this.Fill(fill, ParseBlock(fill.GetProperty("block").GetString()!));
                 }
             }
 
@@ -88,6 +82,9 @@ public sealed partial class VillagerPoiReplay
             {
                 this.SetBlock(ReadBlock(state.GetProperty("pos")), StateOf(state));
             }
+
+            // Vanilla's arena had its light worked out before the villagers came: a roof keeps the sky's off.
+            this.world.Lighting.Flush(TimeSpan.Zero);
 
             this.TakeSetupTickets();
             this.AddRemoteHome();
@@ -141,7 +138,7 @@ public sealed partial class VillagerPoiReplay
 
                 case "snap":
                     var snapped = this.ActorOf(action).Villager;
-                    snapped.Position = ReadPoint(action.GetProperty("position"));
+                    Assert.True(snapped.MoveInstantly(this.world, ReadPoint(action.GetProperty("position"))));
                     snapped.Motion = VectorD.Zero;
                     return null;
                 case "age":
@@ -156,11 +153,12 @@ public sealed partial class VillagerPoiReplay
                     return null;
 
                 case "sleep_villager":
-                    this.Sleep(this.ActorOf(action).Villager, ReadBlock(action.GetProperty("pos")));
+                    var sleeper = this.ActorOf(action).Villager;
+                    Assert.True(sleeper.StartSleeping(ReadBlock(action.GetProperty("pos"))));
                     return null;
                 case "sleep_player":
                     this.observer.GameMode = GameMode.Survival;
-                    this.Sleep(this.observer, ReadBlock(action.GetProperty("pos")));
+                    this.SleepObserver(ReadBlock(action.GetProperty("pos")));
 
                     return new JsonObject
                     {
@@ -168,6 +166,21 @@ public sealed partial class VillagerPoiReplay
                         ["kind"] = kind,
                         ["pose"] = PoseName(this.observer.Pose)
                     };
+
+                case "hurt":
+                    await this.ActorOf(action).Villager.DamageCombatAsync(
+                        null,
+                        action.GetProperty("amount").GetSingle(),
+                        CombatDamageKind.Generic);
+                    return null;
+                case "last_woken":
+                    this.ActorOf(action).Villager.MemoryStore.Set(
+                        VanillaMemories.LastWoken,
+                        this.world.LevelData.GameTime - action.GetProperty("elapsed").GetInt64());
+                    return null;
+                case "use_offer":
+                    UseOffer(this.ActorOf(action).Villager, action);
+                    return null;
 
                 case "completed_trade":
                     return this.CompleteTrade(kind, this.ActorOf(action));
@@ -240,8 +253,8 @@ public sealed partial class VillagerPoiReplay
             memories.Set(VanillaMemories.CantReachWalkTargetSince, since);
         }
 
-        // Puts someone in the bed without asking whether they may sleep. The foot follows the head's occupancy.
-        private void Sleep(Living sleeper, Vector head)
+        // Puts the observer in the bed without asking whether they may sleep. The foot follows the head's occupancy.
+        private void SleepObserver(Vector head)
         {
             var bed = this.world.BlockUpdates.GetBlock(head)!;
             Assert.True(this.world.BlockUpdates.SetBlock(
@@ -249,10 +262,10 @@ public sealed partial class VillagerPoiReplay
                 bed.WithProperty("occupied", "true"),
                 BlockUpdateFlags.All));
 
-            sleeper.Position = new VectorD(head.X + 0.5, head.Y + SleeperHeight, head.Z + 0.5);
-            sleeper.Motion = VectorD.Zero;
-            sleeper.BedBlockPosition = head;
-            sleeper.Pose = Pose.Sleeping;
+            this.observer.Position = new VectorD(head.X + 0.5, head.Y + SleeperHeight, head.Z + 0.5);
+            this.observer.Motion = VectorD.Zero;
+            this.observer.BedBlockPosition = head;
+            this.observer.Pose = Pose.Sleeping;
         }
 
         // The capture's trade has no customer, so it can't go through a menu. This gives the villager what a finished
@@ -277,7 +290,20 @@ public sealed partial class VillagerPoiReplay
         }
     }
 
-    // Sandstone, a floor of sand and air above, all in full sky light.
+    // Fills what a chunk has of the arena.
+    private static void FillArena(Chunk chunk)
+    {
+        for (var x = chunk.X * 16; x < chunk.X * 16 + 16; x++)
+        {
+            for (var z = chunk.Z * 16; z < chunk.Z * 16 + 16; z++)
+            {
+                if (Math.Abs(x) <= ArenaRadius && Math.Abs(z) <= ArenaRadius)
+                    FillColumn(chunk, x, z);
+            }
+        }
+    }
+
+    // Sandstone, a floor of sand and air above, which is in full sky light.
     private static void FillColumn(IChunk chunk, int x, int z)
     {
         for (var y = ArenaBottom; y <= ArenaTop; y++)
@@ -289,12 +315,15 @@ public sealed partial class VillagerPoiReplay
                 block = BlocksRegistry.Sand;
 
             chunk.SetBlock(x, y, z, block);
-            chunk.SetLightLevel(x, y, z, LightType.Sky, 15);
+            chunk.SetLightLevel(x, y, z, LightType.Sky, y > ArenaFloor ? 15 : 0);
         }
     }
 
-    private static IBlock StateOf(JsonElement source) =>
-        BlockProbes.ParseState(source.GetProperty("state").GetString()!);
+    private static IBlock StateOf(JsonElement source) => ParseBlock(source.GetProperty("state").GetString()!);
+
+    // Vanilla's own block names come with their namespace or without it.
+    private static IBlock ParseBlock(string state) =>
+        BlockProbes.ParseState(state.Contains(':') ? state : $"minecraft:{state}");
 
     private static Vector ReadBlock(JsonElement values) =>
         new(values[0].GetInt32(), values[1].GetInt32(), values[2].GetInt32());

@@ -52,7 +52,7 @@ public partial class Mob
         "VillagerData", "Offers", "ObsidianTradingLevel", "RestocksToday", "LastRestock", "ObsidianRestockDay",
         "ObsidianHome", "ObsidianJobSite", "ObsidianOffers", "ObsidianNoteBlockTicks", "ObsidianThrowCooldown",
         "ObsidianNoteBlock", "still_timeout", "ObsidianBoostTicks", "ObsidianBoostDuration",
-        "ObsidianWardenProjectileMemory"
+        "ObsidianWardenProjectileMemory", "sleeping_pos"
     ];
 
     internal void WriteSave(INbtWriter writer, bool writeCompound = true)
@@ -66,6 +66,7 @@ public partial class Mob
         this.WriteEquipmentSave(writer);
         this.WriteEffectsSave(writer);
         this.WriteSpeciesSave(writer);
+        this.WriteSleepSave(writer);
 
         // Vanilla's LivingEntity saves its brain's memories whether or not it has a brain.
         writer.WriteTag(this.MemoryStore.Save());
@@ -360,6 +361,7 @@ public partial class Mob
             this.MemoryStore.Load(brain);
 
         this.ReadEntitySave(tag);
+        this.ReadSleepSave(tag);
         this.ReadMobFlagsSave(tag);
         this.LoadAttributes(tag);
         this.ReadEquipmentSave(tag);
