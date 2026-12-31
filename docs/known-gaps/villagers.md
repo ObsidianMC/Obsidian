@@ -100,8 +100,9 @@ The row 18 arena can't show these. Each reuses code that captured scenarios cove
   as it goes, and it doesn't stand up. Vanilla wakes a sleeper removed during its own tick, and leaves the bed of one
   removed between ticks occupied. Start with a sleeper killed without damage, and one discarded by a command. A sleeper
   sent to another level leaves its bed there marked occupied, as in vanilla, and wakes on its first tick in the new
-  level unless a bed it can lie in stands at the same coordinates there; start with freeing the bed after the travel
-  is admitted, outside the transfer locks.
+  level unless a bed it can lie in stands at the same coordinates there. With such a bed it stays asleep, and waking
+  later marks that bed free, whoever lies in it, which vanilla's waking does too. Start with freeing the bed after
+  the travel is admitted, outside the transfer locks.
 - **A bed used by a player, first offers and conversions.** A player's use of an ordinary occupied bed wakes the
   villager in it (`AbstractLevel.UseBedAsync` in `AbstractLevel.Beds.cs`). A bed its dimension destroys on use is
   destroyed first. The player can sleep there on a later use if the bed is still there and usable: a straw bed can
