@@ -118,7 +118,7 @@ internal sealed class HarvestFarmlandBehavior(bool isFarmer) : TimedBehavior(
         if (Growth.IsRipeCrop(block))
         {
             var level = context.Level;
-            villager.Brain!.Defer(() => level.DestroyBlockInTickAsync(cell, villager));
+            villager.Brain!.Defer(() => level.DestroyBlockInTickAsync(cell, villager, expected: block));
         }
         else if (block.IsAir)
         {

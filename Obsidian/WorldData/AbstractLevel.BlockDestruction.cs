@@ -31,13 +31,17 @@ public abstract partial class AbstractLevel
     /// </summary>
     /// <param name="position">The block to destroy.</param>
     /// <param name="breaker">The entity the <c>block_destroy</c> game event and the loot credit, if any.</param>
-    internal async ValueTask DestroyBlockInTickAsync(Vector position, IEntity? breaker)
+    /// <param name="expected">The only state to destroy, for a caller that chose it earlier; null for any.</param>
+    internal async ValueTask DestroyBlockInTickAsync(Vector position, IEntity? breaker, IBlock? expected = null)
     {
         IBlock block;
         IBlockEntity? entity;
         lock (this.Fluids.TickLock)
         {
             if (((IBlockChangeWorld)this).GetLoadedBlock(position) is not IBlock loaded || loaded.IsAir)
+                return;
+
+            if (expected is not null && !loaded.IsSameState(expected))
                 return;
 
             if (!this.pendingDestruction.Add(position))
