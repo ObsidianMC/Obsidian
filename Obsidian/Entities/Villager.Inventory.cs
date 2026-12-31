@@ -74,7 +74,8 @@ public sealed partial class Villager
 
         // A villager scaled up reaches farther than the usual search: go past its box's far corner and an item's size.
         var corner = (float)(reach.Max - Position).Magnitude + 1;
-        var touched = GetEntitiesNear(Math.Max(PickupSearch, corner))
+        var search = Math.Max(PickupSearch, corner);
+        var touched = GetEntitiesNear(search)
             .OfType<ItemEntity>()
             .Where(item => item.CanPickup && MobTerrain.Overlaps(reach, item.BoundingBox))
             .ToArray();

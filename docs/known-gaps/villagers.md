@@ -208,7 +208,8 @@ The arenas of rows 18 and 19a can't show these. Each reuses code that captured s
 - **Thin surfaces.** On something thinner than 0.2 blocks, such as a carpet, the block that holds an entity up isn't the
   one 0.2 below its feet. Vanilla's step event names the first, as Obsidian's does (`EntityContactPass.SteppedBlock`
   in `EntityContacts.cs`), and its step sound is the second's, where a villager's is the first's too
-  (`Villager.OnStep` in `Villager.Body.cs`). No capture has a step on a thin block. A landing names what holds the
+  (`Villager.OnStep` in `Villager.Body.cs`). Over a carpet with air below it, vanilla's villager makes no step sound
+  at all, and Obsidian's plays the carpet's. No capture has a step on a thin block. A landing names what holds the
   entity up, but where it finds nothing it reads the block below again after the landing's hook, where vanilla keeps
   the one it read before. Sculk sensors look at the block at the entity's position and the one below it
   (`AbstractLevel.ValidVibration` in `AbstractLevel.GameEvents.cs`), not at the event's block as vanilla does, so they
@@ -222,9 +223,13 @@ The arenas of rows 18 and 19a can't show these. Each reuses code that captured s
   `AfterTravelAsync`, before the move's step event and before the contact pass that lands the villager. Vanilla has
   done both by then. A villager that falls to its death beside an item takes it first, and one that tramples a crop
   can't take the drops in the same tick. Start with a capture of each.
-- **A stack above its limit.** `VillagerInventory.Add` in `VillagerInventory.cs` puts a picked-up stack into an empty
-  slot whole. Vanilla's container cuts a stack to the item's stack size as it goes in, and the rest is gone. Only a
-  plugin can put such a stack on the ground. Start with whether a villager should lose the rest too.
+- **A stack above its limit.** A ground stack above its item's stack size can come from a plugin or a loaded save.
+  `Villager.PickUpItemsAsync` takes as many as `VillagerInventory.RoomFor` counts, a full stack for each empty slot.
+  With one empty slot the excess stays on the ground. With more, `VillagerInventory.Add` puts all it took into one
+  empty slot whole. Vanilla moves the whole stack into the first empty slot and cuts it to the stack size, so the
+  rest is gone. Start with whether a villager should lose the rest too.
+- **An item scaled up.** `Villager.PickUpItemsAsync` finds items by their position within its search radius. An item
+  a plugin scaled up can overlap the pickup box from farther off and be missed. Start with a search by box.
 - **Who sees a villager pick something up.** `Villager.PickUpItemsAsync` sends the take animation to the players in
   range of the villager. Vanilla sends it to those who track the item, so near the edge of tracking a player can miss
   it, or get it for an item it never saw. Start with a broadcast to an item's trackers.

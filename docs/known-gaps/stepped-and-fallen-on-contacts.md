@@ -48,12 +48,15 @@ Redstone ore lighting when stepped on is supplied by the merged PR #725.
 - **Landing at an edge.** `Living.RaiseLandingDust` sends the dust at the entity's landing position. When a
   neighbouring block supports the entity over air, vanilla's `LivingEntity.checkFallDamage` moves the dust to
   that block's horizontal edge. Start with the support cell `EntityMovement.Move` already has at the landing.
-- **Thin blocks in game events.** A STEP names the block that holds the entity up
-  (`EntityContactPass.SteppedBlock`) and a LAND the same (`EntityContactPass.SupportUnder`), as vanilla's supporting
-  position and recorded main supporting block do. Where neither finds one, `AbstractLevel.EmitGameEvent` falls back
-  to `EntityContactPass.SupportAt`, the legacy lookup, which for carpet and similar thin surfaces can name the block
-  below the surface; vanilla falls back to the fall-effect block for `hit_ground`. No capture has a step or a landing
-  on a thin block. See [Mob step sounds](mob-step-sounds.md) for step emission.
+- **Thin blocks in game events.** Where a block is found to hold the entity up, a STEP names it
+  (`EntityContactPass.SteppedBlock`) and a LAND does too (`EntityContactPass.SupportUnder`), as vanilla's supporting
+  position and recorded main supporting block do. Where none is found, both fall back to
+  `EntityContactPass.SupportAt`, the legacy lookup a fifth of a block below the feet, which under a thin surface can
+  name the block below it. Vanilla's STEP then looks 0.00001 below the feet and sends nothing if that block is air,
+  so with the feet at 1.1 over a full block Obsidian sends a STEP that vanilla doesn't. Vanilla's `hit_ground` falls
+  back to the fall-effect block. No capture has a step on a thin block. Two scaffolding landings in
+  `block_contact_scenarios.json` are on a thin surface, but they don't record the event's block. See
+  [Mob step sounds](mob-step-sounds.md) for step emission.
 - **When support is sampled.** The event layer runs a new support lookup after movement. Vanilla uses the STEP
   state sampled by the move and the fall's recorded support position after the fall hook. It falls back to the
   earlier fall-effect state when no support was recorded. The captured sand landing gives both lookups the same

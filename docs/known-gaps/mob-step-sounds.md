@@ -42,9 +42,9 @@ Vanilla's swim fallback also plays a swim sound, drawing two mob floats for pitc
 The shared vibration path still differs from `Entity.applyMovementEmissionAndPlaySound`:
 
 - `AbstractLevel.EmitMovementGameEventsAsync` gives STEP priority if the entity is grounded and not swimming. The
-  captures have no row that distinguishes it from SWIM. Vanilla also sends nothing when the block at the entity's
-  on-position is air; Obsidian has no such check. An earlier one read the legacy lookup, a fifth of a
-  block down, which reads air under a trapdoor or another thin block. Mobs use fluid contact for the SWIM
+  captures have no row that distinguishes it from SWIM. Vanilla also sends neither STEP nor the SWIM fallback when
+  the block at the entity's on-position is air; Obsidian has no such check. The legacy lookup, a fifth of a block
+  down, can't serve for one: it reads air under a trapdoor or another thin block. Mobs use fluid contact for the SWIM
   fallback, while other entities still test the raw water block at the feet. Vanilla uses fluid contact, which
   can include a waterlogged block or water at the edge of the box.
 - Vanilla counts vertical motion on climbable support and uses climbable, rail and crouching-with-zero-Y checks to
