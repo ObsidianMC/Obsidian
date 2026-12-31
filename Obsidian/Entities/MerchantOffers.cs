@@ -19,10 +19,15 @@ internal static class MerchantOffers
     internal static void Write(INbtWriter writer, ImmutableArray<TradeEntry> offers) =>
         writer.WriteTag(ToNbt(offers));
 
-    /// <summary>The offers as vanilla's <c>MerchantOffers</c> codec saves them.</summary>
+    /// <summary>
+    /// The offers as vanilla's <c>MerchantOffers</c> codec saves them, which leaves out the recipes of an empty list.
+    /// </summary>
     internal static NbtCompound ToNbt(ImmutableArray<TradeEntry> offers)
     {
-        var recipes = new NbtList(offers.IsEmpty ? NbtTagType.End : NbtTagType.Compound, "Recipes");
+        if (offers.IsEmpty)
+            return new NbtCompound("Offers");
+
+        var recipes = new NbtList(NbtTagType.Compound, "Recipes");
         foreach (var offer in offers)
         {
             recipes.Add(ToRecipe(offer));
