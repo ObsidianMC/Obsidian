@@ -171,6 +171,7 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
         private readonly TickRandom random = new(input.GetProperty("seed").GetInt64());
         private readonly TickRandom levelRandom = new(input.GetProperty("levelSeed").GetInt64());
         private readonly SoundRandom soundRandom = new(root.GetProperty("soundSeed").GetInt64());
+
         private readonly List<Camel> actors = [];
         private readonly List<TickRandom> actorRandoms = [];
         private readonly Dictionary<IEntity, int> vanillaIds = new(ReferenceEqualityComparer.Instance);
@@ -245,6 +246,7 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
             Assert.Equal(tick, expected["tick"]!.GetValue<int>());
             this.StartTick(tick, expected);
             await this.ActAsync(tick, expected);
+
             // The draws the actions took, before the level ticks the mobs: vanilla's count and Obsidian's.
             var vanillaActionDraws = expected["actionDraws"]!.GetValue<int>();
             expected.Remove("actionDraws");
@@ -465,6 +467,7 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
             var tag = Assert.IsType<NbtCompound>(EntityNbt.Save(this.camel));
             var brain = Assert.IsType<NbtCompound>(tag["Brain"]);
             this.CompareSaved(expected, "saved", brain, this.camel, field);
+
             if (extras)
             {
                 AddExtraMemories(brain);
@@ -559,6 +562,7 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
             actual["camel"] = ObserveCamel(this.camel);
             actual["actors"] = ObserveActors(this.actors, this.actorRandoms, this.vanillaIds);
             actual["tick"] = tick;
+
             actual["randomDraws"] = Draws(this.random);
             actual["nextRandom"] = this.random.Peek();
             actual["levelDraws"] = Draws(this.levelRandom);
@@ -570,6 +574,7 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
             })]);
             actual["soundRandomDraws"] = new JsonArray([.. this.soundRandom.Draws
                 .Select(draw => (JsonNode)new JsonArray(draw[0], draw[1]))]);
+
             actual["sounds"] = Sounds(this.Client, heardFrom, listener);
             actual["born"] = born;
             actual["events"] = this.Events();
@@ -709,6 +714,7 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
         }
 
         var shallow = BlocksRegistry.Get(new WaterStateBuilder().WithLevel(7).Build().Id);
+
         for (var x = -24; x <= 24; x++)
         {
             for (var z = -24; z <= 24; z++)
@@ -764,6 +770,7 @@ public sealed class CamelBrainReplay(ITestOutputHelper output)
         var wantedMove = camel.MoveControl.WantedPosition;
         var wantedLook = camel.LookControl.WantedPosition;
         var targetCell = camel.NavigationBackend.TargetCell;
+
         return new JsonObject
         {
             ["goals"] = Goals(camel.ActionGoals),

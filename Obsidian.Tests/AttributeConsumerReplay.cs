@@ -124,6 +124,7 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
         var observed = scenario.GetProperty("observed");
         var differences = new List<string>();
         var kind = scenario.GetProperty("kind").GetString();
+
         switch (kind)
         {
             case "breeze":
@@ -190,9 +191,11 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
     {
         var charge = new BreezeWindCharge(world) { Position = Origin };
         var target = CreateMob<Cow>(world, EntityType.Cow, Origin + new VectorD(1, 0, 0));
+
         SetAttribute(target, Resistance, resistance);
         SetAttribute(target, ExplosionResistance, explosionResistance);
         Assert.True(world.TryAddEntity(target));
+
         try
         {
             await (ValueTask)Method<BreezeWindCharge>("BurstAsync").Invoke(charge, [new MobTerrain(world), Origin])!;
@@ -208,8 +211,10 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
     {
         var warden = CreateMob<Warden>(world, EntityType.Warden, Origin);
         var cow = CreateMob<Cow>(world, EntityType.Cow, Origin + new VectorD(4, 0, 0));
+
         SetAttribute(cow, Resistance, resistance);
         Assert.True(world.TryAddEntity(cow));
+
         try
         {
             await (ValueTask)Method<Warden>("FireSonicBoomAsync").Invoke(warden, [cow])!;
@@ -225,10 +230,12 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
     {
         var ravager = CreateMob<Ravager>(world, EntityType.Ravager, Origin);
         var pillager = CreateMob<Mob>(world, EntityType.Pillager, Origin + new VectorD(distance, 0, 0));
+
         SetAttribute(pillager, Resistance, resistance);
         DisableGoals(ravager);
         Assert.True(world.TryAddEntity(ravager));
         Assert.True(world.TryAddEntity(pillager));
+
         try
         {
             // Enter the native roar tick without simulating the preceding stun and unrelated AI.
@@ -249,14 +256,19 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
         var ravager = CreateMob<Ravager>(world, EntityType.Ravager, Origin);
         ravager.Motion = new VectorD(Number(scenario, "motionX"), Number(scenario, "motionY"),
             Number(scenario, "motionZ"));
+
         var pillager = CreateMob<Mob>(world, EntityType.Pillager, Origin + new VectorD(1, 0, 0));
         SetAttribute(pillager, Resistance, Number(scenario, "resistance"));
         Assert.True(world.TryAddEntity(pillager));
+
         try
         {
             var health = pillager.Health;
+
             await ravager.PerformMeleeAttackAsync(pillager);
+
             Assert.True(pillager.Health < health);
+
             // At yaw zero the extra knockback is along Z. The damage hit pushes along X.
             return (pillager.Motion.Z, ravager.Motion);
         }
@@ -271,11 +283,14 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
         var grounded = Flag(scenario, "grounded");
         var position = grounded ? Origin : Origin + new VectorD(0, 2, 0);
         var attackerOffset = new VectorD(Number(scenario, "attackerX"), 0, OptionalNumber(scenario, "attackerZ", 0));
+
         var zombie = CreateMob<Zombie>(world, EntityType.Zombie, position + attackerOffset);
         var cow = InitializeCow(new ReplayCow { Level = world }, position);
+
         if (grounded)
             cow.MovementFlags = MovementFlags.OnGround;
         cow.Motion = new VectorD(Number(scenario, "motionX"), Number(scenario, "motionY"), Number(scenario, "motionZ"));
+
         var resistance = Number(scenario, "resistance");
         if (scenario.TryGetProperty("canonicalResistance", out var canonical))
         {
@@ -289,9 +304,11 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
 
         Assert.IsType<MobRandom>(cow.Random).SetSeed(scenario.GetProperty("seed").GetInt64());
         Assert.True(world.TryAddEntity(cow));
+
         try
         {
             var health = cow.Health;
+
             if (Flag(scenario, "rejectedHit"))
             {
                 var other = CreateMob<Zombie>(world, EntityType.Zombie, position);
@@ -452,24 +469,29 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
 
                     await (ValueTask)tick.Invoke(witch, null)!;
                     Check("drinking", "minecraft:drinking");
+
                     for (var elapsed = 0; elapsed < 32; elapsed++)
                     {
                         await (ValueTask)tick.Invoke(witch, null)!;
                     }
 
                     Check("lastDrinkingTick", "minecraft:drinking");
+
                     await (ValueTask)tick.Invoke(witch, null)!;
                     Check("finished", "minecraft:drinking");
                     break;
                 case Strider strider:
                     chunk.SetBlock(8, 63, 8, BlocksRegistry.Stone);
+
                     try
                     {
                         await strider.TickAsync();
                         Check("cold", "minecraft:suffocating");
+
                         strider.Position = Origin;
                         strider.Motion = VectorD.Zero;
                         chunk.SetBlock(8, 63, 8, BlocksRegistry.Lava);
+
                         await strider.TickAsync();
                         Check("warm", "minecraft:suffocating");
                     }
@@ -495,8 +517,10 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
     {
         var expires = Flag(scenario, "angerExpires");
         var destination = Origin + new VectorD(2, 0, 0);
+
         piglin.IsBaby = Flag(scenario, "baby");
         piglin.AngerTicks = expires ? 2 : 40;
+
         foreach (var phase in new[] { "angry", "calm" })
         {
             if (expires)
@@ -687,8 +711,10 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
         var cow = InitializeCow(new ReplayCow { Level = world }, Origin);
         cow.MovementFlags = MovementFlags.OnGround;
         Assert.True(cow.TryUpdateAttribute(Resistance, scenario.GetProperty("resistance").GetSingle()));
+
         if (scenario.TryGetProperty("legacyResistance", out var legacy))
             cow.SetLegacyResistance(legacy.GetDouble());
+
         if (scenario.TryGetProperty("bootResistance", out var bootResistance))
         {
             var modifier = new AttributeModifier
@@ -715,9 +741,11 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
     private static VectorD FluidMotion(World world, Chunk chunk, JsonElement scenario, bool lava)
     {
         FillPool(chunk, lava ? BlocksRegistry.Lava : BlocksRegistry.Water);
+
         var slimeFloor = Flag(scenario, "slimeFloor");
         if (slimeFloor)
             chunk.SetBlock(8, 63, 8, BlocksRegistry.SlimeBlock);
+
         try
         {
             var position = new VectorD(Origin.X, Number(scenario, "y"), Origin.Z);
@@ -741,6 +769,7 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
             // MoveControl supplies an acceleration. The vanilla capture passes raw fluid travel input.
             var inputY = OptionalNumber(scenario, "inputY", 0);
             mob.MoveControl.Acceleration = new VectorD(0, inputY * 0.02f, 0);
+
             Method<Mob>("Travel").Invoke(mob, null);
             return mob.Motion;
         }
@@ -795,10 +824,12 @@ public sealed class AttributeConsumerReplay(ITestOutputHelper output)
         var crossRegion = Flag(scenario, "crossRegion");
         if (crossRegion)
             offset = -offset;
+
         stand.Position = player.Position + new VectorD(offset, 0, 0);
         Assert.True(context.World.TryAddEntity(stand));
         if (!crossRegion)
             ((IPlayer)player).TrackEntity(stand);
+
         try
         {
             await SendInteractionAsync(context, player, stand.EntityId);
