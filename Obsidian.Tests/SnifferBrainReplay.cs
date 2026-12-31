@@ -282,7 +282,9 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
                 return;
 
             // The capture reads the listener's block as whole numbers, which drops a fraction toward zero.
-            var at = input.TryGetProperty("snifferEventPosition", out var named) ? named : input.GetProperty("position");
+            var at = input.TryGetProperty("snifferEventPosition", out var named)
+                ? named
+                : input.GetProperty("position");
             var listener = new VectorD(Math.Truncate(at[0].GetDouble()), Math.Truncate(at[1].GetDouble()),
                 Math.Truncate(at[2].GetDouble()));
             var distance = vibration.Position.Floor() - listener;
@@ -429,6 +431,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
         private async ValueTask ActAsync(JsonElement action)
         {
             var kind = action.GetProperty("kind").GetString();
+
             switch (kind)
             {
                 case "set_block":
@@ -439,12 +442,14 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
                     var block = BlocksRegistry.Get(action.GetProperty("block").GetString()!);
                     this.world.BlockUpdates.SetBlock(ReadBlock(action.GetProperty("position")), block, flags);
                     break;
+
                 case "hit":
                     await this.Sniffer.DamageCombatAsync(this.player, 1, CombatDamageKind.Melee);
                     break;
                 case "place":
                     this.player.Position = ReadVector(action.GetProperty("position"));
                     break;
+
                 case "equip":
                     Assert.Equal("mainhand", action.GetProperty("slot").GetString());
                     var item = ItemsRegistry.Get(action.GetProperty("item").GetString()!);
@@ -454,6 +459,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
                 case "empty_hand":
                     this.player.Inventory.SetItem(this.player.CurrentHeldItemSlot, null);
                     break;
+
                 case "sniffer_explored":
                     this.Explore(action.GetProperty("positions"));
                     break;
@@ -464,6 +470,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
                         MemoryFlag.Value,
                         action.GetProperty("ttl").GetInt64());
                     break;
+
                 case "sniffer_feed":
                     await this.FeedAsync(action);
                     break;
@@ -474,6 +481,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
                 case "sniffer_dismount":
                     this.Sniffer.StopRiding();
                     break;
+
                 case "sniffer_leash":
                     this.Sniffer.LeashTo(this.player);
                     break;
@@ -672,6 +680,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
         {
             var order = new JsonArray();
             var nextEvent = 0;
+
             for (var index = 0; index <= packets.Length; index++)
             {
                 while (nextEvent < this.gameEvents.Count && this.gameEvents[nextEvent].PacketsBefore <= index)
@@ -704,16 +713,19 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
             var spawned = this.world.SnapshotEntities()
                 .Where(entity => entity is not IPlayer && this.known.Add(entity))
                 .OrderBy(entity => entity.EntityId);
+
             foreach (var entity in spawned)
             {
                 var id = ++this.entityCounter;
                 this.vanillaIds.Add(entity, id);
+
                 if (entity is ItemEntity item)
                 {
                     var row = this.ObserveSpawned(item, id);
                     row["item"] = item.Item.Holder.UnlocalizedName;
                     row["count"] = item.Item.Count;
                     row["pickupDelay"] = item.PickupDelay;
+
                     drops.Add(row);
                 }
                 else if (entity is ExperienceOrb orb)
@@ -840,6 +852,7 @@ public sealed partial class SnifferBrainReplay(ITestOutputHelper output)
     {
         var order = gate.Behavior.Children.Select(child => Array.IndexOf(gate.Declared, child)).ToArray();
         var running = order.Where(child => gate.Declared[child].IsRunning);
+
         return new JsonObject
         {
             ["draws"] = Draws(gate.Random),
