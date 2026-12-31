@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -8,6 +9,7 @@ using Obsidian.API;
 using Obsidian.API.Loot;
 using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities;
+using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.Registries;
@@ -33,6 +35,10 @@ public sealed partial class VillagerPoiReplay
         private JsonArray levelEvents = [];
         private JsonObject? restockAtComposterEvent;
 
+        // What shuffles the cells around in every indoor walk, in the scenarios that seed it.
+        private readonly ShuffleRandom? brownianRandom =
+            input.TryGetProperty("brownianSeed", out var seed) ? new ShuffleRandom(seed.GetInt64()) : null;
+
         // The villager whose tick is running, if one is.
         private Villager? dispatching;
 
@@ -46,6 +52,43 @@ public sealed partial class VillagerPoiReplay
         {
             this.levelEvents = [];
             this.restockAtComposterEvent = null;
+            this.brownianRandom?.Draws.Clear();
+        }
+
+        // Has the brains built since the last call shuffle with the scenario's random.
+        private void SeedIndoorWalks()
+        {
+            if (this.brownianRandom is not ShuffleRandom random)
+                return;
+
+            foreach (var actor in this.actors)
+            {
+                foreach (var (_, walk) in actor.Gates.Children<InsideBrownianWalkBehavior>())
+                {
+                    walk.Random = random;
+                }
+            }
+        }
+
+        // What the indoor walk will find of the cells the scenario watches, before the first row's ticks.
+        private JsonObject? ObserveIndoorCells(int tick)
+        {
+            if (tick != 1 || !input.TryGetProperty("brownianProbes", out var probes))
+                return null;
+
+            var villager = this.actors[0].Villager;
+            var candidates = probes.EnumerateArray().Select(ReadBlock).Select(cell => (JsonNode)new JsonObject
+            {
+                ["pos"] = Point((VectorD)cell),
+                ["seesSky"] = InsideBrownianWalkBehavior.SeesSky(villager, cell),
+                ["standable"] = InsideBrownianWalkBehavior.CanStandOn(villager, cell)
+            });
+
+            return new JsonObject
+            {
+                ["bodyClear"] = InsideBrownianWalkBehavior.HasRoom(villager),
+                ["candidates"] = new JsonArray([.. candidates])
+            };
         }
 
         private void UseTradeSequence()
@@ -70,6 +113,12 @@ public sealed partial class VillagerPoiReplay
             row["levelEvents"] = this.levelEvents.DeepClone();
             if (this.restockAtComposterEvent is JsonObject restock)
                 row["restockAtComposterEvent"] = restock.DeepClone();
+            if (this.brownianRandom is ShuffleRandom shuffled)
+            {
+                var draws = shuffled.Draws.Select(draw => (JsonNode)new JsonArray(draw.Bound, draw.Value));
+                row["brownianDraws"] = new JsonArray([.. draws]);
+            }
+
             if (this.TradeSequence is string sequence)
                 row["tradeSequenceDraws"] = this.TakeTradeDraws(sequence);
         }
@@ -152,6 +201,19 @@ public sealed partial class VillagerPoiReplay
                 var uses = offers.Select(offer => (JsonNode)offer.UsedCount);
                 this.restockAtComposterEvent["uses"] = new JsonArray([.. uses]);
             }
+        }
+    }
+
+    /// <summary>A shuffle's random, which records each bounded draw since the last clear.</summary>
+    private sealed class ShuffleRandom(long seed) : LegacyRandomSource(seed), IRandomSource
+    {
+        public List<(int Bound, int Value)> Draws { get; } = [];
+
+        public new int NextInt(int bound)
+        {
+            var value = base.NextInt(bound);
+            this.Draws.Add((bound, value));
+            return value;
         }
     }
 

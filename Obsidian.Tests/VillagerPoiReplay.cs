@@ -200,6 +200,9 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
                 actor.SeedNewBrain();
             }
 
+            this.SeedIndoorWalks();
+            var indoorCells = this.ObserveIndoorCells(tick);
+
             var visits = this.FollowRecordedVisits(expected);
             this.Phase = $"tick {tick} entity ticks";
             await this.TickEntitiesAsync();
@@ -220,6 +223,8 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
                 actual["poisAfterActions"] = poisAfterActions;
             if (bedsAfterActions is not null)
                 actual["bedsAfterActions"] = bedsAfterActions;
+            if (indoorCells is not null)
+                actual["brownianBeforeDispatch"] = indoorCells;
 
             // A brain built while the villagers ticked is seeded after the row, which has the old one's gates.
             foreach (var actor in this.actors)

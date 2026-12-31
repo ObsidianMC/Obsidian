@@ -3,6 +3,7 @@ using Obsidian.API.Inventory;
 using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using static Obsidian.Entities.AI.Brain.VillagerBehaviors;
+using static Obsidian.Entities.AI.Brain.VillagerHomelessBehaviors;
 using static Obsidian.Entities.AI.Brain.VillagerPoiBehaviors;
 
 namespace Obsidian.Entities;
@@ -212,12 +213,9 @@ internal static class VillagerAi
             (3, new SleepInBedBehavior()),
             (5, RunOne(
                 [(VanillaMemories.Home, MemoryState.Absent)],
-                (NotBuilt(
-                    "set_closest_home_as_walk_target",
-                    (VanillaMemories.WalkTarget, MemoryState.Absent),
-                    (VanillaMemories.Home, MemoryState.Absent)), 1),
-                (NotBuilt("inside_brownian_walk", (VanillaMemories.WalkTarget, MemoryState.Absent)), 4),
-                (NotBuilt("go_to_closest_village", (VanillaMemories.WalkTarget, MemoryState.Absent)), 2),
+                (WalkToClosestHome(WalkSpeed), 1),
+                (new InsideBrownianWalkBehavior(WalkSpeed), 4),
+                (WalkToClosestVillage(WalkSpeed, 4), 2),
                 (new DoNothingBehavior(20, 40), 2))),
             (5, MinimalLook()),
             (99, FollowSchedule(schedule)),

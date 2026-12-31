@@ -43,7 +43,9 @@ public sealed partial class VillagerPoiReplay
             {
                 for (var z = -ChunkRadius; z <= ChunkRadius; z++)
                 {
+                    // Filled before it's in the level, so that only the scenario's own blocks have light to work out.
                     var chunk = new Chunk(x, z);
+                    FillArena(chunk);
                     chunk.SetChunkStatus(ChunkGenStage.full);
                     this.world.LoadRegionByChunk(x, z).SetChunk(chunk);
                 }
@@ -54,14 +56,6 @@ public sealed partial class VillagerPoiReplay
             this.world.NavigationChunksOnlyLoaded = true;
             this.world.SnapshotPlayers();
             this.world.LevelData.Difficulty = Difficulty.Easy;
-
-            for (var x = -ArenaRadius; x <= ArenaRadius; x++)
-            {
-                for (var z = -ArenaRadius; z <= ArenaRadius; z++)
-                {
-                    FillColumn(this.world.GetLoadedChunk(x >> 4, z >> 4)!, x, z);
-                }
-            }
 
             this.ApplySetup();
         }
@@ -88,6 +82,9 @@ public sealed partial class VillagerPoiReplay
             {
                 this.SetBlock(ReadBlock(state.GetProperty("pos")), StateOf(state));
             }
+
+            // Vanilla's arena had its light worked out before the villagers came: a roof keeps the sky's off.
+            this.world.Lighting.Flush(TimeSpan.Zero);
 
             this.TakeSetupTickets();
             this.AddRemoteHome();
@@ -293,7 +290,20 @@ public sealed partial class VillagerPoiReplay
         }
     }
 
-    // Sandstone, a floor of sand and air above, all in full sky light.
+    // Fills what a chunk has of the arena.
+    private static void FillArena(Chunk chunk)
+    {
+        for (var x = chunk.X * 16; x < chunk.X * 16 + 16; x++)
+        {
+            for (var z = chunk.Z * 16; z < chunk.Z * 16 + 16; z++)
+            {
+                if (Math.Abs(x) <= ArenaRadius && Math.Abs(z) <= ArenaRadius)
+                    FillColumn(chunk, x, z);
+            }
+        }
+    }
+
+    // Sandstone, a floor of sand and air above, which is in full sky light.
     private static void FillColumn(IChunk chunk, int x, int z)
     {
         for (var y = ArenaBottom; y <= ArenaTop; y++)
@@ -305,7 +315,7 @@ public sealed partial class VillagerPoiReplay
                 block = BlocksRegistry.Sand;
 
             chunk.SetBlock(x, y, z, block);
-            chunk.SetLightLevel(x, y, z, LightType.Sky, 15);
+            chunk.SetLightLevel(x, y, z, LightType.Sky, y > ArenaFloor ? 15 : 0);
         }
     }
 
