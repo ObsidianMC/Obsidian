@@ -360,10 +360,16 @@ public sealed partial class Villager : AgeableMob
         UnmodeledData.Remove("ObsidianOffers");
         UnmodeledData.Remove("Offers");
 
-        if (tag.TryGetNumber<int>("ObsidianTradingLevel", out var unlocked))
+        // A cured villager saved before anything asked for its trades has them with no level of them unlocked. It
+        // keeps them, as a villager from a vanilla save does.
+        var isUnlockedLevelSaved = tag.TryGetNumber<int>("ObsidianTradingLevel", out var unlocked)
+            && (unlocked > 0 || offers.IsEmpty);
+
+        if (isUnlockedLevelSaved)
             tradingLevel = Math.Clamp(unlocked, 0, 5);
         else
             tradingLevel = tag.HasTag("ObsidianOffers") || tag.HasTag("Offers") ? VillagerLevel : 0;
+
         ReadRestocks(tag);
         ReadOldClaims(tag);
 

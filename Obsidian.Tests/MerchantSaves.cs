@@ -28,9 +28,9 @@ public sealed class MerchantSaves
         old.Set(OldOffers());
 
         var saved = Reload(old, context.World);
+        var offers = MerchantOffers.Read(saved);
 
         Assert.False(saved.HasTag("ObsidianOffers"));
-        var offers = MerchantOffers.Read(saved);
         var offer = Assert.Single(offers);
         Assert.Equal(3, offer.UsedCount);
 
@@ -52,6 +52,7 @@ public sealed class MerchantSaves
         await using var context = CreateServer();
         var old = OldSave("villager");
         old.Set(OldOffers());
+
         var withOffers = Reload(old, context.World);
         Assert.True(withOffers.HasTag("Offers"));
 
@@ -61,6 +62,28 @@ public sealed class MerchantSaves
         var saved = EntityNbt.Save(villager)!;
 
         Assert.False(saved.HasTag("Offers"));
+    }
+
+    [Fact]
+    public async Task OffersSavedWithNoLevelUnlockedAreKept()
+    {
+        await using var context = CreateServer();
+        var old = OldSave("villager");
+        old.Set(OldOffers());
+        var offers = MerchantOffers.Read(old);
+
+        // What a cured villager is saved with before anything asks for its trades: the zombie villager's offers,
+        // and no level of them unlocked.
+        var cured = OldSave("villager");
+        cured.Set(MerchantOffers.ToNbt(offers));
+        cured.Set(new NbtTag<int>("ObsidianTradingLevel", 0));
+
+        var saved = Reload(cured, context.World);
+        var savedAgain = Reload(saved, context.World);
+        var offersAgain = MerchantOffers.Read(savedAgain);
+
+        var offer = Assert.Single(offersAgain);
+        Assert.Equal(3, offer.UsedCount);
     }
 
     [Fact]
@@ -94,6 +117,7 @@ public sealed class MerchantSaves
 
         var villager = Load<Villager>(asleep, context.World);
         var savedAsleep = EntityNbt.Save(villager)!;
+
         Assert.True(villager.IsAsleep);
         Assert.True(savedAsleep.HasTag("sleeping_pos"));
 
