@@ -57,6 +57,7 @@ and where to start.
 
 - [26.3 entities](26-3-entities.md)
 - [26.3 gameplay left out of the port](26-3-gameplay-left-out-of-the-port.md)
+- [Bosses](bosses.md)
 - [Breezes](breezes.md)
 - [Camels](camels.md)
 - [Death protection](death-protection.md)
