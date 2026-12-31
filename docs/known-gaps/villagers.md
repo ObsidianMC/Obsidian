@@ -27,6 +27,10 @@ nights without a home, the baby's bed jump, work and restocking, and matches all
 - **Amethyst step chime.** `Villager.OnStep` in `Villager.Body.cs` plays the ordinary block step. Vanilla
   can also play the crystal chime and take its random draws when the step qualifies and the chime cooldown has
   elapsed. The replay leaves that branch out. Start with a recorded step on amethyst after the cooldown.
+- **The surface a step sounds of.** `Villager.OnStep` in `Villager.Body.cs` plays the step of the block just below the
+  feet. Vanilla picks the surface apart from the block that holds the villager up, and can combine two. The sound
+  differs under an overhang and on layered blocks, such as thin snow. Start by passing the surface to `OnStep` from
+  `AbstractLevel.EmitMovementGameEventsAsync` in `AbstractLevel.GameEvents.cs`, with a recorded step on snow layers.
 - **Unused villager goals.** `VillagerAvoidThreatGoal` and `VillagerShelterGoal` in `Villager.cs` have no callers.
   The old classes stay until the 26.3 port ships. Start with those two class definitions when removing them.
 
@@ -92,34 +96,55 @@ The row 18 arena can't show these. Each reuses code that captured scenarios cove
   `NearestBedSensor` and the walk to the closest home share, looks for beds up to 48 blocks away. The arena ends
   before that distance. Start with a baby 48 and 49 blocks from a bed.
 - **Waking when the sleeper can't act on the level.** `Mob.WakeIfUnableToSleep` in `Mob.Sleeping.cs` wakes a sleeper
-  that is dead or removed, as it does one whose bed is gone. Start with a sleeper killed without damage.
+  that is dead, as it does one whose bed is gone. One that is removed gets no such tick: `Mob.GiveUpBed` frees its bed
+  as it goes, and it doesn't stand up. Vanilla wakes a sleeper removed during its own tick, and leaves the bed of one
+  removed between ticks occupied. Start with a sleeper killed without damage, and one discarded by a command.
+- **A bed used by a player, first offers and conversions.** A player's use of an occupied bed wakes the villager in it
+  (`AbstractLevel.UseBedAsync` in `AbstractLevel.Beds.cs`). A villager's first offers are those of its current level
+  alone (`Villager.EnsureTrades` in `Villager.cs`). A sleeper's replacement lies in the same bed
+  (`Mob.ConvertToAsync` in `Mob.AI.cs`), as when lightning strikes; a zombie's hit wakes the villager first. Start
+  with one case of each, the second at level three.
 - **Doors remembered at sleep that aren't closed.** `InteractWithDoorBehavior.CloseRemembered` forgets every door as
   the villager lies down. It leaves open those that are gone, 3 blocks away or more, in another dimension, or held
   by another villager. It uses the rule the villager's walk uses. The capture has only a door that closes. Start
   with one of each kind in the memory.
 
 - **What a sleeper is spared.** A sleeping mob doesn't suffocate (`Mob.TickSuffocationAsync` in `Mob.Hazards.cs`), and
-  a sleeping villager is silent and takes no interaction (`Villager.cs`). Start with a bed whose head has a block
-  above it, low enough to reach the sleeper's eyes.
+  a sleeping villager makes no ambient sound and takes no interaction (`Villager.cs`). Start with a bed whose head has
+  a block above it, low enough to reach the sleeper's eyes.
 
 ## Work, sleep and restocking
 
-- **An open trade menu during a restock.** `Villager.Restock` in `Villager.Restock.cs` fills the offers up while a
-  customer may have the menu open. Vanilla then works out the customer's prices again and sends the offers. Obsidian
-  has no prices per customer yet, and the client shows the old uses until its next click. Start with the trading
-  player of row 19 and `MerchantContainer.SyncAsync` in `MerchantTrading.cs`.
-- **The first offers above level one.** When a villager without offers is first asked for them, vanilla draws those of
-  its current level alone. `Villager.EnsureTrades` in `Villager.cs` draws every level's up to it. Only a villager
-  whose level was set without trading differs. Both captured first draws are at level one. Start with a level three
-  villager working for the first time.
-- **A sleeper that converts.** Vanilla's replacement mob keeps the bed position, so a villager infected or struck in
-  its bed leaves a zombie villager or witch asleep in it. `Mob.ConvertToAsync` doesn't carry it over, and the bed
-  stays occupied. Start by copying the position there and recording the replacement's first tick.
-- **A player using a villager's bed.** Vanilla wakes the villager. Obsidian tells the player the bed is occupied. Start
-  at the bed use in `PlayerBase.Sleeping.cs` with `Mob.StopSleeping`.
+- **An open trade menu during a restock.** Vanilla's villager restocks, and catches up on missed restocks, while a
+  customer has its menu open. It then works out the customer's prices again and sends the offers. In Obsidian,
+  `WorkAtJobSiteBehavior` in `VillagerWorkBehaviors.cs` skips both until a later turn at work without a customer, as
+  the menu's clicks change the same offers from another thread and nothing refreshes the menu. Start with the trading
+  player of row 19 and `MerchantContainer.SyncAsync` in `MerchantTrading.cs`, ordered with the menu's clicks.
+- **Indoor steps past entities and the world border.** `InsideBrownianWalkBehavior` in `VillagerHomelessBehaviors.cs`
+  asks only whether blocks leave room for the villager's body where it is. Vanilla also takes no step while the body
+  overlaps an entity it collides with, such as a shulker, or the world border. Start with `HasRoom` there and a
+  homeless villager under a roof that overlaps a shulker.
+- **POI debug updates.** Vanilla sends its POI debug stream an update when a homeless villager picks a bed to walk to,
+  and when one gives back the ticket of a bed someone else lies in. `VillagerHomelessBehaviors` and
+  `VillagerPoiBehaviors.Validate` send none, as Obsidian has no such stream. Start with a debug notification in the POI
+  index that both call.
+- **Who hears a farmer at the composter.** `AbstractLevel.StirComposter` in `AbstractLevel.Composters.cs` sends level
+  event 1500 to the players who have the chunk. Vanilla sends it to those within 64 blocks. A player farther off with
+  a long view distance gets it too. Start at `AbstractLevel.BroadcastLevelEvent` in `AbstractLevel.cs`, which other
+  level events share.
+- **A bed taken while a mob lies down.** `Mob.StartSleeping` in `Mob.Sleeping.cs` moves the mob before it marks the bed
+  occupied, and doesn't check again that the bed is free. If another thread removes the bed in between, the mob has
+  moved without falling asleep. If a player takes it, both sleep there. Start by checking the bed, moving the mob and
+  marking the bed under the one lock `Mob.OccupyBed` takes.
+- **Sleepers of species with their own body.** Any mob loaded asleep has vanilla's sleeping size and looks from its
+  eye height. A camel keeps its own size (`Camel.Dimension` in `Camel.cs`). In fluids, most species but the villager
+  still count their standing eye height (`Mob.EyeHeight` in `Mob.AI.cs`). A sulfur cube runs no AI,
+  so `Mob.TickAsync` returns before it could wake one that lost its bed. Start with those two properties and that return.
 - **Crowded wake-ups.** The capture's sleepers wake with free floor around. `BedBlocks.StandUpPosition` picks the same
   spots for villagers as for players, whose choice has captures of its own, but with a villager's size and without the
-  blocks only players avoid. Start with a bed walled in at a height between the two sizes.
+  blocks only players avoid. Like a player, a villager can stand up across the world border
+  ([sleeping and spawn points](sleeping-and-spawn-points.md)). Start with a bed walled in at a height between the two
+  sizes.
 
 ## Not built in rows 17 and 18
 
