@@ -64,8 +64,9 @@ work at its composter and the stroll to secondary job sites, and matches all 50 
   level's thread. Start by changing both flags under one short lock, with the stops outside it.
 - **A converted mob before its finalization.** The witch of a strike and the villager of a cure are in the level
   before `Villager.ThunderHitAsync` and `ZombieVillager.TickMobAsync` finalize them. A save snapshot between the two
-  steps can hold one without its spawn draws or its biome type. Vanilla finalizes the replacement before it adds
-  it. Start in `Mob.ConvertToAsync`, with a setup callback that runs before the replacement is added.
+  steps can hold one without its spawn draws or its biome type, and with the old mob's pickup flag
+  (`Mob.CanPickUpLoot`). Vanilla finalizes the replacement before it adds it. Start in
+  `Mob.ConvertToAsync`, with a setup callback that runs before the replacement is added.
 
 ## Behaviour outside the capture
 
@@ -198,8 +199,47 @@ The arenas of rows 18 and 19a can't show these. Each reuses code that captured s
 
 - **A landing at an edge.** A step looks for the block an entity just walked off when nothing is under where it ends
   (`EntityContactPass.SupportUnder` in `EntityContacts.cs`), as in vanilla. A landing looks only under where it ends
-  (`AbstractLevel.EmitGameEvent` in `AbstractLevel.GameEvents.cs`), so one that also slides off its block names the
-  block below. Start by keeping the move in `BlockLanding`.
+  (`AbstractLevel.EmitGameEvent` in `AbstractLevel.GameEvents.cs`), so one that also slides off its block names what
+  is 0.2 below the feet there. Vanilla names the block the move found. Start by keeping that block's position in
+  `BlockLanding`.
+- **Thin surfaces.** On something thinner than 0.2 blocks, such as a carpet, the block that holds an entity up isn't the
+  one 0.2 below its feet. Vanilla's step event names the first and its step sound is the second's; for a villager
+  Obsidian has them the other way round (`EntityContactPass.SteppedBlock` in `EntityContacts.cs` and `Villager.OnStep`
+  in `Villager.Body.cs`), so a warden can hear a step the carpet should dampen. A landing names what holds the entity
+  up, but where it finds nothing it reads the block below again after the landing's hook, where vanilla keeps the one
+  it read before. Sculk sensors look at the block at the entity's position and the one below it
+  (`AbstractLevel.ValidVibration` in `AbstractLevel.GameEvents.cs`), not at the event's block as vanilla does, so they
+  and a warden can disagree about an entity standing off the middle of wool. Start with captured steps and landings on
+  a carpet over stone and at the edge of wool, with a sensor and a warden near.
+- **A seed that can't be composted.** `VillagerComposting.PutSeedsIn` in `VillagerComposting.cs` stops the batch when
+  `AbstractLevel.PutInComposterAs` in `AbstractLevel.Composters.cs` refuses a seed. A stack of wheat or beetroot seeds
+  whose compostable component a command removed is refused as a full composter's is. Vanilla counts the tries, keeps
+  that stack and goes on with the lower slots. Start with such a stack above a slot of ordinary seeds.
+- **Items picked up in the tick of a landing.** `Villager.PickUpItemsAsync` in `Villager.Inventory.cs` runs from
+  `AfterTravelAsync`, before the move's step event and before the contact pass that lands the villager. Vanilla has
+  done both by then. A villager that falls to its death beside an item takes it first, and one that tramples a crop
+  can't take the drops in the same tick. Start with a capture of each.
+- **Who sees a villager pick something up.** `Villager.PickUpItemsAsync` sends the take animation to the players in
+  range of the villager. Vanilla sends it to those who track the item, so near the edge of tracking a player can miss
+  it, or get it for an item it never saw. Start with a broadcast to an item's trackers.
+- **The pickup advancement.** Vanilla fires `thrown_item_picked_up_by_entity` when a villager takes an item a player
+  threw. `Villager.PickUpItemsAsync` fires nothing, as with [allays](allays.md). Start with one trigger for both.
+- **Drops after the replaced block's reactions.** `AbstractLevel.DestroyCapturedBlockAsync` in
+  `AbstractLevel.BlockDestruction.cs` rolls the loot, replaces the block and only then drops the items, for every break
+  that goes through it. Vanilla drops them before it replaces the block. A neighbour's reaction that draws from the
+  level's random at once takes the draws that place the drops. Start with a captured break beside such a neighbour.
+- **Blocks a piston breaks.** `AbstractLevel.DestroyBlockNowAsync` in `AbstractLevel.BlockNotifications.cs` sends the
+  break effect, level event 2001, and for redstone wire and rails neither that nor the `block_destroy` game event.
+  Vanilla's server leaves the effect to the client, which moves the piston too, and emits the event for every block.
+  Start by giving the effect and the event a switch each, with a captured piston breaking a torch and a wire.
+- **A two-block crop on trampled farmland.** `FarmlandBlockBehavior.TrampleAsync` in `FarmlandBlockBehavior.cs` breaks
+  the block on the farmland before the farmland's event and the landing. The upper half of a grown pitcher crop breaks
+  because the lower one did, which is queued and comes after both. Vanilla breaks both halves first. Start with a
+  captured landing under a grown pitcher crop, and collect the breaks each break causes.
+- **A break refused after its effect was sent.** `AbstractLevel.DestroyCapturedBlockAsync` sends the break effect, then
+  rolls the loot, then replaces the block if it's still the same. If a plugin's loot code changes the block, or another
+  thread does while it waits, players see a break that doesn't happen. Start with a loot function that replaces the
+  block.
 
 ## Not built in rows 17 to 19a
 
