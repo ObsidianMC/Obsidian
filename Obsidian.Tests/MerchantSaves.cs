@@ -54,10 +54,31 @@ public sealed class MerchantSaves
         old.Set(OldOffers());
 
         var withOffers = Reload(old, context.World);
+
         Assert.True(withOffers.HasTag("Offers"));
 
         // A villager that loses its profession loses its offers with it.
         var villager = Load<Villager>(withOffers, context.World);
+        villager.ChangeProfession(villager.VillagerProfession + 1);
+        var saved = EntityNbt.Save(villager)!;
+
+        Assert.False(saved.HasTag("Offers"));
+    }
+
+    [Fact]
+    public async Task OffersKeptFromACureGoWithTheProfession()
+    {
+        await using var context = CreateServer();
+        var old = OldSave("villager");
+        old.Set(OldOffers());
+        var offers = MerchantOffers.Read(old);
+
+        // A cure hands the villager the zombie villager's saved offers unread.
+        var plain = OldSave("villager");
+        var villager = Load<Villager>(plain, context.World);
+        var inherited = MerchantOffers.ToNbt(offers);
+        villager.UnmodeledData.Add(inherited);
+
         villager.ChangeProfession(villager.VillagerProfession + 1);
         var saved = EntityNbt.Save(villager)!;
 
