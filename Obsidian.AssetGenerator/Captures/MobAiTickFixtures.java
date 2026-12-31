@@ -9866,6 +9866,7 @@ public final class MobAiTickFixtures {
                 int uses = spec.get("uses").getAsInt();
                 int maxUses = spec.get("maxUses").getAsInt();
                 int demand = spec.get("demand").getAsInt();
+
                 offers.add(new MerchantOffer(cost, second, result, uses, maxUses, 2, multiplier, demand));
             }
             set(mob, "offers", offers);
@@ -9913,6 +9914,7 @@ public final class MobAiTickFixtures {
             if (trade != null) {
                 trade.beginRow();
             }
+
             if (casePoi instanceof JobBatchTrace trace) {
                 trace.clear();
             }
@@ -11264,6 +11266,13 @@ public final class MobAiTickFixtures {
                 for (var key : List.of("tick", "position", "mainHand", "nextMob", "nextLevel", "farmTimeline")) {
                     quiet.add(key, row.get(key));
                 }
+
+                // The timeline names each game event by its index in this list.
+                var gameEvents = row.getAsJsonArray("gameEvents");
+                if (!gameEvents.isEmpty()) {
+                    quiet.add("gameEvents", gameEvents);
+                }
+
                 return quiet;
             }
 
@@ -11373,6 +11382,7 @@ public final class MobAiTickFixtures {
                         }
                     }
                 }
+
                 return null;
             }
 
@@ -11394,6 +11404,7 @@ public final class MobAiTickFixtures {
                         throw new IllegalStateException("Cannot read behavior field " + field, error);
                     }
                 }
+
                 return children;
             }
 
@@ -11436,6 +11447,7 @@ public final class MobAiTickFixtures {
                 if (id == capture.player.getId()) {
                     return capture.player;
                 }
+
                 return capture.actors.stream().filter(actor -> actor.id == id).findFirst().orElseThrow().mob;
             }
 
@@ -11528,6 +11540,7 @@ public final class MobAiTickFixtures {
                     entry.add("position", BrainMobTicks.value(orb.position()));
                     orbs.add(entry);
                 }
+
                 return orbs;
             }
 
@@ -11656,6 +11669,7 @@ public final class MobAiTickFixtures {
                 if (trade != null) {
                     trade.installControls(mob);
                 }
+
                 gates = new ArrayList<>();
                 var byPriority = (Map<Integer, Map<net.minecraft.world.entity.schedule.Activity, Set<?>>>)get(
                     seededBrain, "availableBehaviorsByPriority");
@@ -11697,6 +11711,7 @@ public final class MobAiTickFixtures {
                     .filter(java.util.Objects::nonNull)
                     .findFirst()
                     .orElseThrow();
+
                 var id = "2:meet:trigger";
                 var random = new TickRandom(gateSeed + gates.size());
 
