@@ -11507,6 +11507,28 @@ public final class MobAiTickFixtures {
                 row.add("customerMainHand", FarmTrace.stack(capture.player.getMainHandItem()));
                 row.add("customerPosition", BrainMobTicks.value(capture.player.position()));
                 row.add("offerPackets", offerPackets);
+
+                var orbs = experienceOrbs();
+                if (!orbs.isEmpty()) {
+                    row.add("experienceOrbs", orbs);
+                }
+            }
+
+            /** Orbs are listed where they appeared: this capture does not tick them. */
+            private JsonArray experienceOrbs() {
+                var orbs = new JsonArray();
+                for (var entity : capture.level.getAllEntities()) {
+                    if (!(entity instanceof net.minecraft.world.entity.ExperienceOrb orb)
+                        || capture.previousEntities.contains(orb)) {
+                        continue;
+                    }
+
+                    var entry = new JsonObject();
+                    entry.addProperty("value", orb.getValue());
+                    entry.add("position", BrainMobTicks.value(orb.position()));
+                    orbs.add(entry);
+                }
+                return orbs;
             }
 
             void actorSnapshot(JsonObject row, Villager mob) {
