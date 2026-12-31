@@ -125,8 +125,9 @@ public abstract partial class AbstractLevel
     /// <summary>
     /// A player using a bed or straw bed, like vanilla's <c>AbstractBedBlock.useWithoutItem</c>: a half without its
     /// other half does nothing. Where the bed's rule destroys it on use (the nether's and the end's), it's removed, a
-    /// bed exploding and a straw bed breaking, with the rule's message if it has one; otherwise a player is told the
-    /// bed is occupied, or tries to sleep in it (see <see cref="PlayerBase.StartSleepInBedAsync"/>).
+    /// bed exploding and a straw bed breaking, with the rule's message if it has one. Otherwise a villager asleep in it
+    /// wakes, a player is told that someone else occupies it, or they try to sleep in it (see
+    /// <see cref="PlayerBase.StartSleepInBedAsync"/>).
     /// </summary>
     /// <returns>Pass when <paramref name="block"/> isn't a bed; how the use went otherwise.</returns>
     internal async ValueTask<UseResult> UseBedAsync(IPlayer player, Vector position, IBlock block)
@@ -162,6 +163,16 @@ public abstract partial class AbstractLevel
 
         if (headBlock.GetProperty("occupied") == "true")
         {
+            // Vanilla's kickVillagerOutOfBed: the villager wakes, and the player can sleep there on their next use.
+            var villager = this.EntitiesIn((VectorD)head, (VectorD)head + 1)
+                .OfType<Villager>()
+                .FirstOrDefault(candidate => candidate.IsAsleep);
+            if (villager is not null)
+            {
+                villager.StopSleeping();
+                return UseResult.SuccessServer;
+            }
+
             var occupied = new ChatMessage { Translate = "block.minecraft.bed.occupied" };
             await player.QueuePacketAsync(new SystemChatPacket(occupied, overlay: true));
             return UseResult.SuccessServer;
