@@ -342,6 +342,7 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
                 root.GetProperty("playerId").GetInt32(),
                 input.GetProperty("playerPosition"));
             this.players.Add(player);
+
             if (input.TryGetProperty("secondPlayer", out var second))
             {
                 var other = AddPlayer(
@@ -414,6 +415,7 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
             differences.AddRange(missing.Select(field => $"tick {tick}.{field}: the capture doesn't record it"));
             var complete = missing.Count == 0;
             this.StartTick(tick, complete ? DropStepSounds(expected) : []);
+
             foreach (var action in input.GetProperty("actions").EnumerateArray())
             {
                 if (action.GetProperty("tick").GetInt32() != tick)
@@ -433,6 +435,7 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
                 mob => mob.EntityId,
                 mob => new Hearing(mob.Position, mob.Position));
             var listener = this.players[0].Position;
+
             foreach (var mob in (List<Mob>)[.. this.order])
             {
                 if (!mob.IsRemoved)
@@ -487,6 +490,7 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
             var player = this.players[action.TryGetProperty("player", out var chosen) ? chosen.GetInt32() : 0];
             var actor = action.TryGetProperty("actor", out var which) ? this.actors[which.GetInt32()] : null;
             var kind = action.GetProperty("kind").GetString();
+
             switch (kind)
             {
                 case "place":
@@ -706,11 +710,13 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
             var actual = ObserveMob(this.nautilus, player, this.vanillaIds);
             actual["nautilus"] = this.ObserveNautilus(heardFrom, listener);
             actual["actors"] = ObserveActors(this.actors, this.actorRandoms, this.vanillaIds);
+
             actual["tick"] = tick;
             actual["randomDraws"] = Draws(this.random);
             actual["nextRandom"] = this.random.Peek();
             actual["levelDraws"] = Draws(this.levelRandom);
             actual["nextLevel"] = this.levelRandom.Peek();
+
             actual["gates"] = new JsonArray([.. this.gates.Select(gate => (JsonNode)new JsonObject
             {
                 ["draws"] = Draws(gate),
@@ -718,6 +724,7 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
             })]);
             actual["soundRandomDraws"] = new JsonArray([.. this.soundRandom.Draws
                 .Select(draw => (JsonNode)new JsonArray(draw[0], draw[1]))]);
+
             actual["sounds"] = Sounds(this.Client, heardFrom, listener);
             actual["born"] = born;
             actual["events"] = events;
@@ -848,6 +855,7 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
         VectorD listener)
     {
         var order = new JsonArray();
+
         foreach (var packet in client.SentPackets)
         {
             if (packet is EntityEventPacket sent)
@@ -946,6 +954,7 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
             for (var z = -24; z <= 24; z++)
             {
                 var chunk = world.GetLoadedChunk(x >> 4, z >> 4)!;
+
                 for (var y = 56; y <= 90; y++)
                 {
                     var block = BlocksRegistry.Air;
@@ -953,6 +962,7 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
                         block = BlocksRegistry.Sandstone;
                     else if (y == 60)
                         block = BlocksRegistry.Sand;
+
                     chunk.SetBlock(x, y, z, block);
                     chunk.SetLightLevel(x, y, z, LightType.Sky, 15);
                 }
@@ -977,6 +987,7 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
         var block = BlocksRegistry.Get(fill.GetProperty("block").GetString()!);
         var from = ReadBlock(fill.GetProperty("from"));
         var to = ReadBlock(fill.GetProperty("to"));
+
         for (var x = Math.Min(from.X, to.X); x <= Math.Max(from.X, to.X); x++)
         {
             for (var y = Math.Min(from.Y, to.Y); y <= Math.Max(from.Y, to.Y); y++)
@@ -1002,11 +1013,13 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
             name,
             ReadVector(position),
             uuid);
+
         player.EntityId = id;
         player.GameMode = GameMode.Survival;
         player.Health = 20;
         player.Yaw = 0;
         player.Pitch = 0;
+
         Assert.True(context.Server.AddPlayer(player));
         Assert.True(context.World.TryAddPlayer(player));
         return player;
@@ -1018,6 +1031,7 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
         var wantedMove = mob.MoveControl.WantedPosition;
         var wantedLook = mob.LookControl.WantedPosition;
         var targetCell = mob.NavigationBackend.TargetCell;
+
         return new JsonObject
         {
             ["goals"] = Goals(mob.ActionGoals),
@@ -1274,6 +1288,7 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
     private static List<string> MissingFields(JsonObject row, int players, int actors)
     {
         var missing = RowFields.Where(field => !Has(row, field.Split('.'))).ToList();
+
         if (row["brain"] is JsonObject brain && brain["memories"] is JsonObject memories)
         {
             missing.AddRange(Observed
@@ -1356,6 +1371,7 @@ public sealed class NautilusBrainReplay(ITestOutputHelper output)
         var draws = expected["soundRandomDraws"]!.AsArray();
         var steps = expected["soundStepDraws"]!.AsArray().Select(index => index!.GetValue<int>()).Order().ToList();
         expected.Remove("soundStepDraws");
+
         var order = expected["nautilus"]!["broadcastOrder"]!.AsArray();
         for (var index = order.Count - 1; index >= 0; index--)
         {
