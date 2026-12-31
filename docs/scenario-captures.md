@@ -2875,7 +2875,7 @@ The existing `levelDraws`, `mobDraws`, `gates`, `soundDraws` and `emissionOrder`
 
 ## Villager trade ticks
 
-`villager_trade_ticks.json` records 61 scenarios and 3,805 native villager tick rows. It keeps the farm fixture's
+`villager_trade_ticks.json` records 68 scenarios and 4,132 native villager tick rows. It keeps the farm fixture's
 arena, inputs, item dispatch, `farmTimeline` and clock setup, and adds a customer, gossip, and the trade and
 meeting controls. The start game time is 2000, because no gossip is passed on below game time 1200.
 
@@ -2887,21 +2887,29 @@ The fixture basename also selects the instrumentation. The root `villagerTrade` 
 
 | Input | Replay stimulus |
 | --- | --- |
-| Scenario `customer` | A survival player with ID 2100 at `position`, holding `item` and `count`. `heroAmplifier` adds Hero of the Village. `ticks` runs the native player tick, which closes a menu that is no longer valid. |
+| Scenario `customer` | A survival player with ID 2100 at `position`, holding `item` and `count`. `heroAmplifier` adds Hero of the Village. `ticks` runs the player tick, which closes a menu that is no longer valid. |
 | Actor `gossips` | Ordered `{target, type, value}` entries. `target` is the low half of a player UUID whose high half is zero. |
 | Actor `lastGossipDecay` | Set the decay stamp. |
 | Offer `cost`, `secondCost`, `result`, `multiplier` | Override parts of the default offer: 20 wheat, multiplier 0.05. |
-| Scenario `quietRows` | The inclusive row range `[first, last]` keeps only `tick`, `position`, `mainHand`, `nextMob`, `nextLevel` and `farmTimeline`. |
+| Scenario `quietRows` | The inclusive row range `[first, last]` keeps only the fields listed below. |
 | Action `open_trade` | The customer interacts with the actor. The result gives the outcome and the open menu. |
 | Action `close_menu` | The customer closes the open menu. |
 | Action `player_hold`, `player_move` | Replace the customer's main hand, or move the customer to `position`. |
-| Action `player_trade` | Put `item` and `count` in the first payment slot and click the result. The result gives the carried and payment stacks. |
+| Action `player_trade` | Put `item` and `count` in the first payment slot, which plays the trade sound, and click the result. The result gives the carried and payment stacks. |
 | Action `player_hurt` | Hurt the actor by `amount` with a player attack by the customer. |
-| Action `cure_reputation` | Raise the native zombie-villager-cured reputation event for the customer. |
+| Action `cure_reputation` | Raise the native zombie-villager-cured reputation event for the customer. No zombie villager is converted. |
 | Action `interaction_target` | Set INTERACTION_TARGET to the actor or customer with ID `target`. |
 | Action `meeting_memory` | Set MEETING_POINT to `pos`. |
 
 `skipGameTicks` on any action moves the game time before that row's actions. It leaves the day time alone.
+
+The customer is the arena's observer player switched to survival. It is ticked only where `ticks` asks for it, at its
+place in the entity tick list. Its class overrides `tick` to hold a running damage cooldown still. No case hurts the
+customer, so the override changes no row.
+
+A quiet row holds `tick`, `position`, `mainHand`, `nextMob`, `nextLevel` and `farmTimeline`. If its timeline has a
+`gameEvent:N` emission, it also holds `gameEvents`, the list that `N` indexes. Sounds, draws, memories, gates and other
+actors' state are not kept, so a quiet row says nothing about them beyond its timeline.
 
 Each row adds `menu`, `customerMainHand`, `customerPosition` and `offerPackets`. While experience orbs exist, rows
 also have `experienceOrbs` with each orb's value and position. The capture does not tick orbs. Each villager adds
@@ -2911,9 +2919,12 @@ also have `experienceOrbs` with each orb's value and position. The capture does 
 Vanilla keeps no fixed order between the gossip types about one player, so live and saved gossips are sorted by
 target and then type. The transfer cases give each type its own target, which keeps their selection reproducible.
 
-`farmTimeline` also has the starts and stops of the three trade controls, the `openScreen`, `merchantOffers` and
-`closeScreen` packets, and the call site of the meeting controls' level draws. MEET's shuffled one-shots are the
-gate `2:meet:trigger`, seeded after all other gates.
+`farmTimeline` also has the starts and stops of the three trade controls. A `start` marks the entry of the control's
+successful start attempt, so it comes before the duration draw. Vanilla makes that draw before it calls the control's
+own start step. A `stop` likewise comes before what the stopping pass emits.
+
+The timeline also has the `openScreen`, `merchantOffers` and `closeScreen` packets, and the call site of the meeting
+controls' level draws. MEET's shuffled one-shots are the gate `2:meet:trigger`, seeded after all other gates.
 
 The food, seed, gossip, meeting and `reload_mid_villager_trade` cases set an age cooldown on row 1 so that no
 villager breeds.
@@ -2929,7 +2940,7 @@ villager breeds.
 | `customer_baby_refused` | Row 2 opens no menu, plays the refusal sound and starts the unhappy counter, which reaches zero on row 41. |
 | `customer_falls_asleep_mid_trade` | The villager sleeps from row 8 with the menu open and the control running. |
 | `show_single_match` | The show starts on row 17, ends with its look time on row 917 and restarts on row 918. |
-| `show_times_out` | The drawn duration ends the show on row 789. It restarts on row 790. |
+| `show_times_out` | The drawn duration of 771 lets the show run on rows 17–788. It stops on row 789 and restarts on row 790. |
 | `show_cycle_three_matches` | The shown item changes on rows 56, 96 and 136. |
 | `show_second_cost` | Row 17 shows an offer whose second cost matches. |
 | `show_out_of_stock_skipped` | Row 17 skips the used-up offer. |
@@ -2940,21 +2951,21 @@ villager breeds.
 | `show_swap_item` | Row 45 swaps the customer's item and shows a new match at once. The next changes are on rows 56 and 96. |
 | `show_generates_offers` | Row 17 generates the missing offers from the farmer level 1 trade sequence. |
 | `show_in_work` | Row 23 starts the WORK show beside the IDLE show from row 17. Both stop on row 30 as the customer leaves. |
-| `show_in_meet` | The IDLE show from row 17 ends on row 22, and none starts in MEET. |
+| `show_in_meet` | The IDLE show from row 17 ends on row 22. MEET's own player target never lasts long enough to start another. |
 | `show_in_meet_authored_target` | The authored target on row 25 starts and stops a show on one row. |
 | `prices_positive` | Row 3 lowers both prices for reputation 35. They stay after the close on row 7 and the reload on row 10. |
 | `prices_negative` | Row 3 raises both prices for reputation -65. They stay likewise. |
 | `prices_hero_of_the_village` | Row 3 lowers both prices for Hero of the Village. They stay likewise. |
 | `trade_bread` | Row 25 starts the trade and throws 16 of 33 bread. Row 36 picks it up and row 86 ends the run. |
 | `trade_carrot` | Row 25 throws 16 of 33 carrots. |
-| `trade_potato` | Row 25 throws 32 of 64 potatoes and row 26 throws eight more, before the partner has picked any up. |
+| `trade_potato` | Row 25 throws 32 of 64 potatoes and row 26 throws eight more. A farmer shares whatever the partner's appetite. |
 | `trade_beetroot` | Row 25 throws 16 of 33 beetroots. |
 | `trade_25_to_32_throws_excess` | Row 25 throws six of 30 bread and keeps 24. |
 | `farmer_to_farmer` | Row 25 throws 20 of 40 wheat. The 40 seeds stay. |
 | `farmer_to_librarian` | The same wheat throw. The seeds stay here too. |
 | `librarian_seeds_to_farmer` | Row 25 throws 20 of 40 seeds and row 26 throws 20 of 40 wheat. |
 | `trade_no_excess` | Five bread are below the excess and stay. |
-| `trade_excess_in_small_stacks` | Stacks of 20 bread and 20 carrots are excess food, but neither is large enough to throw. |
+| `trade_excess_in_small_stacks` | Stacks of 20 bread and 20 carrots are excess food, but neither is large enough to throw. Counting the food wrongly would keep them too. |
 | `trade_partner_not_hungry` | A librarian keeps 33 bread beside a partner that holds three. |
 | `trade_partner_leaves` | Row 26 moves the partner out of reach. The run goes on, and the villager walks after it and throws again on rows 52–54. |
 | `trade_partner_dies` | Killing the partner on row 26 stops the trade on that row. |
@@ -2970,7 +2981,7 @@ villager breeds.
 | `decay_once_for_missed_days` | Row 3 decays once after three days. |
 | `decay_23999_24000` | Row 3 does not decay. Row 4 does. |
 | `decay_across_reload` | Row 3 reloads. Row 5 is 24,000 ticks after the saved stamp and decays. |
-| `reputation_trade` | Row 5 completes a trade and awards an orb of five experience. The villager gets trading gossip 2 on its tick that row. |
+| `reputation_trade` | Row 5 fills the payment slot, which plays the trade sound, then takes the result and awards an orb of five experience. The villager gets trading gossip 2 on its tick that row. |
 | `reputation_cure` | Row 3 gives major positive 20 and minor positive 25, for reputation 125. |
 | `reputation_cure_while_trading` | Row 6 also lowers the open menu's price and resends the offers. |
 | `reputation_hurt` | Row 3 gives minor negative 25 and entity event 13. |
@@ -2979,7 +2990,14 @@ villager breeds.
 | `meet_none_in_sight` | The socialize roll hits on row 23 with no villager in sight and sets no target. |
 | `meet_socialize` | The roll on row 23 targets the partner and starts the trade. They come within reach on row 26. The partner's own roll hits on row 39. |
 | `meet_partner_too_far` | The roll hits on row 27 with the only partner more than eight blocks away and sets no target. |
-| `meet_bell_out_of_reach` | The meeting point is more than 40 blocks away. On row 22 one villager walks toward it. No stroll starts, and the roll that hits on row 24 sets no target. |
+| `meet_bell_out_of_reach` | The meeting point is a stale memory 49 blocks away, with no bell or point of interest there. On row 22 one villager walks toward it. No stroll starts, and the roll that hits on row 24 sets no target. |
 | `meet_socialize_then_trade` | Row 23 rolls, starts the trade, throws 16 bread and receives gossip. |
 | `reload_mid_player_trade` | Row 6 reloads the villager. The trading player is not saved, and the player tick closes the menu. |
 | `reload_mid_villager_trade` | Row 27 reloads both villagers and ends the trade. The gossip time is not saved, so row 48 gossips again. Loading merges the bread stacks. |
+| `show_work_to_meet_carryover` | The WORK show from row 23 is running when MEET takes over at the end of row 42. The player target is still set, so row 43 starts MEET's show too. The trade gate erases the target and all three shows stop on that row. |
+| `show_swap_after_cycle` | Row 56 moves to the second match and row 70 swaps the item. Row 96 wraps to the first new match, which is already shown, and row 136 shows the second. |
+| `trade_librarian_feeds_hungry` | Row 25: a librarian throws 16 of 33 bread to a partner without food. |
+| `follow_customer_target_reasserted` | Row 7 erases the walk target. The running follow control sets it again on that row. |
+| `reputation_killed_unseen_villager` | Row 25 gives both witnesses major negative 25. A villager in a stone cell four blocks from the victim gets nothing. |
+| `meet_partner_inside_eight_blocks` | The roll hits on row 24 with the bell in reach and the partner seven blocks away. It sets no target. |
+| `meet_real_bell_out_of_reach` | The roll hits on row 24 with the partner two blocks away and the placed bell ten blocks away. It sets no target. |
