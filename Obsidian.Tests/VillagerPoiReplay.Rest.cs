@@ -280,26 +280,38 @@ public sealed partial class VillagerPoiReplay
         var recipes = new NbtList(NbtTagType.Compound, "Recipes");
         foreach (var spec in specs.EnumerateArray())
         {
-            recipes.Add(new NbtCompound
-            {
-                Item("buy", "minecraft:wheat", OfferWheat),
-                Item("sell", "minecraft:emerald", 1),
-                new NbtTag<int>("uses", spec.GetProperty("uses").GetInt32()),
-                new NbtTag<int>("maxUses", spec.GetProperty("maxUses").GetInt32()),
-                new NbtTag<int>("demand", spec.GetProperty("demand").GetInt32()),
-                new NbtTag<int>("xp", OfferXp),
-                new NbtTag<float>("priceMultiplier", OfferPriceMultiplier)
-            });
+            recipes.Add(OfferRecipe(spec));
         }
 
-        villager.RestoreVillagerOffers(new NbtCompound { new NbtCompound("Offers") { recipes } });
+        var offers = new NbtCompound("Offers") { recipes };
 
-        static NbtCompound Item(string name, string id, int count) => new(name)
+        villager.RestoreVillagerOffers(new NbtCompound { offers });
+    }
+
+    // One offer of wheat for an emerald, with the uses and demand its scenario gives.
+    private static NbtCompound OfferRecipe(JsonElement spec)
+    {
+        var uses = spec.GetProperty("uses").GetInt32();
+        var maxUses = spec.GetProperty("maxUses").GetInt32();
+        var demand = spec.GetProperty("demand").GetInt32();
+
+        return new NbtCompound
         {
-            new NbtTag<string>("id", id),
-            new NbtTag<int>("count", count)
+            OfferItem("buy", "minecraft:wheat", OfferWheat),
+            OfferItem("sell", "minecraft:emerald", 1),
+            new NbtTag<int>("uses", uses),
+            new NbtTag<int>("maxUses", maxUses),
+            new NbtTag<int>("demand", demand),
+            new NbtTag<int>("xp", OfferXp),
+            new NbtTag<float>("priceMultiplier", OfferPriceMultiplier)
         };
     }
+
+    private static NbtCompound OfferItem(string name, string id, int count) => new(name)
+    {
+        new NbtTag<string>("id", id),
+        new NbtTag<int>("count", count)
+    };
 
     private static void UseOffer(Villager villager, JsonElement action)
     {
