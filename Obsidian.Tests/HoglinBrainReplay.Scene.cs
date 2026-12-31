@@ -83,6 +83,7 @@ public sealed partial class HoglinBrainReplay
                 "zombie" => EntityType.Zombie,
                 var unknown => throw new InvalidDataException($"The replay has no mob {unknown}")
             };
+
             var mob = Assert.IsAssignableFrom<Mob>(EntitySpawner.CreateMob(this.world, type));
             mob.EntityId = id;
             Assert.IsType<MobRandom>(mob.Random).UseSource(random);
@@ -268,6 +269,7 @@ public sealed partial class HoglinBrainReplay
             var heldBefore = this.player.GetHeldItem()?.Count ?? 0;
             var loveBefore = body.LoveTicks;
             var consumed = await body.FeedInReachAsync(this.player, InteractionHand.MainHand);
+
             return new JsonObject
             {
                 ["kind"] = "feed",
@@ -375,6 +377,7 @@ public sealed partial class HoglinBrainReplay
                     ["state"] = BlockStateText(block)
                 });
             }
+
             return row;
         }
     }
@@ -432,6 +435,7 @@ public sealed partial class HoglinBrainReplay
         player.Health = 20;
         player.Yaw = 0;
         player.Pitch = 0;
+
         Assert.True(context.Server.AddPlayer(player));
         Assert.True(context.World.TryAddPlayer(player));
         return player;

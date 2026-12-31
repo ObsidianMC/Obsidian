@@ -80,6 +80,7 @@ public final class MountInteractionFixtures {
                 if (System.nanoTime() > deadline) {
                     throw new IllegalStateException("Capture chunk did not start ticking");
                 }
+
                 Thread.sleep(50);
             }
 
@@ -101,14 +102,17 @@ public final class MountInteractionFixtures {
         var observerPackets = new ArrayList<Packet<?>>();
         var events = new JsonArray();
         var server = level.getServer();
+
         try {
             var user = player(level, 1, "CaptureUser", packets);
             var observer = player(level, 2, "Observer", observerPackets);
             observer.setPos(TARGET.add(0, 0, 3));
+
             var players = (List<ServerPlayer>) field(PlayerList.class, "players").get(server.getPlayerList());
             players.add(user);
             players.add(observer);
             trackUser(level, user, observer);
+
             var section = SectionPos.blockToSectionCoord(BLOCK.getY());
             level.getChunkAt(BLOCK).getListenerRegistry(section).register(new EventRecorder(events));
 
@@ -124,6 +128,7 @@ public final class MountInteractionFixtures {
                     observed.addProperty("selfSwing",
                         packets.stream().anyMatch(ClientboundSwingAnimationPacket.class::isInstance));
                 }
+
                 input.add("observed", observed);
                 System.out.println("Captured " + name + ": " + observed);
             }
@@ -145,6 +150,7 @@ public final class MountInteractionFixtures {
                 packets.add(packet);
             }
         };
+
         user.connection = listener;
         user.setGameMode(GameType.SURVIVAL);
         field(ServerGamePacketListenerImpl.class, "clientLoadedTimeoutTimer").setInt(listener, 0);
@@ -166,26 +172,39 @@ public final class MountInteractionFixtures {
         entities.put(user.getId(), tracked);
     }
 
-    private static JsonObject captureCase(ServerLevel level, ServerPlayer user, ServerPlayer observer, List<Packet<?>> packets,
-        JsonArray events, JsonObject root, JsonObject input) throws ReflectiveOperationException {
+    private static JsonObject captureCase(
+        ServerLevel level,
+        ServerPlayer user,
+        ServerPlayer observer,
+        List<Packet<?>> packets,
+        JsonArray events,
+        JsonObject root,
+        JsonObject input) throws ReflectiveOperationException {
         var kind = input.get("kind").getAsString();
+
         var typeName = Identifier.withDefaultNamespace(input.get("entity").getAsString());
         var type = BuiltInRegistries.ENTITY_TYPE.getValue(typeName);
         var target = (LivingEntity) type.create(level, EntitySpawnReason.COMMAND);
+
         target.setPos(TARGET);
         target.setSilent(flag(input, "silent"));
+
         if (flag(input, "sitting")) {
             target.setPose(Pose.SITTING);
         }
+
         if (flag(input, "baby")) {
             ((AgeableMob) target).setBaby(true);
         }
+
         if (target instanceof Wolf wolf) {
             wolf.tame(flag(input, "owner") ? user : observer);
         }
+
         if (target instanceof AbstractNautilus nautilus && kind.equals("equip_click")) {
             nautilus.tame(user);
         }
+
         if (flag(input, "water")) {
             pool(level, true);
             var waterTicks = input.has("waterTicks") ? input.get("waterTicks").getAsInt() : 2;
@@ -193,6 +212,7 @@ public final class MountInteractionFixtures {
                 target.baseTick();
             }
         }
+
         field(Entity.class, "firstTick").setBoolean(target, false);
         if (!level.addFreshEntity(target)) {
             throw new IllegalStateException("Cannot add " + typeName);
@@ -203,6 +223,7 @@ public final class MountInteractionFixtures {
         var distance = input.has("distance") ? input.get("distance").getAsDouble() : 2;
         user.setPos(TARGET.add(-distance, 0, 0));
         user.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+
         try {
             var entityRandom = (RandomSource) field(Entity.class, "random").get(target);
             var soundRandom = (RandomSource) field(Level.class, "soundSeedGenerator").get(level);
@@ -221,6 +242,7 @@ public final class MountInteractionFixtures {
             };
         } finally {
             target.discard();
+
             if (flag(input, "water")) {
                 pool(level, false);
             }
@@ -235,6 +257,7 @@ public final class MountInteractionFixtures {
             if (!(target instanceof Wolf || target instanceof HappyGhast || target instanceof Llama)) {
                 target.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
             }
+
             if (flag(input, "bodyArmor")) {
                 target.setItemSlot(EquipmentSlot.BODY, new ItemStack(Items.IRON_NAUTILUS_ARMOR));
             } else if (target instanceof Wolf) {
@@ -246,6 +269,7 @@ public final class MountInteractionFixtures {
                 var carpet = BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace("white_carpet"));
                 target.setItemSlot(EquipmentSlot.BODY, new ItemStack(carpet));
             }
+
             packets.clear();
             events.asList().clear();
             // Setup saddling does not count toward the observed draw.
@@ -254,6 +278,7 @@ public final class MountInteractionFixtures {
 
         var leadFollower = setLeash(level, observer, target, input);
         var clickCriterion = flag(input, "successEffects") ? registerInteractCriterion(level, user, input) : null;
+
         switch (kind) {
             case "equip" -> target.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
             case "equip_click" -> {
@@ -263,6 +288,7 @@ public final class MountInteractionFixtures {
             case "clear" -> target.setItemSlot(EquipmentSlot.SADDLE, ItemStack.EMPTY);
             case "shear" -> {
                 user.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SHEARS));
+
                 if (input.has("queueGuard")) {
                     if (input.get("queueGuard").getAsString().equals("removed")) {
                         target.discard();
@@ -271,6 +297,7 @@ public final class MountInteractionFixtures {
                         user.setPos(TARGET.add(-7, 0, 0));
                     }
                 }
+
                 click(user, target, 1, flag(input, "secondaryAction"));
             }
             default -> throw new IllegalArgumentException(kind);
@@ -285,6 +312,7 @@ public final class MountInteractionFixtures {
             result.addProperty("hand", item(user.getMainHandItem()));
             result.addProperty("rider", user.getVehicle() == target);
         }
+
         if (kind.equals("shear")) {
             result.addProperty("body", item(target.getItemBySlot(EquipmentSlot.BODY)));
             result.addProperty("toolDamage", user.getMainHandItem().getDamageValue());
@@ -296,6 +324,7 @@ public final class MountInteractionFixtures {
                 result.addProperty("leashed", ((Leashable) target).isLeashed()
                     || leadFollower instanceof Leashable follower && follower.isLeashed());
             }
+
             if (clickCriterion != null) {
                 result.addProperty("interacted",
                     user.getAdvancements().getOrStartProgress(clickCriterion).isDone());
@@ -305,9 +334,11 @@ public final class MountInteractionFixtures {
                     user.getAdvancements().getOrStartProgress(wolfCriterion).isDone());
             }
         }
+
         if (leadFollower != null) {
             leadFollower.discard();
         }
+
         return result;
     }
 
@@ -315,6 +346,7 @@ public final class MountInteractionFixtures {
         if (!input.has("leash")) {
             return null;
         }
+
         if (input.get("leash").getAsString().equals("incoming")) {
             ((Leashable) target).setLeashedTo(observer, true);
             return null;
@@ -337,15 +369,18 @@ public final class MountInteractionFixtures {
             {"criteria":{"click":{"trigger":"minecraft:player_interacted_with_entity",
               "conditions":{"item":{"items":"minecraft:shears"}}}}}
             """);
+
         var ops = level.getServer().reloadableRegistries().lookup().createSerializationContext(JsonOps.INSTANCE);
         var advancement = Advancement.CODEC.parse(ops, definition).getOrThrow();
         var holder = new AdvancementHolder(Identifier.fromNamespaceAndPath("probe", input.get("name").getAsString()),
             advancement);
         user.getAdvancements().getOrStartProgress(holder);
+
         var register = net.minecraft.server.PlayerAdvancements.class.getDeclaredMethod(
             "registerListeners", AdvancementHolder.class);
         register.setAccessible(true);
         register.invoke(user.getAdvancements(), holder);
+
         return holder;
     }
 
@@ -353,17 +388,21 @@ public final class MountInteractionFixtures {
         var drops = level.getEntitiesOfClass(ItemEntity.class, target.getBoundingBox().inflate(radius));
         drops.sort(java.util.Comparator.comparing((ItemEntity drop) -> item(drop.getItem()))
             .thenComparingDouble(Entity::getX).thenComparingDouble(Entity::getY).thenComparingDouble(Entity::getZ));
+
         var result = new JsonArray();
         for (var drop : drops) {
             var stack = new JsonObject();
             stack.addProperty("id", item(drop.getItem()));
             stack.addProperty("count", drop.getItem().getCount());
+
             stack.addProperty("x", drop.getX());
             stack.addProperty("y", drop.getY());
             stack.addProperty("z", drop.getZ());
+
             result.add(stack);
             drop.discard();
         }
+
         return result;
     }
 
@@ -393,6 +432,7 @@ public final class MountInteractionFixtures {
             if (!navigation.isInProgress()) {
                 throw new IllegalStateException("The mounted goal did not start navigation");
             }
+
             var result = new JsonObject();
             result.addProperty("navigationSpeed", field(PathNavigation.class, "speedModifier").getDouble(navigation));
             return result;
@@ -428,6 +468,7 @@ public final class MountInteractionFixtures {
         } else {
             user.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_HELMET));
         }
+
         random.setSeed(input.get("resetSeed").getAsLong());
         packets.clear();
 
@@ -461,15 +502,19 @@ public final class MountInteractionFixtures {
                 var observed = new JsonObject();
                 observed.addProperty("id", sound.getSound().value().location().toString());
                 observed.addProperty("source", sound.getSource().getName());
+
                 observed.addProperty("x", (int) (sound.getX() * 8));
                 observed.addProperty("y", (int) (sound.getY() * 8));
                 observed.addProperty("z", (int) (sound.getZ() * 8));
+
                 observed.addProperty("volume", sound.getVolume());
                 observed.addProperty("pitch", sound.getPitch());
                 observed.addProperty("seed", sound.getSeed());
+
                 result.add(observed);
             }
         }
+
         return result;
     }
 

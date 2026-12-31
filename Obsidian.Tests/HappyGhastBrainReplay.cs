@@ -115,6 +115,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
             {
                 output.WriteLine(difference);
             }
+
             differing.Add($"{name} ({differences.Count}, first {differences[0]})");
         }
 
@@ -152,6 +153,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
             input.TryGetProperty("observeAttackablePlayers", out var attackable) && attackable.GetBoolean()
                 ? PlayerSensorObserved
                 : Observed;
+
         private readonly List<AgeableMob> actors = [];
         private readonly List<TickRandom> actorRandoms = [];
         private HappyGhast ghast = null!;
@@ -183,6 +185,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
             {
                 this.world.LevelData.Difficulty = Enum.Parse<Difficulty>(difficulty.GetString()!, ignoreCase: true);
             }
+
             this.world.LevelData.GameTime = this.start;
             this.world.GrowthRandom = this.levelRandom;
 
@@ -208,6 +211,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
                     this.known.Add(actor);
                 }
             }
+
             Compare(input.GetProperty("spawnDraws"), Draws(this.levelRandom), "spawn draws", this.Differences);
 
             this.player = AddPlayer(context, root, input.GetProperty("playerPosition"));
@@ -215,6 +219,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
             {
                 this.JoinTeam(team);
             }
+
             this.world.SoundSeedRandom = this.soundRandom;
         }
 
@@ -274,6 +279,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
             {
                 gate.Draws.Clear();
             }
+
             this.Client.ClearPackets();
             this.world.LevelData.GameTime = this.start + tick;
         }
@@ -371,6 +377,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
                     born.Add(child.EntityId);
                 }
             }
+
             return born;
         }
 
@@ -380,10 +387,12 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
             actual["ghast"] = ObserveGhast(this.ghast);
             actual["actors"] = ObserveActors(this.actors, this.actorRandoms);
             actual["tick"] = tick;
+
             actual["randomDraws"] = Draws(this.random);
             actual["nextRandom"] = this.random.Peek();
             actual["levelDraws"] = Draws(this.levelRandom);
             actual["nextLevel"] = this.levelRandom.Peek();
+
             actual["gates"] = new JsonArray([.. this.gates.Select(gate => (JsonNode)new JsonObject
             {
                 ["draws"] = Draws(gate),
@@ -392,6 +401,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
             actual["soundRandomDraws"] = new JsonArray([.. this.soundRandom.Draws
                 .Select(draw => (JsonNode)new JsonArray(draw[0], draw[1]))]);
             actual["sounds"] = Sounds(this.Client, heardFrom, listener);
+
             actual["born"] = this.Born();
             actual["events"] = new JsonArray([.. this.Client.SentPackets
                 .OfType<EntityEventPacket>()
@@ -417,6 +427,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
             "camel" => EntityType.Camel,
             var name => throw new InvalidDataException($"Unknown captured mob {name}")
         };
+
         var mob = Assert.IsAssignableFrom<AgeableMob>(EntitySpawner.CreateMob(world, type));
         mob.EntityId = id;
         SetRandom(mob, random);
@@ -456,6 +467,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
             gate.Random = gateRandom;
             randoms.Add(gateRandom);
         }
+
         return randoms;
     }
 
@@ -467,6 +479,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
         {
             random.Next(32);
         }
+
         random.Next(24);
     }
 
@@ -532,11 +545,13 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
         var wantedMove = move.WantedPosition;
         var wantedLook = ghast.LookControl.WantedPosition;
         var targetCell = ghast.NavigationBackend.TargetCell;
+
         return new JsonObject
         {
             ["goals"] = Goals(ghast.ActionGoals),
             ["targetGoals"] = Goals(ghast.TargetGoals),
             ["target"] = ghast.Target?.EntityId,
+
             ["navigation"] = new JsonObject
             {
                 ["nodes"] = path is null
@@ -547,18 +562,21 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
                 ["done"] = !ghast.NavigationBackend.IsNavigating,
                 ["target"] = targetCell is Vector cell ? Vector((VectorD)cell) : null
             },
+
             ["move"] = new JsonObject
             {
                 ["operation"] = OperationName(operation),
                 ["wanted"] = wantedMove is VectorD wanted ? Vector(wanted) : null,
                 ["speed"] = move.SpeedModifier
             },
+
             ["look"] = new JsonObject
             {
                 ["wanted"] = wantedLook is VectorD look ? Vector(look) : null,
                 ["yawSpeed"] = Get<float>(ghast.LookControl, "yawSpeed"),
                 ["pitchSpeed"] = Get<float>(ghast.LookControl, "pitchSpeed")
             },
+
             ["jumpRequested"] = Get<bool>(ghast.JumpControl, "requested"),
             ["jumping"] = ghast.JumpControl.Jumping,
             ["position"] = Vector(ghast.Position),
@@ -570,6 +588,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
             ["controller"] = ghast.ControllingPassenger?.EntityId,
             ["passengers"] = ghast.Passengers.Count,
             ["ambientTime"] = Get<int>(ghast, "ambientSoundTime"),
+
             ["health"] = ghast.Health,
             ["playerHealth"] = player.Health,
             ["arrows"] = 0,
@@ -610,11 +629,13 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
                 ["age"] = actor.Age,
                 ["pose"] = PoseName(actor)
             };
+
             if (actor is Camel camel)
                 row["lastPoseTick"] = camel.LastPoseChangeTick;
             row["nextRandom"] = randoms[index].Peek();
             rows.Add(row);
         }
+
         return rows;
     }
 
@@ -708,6 +729,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
     private static JsonArray Sounds(TestClient client, Dictionary<int, VectorD> heardFrom, VectorD listener)
     {
         var sounds = new JsonArray();
+
         foreach (var packet in client.SentPackets)
         {
             if (packet is Obsidian.Net.Packets.Play.Clientbound.SoundEntityPacket entity)
@@ -722,6 +744,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
                 sounds.Add(Sound(position.SoundLocation, position.Volume, position.Pitch, position.Seed));
             }
         }
+
         return sounds;
     }
 
@@ -768,6 +791,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
                 {
                     brain.Add(name, child);
                 }
+
                 tag.Remove("Brain");
                 tag.Add(brain);
 
@@ -812,6 +836,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
 
                 CompareNbt(expectedCompound[key], actualCompound[key], $"{field}.{key}", differences, kept);
             }
+
             return;
         }
 
@@ -851,6 +876,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
 
                 Compare(property.Value, value, $"{field}.{property.Name}", differences);
             }
+
             return;
         }
 
@@ -897,6 +923,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
             if (field is not null)
                 return field;
         }
+
         throw new MissingFieldException(type.FullName, name);
     }
 
@@ -918,6 +945,7 @@ public sealed class HappyGhastBrainReplay(ITestOutputHelper output)
         {
             draws.RemoveAt(steps[index]);
         }
+
         return steps;
     }
 

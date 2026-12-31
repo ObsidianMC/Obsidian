@@ -78,10 +78,12 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
             {
                 output.WriteLine(difference);
             }
+
             differing.Add($"{name} ({differences.Count}, first {differences[0]})");
         }
 
-        output.WriteLine($"Excluded: {string.Join("; ", Exclusions.Select(exclusion => $"{exclusion.Name} ({exclusion.Gap})"))}");
+        output.WriteLine(
+            $"Excluded: {string.Join("; ", Exclusions.Select(exclusion => $"{exclusion.Name} ({exclusion.Gap})"))}");
         Assert.True(differing.Count == 0, $"Scenarios differing from vanilla: {string.Join("; ", differing)}");
     }
 
@@ -106,6 +108,7 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
         {
             horse.HorseMask |= HorseMask.Tamed;
         }
+
         if (mob is Skeleton)
         {
             mob.SetEquipment(EquipmentSlot.MainHand, ItemsRegistry.GetSingleItem(ItemsRegistry.Bow));
@@ -141,6 +144,7 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
             soundTrace.StartTick(DropStepSounds(expected, tick));
             Assert.IsType<TestClient>(player.Client).ClearPackets();
             context.World.LevelData.GameTime = root.GetProperty("startGameTime").GetInt64() + tick;
+
             foreach (var action in input.GetProperty("actions").EnumerateArray())
             {
                 if (action.GetProperty("tick").GetInt32() == tick)
@@ -166,6 +170,7 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
                 MoveLikeTheClient(mob, move);
             }
         }
+
         return differences;
     }
 
@@ -196,6 +201,7 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
             draws.RemoveAt(claimed[index] + 1);
             draws.RemoveAt(claimed[index]);
         }
+
         return claimed;
     }
 
@@ -217,6 +223,7 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
             if (combined == seed)
                 return start;
         }
+
         return -1;
     }
 
@@ -242,6 +249,7 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
             expected.Remove(field);
             actual.Remove(field);
         }
+
         return move;
     }
 
@@ -278,6 +286,7 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
                 world.LoadRegionByChunk(x, z).SetChunk(chunk);
             }
         }
+
         for (var x = -24; x <= 24; x++)
         {
             for (var z = -24; z <= 24; z++)
@@ -290,6 +299,7 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
                 }
             }
         }
+
         world.DayTime = 18000;
         world.LevelData.Difficulty = Difficulty.Easy;
     }
@@ -360,6 +370,7 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
             default:
                 throw new InvalidDataException($"Unknown captured tick action {kind}");
         }
+
         typeof(Entity).GetProperty(nameof(Entity.BoundingBox))!
             .SetValue(mob, mob.Dimension.CreateBBFromPosition(mob.Position));
         typeof(Entity).GetProperty(nameof(Entity.BoundingBox))!
@@ -378,11 +389,13 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
         var wantedMove = mob.MoveControl.WantedPosition;
         var wantedLook = mob.LookControl.WantedPosition;
         var melee = mob.ActionGoals.Entries.Select(entry => entry.Goal).OfType<MeleeAttackGoal>().FirstOrDefault();
+
         return new JsonObject
         {
             ["goals"] = Goals(mob.ActionGoals),
             ["targetGoals"] = Goals(mob.TargetGoals),
             ["target"] = mob.Target?.EntityId,
+
             ["navigation"] = new JsonObject
             {
                 ["nodes"] = path is null ? null : new JsonArray(path.Nodes.Select(node =>
@@ -394,18 +407,21 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
                 ["target"] = Get<Vector?>(mob.NavigationBackend, "targetCell") is Vector cell
                     ? Vector((VectorD)cell) : null
             },
+
             ["move"] = new JsonObject
             {
                 ["operation"] = OperationName(operation!),
                 ["wanted"] = wantedMove is VectorD move ? Vector(move) : null,
                 ["speed"] = mob.MoveControl.SpeedModifier
             },
+
             ["look"] = new JsonObject
             {
                 ["wanted"] = wantedLook is VectorD look ? Vector(look) : null,
                 ["yawSpeed"] = Get<float>(mob.LookControl, "yawSpeed"),
                 ["pitchSpeed"] = Get<float>(mob.LookControl, "pitchSpeed")
             },
+
             ["jumpRequested"] = Get<bool>(mob.JumpControl, "requested"),
             ["jumping"] = mob.JumpControl.Jumping,
             ["position"] = Vector(mob.Position),
@@ -418,12 +434,14 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
             ["controller"] = mob.ControllingPassenger?.EntityId,
             ["passengers"] = mob.Passengers.Count,
             ["ambientTime"] = Get<int>(mob, "ambientSoundTime"),
+
             ["health"] = mob.Health,
             ["playerHealth"] = player.Health,
             ["arrows"] = mob.Level.GetEntitiesInRange(new VectorD(0, 64, 0), 64)
                 .Count(entity => entity.Type == EntityType.Arrow),
             ["meleePathDelay"] = melee is null ? null : Math.Max(0, Get<long>(melee, "nextPathTick") - mob.AiTick),
             ["stillTimeout"] = mob is HappyGhast ? Get<int>(mob, "stillTimeout") : null,
+
             ["tick"] = tick,
             ["randomDraws"] = JsonSerializer.SerializeToNode(random.Draws),
             ["soundRandomDraws"] = JsonSerializer.SerializeToNode(soundRandom.Draws),
@@ -464,6 +482,7 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
                 sounds.Add(Sound(position.SoundLocation, position.Volume, position.Pitch, position.Seed));
             }
         }
+
         return sounds;
     }
 
@@ -483,10 +502,13 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
     {
         for (Type? current = type; current is not null; current = current.BaseType)
         {
-            var field = current.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+            var field = current.GetField(
+                name,
+                BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
             if (field is not null)
                 return field;
         }
+
         throw new MissingFieldException(type.FullName, name);
     }
 
@@ -497,33 +519,41 @@ public sealed class MobAiTickReplay(ITestOutputHelper output)
             differences.Add($"{field}: vanilla={Format(expected)}, Obsidian={Format(actual)}");
             return;
         }
+
         if (expected.ValueKind == JsonValueKind.Object)
         {
             foreach (var property in expected.EnumerateObject())
             {
                 Compare(property.Value, actual.GetProperty(property.Name), $"{field}.{property.Name}", differences);
             }
+
             Assert.Equal(expected.EnumerateObject().Count(), actual.EnumerateObject().Count());
             return;
         }
+
         if (expected.ValueKind == JsonValueKind.Array)
         {
             if (expected.GetArrayLength() != actual.GetArrayLength())
             {
-                differences.Add($"{field}.length: vanilla={expected.GetArrayLength()}, Obsidian={actual.GetArrayLength()}");
+                differences.Add(
+                    $"{field}.length: vanilla={expected.GetArrayLength()}, Obsidian={actual.GetArrayLength()}");
             }
+
             var common = Math.Min(expected.GetArrayLength(), actual.GetArrayLength());
             for (var index = 0; index < common; index++)
             {
                 Compare(expected[index], actual[index], $"{field}[{index}]", differences);
             }
+
             // Include complete unequal arrays so missing nodes, goals and random draws are all reviewable.
             if (expected.GetArrayLength() != actual.GetArrayLength())
             {
                 differences.Add($"{field}: vanilla={Format(expected)}, Obsidian={Format(actual)}");
             }
+
             return;
         }
+
         var equal = expected.ValueKind == JsonValueKind.Number
             ? NumbersEqual(expected, actual)
             : expected.GetRawText() == actual.GetRawText();

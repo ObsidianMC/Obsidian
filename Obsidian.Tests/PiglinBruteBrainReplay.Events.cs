@@ -62,6 +62,7 @@ public sealed partial class PiglinBruteBrainReplay
                 ["source"] = vibration.Source?.EntityId,
                 ["position"] = Vector(vibration.Position)
             });
+
             this.broadcasts.Add(($"gameEvent:{id}", vibration.Source?.EntityId));
         }
 
@@ -83,6 +84,7 @@ public sealed partial class PiglinBruteBrainReplay
         private void ObservePackets()
         {
             var packets = Assert.IsType<TestClient>(this.Player.Client).SentPackets;
+
             for (; this.seenPackets < packets.Count; this.seenPackets++)
             {
                 switch (packets[this.seenPackets])
@@ -90,6 +92,7 @@ public sealed partial class PiglinBruteBrainReplay
                     case SoundEntityPacket sound when !IsHeard(sound, this.heardFrom, this.listenerPosition):
                         this.Report.SoundsOutOfRange++;
                         break;
+
                     case SoundEntityPacket sound:
                         this.sounds.Add(Sound(sound.SoundLocation, sound.Volume, sound.Pitch, sound.Seed));
                         this.soundOrigins.Add(new JsonObject
@@ -97,6 +100,7 @@ public sealed partial class PiglinBruteBrainReplay
                             ["entity"] = sound.EntityId,
                             ["category"] = Category(sound.Category)
                         });
+
                         this.broadcasts.Add(($"sound:{sound.SoundLocation}", sound.EntityId));
                         break;
                     case SoundPacket sound when IsUnheardZombification(sound, this.listenerPosition):
@@ -111,6 +115,7 @@ public sealed partial class PiglinBruteBrainReplay
                             ["position"] = new JsonArray(at.X / 8.0, at.Y / 8.0, at.Z / 8.0),
                             ["category"] = Category(sound.Category)
                         });
+
                         this.broadcasts.Add(($"sound:{sound.SoundLocation}", null));
                         break;
                     case EntityEventPacket sent:

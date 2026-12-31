@@ -64,11 +64,13 @@ public sealed partial class WardenBrainReplay
             this.world.LevelData.GameTime = this.start;
             this.world.GrowthRandom = this.levelRandom;
             this.world.SoundSeedRandom = this.soundRandom;
+
             var levelSource = this.world.CreateEntityRandom;
             this.world.CreateEntityRandom = entity =>
                 (entity is MobProjectile ? this.launching : null)
                 ?? this.actors.FirstOrDefault(actor => actor.Entity == entity)?.Random
                 ?? levelSource(entity);
+
             foreach (var player in input.GetProperty("players").EnumerateArray())
             {
                 this.AddPlayer(player);
@@ -92,6 +94,7 @@ public sealed partial class WardenBrainReplay
         {
             Assert.Equal("warden", input.GetProperty("mob").GetString());
             var random = new TickRandom(input.GetProperty("seed").GetInt64());
+
             Warden warden;
             if (input.TryGetProperty("triggerAt", out var trigger))
             {
@@ -103,9 +106,11 @@ public sealed partial class WardenBrainReplay
             {
                 Assert.Equal("COMMAND", input.GetProperty("spawnReason").GetString());
                 warden = ConstructLead();
+
                 var constructed = ReadNode(input, "constructed")!.AsObject();
                 constructed["bodyYaw"] = warden.LookControl.BodyYaw;
                 this.CompareSnapshot("constructed", constructed, tick: 0, ticked: false);
+
                 PutAt(warden, ReadVector(input.GetProperty("position")));
                 EntitySpawner.SpawnBareSummon(this.world, warden);
             }
@@ -184,11 +189,13 @@ public sealed partial class WardenBrainReplay
                 $"warden-player-{index}",
                 ReadVector(spec.GetProperty("position")),
                 Guid.ParseExact(id.ToString("x32", CultureInfo.InvariantCulture), "N"));
+
             player.EntityId = id;
             player.GameMode = ParseGameMode(spec.GetProperty("mode"));
             player.Health = 20;
             player.Yaw = 0;
             player.Pitch = 0;
+
             Place(player, spec);
             if (spec.TryGetProperty("maxHealth", out var maxHealth))
                 SetMaxHealth(player, maxHealth.GetInt32());
@@ -309,6 +316,7 @@ public sealed partial class WardenBrainReplay
             {
                 expected.Remove(compared);
             }
+
             return new JsonObject
             {
                 ["kind"] = "reload",
@@ -400,6 +408,7 @@ public sealed partial class WardenBrainReplay
                 .Where(entity => entity is not IPlayer && !known.Contains(entity))
                 .OrderBy(entity => entity.EntityId)
                 .ToArray();
+
             foreach (var entity in spawned)
             {
                 this.tickOrder.Add(entity);

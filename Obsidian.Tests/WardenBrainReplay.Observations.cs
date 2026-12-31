@@ -187,17 +187,21 @@ public sealed partial class WardenBrainReplay
             row["tickCount"] = warden.AiTick;
             row["removed"] = warden.IsRemoved;
             row["removalReason"] = warden.IsRemoved ? RemovalReason(warden) : null;
+
             row["water"] = warden.InWater;
             row["waterHeight"] = warden.WaterHeight;
             row["lava"] = warden.InLava;
             row["horizontalCollision"] = warden.MovementFlags.HasFlag(MovementFlags.HorizontalCollision);
             row["verticalCollision"] = warden.VerticalCollision;
             row["vehicle"] = warden.Vehicle?.EntityId;
+
             row["leftHanded"] = warden.MobBitMask.HasFlag(MobBitmask.LeftHanded);
             row["followRange"] = warden.GetAttributeValueDouble("minecraft:generic.follow_range");
             row["eyeHeight"] = warden.EyeHeight;
+
             row["nextMob"] = this.lead.Random.Peek();
             row["nextLevel"] = this.levelRandom.Peek();
+
             return row;
         }
 
@@ -205,6 +209,7 @@ public sealed partial class WardenBrainReplay
         {
             var entity = actor.Entity;
             var headYaw = entity is Mob mob ? mob.LookControl.HeadYaw : entity.Yaw;
+
             var row = new JsonObject
             {
                 ["id"] = entity.EntityId,
@@ -257,6 +262,7 @@ public sealed partial class WardenBrainReplay
                 Mob mob => mob.HurtCooldown,
                 _ => null
             };
+
             row["blocking"] = living is Obsidian.Entities.Player { IsShieldRaised: true };
 
             var darkness = living.ActivePotionEffects.TryGetValue(DarknessId, out var dark) ? dark : null;
@@ -285,6 +291,7 @@ public sealed partial class WardenBrainReplay
                 {
                     this.ObservePacket(part, recipient);
                 }
+
                 return;
             }
 
@@ -321,6 +328,7 @@ public sealed partial class WardenBrainReplay
                 if (this.IsPresent(player) && this.heldMetadata.TryGetValue(player.EntityId, out var row))
                     this.emissions.Add(row);
             }
+
             this.heldMetadata.Clear();
         }
 
@@ -356,6 +364,7 @@ public sealed partial class WardenBrainReplay
                 case SoundEntityPacket sound:
                 {
                     var row = Sound(sound.SoundLocation, sound.Category, sound.Volume, sound.Pitch, sound.Seed);
+
                     if (this.Find(sound.EntityId) is Entity source)
                     {
                         var at = source.Position;
@@ -365,14 +374,17 @@ public sealed partial class WardenBrainReplay
                     {
                         row["entity"] = sound.EntityId;
                     }
+
                     return row;
                 }
+
                 case SoundPacket sound:
                 {
                     var row = Sound(sound.SoundLocation, sound.Category, sound.Volume, sound.Pitch, sound.Seed);
                     row["position"] = SoundVector(sound.SoundPosition);
                     return row;
                 }
+
                 case EntityEventPacket sent:
                     return new JsonObject
                     {
@@ -380,6 +392,7 @@ public sealed partial class WardenBrainReplay
                         ["entity"] = sent.EntityId,
                         ["id"] = (int)sent.Event
                     };
+
                 case DamageEventPacket damage:
                     return new JsonObject
                     {
@@ -389,6 +402,7 @@ public sealed partial class WardenBrainReplay
                         ["direct"] = damage.SourceDirectEntityId,
                         ["id"] = damage.DamageType
                     };
+
                 case LevelParticlesPacket particles:
                     return ParticlesRow(particles);
                 case UpdateMobEffectPacket effect:
@@ -400,6 +414,7 @@ public sealed partial class WardenBrainReplay
                         ["amplifier"] = effect.Amplifier,
                         ["duration"] = effect.Duration
                     };
+
                 case SetEntityDataPacket { Entity: Warden warden } data when data.EntityId == this.WardenId:
                     return MetadataRow(warden);
                 case AddEntityPacket added when added.EntityId == this.WardenId:
@@ -409,12 +424,14 @@ public sealed partial class WardenBrainReplay
                         ["entity"] = added.EntityId,
                         ["data"] = added.Data
                     };
+
                 case RemoveEntitiesPacket removed:
                     return new JsonObject
                     {
                         ["kind"] = "remove",
                         ["entities"] = new JsonArray([.. removed.Entities.Select(id => (JsonNode)id)])
                     };
+
                 default:
                     return null;
             }
@@ -433,6 +450,7 @@ public sealed partial class WardenBrainReplay
             {
                 row[field] = value;
             }
+
             return row;
         }
 
@@ -472,6 +490,7 @@ public sealed partial class WardenBrainReplay
             {
                 others[player.EntityId.ToString()] = this.StreamOf(player);
             }
+
             return others;
         }
 
@@ -486,6 +505,7 @@ public sealed partial class WardenBrainReplay
             {
                 others[recipient] = this.Compared(stream!.AsArray(), this.vanillaMetadata, int.Parse(recipient));
             }
+
             return others;
         }
 
@@ -777,6 +797,7 @@ public sealed partial class WardenBrainReplay
             ["overrideLimiter"] = particles.OverrideLimiter,
             ["alwaysShow"] = particles.AlwaysShow
         };
+
         if (particles.Data is VibrationParticle vibration)
         {
             row["arrivalTicks"] = vibration.ArrivalTicks;

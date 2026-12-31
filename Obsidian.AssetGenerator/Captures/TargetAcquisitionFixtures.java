@@ -61,12 +61,15 @@ public final class TargetAcquisitionFixtures {
                         level.getChunk(x, z);
                     }
                 }
+
                 capture(root, level);
             }).join();
+
             root.addProperty("version", server.getServerVersion());
             root.addProperty("jarSha256", args[1]);
             var gson = new GsonBuilder().setPrettyPrinting().serializeNulls().create();
             writeFixture(fixture, gson.toJson(root) + "\n");
+
             System.out.println("Captured " + root.getAsJsonArray("hurtBy").size() + " hurt-by, "
                 + root.getAsJsonArray("hiveHarvest").size() + " hive harvest and "
                 + root.getAsJsonArray("phantom").size() + " phantom cases");
@@ -86,10 +89,12 @@ public final class TargetAcquisitionFixtures {
             prepare(level, center);
             captureHurtBy(level, center, element.getAsJsonObject());
         }
+
         for (var element : root.getAsJsonArray("hiveHarvest")) {
             prepare(level, center);
             captureHive(level, center, element.getAsJsonObject());
         }
+
         for (var element : root.getAsJsonArray("phantom")) {
             prepare(level, center);
             capturePhantom(level, center, element.getAsJsonObject());
@@ -99,18 +104,23 @@ public final class TargetAcquisitionFixtures {
     // HurtByTargetGoal: the hurt mob's own registered goal decides and starts; each ally's target is then read.
     private static void captureHurtBy(ServerLevel level, BlockPos center, JsonObject input) {
         var mob = (Mob)spawn(level, input.get("mob").getAsString(), center, new int[]{0, 0, 0});
+
         var attackerInput = input.getAsJsonObject("attacker");
         var attacker = (LivingEntity)spawn(level, attackerInput.get("mob").getAsString(), center,
             offset(attackerInput.getAsJsonArray("offset")));
+
         var prior = (LivingEntity)spawn(level, "pig", center, new int[]{0, 0, -8});
+
         var allies = new ArrayList<Mob>();
         for (var element : input.getAsJsonArray("allies")) {
             var ally = element.getAsJsonObject();
             var allyOffset = offset(ally.getAsJsonArray("offset"));
             var spawned = (Mob)spawn(level, ally.get("mob").getAsString(), center, allyOffset);
+
             if (bool(ally, "hasTarget")) {
                 spawned.setTarget(prior);
             }
+
             allies.add(spawned);
         }
 
@@ -133,10 +143,13 @@ public final class TargetAcquisitionFixtures {
                 if (allyGoal.canUse()) {
                     allyGoal.start();
                 }
+
                 before.add(label(ally.getTarget(), attacker, prior, null));
             }
+
             observed.add("alliesBeforeStart", before);
         }
+
         var goal = hurtByGoal(mob);
         boolean canUse = goal.canUse();
         if (canUse) {
@@ -149,6 +162,7 @@ public final class TargetAcquisitionFixtures {
         for (var ally : allies) {
             targets.add(label(ally.getTarget(), attacker, prior, null));
         }
+
         observed.add("allies", targets);
         if (bool(input, "probeBeeAlerts")) {
             var states = new JsonArray();
@@ -159,8 +173,10 @@ public final class TargetAcquisitionFixtures {
                 row.addProperty("angry", ((Bee)ally).isAngry());
                 states.add(row);
             }
+
             observed.add("allyStates", states);
         }
+
         input.add("observed", observed);
 
         discardAll(level, center);
@@ -177,6 +193,7 @@ public final class TargetAcquisitionFixtures {
                     return hurtBy;
                 }
             }
+
             throw new IllegalStateException(mob.getType() + " has no HurtByTargetGoal");
         } catch (ReflectiveOperationException error) {
             throw new RuntimeException(error);
@@ -207,8 +224,10 @@ public final class TargetAcquisitionFixtures {
                 spawned.setTarget(prior);
                 spawned.updatePersistentAnger(level, false);
             }
+
             bees.add(spawned);
         }
+
         var player = player(level, center, offset(input.getAsJsonArray("player")));
         var shears = new ItemStack(Items.SHEARS);
         player.setItemInHand(InteractionHand.MAIN_HAND, shears);
@@ -242,6 +261,7 @@ public final class TargetAcquisitionFixtures {
             row.addProperty("angry", bee.isAngry());
             states.add(row);
         }
+
         return states;
     }
 
@@ -253,6 +273,7 @@ public final class TargetAcquisitionFixtures {
         if (bool(input, "helmet")) {
             player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
         }
+
         var spawn = offset(input.getAsJsonArray("spawn"));
         var position = center.offset(spawn[0], spawn[1], spawn[2]);
         var phantom = EntityTypes.PHANTOM.create(level, EntitySpawnReason.NATURAL);
@@ -271,6 +292,7 @@ public final class TargetAcquisitionFixtures {
                 selectedAt = update;
             }
         }
+
         observed.addProperty("selectedAtUpdate", selectedAt);
         observed.add("selected", label(phantom.getTarget(), null, null, player));
         input.add("observed", observed);
@@ -287,6 +309,7 @@ public final class TargetAcquisitionFixtures {
             for (WrappedGoal wrapped : selector.getAvailableGoals()) {
                 return wrapped.getGoal();
             }
+
             throw new IllegalStateException("The phantom has no target goal");
         } catch (ReflectiveOperationException error) {
             throw new RuntimeException(error);
@@ -299,15 +322,19 @@ public final class TargetAcquisitionFixtures {
         if (target == null) {
             return JsonNull.INSTANCE;
         }
+
         if (target == attacker) {
             return new com.google.gson.JsonPrimitive("attacker");
         }
+
         if (target == prior) {
             return new com.google.gson.JsonPrimitive("prior");
         }
+
         if (target == player) {
             return new com.google.gson.JsonPrimitive("player");
         }
+
         return new com.google.gson.JsonPrimitive("other");
     }
 
@@ -319,9 +346,11 @@ public final class TargetAcquisitionFixtures {
         if (entity instanceof Mob mob) {
             mob.setPersistenceRequired();
         }
+
         if (!level.addFreshEntity(entity)) {
             throw new IllegalStateException("Could not add " + type);
         }
+
         return entity;
     }
 
@@ -388,11 +417,14 @@ public final class TargetAcquisitionFixtures {
             "difficulty=normal", "generate-structures=false", "online-mode=false", "server-port=0",
             "max-tick-time=-1", "pause-when-empty-seconds=-1", "sync-chunk-writes=false", "view-distance=2",
             "simulation-distance=2", "spawn-monsters=false", "spawn-animals=false", ""));
+
         net.minecraft.server.Main.main(new String[]{"--nogui"});
+
         var hooksField = Class.forName("java.lang.ApplicationShutdownHooks").getDeclaredField("hooks");
         hooksField.setAccessible(true);
         @SuppressWarnings("unchecked")
         var hooks = (Map<Thread, Thread>)hooksField.get(null);
+
         for (var hook : new ArrayList<>(hooks.keySet())) {
             if (hook.getClass().getName().equals("net.minecraft.server.Main$1")) {
                 var field = hook.getClass().getDeclaredField("val$dedicatedServer");
@@ -400,9 +432,11 @@ public final class TargetAcquisitionFixtures {
                 server = (MinecraftServer)field.get(hook);
             }
         }
+
         if (server == null) {
             throw new IllegalStateException("Dedicated server not found");
         }
+
         while (!server.isReady()) {
             Thread.sleep(50);
         }

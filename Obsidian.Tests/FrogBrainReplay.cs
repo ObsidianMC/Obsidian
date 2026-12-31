@@ -122,7 +122,8 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 await using var context = TestServerFactory.CreateServer($"frog-ticks-{Guid.NewGuid():N}");
                 var run = new ScenarioRun(context, root, scenario, differences);
                 run.Spawn();
-                var ticks = scenario.GetProperty("ticks").GetInt32();
+
+                var ticks =scenario.GetProperty("ticks").GetInt32();
                 Assert.Equal(ticks, scenario.GetProperty("observations").GetArrayLength());
                 for (var tick = 1; tick <= ticks; tick++)
                 {
@@ -145,6 +146,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             {
                 output.WriteLine($"{name}: {difference}");
             }
+
             differing.Add($"{name} ({differences.Count}, first {differences[0]})");
         }
 
@@ -167,12 +169,14 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         private readonly SoundRandom soundRandom = new(root.GetProperty("soundSeed").GetInt64());
         private readonly Dictionary<IEntity, int> vanillaIds = new(ReferenceEqualityComparer.Instance);
         private readonly HashSet<IEntity> known = new(ReferenceEqualityComparer.Instance);
+
         private readonly List<Mob> order = [];
         private readonly List<Driven> actors = [];
         private readonly JsonArray frogspawn = [];
         private readonly Queue<(int Bound, int Index)> angleSwaps = [];
         private readonly JsonArray usedSwaps = [];
-        private int entityCounter = root.GetProperty("entityCounter").GetInt32();
+
+        private int entityCounter =root.GetProperty("entityCounter").GetInt32();
         private Driven observed = null!;
         private JsonObject? reload;
         private Obsidian.Entities.Player player = null!;
@@ -200,6 +204,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 this.actors.Add(actor);
                 spawnActors.Add(this.ObserveActor(actor));
             }
+
             CompareNode(RoundFollowRanges(input.GetProperty("spawnActors")), spawnActors, "spawnActors", differences);
             Compare(input.GetProperty("spawnDraws"), Draws(this.levelRandom), "spawnDraws", differences);
 
@@ -225,6 +230,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
 
             var frog = (Frog)this.Mob;
             this.SupplyAngles();
+
             CompareNode(
                 RoundFollowRanges(input.GetProperty("spawnFrog")),
                 ObserveFrog(frog, this.world),
@@ -235,6 +241,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 ObserveBrain(frog.Brain!, this.vanillaIds),
                 "spawnBrain",
                 differences);
+
             CompareNode(input.GetProperty("nextSpawnRandom"), this.random.Peek(), "nextSpawnRandom", differences);
             CompareNode(input.GetProperty("nextSpawnLevel"), this.levelRandom.Peek(), "nextSpawnLevel", differences);
         }
@@ -286,6 +293,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
 
                 await this.ActAsync(action, expected, tick);
             }
+
             var actionDraws = this.random.Draws.Count;
 
             var heardFrom = new Dictionary<int, Hearing>();
@@ -312,6 +320,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             this.Client.ClearPackets();
             this.frogspawn.Clear();
             this.reload = null;
+
             foreach (var driven in this.actors.Append(this.observed))
             {
                 driven.Random.Draws.Clear();
@@ -342,6 +351,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                     ["draws"] = Draws(driven.Gates[index]),
                     ["next"] = driven.Gates[index].Peek()
                 };
+
                 rows.Add(row);
 
                 // The capture records only the random of a tadpole's gate.
@@ -355,6 +365,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 row["order"] = new JsonArray([.. order.Select(child => (JsonNode)child)]);
                 row["running"] = new JsonArray([.. running.Select(child => (JsonNode)child)]);
             }
+
             return rows;
         }
 
@@ -382,6 +393,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 case "set_block":
                     var cell = ReadBlock(action.GetProperty("position"));
                     var block = BlocksRegistry.Get(action.GetProperty("block").GetString()!);
+
                     // The capture uses flags 818 and invalidates the path type. Our classifier caches per search.
                     const BlockUpdateFlags flags = BlockUpdateFlags.Clients | BlockUpdateFlags.KnownShape
                         | BlockUpdateFlags.SuppressDrops | BlockUpdateFlags.SkipBlockEntitySideEffects
@@ -410,6 +422,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                         "OFF_HAND" => InteractionHand.OffHand,
                         var other => throw new InvalidDataException($"Unknown captured hand {other}")
                     };
+
                     await fed.InteractAsync(this.player, hand);
                     break;
                 case "reload":
@@ -441,6 +454,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 "offhand" => offHandSlot,
                 var other => throw new InvalidDataException($"Unknown captured slot {other}")
             };
+
             var item = action.GetProperty("item").GetString()!;
             var stack = item == "minecraft:air" ? ItemStack.Air : ItemsRegistry.GetSingleItem(item);
             this.player.Inventory.SetItem(slot, stack);
@@ -459,6 +473,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 var memories = (NbtCompound)((NbtCompound)saved["Brain"])["memories"];
                 memories.Add("minecraft:is_pregnant", new NbtCompound { { "value", new NbtCompound() } });
             }
+
             this.CompareSave(expected, "saved", saved, tick);
 
             var fresh = Assert.IsType<Frog>(EntitySpawner.Create(EntityType.Frog, this.world));
@@ -486,6 +501,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 ["tickOrder"] = this.TickOrder(),
                 ["loadDraws"] = Draws(this.random.Draws.Skip(firstDraw))
             };
+
             DropSharedSaveKeys(expected);
         }
 
@@ -516,6 +532,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 if (tag.TryGetTag(name, out var value))
                     state.Add(name, value);
             }
+
             var nativeState = ParseSaved(expected[key + "State"]!.GetValue<string>());
             CompareNbt(nativeState, state, $"tick {tick}.{key}State", differences);
 
@@ -565,6 +582,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 "temptation_cooldown_ticks" => VanillaMemories.TemptationCooldownTicks,
                 var other => throw new InvalidDataException($"Unknown frog cooldown {other}")
             };
+
             var value = action.GetProperty("value");
             if (value.ValueKind == JsonValueKind.Null)
                 this.Mob.MemoryStore.Erase(key);
@@ -587,19 +605,23 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 actual.Remove("brain");
                 actual["tadpole"] = this.ObserveTadpole((Tadpole)this.Mob);
             }
+
             actual["actors"] = new JsonArray([.. this.actors.Select(this.ObserveActor)]);
             actual["tick"] = tick;
             actual["randomDraws"] = Draws(this.random);
             actual["nextRandom"] = this.random.Peek();
             actual["levelDraws"] = Draws(this.levelRandom);
             actual["nextLevel"] = this.levelRandom.Peek();
+
             // Only the scenarios that reach a jump search record its angle shuffle.
             if (input.TryGetProperty("longJumpShuffleSeed", out _))
                 actual["longJumpShuffleDraws"] = this.usedSwaps.DeepClone();
+
             actual["gates"] = ObserveGates(this.observed);
             actual["soundRandomDraws"] = new JsonArray([.. this.soundRandom.Draws
                 .Select(draw => (JsonNode)new JsonArray(draw[0], draw[1]))]);
             actual["sounds"] = Sounds(this.Client, heardFrom, listener);
+
             actual["born"] = created.Born;
             actual["players"] = new JsonArray(ObservePlayer(this.player));
             actual["drops"] = created.Drops;
@@ -610,6 +632,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 actual["frogspawn"] = this.frogspawn.DeepClone();
             if (this.reload is not null)
                 actual["frogReload"] = this.reload;
+
             actual["broadcastOrder"] = BroadcastOrder(this.Client, heardFrom, listener);
             actual["events"] = new JsonArray([.. this.Client.SentPackets.OfType<EntityEventPacket>()
                 .Select(packet => (JsonNode)new JsonArray(this.PacketEntityId(packet.EntityId), (int)packet.Event))]);
@@ -624,6 +647,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 if (entity.EntityId == actualId)
                     return capturedId;
             }
+
             return actualId;
         }
 
@@ -652,6 +676,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 row["uuid"] = driven.Identity;
                 row["frog"]!["uuid"] = driven.Identity;
             }
+
             return row;
         }
 
@@ -688,10 +713,12 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             var spawned = this.world.SnapshotEntities()
                 .Where(entity => entity is not IPlayer && this.known.Add(entity))
                 .OrderBy(entity => entity.EntityId);
+
             foreach (var entity in spawned)
             {
                 var id = ++this.entityCounter;
                 this.vanillaIds.Add(entity, id);
+
                 if (entity is Mob child)
                 {
                     created.Born.Add(id);
@@ -714,6 +741,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                     });
                 }
             }
+
             return created;
         }
 
@@ -872,6 +900,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             "tadpole" => EntityType.Tadpole,
             var other => throw new InvalidDataException($"Unknown captured mob {other}")
         };
+
         var mob = Assert.IsAssignableFrom<Mob>(EntitySpawner.CreateMob(world, type));
         mob.EntityId = id;
         ((MobRandom)mob.Random).UseSource(random);
@@ -907,6 +936,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             gate.Random = gateRandom;
             randoms.Add(gateRandom);
         }
+
         return randoms;
     }
 
@@ -1051,6 +1081,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         player.Health = 20;
         player.Yaw = 0;
         player.Pitch = 0;
+
         Assert.True(context.Server.AddPlayer(player));
         Assert.True(context.World.TryAddPlayer(player));
         return player;
@@ -1062,12 +1093,14 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
         var wantedMove = mob.MoveControl.WantedPosition;
         var wantedLook = mob.LookControl.WantedPosition;
         var targetCell = mob.NavigationBackend.TargetCell;
+
         return new JsonObject
         {
             ["goals"] = Goals(mob.ActionGoals),
             ["targetGoals"] = Goals(mob.TargetGoals),
             // The dead target exclusion: vanilla's getTarget gives no target that died.
             ["target"] = mob.Target is ILiving { Health: > 0 } target ? Id(target, ids) : null,
+
             ["navigation"] = new JsonObject
             {
                 ["nodes"] = path is null
@@ -1078,18 +1111,21 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 ["done"] = !mob.NavigationBackend.IsNavigating,
                 ["target"] = targetCell is Vector cell ? Vector((VectorD)cell) : null
             },
+
             ["move"] = new JsonObject
             {
                 ["operation"] = OperationName(mob.MoveControl.CurrentOperation),
                 ["wanted"] = wantedMove is VectorD move ? Vector(move) : null,
                 ["speed"] = mob.MoveControl.SpeedModifier
             },
+
             ["look"] = new JsonObject
             {
                 ["wanted"] = wantedLook is VectorD look ? Vector(look) : null,
                 ["yawSpeed"] = mob.LookControl.YawSpeed,
                 ["pitchSpeed"] = mob.LookControl.PitchSpeed
             },
+
             ["jumpRequested"] = mob.JumpControl.Requested,
             ["jumping"] = mob.JumpControl.Jumping,
             ["position"] = Vector(mob.Position),
@@ -1101,6 +1137,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             ["controller"] = mob.ControllingPassenger?.EntityId,
             ["passengers"] = mob.Passengers.Count,
             ["ambientTime"] = mob.AmbientSoundTime,
+
             ["health"] = mob.Health,
             ["playerHealth"] = player.Health,
             ["arrows"] = 0,
@@ -1134,6 +1171,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             ["memories"] = memories,
             ["activities"] = new JsonArray([.. ActiveNames(brain)])
         };
+
         if (brain.Mob.MemoryStore.TryGet(VanillaMemories.Path, out _))
             row["pathState"] = ObservePathState(brain.Mob);
         if (brain.Mob.MemoryStore.TryGet(VanillaMemories.WalkTarget, out var walk))
@@ -1159,6 +1197,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                     break;
             }
         }
+
         return row;
     }
 
@@ -1188,6 +1227,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             ["deferredRemaining"] = jump.Deferred.Count,
             ["tries"] = jump.Attempts
         };
+
         if (jump.Deferred.Count > 0)
             row["firstDeferred"] = Vector((VectorD)jump.Deferred.First());
 
@@ -1197,6 +1237,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             row["chosenVector"] = Vector(launch);
             row["prepareStart"] = jump.LaunchAt - 40;
         }
+
         return row;
     }
 
@@ -1230,6 +1271,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 ["entityId"] = Id(entity.Target, ids)
             };
         }
+
         return new JsonObject { ["cell"] = Vector(AnimalBehaviors.PositionOf(target).Floor()) };
     }
 
@@ -1312,6 +1354,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
             else if (HeardSound(packet, heardFrom, listener) is JsonObject sound)
                 order.Add($"sound:{sound["id"]}");
         }
+
         return order;
     }
 
@@ -1391,6 +1434,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 if (!expected.TryGetProperty(property.Name, out _))
                     differences.Add($"{field}.{property.Name}: the capture doesn't record it");
             }
+
             return;
         }
 
@@ -1425,6 +1469,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
     }
 
     private static string Format(JsonElement value) => JsonSerializer.Serialize(value);
+
     private static NbtCompound ParseSaved(string base64) =>
         Assert.IsType<NbtCompound>(NbtReader.ReadTag(Convert.FromBase64String(base64), true, out _));
 
@@ -1457,6 +1502,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
 
                 CompareNbt(expectedCompound[key], actualCompound[key], $"{field}.{key}", differences);
             }
+
             return;
         }
 
@@ -1507,8 +1553,10 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 {
                     orderIndex++;
                 }
+
                 Assert.Equal($"sound:{id}", order[orderIndex]!.GetValue<string>());
             }
+
             var movementStep = sound["volume"]!.GetValue<float>() == 0.15f
                 && (id.EndsWith(".step", StringComparison.Ordinal)
                     || id.EndsWith(".step_sand", StringComparison.Ordinal));
@@ -1523,6 +1571,7 @@ public sealed class FrogBrainReplay(ITestOutputHelper output)
                 orderIndex++;
             }
         }
+
         return stepDraws;
     }
 

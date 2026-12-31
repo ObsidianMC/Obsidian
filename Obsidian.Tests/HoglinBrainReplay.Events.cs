@@ -86,6 +86,7 @@ public sealed partial class HoglinBrainReplay
                             ["position"] = new JsonArray(at.X / 8.0, at.Y / 8.0, at.Z / 8.0),
                             ["category"] = sound.Category.ToString().ToLowerInvariant()
                         });
+
                         this.broadcast.Add($"sound:{sound.SoundLocation}");
                         break;
                     case EntityEventPacket sent:

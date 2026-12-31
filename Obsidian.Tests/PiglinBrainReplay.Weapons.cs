@@ -80,10 +80,12 @@ public sealed partial class PiglinBrainReplay
                         SlotName(candidate) == slot);
                     this.lead.Mob.SetEquipment(equipmentSlot, ReadStack(action));
                     break;
+
                 case "piglin_restore_crossbow":
                     this.lead.Mob.SetEquipment(EquipmentSlot.MainHand, this.stowedWeapon ?? ItemStack.Air);
                     this.stowedWeapon = null;
                     break;
+
                 case "piglin_cannot_hunt":
                     this.ActionPiglin(action).CannotHunt = action.GetProperty("value").GetBoolean();
                     break;
@@ -93,16 +95,19 @@ public sealed partial class PiglinBrainReplay
                 case "piglin_immunity":
                     this.ActionPiglin(action).IsImmuneToZombification = action.GetProperty("value").GetBoolean();
                     break;
+
                 case "piglin_no_ai":
                     this.Recipient(action).AiEnabled = !action.GetProperty("value").GetBoolean();
                     break;
                 case "piglin_can_pick_up_loot":
                     this.Recipient(action).CanPickUpLoot = action.GetProperty("value").GetBoolean();
                     break;
+
                 case "piglin_inventory":
                     var index = action.GetProperty("slot").GetInt32();
                     this.ActionPiglin(action).Inventory[index] = ReadStack(action);
                     break;
+
                 case "piglin_interact":
                     var body = this.Recipient(action);
                     var consumed = await body.InteractAsync(this.RecipientPlayer(action), InteractionHand.MainHand);
@@ -112,6 +117,7 @@ public sealed partial class PiglinBrainReplay
                         ["actor"] = body.EntityId,
                         ["consumed"] = consumed,
                     });
+
                     break;
                 default:
                     await this.ApplyItemActionAsync(tick, kind, action, results);
@@ -161,12 +167,14 @@ public sealed partial class PiglinBrainReplay
                     row["crossbowState"] = behavior.Phase.ToString().ToSnakeCase().ToUpperInvariant();
                     row["attackDelay"] = behavior.AttackDelay;
                     row["charging"] = piglin.Charging;
+
                     row["strafeForwards"] = piglin.MoveControl.StrafeForwards;
                     row["strafeRight"] = piglin.MoveControl.StrafeRight;
                     row["forwardInput"] = (float)piglin.MoveControl.Input.Z;
                     row["sidewaysInput"] = (float)piglin.MoveControl.Input.X;
                     row["stowedWeapon"] = Stack(this.stowedWeapon);
                     break;
+
                 case "spear":
                     var memories = new JsonObject();
                     foreach (var key in SpearMemories)

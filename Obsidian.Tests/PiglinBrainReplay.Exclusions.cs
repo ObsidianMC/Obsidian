@@ -270,6 +270,7 @@ public sealed partial class PiglinBrainReplay
                     ["vehicle"] = vehicle,
                     ["passengers"] = new JsonArray([.. riders.Select(id => (JsonNode)id)]),
                 });
+
                 this.broadcasts.Add("passengers");
             }
 

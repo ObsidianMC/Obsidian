@@ -100,6 +100,7 @@ public sealed partial class VillagerPoiReplay
         {
             var from = ReadBlock(fill.GetProperty("from"));
             var to = ReadBlock(fill.GetProperty("to"));
+
             for (var x = from.X; x <= to.X; x++)
             {
                 for (var y = from.Y; y <= to.Y; y++)
@@ -120,12 +121,14 @@ public sealed partial class VillagerPoiReplay
                 case "clock":
                     // SetClocks applied it before the row's first action.
                     return null;
+
                 case "block":
                     this.SetBlock(ReadBlock(action.GetProperty("pos")), StateOf(action));
                     return null;
                 case "fill":
                     this.Fill(action, StateOf(action));
                     return null;
+
                 case "job_memory":
                     this.SetClaim(action, VanillaMemories.JobSite);
                     return null;
@@ -135,6 +138,7 @@ public sealed partial class VillagerPoiReplay
                 case "home_memory":
                     this.SetClaim(action, VanillaMemories.Home);
                     return null;
+
                 case "snap":
                     var snapped = this.ActorOf(action).Villager;
                     snapped.Position = ReadPoint(action.GetProperty("position"));
@@ -143,26 +147,31 @@ public sealed partial class VillagerPoiReplay
                 case "age":
                     this.ActorOf(action).Villager.Age = action.GetProperty("age").GetInt32();
                     return null;
+
                 case "refresh_profession":
                     SetProfession(this.ActorOf(action).Villager, action.GetProperty("profession").GetString()!);
                     return null;
                 case "blocked_since":
                     this.SetBlockedSince(action);
                     return null;
+
                 case "sleep_villager":
                     this.Sleep(this.ActorOf(action).Villager, ReadBlock(action.GetProperty("pos")));
                     return null;
                 case "sleep_player":
                     this.observer.GameMode = GameMode.Survival;
                     this.Sleep(this.observer, ReadBlock(action.GetProperty("pos")));
+
                     return new JsonObject
                     {
                         ["actor"] = this.observer.EntityId,
                         ["kind"] = kind,
                         ["pose"] = PoseName(this.observer.Pose)
                     };
+
                 case "completed_trade":
                     return this.CompleteTrade(kind, this.ActorOf(action));
+
                 case "kill":
                     var killed = this.ActorOf(action).Villager;
                     await killed.KillAsync(killed);
@@ -170,13 +179,16 @@ public sealed partial class VillagerPoiReplay
                 case "discard":
                     await this.ActorOf(action).Villager.RemoveAsync();
                     return null;
+
                 case "reload":
                     return await this.ReloadBesidePoisAsync(kind, this.ActorOf(action), tick);
                 case "reopen_poi":
                     return await this.ReopenPoisAsync(kind, action, tick);
+
                 case "poi_ticket":
                     this.ChangeTicket(ReadBlock(action.GetProperty("pos")), action.GetProperty("take").GetBoolean());
                     return null;
+
                 case "flush_poi":
                     await this.world.Pois.SaveAsync();
                     return null;
@@ -188,6 +200,7 @@ public sealed partial class VillagerPoiReplay
                     var restored = ReadBlock(action.GetProperty("pos"));
                     await this.world.Pois.LoadAsync(restored.X >> 4, restored.Z >> 4);
                     return null;
+
                 default:
                     throw new InvalidOperationException($"Unknown action {kind}");
             }
@@ -248,10 +261,12 @@ public sealed partial class VillagerPoiReplay
         {
             const int offerExperience = 2;
             var villager = actor.Villager;
+
             villager.AmbientSoundTime = -80;
             var orbValue = 3 + actor.Random.NextInt(4);
             villager.VillagerXp += offerExperience;
             this.world.SpawnExperienceOrbs(villager.Position + new VectorD(0, 0.5, 0), (short)orbValue);
+
             return new JsonObject
             {
                 ["actor"] = villager.EntityId,
@@ -278,7 +293,8 @@ public sealed partial class VillagerPoiReplay
         }
     }
 
-    private static IBlock StateOf(JsonElement source) => BlockProbes.ParseState(source.GetProperty("state").GetString()!);
+    private static IBlock StateOf(JsonElement source) =>
+        BlockProbes.ParseState(source.GetProperty("state").GetString()!);
 
     private static Vector ReadBlock(JsonElement values) =>
         new(values[0].GetInt32(), values[1].GetInt32(), values[2].GetInt32());

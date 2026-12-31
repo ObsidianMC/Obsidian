@@ -32,12 +32,15 @@ public final class PiglinCaptureAgent implements ClassFileTransformer {
         if ("net/minecraft/world/entity/Entity".equals(name)) {
             return transformConstructor(bytes);
         }
+
         if ("net/minecraft/world/entity/projectile/Projectile".equals(name)) {
             return transformImpact(bytes);
         }
+
         if ("net/minecraft/world/entity/monster/piglin/PiglinAi".equals(name)) {
             return transformDanceRoll(bytes);
         }
+
         return null;
     }
 
@@ -55,6 +58,7 @@ public final class PiglinCaptureAgent implements ClassFileTransformer {
                     builder.with(element);
                 }
             });
+
         return file.transformClass(file.parse(bytes), transform);
     }
 
@@ -68,6 +72,7 @@ public final class PiglinCaptureAgent implements ClassFileTransformer {
                     && call.owner().asSymbol().equals(RANDOM_SOURCE)
                     && call.name().equalsString("createThreadLocalInstance")) {
                     builder.aload(0);
+
                     var signature = MethodTypeDesc.of(RANDOM_SOURCE,
                         java.lang.constant.ConstantDescs.CD_long, LIVING_ENTITY);
                     builder.invokestatic(HARNESS, "captureDanceRandom", signature);
@@ -75,6 +80,7 @@ public final class PiglinCaptureAgent implements ClassFileTransformer {
                     builder.with(element);
                 }
             });
+
         return file.transformClass(file.parse(bytes), transform);
     }
 

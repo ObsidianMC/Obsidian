@@ -99,13 +99,16 @@ public sealed partial class VillagerPoiReplay
             var row = this.ObserveActor(lead);
             row["actors"] = new JsonArray([.. this.actors.Skip(1).Select(this.ObserveActor)]);
             this.ObservePoiFields(row);
+
             row["levelDraws"] = Draws(this.levelRandom);
             row["nextLevel"] = this.levelRandom.Peek();
             row["soundDraws"] = Draws(this.soundRandom);
+
             row["sounds"] = this.emissions.Sounds.DeepClone();
             row["events"] = this.emissions.Events.DeepClone();
             row["gameEvents"] = this.emissions.GameEvents.DeepClone();
             row["emissionOrder"] = this.emissions.Order.DeepClone();
+
             return row;
         }
 
@@ -118,11 +121,13 @@ public sealed partial class VillagerPoiReplay
             row["tickCount"] = villager.AiTick;
             row["age"] = villager.Age;
             row["xp"] = villager.VillagerXp;
+
             row["villagerType"] = $"minecraft:{Villager.BiomeTypes[villager.VillagerType]}";
             row["profession"] = $"minecraft:{Villager.Professions[villager.VillagerProfession]}";
             row["villagerLevel"] = villager.VillagerLevel;
             row["pose"] = PoseName(villager.Pose);
             row["removalReason"] = RemovalReason(villager);
+
             row["brain"] = ObserveBrain(villager);
 
             row["mobDraws"] = Draws(actor.Random);
@@ -145,6 +150,7 @@ public sealed partial class VillagerPoiReplay
                 ["next"] = entry.Value.Next,
                 ["delay"] = entry.Value.Delay
             });
+
             return new JsonObject
             {
                 ["nextScan"] = search.NextScan,
@@ -249,6 +255,7 @@ public sealed partial class VillagerPoiReplay
                     {
                         this.ObservePacket(part);
                     }
+
                     break;
                 case SoundEntityPacket sound:
                     this.AddSound(sound.SoundLocation, sound.Volume, sound.Pitch, sound.Seed);
@@ -272,6 +279,7 @@ public sealed partial class VillagerPoiReplay
                 ["pitch"] = pitch,
                 ["seed"] = seed
             });
+
             this.emissions.Order.Add($"sound:{id}");
         }
 
@@ -576,6 +584,7 @@ public sealed partial class VillagerPoiReplay
                 ["draws"] = Draws(this.Random),
                 ["next"] = this.Random.Peek()
             };
+
             if (this.Random.Draws.Count > 0)
                 row["order"] = this.Places(this.Gate.Children);
 

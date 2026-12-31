@@ -49,11 +49,13 @@ public sealed partial class HoglinBrainReplay
     {
         var navigator = mob.NavigationBackend;
         var path = navigator.CurrentPath;
+
         return new JsonObject
         {
             ["goals"] = Goals(mob.ActionGoals),
             ["targetGoals"] = Goals(mob.TargetGoals),
             ["target"] = mob.Target?.EntityId,
+
             ["navigation"] = new JsonObject
             {
                 ["nodes"] = path is null ? null : Nodes(path),
@@ -62,18 +64,21 @@ public sealed partial class HoglinBrainReplay
                 ["done"] = !navigator.IsNavigating,
                 ["target"] = navigator.TargetCell is Vector cell ? Vector((VectorD)cell) : null
             },
+
             ["move"] = new JsonObject
             {
                 ["operation"] = OperationName(mob.MoveControl.CurrentOperation),
                 ["wanted"] = mob.MoveControl.WantedPosition is VectorD move ? Vector(move) : null,
                 ["speed"] = mob.MoveControl.SpeedModifier
             },
+
             ["look"] = new JsonObject
             {
                 ["wanted"] = mob.LookControl.WantedPosition is VectorD look ? Vector(look) : null,
                 ["yawSpeed"] = mob.LookControl.YawSpeed,
                 ["pitchSpeed"] = mob.LookControl.PitchSpeed
             },
+
             ["jumpRequested"] = mob.JumpControl.Requested,
             ["jumping"] = mob.JumpControl.Jumping,
             ["position"] = Vector(mob.Position),
@@ -85,6 +90,7 @@ public sealed partial class HoglinBrainReplay
             ["controller"] = mob.ControllingPassenger?.EntityId,
             ["passengers"] = mob.Passengers.Count,
             ["ambientTime"] = mob.AmbientSoundTime,
+
             ["health"] = mob.Health,
             ["playerHealth"] = player.Health,
             ["arrows"] = CountArrows((AbstractLevel)mob.Level),
@@ -131,6 +137,7 @@ public sealed partial class HoglinBrainReplay
             ["motion"] = Vector(entity.Motion),
             ["effects"] = Effects(entity)
         };
+
         if (entity is not Mob mob)
             return row;
 
@@ -191,6 +198,7 @@ public sealed partial class HoglinBrainReplay
         row["ageLocked"] = hoglin.AgeLocked;
         row["love"] = hoglin.LoveTicks;
         row["loveCause"] = LoveCause(hoglin);
+
         row["attackAnimation"] = hoglin.AttackAnimationTicks;
         row["immune"] = hoglin.IsImmuneToZombification;
         row["exposure"] = hoglin.TimeInOverworld;
@@ -208,6 +216,7 @@ public sealed partial class HoglinBrainReplay
         row["randomDraws"] = Draws(actor.Random);
         row["actionDraws"] = actionDraws;
         row["nextRandom"] = actor.Random.Peek();
+
         if (actor.Mob is Hoglin hoglin)
         {
             row["brain"] = ObserveBrain(hoglin);
@@ -236,6 +245,7 @@ public sealed partial class HoglinBrainReplay
             ["motion"] = Vector(mob.Motion),
             ["syncVelocity"] = mob.VelocityMarked
         };
+
         if (mob is Hoglin hoglin)
         {
             row["attack"] = Memory(hoglin.MemoryStore, VanillaMemories.AttackTarget);
@@ -331,6 +341,7 @@ public sealed partial class HoglinBrainReplay
         private JsonObject ObservePlayer(int actionDraws)
         {
             var row = ObserveLiving(this.player);
+
             row["absorption"] = this.player.Absorption;
             row["maxHealth"] = this.player.MaxHealth;
             row["alive"] = this.player.Alive;
@@ -339,6 +350,7 @@ public sealed partial class HoglinBrainReplay
             row["damageCooldown"] = this.player.DamageCooldown;
             row["mode"] = this.player.GameMode.ToString().ToLowerInvariant();
             row["equipment"] = this.PlayerEquipment();
+
             row["randomDraws"] = Draws(this.playerRandom);
             row["actionDraws"] = actionDraws;
             row["nextRandom"] = this.playerRandom.Peek();
@@ -364,9 +376,9 @@ public sealed partial class HoglinBrainReplay
                 if (Stack(item) is JsonObject stack)
                     equipment[name] = new JsonObject { ["stack"] = stack };
             }
+
             return equipment;
         }
-
     }
 
     // The capture's love cause is the player's entity ID, null once the player is gone.
@@ -411,6 +423,7 @@ public sealed partial class HoglinBrainReplay
                 ["dropChance"] = mob.GetEquipmentDropChance(slot)
             };
         }
+
         return equipment;
     }
 
@@ -568,6 +581,7 @@ public sealed partial class HoglinBrainReplay
     private static JsonObject PathMemory(MemoryPath path)
     {
         var next = path.NextNodeIndex;
+
         return new JsonObject
         {
             ["nodes"] = new JsonArray([.. path.Nodes.Select(node => (JsonNode)Vector((VectorD)node))]),
@@ -595,6 +609,7 @@ public sealed partial class HoglinBrainReplay
     private static JsonObject Tracker(PositionTarget target)
     {
         var position = Vector(AnimalBehaviors.PositionOf(target));
+
         return target switch
         {
             PositionTarget.Entity entity => new JsonObject
@@ -695,6 +710,7 @@ public sealed partial class HoglinBrainReplay
         {
             draws.RemoveAt(steps[index]);
         }
+
         return steps;
     }
 
@@ -731,6 +747,7 @@ public sealed partial class HoglinBrainReplay
             {
                 row[name] = child(value);
             }
+
             return row;
         }
 

@@ -87,7 +87,8 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 await using var context = TestServerFactory.CreateServer($"goat-ticks-{Guid.NewGuid():N}");
                 var run = new ScenarioRun(context, root, scenario, differences);
                 run.Spawn();
-                var ticks = scenario.GetProperty("ticks").GetInt32();
+
+                var ticks =scenario.GetProperty("ticks").GetInt32();
                 Assert.Equal(ticks, scenario.GetProperty("observations").GetArrayLength());
                 for (var tick = 1; tick <= ticks; tick++)
                 {
@@ -110,6 +111,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
             {
                 output.WriteLine($"{name}: {difference}");
             }
+
             differing.Add($"{name} ({differences.Count}, first {differences[0]})");
         }
 
@@ -130,11 +132,14 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
         private readonly SoundRandom soundRandom = new(root.GetProperty("soundSeed").GetInt64());
         private readonly Dictionary<IEntity, int> vanillaIds = new(ReferenceEqualityComparer.Instance);
         private readonly HashSet<IEntity> known = new(ReferenceEqualityComparer.Instance);
+
         private readonly List<Mob> order = [];
         private readonly List<(Mob Mob, TickRandom Random)> actors = [];
         private readonly Queue<(int Bound, int Index)> angleSwaps = [];
         private readonly JsonArray usedSwaps = [];
-        private readonly bool detailed = input.TryGetProperty("observeGoatDetails", out var details) && details.GetBoolean();
+        private readonly bool detailed =
+            input.TryGetProperty("observeGoatDetails", out var details) && details.GetBoolean();
+
         private int entityCounter = root.GetProperty("entityCounter").GetInt32();
         private Goat goat = null!;
         private Obsidian.Entities.Player player = null!;
@@ -153,7 +158,12 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
             Compare(input.GetProperty("constructionDraws"), Draws(this.random), "constructionDraws", differences);
             this.SupplyAngles();
             this.gates = SeedGates(this.goat, this.GateSeed);
-            CompareNode(input.GetProperty("spawnGoat"), ObserveGoat(this.goat, this.detailed), "spawnGoat", differences);
+
+            CompareNode(
+                input.GetProperty("spawnGoat"),
+                ObserveGoat(this.goat, this.detailed),
+                "spawnGoat",
+                differences);
             CompareNode(
                 input.GetProperty("spawnBrain"),
                 ObserveBrain(this.goat.Brain!, this.vanillaIds),
@@ -168,6 +178,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 SeedGates(actor, spec.GetProperty("gateSeed").GetInt64());
                 this.actors.Add((actor, actorRandom));
             }
+
             Compare(input.GetProperty("spawnDraws"), Draws(this.levelRandom), "spawnDraws", differences);
 
             this.entityCounter++;
@@ -205,6 +216,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 else
                     await this.ActAsync(action);
             }
+
             var actionDraws = this.random.Draws.Count;
 
             var heardFrom = new Dictionary<int, Hearing>();
@@ -295,6 +307,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                     {
                         await this.goat.DamageCombatAsync(this.goat, amount, CombatDamageKind.Generic);
                     }
+
                     break;
                 case "place":
                     this.player.Position = ReadVector(action.GetProperty("position"));
@@ -302,7 +315,9 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 case "equip":
                     Assert.Equal("offhand", action.GetProperty("slot").GetString());
                     var item = action.GetProperty("item").GetString()!;
-                    this.player.Inventory.SetItem(45, item == "minecraft:air" ? ItemStack.Air : ItemsRegistry.GetSingleItem(item));
+                    this.player.Inventory.SetItem(
+                        45,
+                        item == "minecraft:air" ? ItemStack.Air : ItemsRegistry.GetSingleItem(item));
                     break;
                 case "love":
                     foreach (var animal in this.order.OfType<Animal>())
@@ -310,6 +325,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                         animal.LoveTicks = 600;
                         animal.SendEntityEvent(18);
                     }
+
                     break;
                 default:
                     throw new InvalidDataException($"Unknown captured tick action {kind}");
@@ -324,6 +340,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 "ram_cooldown_ticks" => VanillaMemories.RamCooldownTicks,
                 var other => throw new InvalidDataException($"Unknown goat cooldown {other}")
             };
+
             var value = action.GetProperty("value");
             if (value.ValueKind == JsonValueKind.Null)
                 this.goat.MemoryStore.Erase(key);
@@ -364,6 +381,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
             {
                 CompareNbt(nativeState[name], tag[name], $"tick {tick}.{key}State.{name}", differences);
             }
+
             expected.Remove(key);
             expected.Remove(key + "State");
         }
@@ -379,6 +397,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
             actual["goat"] = ObserveGoat(this.goat, this.detailed);
             actual["actors"] = new JsonArray([.. this.actors.Select(this.ObserveActor)]);
             actual["tick"] = tick;
+
             actual["randomDraws"] = Draws(this.random);
             actual["nextRandom"] = this.random.Peek();
             actual["levelDraws"] = Draws(this.levelRandom);
@@ -389,6 +408,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 ["draws"] = Draws(gate),
                 ["next"] = gate.Peek()
             })]);
+
             actual["soundRandomDraws"] = new JsonArray([.. this.soundRandom.Draws
                 .Select(draw => (JsonNode)new JsonArray(draw[0], draw[1]))]);
             actual["sounds"] = Sounds(this.Client, heardFrom, listener);
@@ -399,6 +419,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 actual["hornDrops"] = horns;
                 actual["broadcastOrder"] = BroadcastOrder(this.Client, heardFrom, listener);
             }
+
             actual["events"] = new JsonArray([.. this.Client.SentPackets.OfType<EntityEventPacket>()
                 .Select(packet => (JsonNode)new JsonArray(this.PacketEntityId(packet.EntityId), (int)packet.Event))]);
             actual["playerPosition"] = Vector(this.player.Position);
@@ -412,6 +433,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 if (entity.EntityId == actualId)
                     return capturedId;
             }
+
             return actualId;
         }
 
@@ -427,6 +449,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 ["pose"] = PoseName(actor.Pose),
                 ["nextRandom"] = actorRandom.Peek(),
             };
+
             if (this.detailed)
             {
                 row["health"] = actor.Health;
@@ -437,6 +460,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                     row["brain"] = ObserveBrain(other.Brain!, this.vanillaIds);
                 }
             }
+
             return row;
         }
 
@@ -446,16 +470,19 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
             var spawned = this.world.SnapshotEntities()
                 .Where(entity => entity is not IPlayer && this.known.Add(entity))
                 .OrderBy(entity => entity.EntityId);
+
             foreach (var entity in spawned)
             {
                 var id = ++this.entityCounter;
                 this.vanillaIds.Add(entity, id);
+
                 if (entity is Goat child)
                 {
                     var childRandom = new TickRandom(input.GetProperty("childSeed").GetInt64());
                     ((MobRandom)child.Random).UseSource(childRandom);
                     RebuildChildBrain(child);
                     SeedGates(child, input.GetProperty("childGateSeed").GetInt64());
+
                     this.actors.Add((child, childRandom));
                     this.order.Add(child);
                     born.Add(id);
@@ -501,11 +528,13 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
             ["height"] = goat.Dimension.Height,
             ["discardFriction"] = goat.DiscardJumpFriction
         };
+
         if (detailed)
         {
             row["attackDamage"] = goat.GetAttributeValueDouble("minecraft:generic.attack_damage");
             row["inLove"] = goat.LoveTicks;
         }
+
         return row;
     }
 
@@ -521,6 +550,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
             "cow" => EntityType.Cow,
             var other => throw new InvalidDataException($"Unknown captured mob {other}")
         };
+
         var mob = Assert.IsAssignableFrom<Mob>(EntitySpawner.CreateMob(world, type));
         mob.EntityId = id;
         ((MobRandom)mob.Random).UseSource(random);
@@ -557,6 +587,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
             gate.Random = gateRandom;
             randoms.Add(gateRandom);
         }
+
         return randoms;
     }
 
@@ -650,6 +681,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
         player.Health = 20;
         player.Yaw = 0;
         player.Pitch = 0;
+
         Assert.True(context.Server.AddPlayer(player));
         Assert.True(context.World.TryAddPlayer(player));
         return player;
@@ -661,11 +693,13 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
         var wantedMove = mob.MoveControl.WantedPosition;
         var wantedLook = mob.LookControl.WantedPosition;
         var targetCell = mob.NavigationBackend.TargetCell;
+
         return new JsonObject
         {
             ["goals"] = Goals(mob.ActionGoals),
             ["targetGoals"] = Goals(mob.TargetGoals),
             ["target"] = mob.Target is ILiving target ? Id(target, ids) : null,
+
             ["navigation"] = new JsonObject
             {
                 ["nodes"] = path is null
@@ -676,18 +710,21 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 ["done"] = !mob.NavigationBackend.IsNavigating,
                 ["target"] = targetCell is Vector cell ? Vector((VectorD)cell) : null
             },
+
             ["move"] = new JsonObject
             {
                 ["operation"] = OperationName(mob.MoveControl.CurrentOperation),
                 ["wanted"] = wantedMove is VectorD move ? Vector(move) : null,
                 ["speed"] = mob.MoveControl.SpeedModifier
             },
+
             ["look"] = new JsonObject
             {
                 ["wanted"] = wantedLook is VectorD look ? Vector(look) : null,
                 ["yawSpeed"] = mob.LookControl.YawSpeed,
                 ["pitchSpeed"] = mob.LookControl.PitchSpeed
             },
+
             ["jumpRequested"] = mob.JumpControl.Requested,
             ["jumping"] = mob.JumpControl.Jumping,
             ["position"] = Vector(mob.Position),
@@ -699,6 +736,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
             ["controller"] = mob.ControllingPassenger?.EntityId,
             ["passengers"] = mob.Passengers.Count,
             ["ambientTime"] = mob.AmbientSoundTime,
+
             ["health"] = mob.Health,
             ["playerHealth"] = player.Health,
             ["arrows"] = 0,
@@ -806,6 +844,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
             else if (HeardSound(packet, heardFrom, listener) is JsonObject sound)
                 order.Add($"sound:{sound["id"]}");
         }
+
         return order;
     }
 
@@ -883,6 +922,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 if (!expected.TryGetProperty(property.Name, out _))
                     differences.Add($"{field}.{property.Name}: the capture doesn't record it");
             }
+
             return;
         }
 
@@ -949,6 +989,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
 
                 CompareNbt(expectedCompound[key], actualCompound[key], $"{field}.{key}", differences);
             }
+
             return;
         }
 
@@ -998,10 +1039,13 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 {
                     orderIndex++;
                 }
+
                 Assert.Equal($"sound:{id}", order[orderIndex]!.GetValue<string>());
             }
+
             var movementStep = sound["volume"]!.GetValue<float>() == 0.15f
-                && (id.EndsWith(".step", StringComparison.Ordinal) || id.EndsWith(".step_sand", StringComparison.Ordinal));
+                && (id.EndsWith(".step", StringComparison.Ordinal)
+                    || id.EndsWith(".step_sand", StringComparison.Ordinal));
             if (movementStep)
             {
                 sounds.RemoveAt(index);
@@ -1013,6 +1057,7 @@ public sealed class GoatBrainReplay(ITestOutputHelper output)
                 orderIndex++;
             }
         }
+
         return stepDraws;
     }
 

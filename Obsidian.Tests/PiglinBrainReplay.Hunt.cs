@@ -81,7 +81,8 @@ public sealed partial class PiglinBrainReplay
     private static readonly MemoryKey[] PiglinHuntMemories =
         [VanillaMemories.CelebrateLocation, VanillaMemories.Dancing, VanillaMemories.RideTarget];
 
-    private static readonly MemoryKey[] HoglinHuntMemories = [VanillaMemories.AttackTarget, VanillaMemories.AvoidTarget];
+    private static readonly MemoryKey[] HoglinHuntMemories =
+        [VanillaMemories.AttackTarget, VanillaMemories.AvoidTarget];
 
     /// <summary>
     /// The parts of a hunt Obsidian has nothing to read for. Whoever adds one makes its member here read (or set) the
@@ -236,6 +237,7 @@ public sealed partial class PiglinBrainReplay
                 ["piglin"] = piglin.EntityId,
                 ["gameTime"] = gameTime,
             };
+
             this.danceRandoms.Add((row, random));
             this.danceRolls.Add(row);
             return random;
@@ -255,12 +257,14 @@ public sealed partial class PiglinBrainReplay
                     var hoglin = Assert.IsType<Hoglin>(this.Recipient(action));
                     hoglin.CannotBeHunted = action.GetProperty("value").GetBoolean();
                     break;
+
                 case "block_break":
                     results.Add(await this.BreakBlockAsync(action));
                     break;
                 case "block_use":
                     results.Add(await this.UseBlockAsync(action));
                     break;
+
                 case "container_close":
                     await this.CloseContainerAsync(this.RecipientPlayer(action));
                     break;
@@ -287,9 +291,11 @@ public sealed partial class PiglinBrainReplay
             var player = this.RecipientPlayer(action);
             var position = ReadBlock(action.GetProperty("position"));
             var result = this.BlockResult("blockBreak", player, position);
+
             var status = player.GameMode == GameMode.Creative
                 ? PlayerActionStatus.StartedDigging
                 : PlayerActionStatus.FinishedDigging;
+
             var packet = FromBytes(new PlayerActionPacket(), writer =>
             {
                 writer.WriteVarInt((int)status);
@@ -317,6 +323,7 @@ public sealed partial class PiglinBrainReplay
             var player = this.RecipientPlayer(action);
             var position = ReadBlock(action.GetProperty("position"));
             var result = this.BlockResult("blockUse", player, position);
+
             var packet = FromBytes(new UseItemOnPacket(), writer =>
             {
                 writer.WriteVarInt((int)InteractionHand.MainHand);
@@ -433,6 +440,7 @@ public sealed partial class PiglinBrainReplay
                         ["index"] = DancingIndex,
                         ["value"] = dancing,
                     };
+
                     break;
                 default:
                     return;
@@ -468,12 +476,14 @@ public sealed partial class PiglinBrainReplay
                 ["id"] = mob.EntityId,
                 ["vehicle"] = mob.Vehicle?.EntityId,
             };
+
             MemoryKey[] keys = mob switch
             {
                 Piglin => PiglinHuntMemories,
                 Hoglin => HoglinHuntMemories,
                 _ => [],
             };
+
             foreach (var key in keys)
                 row[key.Identifier] = Memory(mob.MemoryStore, key);
 
@@ -492,6 +502,7 @@ public sealed partial class PiglinBrainReplay
                 ["passengers"] = new JsonArray([.. mob.Passengers.Select(rider => (JsonNode)rider.EntityId)]),
                 ["boardingCooldown"] = HuntSeams.BoardingCooldown(mob),
             };
+
             if (mob is Piglin piglin)
             {
                 row["dancing"] = piglin.Dancing;

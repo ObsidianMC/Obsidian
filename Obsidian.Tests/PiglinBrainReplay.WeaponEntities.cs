@@ -23,7 +23,8 @@ public sealed partial class PiglinBrainReplay
         private readonly Dictionary<Entity, TickRandom> offspringRandoms = new(ReferenceEqualityComparer.Instance);
         private readonly List<Arrow> arrows = [];
         private readonly List<ItemEntity> drops = [];
-        private readonly Dictionary<ZombifiedPiglin, Piglin> conversionParents = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<ZombifiedPiglin, Piglin> conversionParents =
+            new(ReferenceEqualityComparer.Instance);
         private readonly List<ZombifiedPiglin> pendingConversions = [];
         private int captureEntityCounter;
         private long? nextArrowSeed;
@@ -47,6 +48,7 @@ public sealed partial class PiglinBrainReplay
             // The capture allocates IDs for its initial actors and players before assigning their fixture handles.
             this.captureEntityCounter = root.GetProperty("entityCounter").GetInt32()
                 + this.order.Count + this.players.Count;
+
             switch (this.WeaponTrace)
             {
                 case null:
@@ -55,6 +57,7 @@ public sealed partial class PiglinBrainReplay
                 case "crossbow":
                     this.nextArrowSeed = input.GetProperty("projectileSeed").GetInt64();
                     break;
+
                 case "conversion":
                     this.nextChildSeed = input.GetProperty("childSeed").GetInt64();
                     this.nextItemSeed = input.GetProperty("itemSeed").GetInt64();
@@ -225,6 +228,7 @@ public sealed partial class PiglinBrainReplay
             if (entity is ItemEntity item && !this.drops.Contains(item))
             {
                 this.drops.Add(item);
+
                 var birth = this.ObserveItem(item);
                 birth["source"] = source.EntityId;
                 this.itemBirths.Add(birth);
@@ -268,6 +272,7 @@ public sealed partial class PiglinBrainReplay
 
             row["weapon"] = this.ObserveWeapon((Piglin)this.lead.Mob);
             row["nativeTickOrder"] = this.nativeTickOrder;
+
             switch (this.WeaponTrace)
             {
                 case "crossbow":
@@ -275,9 +280,11 @@ public sealed partial class PiglinBrainReplay
                     row["projectiles"] = new JsonArray([.. this.arrows.Select(this.ObserveArrow)]);
                     row["projectileHits"] = this.projectileHits;
                     break;
+
                 case "spear":
                     row["spearContacts"] = this.spearContacts;
                     break;
+
                 case "conversion":
                     row["conversionBirths"] = this.conversionBirths;
                     row["itemBirths"] = this.itemBirths;
@@ -291,6 +298,7 @@ public sealed partial class PiglinBrainReplay
         private JsonObject ObserveOffspring(Entity entity, int tickCount, bool removed)
         {
             var random = this.OffspringRandom(entity);
+
             return new JsonObject
             {
                 ["id"] = entity.EntityId,

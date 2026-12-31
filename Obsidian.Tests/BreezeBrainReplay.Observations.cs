@@ -116,6 +116,7 @@ public sealed partial class BreezeBrainReplay
                     ["mode"] = player.GameMode.ToString().ToLowerInvariant()
                 });
             }
+
             return rows;
         }
 
@@ -173,6 +174,7 @@ public sealed partial class BreezeBrainReplay
             {
                 blocks.Add(BlockName(this.world.GetLoadedBlock(ReadBlock(cell)) ?? BlocksRegistry.Air));
             }
+
             return blocks;
         }
 
@@ -308,6 +310,7 @@ public sealed partial class BreezeBrainReplay
                 if (index < packets.Length && this.BroadcastName(packets[index]) is string name)
                     order.Add(name);
             }
+
             return order;
         }
 
@@ -480,11 +483,13 @@ public sealed partial class BreezeBrainReplay
             ["value"] = MemoryValue(value, ids),
             ["ttl"] = memories.GetTimeToLive(key)
         };
+
         if (value is Obsidian.API.Entities.DamageSource damage)
         {
             row["source"] = damage.Attacker is IEntity attacker ? ids[attacker] : null;
             row["direct"] = damage.DirectEntity is IEntity direct ? ids[direct] : null;
         }
+
         return row;
     }
 

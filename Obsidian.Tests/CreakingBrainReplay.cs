@@ -165,7 +165,8 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
 
     // Vanilla clears a mob's memories as it's removed; Obsidian's creaking keeps them, but drops its path. So both are
     // left out from its removal on.
-    private static readonly Exclusion RemovedMob = new("removed mob's memories and path", "docs/known-gaps/creakings.md");
+    private static readonly Exclusion RemovedMob =
+        new("removed mob's memories and path", "docs/known-gaps/creakings.md");
 
     private static readonly Exclusion[] Exclusions =
         [StepSounds, SoundRange, LaterPlayerMotion, RemovedMob];
@@ -218,6 +219,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
             {
                 output.WriteLine(difference);
             }
+
             differing.Add($"{name} ({differences.Count}, first {differences[0]})");
         }
 
@@ -289,6 +291,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
                 root.GetProperty("playerId").GetInt32(),
                 input.GetProperty("playerPosition"));
             this.players.Add(new PlayerTrack(player));
+
             if (input.TryGetProperty("secondPlayer", out var second))
             {
                 var other = AddPlayer(
@@ -394,6 +397,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
             var index = action.TryGetProperty("player", out var chosen) ? chosen.GetInt32() : 0;
             var player = this.players[index].Player;
             var kind = action.GetProperty("kind").GetString();
+
             switch (kind)
             {
                 case "place":
@@ -478,6 +482,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
             actual["creaking"] = this.ObserveCreaking(events, heardFrom, listener);
             actual["actors"] = new JsonArray();
             actual["tick"] = tick;
+
             actual["randomDraws"] = Draws(this.random);
             actual["nextRandom"] = this.random.Peek();
             actual["levelDraws"] = Draws(this.levelRandom);
@@ -487,6 +492,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
                 ["draws"] = Draws(gate),
                 ["next"] = gate.Peek()
             })]);
+
             actual["soundRandomDraws"] = new JsonArray([.. this.soundRandom.Draws
                 .Select(draw => (JsonNode)new JsonArray(draw[0], draw[1]))]);
             actual["sounds"] = Sounds(this.Client, heardFrom, listener);
@@ -500,6 +506,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
         {
             var attacked = events.Any(sent => sent![1]!.GetValue<int>() == 4);
             this.attackAnimation = attacked ? AttackAnimationTicks : Math.Max(0, this.attackAnimation - 1);
+
             return new JsonObject
             {
                 ["canMove"] = this.creaking.CanMove,
@@ -584,6 +591,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
             else if (HeardSound(packet, heardFrom, listener) is JsonObject sound)
                 order.Add($"sound:{sound["id"]}");
         }
+
         return order;
     }
 
@@ -598,6 +606,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
             Random = new MobRandom(random),
             EntityId = id
         };
+
         TakeUuidAndYawDraws(random);
         creaking.Position = ReadVector(input.GetProperty("position"));
         creaking.Yaw = 0;
@@ -624,6 +633,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
             gate.Random = gateRandom;
             randoms.Add(gateRandom);
         }
+
         return randoms;
     }
 
@@ -635,6 +645,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
         {
             random.Next(32);
         }
+
         random.Next(24);
     }
 
@@ -718,6 +729,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
         player.Health = 20;
         player.Yaw = 0;
         player.Pitch = 0;
+
         Assert.True(context.Server.AddPlayer(player));
         Assert.True(context.World.TryAddPlayer(player));
         return player;
@@ -729,11 +741,13 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
         var wantedMove = mob.MoveControl.WantedPosition;
         var wantedLook = mob.LookControl.WantedPosition;
         var targetCell = mob.NavigationBackend.TargetCell;
+
         return new JsonObject
         {
             ["goals"] = Goals(mob.ActionGoals),
             ["targetGoals"] = Goals(mob.TargetGoals),
             ["target"] = mob.Target?.EntityId,
+
             ["navigation"] = new JsonObject
             {
                 ["nodes"] = path is null
@@ -744,18 +758,21 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
                 ["done"] = !mob.NavigationBackend.IsNavigating,
                 ["target"] = targetCell is Vector cell ? Vector((VectorD)cell) : null
             },
+
             ["move"] = new JsonObject
             {
                 ["operation"] = OperationName(mob.MoveControl.CurrentOperation),
                 ["wanted"] = wantedMove is VectorD move ? Vector(move) : null,
                 ["speed"] = mob.MoveControl.SpeedModifier
             },
+
             ["look"] = new JsonObject
             {
                 ["wanted"] = wantedLook is VectorD look ? Vector(look) : null,
                 ["yawSpeed"] = mob.LookControl.YawSpeed,
                 ["pitchSpeed"] = mob.LookControl.PitchSpeed
             },
+
             ["jumpRequested"] = mob.JumpControl.Requested,
             ["jumping"] = mob.JumpControl.Jumping,
             ["position"] = Vector(mob.Position),
@@ -767,6 +784,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
             ["controller"] = mob.ControllingPassenger?.EntityId,
             ["passengers"] = mob.Passengers.Count,
             ["ambientTime"] = mob.AmbientSoundTime,
+
             ["health"] = mob.Health,
             ["playerHealth"] = player.Health,
             ["arrows"] = 0,
@@ -931,6 +949,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
                 if (!expected.TryGetProperty(property.Name, out _))
                     differences.Add($"{field}.{property.Name}: the capture doesn't record it");
             }
+
             return;
         }
 
@@ -970,6 +989,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
     private static List<string> MissingFields(JsonObject row, int players)
     {
         var missing = RowFields.Where(field => !Has(row, field.Split('.'))).ToList();
+
         if (row["brain"] is JsonObject brain && brain["memories"] is JsonObject memories)
         {
             missing.AddRange(Observed
@@ -1051,6 +1071,7 @@ public sealed class CreakingBrainReplay(ITestOutputHelper output)
         {
             draws.RemoveAt(steps[index]);
         }
+
         return steps;
     }
 

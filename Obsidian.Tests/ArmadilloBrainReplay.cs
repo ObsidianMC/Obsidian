@@ -108,6 +108,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
             {
                 output.WriteLine(difference);
             }
+
             differing.Add($"{name} ({differences.Count}, first {differences[0]})");
         }
 
@@ -184,6 +185,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
                     this.SpawnActor(spec);
                 }
             }
+
             Compare(input.GetProperty("spawnDraws"), Draws(this.levelRandom), "spawn draws", this.Differences);
 
             this.player = AddPlayer(context, root, input.GetProperty("playerPosition"));
@@ -247,6 +249,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
             {
                 gate.Draws.Clear();
             }
+
             this.Client.ClearPackets();
             this.world.LevelData.GameTime = this.start + tick;
         }
@@ -314,6 +317,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
                     {
                         FallInLove(actor);
                     }
+
                     break;
                 default:
                     throw new InvalidDataException($"Unknown captured tick action {kind}");
@@ -370,6 +374,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
                 if (tag.TryGetTag(key, out var child))
                     state.Add(child);
             }
+
             return state;
         }
 
@@ -381,6 +386,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
                 memories = new NbtCompound("memories");
                 brain.Add(memories);
             }
+
             memories.Remove("minecraft:danger_detected_recently");
             memories.Add(new NbtCompound("minecraft:danger_detected_recently") { new NbtTag<bool>("value", true) });
         }
@@ -398,6 +404,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
                     born.Add(child.EntityId);
                 }
             }
+
             return born;
         }
 
@@ -421,6 +428,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
             actual["armadillo"] = ObserveArmadillo(this.armadillo);
             actual["actors"] = ObserveActors(this.actors, this.actorRandoms, this.vanillaIds);
             actual["tick"] = tick;
+
             actual["randomDraws"] = Draws(this.random);
             actual["nextRandom"] = this.random.Peek();
             actual["levelDraws"] = Draws(this.levelRandom);
@@ -430,8 +438,10 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
                 ["draws"] = Draws(gate),
                 ["next"] = gate.Peek()
             })]);
+
             actual["soundRandomDraws"] = new JsonArray([.. this.soundRandom.Draws
                 .Select(draw => (JsonNode)new JsonArray(draw[0], draw[1]))]);
+
             actual["sounds"] = Sounds(this.Client, heardFrom, listener);
             actual["born"] = this.Born();
             actual["events"] = this.Events();
@@ -455,10 +465,12 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
     private static Armadillo Create(World world, JsonElement spec, int id, TickRandom random)
     {
         Assert.Equal("armadillo", spec.GetProperty("mob").GetString());
+
         var armadillo = Assert.IsType<Armadillo>(EntitySpawner.CreateMob(world, EntityType.Armadillo));
         armadillo.EntityId = id;
         SetRandom(armadillo, random);
         TakeUuidAndYawDraws(random);
+
         armadillo.Position = ReadVector(JsonNode.Parse(spec.GetProperty("position").GetRawText())!);
         armadillo.Yaw = 0;
         armadillo.Pitch = 0;
@@ -481,12 +493,12 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
             gate.Random = gateRandom;
             randoms.Add(gateRandom);
         }
+
         return randoms;
     }
 
     private static void SetRandom(Mob mob, TickRandom random) =>
         Field(typeof(MobRandom), "source").SetValue(Assert.IsType<MobRandom>(mob.Random), random);
-
 
     // Entity's UUID (Mth.createInsecureUUID: two longs of two 32-bit draws each), then the starting yaw (one float,
     // 24 bits).
@@ -496,6 +508,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
         {
             random.Next(32);
         }
+
         random.Next(24);
     }
 
@@ -514,6 +527,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
         }
 
         var shallow = BlocksRegistry.Get(new WaterStateBuilder().WithLevel(7).Build().Id);
+
         for (var x = -24; x <= 24; x++)
         {
             for (var z = -24; z <= 24; z++)
@@ -562,13 +576,17 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
             .Where(action => action.GetProperty("tick").GetInt32() == tick)
             .Select(action => action.GetProperty("kind").GetString()!);
 
-    private static JsonObject ObserveMob(Armadillo armadillo, Obsidian.Entities.Player player, Dictionary<IEntity, int> ids)
+    private static JsonObject ObserveMob(
+        Armadillo armadillo,
+        Obsidian.Entities.Player player,
+        Dictionary<IEntity, int> ids)
     {
         var path = armadillo.NavigationBackend.CurrentPath;
         var operation = Field(typeof(MoveControl), "operation").GetValue(armadillo.MoveControl)!.ToString()!;
         var wantedMove = armadillo.MoveControl.WantedPosition;
         var wantedLook = armadillo.LookControl.WantedPosition;
         var targetCell = armadillo.NavigationBackend.TargetCell;
+
         return new JsonObject
         {
             ["goals"] = Goals(armadillo.ActionGoals),
@@ -600,7 +618,10 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
             ["jumping"] = armadillo.JumpControl.Jumping,
             ["position"] = Vector(armadillo.Position),
             ["motion"] = Vector(armadillo.Motion),
-            ["rotation"] = new JsonArray((double)armadillo.Yaw, (double)armadillo.Pitch, (double)armadillo.LookControl.HeadYaw),
+            ["rotation"] = new JsonArray(
+                (double)armadillo.Yaw,
+                (double)armadillo.Pitch,
+                (double)armadillo.LookControl.HeadYaw),
             ["bodyYaw"] = armadillo.LookControl.BodyYaw,
             ["onGround"] = armadillo.MovementFlags.HasFlag(MovementFlags.OnGround),
             ["ai"] = armadillo.AiEnabled,
@@ -646,6 +667,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
                 ["nextRandom"] = randoms[index].Peek()
             });
         }
+
         return rows;
     }
 
@@ -748,6 +770,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
                 sounds.Add(Sound(position.SoundLocation, position.Volume, position.Pitch, position.Seed));
             }
         }
+
         return sounds;
     }
 
@@ -779,7 +802,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
     // save.
     private static void CompareRoundTrips(World world, JsonElement input, List<string> differences)
     {
-                foreach (var row in input.GetProperty("observations").EnumerateArray())
+        foreach (var row in input.GetProperty("observations").EnumerateArray())
         {
             foreach (var key in (string[])["saved", "loaded"])
             {
@@ -795,6 +818,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
                 {
                     brain.Add(name, child);
                 }
+
                 tag.Remove("Brain");
                 tag.Add(brain);
 
@@ -839,6 +863,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
 
                 CompareNbt(expectedCompound[key], actualCompound[key], $"{field}.{key}", differences, kept);
             }
+
             return;
         }
 
@@ -878,6 +903,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
 
                 Compare(property.Value, value, $"{field}.{property.Name}", differences);
             }
+
             return;
         }
 
@@ -924,6 +950,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
             if (field is not null)
                 return field;
         }
+
         throw new MissingFieldException(type.FullName, name);
     }
 
@@ -945,6 +972,7 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
         {
             draws.RemoveAt(steps[index]);
         }
+
         return steps;
     }
 
@@ -959,7 +987,8 @@ public sealed class ArmadilloBrainReplay(ITestOutputHelper output)
         || id.EndsWith(".step_sand", StringComparison.Ordinal);
 
     private static JsonDocument ReadFixture([CallerFilePath] string source = "") =>
-        JsonDocument.Parse(File.ReadAllText(Path.Join(Path.GetDirectoryName(source), "Assets", "armadillo_ticks.json")));
+        JsonDocument.Parse(
+            File.ReadAllText(Path.Join(Path.GetDirectoryName(source), "Assets", "armadillo_ticks.json")));
 
     /// <summary>A Java-compatible random that records each draw's bits and value.</summary>
     private sealed class TickRandom(long seed) : LegacyRandomSource(seed)

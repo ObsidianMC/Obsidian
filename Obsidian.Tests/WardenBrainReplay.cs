@@ -161,10 +161,12 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
         Obsidian.Server.ReserveEntityIds(HighestCapturedId(root, scenarios));
 
         var failures = new List<string>();
+
         for (var index = 0; index < scenarios.Length; index++)
         {
             var name = names[index];
             var result = await this.ReplayAsync(root, scenarios[index]);
+
             this.Print(name, result);
 
             var differs = result.Differences.Count > 0 || result.Unsupported is not null;
@@ -250,6 +252,7 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
 
             var ticks = scenario.GetProperty("ticks").GetInt32();
             Assert.Equal(ticks, scenario.GetProperty("observations").GetArrayLength());
+
             for (var tick = 1; tick <= ticks; tick++)
             {
                 await run.TickAsync(tick);
@@ -264,6 +267,7 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
             result.Stopped = $"stopped at {run?.Phase ?? "setup"} by {exception.GetType().Name}: {exception.Message}";
             output.WriteLine(exception.ToString());
         }
+
         return result;
     }
 
@@ -307,6 +311,7 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
                 if (acted is not null)
                     results.Add(acted);
             }
+
             var actionMobDraws = this.lead.Random.Draws.Count;
             var actionLevelDraws = this.levelRandom.Draws.Count;
 

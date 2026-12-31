@@ -93,8 +93,10 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                 await using var context = TestServerFactory.CreateServer($"copper-golem-ticks-{Guid.NewGuid():N}");
                 using var run = new ScenarioRun(context, root, scenario, differences);
                 await run.SpawnAsync();
+
                 var ticks = scenario.GetProperty("ticks").GetInt32();
                 Assert.Equal(ticks, scenario.GetProperty("observations").GetArrayLength());
+
                 for (var tick = 1; tick <= ticks; tick++)
                 {
                     await run.TickAsync(tick);
@@ -116,6 +118,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             {
                 output.WriteLine($"{name}: {difference}");
             }
+
             failed.Add($"{name} ({differences.Count}, first {differences[0]})");
         }
 
@@ -133,6 +136,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         private readonly TickRandom random = new(input.GetProperty("seed").GetInt64());
         private readonly TickRandom levelRandom = new(input.GetProperty("levelSeed").GetInt64());
         private readonly SoundRandom soundRandom = new(root.GetProperty("soundSeed").GetInt64());
+
         private readonly Dictionary<IEntity, int> ids = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<ContainerBlockEntity, int> containerIds = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<Vector, JsonObject?[]> lastSlots = [];
@@ -147,9 +151,11 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         private readonly JsonArray mobBirths = [];
         private readonly List<Entity> entityOrder = [];
         private readonly Dictionary<ItemEntity, TickRandom> itemRandoms = [];
+
         private readonly long itemSeed = input.GetProperty("itemSeed").GetInt64();
         private readonly Vector? statuePosition = input.TryGetProperty("statuePosition", out var statue)
             ? ReadBlock(statue) : null;
+
         private int entityCounter = root.GetProperty("entityCounter").GetInt32();
         private CopperGolem golem = null!;
         private Obsidian.Entities.Player player = null!;
@@ -166,12 +172,14 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         {
             PrepareArena(this.world, input);
             this.world.LevelData.GameTime = this.start;
+
             foreach (var chunk in input.GetProperty("blockTickChunks").EnumerateArray())
             {
                 var x = chunk[0].GetInt32();
                 var z = chunk[1].GetInt32();
                 this.tickets.Add(this.world.AddChunkTicket(x, z));
                 this.scheduledChunks.Add(Assert.IsType<Chunk>(this.world.GetLoadedChunk(x, z)));
+
                 for (var dx = -1; dx <= 1; dx++)
                 {
                     for (var dz = -1; dz <= 1; dz++)
@@ -207,16 +215,19 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
 
             this.world.GrowthRandom = this.levelRandom;
             this.world.SoundSeedRandom = this.soundRandom;
+
             var golemId = root.GetProperty("entityId").GetInt32();
             this.golem = Assert.IsType<CopperGolem>(EntitySpawner.CreateMob(this.world, EntityType.CopperGolem));
             this.golem.EntityId = golemId;
             ((MobRandom)this.golem.Random).UseSource(this.random);
             this.golem.Uuid = TakeUuidAndYawDraws(this.random);
+
             this.golem.Position = ReadVector(input.GetProperty("position"));
             this.golem.MovementFlags = MovementFlags.OnGround;
             this.golem.Yaw = input.TryGetProperty("yaw", out var yaw) ? yaw.GetSingle() : 0;
             this.golem.Pitch = 0;
             this.golem.LookControl.SnapHeadYaw(this.golem.Yaw);
+
             if (input.TryGetProperty("noAi", out var noAi))
                 this.golem.AiEnabled = !noAi.GetBoolean();
             if (input.TryGetProperty("customName", out var name))
@@ -331,6 +342,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                 ["beforeBlockEvents"] = beforeEvents,
                 ["end"] = this.ObservePendingBlockEvents(),
             };
+
             row["gameEvents"] = this.gameEvents.DeepClone();
             row["golemPackets"] = this.packets.DeepClone();
             row["broadcastOrder"] = this.order.DeepClone();
@@ -342,38 +354,45 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                 ["blockEvents"] = blockEvents,
                 ["entities"] = entityDraws,
             };
+
             row["itemBirths"] = births;
             row["items"] = new JsonArray([.. this.itemRandoms.Keys.Select(this.ObserveItem)]);
             row["players"] = new JsonArray(this.ObservePlayer());
             row["actors"] = new JsonArray([.. this.entityOrder.OfType<Mob>()
                 .Where(mob => mob != this.golem).Select(mob => (JsonNode)ObserveMob(mob, this.player, this.ids))]);
+
             row["tick"] = tick;
             row["randomDraws"] = Draws(this.random);
             row["actionDraws"] = actionDraws;
             row["nextRandom"] = this.random.Peek();
             row["levelDraws"] = Draws(this.levelRandom);
             row["nextLevel"] = this.levelRandom.Peek();
+
             row["gates"] = new JsonArray(new JsonObject
             {
                 ["draws"] = Draws(this.gateRandom),
                 ["next"] = this.gateRandom.Peek(),
             });
+
             row["soundRandomDraws"] = JsonSerializer.SerializeToNode(this.soundRandom.Draws);
             row["sounds"] = this.sounds.DeepClone();
             row["born"] = this.mobBirths.DeepClone();
             row["events"] = this.events.DeepClone();
             row["playerPosition"] = Vector(this.player.Position);
+
             if (this.golemReload is not null)
             {
                 row["golemReload"] = this.golemReload;
                 row["saved"] = this.savedBrain;
                 row["loaded"] = this.loadedBrain;
+
                 foreach (var key in new[] { "saved", "loaded" })
                 {
                     var bytes = Convert.FromBase64String(expected[key]!.GetValue<string>());
                     expected[key] = Snbt.Write(NbtReader.ReadTag(bytes, true, out _)!);
                 }
             }
+
             if (this.storageReload is not null)
                 row["storageReload"] = this.storageReload;
 
@@ -390,9 +409,11 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             // the order each chunk held them.
             var due = this.scheduledChunks.SelectMany(chunk => chunk.BlockTicks.Pack())
                 .Where(tick => tick.Delay <= 0).ToArray();
+
             this.world.BlockUpdates.Ticks.DispatchDueTicks();
             var pending = this.scheduledChunks.SelectMany(chunk => chunk.BlockTicks.Pack())
                 .Where(tick => tick.Delay <= 0).Select(tick => (tick.Position, tick.Block)).ToHashSet();
+
             return new JsonArray([.. due.Where(tick => !pending.Contains((tick.Position, tick.Block)))
                 .Select(tick => (JsonNode)new JsonObject
                 {
@@ -456,6 +477,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         private JsonObject ObserveItem(ItemEntity item)
         {
             var random = this.itemRandoms[item];
+
             return new JsonObject
             {
                 ["id"] = this.ids[item],
@@ -493,7 +515,9 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                     break;
                 case "golem_hurt":
                     var before = this.golem.Health;
+
                     await this.golem.DamageAsync(this.player, action.GetProperty("amount").GetSingle());
+
                     interactions.Add(new JsonObject
                     {
                         ["kind"] = kind,
@@ -502,6 +526,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                         ["health"] = this.golem.Health,
                         ["state"] = GolemState(this.golem.InteractionState),
                     });
+
                     break;
                 case "place":
                     this.player.Position = ReadVector(action.GetProperty("position"));
@@ -534,6 +559,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                         ["kind"] = kind,
                         ["player"] = this.player.EntityId,
                     });
+
                     break;
                 case "golem_interact":
                     var hand = action.TryGetProperty("hand", out var handName) && handName.GetString() == "off"
@@ -554,6 +580,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                         ["weatherState"] = WeatherNames[this.golem.Weather],
                         ["nextWeatheringTick"] = this.golem.WeatherDeadline,
                     });
+
                     break;
                 default:
                     throw new InvalidDataException($"Unknown copper golem action {kind}");
@@ -581,6 +608,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                 UsedItem = null,
                 Sequence = 0,
             };
+
             var result = await UseBehaviors.ChestBlock.UseWithoutItemAsync(use);
             await this.world.RunQueuedEntityActionsAsync();
             interactions.Add(new JsonObject
@@ -706,6 +734,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                 ["interaction"] = transport.Interaction,
                 ["frame"] = transport.Frame,
             };
+
             if (transport.TargetPosition is Vector target)
             {
                 transportRow["target"] = Vector(target);
@@ -722,6 +751,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                     ["behavior"] = child is DoNothingBehavior ? "DoNothing" : "RandomStroll",
                     ["status"] = Status(child),
                 };
+
                 if (child is TimedBehavior { IsRunning: true } timed)
                     row["endTime"] = timed.EndTime;
 
@@ -744,6 +774,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                 ["idleGate"] = gateRow,
                 ["transport"] = transportRow,
             };
+
             if (this.golem.CustomName is ChatMessage name)
                 result["customName"] = name.Text;
 
@@ -761,6 +792,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                 ["position"] = Vector(position),
                 ["state"] = State(this.world.GetLoadedBlock(position)!),
             };
+
             if (this.world.GetResidentBlockEntity(position) is DataBlockEntity statue
                 && statue.Id == "minecraft:copper_golem_statue")
             {
@@ -783,6 +815,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                     ["position"] = Vector(position),
                     ["state"] = State(block),
                 };
+
                 JsonObject?[] slots;
                 if (this.world.GetResidentBlockEntity(position) is ContainerBlockEntity chest)
                 {
@@ -843,12 +876,14 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                     45 => 40,
                     _ => slot,
                 };
+
                 inventory[vanillaSlot.ToString()] = stack;
             }
 
             // An Obsidian player has one yaw, which it also sends as the head's. Vanilla keeps the two apart.
             var bodyYaw = (double)this.player.Yaw;
             var headYaw = bodyYaw;
+
             return new JsonObject
             {
                 ["id"] = this.player.EntityId,
@@ -910,6 +945,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                             ["data"] = levelEvent.Data,
                             ["position"] = Vector(levelEvent.Position),
                         });
+
                         break;
                     case SoundPacket sound:
                         this.order.Add($"sound:{sound.SoundLocation}");
@@ -1011,6 +1047,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             },
             _ => throw new InvalidDataException($"Unknown stack component {property.Name}"),
         });
+
         return new ItemStack(item, count, patch);
     }
 
@@ -1024,6 +1061,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             ["id"] = stack.Holder.UnlocalizedName,
             ["count"] = stack.Count,
         };
+
         var components = new JsonObject();
         if (stack.CustomName is ChatMessage name)
             components["minecraft:custom_name"] = name.Text;
@@ -1054,6 +1092,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
 
                 _ => throw new InvalidDataException($"Unknown copper golem sensor {sensor.GetType().Name}"),
             };
+
             sensors[name] = sensor.TicksUntilScan;
         }
 
@@ -1124,6 +1163,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             ["block"] = Vector(position.Floor()),
             ["position"] = Vector(position),
         };
+
         if (target is PositionTarget.Entity entity)
         {
             row["entity"] = Id(entity.Target, ids);
@@ -1204,6 +1244,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         var block = BlocksRegistry.Get(fill.GetProperty("block").GetString()!);
         var from = ReadBlock(fill.GetProperty("from"));
         var to = ReadBlock(fill.GetProperty("to"));
+
         for (var x = Math.Min(from.X, to.X); x <= Math.Max(from.X, to.X); x++)
         {
             for (var y = Math.Min(from.Y, to.Y); y <= Math.Max(from.Y, to.Y); y++)
@@ -1229,11 +1270,13 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             name,
             ReadVector(position),
             uuid);
+
         player.EntityId = id;
         player.GameMode = GameMode.Survival;
         player.Health = 20;
         player.Yaw = 0;
         player.Pitch = 0;
+
         Assert.True(context.Server.AddPlayer(player));
         Assert.True(context.World.TryAddPlayer(player));
         return player;
@@ -1245,6 +1288,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         var wantedMove = mob.MoveControl.WantedPosition;
         var wantedLook = mob.LookControl.WantedPosition;
         var targetCell = mob.NavigationBackend.TargetCell;
+
         return new JsonObject
         {
             ["goals"] = Goals(mob.ActionGoals),
@@ -1406,6 +1450,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
                 if (!expected.TryGetProperty(property.Name, out _))
                     differences.Add($"{field}.{property.Name}: the capture doesn't record it");
             }
+
             return;
         }
 
@@ -1432,6 +1477,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
             JsonValueKind.String => expected.GetString() == actual.GetString(),
             _ => expected.GetRawText() == actual.GetRawText(),
         };
+
         if (!equal)
             differences.Add($"{field}: vanilla={Format(expected)}, Obsidian={Format(actual)}");
     }
@@ -1474,6 +1520,7 @@ public sealed class CopperGolemBrainReplay(ITestOutputHelper output)
         }
 
         expected.Remove("soundStepDraws");
+
         var sounds = expected["sounds"]!.AsArray();
         var gameEvents = expected["gameEvents"]!.AsArray();
         var order = expected["broadcastOrder"]!.AsArray();

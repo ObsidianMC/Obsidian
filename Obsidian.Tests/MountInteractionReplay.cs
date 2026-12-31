@@ -59,6 +59,7 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
                 var expected = input.GetProperty("observed");
                 var observed = JsonSerializer.SerializeToElement(actual, json);
                 var differences = new List<string>();
+
                 foreach (var property in expected.EnumerateObject())
                 {
                     var value = observed.GetProperty(property.Name);
@@ -118,6 +119,7 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
 
         var random = new LegacyRandomSource(soundSeed);
         world.SoundSeedRandom = random;
+
         try
         {
             return kind switch
@@ -162,6 +164,7 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
             "armor_stand" => new ArmorStand { Level = world },
             _ => throw new InvalidDataException("Unknown fixture entity")
         };
+
         entity.EntityId = Server.GetNextEntityId();
         entity.Position = target;
         entity.Silent = Flag(input, "silent");
@@ -218,10 +221,12 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
 
         var client = (TestClient)user.Client;
         var observerClient = (TestClient)observer.Client;
+
         client.ClearPackets();
         observerClient.ClearPackets();
         world.TakeGameEvents();
         world.LevelData.GameTime += 20;
+
         try
         {
             switch (kind)
@@ -261,6 +266,7 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
         var body = ItemName(mount.GetEquipment(EquipmentSlot.Body));
         var toolDamage = user.GetHeldItem()?.Damage ?? 0;
         var dropRange = Math.Max(5, LeashDistance(input) + 1);
+
         var drops = world.GetNonPlayerEntitiesInRange(target, dropRange).OfType<ItemEntity>()
             .OrderBy(entity => ItemName(entity.Item), StringComparer.Ordinal)
             .ThenBy(entity => entity.Position.X).ThenBy(entity => entity.Position.Y).ThenBy(entity => entity.Position.Z)
@@ -272,6 +278,7 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
                 entity.Position.Y,
                 entity.Position.Z
             }).ToArray();
+
         var events = world.TakeGameEvents().Select(gameEvent => gameEvent.Kind.Identifier()).ToArray();
         return new
         {
@@ -302,6 +309,7 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
             EntityId = Server.GetNextEntityId(),
             Position = target + new VectorD(LeashDistance(input), 0, 0)
         };
+
         Assert.True(world.TryAddEntity(cow));
         cow.LeashTo(mount);
         return cow;
@@ -373,6 +381,7 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
             EntityId = Server.GetNextEntityId(),
             Position = target + new VectorD(4, 0, 0)
         };
+
         try
         {
             rider.InitializeAi(finalizeSpawn: false);
@@ -386,6 +395,7 @@ public sealed class MountInteractionReplay(ITestOutputHelper output)
             var goal = new SpearUseGoal(rider, chargeSpeed, 1, 6, 2);
             await goal.StartAsync();
             await goal.TickAsync();
+
             var navigation = Assert.IsType<Navigator>(rider.Navigator);
             Assert.True(navigation.IsNavigating);
             return new { navigationSpeed = navigation.Speed };
