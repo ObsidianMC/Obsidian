@@ -150,6 +150,31 @@ public sealed class Combat
         Assert.Empty(client.SentPackets.OfType<UpdateAttributesPacket>());
     }
 
+    [Fact(Timeout = TestServerFactory.TestTimeout)]
+    public async Task ARespawnedPlayerIsSentItsAttributesAfterTheRespawnPacket()
+    {
+        await using var context = TestServerFactory.CreateServer($"attributes-respawn-{Guid.NewGuid():N}");
+        var player = TestServerFactory.CreateConnectedPlayer(context.Server, context.World, "RespawnAttributes");
+        await TestServerFactory.JoinConnectedPlayerAsync(context.Server, player);
+        var client = (TestClient)player.Client;
+        player.UpdateEquipmentAttributes();
+
+        await player.KillAsync(player, ChatMessage.Simple("RespawnAttributes died"));
+        client.ClearPackets();
+
+        // The respawn gives the client a new player, which is owed all of the attributes again.
+        await player.RespawnAsync();
+        player.UpdateEquipmentAttributes();
+
+        var sent = client.SentPackets.ToList();
+        var respawn = sent.FindIndex(packet => packet is RespawnPacket);
+        var attributes = sent.FindIndex(packet => packet is UpdateAttributesPacket { } all
+            && all.EntityId == player.EntityId);
+
+        Assert.InRange(respawn, 0, sent.Count - 1);
+        Assert.InRange(attributes, respawn + 1, sent.Count - 1);
+    }
+
     [Fact]
     public void ProjectileItemsPreserveCombatState()
     {
