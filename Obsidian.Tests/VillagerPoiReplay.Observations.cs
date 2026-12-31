@@ -109,6 +109,7 @@ public sealed partial class VillagerPoiReplay
             row["gameEvents"] = this.emissions.GameEvents.DeepClone();
             row["emissionOrder"] = this.emissions.Order.DeepClone();
             this.ObserveRestFields(row);
+            this.ObserveFarmFields(row);
 
             return row;
         }
@@ -138,6 +139,7 @@ public sealed partial class VillagerPoiReplay
             if (input.TryGetProperty("watchJobRetry", out var watched) && watched.GetBoolean())
                 row["jobRetry"] = ObserveJobSearch(villager.Brain!);
             this.ObserveRestActor(row, actor);
+            this.ObserveFarmActor(row, villager);
 
             return row;
         }
@@ -269,8 +271,11 @@ public sealed partial class VillagerPoiReplay
                     this.emissions.Events.Add(new JsonArray(sent.EntityId, (int)sent.Event));
                     this.emissions.Order.Add($"event:{(int)sent.Event}");
                     break;
-                case LevelEventPacket sent when this.isRest:
+                case LevelEventPacket sent when this.isRest || this.isFarm:
                     this.AddLevelEvent(sent);
+                    break;
+                case TakeItemEntityPacket sent when this.isFarm:
+                    this.AddItemTake(sent);
                     break;
             }
         }
@@ -286,6 +291,7 @@ public sealed partial class VillagerPoiReplay
             });
 
             this.emissions.Order.Add($"sound:{id}");
+            this.timeline.Add("emit", $"sound:{id}");
         }
 
         // The capture's listener. Vanilla measures its range between blocks, its edge included.
@@ -295,7 +301,9 @@ public sealed partial class VillagerPoiReplay
             if (distance.MagnitudeSquared() > GameEventRange * GameEventRange)
                 return;
 
-            this.emissions.Order.Add($"gameEvent:{this.emissions.GameEvents.Count}");
+            var place = $"gameEvent:{this.emissions.GameEvents.Count}";
+            this.emissions.Order.Add(place);
+            this.timeline.Add("emit", place);
             var heard = new JsonObject
             {
                 ["id"] = vibration.Kind.Identifier(),
@@ -466,6 +474,7 @@ public sealed partial class VillagerPoiReplay
         VisibleLivingEntities visible => MemoryValue(visible.Nearby.ToArray()),
         MemoryFlag => new JsonObject(),
         bool flag => JsonValue.Create(flag),
+        int number => JsonValue.Create(number),
         long number => JsonValue.Create(number),
         Vector cell => Point((VectorD)cell),
         GlobalPos claim => new JsonObject
@@ -547,6 +556,8 @@ public sealed partial class VillagerPoiReplay
         ["jump_on_bed"] = "JumpOnBed",
         ["work_at_poi"] = "WorkAtPoi",
         ["work_at_composter"] = "WorkAtComposter",
+        ["harvest_farmland"] = "HarvestFarmland",
+        ["use_bonemeal"] = "UseBonemeal",
     };
 
     /// <summary>One brain's gates, seeded as the capture seeds them, with their draws since the last clear.</summary>
@@ -554,7 +565,7 @@ public sealed partial class VillagerPoiReplay
     {
         private readonly List<GateTrace> gates = [];
 
-        public GateTraces(MobBrain brain, bool isBaby, long seed)
+        public GateTraces(MobBrain brain, bool isBaby, long seed, int actor, Timeline timeline)
         {
             this.Brain = brain;
             var found = brain.Slots()
@@ -567,9 +578,14 @@ public sealed partial class VillagerPoiReplay
 
             foreach (var (id, gate) in found)
             {
-                var random = new TickRandom(seed + this.gates.Count);
+                var random = timeline.Record($"gate:{actor}:{id}", new TickRandom(seed + this.gates.Count));
                 gate.Random = random;
                 this.gates.Add(new GateTrace(id, gate, random, [.. gate.Children]));
+            }
+
+            foreach (var control in brain.Behaviors().Concat(this.gates.SelectMany(gate => gate.Original)))
+            {
+                timeline.Watch(control, actor);
             }
         }
 

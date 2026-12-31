@@ -45,6 +45,9 @@ public sealed partial class Villager : AgeableMob
     private bool isRefreshing;
     private bool refreshRequested;
 
+    /// <summary>What the villager carries, apart from the item it shows in its hand.</summary>
+    internal VillagerInventory Inventory { get; } = new();
+
     public Villager() => Type = EntityType.Villager;
 
     // Vanilla's Villager.removeWhenFarAway: villagers never despawn, without being marked as persistence required, so

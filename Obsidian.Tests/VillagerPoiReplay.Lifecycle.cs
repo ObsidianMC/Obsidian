@@ -30,7 +30,7 @@ public sealed partial class VillagerPoiReplay
     private static readonly VectorD restObserverPosition = new(0.5, 61, 12.5);
 
     /// <summary>One of the scenario's villagers, whose mob a reload replaces, with its random stream.</summary>
-    private sealed class Actor(Villager villager, TickRandom random, long gateSeed)
+    private sealed class Actor(Villager villager, TickRandom random, long gateSeed, Timeline timeline)
     {
         private GateTraces? gates;
 
@@ -49,15 +49,22 @@ public sealed partial class VillagerPoiReplay
         {
             var brain = Assert.IsType<MobBrain>(this.Villager.Brain);
             if (!ReferenceEquals(this.gates?.Brain, brain))
-                this.gates = new GateTraces(brain, this.Villager.IsBaby, gateSeed);
+            {
+                this.gates = new GateTraces(
+                    brain,
+                    this.Villager.IsBaby,
+                    gateSeed,
+                    this.Villager.EntityId,
+                    timeline);
+            }
         }
     }
 
     private sealed partial class ScenarioRun
     {
-        // The villagers in the capture's order, and in the order they last entered the level.
+        // The villagers in the capture's order, and with the loose items in the order they last entered the level.
         private readonly List<Actor> actors = [];
-        private readonly List<Villager> tickOrder = [];
+        private readonly List<Entity> tickOrder = [];
         private Obsidian.Entities.Player observer = null!;
         private int dropsCreated;
 
@@ -69,6 +76,7 @@ public sealed partial class VillagerPoiReplay
             this.world.LevelData.Time = input.GetProperty("dayTime").GetInt32();
             this.UseSeededRandoms();
             this.UseTradeSequence();
+            this.UseLootSequences();
             this.AddObserver();
             this.world.GameEventQueued = this.HearGameEvent;
 
@@ -78,6 +86,8 @@ public sealed partial class VillagerPoiReplay
                 this.AddVillager(spec);
             }
 
+            this.AddItems();
+
             var expected = JsonNode.Parse(input.GetProperty("spawn").GetRawText())!.AsObject();
             this.Compare(expected, this.Observe(), tick: 0);
         }
@@ -85,22 +95,26 @@ public sealed partial class VillagerPoiReplay
         // Dropped items and experience each get the next stream of their own, counted up from the capture's seed.
         private void UseSeededRandoms()
         {
-            this.world.GrowthRandom = this.levelRandom;
-            this.world.SoundSeedRandom = this.soundRandom;
+            this.world.GrowthRandom = this.timeline.Record("level", this.levelRandom);
+            this.world.SoundSeedRandom = this.timeline.Record("sound", this.soundRandom);
             var dropSeed = root.GetProperty("dropSeed").GetInt64();
             var levelSource = this.world.CreateEntityRandom;
-            this.world.CreateEntityRandom = entity => entity is ItemEntity or ExperienceOrb
-                ? new LegacyRandomSource(dropSeed + this.dropsCreated++)
-                : levelSource(entity);
+            this.world.CreateEntityRandom = entity => entity switch
+            {
+                ItemEntity drop when this.isFarm => this.AdoptDrop(drop),
+                ItemEntity or ExperienceOrb => new LegacyRandomSource(dropSeed + this.dropsCreated++),
+                _ => levelSource(entity)
+            };
         }
 
         private void AddObserver()
         {
+            this.DrawObserver();
             this.observer = TestServerFactory.CreateConnectedPlayer(
                 context.Server,
                 this.world,
                 "poi-observer",
-                this.isRest ? restObserverPosition : observerPosition,
+                this.isRest || this.isFarm ? restObserverPosition : observerPosition,
                 Guid.ParseExact(ObserverId.ToString("x32", CultureInfo.InvariantCulture), "N"));
             this.observer.EntityId = ObserverId;
             this.observer.GameMode = GameMode.Spectator;
@@ -124,14 +138,18 @@ public sealed partial class VillagerPoiReplay
         // level, the XP, the offers and the join.
         private void AddVillager(JsonElement spec)
         {
+            var id = spec.GetProperty("id").GetInt32();
             var random = new TickRandom(spec.GetProperty("seed").GetInt64());
+            this.timeline.Record($"mob:{id}", random);
+
             var position = ReadPoint(spec.GetProperty("position"));
-            var villager = this.Construct(spec.GetProperty("id").GetInt32(), random, position);
+            var villager = this.Construct(id, random, position);
             villager.Yaw = 0;
             villager.Pitch = 0;
             villager.LookControl.SnapHeadYaw(0);
             villager.MovementFlags |= MovementFlags.OnGround;
             villager.FinalizeBareSpawn(this.world, this.levelRandom);
+            FillInventory(villager, spec);
             if (spec.TryGetProperty("motion", out var motion))
                 villager.Motion = ReadPoint(motion);
 
@@ -159,7 +177,7 @@ public sealed partial class VillagerPoiReplay
                 InstallOffers(villager, offers);
 
             Assert.True(this.world.TrySpawnEntity(villager));
-            var actor = new Actor(villager, random, spec.GetProperty("gateSeed").GetInt64());
+            var actor = new Actor(villager, random, spec.GetProperty("gateSeed").GetInt64(), this.timeline);
             actor.SeedNewBrain();
             this.actors.Add(actor);
             this.tickOrder.Add(villager);

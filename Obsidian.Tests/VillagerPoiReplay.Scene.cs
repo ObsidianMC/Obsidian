@@ -56,6 +56,7 @@ public sealed partial class VillagerPoiReplay
             this.world.NavigationChunksOnlyLoaded = true;
             this.world.SnapshotPlayers();
             this.world.LevelData.Difficulty = Difficulty.Easy;
+            this.ApplyFarmRules();
 
             this.ApplySetup();
         }
@@ -134,6 +135,16 @@ public sealed partial class VillagerPoiReplay
                     return null;
                 case "home_memory":
                     this.SetClaim(action, VanillaMemories.Home);
+                    return null;
+
+                case "secondary_memory":
+                    this.SetSecondarySites(action);
+                    return null;
+                case "item_cooldown":
+                    this.SetItemCooldown(action);
+                    return null;
+                case "clear_targets":
+                    this.ClearTargets(action);
                     return null;
 
                 case "snap":

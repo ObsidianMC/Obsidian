@@ -17,11 +17,12 @@ using Xunit;
 namespace Obsidian.Tests;
 
 /// <summary>
-/// Replays the native villager captures: points of interest and claims, then rest, work and restocking.
+/// Replays the native villager captures: points of interest and claims, then rest, work and restocking, then farming
+/// and items.
 /// </summary>
 /// <remarks>
-/// The contract is docs/scenario-captures.md, "Villager POI ticks" and "Villager rest ticks". Each scenario prints
-/// one line: <c>MATCH name</c>, or <c>DIFF name tick n field: vanilla x, obsidian y</c> for the first field that
+/// The contract is docs/scenario-captures.md, "Villager POI ticks", "Villager rest ticks" and "Villager farm
+/// ticks". Each scenario prints one line: <c>MATCH name</c>, or <c>DIFF name tick n field: vanilla x, obsidian y</c> for the first field that
 /// differs, where tick 0 is the spawn snapshot. The lines under a DIFF give the tick each field first differs on. The
 /// replay goes on after a difference, so that every action and row runs.
 /// </remarks>
@@ -29,6 +30,7 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
 {
     private const int PoiScenarioCount = 46;
     private const int RestScenarioCount = 36;
+    private const int FarmScenarioCount = 50;
 
     // The scenarios whose villagers enter REST, with the last row that is compared whole. Their later rows are
     // compared on the doc's projection (see Project). Every other scenario is compared whole to its end.
@@ -53,6 +55,10 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
     [Fact]
     public async Task ReplaysCapturedVanillaVillagerRestTicks() =>
         await this.ReplayFixtureAsync("villager_rest_ticks.json", RestScenarioCount, RestNotYetBuilt);
+
+    [Fact]
+    public async Task ReplaysCapturedVanillaVillagerFarmTicks() =>
+        await this.ReplayFixtureAsync("villager_farm_ticks.json", FarmScenarioCount, FarmNotYetBuilt);
 
     // Replays every scenario of a fixture, fails naming those that differ, and returns the names of them all.
     private async Task<string[]> ReplayFixtureAsync(
@@ -158,6 +164,7 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
         private readonly World world = context.World;
         private readonly string name = input.GetProperty("name").GetString()!;
         private readonly bool isRest = root.TryGetProperty("villagerRest", out var rest) && rest.GetBoolean();
+        private readonly bool isFarm = root.TryGetProperty("villagerFarm", out var farm) && farm.GetBoolean();
         private readonly long start = root.GetProperty("startGameTime").GetInt64();
         private readonly TickRandom levelRandom = new(input.GetProperty("levelSeed").GetInt64());
         private readonly TickRandom soundRandom = new(root.GetProperty("soundSeed").GetInt64());
@@ -238,6 +245,7 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
 
         private void Compare(JsonObject expected, JsonObject actual, int tick)
         {
+            DropCallSites(expected);
             KeyUnorderedLists(expected);
             KeyUnorderedLists(actual);
             if (lastWholeRows.TryGetValue(this.name, out var lastWholeRow) && tick > lastWholeRow)
@@ -280,35 +288,40 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
 
             this.emissions.Clear();
             this.ResetRestTraces();
+            this.ResetFarmTraces();
             this.dispatched.Clear();
             this.levelDrawOffsets.Clear();
         }
 
-        // Ticks the villagers the level held as the loop began, in the order they entered it.
+        // Ticks the villagers and loose items the level held as the loop began, in the order they entered it.
         private async Task TickEntitiesAsync()
         {
             this.levelDrawOffsets.Add(this.levelRandom.Draws.Count);
-            foreach (var villager in this.tickOrder.ToArray())
+            foreach (var entity in this.tickOrder.ToArray())
             {
-                if (!this.IsPresent(villager) || villager.Vehicle is not null)
+                if (!this.IsPresent(entity) || entity.Vehicle is not null)
                     continue;
 
-                villager.TickStartPosition = villager.Position;
-                villager.TickBoardingCooldown();
-                this.dispatching = villager;
-                await villager.TickAsync();
+                entity.TickStartPosition = entity.Position;
+                entity.TickBoardingCooldown();
+                this.MarkDispatch(entity);
+                this.dispatching = entity as Villager;
+                await entity.TickAsync();
                 this.dispatching = null;
 
                 // The level runs the contact pass straight after each entity's tick.
-                if (this.IsPresent(villager))
-                    await this.world.EntityContacts.TouchAsync(villager);
+                if (this.IsPresent(entity))
+                    await this.world.EntityContacts.TouchAsync(entity);
 
-                this.dispatched.Add(villager.EntityId);
+                if (entity is not Villager)
+                    continue;
+
+                this.dispatched.Add(entity.EntityId);
                 this.levelDrawOffsets.Add(this.levelRandom.Draws.Count);
             }
 
             await this.world.TickMobGameEventsAsync();
-            this.tickOrder.RemoveAll(villager => !this.IsPresent(villager));
+            this.tickOrder.RemoveAll(entity => !this.IsPresent(entity));
         }
 
         private bool IsPresent(Entity entity) => ReferenceEquals(this.world.FindEntity(entity.Uuid), entity);
