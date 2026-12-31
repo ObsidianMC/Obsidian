@@ -101,9 +101,10 @@ public partial class Mob
             StopSleeping();
     }
 
-    // A mob that's removed asleep has no later tick to wake in, so its bed is freed as it goes. A chunk that unloads
-    // or saves takes its mobs without RemoveAsync, so they stay asleep in theirs.
-    private void GiveUpBed()
+    // A mob that's removed asleep, or sent to another level, has no later tick to wake in where its bed is, so the bed
+    // is freed as it goes. A chunk that unloads or saves takes its mobs without RemoveAsync, so they stay asleep in
+    // theirs.
+    internal void GiveUpBed()
     {
         if (BedBlockPosition is Vector head && Level is AbstractLevel level)
             level.VacateBed(head);
