@@ -143,6 +143,11 @@ internal sealed class WorkAtJobSiteBehavior(bool isFarmer) : TimedBehavior(
         if (isFarmer)
             context.Level.StirComposter(site.Pos);
 
+        // Unlike vanilla's, the villager doesn't restock while a customer has its trade menu open: the menu's clicks
+        // change the same offers, and nothing refreshes it (see docs/known-gaps/villagers.md).
+        if (villager.FindCustomer() is not null)
+            return;
+
         if (villager.ShouldRestock())
             villager.Restock();
     }

@@ -163,9 +163,7 @@ public sealed partial class Villager : AgeableMob
     /// </remarks>
     private void TickTradingUntilBuilt()
     {
-        var customer = Level.GetPlayersInRange(Position, 16).FirstOrDefault(player =>
-            player.OpenedContainer is MerchantContainer menu && ReferenceEquals(menu.Merchant, this));
-        if (customer is null)
+        if (FindCustomer() is not IPlayer customer)
             return;
 
         NavigationBackend.Stop();
@@ -174,6 +172,10 @@ public sealed partial class Villager : AgeableMob
         MoveControl.Stop();
         LookControl.LookAt(customer);
     }
+
+    /// <summary>The player who has the villager's trade menu open, or null.</summary>
+    internal IPlayer? FindCustomer() => Level.GetPlayersInRange(Position, 16).FirstOrDefault(player =>
+        player.OpenedContainer is MerchantContainer menu && ReferenceEquals(menu.Merchant, this));
 
     public override async ValueTask TickAsync()
     {
