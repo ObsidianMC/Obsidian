@@ -129,6 +129,9 @@ The arenas of rows 18 and 19a can't show these. Each reuses code that captured s
   restock (`Villager.ShouldRestock` in `Villager.Restock.cs`), as vanilla does when the offers are first read. The
   captured farmers have an empty list of offers already. Start with a new villager at its job site, and record the
   draws of its first offers.
+- **The rest after a harvest.** `HarvestFarmlandBehavior.Finish` in `VillagerFarmBehaviors.cs` keeps the next run
+  waiting for 40 ticks. The replay matches without that wait too, as no captured farmer finds work again so soon.
+  Start with a farmer whose run ends beside a ripe crop.
 - **An item wanted only as food.** `Villager.IsWanted` in `Villager.Inventory.cs` takes any item with vanilla's
   `villager_food` component, also one that is in no tag and that no profession asks for. Every captured food is in
   the tag too. Start with an item given that component by a command.

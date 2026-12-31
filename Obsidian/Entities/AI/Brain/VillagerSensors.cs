@@ -88,11 +88,11 @@ internal sealed class SecondaryPoisSensor() : VanillaSensor("minecraft:secondary
 
     protected override void Scan(in BrainContext context)
     {
-        List<GlobalPos> sites = [];
+        IReadOnlyList<GlobalPos> sites = [];
         if (context.Mob is Villager villager && villager.VillagerProfession == Villager.Farmer)
             sites = FindFarmland(villager, context.Level.DimensionName);
 
-        context.Memories.Set(VanillaMemories.SecondaryJobSite, sites.Count > 0 ? sites : null);
+        context.Memories.Set(VanillaMemories.SecondaryJobSite, sites);
     }
 
     // By x, then y, then z, the order the memory keeps.
