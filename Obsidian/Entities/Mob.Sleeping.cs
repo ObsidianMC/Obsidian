@@ -167,9 +167,12 @@ public partial class Mob
             writer.WriteArray("sleeping_pos", new[] { head.X, head.Y, head.Z });
     }
 
+    // It's only saved while the mob sleeps, so it goes from what the mob was loaded with, or a mob woken since would be
+    // saved asleep.
     private void ReadSleepSave(NbtCompound tag)
     {
         BedBlockPosition = null;
+        UnmodeledData.Remove("sleeping_pos");
         if (!tag.TryGetTag<NbtArray<int>>("sleeping_pos", out var saved) || saved.Count != 3)
             return;
 
