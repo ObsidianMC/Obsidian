@@ -2701,7 +2701,7 @@ distribution, so the trace includes the encounter order needed to interpret the 
 
 ## Villager rest ticks
 
-`villager_rest_ticks.json` records 27 scenarios and 880 native villager tick rows. The arena, actor ordering,
+`villager_rest_ticks.json` records 36 scenarios and 1,147 native villager tick rows. The arena, actor ordering,
 clock edits, gates, memory encoding and save projection follow Villager POI ticks.
 
 ```powershell
@@ -2722,6 +2722,8 @@ work-site sound.
 | Action `last_woken` | Set the indefinite `LAST_WOKEN` timestamp to current game time minus `elapsed`. |
 | Action `use_offer` | Increment uses of the zero-based `offer` by `count` through the native offer. This models an already-used offer without a customer, XP, or trade feedback. |
 | Scenario `brownianSeed` | Record `brownianDraws` as `[bound, result]` tuples for the native indoor walk's separate JDK shuffle stream. The probe seeds that stream for this control and restores the original stream after the case. |
+| Scenario `brownianProbes` | On row 1, `brownianBeforeDispatch` records `bodyClear` and, for each listed position, the native `seesSky` and `standable` checks. The probes run before the actor's dispatch. |
+| Scenario `tradeSequence`, `tradeWorldSeed` | Start the named server trade sequence fresh with the given world seed, record its raw signed 64-bit draws in `tradeSequenceDraws`, and restore its prior state after the case. The level, mob, gate and sound draws stay in their own fields. |
 | Scenario `watchBedValidation` | Add `bedsAfterActions` on action rows with each actor's `id`, `sleepingPos` and `boundingBox` in authored order. This precedes dispatch and the sleeper's first-tick recentering. |
 | Scenario `watchBedJump` | Add `bedJump` on actor snapshots. It maps each gate ID with a running jump child to its target `bed` XYZ, remaining `reachTicks` and `jumps`, and `cooldown`. An empty map means no running jump child. |
 
@@ -2730,6 +2732,13 @@ For actors with installed offers they include ordered `offers` (`uses`, `maxUses
 `restocksToday`, `lastRestockCheckDay` and, when the brain has the work control, `lastWorkCheck`. The work and
 restock timestamps count game ticks. `lastRestockCheckDay` counts periods of the overworld day timeline.
 Reload results also project typed `sleeping_pos` from the saved and loaded NBT.
+Scenarios with `tradeSequence` also record the full native `generatedOffers` serialization, with null while the
+offer list is absent. Reading the snapshot leaves lazy generation to the villager.
+
+Rest snapshots, including existing rows, add `levelEvents` in packet order with numeric `type`, `data` and block
+XYZ `position`. Each packet also adds `levelEvent:<type>` to `emissionOrder`. On a composter event during villager
+dispatch, `restockAtComposterEvent` records the actor's ID, today's restock count and any existing offer uses at
+packet delivery. A villager's `block_close` game event includes its `sourcePose` at delivery.
 
 ### Scenarios
 
@@ -2739,7 +2748,9 @@ Reload results also project typed `sleeping_pos` from the saved and loaded NBT.
 | `sleep_wake_at_schedule_change` | The daytime edit is on row 5. The running sleep control wakes the actor on the REST-to-IDLE transition at row 21 and clears occupancy. |
 | `sleep_hurt` | Generic damage on row 5 wakes the sleeper and reduces health to 18. |
 | `sleep_bed_removed` | Row 5 removes both halves, forgets `HOME` and wakes the sleeper at its current position. |
+| `sleep_bed_removed_after_reload` | Row 5 reloads the sleeper in REST with no running sleep control. Row 6 removes the bed, clears the claim and wakes the villager. |
 | `sleep_bed_replaced` | The new blue bed is unoccupied from row 5. The sleeping position, pose and claim persist. |
+| `sleep_closes_remembered_door` | The villager opens and remembers the oak door while walking on row 28. Row 36 closes both halves, consumes a level pitch draw, plays the close sound and emits `block_close` while standing. The villager ends the row sleeping with an empty door set. |
 | `sleep_recently_woken` | Rows 1 and 2 block sleep at 98 and 99 ticks after waking. Row 3 allows it at 100. |
 | `sleep_reload_in_rest` | Row 5 preserves the saved sleeping position and resumes with a new brain while the bed stays occupied. |
 | `sleep_reload_before_wake` | Reload at row 5, entry into IDLE at row 26 and CORE wake-up at row 27. |
@@ -2747,18 +2758,25 @@ Reload results also project typed `sleeping_pos` from the saved and loaded NBT.
 | `validate_bed_sleeping_box_hits` | The offset sleeping box still overlaps the head on row 1 and preserves the ticket. |
 | `validate_bed_sleeping_box_misses` | The offset sleeping box misses the head on row 1, although the standing box at that position would intersect. Vanilla releases the ticket. |
 | `rest_without_claim_walk_to_closest_home` | The fallback targets a bed with its ticket taken on row 1, walks from row 2 and drops the target on row 23. |
+| `rest_closest_home_more_than_four` | The first batch on row 1 searches the four enclosed homes and writes no target. Row 106 selects the fifth, accessible home. Navigation starts on row 107. |
 | `rest_without_claim_walk_indoors` | Row 1 records the 26 shuffle choices and the selected walk target under the roof. |
+| `rest_brownian_partial_roof` | Row 1 skips standable glass exposed to sky and covered air with no standing face. It selects the covered sandstone step. Row 2 starts a path that can reach the cell above the step. |
+| `rest_brownian_colliding_body` | Row 1 uses the same shuffle and candidate positions. An overhead block overlaps the actor, so the walk sets no target. |
 | `rest_without_claim_walk_to_village` | Rows 1–2 choose targets that improve the distance to a claimed bell's section. Navigation begins on row 3. |
 | `play_bed_jumps` | The baby starts toward the bed on row 1. Its six jump requests are on rows 23, 34, 41, 47, 53 and 64, and the control stops on row 65. |
-| `play_no_bed_in_range` | PLAY runs with no nearby bed and starts no jump control. |
+| `play_no_bed_in_range` | PLAY runs in an arena with no bed POIs and starts no jump control. |
+| `play_bed_unreachable` | The baby scans on rows 1 and 21 with a bed four blocks away inside a sealed enclosure. `NEAREST_BED` stays absent and no jump starts. |
+| `idle_bed_jumps` | The IDLE gate starts a four-jump budget on row 1. Row 23 uses the first jump. |
 | `play_reload_during_bed_jumps` | The baby has one jump left on row 59. Reload on row 60 discards the running control and the nonpersistent nearest-bed memory. |
 | `work_restock_used_offers` | WORK begins on row 21. Row 22 plays the librarian sound and updates both offers' demand. The work run ends on row 83. Rows 84–85 show the stroll to and around the site. |
 | `work_check_cooldown` | Work starts on row 22. At rows 84 and 85 the elapsed game times are 299 and 300, with a new work start on row 85. |
 | `work_without_used_offers` | Row 22 works and plays its sound with the initial uses and demand unchanged. |
+| `work_first_time_generates_offers` | Row 22 generates two novice librarian offers from four draws on the named trade sequence. The offers have zero uses and the restock count stays zero. |
+| `work_first_time_catchup_generates_offers` | On row 22, the clock has passed the half-day threshold. Catch-up generates the same two offers and reduces each demand to −24. |
 | `work_outside_restock_range` | At row 22 the successful work coin stamps the check clock before the range check fails. The worker gets a walk target and retains the used offer. |
 | `work_restock_gap_and_daily_limit` | Rows 22 and 26 restock. Row 24 refuses a restock at exactly 2,400 elapsed ticks. Row 36 works beyond the gap with a used offer and refuses the third restock that day. |
 | `work_restock_gap_plus_one` | Row 24 accepts a second restock at 2,401 ticks after the first. |
 | `work_restock_new_day_catchup` | Row 24 observes the next timeline day, clears uses, updates demand for the missed restock and resets the count. Row 37 performs the new day's first regular restock. |
 | `work_restock_half_day_catchup` | Row 24 is exactly 12,000 game ticks after the previous restock and leaves the count intact. Row 26 catches up on the same timeline day. |
 | `work_reload_restock_state` | Save and load on row 23 preserve offer state, the count and the last restock timestamp. The transient clocks start at zero and the row-24 work still honors the restock gap. |
-| `work_farmer_at_empty_composter` | Row 22 starts the farmer control, plays the farmer sound and restocks at a level-zero composter with an empty inventory. |
+| `work_farmer_at_empty_composter` | Row 22 plays the farmer sound and sends level event 1500 with data 0 at (4, 61, 0). At delivery the first offer still has three uses and the restock count is zero. By the end of the row the offer is reset and the count is one. |
