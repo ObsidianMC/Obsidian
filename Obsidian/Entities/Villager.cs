@@ -261,7 +261,8 @@ public sealed partial class Villager : AgeableMob
         witch.PersistenceRequired = true;
     }
 
-    // Draws the offers of each level reached since the last draw, from the profession's trade set for that level.
+    // Draws the offers of each level reached since the last draw, from the profession's trade set for that level. The
+    // first draw is of the current level's alone, as vanilla's updateTrades, which draws nothing for the levels below.
     private void EnsureTrades()
     {
         if (VillagerProfession is <= 0 or 11 or > 14)
@@ -270,6 +271,9 @@ public sealed partial class Villager : AgeableMob
         var profession = Professions[VillagerProfession];
         var sequences = BlockLoot.SequencesFor(Level);
         var explorationMaps = ExplorationMaps.For(Level);
+
+        if (tradingLevel == 0)
+            tradingLevel = VillagerLevel - 1;
 
         var drawn = new List<TradeEntry>();
         while (tradingLevel < VillagerLevel)
