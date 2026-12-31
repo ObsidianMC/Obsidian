@@ -123,6 +123,34 @@ public sealed class Combat
     }
 
     [Fact]
+    public async Task AJoinedPlayerIsSentItsOwnAttributesOnce()
+    {
+        await using var context = TestServerFactory.CreateServer($"attributes-self-{Guid.NewGuid():N}");
+        var player = TestServerFactory.CreateConnectedPlayer(context.Server, context.World, "SelfAttributes");
+        var other = TestServerFactory.CreateConnectedPlayer(context.Server, context.World, "Bystander");
+        await TestServerFactory.JoinConnectedPlayerAsync(context.Server, player);
+        await TestServerFactory.JoinConnectedPlayerAsync(context.Server, other);
+
+        var client = (TestClient)player.Client;
+        var bystander = (TestClient)other.Client;
+        client.ClearPackets();
+        bystander.ClearPackets();
+
+        // The first update after joining sends the player all of its attributes, and nobody else.
+        player.UpdateEquipmentAttributes();
+
+        var packet = Assert.Single(client.SentPackets.OfType<UpdateAttributesPacket>());
+        Assert.Equal(player.EntityId, packet.EntityId);
+        Assert.Empty(bystander.SentPackets.OfType<UpdateAttributesPacket>());
+
+        // Later updates don't repeat it.
+        client.ClearPackets();
+        player.UpdateEquipmentAttributes();
+
+        Assert.Empty(client.SentPackets.OfType<UpdateAttributesPacket>());
+    }
+
+    [Fact]
     public void ProjectileItemsPreserveCombatState()
     {
         {

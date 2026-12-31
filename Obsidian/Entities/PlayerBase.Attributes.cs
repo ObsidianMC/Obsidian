@@ -95,8 +95,9 @@ public partial class PlayerBase
 
         this.attributesSentToSelf = true;
 
+        // Named, as a lone id would bind to the overload's priority and address the packet to nobody.
         if (this.CreateAttributesPacket(changedOnly: false) is UpdateAttributesPacket all)
-            this.PacketBroadcaster.QueuePacketTo(all, this.EntityId);
+            this.PacketBroadcaster.QueuePacketTo(all, ids: [this.EntityId]);
     }
 
     /// <summary>
