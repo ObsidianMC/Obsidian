@@ -34,11 +34,13 @@ public sealed partial class PiglinBrainReplay
         {
             var saved = Save(mob);
             var brain = BrainTag(saved);
+
             this.Report.Compare(0, $"{field}.spawnMobDraws", ReadNode(spec, "spawnMobDraws"), Draws(random));
             this.Report.Compare(0, $"{field}.nextSpawnRandom", ReadNode(spec, "nextSpawnRandom"), random.Peek());
             this.Report.Compare(0, $"{field}.nextSpawnLevel", ReadNode(spec, "nextSpawnLevel"), this.levelRandom.Peek());
             this.Report.Compare(0, $"{field}.spawnLevelDrawsEnd", ReadNode(spec, "spawnLevelDrawsEnd"),
                 this.levelRandom.Draws.Count);
+
             var expectedState = ReadNode(spec, "spawnState")!.AsObject();
             var actualState = ObserveState(mob);
             if (mob is WitherSkeleton && InertSkeletons.Any(skeleton => skeleton.Case == this.name))
