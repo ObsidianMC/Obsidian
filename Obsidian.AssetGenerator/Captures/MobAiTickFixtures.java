@@ -10916,12 +10916,14 @@ public final class MobAiTickFixtures {
                 entry.add("draw");
                 entry.add(stream);
                 entry.add(draw);
+
                 if (stream.equals("level")) {
                     var site = STACK.walk(frames -> frames
                         .filter(frame -> DRAW_SITES.contains(simpleName(frame.getClassName())))
                         .findFirst());
                     site.ifPresent(frame -> entry.add(simpleName(frame.getClassName()) + "." + frame.getMethodName()));
                 }
+
                 timeline.add(entry);
             }
 
@@ -10941,6 +10943,7 @@ public final class MobAiTickFixtures {
                 take.add(packet.getItemId());
                 take.add(packet.getPlayerId());
                 take.add(packet.getAmount());
+
                 emit("takeItem:" + takes.size());
                 takes.add(take);
             }
@@ -10990,10 +10993,12 @@ public final class MobAiTickFixtures {
                 var position = BreezeCapture.point(spec.getAsJsonArray("position"));
                 var stack = readStack(spec);
                 var item = new ItemEntity(level, position.x, position.y, position.z, stack, 0.0, 0.0, 0.0);
+
                 item.setId(spec.get("id").getAsInt());
                 if (spec.has("pickupDelay")) {
                     item.setPickUpDelay(spec.get("pickupDelay").getAsInt());
                 }
+
                 if (!level.addFreshEntity(item)) {
                     throw new IllegalStateException("Could not add farm item " + item.getId());
                 }
@@ -11011,6 +11016,7 @@ public final class MobAiTickFixtures {
                             var pos = blockPosition(site.getAsJsonArray("pos"));
                             sites.add(GlobalPos.of(dimension, pos));
                         }
+
                         actor.getBrain().setMemory(MemoryModuleType.SECONDARY_JOB_SITE, sites);
                     }
                     case "item_cooldown" -> {
@@ -11041,8 +11047,10 @@ public final class MobAiTickFixtures {
                 }
 
                 item.checkDespawn();
+
                 itemDispatch.add(item.getId());
                 recordDispatch("item", item);
+
                 level.tickNonPassenger(item);
             }
 
@@ -11053,6 +11061,7 @@ public final class MobAiTickFixtures {
                         items.add(item);
                     }
                 }
+
                 items.sort(java.util.Comparator.comparingInt(Entity::getId));
 
                 var ground = new JsonArray();
@@ -11080,6 +11089,7 @@ public final class MobAiTickFixtures {
                 mob.getInventory().getItems().forEach(item -> inventory.add(stack(item)));
                 row.add("inventory", inventory);
                 row.add("mainHand", stack(mob.getMainHandItem()));
+
                 var memories = row.getAsJsonObject("brain").getAsJsonObject("memories");
                 var cooldown = MemoryModuleType.ITEM_PICKUP_COOLDOWN_TICKS;
                 memories.add("minecraft:item_pickup_cooldown_ticks", BrainMobTicks.memory(mob.getBrain(), cooldown));
@@ -11108,6 +11118,7 @@ public final class MobAiTickFixtures {
                     }
                     return control;
                 });
+
                 core.clear();
                 core.addAll(coreControls);
 
@@ -11127,6 +11138,7 @@ public final class MobAiTickFixtures {
                 var children = (ShufflingList<?>)get(gate, "behaviors");
                 var entries = (List<ShufflingList.WeightedEntry<BehaviorControl<? super Villager>>>)
                     get(children, "entries");
+
                 for (var entry : entries) {
                     var control = entry.getData();
                     String name = switch (control.getClass().getSimpleName()) {
@@ -11139,6 +11151,7 @@ public final class MobAiTickFixtures {
                         && control.getRequiredMemories().contains(MemoryModuleType.JOB_SITE)) {
                         name = "stroll_to_secondary_job_site";
                     }
+
                     if (name != null) {
                         set(entry, "data", new FarmControl<>(this, name, control));
                     }

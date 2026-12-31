@@ -2783,7 +2783,7 @@ packet delivery. A villager's `block_close` game event includes its `sourcePose`
 
 ## Villager farm ticks
 
-`villager_farm_ticks.json` records 43 scenarios and 3,147 native villager tick rows. It uses the Villager POI
+`villager_farm_ticks.json` records 50 scenarios and 3,718 native villager tick rows. It uses the Villager POI
 arena, brain and clock setup, and the Villager rest observer position and level-event capture. In addition to the
 villagers, dispatch each case's loose items through the level's native entity tick list. Outer level ticks,
 including random crop growth and the composter-ready scheduled tick, remain outside the capture.
@@ -2858,10 +2858,17 @@ The existing `levelDraws`, `mobDraws`, `gates`, `soundDraws` and `emissionOrder`
 | `wanted_partial_stack` | Row 1 takes three wheat from the stack of eight. The same entity retains five. |
 | `wanted_baby` | Row 13 remembers the carrot and starts the walk. Row 26 takes four carrots. |
 | `wanted_mob_griefing_off` | Row 1 remembers the wheat and starts the walk. Physical pickup stays disabled. |
-| `wanted_pickup_cooldown` | The wanted item is remembered on row 1. The cooldown reaches zero on row 7, expires on row 8 and the walk starts on that row. Row 21 picks up the wheat. |
+| `wanted_pickup_cooldown` | The wanted item is remembered on row 1. The cooldown value stays 7 as its TTL reaches zero on row 7. Row 8 erases the memory and starts the walk. Row 21 picks up the wheat. |
 | `reload_inventory` | Row 3 saves three stacks in list order. Loading compacts the occupied slots to 0–2. |
-| `reload_during_harvest` | Rows 42–43 break and replant. Row 54 reloads while the original harvest control is still running and preserves the stacks and secondary-site memory. |
+| `reload_during_harvest` | Rows 42–43 break and replant. Row 54 reloads during the run and preserves the stacks. The new brain scans the field and rebuilds the secondary-site memory on that dispatch. |
 | `composter_stops_at_seven` | Row 22 reaches level 7 after five beetroot-seed attempts, leaving the wheat-seed stack alone. |
 | `composter_bread_above_threshold` | Row 22 leaves the wheat and all 37 bread in inventory. |
 | `composter_drops_bread_overflow` | Row 22 spends nine wheat without clearing a slot and drops three bread. |
 | `wanted_nearest_acceptable_stack` | Row 1 skips the closer diamond for wheat. Row 13 takes that wheat, row 21 remembers the bone meal, and row 25 takes it. |
+| `plant_pitcher_pod_second_plot` | Row 42 plants the pitcher pod at X 4. The look target stays there and the second plot remains bare through the stop on row 103. |
+| `bonemeal_beetroots` | Row 70 advances beetroots to age one. Row 110 spends another bone meal and emits 1505 with the age still one. The run stops on row 131. |
+| `bonemeal_torchflower` | Row 70 advances the crop to age one. Row 110 changes it into the flower. Both uses spend one bone meal without an age draw. The run stops on row 111. |
+| `bonemeal_several_crops` | Row 70 rolls across three unripe crops and selects wheat. Row 74 grows the wheat and rerolls to carrots. Row 114 grows carrots and rerolls across the three crops again. |
+| `composter_two_stacks_one_type` | Row 22 retains the six seeds in the higher slot and spends five from the lower slot, leaving four there for ten total. |
+| `composter_extract_then_insert` | Row 22 drops bone meal and resets the composter from eight to zero before spending eight seeds and reaching level three. One fill event follows. Row 33 picks up the bone meal. |
+| `wanted_just_inside_sensor_range` | Row 1 remembers wheat at 31.875 blocks. The item is outside the wanted-item walk range. |
