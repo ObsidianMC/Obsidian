@@ -605,13 +605,20 @@ public partial class PlayerBase
         return !interaction.IsCancelled;
     }
 
-    private double BufferedInteractionRange()
+    /// <summary>
+    /// Vanilla's <c>isWithinEntityInteractionRange</c>: whether the entity is less than the player's reach and
+    /// <paramref name="buffer"/> from their eyes.
+    /// </summary>
+    internal bool CanReach(Entity entity, double buffer) =>
+        CanPick(entity.CurrentBox, BufferedInteractionRange(buffer));
+
+    private double BufferedInteractionRange(double buffer = 3)
     {
         // Creative adds to the attribute before any multiplying modifiers are applied.
         var reach = GameMode == GameMode.Creative
             ? GetInteractionRange("minecraft:entity_interaction_range", 2, 3)
             : GetAttributeValueDouble("minecraft:entity_interaction_range");
-        return reach + 3;
+        return reach + buffer;
     }
 
     internal async ValueTask ResolveAttackAsync(PlayerAttackEntityEventArgs attack)

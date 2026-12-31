@@ -10,16 +10,32 @@ internal static class MerchantTrading
         int level, int experience, bool canRestock, Func<TradeEntry, MerchantTradeUpdate>? completed = null)
     {
         if (!merchant.Alive || player.Health <= 0 || player.GameMode == GameMode.Spectator ||
-            merchant.Level != player.Level || !merchant.IsInRange(player, 4) || offers.IsEmpty ||
-            merchant.Level.GetPlayersInRange(merchant.Position, 16).Any(other =>
-                other.OpenedContainer is MerchantContainer menu && ReferenceEquals(menu.Merchant, merchant)))
+            merchant.Level != player.Level || !merchant.IsInRange(player, 4) || offers.IsEmpty || IsTrading(merchant))
         {
             return;
         }
 
         var container = new MerchantContainer(merchant, player, offers, level, experience, canRestock, completed);
+        var villager = merchant as Villager;
+        if (villager is not null)
+            villager.TradeMenu = container;
+
         await player.OpenInventoryAsync(container);
+
+        // A plugin's handler can keep the menu from opening.
+        if (villager is not null && !container.IsOpen)
+            villager.TradeMenu = null;
+
         await container.SyncAsync();
+    }
+
+    private static bool IsTrading(Mob merchant)
+    {
+        if (merchant is Villager villager)
+            return villager.TradingPlayer is not null;
+
+        return merchant.Level.GetPlayersInRange(merchant.Position, 16).Any(other =>
+            other.OpenedContainer is MerchantContainer menu && ReferenceEquals(menu.Merchant, merchant));
     }
 }
 
@@ -37,7 +53,9 @@ internal sealed class MerchantContainer : BaseContainer
     private int experience;
     private int selected;
     private int state;
-    private bool closed;
+
+    // Set while holding clicks; the level's thread reads it without them.
+    private volatile bool closed;
 
     internal MerchantContainer(Mob merchant, IPlayer player, ImmutableArray<TradeEntry> offers, int level,
         int experience, bool canRestock, Func<TradeEntry, MerchantTradeUpdate>? completed)
@@ -52,6 +70,41 @@ internal sealed class MerchantContainer : BaseContainer
         this.completed = completed;
         var defaultTitle = merchant.Type == EntityType.Villager ? "Villager" : "Wandering Trader";
         Title = merchant.CustomName ?? ChatMessage.Simple(defaultTitle);
+    }
+
+    /// <summary>The player the menu is for.</summary>
+    internal IPlayer Customer => customer;
+
+    /// <summary>Whether the menu was closed. It doesn't open again.</summary>
+    internal bool IsClosed => closed;
+
+    /// <summary>Whether the customer has the menu open.</summary>
+    internal bool IsOpen => !closed && ReferenceEquals(customer.OpenedContainer, this);
+
+    /// <summary>Whether the customer may keep the menu open. Only a villager's asks.</summary>
+    internal bool IsStillValid => Merchant is not Villager villager || villager.IsStillTradingIn(this);
+
+    /// <summary>
+    /// Changes the merchant's offers in turn with the customer's clicks, then shows them if the menu is still open.
+    /// </summary>
+    /// <param name="change">Changes them and gives those to show, or null if none changed.</param>
+    internal async ValueTask ChangeOffersAsync(Func<ImmutableArray<TradeEntry>?> change)
+    {
+        await using var transaction = DeferredInventoryWork.Begin(this.CustomerLogger);
+        await clicks.WaitAsync();
+        try
+        {
+            if (change() is not { IsEmpty: false } changed || !IsOpen)
+                return;
+
+            offers = changed;
+            selected = Math.Min(selected, offers.Length - 1);
+            await SyncAsync();
+        }
+        finally
+        {
+            clicks.Release();
+        }
     }
 
     internal async ValueTask SelectAsync(int index)

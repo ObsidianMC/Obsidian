@@ -12,8 +12,17 @@ namespace Obsidian.Entities;
 [MinecraftEntity("minecraft:villager")]
 public sealed partial class Villager : AgeableMob
 {
-    // Vanilla's Villager.getAmbientSound: none while asleep.
-    protected internal override string? AmbientSound => IsAsleep ? null : base.AmbientSound;
+    // Vanilla's Villager.getAmbientSound: none while asleep, and another while trading.
+    protected internal override string? AmbientSound
+    {
+        get
+        {
+            if (IsAsleep)
+                return null;
+
+            return TradingPlayer is null ? base.AmbientSound : "minecraft:entity.villager.trade";
+        }
+    }
 
     internal static readonly string[] Professions = ["none", "armorer", "butcher", "cartographer", "cleric", "farmer", "fisherman", "fletcher", "leatherworker", "librarian", "mason", "nitwit", "shepherd", "toolsmith", "weaponsmith"];
     internal static readonly string[] BiomeTypes = ["desert", "jungle", "plains", "savanna", "snow", "swamp", "taiga"];
@@ -153,57 +162,17 @@ public sealed partial class Villager : AgeableMob
     {
         base.TickSpeciesAi();
         _ = Random.Next(100);
-        TickTradingUntilBuilt();
     }
-
-    /// <summary>
-    /// INTERIM, not vanilla's: keeps the villager still and facing its customer, as it did before it had a brain. It
-    /// draws nothing.
-    /// </summary>
-    /// <remarks>
-    /// In docs/mob-ai-brains-plan.md, row 19b's following of a trading player
-    /// (<c>look_and_follow_trading_player_sink</c> in <see cref="VillagerAi"/>) replaces it. Delete it then.
-    /// </remarks>
-    private void TickTradingUntilBuilt()
-    {
-        if (FindCustomer() is not IPlayer customer)
-            return;
-
-        NavigationBackend.Stop();
-
-        // The navigation's tick may have asked for a step already.
-        MoveControl.Stop();
-        LookControl.LookAt(customer);
-    }
-
-    /// <summary>The player who has the villager's trade menu open, or null.</summary>
-    internal IPlayer? FindCustomer() => Level.GetPlayersInRange(Position, 16).FirstOrDefault(player =>
-        player.OpenedContainer is MerchantContainer menu && ReferenceEquals(menu.Merchant, this));
 
     public override async ValueTask TickAsync()
     {
         TakeOldClaims();
         await base.TickAsync();
+        await TickTradeMenuAsync();
+        TickUnhappiness();
         TickGossipClock();
     }
 
-
-    internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
-    {
-        if (!CanSee(player))
-            return false;
-
-        if (IsAsleep)
-            return false;
-
-        // Like vanilla, a baby or a villager without trades (no profession or a nitwit) still takes the interaction.
-        if (IsBaby || VillagerProfession is 0 or 11)
-            return true;
-
-        EnsureTrades();
-        await MerchantTrading.OpenAsync(this, player, offers, VillagerLevel, VillagerXp, true, CompleteTrade);
-        return true;
-    }
 
     private MerchantTradeUpdate CompleteTrade(TradeEntry offer)
     {
@@ -289,7 +258,7 @@ public sealed partial class Villager : AgeableMob
     {
         base.Write(writer);
         writer.WriteEntityMetadataType(AgeableMetadataCount, EntityMetadataType.VarInt);
-        writer.WriteVarInt(0); // No unhappy animation is active.
+        writer.WriteVarInt(UnhappyTicks);
         writer.WriteEntityMetadataType(AgeableMetadataCount + 1, EntityMetadataType.VillagerData);
         writer.WriteVarInt(VillagerType);
         writer.WriteVarInt(VillagerProfession);
@@ -404,11 +373,8 @@ public sealed partial class Villager : AgeableMob
     // without one leaves them taken.
     public override async ValueTask RemoveAsync()
     {
-        foreach (var player in Level.GetPlayersInRange(Position, 16))
-        {
-            if (player.OpenedContainer is MerchantContainer merchant && ReferenceEquals(merchant.Merchant, this))
-                await merchant.CloseAsync(player);
-        }
+        if (TradeMenu is MerchantContainer menu)
+            await menu.CloseAsync(menu.Customer);
 
         await base.RemoveAsync();
         foreach (var key in MemoryStore.Keys.Where(key => key != VanillaMemories.AttackTarget))

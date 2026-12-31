@@ -371,6 +371,10 @@ public partial class PlayerBase
         if (HurtTime > 0)
             HurtTime--;
 
+        // Vanilla's ServerPlayer.tick closes a menu that is no longer valid, before the level ticks its mobs.
+        if (OpenedContainer is MerchantContainer { IsStillValid: false })
+            await CloseContainerAsync();
+
         await TickCombatAsync();
         await TickCameraAsync();
         if (pendingRespawnChunks && !Respawning && --respawnChunkRetryTicks <= 0)

@@ -60,6 +60,20 @@ public sealed partial class Villager
         restocks++;
     }
 
+    /// <summary>
+    /// Restocks if that's due while a customer has the menu open. Call it in turn with their clicks.
+    /// </summary>
+    /// <returns>The offers to show the customer, or null if none changed.</returns>
+    internal ImmutableArray<TradeEntry>? RestockForCustomer()
+    {
+        // Catching up on missed restocks moves the time too, with or without a restock after it.
+        var before = lastRestock;
+        if (ShouldRestock())
+            Restock();
+
+        return lastRestock == before ? null : offers;
+    }
+
     // For each restock missed, the demand falls as if nothing had been bought: the offers are filled up first.
     private void CatchUpDemand()
     {

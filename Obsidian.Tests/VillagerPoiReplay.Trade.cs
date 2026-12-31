@@ -257,7 +257,8 @@ public sealed partial class VillagerPoiReplay
             row["reputation"] = villager.Gossips.ReputationOf(this.observer.Uuid);
             row["lastGossip"] = villager.LastGossip;
             row["lastGossipDecay"] = villager.LastGossipDecay;
-            row["tradingPlayer"] = villager.FindCustomer()?.EntityId;
+            row["tradingPlayer"] = villager.TradingPlayer?.EntityId;
+            row["unhappy"] = villager.UnhappyTicks;
             if (villager.Offers is { } offers)
                 row["prices"] = Prices(offers);
         }

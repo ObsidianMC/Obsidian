@@ -1,0 +1,93 @@
+using Obsidian.API.Inventory;
+
+namespace Obsidian.Entities;
+
+// The player a villager trades with, and how it takes or refuses one.
+public sealed partial class Villager
+{
+    private const string OwnSpawnEgg = "minecraft:villager_spawn_egg";
+
+    // How long a villager that can't trade shakes its head.
+    private const int UnhappyDuration = 40;
+
+    // How far past their usual reach the customer may go before the menu closes.
+    private const double TradingReachBuffer = 4;
+
+    // The menu opened last, closed or not. The level's thread sets it; a customer's clicks read it on another.
+    private volatile MerchantContainer? lastMenu;
+
+    /// <summary>The menu a player trades with the villager in now, or null.</summary>
+    /// <remarks>
+    /// It's the menu that knows whether it's open, so however it closes, the villager has no customer from then on.
+    /// </remarks>
+    internal MerchantContainer? TradeMenu
+    {
+        get => lastMenu is { IsOpen: true } open ? open : null;
+        set => lastMenu = value;
+    }
+
+    /// <summary>Vanilla's trading player: the one with the villager's trade menu open, or null.</summary>
+    internal IPlayer? TradingPlayer => TradeMenu?.Customer;
+
+    /// <summary>For how many more ticks the villager shakes its head, vanilla's unhappy counter.</summary>
+    internal int UnhappyTicks { get; private set; }
+
+    // Vanilla's Villager.mobInteract. A baby, or a villager with nothing to sell, still takes the interaction.
+    internal override async ValueTask<bool> InteractAsync(IPlayer player, InteractionHand hand)
+    {
+        var held = hand == InteractionHand.OffHand ? player.GetOffHandItem() : player.GetHeldItem();
+        if (held?.Holder.UnlocalizedName == OwnSpawnEgg || !Alive || TradingPlayer is not null || IsAsleep)
+            return false;
+
+        if (IsBaby)
+        {
+            ShakeHead();
+            return true;
+        }
+
+        EnsureTrades();
+        if (offers.IsEmpty)
+        {
+            if (hand == InteractionHand.MainHand)
+                ShakeHead();
+
+            return true;
+        }
+
+        await MerchantTrading.OpenAsync(this, player, offers, VillagerLevel, VillagerXp, true, CompleteTrade);
+        return true;
+    }
+
+    /// <summary>
+    /// Vanilla's <c>AbstractVillager.stillValid</c>: whether the customer may keep the menu open.
+    /// </summary>
+    internal bool IsStillTradingIn(MerchantContainer menu) =>
+        ReferenceEquals(TradeMenu, menu)
+            && IsResidentIn(menu.Customer.Level)
+            && (menu.Customer is not PlayerBase customer || customer.CanReach(this, TradingReachBuffer));
+
+    // Vanilla's Villager.setUnhappy. The clients count down by themselves.
+    private void ShakeHead()
+    {
+        UnhappyTicks = UnhappyDuration;
+        PlayMobSound("no");
+        SynchronizeMetadata();
+    }
+
+    private void TickUnhappiness()
+    {
+        if (UnhappyTicks > 0 && --UnhappyTicks == 0)
+            SynchronizeMetadata();
+    }
+
+    // Vanilla closes the menu of a villager left with nothing to sell, as one that lost its profession.
+    private async ValueTask TickTradeMenuAsync()
+    {
+        if (TradeMenu is MerchantContainer menu && offers.IsEmpty)
+            await menu.CloseAsync(menu.Customer);
+
+        // Lets go of the player it was.
+        if (lastMenu is { IsClosed: true })
+            lastMenu = null;
+    }
+}

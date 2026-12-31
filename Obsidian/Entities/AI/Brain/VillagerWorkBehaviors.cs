@@ -65,24 +65,28 @@ internal static class VillagerWorkBehaviors
     /// or stops its walk if there's none. Between two strolls it only takes the turn. The search draws from the
     /// mob's random.
     /// </summary>
-    public static OneShotBehavior StrollAroundJobSite()
+    public static OneShotBehavior StrollAroundJobSite() =>
+        StrollAround("job_site", VanillaMemories.JobSite, StrollAroundDistance);
+
+    /// <summary><see cref="StrollAroundJobSite"/> for another place, within <paramref name="distance"/> of it.</summary>
+    public static OneShotBehavior StrollAround(string name, MemoryKey<GlobalPos> place, double distance)
     {
         var waitsUntil = 0L;
         return new OneShotBehavior(
-            "stroll_around_poi:job_site",
-            conditions,
+            $"stroll_around_poi:{name}",
+            [(VanillaMemories.WalkTarget, MemoryState.Registered), (place, MemoryState.Present)],
             context =>
             {
-                if (context.Mob is not PathfinderMob mob || !IsNearJobSite(context, StrollAroundDistance, out _))
+                if (context.Mob is not PathfinderMob mob || !IsNearPlace(context, place, distance, out _))
                     return false;
 
                 if (context.GameTime <= waitsUntil)
                     return true;
 
-                var place = RandomPosition.Find(mob, StrollHorizontal, StrollVertical, land: true);
+                var destination = RandomPosition.Find(mob, StrollHorizontal, StrollVertical, land: true);
                 context.Memories.Set(
                     VanillaMemories.WalkTarget,
-                    place is VectorD found ? AnimalBehaviors.WalkToBlock(found, StrollSpeed, 1) : null);
+                    destination is VectorD found ? AnimalBehaviors.WalkToBlock(found, StrollSpeed, 1) : null);
                 waitsUntil = context.GameTime + StrollAroundInterval;
                 return true;
             });
@@ -129,10 +133,18 @@ internal static class VillagerWorkBehaviors
     /// <summary>
     /// Whether the mob is within the distance of the middle of its workstation, in the same dimension.
     /// </summary>
-    internal static bool IsNearJobSite(in BrainContext context, double distance, out Vector position)
+    internal static bool IsNearJobSite(in BrainContext context, double distance, out Vector position) =>
+        IsNearPlace(context, VanillaMemories.JobSite, distance, out position);
+
+    /// <summary><see cref="IsNearJobSite"/> for the place another memory holds.</summary>
+    internal static bool IsNearPlace(
+        in BrainContext context,
+        MemoryKey<GlobalPos> place,
+        double distance,
+        out Vector position)
     {
         position = default;
-        if (!context.Memories.TryGet(VanillaMemories.JobSite, out var site)
+        if (!context.Memories.TryGet(place, out var site)
             || site.Dimension != context.Level.DimensionName)
         {
             return false;
@@ -192,10 +204,12 @@ internal sealed class WorkAtJobSiteBehavior(bool isFarmer) : TimedBehavior(
         if (isFarmer)
             VillagerComposting.WorkAt(context.Level, villager, site.Pos);
 
-        // Unlike vanilla's, the villager doesn't restock while a customer has its trade menu open: the menu's clicks
-        // change the same offers, and nothing refreshes it (see docs/known-gaps/villagers.md).
-        if (villager.FindCustomer() is not null)
+        // A customer's clicks change the same offers from another thread, so with a menu open they take turns.
+        if (villager.TradeMenu is MerchantContainer menu)
+        {
+            villager.Brain!.Defer(() => menu.ChangeOffersAsync(villager.RestockForCustomer));
             return;
+        }
 
         if (villager.ShouldRestock())
             villager.Restock();
