@@ -98,10 +98,10 @@ The row 18 arena can't show these. Each reuses code that captured scenarios cove
 - **Waking when the sleeper can't act on the level.** `Mob.WakeIfUnableToSleep` in `Mob.Sleeping.cs` wakes a sleeper
   that is dead, as it does one whose bed is gone. One that is removed gets no such tick: `Mob.GiveUpBed` frees its bed
   as it goes, and it doesn't stand up. Vanilla wakes a sleeper removed during its own tick, and leaves the bed of one
-  removed between ticks occupied. A sleeper sent to another level frees its bed and stands up before it leaves
-  (`Entity.TeleportAsync` in `Entity.Travel.cs`), while vanilla leaves the bed of the level it left occupied and wakes
-  the sleeper on its first tick in the new one. Start with a sleeper killed without damage, and one discarded by a
-  command.
+  removed between ticks occupied. Start with a sleeper killed without damage, and one discarded by a command. A sleeper
+  sent to another level leaves its bed there marked occupied, as in vanilla, and wakes on its first tick in the new
+  level unless a bed it can lie in stands at the same coordinates there; start with freeing the bed after the travel
+  is admitted, outside the transfer locks.
 - **A bed used by a player, first offers and conversions.** A player's use of an ordinary occupied bed wakes the
   villager in it (`AbstractLevel.UseBedAsync` in `AbstractLevel.Beds.cs`). A bed its dimension destroys on use is
   destroyed first. The player can sleep there on a later use if the bed is still there and usable: a straw bed can
