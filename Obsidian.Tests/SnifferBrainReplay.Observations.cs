@@ -66,6 +66,7 @@ public sealed partial class SnifferBrainReplay
             for (var z = -24; z <= 24; z++)
             {
                 var chunk = world.GetLoadedChunk(x >> 4, z >> 4)!;
+
                 for (var y = 56; y <= 90; y++)
                 {
                     var block = BlocksRegistry.Air;
@@ -73,6 +74,7 @@ public sealed partial class SnifferBrainReplay
                         block = BlocksRegistry.Sandstone;
                     else if (y == 60)
                         block = BlocksRegistry.Sand;
+
                     chunk.SetBlock(x, y, z, block);
                     chunk.SetLightLevel(x, y, z, LightType.Sky, 15);
                 }
@@ -97,6 +99,7 @@ public sealed partial class SnifferBrainReplay
         var block = BlocksRegistry.Get(fill.GetProperty("block").GetString()!);
         var from = ReadBlock(fill.GetProperty("from"));
         var to = ReadBlock(fill.GetProperty("to"));
+
         for (var x = Math.Min(from.X, to.X); x <= Math.Max(from.X, to.X); x++)
         {
             for (var y = Math.Min(from.Y, to.Y); y <= Math.Max(from.Y, to.Y); y++)
@@ -122,13 +125,16 @@ public sealed partial class SnifferBrainReplay
             name,
             ReadVector(position),
             uuid);
+
         player.EntityId = id;
         player.GameMode = GameMode.Survival;
         player.Health = 20;
         player.Yaw = 0;
         player.Pitch = 0;
+
         Assert.True(context.Server.AddPlayer(player));
         Assert.True(context.World.TryAddPlayer(player));
+
         return player;
     }
 
