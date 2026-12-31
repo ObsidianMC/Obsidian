@@ -40,6 +40,14 @@ public partial class Mob
         if (Level is not AbstractLevel level || RestingPlace(level, head) is not VectorD place)
             return false;
 
+        // A mob that has sent no movement yet was shown to its clients where it is now, so its way into the bed is
+        // measured from here.
+        if (!hasSentPosition)
+        {
+            lastSentPosition = Position;
+            hasSentPosition = true;
+        }
+
         LeaveVehicle();
         if (!MoveInstantly(level, place) || !OccupyBed(level, head))
             return false;
