@@ -100,6 +100,10 @@ public sealed partial class WanderingTrader : AgeableMob
     {
         DespawnDelay = tag.TryGetNumber<int>("DespawnDelay", out var delay) ? delay : 48000;
         offers = MerchantOffers.Read(tag);
+
+        // The next save has them in vanilla's form alone, or these would be read again in its place.
+        UnmodeledData.Remove("ObsidianOffers");
+
         if (tag.TryGetTag<NbtCompound>("WanderTarget", out var target) && target.TryGetNumber<int>("X", out var x) &&
             target.TryGetNumber<int>("Y", out var y) && target.TryGetNumber<int>("Z", out var z))
         {

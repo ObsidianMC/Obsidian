@@ -354,6 +354,9 @@ public sealed partial class Villager : AgeableMob
         foodLevel = tag.TryGetNumber<byte>("FoodLevel", out var food) ? food : (byte)0;
         lastGossipDecay = tag.TryGetNumber<long>("LastGossipDecay", out var decayed) ? decayed : 0;
         offers = MerchantOffers.Read(tag);
+
+        // The next save has them in vanilla's form alone, or these would be read again in its place.
+        UnmodeledData.Remove("ObsidianOffers");
         if (tag.TryGetNumber<int>("ObsidianTradingLevel", out var unlocked))
             tradingLevel = Math.Clamp(unlocked, 0, 5);
         else
