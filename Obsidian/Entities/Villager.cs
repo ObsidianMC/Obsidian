@@ -354,6 +354,9 @@ public sealed partial class Villager : AgeableMob
         foodLevel = tag.TryGetNumber<byte>("FoodLevel", out var food) ? food : (byte)0;
         lastGossipDecay = tag.TryGetNumber<long>("LastGossipDecay", out var decayed) ? decayed : 0;
         offers = MerchantOffers.Read(tag);
+
+        // The next save has them in vanilla's form alone, or these would be read again in its place.
+        UnmodeledData.Remove("ObsidianOffers");
         if (tag.TryGetNumber<int>("ObsidianTradingLevel", out var unlocked))
             tradingLevel = Math.Clamp(unlocked, 0, 5);
         else
@@ -366,13 +369,16 @@ public sealed partial class Villager : AgeableMob
     }
 
     // Obsidian's older saves, which have a restock day, timed the last restock by the overworld's clock. That isn't the
-    // game time it's compared with now, so their count starts over.
+    // game time it's compared with now, so their count starts over. That's once: the day isn't saved again.
     private void ReadRestocks(NbtCompound tag)
     {
         restocks = 0;
         lastRestock = 0;
         if (tag.HasTag("ObsidianRestockDay"))
+        {
+            UnmodeledData.Remove("ObsidianRestockDay");
             return;
+        }
 
         if (tag.TryGetNumber<int>("RestocksToday", out var count))
             restocks = count;

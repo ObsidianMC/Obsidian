@@ -57,6 +57,14 @@ public partial class Entity
 
             if (source != level)
             {
+                // A sleeper leaves its bed behind free, and stands up where it is. Freeing the bed takes the tick lock,
+                // so it's done here, where no transfer lock is held.
+                if (this is Mob { IsAsleep: true } sleeper)
+                {
+                    sleeper.GiveUpBed();
+                    sleeper.StopSleeping();
+                }
+
                 this.TravelOrReseat(riders, () => this.CommitTravel(source, level, position, yaw, pitch));
                 this.AppearIn(level);
             }

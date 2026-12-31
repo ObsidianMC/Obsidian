@@ -101,9 +101,10 @@ public partial class Mob
             StopSleeping();
     }
 
-    // A mob that's removed asleep has no later tick to wake in, so its bed is freed as it goes. A chunk that unloads
-    // or saves takes its mobs without RemoveAsync, so they stay asleep in theirs.
-    private void GiveUpBed()
+    // A mob that's removed asleep, or sent to another level, has no later tick to wake in where its bed is, so the bed
+    // is freed as it goes. A chunk that unloads or saves takes its mobs without RemoveAsync, so they stay asleep in
+    // theirs.
+    internal void GiveUpBed()
     {
         if (BedBlockPosition is Vector head && Level is AbstractLevel level)
             level.VacateBed(head);
@@ -137,12 +138,15 @@ public partial class Mob
     }
 
     // Read and written under the lock other block changes hold, so that it never brings back a bed that's gone. Only
-    // the one half is written; the other follows through its shape update.
+    // the one half is written; the other follows through its shape update. A bed someone else has taken stays theirs.
     private static bool OccupyBed(AbstractLevel level, Vector head)
     {
         lock (level.Fluids.TickLock)
         {
             if (level.GetLoadedBlock(head) is not IBlock bed || !BedBlocks.IsBed(bed))
+                return false;
+
+            if (bed.GetProperty("occupied") == "true")
                 return false;
 
             level.BlockUpdates.SetBlock(head, bed.WithProperty("occupied", "true"), BlockUpdateFlags.All);
@@ -167,9 +171,12 @@ public partial class Mob
             writer.WriteArray("sleeping_pos", new[] { head.X, head.Y, head.Z });
     }
 
+    // It's only saved while the mob sleeps, so it goes from what the mob was loaded with, or a mob woken since would be
+    // saved asleep.
     private void ReadSleepSave(NbtCompound tag)
     {
         BedBlockPosition = null;
+        UnmodeledData.Remove("sleeping_pos");
         if (!tag.TryGetTag<NbtArray<int>>("sleeping_pos", out var saved) || saved.Count != 3)
             return;
 

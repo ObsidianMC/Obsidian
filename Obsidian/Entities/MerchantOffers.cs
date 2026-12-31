@@ -2,6 +2,7 @@ using Obsidian.API.Inventory;
 using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
 using Obsidian.Net;
+using System.Runtime.CompilerServices;
 
 namespace Obsidian.Entities;
 
@@ -15,6 +16,10 @@ internal static class MerchantOffers
     // MerchantOffer.CODEC's defaults, which a save leaves out.
     private const int DefaultMaxUses = 4;
     private const int DefaultXp = 1;
+
+    // A region save writes each entity twice, and the second time takes only the NBT recorded for the very same stacks
+    // (see InventorySnapshot). So a cost is saved as one stack for as long as it stays the same.
+    private static readonly ConditionalWeakTable<TradeItem, SavedCost> savedCosts = new();
 
     internal static void Write(INbtWriter writer, ImmutableArray<TradeEntry> offers) =>
         writer.WriteTag(ToNbt(offers));
@@ -64,8 +69,18 @@ internal static class MerchantOffers
         }
     }
 
-    private static NbtCompound CostToNbt(string name, TradeItem cost) =>
-        new ItemStack(ItemsRegistry.Get(cost.ID), cost.Count, cost.Components).ToNbt(name);
+    private static NbtCompound CostToNbt(string name, TradeItem cost) => StackOf(cost).ToNbt(name);
+
+    // A cost can be changed in place, and then gets a new stack.
+    private static ItemStack StackOf(TradeItem cost)
+    {
+        if (savedCosts.TryGetValue(cost, out var saved) && saved.IsFor(cost))
+            return saved.Stack;
+
+        var stack = new ItemStack(ItemsRegistry.Get(cost.ID), cost.Count, cost.Components);
+        savedCosts.AddOrUpdate(cost, new SavedCost(cost.ID, cost.Count, cost.Components, stack));
+        return stack;
+    }
 
     internal static ImmutableArray<TradeEntry> Read(NbtCompound tag)
     {
@@ -173,5 +188,13 @@ internal static class MerchantOffers
         var maximum = Math.Max(minimum, ItemsRegistry.Get(cost.ID).MaxStackSize);
         cost.Count = Math.Clamp(cost.Count, minimum, maximum);
         return cost;
+    }
+
+    /// <summary>The stack a cost is saved as, with what the cost was when the stack was made.</summary>
+    private sealed record SavedCost(int Id, int Count, ImmutableArray<DataComponent> Components, ItemStack Stack)
+    {
+        /// <summary>Whether <paramref name="cost"/> is still what the stack was made from.</summary>
+        internal bool IsFor(TradeItem cost) =>
+            cost.ID == Id && cost.Count == Count && cost.Components == Components;
     }
 }
