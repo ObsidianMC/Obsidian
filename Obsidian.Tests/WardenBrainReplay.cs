@@ -250,6 +250,7 @@ public sealed partial class WardenBrainReplay(ITestOutputHelper output)
 
             var ticks = scenario.GetProperty("ticks").GetInt32();
             Assert.Equal(ticks, scenario.GetProperty("observations").GetArrayLength());
+
             for (var tick = 1; tick <= ticks; tick++)
             {
                 await run.TickAsync(tick);
