@@ -296,30 +296,46 @@ public sealed partial class VillagerPoiReplay
         villager.RestoreVillagerOffers(new NbtCompound { offers });
     }
 
-    // One offer of wheat for an emerald, with the uses and demand its scenario gives.
+    // One offer of wheat for an emerald, unless its scenario gives other items, with the uses and demand it gives.
     private static NbtCompound OfferRecipe(JsonElement spec)
     {
         var uses = spec.GetProperty("uses").GetInt32();
         var maxUses = spec.GetProperty("maxUses").GetInt32();
         var demand = spec.GetProperty("demand").GetInt32();
+        var multiplier = spec.TryGetProperty("multiplier", out var given) ? given.GetSingle() : OfferPriceMultiplier;
 
-        return new NbtCompound
+        var recipe = new NbtCompound
         {
-            OfferItem("buy", "minecraft:wheat", OfferWheat),
-            OfferItem("sell", "minecraft:emerald", 1),
+            OfferItem("buy", spec, "cost", "wheat", OfferWheat),
+            OfferItem("sell", spec, "result", "emerald", 1),
             new NbtTag<int>("uses", uses),
             new NbtTag<int>("maxUses", maxUses),
             new NbtTag<int>("demand", demand),
             new NbtTag<int>("xp", OfferXp),
-            new NbtTag<float>("priceMultiplier", OfferPriceMultiplier)
+            new NbtTag<float>("priceMultiplier", multiplier)
         };
+
+        if (spec.TryGetProperty("secondCost", out _))
+            recipe.Add(OfferItem("buyB", spec, "secondCost", string.Empty, 0));
+
+        return recipe;
     }
 
-    private static NbtCompound OfferItem(string name, string id, int count) => new(name)
+    // The item an offer's spec gives under a field, or the default without the field.
+    private static NbtCompound OfferItem(string name, JsonElement spec, string field, string item, int count)
     {
-        new NbtTag<string>("id", id),
-        new NbtTag<int>("count", count)
-    };
+        if (spec.TryGetProperty(field, out var given))
+        {
+            item = given.GetProperty("item").GetString()!;
+            count = given.GetProperty("count").GetInt32();
+        }
+
+        return new NbtCompound(name)
+        {
+            new NbtTag<string>("id", $"minecraft:{item}"),
+            new NbtTag<int>("count", count)
+        };
+    }
 
     private static void UseOffer(Villager villager, JsonElement action)
     {

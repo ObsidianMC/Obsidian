@@ -36,6 +36,7 @@ public sealed partial class VillagerPoiReplay
     private static readonly Dictionary<string, string> NotYetBuilt = [];
     private static readonly Dictionary<string, string> RestNotYetBuilt = [];
     private static readonly Dictionary<string, string> FarmNotYetBuilt = [];
+    private static readonly Dictionary<string, string> TradeNotYetBuilt = [];
 
     /// <summary>The first difference of one field, with the array places left out of its path.</summary>
     private sealed record Difference(int Tick, string Path, string Text)
@@ -165,6 +166,9 @@ public sealed partial class VillagerPoiReplay
             {
                 row[key] = tag.TryGetTag(key, out var value) ? TypedNbt(value) : null;
             }
+
+            if (this.isTrade && row["Gossips"] is JsonNode gossips)
+                row["Gossips"] = SortedGossips(gossips);
 
             return row;
         }

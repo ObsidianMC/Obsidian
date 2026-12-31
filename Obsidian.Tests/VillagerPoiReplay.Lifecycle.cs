@@ -30,7 +30,12 @@ public sealed partial class VillagerPoiReplay
     private static readonly VectorD restObserverPosition = new(0.5, 61, 12.5);
 
     /// <summary>One of the scenario's villagers, whose mob a reload replaces, with its random stream.</summary>
-    private sealed class Actor(Villager villager, TickRandom random, long gateSeed, Timeline timeline)
+    private sealed class Actor(
+        Villager villager,
+        TickRandom random,
+        long gateSeed,
+        bool hasMeetingTrigger,
+        Timeline timeline)
     {
         private GateTraces? gates;
 
@@ -53,6 +58,7 @@ public sealed partial class VillagerPoiReplay
                 this.gates = new GateTraces(
                     brain,
                     this.Villager.IsBaby,
+                    hasMeetingTrigger,
                     gateSeed,
                     this.Villager.EntityId,
                     timeline);
@@ -102,6 +108,7 @@ public sealed partial class VillagerPoiReplay
             this.world.CreateEntityRandom = entity => entity switch
             {
                 ItemEntity drop when this.isFarm => this.AdoptDrop(drop),
+                ExperienceOrb when this.isTrade => this.StartDropRandom(),
                 ItemEntity or ExperienceOrb => new LegacyRandomSource(dropSeed + this.dropsCreated++),
                 _ => levelSource(entity)
             };
@@ -119,6 +126,7 @@ public sealed partial class VillagerPoiReplay
             this.observer.EntityId = ObserverId;
             this.observer.GameMode = GameMode.Spectator;
             this.observer.Health = 20;
+            this.PrepareCustomer();
 
             // A client is only sent entities in the chunks it has.
             for (var x = -ChunkRadius; x <= ChunkRadius; x++)
@@ -177,7 +185,8 @@ public sealed partial class VillagerPoiReplay
                 InstallOffers(villager, offers);
 
             Assert.True(this.world.TrySpawnEntity(villager));
-            var actor = new Actor(villager, random, spec.GetProperty("gateSeed").GetInt64(), this.timeline);
+            var gateSeed = spec.GetProperty("gateSeed").GetInt64();
+            var actor = new Actor(villager, random, gateSeed, this.isTrade, this.timeline);
             actor.SeedNewBrain();
             this.actors.Add(actor);
             this.tickOrder.Add(villager);

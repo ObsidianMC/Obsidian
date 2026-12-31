@@ -84,7 +84,7 @@ internal sealed class MerchantContainer : BaseContainer
 
     // Matches vanilla's MerchantOffer.getModifiedCostCount: the base count, plus its demand times the price
     // multiplier (in single precision, floored, never negative), plus the special price, within the item's stack size.
-    private static int Cost(TradeEntry offer)
+    internal static int Cost(TradeEntry offer)
     {
         var baseCount = offer.FirstInput.Count;
         var demandBonus = Math.Max(0, (int)MathF.Floor(baseCount * offer.Demand * offer.Multiplier));

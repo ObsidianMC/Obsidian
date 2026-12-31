@@ -226,7 +226,7 @@ public sealed partial class VillagerPoiReplay
                     return null;
 
                 default:
-                    throw new InvalidOperationException($"Unknown action {kind}");
+                    return await this.ActAsCustomerAsync(kind, action);
             }
         }
 

@@ -37,6 +37,9 @@ public sealed partial class VillagerPoiReplay
         ["use_bonemeal"] = "use_bonemeal",
         ["stroll_to_poi_list:secondary_job_site"] = "stroll_to_secondary_job_site",
         ["go_to_wanted_item"] = "go_to_wanted_item",
+        ["look_and_follow_trading_player_sink"] = "look_and_follow_trading_player_sink",
+        ["show_trades_to_player"] = "show_trades_to_player",
+        ["trade_with_villager"] = "trade_with_villager",
     };
 
     /// <summary>

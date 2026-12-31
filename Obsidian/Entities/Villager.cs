@@ -42,6 +42,9 @@ public sealed partial class Villager : AgeableMob
     private const int GossipDecayInterval = 24000;
     private long lastGossipDecay;
 
+    /// <summary>The game time the villager's gossip last faded, or 0 before its first tick.</summary>
+    internal long LastGossipDecay => lastGossipDecay;
+
     private bool isRefreshing;
     private bool refreshRequested;
 

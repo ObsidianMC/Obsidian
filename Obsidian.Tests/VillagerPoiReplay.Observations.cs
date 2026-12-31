@@ -110,6 +110,7 @@ public sealed partial class VillagerPoiReplay
             row["emissionOrder"] = this.emissions.Order.DeepClone();
             this.ObserveRestFields(row);
             this.ObserveFarmFields(row);
+            this.ObserveTradeFields(row);
 
             return row;
         }
@@ -140,6 +141,7 @@ public sealed partial class VillagerPoiReplay
                 row["jobRetry"] = ObserveJobSearch(villager.Brain!);
             this.ObserveRestActor(row, actor);
             this.ObserveFarmActor(row, villager);
+            this.ObserveTradeActor(row, villager);
 
             return row;
         }
@@ -270,12 +272,16 @@ public sealed partial class VillagerPoiReplay
                 case EntityEventPacket sent:
                     this.emissions.Events.Add(new JsonArray(sent.EntityId, (int)sent.Event));
                     this.emissions.Order.Add($"event:{(int)sent.Event}");
+                    this.timeline.Add("emit", $"event:{(int)sent.Event}");
                     break;
                 case LevelEventPacket sent when this.isRest || this.isFarm:
                     this.AddLevelEvent(sent);
                     break;
                 case TakeItemEntityPacket sent when this.isFarm:
                     this.AddItemTake(sent);
+                    break;
+                default:
+                    this.ObserveTradePacket(packet);
                     break;
             }
         }
@@ -558,6 +564,7 @@ public sealed partial class VillagerPoiReplay
         ["work_at_composter"] = "WorkAtComposter",
         ["harvest_farmland"] = "HarvestFarmland",
         ["use_bonemeal"] = "UseBonemeal",
+        ["trade_with_villager"] = "TradeWithVillager",
     };
 
     /// <summary>One brain's gates, seeded as the capture seeds them, with their draws since the last clear.</summary>
@@ -565,16 +572,30 @@ public sealed partial class VillagerPoiReplay
     {
         private readonly List<GateTrace> gates = [];
 
-        public GateTraces(MobBrain brain, bool isBaby, long seed, int actor, Timeline timeline)
+        public GateTraces(
+            MobBrain brain,
+            bool isBaby,
+            bool hasMeetingTrigger,
+            long seed,
+            int actor,
+            Timeline timeline)
         {
             this.Brain = brain;
-            var found = brain.Slots()
+            var all = brain.Slots()
                 .Where(slot => slot.Behavior is GateBehavior)
                 .Select(slot => (
                     Id: $"{slot.Priority}:{slot.Activity.Name}:{slot.Index}",
                     Gate: (GateBehavior)slot.Behavior))
                 .ToList();
+            var found = all.Where(gate => gate.Id != MeetingTriggerSlot).ToList();
             Assert.Equal(isBaby ? babyGates : adultGates, found.Select(gate => gate.Id));
+
+            if (hasMeetingTrigger)
+            {
+                found.AddRange(all
+                    .Where(gate => gate.Id == MeetingTriggerSlot)
+                    .Select(gate => (MeetingTrigger, gate.Gate)));
+            }
 
             foreach (var (id, gate) in found)
             {

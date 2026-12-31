@@ -18,11 +18,11 @@ namespace Obsidian.Tests;
 
 /// <summary>
 /// Replays the native villager captures: points of interest and claims, then rest, work and restocking, then farming
-/// and items.
+/// and items, then trading, gossip and meeting.
 /// </summary>
 /// <remarks>
-/// The contract is docs/scenario-captures.md, "Villager POI ticks", "Villager rest ticks" and "Villager farm
-/// ticks". Each scenario prints one line: <c>MATCH name</c>, or
+/// The contract is docs/scenario-captures.md, "Villager POI ticks", "Villager rest ticks", "Villager farm
+/// ticks" and "Villager trade ticks". Each scenario prints one line: <c>MATCH name</c>, or
 /// <c>DIFF name tick n field: vanilla x, obsidian y</c> for the first field that differs, where tick 0 is the spawn
 /// snapshot. The lines under a DIFF give the tick each field first differs on. The replay goes on after a difference,
 /// so that every action and row runs.
@@ -32,6 +32,7 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
     private const int PoiScenarioCount = 46;
     private const int RestScenarioCount = 36;
     private const int FarmScenarioCount = 50;
+    private const int TradeScenarioCount = 68;
 
     // The scenarios whose villagers enter REST, with the last row that is compared whole. Their later rows are
     // compared on the doc's projection (see Project). Every other scenario is compared whole to its end.
@@ -60,6 +61,10 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
     [Fact]
     public async Task ReplaysCapturedVanillaVillagerFarmTicks() =>
         await this.ReplayFixtureAsync("villager_farm_ticks.json", FarmScenarioCount, FarmNotYetBuilt);
+
+    [Fact]
+    public async Task ReplaysCapturedVanillaVillagerTradeTicks() =>
+        await this.ReplayFixtureAsync("villager_trade_ticks.json", TradeScenarioCount, TradeNotYetBuilt);
 
     // Replays every scenario of a fixture, fails naming those that differ, and returns the names of them all.
     private async Task<string[]> ReplayFixtureAsync(
@@ -165,7 +170,12 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
         private readonly World world = context.World;
         private readonly string name = input.GetProperty("name").GetString()!;
         private readonly bool isRest = root.TryGetProperty("villagerRest", out var rest) && rest.GetBoolean();
-        private readonly bool isFarm = root.TryGetProperty("villagerFarm", out var farm) && farm.GetBoolean();
+
+        // The trade fixture has everything the farm fixture has.
+        private readonly bool isFarm =
+            root.TryGetProperty("villagerFarm", out var farm) && farm.GetBoolean()
+            || root.TryGetProperty("villagerTrade", out var trading) && trading.GetBoolean();
+
         private readonly long start = root.GetProperty("startGameTime").GetInt64();
         private readonly TickRandom levelRandom = new(input.GetProperty("levelSeed").GetInt64());
         private readonly TickRandom soundRandom = new(root.GetProperty("soundSeed").GetInt64());
@@ -249,6 +259,9 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
             DropCallSites(expected);
             KeyUnorderedLists(expected);
             KeyUnorderedLists(actual);
+            if (this.IsQuiet(tick))
+                actual = QuietRow(actual);
+
             if (lastWholeRows.TryGetValue(this.name, out var lastWholeRow) && tick > lastWholeRow)
             {
                 expected = this.Project(expected);
@@ -264,13 +277,14 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
             var dayTime = this.world.LevelData.Time + 1;
             foreach (var action in actions)
             {
-                if (action.GetProperty("kind").GetString() != "clock")
-                    continue;
-
-                if (action.TryGetProperty("dayTime", out var edited))
-                    dayTime = edited.GetInt32();
                 if (action.TryGetProperty("skipGameTicks", out var skipped))
                     this.skippedGameTicks += skipped.GetInt64();
+
+                if (action.GetProperty("kind").GetString() == "clock"
+                    && action.TryGetProperty("dayTime", out var edited))
+                {
+                    dayTime = edited.GetInt32();
+                }
             }
 
             this.world.LevelData.Time = dayTime;
@@ -290,14 +304,17 @@ public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
             this.emissions.Clear();
             this.ResetRestTraces();
             this.ResetFarmTraces();
+            this.ResetTradeTraces();
             this.dispatched.Clear();
             this.levelDrawOffsets.Clear();
         }
 
-        // Ticks the villagers and loose items the level held as the loop began, in the order they entered it.
+        // Ticks the customer, then the villagers and loose items the level held as the loop began, in the order they
+        // entered it.
         private async Task TickEntitiesAsync()
         {
             this.levelDrawOffsets.Add(this.levelRandom.Draws.Count);
+            await this.TickCustomerAsync();
             foreach (var entity in this.tickOrder.ToArray())
             {
                 if (!this.IsPresent(entity) || entity.Vehicle is not null)

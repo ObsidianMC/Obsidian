@@ -213,8 +213,10 @@ public sealed partial class VillagerPoiReplay
         // the test, listed in NotYetBuilt or not.
         private void CheckStorage(string kind, JsonObject actual, int tick)
         {
+            var villager = actual["actor"]!.GetValue<int>();
             var recorded = input.GetProperty("observations")[tick - 1].GetProperty("results").EnumerateArray()
-                .Single(entry => entry.GetProperty("kind").GetString() == kind);
+                .Single(entry => entry.GetProperty("kind").GetString() == kind
+                    && entry.GetProperty("actor").GetInt32() == villager);
             var expected = JsonNode.Parse(recorded.GetRawText())!.AsObject();
             var compared = actual.DeepClone().AsObject();
             foreach (var field in savedVillagerFields)
@@ -323,6 +325,10 @@ public sealed partial class VillagerPoiReplay
                 var spawn = JsonNode.Parse(input.GetProperty("spawn").GetRawText())!.AsObject();
                 this.FailOnPoiDifferences(PoiFields(spawn), PoiFields(this.spawnPois!), tick: 0);
             }
+
+            // A quiet row has no POI fields.
+            if (this.IsQuiet(tick))
+                return;
 
             if (expected["jobBatch"] is JsonObject batch)
                 this.CheckQueryOrder(batch, tick);
