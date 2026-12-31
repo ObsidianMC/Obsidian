@@ -105,9 +105,11 @@ public sealed partial class PiglinBrainReplay
         {
             var type = MobType(spec.GetProperty("mob").GetString());
             var mob = Assert.IsAssignableFrom<Mob>(EntitySpawner.CreateMob(this.world, type));
+
             var random = new TickRandom(spec.GetProperty("seed").GetInt64());
             Assert.IsType<MobRandom>(mob.Random).UseSource(random);
             mob.EntityId = id;
+
             var reason = spec.TryGetProperty("spawnReason", out var spawnReason)
                 ? Enum.Parse<PiglinSpawnReason>(spawnReason.GetString()!, ignoreCase: true)
                 : PiglinSpawnReason.Command;
@@ -218,6 +220,7 @@ public sealed partial class PiglinBrainReplay
         {
             var kind = action.GetProperty("kind").GetString();
             var value = action.TryGetProperty("value", out var declared) ? declared : default;
+
             switch (kind)
             {
                 case "place":
@@ -230,6 +233,7 @@ public sealed partial class PiglinBrainReplay
                 case "equip":
                     EquipPlayer(this.RecipientPlayer(action), action);
                     break;
+
                 case "player_max_health":
                     var player = this.RecipientPlayer(action);
                     Assert.True(player.TryUpdateAttribute("minecraft:max_health", value.GetSingle()));
@@ -245,12 +249,14 @@ public sealed partial class PiglinBrainReplay
                     await body.UpdatePositionAsync(at, body.MovementFlags | MovementFlags.OnGround);
                     body.Motion = VectorD.Zero;
                     break;
+
                 case "mob_equip":
                     var slot = action.GetProperty("slot").GetString();
                     var equipmentSlot = Assert.Single(Enum.GetValues<EquipmentSlot>(), candidate =>
                         SlotName(candidate) == slot);
                     this.Recipient(action).SetEquipment(equipmentSlot, ReadStack(action));
                     break;
+
                 case "piglin_baby":
                     Assert.IsType<Piglin>(this.Recipient(action)).IsBaby = value.GetBoolean();
                     break;
@@ -260,6 +266,7 @@ public sealed partial class PiglinBrainReplay
                 case "mob_effect":
                     AddEffect(this.Recipient(action), action);
                     break;
+
                 case "mob_hurt":
                     var attacker = this.Attacker(action);
                     hits.Add(await this.HurtAsync(this.Recipient(action), attacker, action));
@@ -267,26 +274,31 @@ public sealed partial class PiglinBrainReplay
                 case "player_hurt":
                     hits.Add(await this.HurtAsync(this.RecipientPlayer(action), null, action));
                     break;
+
                 case "discard":
                 case "mob_remove":
                     await this.Recipient(action).RemoveAsync();
                     break;
+
                 case "universal_anger":
                 case "forgive_dead_players":
                 case "mob_griefing":
                     this.SetRule(tick, kind, value.GetBoolean());
                     break;
+
                 case "set_block":
                     var position = ReadBlock(action.GetProperty("position"));
                     this.SetBlock(position, BlocksRegistry.Get(BlockId(action.GetProperty("block"))));
                     break;
                 case "campfire_lit":
-                    var campfire = BlocksRegistry.Get("minecraft:soul_campfire").WithProperty("lit", value.GetBoolean());
+                    var campfire = BlocksRegistry.Get("minecraft:soul_campfire")
+                        .WithProperty("lit", value.GetBoolean());
                     this.SetBlock(this.repellentPosition!.Value, campfire);
                     break;
                 case "place_door":
                     this.PlaceDoor();
                     break;
+
                 case "reload":
                     await this.ReloadAsync(row);
                     break;
@@ -401,7 +413,9 @@ public sealed partial class PiglinBrainReplay
             // Vanilla only had the capture's chunks fully loaded, so a block change told no mob to find a new path.
             this.world.NavigationChunksOnlyLoaded = true;
             this.world.DayTime = 18000;
-            this.world.LevelData.Difficulty = Enum.Parse<Difficulty>(input.GetProperty("difficulty").GetString()!, true);
+            this.world.LevelData.Difficulty = Enum.Parse<Difficulty>(
+                input.GetProperty("difficulty").GetString()!,
+                true);
             this.FillBox(new Vector(-24, 56, -24), new Vector(24, 59, 24), BlocksRegistry.Sandstone);
             this.FillBox(new Vector(-24, 60, -24), new Vector(24, 60, 24), BlocksRegistry.Sand);
             foreach (var fill in input.GetProperty("fills").EnumerateArray())
@@ -425,6 +439,7 @@ public sealed partial class PiglinBrainReplay
                 for (var z = from.Z; z <= to.Z; z++)
                 {
                     var chunk = this.world.GetLoadedChunk(x >> 4, z >> 4)!;
+
                     for (var y = from.Y; y <= to.Y; y++)
                     {
                         var position = new Vector(x, y, z);
@@ -520,10 +535,12 @@ public sealed partial class PiglinBrainReplay
     private static List<Gate> SeedGates(Mob mob, long seed)
     {
         var gates = new List<Gate>();
+
         foreach (var behavior in mob.Brain?.Behaviors().OfType<GateBehavior>() ?? [])
         {
             var activity = mob.Brain!.ActivityOf(behavior)?.Name;
             var label = $"{activity}:{behavior.Name}";
+
             var offset = mob switch
             {
                 Piglin => label switch
