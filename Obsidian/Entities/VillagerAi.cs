@@ -332,7 +332,7 @@ internal static class VillagerAi
     private static OneShotBehavior InteractWith(EntityType type) =>
         SocialBehaviors.InteractWith(type, InteractionRange, WalkSpeed, InteractionStopDistance);
 
-    // Vanilla's InteractWith for a villager ready to breed, which needs food a villager can't hold yet.
+    // Vanilla's InteractWith for a villager ready to breed, which needs the food level a villager doesn't keep yet.
     private static OneShotBehavior SeekPartner() => NotBuilt(
         "interact_with:breed_target",
         (VanillaMemories.BreedTarget, MemoryState.Registered),
