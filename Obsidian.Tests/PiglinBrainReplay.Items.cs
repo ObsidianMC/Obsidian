@@ -215,13 +215,16 @@ public sealed partial class PiglinBrainReplay
                 case "item_drop":
                     this.DropDeclaredItem(action);
                     break;
+
                 case "item_place":
                     var item = this.LooseItem(action);
                     var at = ReadVector(action.GetProperty("position"));
+
                     Assert.True(this.world.TryMoveEntity(item, item.Position, at));
                     await item.UpdatePositionAsync(at, item.MovementFlags);
                     item.Motion = VectorD.Zero;
                     break;
+
                 case "item_remove":
                     await this.LooseItem(action).RemoveAsync();
                     break;
