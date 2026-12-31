@@ -3,6 +3,7 @@ using Obsidian.Entities.AI.Brain;
 using Obsidian.Nbt;
 using static Obsidian.Entities.AI.Brain.VillagerBehaviors;
 using static Obsidian.Entities.AI.Brain.VillagerHomelessBehaviors;
+using static Obsidian.Entities.AI.Brain.VillagerMeetBehaviors;
 using static Obsidian.Entities.AI.Brain.VillagerPoiBehaviors;
 using static Obsidian.Entities.AI.Brain.VillagerWorkBehaviors;
 
@@ -200,13 +201,7 @@ internal static class VillagerAi
     private static ActivityGraph Meeting(VillagerSchedule schedule) => new(
         Meet,
         [
-            (2, NotBuilt(
-                "stroll_around_or_socialize_at_bell",
-                (VanillaMemories.WalkTarget, MemoryState.Registered),
-                (VanillaMemories.LookTarget, MemoryState.Registered),
-                (VanillaMemories.MeetingPoint, MemoryState.Present),
-                (VanillaMemories.VisibleMobs, MemoryState.Present),
-                (VanillaMemories.InteractionTarget, MemoryState.Absent))),
+            (2, RunOne([], (StrollAroundBell(), 2), (SocializeAtBell(), 2))),
             (10, ShowTrades()),
             (10, LookAtCustomer()),
             (2, WalkTo("meeting_point", VanillaMemories.MeetingPoint, WalkSpeed, 6, 100, 200)),
