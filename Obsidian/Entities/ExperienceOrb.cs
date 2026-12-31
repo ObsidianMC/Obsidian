@@ -1,3 +1,4 @@
+using Obsidian.API.World.Generator.RandomSources;
 using Obsidian.Entities.AI;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.WorldData;
@@ -21,6 +22,17 @@ public sealed partial class ExperienceOrb : Entity
     [ThreadStatic] private static List<BoundingBox>? collisionShapes;
 
     public ExperienceOrb() => Type = EntityType.ExperienceOrb;
+
+    /// <summary>Turns and pushes a new orb as vanilla's constructor draws it from the orb's own random.</summary>
+    internal void Scatter(IRandomSource random)
+    {
+        Yaw = random.NextFloat() * 360;
+
+        var x = (random.NextDouble() * 0.2 - 0.1) * 2;
+        var y = random.NextDouble() * 0.2 * 2;
+        var z = (random.NextDouble() * 0.2 - 0.1) * 2;
+        motion = new VectorD(x, y, z);
+    }
 
     public static int SplitValue(int remaining) => remaining switch
     {

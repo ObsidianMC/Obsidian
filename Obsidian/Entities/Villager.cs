@@ -6,6 +6,7 @@ using Obsidian.Nbt;
 using Obsidian.Nbt.Interfaces;
 using Obsidian.WorldData;
 using Obsidian.WorldData.Maps;
+using System.Threading;
 
 namespace Obsidian.Entities;
 
@@ -173,8 +174,12 @@ public sealed partial class Villager : AgeableMob
         TickGossipClock();
     }
 
+    // Runs on the customer's thread, in turn with their clicks. The villager remembers the trade on its next tick.
     private MerchantTradeUpdate CompleteTrade(TradeEntry offer)
     {
+        AmbientSoundTime = -AmbientSoundInterval;
+        Interlocked.Exchange(ref unremembered, TradingPlayer);
+
         VillagerXp += offer.XP;
         var nextLevelXp = VillagerLevel switch
         {

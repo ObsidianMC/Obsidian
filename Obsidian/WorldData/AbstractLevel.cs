@@ -2289,6 +2289,26 @@ public abstract partial class AbstractLevel : ILevel
         }
     }
 
+    /// <summary>
+    /// Spawns experience as one orb, whatever it's worth, as vanilla's villagers do. <see cref="SpawnExperienceOrbs"/>
+    /// splits it into orbs of vanilla's set sizes.
+    /// </summary>
+    internal void SpawnWholeExperienceOrb(VectorD position, int value)
+    {
+        var orb = new ExperienceOrb
+        {
+            Level = this,
+            EntityId = Server.GetNextEntityId(),
+            Position = position,
+            Value = value,
+            SpawnedBy = PluginEntities.FindSpawner()
+        };
+        orb.Scatter(this.CreateEntityRandom(orb));
+
+        if (!this.TrySpawnEntity(orb, hostOwned: true))
+            throw new InvalidOperationException($"Could not register entity {orb.EntityId}.");
+    }
+
     public void SpawnParticles(
         ParticleData particle,
         VectorD position,

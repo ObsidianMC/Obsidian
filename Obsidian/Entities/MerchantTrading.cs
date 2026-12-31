@@ -1,6 +1,7 @@
 using Obsidian.API.Inventory;
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.Net.Packets.Play.Serverbound;
+using Obsidian.WorldData;
 
 namespace Obsidian.Entities;
 
@@ -127,6 +128,7 @@ internal sealed class MerchantContainer : BaseContainer
             var offer = offers[index];
             FillInput(0, offer.FirstInput);
             FillInput(1, offer.SecondInput);
+            AnswerPayment();
             await SyncAsync();
         }
         finally
@@ -154,6 +156,13 @@ internal sealed class MerchantContainer : BaseContainer
         Matches(items[0], offer.FirstInput) && items[0]?.Count >= Cost(offer) &&
         Matches(items[1], offer.SecondInput)
         && (offer.SecondInput.Count <= 0 || items[1]?.Count >= offer.SecondInput.Count);
+
+    // A villager answers a payment in the first slot, right or wrong. A wandering trader stays silent so far.
+    private void AnswerPayment()
+    {
+        if (Merchant is Villager villager && items[0] is { IsAir: false, Count: > 0 })
+            villager.AnswerPayment(CanTrade(offers[selected]));
+    }
 
     private void FillInput(int slot, TradeItem required)
     {
@@ -199,6 +208,7 @@ internal sealed class MerchantContainer : BaseContainer
                 return;
             }
             var slot = packet.ClickedSlot;
+            var shownOffers = offers;
             if (slot == 2 && (packet.ClickType == ClickType.QuickMove
                 || packet.ClickType == ClickType.Pickup && packet.Button is 0 or 1))
             {
@@ -277,7 +287,14 @@ internal sealed class MerchantContainer : BaseContainer
                     }
                 }
             }
-            await SyncAsync();
+
+            var isPayment = slot is 0 or 1 || slot > 2 && packet.ClickType == ClickType.QuickMove;
+            if (isPayment)
+                AnswerPayment();
+
+            // Vanilla's client counts a villager's trades by itself. The villager sends its offers again on its next
+            // tick, when it remembers the trade, and at once only for the new ones of a level.
+            await SyncAsync(withOffers: Merchant is not Villager || offers != shownOffers);
         }
         finally
         {
@@ -342,7 +359,10 @@ internal sealed class MerchantContainer : BaseContainer
             if (offer.RewardExp)
             {
                 var position = Merchant.Position + new VectorD(0, 0.5, 0);
-                Merchant.Level.SpawnExperienceOrbs(position, (short)playerExperience);
+                if (Merchant is Villager { Level: AbstractLevel world })
+                    world.SpawnWholeExperienceOrb(position, playerExperience);
+                else
+                    Merchant.Level.SpawnExperienceOrbs(position, (short)playerExperience);
             }
 
             if (!quickMove)
@@ -411,6 +431,18 @@ internal sealed class MerchantContainer : BaseContainer
         }
     }
 
+    // Vanilla's removed menu also puts what's on the cursor back, or drops what doesn't fit.
+    private static void ReturnCarried(IPlayer player)
+    {
+        if (player.CarriedItem is not { IsAir: false, Count: > 0 } carried)
+            return;
+
+        player.CarriedItem = null;
+        PlayerBase.AddToInventory(player.Inventory, player.CurrentHeldItemSlot, carried, infiniteMaterials: false);
+        if (carried.Count > 0)
+            ItemEntity.DropHostOwned(player, carried);
+    }
+
     internal async ValueTask CloseAsync(IPlayer player, bool notify = true)
     {
         await using var transaction = DeferredInventoryWork.Begin(this.CustomerLogger);
@@ -435,6 +467,9 @@ internal sealed class MerchantContainer : BaseContainer
         ReturnInputs();
         if (!ReferenceEquals(player.OpenedContainer, this))
             return;
+
+        if (Merchant is Villager)
+            ReturnCarried(player);
 
         player.OpenedContainer = null;
         if (notify)
@@ -477,7 +512,8 @@ internal sealed class MerchantContainer : BaseContainer
         }
     }
 
-    internal async ValueTask SyncAsync()
+    /// <param name="withOffers">Whether to send the offers too, or only what's in the slots.</param>
+    internal async ValueTask SyncAsync(bool withOffers = true)
     {
         var offer = offers[selected];
         items[2] = CanTrade(offer) ? new ItemStack(offer.Output, offer.Output.Count) : null;
@@ -485,6 +521,9 @@ internal sealed class MerchantContainer : BaseContainer
         var contents = items.Concat(inventory).ToList();
         await customer.QueuePacketAsync(new ContainerSetContentPacket(customer.CurrentContainerId, contents)
         { StateId = ++state, CarriedItem = customer.CarriedItem });
+        if (!withOffers)
+            return;
+
         await customer.QueuePacketAsync(new MerchantOffersPacket
         {
             WindowId = customer.CurrentContainerId,

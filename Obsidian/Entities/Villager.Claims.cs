@@ -77,6 +77,8 @@ public sealed partial class Villager
     // Vanilla's Villager.die: the claims are free before the loot drops, and the dying villager still remembers them.
     protected override async ValueTask OnDeathAsync(IEntity source)
     {
+        await TellWitnessesAsync(source);
+
         foreach (var claim in claims)
         {
             ReleaseClaim(claim);

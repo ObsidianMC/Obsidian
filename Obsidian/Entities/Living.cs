@@ -335,6 +335,12 @@ public partial class Living : Entity, ILiving
     }
 
     /// <summary>
+    /// Whether a lethal hit leaves the death's game event to the death itself, which emits it after its sound as
+    /// vanilla does, rather than emitting it with the hit's own.
+    /// </summary>
+    private protected virtual bool DiesAfterVoice => false;
+
+    /// <summary>
     /// What a hit that took health shows, once committed (see <see cref="TryCommitDamage"/>) in
     /// <paramref name="level"/>: its game events, the hurt animation unless <paramref name="animated"/> is false and,
     /// for a player, its exhaustion, health and death.
@@ -344,7 +350,7 @@ public partial class Living : Entity, ILiving
         if (level is WorldData.AbstractLevel events)
         {
             events.EmitGameEvent(WorldData.MobGameEvent.EntityDamage, this.Position, this);
-            if (this.Health <= 0)
+            if (this.Health <= 0 && !this.DiesAfterVoice)
                 events.EmitGameEvent(WorldData.MobGameEvent.EntityDie, this.Position, this);
         }
 

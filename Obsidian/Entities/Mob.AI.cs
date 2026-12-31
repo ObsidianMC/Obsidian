@@ -1160,6 +1160,12 @@ public partial class Mob : IMob
     protected virtual ValueTask OnHurtAsync(IEntity source) => default;
 
     /// <summary>
+    /// The species' step once a hit has made someone its <see cref="LastAttacker"/>, as vanilla's overrides of
+    /// <c>setLastHurtByMob</c> act: after the hit's game event, before clients are told of the hit and its sound.
+    /// </summary>
+    private protected virtual ValueTask OnAttackedByAsync(IEntity attacker) => default;
+
+    /// <summary>
     /// The species' step once a hit the mob took is done, as vanilla's overrides of <c>hurtServer</c> act once
     /// <c>LivingEntity.hurtServer</c> returns true (the horse's rearing check): after the hurt sound, or after the
     /// death a lethal hit brings, and also for a hit its absorption hearts took whole.
@@ -2407,6 +2413,9 @@ public partial class Mob : IMob
         else if (showsHit && ShowsFullHitsOnly)
             SendHurtAnimation(level, source);
 
+        if (attacker is not null && !ReferenceEquals(attacker, this))
+            await OnAttackedByAsync(attacker);
+
         if (!recentlyHurt)
             SendDamageEvent(level, damageSource, kind);
 
@@ -2520,7 +2529,8 @@ public partial class Mob : IMob
         if (source is IPlayer killingPlayer)
             await killingPlayer.RecordProgressKillAsync(this);
 
-        events?.EmitGameEvent(MobGameEvent.EntityDie, Position, this);
+        var deathEvents = DiesAfterVoice ? Level as AbstractLevel : events;
+        deathEvents?.EmitGameEvent(MobGameEvent.EntityDie, Position, this);
 
         // Vanilla's entity_die reaches sculk catalysts before the mob drops its loot: one may take its experience,
         // and the player who last hurt the mob earns kill_mob_near_sculk_catalyst when it becomes charge.

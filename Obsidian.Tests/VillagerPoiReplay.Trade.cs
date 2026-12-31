@@ -118,7 +118,7 @@ public sealed partial class VillagerPoiReplay
                         CombatDamageKind.Melee);
                     return null;
                 case "cure_reputation":
-                    // Villagers don't hear of what a player did yet, so nobody is told.
+                    await this.ActorOf(action).Villager.RememberAsync(ReputationEvent.Cured, this.observer);
                     return null;
 
                 case "interaction_target":
