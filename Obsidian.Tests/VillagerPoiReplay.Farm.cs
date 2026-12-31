@@ -90,9 +90,11 @@ public sealed partial class VillagerPoiReplay
                         this.CatchUp?.Invoke();
                         this.tries[control] = this.Entries.Count;
                         break;
+
                     case BehaviorStep.Started:
                         this.Entries.Insert(this.tries[control], new JsonArray("start", name, actor));
                         break;
+
                     case BehaviorStep.Stopping:
                         this.Add("stop", name, actor);
                         break;
@@ -234,11 +236,15 @@ public sealed partial class VillagerPoiReplay
 
         private void SetSecondarySites(JsonElement action)
         {
-            IReadOnlyList<GlobalPos> sites = [.. action.GetProperty("sites").EnumerateArray().Select(site => new GlobalPos
-            {
-                Dimension = site.GetProperty("dimension").GetString()!,
-                Pos = ReadBlock(site.GetProperty("pos"))
-            })];
+            var sites = action.GetProperty("sites")
+                .EnumerateArray()
+                .Select(site => new GlobalPos
+                {
+                    Dimension = site.GetProperty("dimension").GetString()!,
+                    Pos = ReadBlock(site.GetProperty("pos"))
+                })
+                .ToArray();
+
             this.ActorOf(action).Villager.MemoryStore.Set(VanillaMemories.SecondaryJobSite, sites);
         }
 
@@ -288,7 +294,8 @@ public sealed partial class VillagerPoiReplay
             if (!this.isFarm)
                 return;
 
-            var slots = Enumerable.Range(0, VillagerInventory.SlotCount).Select(slot => Stack(villager.Inventory[slot]));
+            var slots = Enumerable.Range(0, VillagerInventory.SlotCount)
+                .Select(slot => Stack(villager.Inventory[slot]));
             row["inventory"] = new JsonArray([.. slots]);
             row["mainHand"] = Stack(villager.GetEquipment(EquipmentSlot.MainHand));
 

@@ -22,9 +22,10 @@ namespace Obsidian.Tests;
 /// </summary>
 /// <remarks>
 /// The contract is docs/scenario-captures.md, "Villager POI ticks", "Villager rest ticks" and "Villager farm
-/// ticks". Each scenario prints one line: <c>MATCH name</c>, or <c>DIFF name tick n field: vanilla x, obsidian y</c> for the first field that
-/// differs, where tick 0 is the spawn snapshot. The lines under a DIFF give the tick each field first differs on. The
-/// replay goes on after a difference, so that every action and row runs.
+/// ticks". Each scenario prints one line: <c>MATCH name</c>, or
+/// <c>DIFF name tick n field: vanilla x, obsidian y</c> for the first field that differs, where tick 0 is the spawn
+/// snapshot. The lines under a DIFF give the tick each field first differs on. The replay goes on after a difference,
+/// so that every action and row runs.
 /// </remarks>
 public sealed partial class VillagerPoiReplay(ITestOutputHelper output)
 {

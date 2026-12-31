@@ -261,18 +261,19 @@ internal sealed class UseBoneMealBehavior() : TimedBehavior(
     // Each growing crop takes the place of the choice so far at one in the number seen, which draws once for each.
     private static Vector? Choose(in BrainContext context)
     {
+        var terrain = context.Mob.Terrain;
         var feet = (Vector)context.Mob.Position.Floor();
         Vector? chosen = null;
         var seen = 0;
+
         foreach (var offset in VillagerFarming.Around)
         {
             var cell = feet + offset;
-            if (context.Mob.Terrain.GetBlock(cell) is not IBlock block
-                || !Growth.IsCrop(block)
-                || Growth.IsRipeCrop(block))
-            {
+            var isGrowing = terrain.GetBlock(cell) is IBlock block
+                && Growth.IsCrop(block)
+                && !Growth.IsRipeCrop(block);
+            if (!isGrowing)
                 continue;
-            }
 
             seen++;
             if (context.NextLevelInt(seen) == 0)
