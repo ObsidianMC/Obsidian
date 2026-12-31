@@ -55,13 +55,16 @@ public final class MobWanderingFixtures {
                         level.getChunk(x, z);
                     }
                 }
+
                 server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "time set noon");
                 capture(root, level, selected);
             }).join();
+
             root.addProperty("version", server.getServerVersion());
             root.addProperty("jarSha256", args[1]);
             var gson = new GsonBuilder().setPrettyPrinting().serializeNulls().create();
             writeFixture(fixture, gson.toJson(root) + "\n");
+
             System.out.println("Captured " + root.getAsJsonArray("stroll").size() + " stroll, "
                 + root.getAsJsonArray("panic").size() + " panic, " + root.getAsJsonArray("weights").size()
                 + " walk-value cases and Java random sequences");
@@ -78,6 +81,7 @@ public final class MobWanderingFixtures {
         if (selector.isBlank()) {
             return Set.of();
         }
+
         var known = new HashSet<>(Set.of("random", "damageTags", "idleness"));
         for (var group : Groups) {
             if (root.has(group)) {
@@ -86,13 +90,16 @@ public final class MobWanderingFixtures {
                 }
             }
         }
+
         var selected = new HashSet<String>();
         for (var name : selector.split("\\+", -1)) {
             if (!known.contains(name)) {
                 throw new IllegalArgumentException("Unknown or empty capture case: '" + name + "'");
             }
+
             selected.add(name);
         }
+
         return selected;
     }
 
@@ -120,6 +127,7 @@ public final class MobWanderingFixtures {
         if (selected.isEmpty() || selected.contains("random")) {
             root.add("random", randomSequences());
         }
+
         if (selected.isEmpty() || selected.contains("damageTags")) {
             var damageTags = new JsonObject();
             var damageRegistry = level.registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE);
@@ -130,35 +138,43 @@ public final class MobWanderingFixtures {
                     values.add(holder.unwrapKey().orElseThrow().identifier().toString()));
                 damageTags.add(tag.location().toString(), values);
             }
+
             root.add("damageTags", damageTags);
         }
+
         for (var element : root.getAsJsonArray("stroll")) {
             var input = element.getAsJsonObject();
             if (!selected.isEmpty() && !selected.contains(input.get("name").getAsString())) {
                 continue;
             }
+
             if (bool(input, "firstRollEligible")) {
                 long eligibleSeed = 0;
                 while (new Random(eligibleSeed).nextInt(60) != 0) {
                     eligibleSeed++;
                 }
+
                 input.addProperty("mobSeed", eligibleSeed);
             }
+
             prepare(level, input);
             var mob = mob(level, input);
             var home = input.getAsJsonArray("home");
             if (home != null) {
                 mob.setHomeTo(blockPos(home), home.get(3).getAsInt());
             }
+
             if (bool(input, "attackTarget")) {
                 var target = net.minecraft.world.entity.EntityTypes.PIG.create(level, EntitySpawnReason.COMMAND);
                 mob.setTarget(target);
             }
+
             ride(level, mob, input);
             var knot = leash(level, mob, input);
             if (bool(input, "goingHome")) {
                 set(mob, net.minecraft.world.entity.animal.turtle.Turtle.class, "goingHome", true);
             }
+
             if (bool(input, "hasEgg")) {
                 try {
                     var setter = net.minecraft.world.entity.animal.turtle.Turtle.class
@@ -169,6 +185,7 @@ public final class MobWanderingFixtures {
                     throw new RuntimeException(error);
                 }
             }
+
             RandomStrollGoal goal;
             var kind = input.get("goal").getAsString();
             if (kind.equals("turtle")) {
@@ -187,10 +204,12 @@ public final class MobWanderingFixtures {
             } else {
                 goal = new RandomStrollGoal(mob, 1.0, input.get("interval").getAsInt());
             }
+
             if (input.has("hurtBeforeSeed")) {
                 // Hurt first: the hurt's own draws (sound pitch, knockback) happen before the pinned seed.
                 mob.hurtServer(level, damageSource(level, input.get("hurtBeforeSeed").getAsString(), null, null), 1);
             }
+
             seed(mob, input);
             var triggers = new HashSet<Integer>();
             if (input.has("triggerAt")) {
@@ -198,6 +217,7 @@ public final class MobWanderingFixtures {
                     triggers.add(index.getAsInt());
                 }
             }
+
             var observations = new JsonArray();
             int idle = input.get("noActionTime").getAsInt();
             for (int i = 0; i < input.get("calls").getAsInt(); i++) {
@@ -205,6 +225,7 @@ public final class MobWanderingFixtures {
                 if (triggers.contains(i)) {
                     goal.trigger();
                 }
+
                 var observation = new JsonObject();
                 observation.addProperty("tick", i * 2);
                 sampledLight = bool(input, "recordLight") ? new JsonArray() : null;
@@ -213,6 +234,7 @@ public final class MobWanderingFixtures {
                     observation.add("sampleLight", sampledLight);
                     sampledLight = null;
                 }
+
                 observation.addProperty("canUse", eligible);
                 observation.add("target", eligible ? goalTarget(goal, "wanted") : JsonNull.INSTANCE);
                 observations.add(observation);
@@ -220,6 +242,7 @@ public final class MobWanderingFixtures {
                     idle += 2;
                 }
             }
+
             input.add("observations", observations);
             input.addProperty("nextRandom", mob.getRandom().nextInt());
             mob.ejectPassengers();
@@ -227,17 +250,20 @@ public final class MobWanderingFixtures {
                 knot.discard();
             }
         }
+
         for (var element : root.getAsJsonArray("panic")) {
             var input = element.getAsJsonObject();
             if (!selected.isEmpty() && !selected.contains(input.get("name").getAsString())) {
                 continue;
             }
+
             prepare(level, input);
             setTime(level, 1000);
             var mob = mob(level, input);
             if (bool(input, "baby")) {
                 ((net.minecraft.world.entity.AgeableMob)mob).setBaby(true);
             }
+
             ride(level, mob, input);
             if (!input.get("damage").isJsonNull()) {
                 var attacker = input.has("attacker") ? sourceEntity(level, input.get("attacker").getAsString()) : null;
@@ -245,8 +271,10 @@ public final class MobWanderingFixtures {
                 var source = damageSource(level, input.get("damage").getAsString(), direct, attacker);
                 mob.hurtServer(level, source, 1);
             }
+
             mob.setRemainingFireTicks(bool(input, "fire") ? 100 : 0);
             seed(mob, input);
+
             PanicGoal goal;
             if (bool(input, "registered")) {
                 // The species' own registered panic goal: a PanicGoal subclass or its damage-tag function.
@@ -260,6 +288,7 @@ public final class MobWanderingFixtures {
             } else {
                 goal = new PanicGoal(mob, 1.25);
             }
+
             var observations = new JsonArray();
             for (var age : input.getAsJsonArray("ages")) {
                 setTime(level, 1000 + age.getAsInt());
@@ -270,28 +299,34 @@ public final class MobWanderingFixtures {
                 observation.add("target", eligible ? goalTarget(goal, "pos") : JsonNull.INSTANCE);
                 observations.add(observation);
             }
+
             input.add("observations", observations);
             input.addProperty("nextRandom", mob.getRandom().nextInt());
             mob.ejectPassengers();
         }
+
         captureDespawn(root, level, selected);
         captureAvoid(root, level, selected);
         captureSampler(root, level, selected);
         captureTurtleGoals(root, level, selected);
         captureHappyGhast(root, level, selected);
+
         if (selected.isEmpty() || selected.contains("idleness")) {
             var idleness = new JsonArray();
             for (var type : new String[]{"cow", "zombie", "pillager", "evoker", "warden"}) {
                 var input = new JsonObject();
                 input.addProperty("mob", type);
+
                 var position = new JsonArray();
                 position.add(0.25);
                 position.add(64);
                 position.add(0.75);
                 input.add("position", position);
+
                 prepare(level, input);
                 var mob = mob(level, input);
                 mob.setNoActionTime(99);
+
                 if (mob instanceof net.minecraft.world.entity.monster.Monster) {
                     try {
                         var update = net.minecraft.world.entity.monster.Monster.class
@@ -302,6 +337,7 @@ public final class MobWanderingFixtures {
                         throw new RuntimeException(error);
                     }
                 }
+
                 var row = new JsonObject();
                 row.addProperty("mob", type);
                 var eye = BlockPos.containing(mob.getEyePosition());
@@ -309,22 +345,27 @@ public final class MobWanderingFixtures {
                 row.addProperty("noActionTime", mob.getNoActionTime());
                 idleness.add(row);
             }
+
             root.add("idleness", idleness);
         }
+
         for (var element : root.getAsJsonArray("weights")) {
             var input = element.getAsJsonObject();
             if (!selected.isEmpty() && !selected.contains(input.get("name").getAsString())) {
                 continue;
             }
+
             prepare(level, input);
             var mob = mob(level, input);
             if (bool(input, "goingHome")) {
                 set(mob, net.minecraft.world.entity.animal.turtle.Turtle.class, "goingHome", true);
             }
+
             if (input.has("repellent")) {
                 var repellent = blockPos(input.getAsJsonArray("repellent"));
                 mob.getBrain().setMemory(MemoryModuleType.NEAREST_REPELLENT, repellent);
             }
+
             var sample = blockPos(input.getAsJsonArray("sample"));
             int light = input.has("lightLevel")
                 ? input.get("lightLevel").getAsInt() : level.getMaxLocalRawBrightness(sample);
@@ -343,25 +384,30 @@ public final class MobWanderingFixtures {
             // GroundPathNavigation only creates paths for a mob on the ground.
             mob.setOnGround(true);
             setHome(mob, input);
+
             var threat = sourceEntity(level, input.get("threat").getAsString());
             var at = input.getAsJsonArray("threatPosition");
             threat.setPos(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble());
             level.addFreshEntity(threat);
+
             var avoided = (Class<net.minecraft.world.entity.LivingEntity>)sourceEntity(level,
                 input.get("avoid").getAsString()).getClass();
             var goal = new net.minecraft.world.entity.ai.goal.AvoidEntityGoal<>(mob, avoided,
                 input.get("maxDist").getAsFloat(), 1.0, 1.2);
             seed(mob, input);
             var observations = new JsonArray();
+
             for (int i = 0; i < input.get("calls").getAsInt(); i++) {
                 var observation = new JsonObject();
                 boolean eligible = goal.canUse();
                 observation.addProperty("canUse", eligible);
+
                 var path = (net.minecraft.world.level.pathfinder.Path)get(goal,
                     net.minecraft.world.entity.ai.goal.AvoidEntityGoal.class, "path");
                 observation.add("target", eligible ? blockArray(path.getTarget()) : JsonNull.INSTANCE);
                 observations.add(observation);
             }
+
             input.add("observations", observations);
             input.addProperty("nextRandom", mob.getRandom().nextInt());
             threat.discard();
@@ -375,9 +421,11 @@ public final class MobWanderingFixtures {
             var mob = mob(level, input);
             setHome(mob, input);
             seed(mob, input);
+
             int horizontal = input.get("horizontal").getAsInt();
             int vertical = input.get("vertical").getAsInt();
             var observations = new JsonArray();
+
             for (int i = 0; i < input.get("calls").getAsInt(); i++) {
                 net.minecraft.world.phys.Vec3 result;
                 if (input.get("method").getAsString().equals("away")) {
@@ -387,8 +435,10 @@ public final class MobWanderingFixtures {
                     result = net.minecraft.world.entity.ai.util.DefaultRandomPos.getPosTowards(mob, horizontal,
                         vertical, vec(input.getAsJsonArray("to")), input.get("radians").getAsDouble());
                 }
+
                 observations.add(result == null ? JsonNull.INSTANCE : vecArray(result));
             }
+
             input.add("observations", observations);
             input.addProperty("nextRandom", mob.getRandom().nextInt());
         }
@@ -400,12 +450,14 @@ public final class MobWanderingFixtures {
         if (cases.isEmpty()) {
             return;
         }
+
         // TurtleTravelGoal refuses a next position whose chunks within 34 blocks aren't loaded.
         for (int x = -4; x <= 3; x++) {
             for (int z = -4; z <= 3; z++) {
                 level.getChunk(x, z);
             }
         }
+
         var turtleClass = net.minecraft.world.entity.animal.turtle.Turtle.class;
         for (var input : cases) {
             prepare(level, input);
@@ -413,9 +465,11 @@ public final class MobWanderingFixtures {
             if (input.has("home")) {
                 turtle.setHomePos(blockPos(input.getAsJsonArray("home")));
             }
+
             if (bool(input, "baby")) {
                 turtle.setBaby(true);
             }
+
             if (bool(input, "hasEgg")) {
                 invoke(turtle, turtleClass, "setHasEgg", new Class<?>[]{boolean.class}, true);
             }
@@ -428,6 +482,7 @@ public final class MobWanderingFixtures {
             for (var flag : goal.getFlags()) {
                 flags.add(flag.name());
             }
+
             input.add("flags", flags);
             if (input.has("eligibleBound")) {
                 // The eligibleSkip-th seed (from zero) whose first bounded draw lets canUse go on.
@@ -440,8 +495,10 @@ public final class MobWanderingFixtures {
                         found++;
                     }
                 }
+
                 input.addProperty("mobSeed", eligibleSeed);
             }
+
             seed(turtle, input);
             var observations = new JsonArray();
             boolean started = false;
@@ -451,12 +508,15 @@ public final class MobWanderingFixtures {
                 observation.addProperty("canUse", started);
                 observations.add(observation);
             }
+
             input.add("observations", observations);
+
             if (started) {
                 goal.start();
                 input.addProperty("goingHomeAfterStart", (boolean)get(turtle, turtleClass, "goingHome"));
                 input.add("travelPosAfterStart", blockArray(
                     (BlockPos)get(turtle, turtleClass, "travelPos")));
+
                 sampledLight = bool(input, "recordLight") ? new JsonArray() : null;
                 goal.tick();
                 if (sampledLight != null) {
@@ -466,6 +526,7 @@ public final class MobWanderingFixtures {
                     // A re-captured row that no longer samples light keeps none from an earlier run.
                     input.remove("tickLight");
                 }
+
                 input.add("moveTarget", blockArray(turtle.getNavigation().getTargetPos()));
                 input.addProperty("stuck", (boolean)get(goal, goal.getClass(), "stuck"));
                 input.addProperty("canContinue", goal.canContinueToUse());
@@ -476,6 +537,7 @@ public final class MobWanderingFixtures {
                     input.remove(output);
                 }
             }
+
             input.addProperty("nextRandom", turtle.getRandom().nextInt());
         }
     }
@@ -492,26 +554,32 @@ public final class MobWanderingFixtures {
                 captureMoveToSelf(ghast, input);
                 continue;
             }
+
             if (mode.equals("tempt")) {
                 captureTempt(level, ghast, input);
                 continue;
             }
+
             if (bool(input, "restrict")) {
                 invoke(ghast, ghastClass, "checkRestriction", new Class<?>[0]);
             }
+
             input.add("home", home(ghast));
             if (bool(input, "still")) {
                 invoke(ghast, ghastClass, "setServerStillTimeout", new Class<?>[]{int.class}, 10);
             }
+
             var goal = (net.minecraft.world.entity.ai.goal.Goal)registered(ghast,
                 net.minecraft.world.entity.monster.Ghast.RandomFloatAroundGoal.class);
             seed(ghast, input);
             var moveControl = ghast.getMoveControl();
             var observations = new JsonArray();
+
             for (int i = 0; i < input.get("calls").getAsInt(); i++) {
                 var observation = new JsonObject();
                 boolean eligible = goal.canUse();
                 observation.addProperty("canUse", eligible);
+
                 if (eligible) {
                     goal.start();
                     var wanted = new JsonArray();
@@ -520,13 +588,16 @@ public final class MobWanderingFixtures {
                     wanted.add(moveControl.getWantedZ());
                     observation.add("wanted", wanted);
                 }
+
                 if (bool(input, "still")) {
                     moveControl.tick();
                     observation.addProperty("hasWantedAfterMoveTick", moveControl.hasWanted());
                     observation.add("motionAfterMoveTick", vecArray(ghast.getDeltaMovement()));
                 }
+
                 observations.add(observation);
             }
+
             input.add("observations", observations);
             input.addProperty("nextRandom", ghast.getRandom().nextInt());
         }
@@ -552,15 +623,18 @@ public final class MobWanderingFixtures {
         var at = input.getAsJsonArray("player");
         player.setPos(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble());
         if (input.has("item")) {
-            var item = BuiltInRegistries.ITEM.getValue(Identifier.parse("minecraft:" + input.get("item").getAsString()));
+            var item = BuiltInRegistries.ITEM.getValue(
+                Identifier.parse("minecraft:" + input.get("item").getAsString()));
             player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
                 new net.minecraft.world.item.ItemStack(item));
         }
+
         player.setShiftKeyDown(bool(input, "sneaking"));
         if (input.has("temptRange")) {
             ghast.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.TEMPT_RANGE)
                 .setBaseValue(input.get("temptRange").getAsDouble());
         }
+
         level.players().add(player);
         var goal = (net.minecraft.world.entity.ai.goal.Goal)registered(ghast,
             net.minecraft.world.entity.ai.goal.TemptGoal.class);
@@ -571,6 +645,7 @@ public final class MobWanderingFixtures {
             observation.addProperty("canUse", goal.canUse());
             observations.add(observation);
         }
+
         input.add("observations", observations);
         input.addProperty("nextRandom", ghast.getRandom().nextInt());
         level.players().remove(player);
@@ -581,12 +656,14 @@ public final class MobWanderingFixtures {
         if (!root.has(name)) {
             return cases;
         }
+
         for (var element : root.getAsJsonArray(name)) {
             var input = element.getAsJsonObject();
             if (selected.isEmpty() || selected.contains(input.get("name").getAsString())) {
                 cases.add(input);
             }
         }
+
         return cases;
     }
 
@@ -594,6 +671,7 @@ public final class MobWanderingFixtures {
         if (!input.has("controller")) {
             return;
         }
+
         var riderType = BuiltInRegistries.ENTITY_TYPE.getValue(
             Identifier.parse("minecraft:" + input.get("controller").getAsString()));
         var rider = riderType.create(level, EntitySpawnReason.COMMAND);
@@ -606,6 +684,7 @@ public final class MobWanderingFixtures {
         if (!input.has("leash")) {
             return null;
         }
+
         var knot = net.minecraft.world.entity.decoration.LeashFenceKnotEntity.getOrCreateKnot(level,
             blockPos(input.getAsJsonArray("leash")));
         mob.setLeashedTo(knot, true);
@@ -613,6 +692,7 @@ public final class MobWanderingFixtures {
         if (bool(input, "leashRemoved")) {
             mob.removeLeash();
         }
+
         input.add("leashHome", home(mob));
         return knot;
     }
@@ -628,6 +708,7 @@ public final class MobWanderingFixtures {
         if (!mob.hasHome()) {
             return JsonNull.INSTANCE;
         }
+
         var home = blockArray(mob.getHomePosition());
         home.getAsJsonArray().add(mob.getHomeRadius());
         return home;
@@ -639,6 +720,7 @@ public final class MobWanderingFixtures {
             return new net.minecraft.server.level.ServerPlayer(server, level, profile,
                 net.minecraft.server.level.ClientInformation.createDefault());
         }
+
         var type = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:" + name));
         return type.create(level, EntitySpawnReason.COMMAND);
     }
@@ -658,6 +740,7 @@ public final class MobWanderingFixtures {
                 return wrapped.getGoal();
             }
         }
+
         throw new IllegalStateException(mob.getType() + " registers no " + type.getSimpleName());
     }
 
@@ -669,6 +752,7 @@ public final class MobWanderingFixtures {
                 return wrapped.getPriority();
             }
         }
+
         throw new IllegalStateException("The goal isn't registered");
     }
 
@@ -707,6 +791,7 @@ public final class MobWanderingFixtures {
         if (position == null) {
             return JsonNull.INSTANCE;
         }
+
         var result = new JsonArray();
         result.add(position.getX());
         result.add(position.getY());
@@ -743,11 +828,13 @@ public final class MobWanderingFixtures {
         if (!root.has("despawn")) {
             return;
         }
+
         for (var element : root.getAsJsonArray("despawn")) {
             var input = element.getAsJsonObject();
             if (!selected.isEmpty() && !selected.contains(input.get("name").getAsString())) {
                 continue;
             }
+
             prepare(level, input);
             var mob = mob(level, input);
             set(mob, net.minecraft.world.entity.Mob.class, "persistenceRequired", bool(input, "persistent"));
@@ -760,13 +847,16 @@ public final class MobWanderingFixtures {
                 player.setPos(mob.getX() + input.get("distance").getAsDouble(), mob.getY(), mob.getZ());
                 level.players().add(player);
             }
+
             if (bool(input, "firstDespawnRollZero")) {
                 long seed = 0;
                 while (new Random(seed).nextInt(800) != 0) {
                     seed++;
                 }
+
                 input.addProperty("mobSeed", seed);
             }
+
             seed(mob, input);
             mob.checkDespawn();
             input.addProperty("discarded", mob.isRemoved());
@@ -787,21 +877,26 @@ public final class MobWanderingFixtures {
                     if (y >= 60 && y <= 73 && (y <= floorY || bool(input, "solid") && y <= 67)) {
                         block = Blocks.GRASS_BLOCK;
                     }
+
                     if (bool(input, "waterVolume")) {
                         block = Blocks.WATER;
                     }
+
                     // A water layer up to waterBelow, over and under the floor, with air above it.
                     if (input.has("waterBelow") && block == Blocks.AIR && y <= input.get("waterBelow").getAsInt()) {
                         block = Blocks.WATER;
                     }
+
                     level.setBlock(new BlockPos(x, y, z), block.defaultBlockState(), Flags);
                 }
             }
         }
+
         if (bool(input, "inWater") || bool(input, "inLava")) {
             var block = bool(input, "inLava") ? Blocks.LAVA : Blocks.WATER;
             level.setBlock(blockPos(input.getAsJsonArray("position")), block.defaultBlockState(), Flags);
         }
+
         if (input.has("setup")) {
             for (var element : input.getAsJsonArray("setup")) {
                 var row = element.getAsJsonObject();
@@ -814,6 +909,7 @@ public final class MobWanderingFixtures {
                 }
             }
         }
+
         forgetPathTypes(level);
         settleLight(level);
     }
@@ -841,6 +937,7 @@ public final class MobWanderingFixtures {
                 pending.add(engine.waitForPendingTasks(x, z));
             }
         }
+
         var all = java.util.concurrent.CompletableFuture.allOf(
             pending.toArray(new java.util.concurrent.CompletableFuture<?>[0]));
         long deadline = System.nanoTime() + 60_000_000_000L;
@@ -848,6 +945,7 @@ public final class MobWanderingFixtures {
             if (System.nanoTime() > deadline) {
                 throw new IllegalStateException("Light updates did not finish");
             }
+
             engine.tryScheduleUpdate();
             java.util.concurrent.locks.LockSupport.parkNanos(200_000);
         }
@@ -857,6 +955,7 @@ public final class MobWanderingFixtures {
         var identifier = Identifier.parse("minecraft:" + input.get("mob").getAsString());
         var type = BuiltInRegistries.ENTITY_TYPE.getValue(identifier);
         PathfinderMob mob;
+
         if (bool(input, "recordLight") && input.get("mob").getAsString().equals("guardian")) {
             mob = new net.minecraft.world.entity.monster.Guardian(net.minecraft.world.entity.EntityTypes.GUARDIAN,
                 level) {
@@ -876,6 +975,7 @@ public final class MobWanderingFixtures {
         } else {
             mob = (PathfinderMob)type.create(level, EntitySpawnReason.COMMAND);
         }
+
         var position = input.getAsJsonArray("position");
         mob.setPos(position.get(0).getAsDouble(), position.get(1).getAsDouble(), position.get(2).getAsDouble());
         mob.setPersistenceRequired();
@@ -889,6 +989,7 @@ public final class MobWanderingFixtures {
                 throw new RuntimeException(error);
             }
         }
+
         return mob;
     }
 
@@ -905,6 +1006,7 @@ public final class MobWanderingFixtures {
             sample.addProperty("rawLight", light);
             sampledLight.add(sample);
         }
+
         // Observe one real light reading, then let the native species method use that same reading. No score
         // formula or candidate logic is replaced; the view only prevents an asynchronous light update between reads.
         return fixedLight(reader, light);
@@ -918,9 +1020,11 @@ public final class MobWanderingFixtures {
                 if (method.getName().equals("getMaxLocalRawBrightness")) {
                     return light;
                 }
+
                 if (method.isDefault()) {
                     return java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, arguments);
                 }
+
                 return method.invoke(reader, arguments);
             });
     }
@@ -939,6 +1043,7 @@ public final class MobWanderingFixtures {
                 field.setAccessible(true);
                 result.add(field.getDouble(goal));
             }
+
             return result;
         } catch (Exception error) {
             throw new RuntimeException(error);
@@ -950,6 +1055,7 @@ public final class MobWanderingFixtures {
         for (long seed : new long[]{0, 12345, -1, Long.MIN_VALUE}) {
             var entry = new JsonObject();
             entry.addProperty("seed", seed);
+
             var random = new Random(seed);
             var draws = new JsonArray();
             add(draws, "int", random.nextInt());
@@ -959,18 +1065,22 @@ public final class MobWanderingFixtures {
             add(draws, "range", random.nextInt(15) - 7);
             add(draws, "float", random.nextFloat());
             add(draws, "double", random.nextDouble());
+
             for (int i = 0; i < 3; i++) {
                 add(draws, "gaussian", random.nextGaussian());
             }
+
             random.setSeed(777);
             add(draws, "reseedGaussian", random.nextGaussian());
             add(draws, "int", random.nextInt());
+
             add(draws, "long", random.nextLong());
             add(draws, "longBound16", random.nextLong(16));
             add(draws, "longBound37", random.nextLong(37));
             add(draws, "longRejection", random.nextLong((1L << 62) + 1));
             add(draws, "longRange", random.nextLong(-100, 100));
             add(draws, "longOverflowRange", random.nextLong(Long.MIN_VALUE, Long.MAX_VALUE));
+
             for (int size : new int[]{0, 1, 3, 4, 5, 8, 9}) {
                 var bytes = new byte[size];
                 random.nextBytes(bytes);
@@ -980,10 +1090,12 @@ public final class MobWanderingFixtures {
                 draw.addProperty("value", HexFormat.of().formatHex(bytes));
                 draws.add(draw);
             }
+
             add(draws, "int", random.nextInt());
             entry.add("draws", draws);
             cases.add(entry);
         }
+
         return cases;
     }
 
@@ -1031,11 +1143,14 @@ public final class MobWanderingFixtures {
                 + "\"biome\"\\:\"minecraft\\:plains\"}",
             "generate-structures=false", "online-mode=false", "server-port=0", "max-tick-time=-1",
             "pause-when-empty-seconds=-1", "sync-chunk-writes=false", "view-distance=2", "simulation-distance=2", ""));
+
         net.minecraft.server.Main.main(new String[]{"--nogui"});
+
         var hooksField = Class.forName("java.lang.ApplicationShutdownHooks").getDeclaredField("hooks");
         hooksField.setAccessible(true);
         @SuppressWarnings("unchecked")
         var hooks = (Map<Thread, Thread>)hooksField.get(null);
+
         for (var hook : new ArrayList<>(hooks.keySet())) {
             if (hook.getClass().getName().equals("net.minecraft.server.Main$1")) {
                 var field = hook.getClass().getDeclaredField("val$dedicatedServer");
@@ -1043,9 +1158,11 @@ public final class MobWanderingFixtures {
                 server = (MinecraftServer)field.get(hook);
             }
         }
+
         if (server == null) {
             throw new IllegalStateException("Dedicated server not found");
         }
+
         while (!server.isReady()) {
             Thread.sleep(50);
         }

@@ -80,6 +80,7 @@ public sealed partial class PiglinBruteBrainReplay
                 "IsImmuneToZombification", "TimeInOverworld", "CanPickUpLoot", "PersistenceRequired", "LeftHanded",
                 "equipment", "drop_chances", "ObsidianEquipment"
             })
+
             {
                 if (saved.HasTag(key))
                     state.Add(key, saved[key]);

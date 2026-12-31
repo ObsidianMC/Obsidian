@@ -226,6 +226,7 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
             result.Stopped = $"stopped at {run?.Phase ?? "setup"} by {exception.GetType().Name}: {exception.Message}";
             output.WriteLine(exception.ToString());
         }
+
         return result;
     }
 
@@ -271,6 +272,7 @@ public sealed partial class BreezeBrainReplay(ITestOutputHelper output)
                 if (acted is not null)
                     results.Add(acted);
             }
+
             var actionDraws = this.lead.Random.Draws.Count;
 
             this.Phase = $"tick {tick} entity ticks";

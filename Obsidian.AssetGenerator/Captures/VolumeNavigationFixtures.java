@@ -58,20 +58,25 @@ public final class VolumeNavigationFixtures {
                 for (var entry : root.getAsJsonArray("setup")) {
                     captureSetup(level, entry.getAsJsonObject());
                 }
+
                 for (var entry : root.getAsJsonArray("searches")) {
                     captureSearch(level, entry.getAsJsonObject());
                 }
+
                 for (var entry : root.getAsJsonArray("requests")) {
                     captureRequest(level, entry.getAsJsonObject());
                 }
+
                 for (var entry : root.getAsJsonArray("controls")) {
                     captureControl(level, entry.getAsJsonObject());
                 }
             }).join();
+
             root.addProperty("version", net.minecraft.SharedConstants.getCurrentVersion().id());
             var jar = Path.of(Mob.class.getProtectionDomain().getCodeSource().getLocation().toURI());
             var hash = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(jar));
             root.addProperty("serverSha256", HexFormat.of().formatHex(hash));
+
             var temporary = Files.createTempFile(file.toAbsolutePath().getParent(), "volume-navigation-", ".json");
             try {
                 Files.writeString(temporary,
@@ -80,6 +85,7 @@ public final class VolumeNavigationFixtures {
             } finally {
                 Files.deleteIfExists(temporary);
             }
+
             System.out.flush();
             Runtime.getRuntime().halt(0);
         } catch (Throwable error) {
@@ -97,6 +103,7 @@ public final class VolumeNavigationFixtures {
         if (flag(input, "baby")) {
             ((AgeableMob)mob).setBaby(true);
         }
+
         PathNavigation navigation;
         if (flag(input, "baby")) {
             navigation = mob.getNavigation();
@@ -109,6 +116,7 @@ public final class VolumeNavigationFixtures {
                 throw new RuntimeException(error);
             }
         }
+
         input.addProperty("kind", kind(navigation));
         var evaluator = navigation.getNodeEvaluator();
         input.addProperty("canFloat", evaluator.canFloat());
@@ -120,10 +128,12 @@ public final class VolumeNavigationFixtures {
         } catch (Exception error) {
             throw new RuntimeException(error);
         }
+
         var malus = new JsonObject();
         for (var type : PathType.values()) {
             malus.addProperty(type.name(), mob.getPathfindingMalus(type));
         }
+
         input.add("malus", malus);
         mob.discard();
     }
@@ -132,18 +142,23 @@ public final class VolumeNavigationFixtures {
         if (navigation.getClass().getSimpleName().equals("FrogPathNavigation")) {
             return "Frog";
         }
+
         if (navigation instanceof AmphibiousPathNavigation) {
             return "Amphibious";
         }
+
         if (navigation instanceof WaterBoundPathNavigation) {
             return "WaterBound";
         }
+
         if (navigation instanceof FlyingPathNavigation) {
             return "Flying";
         }
+
         if (navigation instanceof GroundPathNavigation) {
             return "Ground";
         }
+
         throw new IllegalStateException(navigation.getClass().getName());
     }
 
@@ -153,15 +168,18 @@ public final class VolumeNavigationFixtures {
         System.out.println("Capturing volume search " + input.get("name").getAsString());
         prepareTerrain(level, input);
         var mob = createMob(level, input);
+
         float range = input.get("followRange").getAsFloat();
         float length = Math.max(range, input.get("requiredLength").getAsFloat());
         mob.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(range);
+
         var navigation = mob.getNavigation();
         NodeEvaluator evaluator = navigation.getNodeEvaluator();
         if (input.has("evaluator")) {
             if (!input.get("evaluator").getAsString().equals("fly")) {
                 throw new IllegalArgumentException(input.get("evaluator").getAsString());
             }
+
             evaluator = new FlyNodeEvaluator();
             evaluator.setCanFloat(flag(input, "canFloat"));
             evaluator.setCanOpenDoors(flag(input, "canOpenDoors"));
@@ -169,34 +187,42 @@ public final class VolumeNavigationFixtures {
             if (input.has("canFloat")) {
                 navigation.setCanFloat(flag(input, "canFloat"));
             }
+
             if (input.has("canOpenDoors")) {
                 navigation.setCanOpenDoors(flag(input, "canOpenDoors"));
             }
         }
+
         applyMalus(mob, input);
         seed(mob, input);
         input.addProperty("effectiveCanFloat", evaluator.canFloat());
         input.addProperty("effectiveCanOpenDoors", evaluator.canOpenDoors());
+
         var finder = new PathFinder(evaluator, (int)Math.floor(length * 16));
         finder.setCaptureDebug(() -> true);
+
         var region = new PathNavigationRegion(level, new BlockPos(-32, 32, -32), new BlockPos(96, 96, 32));
         var path = finder.findPath(region, mob, Set.of(position(input.getAsJsonArray("target"))), length,
             input.get("reach").getAsInt(), 1);
+
         if (path == null) {
             input.add("nodes", JsonNull.INSTANCE);
         } else {
             var nodes = new JsonArray();
             var types = new JsonArray();
+
             for (int i = 0; i < path.getNodeCount(); i++) {
                 var node = path.getNode(i);
                 nodes.add(row(node.x, node.y, node.z));
                 types.add(node.type.name());
             }
+
             input.add("nodes", nodes);
             input.add("types", types);
             input.addProperty("reached", path.canReach());
             input.addProperty("visited", path.debugData().closedSet().size() + (path.canReach() ? 1 : 0));
         }
+
         input.addProperty("waterMalusAfter", mob.getPathfindingMalus(PathType.WATER));
         mob.discard();
     }
@@ -209,10 +235,12 @@ public final class VolumeNavigationFixtures {
         var navigation = mob.getNavigation();
         applyFlags(navigation, input);
         seed(mob, input);
+
         var at = input.getAsJsonArray("request");
         navigation.moveTo(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble(),
             input.get("reach").getAsInt(), 1);
         record(mob, navigation, input);
+
         for (var entry : input.getAsJsonArray("steps")) {
             var step = entry.getAsJsonObject();
             if (step.has("position")) {
@@ -221,15 +249,19 @@ public final class VolumeNavigationFixtures {
                     position.get(2).getAsDouble());
                 updateFluids(mob);
             }
+
             if (step.has("onGround")) {
                 mob.setOnGround(step.get("onGround").getAsBoolean());
             }
+
             var ticks = step.has("ticks") ? step.get("ticks").getAsInt() : 0;
             for (int i = 0; i < ticks; i++) {
                 navigation.tick();
             }
+
             record(mob, navigation, step);
         }
+
         mob.discard();
     }
 
@@ -240,15 +272,18 @@ public final class VolumeNavigationFixtures {
         prepareTerrain(level, input);
         var mob = addNavigatingMob(level, input);
         var navigation = mob.getNavigation();
+
         var data = (net.minecraft.world.level.storage.ServerLevelData)level.getLevelData();
         data.setGameTime(1000);
         var at = input.getAsJsonArray("request");
         navigation.moveTo(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble(),
             input.get("reach").getAsInt(), 1);
+
         var checkpoints = new HashSet<Integer>();
         for (var tick : input.getAsJsonArray("checkpoints")) {
             checkpoints.add(tick.getAsInt());
         }
+
         var observations = new JsonArray();
         for (int tick = 1; tick <= input.get("ticks").getAsInt(); tick++) {
             data.setGameTime(1000 + tick);
@@ -262,6 +297,7 @@ public final class VolumeNavigationFixtures {
                 observations.add(row);
             }
         }
+
         input.add("observations", observations);
         mob.discard();
     }
@@ -270,6 +306,7 @@ public final class VolumeNavigationFixtures {
         if (input.has("canFloat")) {
             navigation.setCanFloat(flag(input, "canFloat"));
         }
+
         if (input.has("canOpenDoors")) {
             navigation.setCanOpenDoors(flag(input, "canOpenDoors"));
         }
@@ -287,6 +324,7 @@ public final class VolumeNavigationFixtures {
         if (!input.has("malus")) {
             return;
         }
+
         for (var entry : input.getAsJsonObject("malus").entrySet()) {
             mob.setPathfindingMalus(PathType.valueOf(entry.getKey()), entry.getValue().getAsFloat());
         }
@@ -305,10 +343,12 @@ public final class VolumeNavigationFixtures {
                 var pos = path.getNodePos(i);
                 nodes.add(row(pos.getX(), pos.getY(), pos.getZ()));
             }
+
             row.add("nodes", nodes);
             row.addProperty("reached", path.canReach());
             row.addProperty("next", path.getNextNodeIndex());
         }
+
         row.addProperty("done", navigation.isDone());
         var target = navigation.getTargetPos();
         row.add("target", target == null ? JsonNull.INSTANCE : row(target.getX(), target.getY(), target.getZ()));
@@ -340,6 +380,7 @@ public final class VolumeNavigationFixtures {
                 : Blocks.AIR.defaultBlockState(), 818);
             level.getPathTypeCache().invalidate(pos);
         }
+
         for (var entry : input.getAsJsonArray("fills")) {
             var fill = entry.getAsJsonObject();
             var state = state(level, fill.get("block").getAsString());
@@ -367,6 +408,7 @@ public final class VolumeNavigationFixtures {
         if (flag(input, "baby")) {
             ((AgeableMob)mob).setBaby(true);
         }
+
         var start = input.getAsJsonArray("start");
         mob.setPos(start.get(0).getAsDouble(), start.get(1).getAsDouble(), start.get(2).getAsDouble());
         mob.setOnGround(!flag(input, "airborne"));
@@ -374,6 +416,7 @@ public final class VolumeNavigationFixtures {
         if (mob.isInWater() != flag(input, "inWater")) {
             throw new IllegalStateException(input.get("name").getAsString() + " has the wrong water contact.");
         }
+
         return mob;
     }
 
@@ -419,11 +462,14 @@ public final class VolumeNavigationFixtures {
                 + "\"biome\"\\:\"minecraft\\:plains\"}",
             "generate-structures=false", "online-mode=false", "server-port=0", "max-tick-time=-1",
             "pause-when-empty-seconds=-1", "sync-chunk-writes=false", "view-distance=2", "simulation-distance=2", ""));
+
         net.minecraft.server.Main.main(new String[]{"--nogui"});
+
         var field = Class.forName("java.lang.ApplicationShutdownHooks").getDeclaredField("hooks");
         field.setAccessible(true);
         @SuppressWarnings("unchecked")
         var hooks = (Map<Thread, Thread>)field.get(null);
+
         for (var hook : new ArrayList<>(hooks.keySet())) {
             if (hook.getClass().getName().equals("net.minecraft.server.Main$1")) {
                 var reference = hook.getClass().getDeclaredField("val$dedicatedServer");
@@ -431,9 +477,11 @@ public final class VolumeNavigationFixtures {
                 server = (MinecraftServer)reference.get(hook);
             }
         }
+
         if (server == null) {
             throw new IllegalStateException("The dedicated server did not start.");
         }
+
         while (!server.isReady()) {
             Thread.sleep(50);
         }

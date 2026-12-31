@@ -215,13 +215,16 @@ public sealed partial class PiglinBrainReplay
                 case "item_drop":
                     this.DropDeclaredItem(action);
                     break;
+
                 case "item_place":
                     var item = this.LooseItem(action);
                     var at = ReadVector(action.GetProperty("position"));
+
                     Assert.True(this.world.TryMoveEntity(item, item.Position, at));
                     await item.UpdatePositionAsync(at, item.MovementFlags);
                     item.Motion = VectorD.Zero;
                     break;
+
                 case "item_remove":
                     await this.LooseItem(action).RemoveAsync();
                     break;
@@ -393,6 +396,7 @@ public sealed partial class PiglinBrainReplay
                         ["item"] = take.CollectedEntityId,
                         ["count"] = take.PickupItemCount,
                     };
+
                     break;
                 case SwingAnimationPacket swing:
                     row = new JsonObject
@@ -403,6 +407,7 @@ public sealed partial class PiglinBrainReplay
                         ["animation"] = swing.Animation.Type.ToString().ToUpperInvariant(),
                         ["duration"] = swing.Animation.Duration,
                     };
+
                     break;
                 case SetEquipmentPacket equipment:
                     var slots = new JsonObject();
@@ -418,6 +423,7 @@ public sealed partial class PiglinBrainReplay
                         ["entity"] = equipment.EntityId,
                         ["slots"] = slots,
                     };
+
                     break;
                 default:
                     return;

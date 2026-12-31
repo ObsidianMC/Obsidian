@@ -63,6 +63,7 @@ public sealed partial class PiglinBruteBrainReplay
                 ["id"] = item["id"]!.DeepClone(),
                 ["count"] = item["count"]!.DeepClone()
             };
+
             stacks[name] = Compound(stack);
 
             var dropChance = item["drop_chance"]!;

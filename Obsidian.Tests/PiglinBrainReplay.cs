@@ -119,7 +119,11 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
         public Dictionary<string, Difference> Fields { get; } = new(StringComparer.Ordinal);
 
         public void Compare(int tick, string field, JsonNode? expected, JsonNode? actual) =>
-            this.Compare(tick, field, JsonSerializer.SerializeToElement(expected), JsonSerializer.SerializeToElement(actual));
+            this.Compare(
+                tick,
+                field,
+                JsonSerializer.SerializeToElement(expected),
+                JsonSerializer.SerializeToElement(actual));
 
         private void Compare(int tick, string field, JsonElement expected, JsonElement actual)
         {
@@ -326,20 +330,25 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
             actual["actors"] = new JsonArray([.. this.actors.Select(this.ObserveActor)]);
             actual["players"] = new JsonArray([.. this.players.Select(this.ObservePlayer)]);
             actual["playerPosition"] = Vector(this.Player.Position);
+
             actual["actorSteps"] = steps;
             actual["levelDrawOffsets"] = offsets;
             actual["levelDraws"] = Draws(this.levelRandom);
             actual["nextLevel"] = this.levelRandom.Peek();
+
             actual["born"] = new JsonArray([.. this.world.SnapshotEntities().OfType<Mob>()
                 .Where(this.known.Add)
                 .Select(mob => (JsonNode)mob.EntityId)]);
+
             actual["gates"] = new JsonArray([.. this.lead.OwnGates.Select(ObserveGate)]);
             AddRandom(actual, this.lead.Random);
+
             this.AddEvents(actual);
             this.ObserveBlocks(actual);
             this.AddWeaponObservations(actual);
             this.AddItemObservations(actual);
             this.AddHuntObservations(actual);
+
             return actual;
         }
 
@@ -371,6 +380,7 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
         private JsonObject ObserveStep(SeededActor actor)
         {
             this.ObservePackets();
+
             var step = new JsonObject
             {
                 ["id"] = actor.Mob.EntityId,
@@ -384,6 +394,7 @@ public sealed partial class PiglinBrainReplay(ITestOutputHelper output)
                 ["nextSound"] = this.soundRandom.Peek(),
                 ["broadcastEnd"] = this.broadcasts.Count,
             };
+
             this.AddHuntStep(step);
             return step;
         }

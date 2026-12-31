@@ -42,10 +42,12 @@ public sealed class MobTargetAcquisitionReplay
             await using var context = CreateServer("hurt-by");
             var world = context.World;
             var mob = Spawn<Mob>(world, input.GetProperty("mob").GetString()!, origin, [0, 0, 0]);
+
             var attackerInput = input.GetProperty("attacker");
             var attacker = Spawn<Mob>(world, attackerInput.GetProperty("mob").GetString()!, origin,
                 Offset(attackerInput.GetProperty("offset")));
             var prior = Spawn<Mob>(world, "pig", origin, [0, 0, -8]);
+
             var allies = new List<Mob>();
             foreach (var ally in input.GetProperty("allies").EnumerateArray())
             {
@@ -78,6 +80,7 @@ public sealed class MobTargetAcquisitionReplay
                     if (allyGoal.CanStart())
                         await allyGoal.StartAsync();
                 }
+
                 Assert.Equal(
                     observed.GetProperty("alliesBeforeStart").EnumerateArray().Select(Text),
                     allies.Select(ally => labels.Of(ally.AttackTarget)));
@@ -110,6 +113,7 @@ public sealed class MobTargetAcquisitionReplay
             await using var context = CreateServer("hive-harvest");
             var world = context.World;
             PrepareHive(world, origin, input.GetProperty("occupants").GetInt32());
+
             var prior = Spawn<Mob>(world, "pig", origin, [0, 0, -8]);
             var bees = new List<Bee>();
             foreach (var bee in input.GetProperty("bees").EnumerateArray())
@@ -134,7 +138,9 @@ public sealed class MobTargetAcquisitionReplay
             var observed = input.GetProperty("observed");
             var labels = new Labels(null, prior, player);
             Assert.Equal(Targets(observed.GetProperty("bees")), bees.Select(bee => labels.Of(bee.AttackTarget)));
-            Assert.Equal(Targets(observed.GetProperty("released")), released.Select(bee => labels.Of(bee.AttackTarget)));
+            Assert.Equal(
+                Targets(observed.GetProperty("released")),
+                released.Select(bee => labels.Of(bee.AttackTarget)));
             Assert.Equal(States(observed.GetProperty("bees")), await StatesAsync(bees, labels));
             Assert.Equal(States(observed.GetProperty("released")), await StatesAsync(released, labels));
         });
@@ -234,6 +240,7 @@ public sealed class MobTargetAcquisitionReplay
     {
         var block = BlocksRegistry.Beehive.WithProperty("facing", "south").WithProperty("honey_level", 5);
         world.BlockUpdates.SetBlock(origin, block, Quiet);
+
         var hive = Assert.IsType<DataBlockEntity>(world.GetResidentBlockEntity(origin));
         var bees = new NbtList(NbtTagType.Compound, "bees");
         for (var i = 0; i < occupants; i++)

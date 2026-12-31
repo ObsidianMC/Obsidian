@@ -123,6 +123,7 @@ public sealed partial class PiglinBruteBrainReplay
                 $"sound {root.GetProperty("soundSeed")}",
                 $"player {input.GetProperty("playerSeed")} + player index"
             };
+
             if (input.TryGetProperty("actors", out var specs))
             {
                 seeds.AddRange(specs.EnumerateArray().Select(spec =>
@@ -146,6 +147,7 @@ public sealed partial class PiglinBruteBrainReplay
             var to = (Vector)ReadVector(fill.GetProperty("to"));
             var block = fill.GetProperty("block").GetString();
             var count = 0;
+
             for (var x = from.X; x <= to.X; x++)
             {
                 for (var z = from.Z; z <= to.Z; z++)
@@ -188,11 +190,13 @@ public sealed partial class PiglinBruteBrainReplay
                 var playerIndex = action.TryGetProperty("player", out var index) ? index.GetInt32() : 0;
                 var player = this.players[playerIndex].Player;
                 var kind = action.GetProperty("kind").GetString();
+
                 switch (kind)
                 {
                     case "brute_place":
                         await PlaceMobAsync(actor ?? this.brute, action);
                         break;
+
                     case "brute_hurt":
                         IEntity attacker = actor is not null ? actor : player;
                         results.Add(await this.HurtBruteAsync(attacker, action));
@@ -203,12 +207,14 @@ public sealed partial class PiglinBruteBrainReplay
                     case "brute_anger_ttl":
                         this.ShortenAnger(tick, action.GetProperty("value").GetInt64());
                         break;
+
                     case "brute_universal_anger":
                         this.SetGameRule(tick, "universal_anger", action.GetProperty("value").GetBoolean());
                         break;
                     case "brute_forgive":
                         this.SetGameRule(tick, "forgive_dead_players", action.GetProperty("value").GetBoolean());
                         break;
+
                     case "brute_exposure":
                         this.brute.TimeInOverworld = action.GetProperty("value").GetInt32();
                         break;
@@ -218,18 +224,21 @@ public sealed partial class PiglinBruteBrainReplay
                     case "brute_name":
                         this.brute.CustomName = ChatMessage.Simple(action.GetProperty("value").GetString()!);
                         break;
+
                     case "brute_drop_chance":
                         SetMainHandDropChance(this.brute, action.GetProperty("value").GetSingle());
                         break;
                     case "brute_effect":
                         AddEffect(this.brute, action);
                         break;
+
                     case "reload":
                         await this.ReloadAsync(expected, actual);
                         break;
                     case "brute_hold_path":
                         HoldPath(Assert.IsType<PiglinBrute>(actor), action);
                         break;
+
                     case "brute_player_health":
                         player.Health = action.GetProperty("value").GetSingle();
                         break;
@@ -242,10 +251,12 @@ public sealed partial class PiglinBruteBrainReplay
                     case "equip":
                         this.EquipPlayer(player, action);
                         break;
+
                     default:
                         throw new InvalidDataException($"The replay has no action {kind}");
                 }
             }
+
             return results;
         }
 
@@ -379,6 +390,7 @@ public sealed partial class PiglinBruteBrainReplay
             var bruteActor = actor.Mob as PiglinBrute;
             var row = bruteActor is null ? ObserveLiving(actor.Mob) : ObserveBrute(bruteActor);
             AddMobRandom(row, actor.Random, actionDraws);
+
             if (bruteActor is not null)
             {
                 row["brain"] = ObserveBrain(bruteActor);
@@ -391,6 +403,7 @@ public sealed partial class PiglinBruteBrainReplay
                 if (ReferenceEquals(successor, this.successor))
                     this.NormalizeSuccessorState(row);
             }
+
             return row;
         }
 

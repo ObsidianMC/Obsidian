@@ -63,6 +63,7 @@ public final class AttributeConsumerFixtures {
             if (kind != null && !args[1].equalsIgnoreCase(root.get("jarSha256").getAsString())) {
                 throw new IllegalArgumentException("Capture every case when replacing the vanilla jar");
             }
+
             var server = startServer();
             var level = server.overworld();
             server.submit(() -> level.setChunkForced(0, 0, true)).join();
@@ -75,8 +76,10 @@ public final class AttributeConsumerFixtures {
                 if (System.nanoTime() > deadline) {
                     throw new IllegalStateException("The capture chunk did not start ticking entities");
                 }
+
                 Thread.sleep(50);
             }
+
             server.submit(() -> {
                 int captured = 0;
                 for (var entry : root.getAsJsonArray("cases")) {
@@ -94,6 +97,7 @@ public final class AttributeConsumerFixtures {
                         throw new IllegalStateException(name, error);
                     }
                 }
+
                 if (captured == 0) {
                     throw new IllegalArgumentException("No capture cases of kind " + kind);
                 }
@@ -109,6 +113,7 @@ public final class AttributeConsumerFixtures {
             } finally {
                 Files.deleteIfExists(temporary);
             }
+
             Runtime.getRuntime().halt(0);
         } catch (Throwable error) {
             error.printStackTrace();
@@ -139,15 +144,18 @@ public final class AttributeConsumerFixtures {
     private static double breeze(ServerLevel level, double resistance, double explosionResistance)
         throws ReflectiveOperationException {
         var charge = EntityTypes.BREEZE_WIND_CHARGE.create(level, EntitySpawnReason.COMMAND);
+
         var target = EntityTypes.COW.create(level, EntitySpawnReason.COMMAND);
         target.setPos(ORIGIN.add(1, 0, 0));
         target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(resistance);
         target.getAttribute(Attributes.EXPLOSION_KNOCKBACK_RESISTANCE).setBaseValue(explosionResistance);
         add(level, target);
+
         try {
             var explode = BreezeWindCharge.class.getDeclaredMethod("explode", Vec3.class);
             explode.setAccessible(true);
             explode.invoke(charge, ORIGIN);
+
             return target.getDeltaMovement().x;
         } finally {
             target.discard();
@@ -167,18 +175,22 @@ public final class AttributeConsumerFixtures {
         return target.getDeltaMovement().x;
     }
 
-    private static Vec3 roar(ServerLevel level, double resistance, double distance) throws ReflectiveOperationException {
+    private static Vec3 roar(ServerLevel level, double resistance, double distance)
+        throws ReflectiveOperationException {
         var ravager = EntityTypes.RAVAGER.create(level, EntitySpawnReason.COMMAND);
         ravager.setPos(ORIGIN);
+
         // An illager takes the roar's push without the damage hit's own knockback.
         var target = EntityTypes.PILLAGER.create(level, EntitySpawnReason.COMMAND);
         target.setPos(ORIGIN.add(distance, 0, 0));
         target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(resistance);
         add(level, target);
+
         try {
             var roar = Ravager.class.getDeclaredMethod("roar");
             roar.setAccessible(true);
             roar.invoke(ravager);
+
             return target.getDeltaMovement();
         } finally {
             target.discard();
@@ -193,6 +205,7 @@ public final class AttributeConsumerFixtures {
         var target = EntityTypes.PILLAGER.create(level, EntitySpawnReason.COMMAND);
         target.setPos(ORIGIN.add(1, 0, 0));
         target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(number(input, "resistance"));
+
         if (!ravager.doHurtTarget(level, target)) {
             throw new IllegalStateException("The ravager failed to land its melee attack");
         }
@@ -218,6 +231,7 @@ public final class AttributeConsumerFixtures {
         if (!attacker.doHurtTarget(level, target)) {
             throw new IllegalStateException("The zombie failed to land its melee attack");
         }
+
         if (flag(input, "rejectedHit")) {
             var second = EntityTypes.ZOMBIE.create(level, EntitySpawnReason.COMMAND);
             second.setPos(position);
@@ -239,6 +253,7 @@ public final class AttributeConsumerFixtures {
             setWalkway(level, Blocks.STONE.defaultBlockState(),
                 powderSnow ? Blocks.POWDER_SNOW.defaultBlockState() : Blocks.AIR.defaultBlockState());
         }
+
         try {
             var cow = EntityTypes.COW.create(level, EntitySpawnReason.COMMAND);
             cow.removeFreeWill();
@@ -266,6 +281,7 @@ public final class AttributeConsumerFixtures {
                 if (frostEdge && (!cow.isSupportedBy(edge) || cow.getBlockX() != 8)) {
                     throw new IllegalStateException("The thawing cow left the edge of its support at tick " + tick);
                 }
+
                 var row = new JsonObject();
                 row.addProperty("tick", tick);
                 row.addProperty("controlSpeed", cow.getSpeed());
@@ -273,6 +289,7 @@ public final class AttributeConsumerFixtures {
                 row.addProperty("frozenTicks", cow.getTicksFrozen());
                 observations.add(row);
             }
+
             var result = new JsonObject();
             result.add("ticks", observations);
             return result;
@@ -333,18 +350,23 @@ public final class AttributeConsumerFixtures {
                     case "zombie_villager" -> EntityTypes.ZOMBIE_VILLAGER.create(level, EntitySpawnReason.COMMAND);
                     default -> EntityTypes.PIGLIN.create(level, EntitySpawnReason.COMMAND);
                 };
+
                 var speed = mob.getAttribute(Attributes.MOVEMENT_SPEED);
                 configureWalkingSpeed(input, mob, speed);
+
                 mob.setBaby(true);
                 result.add("baby", observeSpeed(speed, "baby"));
+
                 mob.setBaby(false);
                 result.add("adult", observeSpeed(speed, "baby"));
             }
+
             case "zombified_piglin" -> {
                 var mob = EntityTypes.ZOMBIFIED_PIGLIN.create(level, EntitySpawnReason.COMMAND);
                 var speed = mob.getAttribute(Attributes.MOVEMENT_SPEED);
                 configureWalkingSpeed(input, mob, speed);
                 mob.setBaby(flag(input, "baby"));
+
                 if (flag(input, "angerExpires")) {
                     return captureAngerExpiry(level, mob, speed);
                 }
@@ -355,10 +377,12 @@ public final class AttributeConsumerFixtures {
                 mob.setTimeToRemainAngry(40);
                 aiStep.invoke(mob, level);
                 result.add("angry", observeSpeed(speed, "attacking"));
+
                 mob.setPersistentAngerEndTime(-1);
                 aiStep.invoke(mob, level);
                 result.add("calm", observeSpeed(speed, "attacking"));
             }
+
             case "witch" -> {
                 var mob = EntityTypes.WITCH.create(level, EntitySpawnReason.COMMAND);
                 var speed = mob.getAttribute(Attributes.MOVEMENT_SPEED);
@@ -373,6 +397,7 @@ public final class AttributeConsumerFixtures {
                 for (int tick = 0; tick < 32; tick++) {
                     mob.aiStep();
                 }
+
                 result.add("lastDrinkingTick", observeSpeed(speed, "drinking"));
                 mob.aiStep();
                 result.add("finished", observeSpeed(speed, "drinking"));
@@ -386,9 +411,11 @@ public final class AttributeConsumerFixtures {
 
                 var below = BlockPos.containing(ORIGIN).below();
                 level.setBlock(below, Blocks.STONE.defaultBlockState(), 818);
+
                 try {
                     mob.tick();
                     result.add("cold", observeSpeed(speed, "suffocating"));
+
                     mob.setPos(ORIGIN);
                     mob.setDeltaMovement(Vec3.ZERO);
                     level.setBlock(below, Blocks.LAVA.defaultBlockState(), 818);
@@ -398,17 +425,20 @@ public final class AttributeConsumerFixtures {
                     level.setBlock(below, Blocks.AIR.defaultBlockState(), 818);
                 }
             }
+
             case "ravager" -> {
                 var mob = EntityTypes.RAVAGER.create(level, EntitySpawnReason.COMMAND);
                 var speed = mob.getAttribute(Attributes.MOVEMENT_SPEED);
                 configureWalkingSpeed(input, mob, speed);
                 mob.removeFreeWill();
                 mob.setPos(ORIGIN);
+
                 if (flag(input, "hasTarget")) {
                     var target = EntityTypes.COW.create(level, EntitySpawnReason.COMMAND);
                     target.setPos(ORIGIN.add(3, 0, 0));
                     mob.setTarget(target);
                 }
+
                 if (input.has("timer")) {
                     var field = switch (input.get("timer").getAsString()) {
                         case "attack" -> "attackTick";
@@ -416,6 +446,7 @@ public final class AttributeConsumerFixtures {
                         case "roar" -> "roarTick";
                         default -> throw new IllegalArgumentException("Unknown ravager timer");
                     };
+
                     var timer = Ravager.class.getDeclaredField(field);
                     timer.setAccessible(true);
                     timer.setInt(mob, 1);
@@ -429,17 +460,20 @@ public final class AttributeConsumerFixtures {
                         throw new IllegalStateException("Ravager did not board its vehicle");
                     }
                 }
+
                 for (var phase : new String[] {"firstTick", "secondTick"}) {
                     if (riding) {
                         mob.rideTick();
                     } else {
                         mob.aiStep();
                     }
+
                     result.add(phase, observeSpeed(speed, null));
                 }
             }
             default -> throw new IllegalArgumentException("Unknown species " + species);
         }
+
         return result;
     }
 
@@ -467,6 +501,7 @@ public final class AttributeConsumerFixtures {
         } finally {
             levelData.setGameTime(initialTime);
         }
+
         return result;
     }
 
@@ -487,6 +522,7 @@ public final class AttributeConsumerFixtures {
             observed.addProperty("operation", modifier.operation().getSerializedName());
             result.add("modifier", observed);
         }
+
         result.addProperty("saved", speed.pack().modifiers().stream().anyMatch(entry -> entry.id().equals(id)));
         return result;
     }
@@ -495,14 +531,17 @@ public final class AttributeConsumerFixtures {
         if (input.has("baseSpeed")) {
             speed.setBaseValue(number(input, "baseSpeed"));
         }
+
         if (input.has("baseMultiplier")) {
             speed.addTransientModifier(new AttributeModifier(Identifier.parse("capture:base_multiplier"),
                 number(input, "baseMultiplier"), AttributeModifier.Operation.ADD_MULTIPLIED_BASE));
         }
+
         if (input.has("speedAmplifier")) {
             mob.addEffect(new MobEffectInstance(MobEffects.SPEED, input.get("duration").getAsInt(),
                 input.get("speedAmplifier").getAsInt()));
         }
+
         if (input.has("slownessAmplifier")) {
             mob.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, input.get("duration").getAsInt(),
                 input.get("slownessAmplifier").getAsInt()));
@@ -538,6 +577,7 @@ public final class AttributeConsumerFixtures {
                 throw new IllegalStateException("The boots did not contribute their resistance modifier");
             }
         }
+
         target.knockback(0.5, -1, 0, level.damageSources().generic(), 1);
         return target.getDeltaMovement();
     }
@@ -550,6 +590,7 @@ public final class AttributeConsumerFixtures {
         if (slimeFloor) {
             level.setBlock(floor, Blocks.SLIME_BLOCK.defaultBlockState(), 818);
         }
+
         try {
             var mobType = input.has("mob") ? input.get("mob").getAsString() : "cow";
             var mob = switch (mobType) {
@@ -558,6 +599,7 @@ public final class AttributeConsumerFixtures {
                 case "cow" -> EntityTypes.COW.create(level, EntitySpawnReason.COMMAND);
                 default -> throw new IllegalArgumentException("Unknown fluid traveler " + mobType);
             };
+
             mob.setPos(ORIGIN.x, number(input, "y"), ORIGIN.z);
             mob.setDeltaMovement(optionalNumber(input, "motionX", 0), number(input, "motionY"), 0);
             mob.setNoGravity(flag(input, "noGravity"));
@@ -566,10 +608,12 @@ public final class AttributeConsumerFixtures {
             if (flag(input, "slowFalling")) {
                 mob.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 100));
             }
+
             mob.baseTick();
             if (!(lava ? mob.isInLava() : mob.isInWater())) {
                 throw new IllegalStateException(mobType + " did not enter the capture fluid");
             }
+
             mob.travel(new Vec3(0, optionalNumber(input, "inputY", 0), 0));
             return motion(mob.getDeltaMovement());
         } finally {
@@ -585,6 +629,7 @@ public final class AttributeConsumerFixtures {
         if (lava) {
             fillPool(level, Blocks.LAVA.defaultBlockState());
         }
+
         var squid = EntityTypes.SQUID.create(level, EntitySpawnReason.COMMAND);
         try {
             squid.setPos(lava ? ORIGIN.add(0, 0.5, 0) : ORIGIN);
@@ -594,12 +639,14 @@ public final class AttributeConsumerFixtures {
             if (flag(input, "slowFalling")) {
                 squid.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 100));
             }
+
             if (lava) {
                 squid.baseTick();
                 if (!squid.isInLava()) {
                     throw new IllegalStateException("Squid did not enter the capture lava");
                 }
             }
+
             squid.aiStep();
             var result = motion(squid.getDeltaMovement());
             result.addProperty("y", squid.getY());
@@ -629,6 +676,7 @@ public final class AttributeConsumerFixtures {
                 // The packet listener needs no socket to process the incoming click.
             }
         };
+
         player.connection = listener;
         var timeout = ServerGamePacketListenerImpl.class.getDeclaredField("clientLoadedTimeoutTimer");
         timeout.setAccessible(true);
@@ -652,6 +700,7 @@ public final class AttributeConsumerFixtures {
             if (level.getEntity(target.getId()) != target) {
                 throw new IllegalStateException("The packet listener cannot find the stand");
             }
+
             listener.handleInteract(new ServerboundInteractPacket(target.getId(), InteractionHand.MAIN_HAND,
                 new Vec3(0, 1, 0), false));
             var result = new JsonObject();
@@ -672,6 +721,7 @@ public final class AttributeConsumerFixtures {
         if (baseline <= 0) {
             throw new IllegalStateException("The unresisted hit did not push the entity");
         }
+
         var result = new JsonObject();
         result.addProperty("unresistedMotionX", baseline);
         result.addProperty("motionX", actual);
@@ -706,10 +756,13 @@ public final class AttributeConsumerFixtures {
                 + "\"biome\"\\:\"minecraft\\:plains\"}",
             "generate-structures=false", "online-mode=false", "server-port=0", "max-tick-time=-1",
             "pause-when-empty-seconds=-1", "view-distance=2", "simulation-distance=2", ""));
+
         Main.main(new String[] {"--nogui"});
+
         var hooks = Class.forName("java.lang.ApplicationShutdownHooks").getDeclaredField("hooks");
         hooks.setAccessible(true);
         var threads = (java.util.Map<?, ?>)hooks.get(null);
+
         for (var hook : threads.keySet()) {
             if (hook.getClass().getName().equals("net.minecraft.server.Main$1")) {
                 var reference = hook.getClass().getDeclaredField("val$dedicatedServer");
@@ -718,9 +771,11 @@ public final class AttributeConsumerFixtures {
                 while (!server.isReady()) {
                     Thread.sleep(50);
                 }
+
                 return server;
             }
         }
+
         throw new IllegalStateException("Dedicated server not found");
     }
 }

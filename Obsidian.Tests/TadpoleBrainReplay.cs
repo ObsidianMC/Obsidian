@@ -93,6 +93,7 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
             {
                 output.WriteLine(difference);
             }
+
             differing.Add($"{name} ({differences.Count}, first {differences[0]})");
         }
 
@@ -114,6 +115,7 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
         {
             context.World.LevelData.Difficulty = Enum.Parse<Difficulty>(difficulty.GetString()!, ignoreCase: true);
         }
+
         var differences = new List<string>();
 
         // Construction: vanilla's constructor draws the UUID and the starting yaw from the mob's random, then builds
@@ -141,6 +143,7 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
         {
             JoinTeam(context, tadpole, player, team);
         }
+
         var soundRandom = new TickRandom(root.GetProperty("soundSeed").GetInt64());
         context.World.SoundSeedRandom = soundRandom;
 
@@ -155,6 +158,7 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
             context.World.LevelData.GameTime = root.GetProperty("startGameTime").GetInt64() + tick;
 
             NbtCompound? saved = null;
+
             foreach (var action in Actions(input, tick))
             {
                 var kind = action.GetProperty("kind").GetString()!;
@@ -196,6 +200,7 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
         {
             random.Next(32);
         }
+
         random.Next(24);
     }
 
@@ -255,7 +260,11 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
         return player;
     }
 
-    private static void JoinTeam(RealServerContext context, Tadpole mob, Obsidian.Entities.Player player, JsonElement spec)
+    private static void JoinTeam(
+        RealServerContext context,
+        Tadpole mob,
+        Obsidian.Entities.Player player,
+        JsonElement spec)
     {
         var players = new[] { player };
         var members = spec.GetProperty("players").EnumerateArray()
@@ -279,11 +288,14 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
         switch (kind)
         {
             case "slime_ball":
-                player.Inventory.SetItem(player.CurrentHeldItemSlot, ItemsRegistry.GetSingleItem(ItemsRegistry.SlimeBall));
+                player.Inventory.SetItem(
+                    player.CurrentHeldItemSlot,
+                    ItemsRegistry.GetSingleItem(ItemsRegistry.SlimeBall));
                 break;
             case "empty_hand":
                 player.Inventory.SetItem(player.CurrentHeldItemSlot, null);
                 break;
+
             case "hit":
                 await tadpole.DamageCombatAsync(player, 1, CombatDamageKind.Melee);
                 break;
@@ -317,6 +329,7 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
         var wantedMove = tadpole.MoveControl.WantedPosition;
         var wantedLook = tadpole.LookControl.WantedPosition;
         var targetCell = tadpole.NavigationBackend.TargetCell;
+
         return new JsonObject
         {
             ["goals"] = Goals(tadpole.ActionGoals),
@@ -324,7 +337,9 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
             ["target"] = tadpole.Target?.EntityId,
             ["navigation"] = new JsonObject
             {
-                ["nodes"] = path is null ? null : new JsonArray([.. path.Nodes.Select(node => (JsonNode)Vector(node.Floor()))]),
+                ["nodes"] = path is null
+                    ? null
+                    : new JsonArray([.. path.Nodes.Select(node => (JsonNode)Vector(node.Floor()))]),
                 ["next"] = path is null ? null : tadpole.NavigationBackend.NextNodeIndex,
                 ["reached"] = path?.ReachedTarget,
                 ["done"] = !tadpole.NavigationBackend.IsNavigating,
@@ -346,7 +361,10 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
             ["jumping"] = tadpole.JumpControl.Jumping,
             ["position"] = Vector(tadpole.Position),
             ["motion"] = Vector(tadpole.Motion),
-            ["rotation"] = new JsonArray((double)tadpole.Yaw, (double)tadpole.Pitch, (double)tadpole.LookControl.HeadYaw),
+            ["rotation"] = new JsonArray(
+                (double)tadpole.Yaw,
+                (double)tadpole.Pitch,
+                (double)tadpole.LookControl.HeadYaw),
             ["bodyYaw"] = tadpole.LookControl.BodyYaw,
             ["onGround"] = tadpole.MovementFlags.HasFlag(MovementFlags.OnGround),
             ["ai"] = tadpole.AiEnabled,
@@ -456,6 +474,7 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
             else if (packet is Obsidian.Net.Packets.Play.Clientbound.SoundPacket position)
                 sounds.Add(Sound(position.SoundLocation, position.Volume, position.Pitch, position.Seed));
         }
+
         return sounds;
     }
 
@@ -535,12 +554,14 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
             {
                 if (!expectedKeys.Contains(key) || !actualKeys.Contains(key))
                 {
-                    differences.Add($"{field}.{key}: only {(expectedKeys.Contains(key) ? "vanilla" : "Obsidian")} has it");
+                    differences.Add(
+                        $"{field}.{key}: only {(expectedKeys.Contains(key) ? "vanilla" : "Obsidian")} has it");
                     continue;
                 }
 
                 CompareNbt(expectedCompound[key], actualCompound[key], $"{field}.{key}", differences);
             }
+
             return;
         }
 
@@ -580,6 +601,7 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
 
                 Compare(property.Value, value, $"{field}.{property.Name}", differences);
             }
+
             return;
         }
 
@@ -621,10 +643,13 @@ public sealed class TadpoleBrainReplay(ITestOutputHelper output)
     {
         for (Type? current = type; current is not null; current = current.BaseType)
         {
-            var field = current.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+            var field = current.GetField(
+                name,
+                BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
             if (field is not null)
                 return field;
         }
+
         throw new MissingFieldException(type.FullName, name);
     }
 
