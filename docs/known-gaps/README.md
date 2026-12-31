@@ -75,6 +75,7 @@ and where to start.
 - [Mob spear hits](mob-spear-hits.md)
 - [Mob step sounds](mob-step-sounds.md)
 - [Movement and swing details](movement-and-swing-details.md)
+- [Player attribute packets](player-attribute-packets.md)
 - [Player damage](player-damage.md)
 - [Player-steered mounts](player-steered-mounts.md)
 - [Plugin entities](plugin-entities.md)

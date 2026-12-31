@@ -168,7 +168,7 @@ public sealed class Combat
 
         var sent = client.SentPackets.ToList();
         var respawn = sent.FindIndex(packet => packet is RespawnPacket);
-        var attributes = sent.FindIndex(packet => packet is UpdateAttributesPacket { } all
+        var attributes = sent.FindIndex(packet => packet is UpdateAttributesPacket all
             && all.EntityId == player.EntityId);
 
         Assert.InRange(respawn, 0, sent.Count - 1);
