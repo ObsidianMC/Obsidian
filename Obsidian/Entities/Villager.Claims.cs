@@ -53,6 +53,11 @@ public sealed partial class Villager
             VillagerProfession = profession;
             offers = [];
             tradingLevel = 0;
+
+            // Those a cure handed over unread go too, or a later load would bring them back.
+            UnmodeledData.Remove("Offers");
+            UnmodeledData.Remove("ObsidianOffers");
+
             SynchronizeMetadata();
         }
 

@@ -52,8 +52,16 @@ public partial class Mob
         }
 
         LeaveVehicle();
-        if (!MoveInstantly(level, place) || !OccupyBed(level, head))
+        var from = Position;
+        if (!MoveInstantly(level, place))
             return false;
+
+        // The bed was taken or removed meanwhile, so the mob goes back to where it was.
+        if (!OccupyBed(level, head))
+        {
+            MoveInstantly(level, from);
+            return false;
+        }
 
         Motion = VectorD.Zero;
         BedBlockPosition = head;
@@ -101,10 +109,9 @@ public partial class Mob
             StopSleeping();
     }
 
-    // A mob that's removed asleep, or sent to another level, has no later tick to wake in where its bed is, so the bed
-    // is freed as it goes. A chunk that unloads or saves takes its mobs without RemoveAsync, so they stay asleep in
-    // theirs.
-    internal void GiveUpBed()
+    // A mob that's removed asleep has no later tick to wake in, so its bed is freed as it goes. A chunk that unloads
+    // or saves takes its mobs without RemoveAsync, so they stay asleep in theirs.
+    private void GiveUpBed()
     {
         if (BedBlockPosition is Vector head && Level is AbstractLevel level)
             level.VacateBed(head);
@@ -177,6 +184,7 @@ public partial class Mob
     {
         BedBlockPosition = null;
         UnmodeledData.Remove("sleeping_pos");
+
         if (!tag.TryGetTag<NbtArray<int>>("sleeping_pos", out var saved) || saved.Count != 3)
             return;
 
