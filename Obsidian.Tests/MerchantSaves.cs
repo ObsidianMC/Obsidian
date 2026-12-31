@@ -42,6 +42,23 @@ public sealed class MerchantSaves
     }
 
     [Fact]
+    public async Task OffersClearedAfterLoadingStayCleared()
+    {
+        await using var context = CreateServer();
+        var old = OldSave("villager");
+        old.Set(OldOffers());
+        var withOffers = Reload(old, context.World);
+        Assert.True(withOffers.HasTag("Offers"));
+
+        // A villager that loses its profession loses its offers with it.
+        var villager = Load<Villager>(withOffers, context.World);
+        villager.ChangeProfession(villager.VillagerProfession + 1);
+        var saved = EntityNbt.Save(villager)!;
+
+        Assert.False(saved.HasTag("Offers"));
+    }
+
+    [Fact]
     public async Task AnOldRestockDayStartsTheCountOverOnce()
     {
         await using var context = CreateServer();
