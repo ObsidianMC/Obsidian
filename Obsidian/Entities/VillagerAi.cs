@@ -92,10 +92,7 @@ internal static class VillagerAi
                 type => VillagerClaims.IsWantedJob(profession, type))),
             (1, new MoveToTargetBehavior()),
             (2, CompeteForJobSite()),
-            (3, NotBuilt(
-                "look_and_follow_trading_player_sink",
-                (VanillaMemories.WalkTarget, MemoryState.Registered),
-                (VanillaMemories.LookTarget, MemoryState.Registered))),
+            (3, new FollowCustomerBehavior(WalkSpeed)),
             (5, ItemCarrierBehaviors.GoToWantedItem(
                 WalkSpeed,
                 ItemWalkDistance,

@@ -453,6 +453,9 @@ public partial class Mob : IMob
     internal Obsidian.API.Entities.DamageSource? RecentDamageSource =>
         Level.LevelData.GameTime - recentDamageTick <= 40 ? recentDamageSource : null;
 
+    /// <summary>Whether the mob took a hit in this game tick, before its own turn or during it.</summary>
+    internal bool WasHurtThisTick => recentDamageType is not null && recentDamageTick == Level.LevelData.GameTime;
+
     private Obsidian.API.Entities.DamageSource? recentDamageSource;
 
     /// <summary>
