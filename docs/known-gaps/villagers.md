@@ -142,10 +142,10 @@ The row 18 arena can't show these. Each reuses code that captured scenarios cove
   event 1500 to the players who have the chunk. Vanilla sends it to those within 64 blocks. A player farther off with
   a long view distance gets it too. Start at `AbstractLevel.BroadcastLevelEvent` in `AbstractLevel.cs`, which other
   level events share.
-- **A bed taken while a mob lies down.** `Mob.StartSleeping` in `Mob.Sleeping.cs` moves the mob before it marks the bed
-  occupied, and doesn't check again that the bed is free. If another thread removes the bed in between, the mob has
-  moved without falling asleep. If a player takes it, both sleep there. Start by checking the bed, moving the mob and
-  marking the bed under the one lock `Mob.OccupyBed` takes.
+- **A bed taken while a mob lies down.** `Mob.StartSleeping` in `Mob.Sleeping.cs` moves the mob before `Mob.OccupyBed`
+  claims the bed. If another thread removes the bed or a player takes it in between, the claim fails, and the mob has
+  moved to the bed without falling asleep. Start by checking the bed, moving the mob and marking the bed under the one
+  lock `Mob.OccupyBed` takes.
 - **Sleepers of species with their own body.** Camels and camel husks keep their own size asleep (`Camel.Dimension` in
   `Camel.cs`). Any other mob loaded asleep has vanilla's sleeping size. Shared sight and the default breathing check
   use the sleeping eye height, through `Mob.EyePosition` in `Mob.AI.cs`; fish check their body instead. Code that

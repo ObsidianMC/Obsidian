@@ -137,12 +137,15 @@ public partial class Mob
     }
 
     // Read and written under the lock other block changes hold, so that it never brings back a bed that's gone. Only
-    // the one half is written; the other follows through its shape update.
+    // the one half is written; the other follows through its shape update. A bed someone else has taken stays theirs.
     private static bool OccupyBed(AbstractLevel level, Vector head)
     {
         lock (level.Fluids.TickLock)
         {
             if (level.GetLoadedBlock(head) is not IBlock bed || !BedBlocks.IsBed(bed))
+                return false;
+
+            if (bed.GetProperty("occupied") == "true")
                 return false;
 
             level.BlockUpdates.SetBlock(head, bed.WithProperty("occupied", "true"), BlockUpdateFlags.All);
