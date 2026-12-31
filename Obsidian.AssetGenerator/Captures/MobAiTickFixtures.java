@@ -8500,7 +8500,7 @@ public final class MobAiTickFixtures {
             MemoryModuleType.ATTACK_TARGET, MemoryModuleType.WALK_TARGET, MemoryModuleType.LOOK_TARGET,
             MemoryModuleType.PATH, MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE,
             MemoryModuleType.BREEZE_JUMP_INHALING,
-            MemoryModuleType.BREEZE_JUMP_COOLDOWN,             MemoryModuleType.BREEZE_SHOOT,
+            MemoryModuleType.BREEZE_JUMP_COOLDOWN, MemoryModuleType.BREEZE_SHOOT,
             MemoryModuleType.BREEZE_SHOOT_CHARGING,
             MemoryModuleType.BREEZE_SHOOT_RECOVERING, MemoryModuleType.BREEZE_SHOOT_COOLDOWN,
             MemoryModuleType.BREEZE_LEAVING_WATER
