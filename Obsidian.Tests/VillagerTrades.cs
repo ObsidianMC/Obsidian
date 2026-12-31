@@ -511,9 +511,10 @@ public sealed class VillagerTrades
         var merchant = Assert.IsType<MerchantContainer>(player.OpenedContainer);
         await merchant.SelectAsync(0);
         await MenuClicks.ClickAsync(context.Server, player, 2, 0, ClickType.Pickup, StateId(player));
+        var bought = player.CarriedItem!;
         await merchant.CloseAsync(player);
 
-        Assert.Equal(Describe(offer.Output), Describe(player.CarriedItem!));
+        Assert.Equal(Describe(offer.Output), Describe(bought));
         Assert.Equal(64 - price, Count(player, ItemsRegistry.Emerald));
         Assert.Equal(2, Count(player, ItemsRegistry.Book));
         Assert.Equal(1, offer.UsedCount);

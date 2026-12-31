@@ -116,7 +116,7 @@ public sealed partial class ZombieVillager : Zombie
         villager.UnmodeledData.Remove("ConversionTime");
         villager.UnmodeledData.Remove("ConversionPlayer");
         villager.ReadGossips(UnmodeledData);
-        if (villager.Level is WorldData.AbstractLevel cured && cured.Players.TryGetValue(ConversionStarter, out var curer))
+        if (villager.Level.Players.TryGetValue(ConversionStarter, out var curer))
             await villager.RememberAsync(ReputationEvent.Cured, curer);
 
         villager.AddPotionEffect((int)PotionEffect.Nausea - 1, 200);

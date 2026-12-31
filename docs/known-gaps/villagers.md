@@ -7,9 +7,9 @@ REST projection after tick 21. See [POI storage](poi-storage.md) for the index a
 nights without a home, the baby's bed jump, work and restocking, and matches all 36 scenarios in
 `villager_rest_ticks.json`. Row 19a adds the inventory, wanted items, harvesting and planting, bone meal, the farmer's
 work at its composter and the stroll to secondary job sites, and matches all 50 scenarios in
-`villager_farm_ticks.json`. The first part of row 19b adds the trading player, prices, showing trades, the store of
-what villagers hear about others, and the stroll and the socializing around the bell. It matches the 27 player-side
-scenarios of the 68 in `villager_trade_ticks.json`, and 7 of the others.
+`villager_farm_ticks.json`. Row 19b adds trades with players and their prices, showing trades, sharing food and crops
+with other villagers, gossip and how it fades, what villagers remember of players, and the meeting at the bell. It
+matches all 68 scenarios in `villager_trade_ticks.json`.
 
 ## Brain refresh, claims and movement
 
@@ -162,8 +162,25 @@ The arenas of rows 18 to 19b can't show these. Each reuses code that captured sc
 - **A shown item that can be worn.** Showing it is an `equip` game event, and any other change of the hand is `unequip`
   (`Villager.ShowInHand` in `Villager.Inventory.cs`). The capture shows none that can be worn. Start with an offer
   that gives a shield or a helmet.
-- **Gossip a cured villager keeps.** `ZombieVillager.TickMobAsync` in `ZombieVillager.cs` has the villager read the
-  gossip the zombie villager was saved with. `MerchantSaves` checks the save alone. Start with a captured cure.
+- **Gossip after a cure.** `ZombieVillager.TickMobAsync` in `ZombieVillager.cs` has the villager read the gossip the
+  zombie villager was saved with, then remember the player who cured it if they're in the level. The capture raises that
+  event without a conversion, and `MerchantSaves` checks the save alone. Start with a captured cure.
+- **When villagers may gossip.** `Villager.HearGossipOf` in `Villager.Gossip.cs` asks for 1,200 ticks since the last
+  talk of each of the two, and lets a clock set back pass. Both stamps are equal in every captured talk. Start with a
+  villager that talked to a third one 600 ticks ago.
+- **Which gossip is told.** `VillagerGossips.HearFrom` in `VillagerGossips.cs` picks among the entries in the order they
+  were learned. Vanilla's order goes by the player's UUID, and between the types about one player it can differ from one
+  run to the next. The captured gossip gives the same result in either order. Start with entries about two players,
+  learned in the opposite order of their UUIDs.
+- **When food is shared.** A villager gives food away from 24 points on, and one that's no farmer only to a partner with
+  fewer than 12 (`Villager.HasExcessFood` and `WantsMoreFood` in `Villager.Inventory.cs`). With the captured stacks the
+  sizes of the stacks alone would decide the same about the 24. Start with bread and carrots in stacks just over 24.
+- **Prices that change during a trade.** A hit by the customer, a killing by them in sight, and gossip heard while they
+  trade work their prices out again and send the offers (`Villager.RefreshCustomerPricesAsync` in `Villager.Trading.cs`).
+  The capture has a trade and a cure. Start with a customer who hits the villager.
+- **Answers to other payments.** A villager says `no` to a payment that isn't enough, and answers one the trade list
+  filled in or that was moved in with shift (`MerchantContainer.AnswerPayment` in `MerchantTrading.cs`). The capture
+  has only a right payment, put in by hand. Start with one of each.
 - **What counts as a turn at the bell.** `SocializeAtBell` in `VillagerMeetBehaviors.cs` takes the turn when the
   villagers it sees are all too far away, and leaves it to the stroll when the bell is. The captured rows match either
   way. Start with a stroll that is due on the row of such a roll.
@@ -177,7 +194,22 @@ The arenas of rows 18 to 19b can't show these. Each reuses code that captured sc
   4 blocks from the merchant. Vanilla has only the reach of every use of an entity, the player's own and 3 blocks. A
   villager clicked from between the two sets its prices and does nothing more. Start by leaving the distance to
   `PlayerBase.InteractAsync`.
-- **A wandering trader's menu.** The player's tick closes a villager's menu that is no longer valid
+- **What a wandering trader's trade leaves out.** `MerchantContainer` in `MerchantTrading.cs` sends its offers after
+  every click, splits the experience into several orbs and plays no answer to a payment. Vanilla does as for a villager:
+  no offers after a click, one orb, and an answer. Start by dropping the checks for a villager there.
+- **The item on the cursor as a menu closes.** Vanilla puts it back into the inventory, or drops it, for every menu.
+  Obsidian does so for a villager's menu (`MerchantContainer.ReturnCarried`) and for crafting and enchanting tables. A
+  wandering trader's menu, the other workstations and chests leave it on the cursor. Start in
+  `MainEventHandler.OnContainerClosed` in `MainEventHandler.cs`.
+- **A click and a tick at once.** A customer's click makes the villager draw from its random and restarts its ambient
+  sound clock on the customer's thread (`Villager.AnswerPayment` and `CompleteTrade`), while the level's thread may use
+  both. A sound can come at another time than in vanilla. Start by running a merchant's clicks on the level's thread.
+- **An orb inside a block.** `AbstractLevel.SpawnWholeExperienceOrb` in `AbstractLevel.cs` leaves a trade's orb where it
+  starts. Vanilla moves one that starts inside a block to free space nearby. Start with a villager under a low ceiling.
+- **The death event of other mobs.** A hit that kills emits `entity_die` before the death sound, in
+  `Living.ShowDamageAsync` in `Living.cs`. Vanilla emits it after. Only villagers do so here (`DiesAfterVoice`). Start by giving every mob that
+  order, and run the replays of the others.
+- **A wandering trader's menu that stays open.** The player's tick closes a villager's menu that is no longer valid
   (`MerchantContainer.IsStillValid` in `MerchantTrading.cs`). A wandering trader's closes only on the next click out of
   range, or as the trader goes. Start by keeping the trading player on the trader as `Villager.TradeMenu` does.
 - **Teleports, edits and statistics of a trade.** Vanilla ends the trade of a villager that is teleported, also within
@@ -278,22 +310,18 @@ The arenas of rows 18 to 19b can't show these. Each reuses code that captured sc
   thread does while it waits, players see a break that doesn't happen. Start with a loot function that replaces the
   block.
 
-## Not built in rows 17 to 19a
+## Not built in rows 17 to 19b
 
 Each group goes with the gameplay and capture of its row in the [brain plan](../mob-ai-brains-plan.md).
 
-- **Row 19b, second part: villagers among themselves.** Trading with another villager, passing gossip on, its fading,
-  and the trades, hits, deaths and cures that raise it. `VillagerAi.TradeWithVillager` in `VillagerAi.cs` registers an
-  inactive control. `Villager.TickGossipClock` in `Villager.Gossip.cs` advances the saved time without changing the
-  gossip, and `Villager.LastGossip` there stays 0. A villager also doesn't answer a payment with its `yes` sound.
-  `VillagerPoiReplay` prints the first difference of each scenario that waits for this. Start with those.
+
 - **Row 19c: breeding and food.** The search for a partner, the make-love lifecycle, eating and the food level, and tag
   between babies. `VillagerAi.SeekPartner`, `MakeLove` and `Playing` in `VillagerAi.cs` register inactive controls.
   Start by recording their starts, stops and target memories with fed adults and free beds, and with several babies.
-- **Row 20.** The bell reaction, the raid reset's quiet roll, hiding, celebration, the hero gift and the iron golem that
-  gossiping villagers summon. `VillagerAi.Core`, `BeforeRaid`, `InRaid`, `Hiding` and `GiveGiftToHero` in
-  `VillagerAi.cs` register inactive controls. Start by recording a heard bell, the reset when a raid is quiet and a
-  villager with an eligible hero nearby.
+- **Row 20.** The bell reaction, the raid reset's quiet roll, hiding, celebration, the hero gift and the iron golem
+  that gossiping villagers summon, for which `Villager.HearGossipOf` doesn't ask. `VillagerAi.Core`, `BeforeRaid`,
+  `InRaid`, `Hiding` and `GiveGiftToHero` in `VillagerAi.cs` register inactive controls. Start by recording a heard
+  bell, the reset when a raid is quiet and a villager with an eligible hero nearby.
 - **Fleeing.** A villager's brain can enter PANIC, whose walks away from the threat are inactive controls in
   `VillagerAi.Panicking` in `VillagerAi.cs`. Start with the panic walk targets in row 20.
 - **Food level.** `ReadAdditionalSave` and `WriteAdditionalSave` in `Villager.cs` carry `FoodLevel` through the save,
