@@ -1,6 +1,7 @@
 using Obsidian.Net.Packets.Play.Clientbound;
 using Obsidian.API.Inventory;
 using Obsidian.API.Inventory.DataComponents;
+using Obsidian.API.World.Generator.RandomSources;
 
 namespace Obsidian.WorldData;
 
@@ -38,7 +39,11 @@ internal static class Composters
     /// layers are worked out for the composter's block (vanilla's always add one to an empty composter and roll their
     /// chance otherwise) and raise the level up to full. The fill event reports whether it rose.
     /// </summary>
-    internal static IBlock Filled(IBlock block, ComponentIntValue layers, Random random, out bool rose)
+    internal static IBlock Filled(IBlock block, ComponentIntValue layers, Random random, out bool rose) =>
+        Filled(block, layers, new SystemRandomSource(random), out rose);
+
+    /// <inheritdoc cref="Filled(IBlock, ComponentIntValue, Random, out bool)"/>
+    internal static IBlock Filled(IBlock block, ComponentIntValue layers, IRandomSource random, out bool rose)
     {
         var level = LevelOf(block);
         var added = ComponentNumbers.Resolve(layers, block, random);
@@ -52,11 +57,12 @@ internal static class Composters
     }
 
     /// <summary>Plays a composter sound to the players in range, from its block.</summary>
-    internal static void PlaySound(AbstractLevel level, Vector position, string sound)
+    /// <param name="seed">What picks the sound's variant, or null for any.</param>
+    internal static void PlaySound(AbstractLevel level, Vector position, string sound, long? seed = null)
     {
         if (level.ActiveBlockUse is BlockUseEffects effects)
         {
-            effects.After(() => PlaySound(level, position, sound));
+            effects.After(() => PlaySound(level, position, sound, seed));
             return;
         }
 
@@ -68,7 +74,7 @@ internal static class Composters
             Category = SoundCategory.Blocks,
             Volume = 1,
             Pitch = 1,
-            Seed = Random.Shared.NextInt64()
+            Seed = seed ?? Random.Shared.NextInt64()
         });
     }
 }

@@ -143,20 +143,9 @@ internal static class VillagerAi
                 (new WorkAtJobSiteBehavior(isFarmer), 7),
                 (StrollAroundJobSite(), 2),
                 (StrollToJobSite(), 5),
-                (NotBuilt(
-                    "stroll_to_poi_list:secondary_job_site",
-                    (VanillaMemories.WalkTarget, MemoryState.Registered),
-                    (VanillaMemories.SecondaryJobSite, MemoryState.Present),
-                    (VanillaMemories.JobSite, MemoryState.Present)), 5),
-                (NotBuilt(
-                    "harvest_farmland",
-                    (VanillaMemories.LookTarget, MemoryState.Absent),
-                    (VanillaMemories.WalkTarget, MemoryState.Absent),
-                    (VanillaMemories.SecondaryJobSite, MemoryState.Present)), isFarmer ? 2 : 5),
-                (NotBuilt(
-                    "use_bonemeal",
-                    (VanillaMemories.LookTarget, MemoryState.Absent),
-                    (VanillaMemories.WalkTarget, MemoryState.Absent)), isFarmer ? 4 : 7))),
+                (StrollToSecondaryJobSite(WalkSpeed), 5),
+                (new HarvestFarmlandBehavior(isFarmer), isFarmer ? 2 : 5),
+                (new UseBoneMealBehavior(), isFarmer ? 4 : 7))),
             (10, ShowTrades()),
             (10, LookAtCustomer()),
             (2, WalkTo("job_site", VanillaMemories.JobSite, WalkSpeed, 9, 100, 1200)),

@@ -164,7 +164,7 @@ public sealed partial class Villager : AgeableMob
     /// draws nothing.
     /// </summary>
     /// <remarks>
-    /// In docs/mob-ai-brains-plan.md, row 19's following of a trading player
+    /// In docs/mob-ai-brains-plan.md, row 19b's following of a trading player
     /// (<c>look_and_follow_trading_player_sink</c> in <see cref="VillagerAi"/>) replaces it. Delete it then.
     /// </remarks>
     private void TickTradingUntilBuilt()
