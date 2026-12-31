@@ -68,7 +68,10 @@ public sealed partial class Villager
     /// <summary>What the villager trades, drawn now if nothing asked for its offers yet.</summary>
     internal ImmutableArray<TradeEntry> GetOffers()
     {
-        EnsureTrades();
+        // During a trade it has them, and a click that raises its level draws the next ones on the customer's thread.
+        if (TradeMenu is null)
+            EnsureTrades();
+
         return offers;
     }
 
@@ -99,7 +102,8 @@ public sealed partial class Villager
     /// villager thinks of them, and for a hero of the village. The offers keep it after the trade.
     /// </summary>
     /// <remarks>
-    /// With a menu open, call it in turn with the customer's clicks (<see cref="MerchantContainer.ChangeOffersAsync"/>).
+    /// With a menu open, call it in turn with the customer's clicks: see
+    /// <see cref="MerchantContainer.ChangeOffersAsync"/>.
     /// </remarks>
     internal void UpdatePrices(IPlayer player)
     {

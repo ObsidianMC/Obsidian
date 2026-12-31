@@ -173,7 +173,6 @@ public sealed partial class Villager : AgeableMob
         TickGossipClock();
     }
 
-
     private MerchantTradeUpdate CompleteTrade(TradeEntry offer)
     {
         VillagerXp += offer.XP;
@@ -185,6 +184,7 @@ public sealed partial class Villager : AgeableMob
             4 => 250,
             _ => int.MaxValue
         };
+
         if (VillagerLevel < 5 && VillagerXp >= nextLevelXp)
         {
             // Vanilla increases the career once per trade, then draws that level before updating the open menu.
@@ -316,6 +316,7 @@ public sealed partial class Villager : AgeableMob
         }
         VillagerXp = tag.TryGetNumber<int>("Xp", out var xp) ? Math.Max(0, xp) : 0;
         foodLevel = tag.TryGetNumber<byte>("FoodLevel", out var food) ? food : (byte)0;
+
         LastGossipDecay = tag.TryGetNumber<long>("LastGossipDecay", out var decayed) ? decayed : 0;
         ReadGossips(tag);
         offers = MerchantOffers.Read(tag);

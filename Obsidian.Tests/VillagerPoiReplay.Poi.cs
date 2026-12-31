@@ -217,6 +217,7 @@ public sealed partial class VillagerPoiReplay
             var recorded = input.GetProperty("observations")[tick - 1].GetProperty("results").EnumerateArray()
                 .Single(entry => entry.GetProperty("kind").GetString() == kind
                     && entry.GetProperty("actor").GetInt32() == villager);
+
             var expected = JsonNode.Parse(recorded.GetRawText())!.AsObject();
             var compared = actual.DeepClone().AsObject();
             foreach (var field in savedVillagerFields)

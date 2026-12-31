@@ -68,7 +68,9 @@ internal static class VillagerWorkBehaviors
     public static OneShotBehavior StrollAroundJobSite() =>
         StrollAround("job_site", VanillaMemories.JobSite, StrollAroundDistance);
 
-    /// <summary><see cref="StrollAroundJobSite"/> for another place, within <paramref name="distance"/> of it.</summary>
+    /// <summary>
+    /// <see cref="StrollAroundJobSite"/> for another place, within <paramref name="distance"/> of it.
+    /// </summary>
     public static OneShotBehavior StrollAround(string name, MemoryKey<GlobalPos> place, double distance)
     {
         var waitsUntil = 0L;

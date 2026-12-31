@@ -210,6 +210,7 @@ public sealed partial class VillagerPoiReplay
                 case ContainerClosePacket:
                     this.timeline.Add("emit", "closeScreen");
                     break;
+
                 case ContainerSetContentPacket sent:
                     this.menuState = sent.StateId;
                     break;
