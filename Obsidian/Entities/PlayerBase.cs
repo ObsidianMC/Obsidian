@@ -965,7 +965,6 @@ public abstract partial class PlayerBase : Avatar, IPlayer
             // and a death arriving after the reservation waits for the completed transfer.
             transfer?.Invoke();
             this.ResetClientView();
-            this.ResetAttributeSync();
             var died = !Alive;
             if (died)
             {
@@ -1027,6 +1026,10 @@ public abstract partial class PlayerBase : Avatar, IPlayer
                 CommonPlayerSpawnInfo = this.CreateSpawnInfo(),
                 DataKept = dataKept,
             });
+
+            // Owed again only from here: a tick before the respawn packet would send the attributes to the client's
+            // old player, which the respawn replaces.
+            this.ResetAttributeSync();
 
             // Vanilla's level transfer keeps metadata and attributes, then sends the target difficulty.
             if (levelChange)
