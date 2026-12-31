@@ -7,13 +7,15 @@ namespace Obsidian.Entities;
 /// <param name="Name">The name it's saved under.</param>
 /// <param name="Weight">What each point of it counts for in a reputation.</param>
 /// <param name="Cap">The most a villager remembers of it about one target.</param>
-internal sealed record GossipType(string Name, int Weight, int Cap)
+/// <param name="FadesBy">How much of it is forgotten each time gossip fades.</param>
+/// <param name="LostInTelling">How much less of it another villager hears than its teller remembers.</param>
+internal sealed record GossipType(string Name, int Weight, int Cap, int FadesBy, int LostInTelling)
 {
-    public static readonly GossipType MajorNegative = new("major_negative", -5, 100);
-    public static readonly GossipType MinorNegative = new("minor_negative", -1, 200);
-    public static readonly GossipType MinorPositive = new("minor_positive", 1, 25);
-    public static readonly GossipType MajorPositive = new("major_positive", 5, 20);
-    public static readonly GossipType Trading = new("trading", 1, 25);
+    public static readonly GossipType MajorNegative = new("major_negative", -5, 100, 10, 10);
+    public static readonly GossipType MinorNegative = new("minor_negative", -1, 200, 20, 20);
+    public static readonly GossipType MinorPositive = new("minor_positive", 1, 25, 1, 5);
+    public static readonly GossipType MajorPositive = new("major_positive", 5, 20, 0, 20);
+    public static readonly GossipType Trading = new("trading", 1, 25, 2, 20);
 
     private static readonly GossipType[] all =
         [MajorNegative, MinorNegative, MinorPositive, MajorPositive, Trading];
@@ -61,6 +63,17 @@ internal sealed class VillagerGossips
         var known = this.Entries.FirstOrDefault(gossip => IsAbout(gossip, target, type)).Value;
         var value = Math.Min(known + amount, type.Cap);
         this.Set(target, type, value >= LeastValue ? value : 0);
+    }
+
+    /// <summary>Lets every entry fade once. What comes to too little is forgotten.</summary>
+    public void Fade()
+    {
+        this.Entries =
+        [
+            .. this.Entries
+                .Select(gossip => gossip with { Value = gossip.Value - gossip.Type.FadesBy })
+                .Where(gossip => gossip.Value >= LeastValue)
+        ];
     }
 
     /// <summary>Reads the villager's save, in place of everything remembered so far.</summary>

@@ -30,12 +30,21 @@ public sealed partial class Villager
         UnmodeledData.Remove("Gossips");
     }
 
-    // Vanilla's Villager.maybeDecayGossip, which runs last in every tick, with or without gossip. The gossip itself
-    // doesn't fade yet, so only its clock goes on, which is saved.
+    // Vanilla's Villager.maybeDecayGossip, which runs last in every tick, with or without gossip. However many days
+    // have passed since the last time, gossip fades once.
     private void TickGossipClock()
     {
         var now = Level.LevelData.GameTime;
-        if (LastGossipDecay == 0 || now >= LastGossipDecay + GossipDecayInterval)
+        if (LastGossipDecay == 0)
+        {
             LastGossipDecay = now;
+            return;
+        }
+
+        if (now < LastGossipDecay + GossipDecayInterval)
+            return;
+
+        Gossips.Fade();
+        LastGossipDecay = now;
     }
 }
