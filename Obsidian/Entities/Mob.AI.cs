@@ -1278,9 +1278,13 @@ public partial class Mob : IMob
                 replacement.equipmentDropChances[slot] = GetEquipmentDropChance(slot);
             }
 
+            // Vanilla's single conversion: a sleeper's replacement lies in the same bed, which stays occupied. It
+            // didn't fall asleep itself, so it keeps the pose it was made with.
+            replacement.BedBlockPosition = BedBlockPosition;
             if (!level.TryAddEntity(replacement, hostOwned: true))
                 return null;
 
+            BedBlockPosition = null;
             level.RemoveEntity(this, transferring: false);
             IsRemoved = true;
         }
