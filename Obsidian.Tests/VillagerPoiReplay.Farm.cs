@@ -26,8 +26,9 @@ public sealed partial class VillagerPoiReplay
     // More than any row's drops take, so a sequence that left its stream ends the search for its draws.
     private const int MaxLootDraws = 64;
 
-    // The id vanilla gave the first entity each scenario made by itself.
+    // The id vanilla gave the first entity each scenario made by itself, which is one later in the trade fixture.
     private const int FirstNativeId = 3;
+    private const int FirstNativeTradeId = 4;
 
     // The controls the timeline marks, by Obsidian's name of each.
     private static readonly Dictionary<string, string> markedControls = new()
@@ -112,7 +113,7 @@ public sealed partial class VillagerPoiReplay
         private readonly List<int> itemDispatch = [];
         private readonly Dictionary<string, Seed128Bit> lootStates = [];
         private JsonArray itemTakes = [];
-        private int nativeItems;
+        private int nativeIds;
 
         private void ResetFarmTraces()
         {
@@ -207,7 +208,7 @@ public sealed partial class VillagerPoiReplay
         // and ticks from the next row on.
         private TickRandom AdoptDrop(ItemEntity drop)
         {
-            drop.EntityId = FirstNativeId + this.nativeItems++;
+            drop.EntityId = (this.isTrade ? FirstNativeTradeId : FirstNativeId) + this.nativeIds++;
             this.tickOrder.Add(drop);
             return this.StartDropRandom();
         }

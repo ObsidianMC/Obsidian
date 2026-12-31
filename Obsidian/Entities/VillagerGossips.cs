@@ -39,6 +39,9 @@ internal sealed class VillagerGossips
     // An entry that falls below this is forgotten.
     private const int LeastValue = 2;
 
+    // How often a villager picks an entry of another's to hear, each time they talk.
+    private const int DrawsPerTalk = 10;
+
     /// <summary>Every entry, at most one of each type about a target.</summary>
     public ImmutableArray<Gossip> Entries { get; private set; } = [];
 
@@ -60,9 +63,38 @@ internal sealed class VillagerGossips
     /// </summary>
     public void Add(Guid target, GossipType type, int amount)
     {
-        var known = this.Entries.FirstOrDefault(gossip => IsAbout(gossip, target, type)).Value;
-        var value = Math.Min(known + amount, type.Cap);
+        var value = Math.Min(this.ValueOf(target, type) + amount, type.Cap);
         this.Set(target, type, value >= LeastValue ? value : 0);
+    }
+
+    /// <summary>
+    /// Vanilla's <c>transferFrom</c>: hears some of what another villager remembers, each entry worth a little less
+    /// than to its teller, and keeps it where that's more than it knew. It draws which entries, the likelier the more
+    /// they count for in a reputation; one drawn again adds nothing. Nothing to tell takes no draws.
+    /// </summary>
+    /// <param name="random">The listener's own random. The seed decides which entries pass, as in vanilla.</param>
+    /// <returns>Whether any entry was picked, also if it was worth too little to pass.</returns>
+    public bool HearFrom(VillagerGossips teller, Random random)
+    {
+        var told = teller.Entries;
+        if (told.IsEmpty)
+            return false;
+
+        var total = told.Sum(Importance);
+        var picked = new HashSet<Gossip>();
+        for (var draw = 0; draw < DrawsPerTalk; draw++)
+        {
+            picked.Add(PickByImportance(told, random.Next(total)));
+        }
+
+        foreach (var (target, type, value) in picked)
+        {
+            var heard = value - type.LostInTelling;
+            if (heard >= LeastValue && heard > this.ValueOf(target, type))
+                this.Set(target, type, heard);
+        }
+
+        return true;
     }
 
     /// <summary>Lets every entry fade once. What comes to too little is forgotten.</summary>
@@ -140,6 +172,24 @@ internal sealed class VillagerGossips
             this.Entries = value > 0 ? entries.Add(gossip) : entries;
         else
             this.Entries = value > 0 ? entries.SetItem(index, gossip) : entries.RemoveAt(index);
+    }
+
+    private int ValueOf(Guid target, GossipType type) =>
+        this.Entries.FirstOrDefault(gossip => IsAbout(gossip, target, type)).Value;
+
+    private static int Importance(Gossip gossip) => Math.Abs(gossip.Value * gossip.Type.Weight);
+
+    // The entry a roll below the sum of them all falls on, each being as wide as it's important.
+    private static Gossip PickByImportance(ImmutableArray<Gossip> entries, int roll)
+    {
+        var index = 0;
+        while (roll >= Importance(entries[index]))
+        {
+            roll -= Importance(entries[index]);
+            index++;
+        }
+
+        return entries[index];
     }
 
     private static bool IsAbout(Gossip gossip, Guid target, GossipType type) =>

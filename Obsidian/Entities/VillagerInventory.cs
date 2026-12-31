@@ -14,6 +14,9 @@ internal sealed class VillagerInventory
 
     private const string SavedAs = "Inventory";
 
+    // What a villager keeps of a stack that's no more than half full.
+    private const int KeptOfStack = 24;
+
     private readonly ItemStack[] slots = [.. Enumerable.Repeat(ItemStack.Air, SlotCount)];
 
     /// <summary>The stack in a slot. A stack put in belongs to the inventory from then on.</summary>
@@ -28,6 +31,9 @@ internal sealed class VillagerInventory
 
     /// <summary>The first slot with an item, or -1.</summary>
     public int IndexOf(int itemId) => Array.FindIndex(this.slots, stack => IsItem(stack, itemId));
+
+    /// <summary>What the food in the slots is worth to a villager.</summary>
+    public int FoodPoints => this.slots.Sum(stack => stack.Count * (VillagerFood.NutritionOf(stack) ?? 0));
 
     /// <summary>How many items equal to a stack's still fit.</summary>
     public int RoomFor(ItemStack stack)
@@ -81,6 +87,36 @@ internal sealed class VillagerInventory
             held.Count -= count;
     }
 
+    /// <summary>
+    /// Takes what a villager gives away of the first large enough stack: half of one that's more than half full, or
+    /// else what one has over 24.
+    /// </summary>
+    /// <returns>A stack of its own, or null if no stack is large enough.</returns>
+    public ItemStack? TakeSurplus(Func<ItemStack, bool> isOffered)
+    {
+        for (var slot = 0; slot < SlotCount; slot++)
+        {
+            var held = this.slots[slot];
+            if (held.IsAir || !isOffered(held))
+                continue;
+
+            var isOverHalf = held.Count > held.MaxStackSize / 2;
+            if (!isOverHalf && held.Count <= KeptOfStack)
+                continue;
+
+            // Half of a single item is nothing, and the stacks after it aren't looked at.
+            var count = isOverHalf ? held.Count / 2 : held.Count - KeptOfStack;
+            if (count == 0)
+                return null;
+
+            var surplus = new ItemStack(held, count);
+            this.Take(slot, count);
+            return surplus;
+        }
+
+        return null;
+    }
+
     /// <summary>Uses up some of an item, from the last slot that has it to the first.</summary>
     public void TakeFromLast(int itemId, int count)
     {
@@ -131,4 +167,5 @@ internal sealed class VillagerInventory
     }
 
     private static bool IsItem(ItemStack stack, int itemId) => !stack.IsAir && stack.Holder.Id == itemId;
+
 }

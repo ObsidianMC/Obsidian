@@ -1,5 +1,4 @@
 using Obsidian.API.Inventory;
-using Obsidian.API.Inventory.DataComponents;
 using Obsidian.Entities.AI;
 using Obsidian.Nbt;
 using Obsidian.Net.Packets.Play.Clientbound;
@@ -16,8 +15,21 @@ public sealed partial class Villager
     private const float PickupSearch = 4;
 
     // Vanilla's requested items of the farmer, the only profession with any.
-    private static readonly int[] farmerItems =
+    private static readonly ImmutableArray<int> farmerItems =
         [ItemIds.Wheat, ItemIds.WheatSeeds, ItemIds.BeetrootSeeds, ItemIds.BoneMeal];
+
+    // Vanilla's Villager.hasExcessFood and wantsMoreFood, in what the food it carries is worth.
+    private const int ExcessFood = 24;
+    private const int EnoughFood = 12;
+
+    /// <summary>The items the villager's profession asks for, vanilla's <c>requestedItems</c>.</summary>
+    internal ImmutableArray<int> RequestedItems => VillagerProfession == Farmer ? farmerItems : [];
+
+    /// <summary>Whether the villager carries enough food to give some away.</summary>
+    internal bool HasExcessFood => Inventory.FoodPoints >= ExcessFood;
+
+    /// <summary>Whether the villager carries so little food that another gives it some.</summary>
+    internal bool WantsMoreFood => Inventory.FoodPoints < EnoughFood;
 
     /// <summary>What the villager carries, apart from the item it shows in its hand.</summary>
     internal VillagerInventory Inventory { get; } = new();
@@ -37,8 +49,8 @@ public sealed partial class Villager
             return false;
 
         var isAsked = TagsRegistry.Contains("item", "minecraft:villager_picks_up", stack.Holder.Id)
-            || VillagerProfession == Farmer && farmerItems.Contains(stack.Holder.Id)
-            || stack.GetComponent<SimpleDataComponent<int>>(DataComponentType.VillagerFood) is not null;
+            || RequestedItems.Contains(stack.Holder.Id)
+            || VillagerFood.NutritionOf(stack) is not null;
         return isAsked && Inventory.RoomFor(stack) > 0;
     }
 
@@ -57,6 +69,13 @@ public sealed partial class Villager
 
     /// <summary>Drops a stack at the villager's waist, as vanilla's farmer drops the bread it has no room for.</summary>
     internal void DropCarried(ItemStack stack) => DropItem(stack);
+
+    /// <summary>Throws another villager part of the first stack that's large enough to share, if there's one.</summary>
+    internal void ThrowSurplus(Func<ItemStack, bool> isOffered, Villager receiver)
+    {
+        if (Level is AbstractLevel level && Inventory.TakeSurplus(isOffered) is ItemStack surplus)
+            ThrowItemAt(level, surplus, receiver.Position);
+    }
 
     // Vanilla's Mob.aiStep picks up once the mob has moved, before a villager ages.
     private protected override async ValueTask AfterTravelAsync()

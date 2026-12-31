@@ -235,6 +235,8 @@ public sealed partial class VillagerPoiReplay
 
             // Obsidian's constructor draws neither, and the load replaces both.
             TakeUuidAndYawDraws(actor.Random);
+            // Vanilla's constructor also took the next id, before the load put the saved villager's in its place.
+            this.nativeIds++;
             var fresh = Assert.IsType<Villager>(EntitySpawner.Create(EntityType.Villager, this.world));
             ((MobRandom)fresh.Random).UseSource(actor.Random);
             Assert.Same(fresh, EntityNbt.Restore(fresh, saved));

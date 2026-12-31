@@ -295,10 +295,7 @@ internal static class VillagerAi
         new("gate", [], [partner], shuffled: false, runOne: true, [(behavior, 1)]);
 
     private static GateBehavior TradeWithVillager() => WithPartner(
-        NotBuilt(
-            "trade_with_villager",
-            (VanillaMemories.InteractionTarget, MemoryState.Present),
-            (VanillaMemories.VisibleMobs, MemoryState.Present)),
+        new TradeWithVillagerBehavior(WalkSpeed),
         VanillaMemories.InteractionTarget);
 
     private static GateBehavior MakeLove() => WithPartner(

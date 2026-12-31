@@ -53,7 +53,7 @@ internal static class AnimalBehaviors
         if (target is not PositionTarget.Entity { Target: ILiving living })
             return true;
 
-        if (living.Health <= 0)
+        if (living.Health <= 0 || living is Mob { IsRemoved: true })
             return false;
 
         return memories.TryGet(VanillaMemories.VisibleMobs, out var visible) && visible.Contains(living);

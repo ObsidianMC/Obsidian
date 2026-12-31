@@ -28,10 +28,6 @@ public sealed partial class Piglin
     private const int ThrowReach = 4;
     private const int ThrowHeight = 2;
 
-    // Vanilla's BehaviorUtils.throwItem. The floats are widened as they're used, which decides the item's path.
-    private const float ThrowSpeed = 0.3f;
-    private const float ThrowBelowEyes = 0.3f;
-    private const double ShortestThrow = 1.0E-5F;
 
     private static readonly SwingAnimation throwSwing = new() { Type = SwingAnimationType.Whack, Duration = 6 };
 
@@ -611,18 +607,9 @@ public sealed partial class Piglin
 
         Swing(InteractionHand.OffHand, throwSwing, includeSelf: true);
 
-        var direction = target + new VectorD(0, 1, 0) - Position;
-        var length = direction.Magnitude;
-        var unit = length < ShortestThrow ? VectorD.Zero : direction / length;
-        var motion = new VectorD(unit.X * ThrowSpeed, unit.Y * ThrowSpeed, unit.Z * ThrowSpeed);
-        var hand = new VectorD(Position.X, EyePosition.Y - ThrowBelowEyes, Position.Z);
         foreach (var item in items)
         {
-            // The drop takes the draws of vanilla's item constructor; the throw then replaces its motion.
-            var thrown = ItemEntity.CreateDropAt(level, hand, item);
-            thrown.Motion = motion;
-            thrown.Thrower = Uuid;
-            ItemEntity.PublishDrop(thrown);
+            ThrowItemAt(level, item, target + new VectorD(0, 1, 0));
         }
     }
 

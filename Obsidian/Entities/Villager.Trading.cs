@@ -10,6 +10,9 @@ public sealed partial class Villager
     // How long a villager that can't trade shakes its head.
     private const int UnhappyDuration = 40;
 
+    // How long after another sound it doesn't answer a payment.
+    private const int AnswerDelay = 20;
+
     // How far past their usual reach the customer may go before the menu closes.
     private const double TradingReachBuffer = 4;
 
@@ -123,6 +126,38 @@ public sealed partial class Villager
 
             offer.Discount = price;
         }
+    }
+
+    /// <summary>
+    /// Works the prices out again for the player the villager trades with and shows them, or does nothing without one.
+    /// It takes turns with their clicks.
+    /// </summary>
+    internal async ValueTask RefreshCustomerPricesAsync()
+    {
+        if (TradeMenu is not MerchantContainer menu)
+            return;
+
+        await menu.ChangeOffersAsync(() =>
+        {
+            if (!menu.IsOpen)
+                return null;
+
+            UpdatePrices(menu.Customer);
+            return offers;
+        });
+    }
+
+    /// <summary>
+    /// Vanilla's <c>AbstractVillager.notifyTradeUpdated</c>: says yes or no to what the customer pays, unless it made
+    /// a sound within the last second.
+    /// </summary>
+    internal void AnswerPayment(bool isEnough)
+    {
+        if (AmbientSoundTime <= AnswerDelay - AmbientSoundInterval)
+            return;
+
+        AmbientSoundTime = -AmbientSoundInterval;
+        PlayMobSound(isEnough ? "yes" : "no");
     }
 
     // Vanilla's Villager.setUnhappy. The clients count down by themselves.

@@ -647,6 +647,29 @@ public partial class Mob
         this.DropItem(item, droppingDeathLoot ? 0 : 0.5);
     }
 
+    /// <summary>
+    /// Vanilla's <c>BehaviorUtils.throwItem</c>: throws a stack from just below the mob's eyes towards a point. The
+    /// distance to it is measured from the mob's feet and doesn't change how hard the throw is.
+    /// </summary>
+    internal void ThrowItemAt(AbstractLevel level, ItemStack item, VectorD target)
+    {
+        // The floats are widened as they're used, which decides the item's path.
+        const float speed = 0.3f;
+        const float belowEyes = 0.3f;
+        const double shortest = 1.0E-5F;
+
+        var direction = target - Position;
+        var length = direction.Magnitude;
+        var unit = length < shortest ? VectorD.Zero : direction / length;
+        var hand = new VectorD(Position.X, EyePosition.Y - belowEyes, Position.Z);
+
+        // The drop takes the draws of vanilla's item constructor; the throw then replaces its motion.
+        var thrown = ItemEntity.CreateDropAt(level, hand, item);
+        thrown.Motion = new VectorD(unit.X * speed, unit.Y * speed, unit.Z * speed);
+        thrown.Thrower = Uuid;
+        ItemEntity.PublishDrop(thrown);
+    }
+
     private void DropItem(ItemStack item, double height)
     {
         var dropsDisabled = deathStarted != 0 && !Level.LevelData.GetBooleanRule("mob_drops");
